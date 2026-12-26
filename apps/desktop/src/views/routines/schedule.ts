@@ -1,4 +1,4 @@
-// What the routine list, the timeline and the detail dialog show of a routine, apart from the server's ScheduleInfo.
+// What the routine list and the detail dialog show of a routine, apart from the server's ScheduleInfo.
 import * as stylex from "@stylexjs/stylex";
 import type { BadgeTone } from "@/components/ui/Badge";
 import { colors } from "@/theme/tokens.stylex";
@@ -24,12 +24,9 @@ export type ScheduleItem = {
   cadence: string;
   /** The assistant and project it works for. */
   owner?: string;
-  /** Its last run and its next ones, as times. */
-  runs: number[];
   paused: boolean;
   /** A run is going now (or was just started here). */
   running: boolean;
-  builtin: boolean;
   last?: RunEntry;
 };
 
