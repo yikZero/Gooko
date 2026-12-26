@@ -22,8 +22,9 @@ export type ScheduleItem = {
   name: string;
   /** "Every day 09:45". */
   cadence: string;
-  /** The assistant and project it works for. */
+  /** The assistant it works for, unless the list is of one or it is the person's own Gooko. */
   owner?: string;
+  project?: string;
   paused: boolean;
   /** A run is going now (or was just started here). */
   running: boolean;

@@ -8,7 +8,6 @@ import { toast } from "@/components/ui/Toaster";
 import { IconClock, IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
-import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { errorText, settingsKeys } from "../settings/queries.ts";
 import { RoutineDetail, runOutcome } from "./RoutineDetail.tsx";
@@ -143,7 +142,8 @@ export function useRoutineList({
           const ui: ScheduleItem = {
             id: raw.id,
             name: raw.name,
-            owner: [of === undefined ? assistantName(raw.assistant) : undefined, projectTitle(raw.project)].filter(Boolean).join(" · ") || undefined,
+            owner: of === undefined ? assistantName(raw.assistant) : undefined,
+            project: projectTitle(raw.project),
             cadence: cadence(raw),
             paused: !raw.enabled,
             running,
@@ -169,12 +169,6 @@ export function useRoutineList({
   const owners = ["", ...assistants.map((a) => a.id), ...used]
     .filter((id, i, all) => used.has(id) && all.indexOf(id) === i)
     .map((id) => ({ id, name: assistantName(id) ?? own.name }));
-  const face = (id = "") =>
-    id ? (
-      <SpecialistAvatar id={id} name={assistantName(id) ?? id} avatar={assistants.find((a) => a.id === id)?.avatar} size={24} />
-    ) : (
-      <AssistantAvatar size={24} />
-    );
   const edit = (raw: ScheduleInfo) => {
     setSelectedId(null);
     setEditor({ editing: raw });
@@ -193,14 +187,14 @@ export function useRoutineList({
       : []),
     { label: t("routines.delete"), icon: IconTrashCan, danger: true, divider: true, onSelect: () => setDeleting(raw) },
   ];
-  /** `whose`: with the picture of the assistant it belongs to, where the list mixes them. */
+  /** `whose`: with the name of the assistant it belongs to, where the list mixes them. */
   const row = (item: RoutineItem, canPause: boolean, whose = false) => {
     const { raw, ui } = item;
     return (
       <ScheduleRow
         key={raw.id}
         schedule={ui}
-        face={whose && face(raw.assistant)}
+        whose={whose ? (assistantName(raw.assistant) ?? own.name) : undefined}
         next={raw.enabled && !allPaused ? (raw.nextRunAt ?? undefined) : undefined}
         now={now}
         selected={selectedId === raw.id}

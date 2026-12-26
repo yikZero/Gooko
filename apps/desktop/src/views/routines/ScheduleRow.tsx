@@ -1,5 +1,5 @@
 // A routine in the list: its name and cadence, how long until it runs, and its on/off switch. A last run that went wrong
-// is said in words; what went well, the exact times and whose it is wait for the pointer. The row opens the routine.
+// is said in words; what went well, the exact times and its project wait for the pointer. The row opens the routine.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { cardLine } from "@/components/ui/card.styles";
@@ -21,7 +21,7 @@ export function ScheduleList({ label, children }: { label: string; children: Rea
 
 export function ScheduleRow({
   schedule,
-  face,
+  whose,
   next,
   now,
   selected,
@@ -31,7 +31,7 @@ export function ScheduleRow({
 }: {
   schedule: ScheduleItem;
   /** Whose it is, where the list mixes them. */
-  face?: ReactNode;
+  whose?: string;
   /** Its next run; none while paused or when nothing is coming. */
   next?: number;
   now: number;
@@ -56,7 +56,7 @@ export function ScheduleRow({
   const more = [
     next !== undefined && `${t("routines.nextLabel")} ${when(next, now)}`,
     last && !running && `${t("routines.lastLabel")} ${when(last.at, now)} · ${outcome(last.outcome)}`,
-    schedule.owner,
+    schedule.project,
   ].filter(Boolean);
   return (
     <ContextMenu aria-label={schedule.name} items={menu} onOpenChange={setMenuOpen}>
@@ -76,13 +76,13 @@ export function ScheduleRow({
           }
         >
           <button type="button" aria-current={selected || undefined} onClick={onOpen} {...stylex.props(styles.main)}>
-            {face}
             <span {...stylex.props(styles.text)}>
               <span dir="auto" {...stylex.props(styles.name, schedule.paused && styles.pausedName)}>
                 {schedule.name}
               </span>
               <span dir="auto" {...stylex.props(styles.cadence)}>
                 {schedule.cadence}
+                {whose && ` · ${whose}`}
                 {running && ` · ${outcome("running")}`}
                 {amiss && <span {...stylex.props(styles.amiss)}> · {amiss}</span>}
               </span>
