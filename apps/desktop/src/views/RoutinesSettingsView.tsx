@@ -1,6 +1,7 @@
 // Settings -> Routines: a row per routine, the next to run first, of everyone or of one assistant. The menu puts them all
 // on hold, and a line over the list then says so.
 import * as stylex from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -11,16 +12,20 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconClock, IconDotGrid1x3Horizontal, IconPause, IconPlusLarge } from "@/icons/central";
+import type { ScheduleHistoryRun } from "../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { ModelChoices } from "../models.ts";
 import { RoutineSecretWarning } from "./routines/RoutineSecretWarning.tsx";
+import { RunDaysCard } from "./routines/RunDaysCard.tsx";
 import { routineStyles as styles } from "./routines/routines.styles.ts";
+import { lastDays, runDays } from "./routines/runDays.ts";
 import { ScheduleList } from "./routines/ScheduleRow.tsx";
 import { useRoutineList } from "./routines/useRoutineList.tsx";
 import { RoutinesSkeleton } from "./settings/PageSkeletons.tsx";
+import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader } from "./settings/SettingsHeader.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import type { SettingsSnapshotController } from "./settings/useSettingsSnapshot.ts";
@@ -56,7 +61,7 @@ export function RoutinesSettingsView({
       setPausing(undefined);
     }
   };
-  const { items, owners, loading, error, refetch, fetchSchedules, setEditor, row, dialogs, ...list } = useRoutineList({
+  const { items, owners, loading, error, refetch, fetchSchedules, setSelectedId, setEditor, row, dialogs, now, ...list } = useRoutineList({
     client,
     projects,
     assistants,
@@ -64,12 +69,20 @@ export function RoutinesSettingsView({
     allPaused,
     onOpenRun,
   });
+  // Asked for again with each run that ends (it goes by the runs' key). A server without it: no chart.
+  const history = useQuery({
+    queryKey: [...settingsKeys.routineRuns, "history"],
+    queryFn: async () => (await client.request<{ runs: ScheduleHistoryRun[] }>("schedule_history", { since: lastDays(Date.now())[0] })).runs,
+    retry: false,
+  });
   // The last one of an assistant may go while only its own are shown.
   const owner = owners.length > 1 && owners.some(({ id }) => id === picked) ? picked : ALL;
   const mixed = owners.length > 1 && owner === ALL;
   const [active, paused, ended] = [list.active, list.paused, list.ended].map((part) =>
     part.filter(({ raw }) => owner === ALL || (raw.assistant ?? "") === owner),
   ) as [typeof list.active, typeof list.active, typeof list.active];
+  const shown = new Map([...active, ...paused, ...ended].map(({ raw }) => [raw.id, raw.name]));
+  const runs = history.data?.filter(({ schedule }) => shown.has(schedule)) ?? [];
 
   return (
     <>
@@ -98,7 +111,7 @@ export function RoutinesSettingsView({
         }
       />
 
-      {loading ? (
+      {loading || history.isPending ? (
         <RoutinesSkeleton label={t("chat.loading")} />
       ) : error ? (
         <section {...stylex.props(settingsStyles.card)}>
@@ -149,6 +162,7 @@ export function RoutinesSettingsView({
               options={[{ value: ALL, label: t("routines.filterAll") }, ...owners.map(({ id, name }) => ({ value: id, label: name }))]}
             />
           )}
+          {runs.length > 0 && <RunDaysCard days={runDays(runs, now)} nameOf={(id) => shown.get(id) ?? id} onOpen={setSelectedId} />}
           {[...active, ...paused].map(({ raw }) =>
             raw.missingSecrets?.length ? (
               <RoutineSecretWarning

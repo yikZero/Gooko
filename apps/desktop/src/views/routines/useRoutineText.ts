@@ -36,21 +36,18 @@ export function useRoutineText() {
     // "2小时后" as the rest of the interface writes it: "2 小时后".
     const relative = (value: number, unit: Intl.RelativeTimeFormatUnit) => short.format(value, unit).replace(/(\d)(?=\p{Script=Han})/u, "$1 ");
     const dayStart = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+    const dayWord = (at: number, now: number) => {
+      const days = Math.round((dayStart(at) - dayStart(now)) / DAY);
+      return days === 0 ? t("routines.today") : days === 1 ? t("routines.tomorrow") : days === -1 ? t("routines.yesterday") : undefined;
+    };
     return {
       clock: system.time,
+      /** "Today", "Yesterday", "Dec 14". */
+      day: (at: number) => dayWord(at, Date.now()) ?? monthDay.format(at),
       /** "Today 09:45", "Tomorrow 09:45", "Sat 09:45", "Dec 28 10:00". */
       when: (at: number, now: number) => {
         const days = Math.round((dayStart(at) - dayStart(now)) / DAY);
-        const day =
-          days === 0
-            ? t("routines.today")
-            : days === 1
-              ? t("routines.tomorrow")
-              : days === -1
-                ? t("routines.yesterday")
-                : Math.abs(days) < 7
-                  ? weekday.format(at)
-                  : monthDay.format(at);
+        const day = dayWord(at, now) ?? (Math.abs(days) < 7 ? weekday : monthDay).format(at);
         return `${day} ${system.time(at)}`;
       },
       /** "in 4 hr", "tomorrow", "3 days ago"; under a minute either way reads as a word. */

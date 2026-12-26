@@ -419,4 +419,7 @@ export interface MessageParams {
   "routines.everyMinutes": { readonly count: number };
   "routines.everyHours": { readonly count: number };
   "routines.everyBetween": { readonly every: string | number; readonly from: string | number; readonly to: string | number };
+  "routines.lastDays": { readonly count: string | number };
+  "routines.runCount": { readonly count: number };
+  "routines.unfinished": { readonly count: string | number };
 }

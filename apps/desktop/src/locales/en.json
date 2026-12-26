@@ -2052,5 +2052,9 @@
   "routines.lastLabel": "Last",
   "routines.allPausedTitle": "All scheduled tasks are paused",
   "routines.filterAll": "All",
-  "routines.pausedSection": "Paused"
+  "routines.pausedSection": "Paused",
+  "routines.lastDays": "Last {count} days",
+  "routines.runCount": "{count} runs",
+  "routines.runCountOne": "1 run",
+  "routines.unfinished": "{count} didn’t finish"
 }
