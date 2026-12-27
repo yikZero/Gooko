@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { WireReply } from "../fixtures/mock-anthropic.ts";
 import { lastSaid } from "./control.ts";
 import { type Stage, scenario } from "./stage.ts";
-import { call, killAgent, newResults, processes, wordsOf } from "./work.ts";
+import { call, killAgent, newResults, processes, sleepFor, wordsOf } from "./work.ts";
 
 const says = (text: string): WireReply => ({ text });
 const does = (name: string, input: Record<string, unknown> = {}): WireReply => ({ calls: [call(name, input)] });
@@ -36,13 +36,11 @@ const badge = (lab: Stage, id: string) => {
   return { running: info?.runningJobs ?? 0, pending: info?.pendingJobs ?? 0 };
 };
 /** Waits until every background command ended (as its record says) and nothing is on its way to the model. */
-const over = async (lab: Stage, id: string) => {
-  for (const end = Date.now() + 20_000; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
+const over = (lab: Stage, id: string) =>
+  lab.until(() => {
     const { running, pending } = badge(lab, id);
-    if (!running && !pending) return;
-    if (Date.now() > end) throw new Error("timed out waiting for the background commands to end");
-  }
-};
+    return !running && !pending;
+  }, "the background commands to end");
 /** The messages that told an end, by their text. */
 const told = (lab: Stage, id: string) =>
   lab.store.entries(id, 300).flatMap((row) => (row.intent === "job" ? [String((row.entry as { content?: unknown }).content)] : []));
@@ -129,7 +127,7 @@ scenario("background/person-writes-while-bash-runs", { ...SERVER }, async (lab) 
 
 scenario("background/stop-while-bash-runs", { ...SERVER }, async (lab) => {
   const id = await lab.session();
-  const nap = "sleep 61.125";
+  const nap = sleepFor(61);
   lab.plan(id, [does("bash", { command: `${nap} & ${nap}`, description: "Nap" })]);
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "nap" });
@@ -153,7 +151,7 @@ scenario("background/stop-does-not-end-a-background-command", { ...SHORT }, asyn
 
 scenario("background/start-status-stop", { ...SERVER }, async (lab) => {
   const id = await lab.session();
-  const nap = "sleep 62.125";
+  const nap = sleepFor(62);
   lab.plan(id, [
     does("start_job", { command: `sleep 0.4; echo ready; echo err >&2; ${nap}`, description: "Dev server", notify: "none", timeout_minutes: 5 }),
     says("Runs."),
@@ -237,12 +235,16 @@ scenario("background/when-its-end-is-told", { ...SERVER }, async (lab) => {
 scenario("background/told-in-the-running-turn", { ...SERVER }, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [
-    does("start_job", { command: "sleep 0.4; echo checked; exit 3", description: "Quick check" }),
-    does("bash", { command: "sleep 1; echo other work" }),
+    does("start_job", { command: "echo checked; exit 3", description: "Quick check" }),
+    does("bash", { command: `${until("seen")}; echo other work` }),
     does("job_status"),
     says("The check failed."),
   ]);
-  await ask(lab, id, "check it while you work");
+  const asked = ask(lab, id, "check it while you work");
+  await lab.until(() => lab.requests(id).length === 2, "the check to be started");
+  await lab.until(() => badge(lab, id).running === 0, "its end to be seen");
+  release(lab, id, "seen");
+  await asked;
   await over(lab, id);
   await lab.quiet();
   assert.equal(told(lab, id).length, 0, "no message of its own");
@@ -258,8 +260,8 @@ scenario("background/its-log-read-to-the-end", { ...SERVER }, async (lab) => {
   lab.plan(id, [does("start_job", { command: `${until("go")}; echo the end`, description: "Reads" }), says("Started.")]);
   await ask(lab, id, "start");
   const [job] = await jobs(lab, id);
-  const answer = new Promise<void>((resolve) => setTimeout(resolve, 1_000));
-  lab.plan(id, [{ ...does("read", { path: job!.logPath }), hold: answer }, says("I have read it.")]);
+  const ended = lab.until(() => badge(lab, id).running === 0, "the command to end");
+  lab.plan(id, [{ ...does("read", { path: job!.logPath }), hold: ended }, says("I have read it.")]);
   release(lab, id, "go");
   await ask(lab, id, "what does it say?");
   await over(lab, id);
@@ -447,7 +449,7 @@ scenario("background/bash-in-a-script", { ...SHORT, mcp: true }, async (lab) => 
 
 scenario("background/what-a-command-leaves-running", { ...SHORT }, async (lab) => {
   const id = await lab.session();
-  const nap = "sleep 3.125";
+  const nap = sleepFor(3);
   lab.plan(id, [does("bash", { command: `(${nap}; echo later) & echo server started` }), says("It runs.")]);
   await ask(lab, id, "leave it running");
   assert.ok(processes(nap) > 0, "it goes on after the call");

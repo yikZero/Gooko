@@ -34,17 +34,17 @@ export interface PairingDesk {
 
 export function pairingDesk(options: {
   readonly store: Store;
-  readonly port: number;
+  readonly listeningPort: () => number;
   readonly fingerprint: string;
   readonly listeningAddress: () => string;
   readonly publicUrls: () => readonly string[];
   readonly localSecret: () => string | undefined;
 }): PairingDesk {
-  const { store, port, fingerprint } = options;
+  const { store, listeningPort, fingerprint } = options;
   const attempts = new Map<string, { count: number; since: number }>();
   const beacon = pairingBeacon({
     open: () => {
-      const url = store.accounts.shortCodesOpen() ? localNameUrl(port, options.listeningAddress()) : undefined;
+      const url = store.accounts.shortCodesOpen() ? localNameUrl(listeningPort(), options.listeningAddress()) : undefined;
       return url ? { name: hostDisplayName(), url } : undefined;
     },
   });
@@ -67,7 +67,7 @@ export function pairingDesk(options: {
 
   return {
     invite(userId) {
-      const urls = pairingUrls(port, options.publicUrls(), process.env, undefined, undefined, options.listeningAddress());
+      const urls = pairingUrls(listeningPort(), options.publicUrls(), process.env, undefined, undefined, options.listeningAddress());
       const invite = createInvite(store, userId, urls, fingerprint);
       beacon.refresh();
       return invite;

@@ -22,7 +22,6 @@ final class EarlierHistory {
     }
 
     static let pageLimit = 160
-    static let replyTimeout: Duration = .seconds(15)
 
     private enum Stage { case waiting, cache, host }
 
@@ -38,10 +37,12 @@ final class EarlierHistory {
     }
 
     private let ports: Ports
+    private let replyTimeout: Duration
     private var pages: [String: Page] = [:]
 
-    init(ports: Ports) {
+    init(ports: Ports, replyTimeout: Duration = .seconds(15)) {
         self.ports = ports
+        self.replyTimeout = replyTimeout
     }
 
     /// Asks for the page above what is loaded. Safe to ask again and at any time.
@@ -87,8 +88,8 @@ final class EarlierHistory {
         page.stage = .host
         ports.setLoading(id, true)
         page.timeout?.cancel()
-        page.timeout = Task { [weak self] in
-            try? await Task.sleep(for: Self.replyTimeout)
+        page.timeout = Task { [weak self, replyTimeout] in
+            try? await Task.sleep(for: replyTimeout)
             guard !Task.isCancelled else { return }
             self?.noAnswer(id, page)
         }

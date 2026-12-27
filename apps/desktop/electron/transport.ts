@@ -97,12 +97,19 @@ export function isServerUrl(value: unknown): value is string {
   }
 }
 
+const HANDSHAKE_TIMEOUT_MS = 8000;
+
 /** Opens a WebSocket to `url` and resolves once TLS is up and the certificate is the pinned one. */
-const openPinned = (url: string, fingerprint: string, timeoutMs = 8000, signal?: AbortSignal): Promise<WebSocket> =>
+const openPinned = (url: string, fingerprint: string, timeoutMs = HANDSHAKE_TIMEOUT_MS, signal?: AbortSignal): Promise<WebSocket> =>
   openChecked(url, (presented) => presented === fingerprint, timeoutMs, signal);
 
 /** Opens a WebSocket to `url` and resolves once TLS is up and `accept` takes the certificate shown (its fingerprint). */
-function openChecked(url: string, accept: (presented: string | undefined) => boolean, timeoutMs = 8000, signal?: AbortSignal): Promise<WebSocket> {
+function openChecked(
+  url: string,
+  accept: (presented: string | undefined) => boolean,
+  timeoutMs = HANDSHAKE_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error("aborted"));
@@ -219,6 +226,7 @@ export function openAny(
   signal?: AbortSignal,
   rttByUrl?: Map<string, number>,
   staggerMs: number = HAPPY_EYEBALLS_STAGGER_MS,
+  timeoutMs = HANDSHAKE_TIMEOUT_MS,
 ): Promise<Opened> {
   const candidates = orderCandidateUrls(urls, rttByUrl);
   const [primary, ...others] = candidates;
@@ -229,7 +237,7 @@ export function openAny(
   if (others.length === 0) {
     const url = primary;
     const started = Date.now();
-    return openPinned(url, fingerprint, 8000, signal).then(
+    return openPinned(url, fingerprint, timeoutMs, signal).then(
       (socket) => ({ socket, url, rttMs: Math.max(1, Date.now() - started) }),
       (error: OpenError) => {
         tried(url, error);
@@ -264,7 +272,7 @@ export function openAny(
 
     const launch = (url: string, isPrimary: boolean) => {
       const started = Date.now();
-      openPinned(url, fingerprint, 8000, raceAbort.signal).then(
+      openPinned(url, fingerprint, timeoutMs, raceAbort.signal).then(
         (socket) => {
           if (settled) {
             socket.terminate();

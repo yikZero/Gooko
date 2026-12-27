@@ -224,8 +224,8 @@ struct PairingLinkTests {
         let cancelTask = Task { @MainActor in
             try await PairingPermissionRetry.run(
                 maxRetries: 2,
-                permissionAlertGrace: .seconds(2),
-                postResumeSettle: .seconds(2),
+                permissionAlertGrace: .seconds(600),
+                postResumeSettle: .seconds(600),
                 isAppActive: { true },
                 watchResignActive: { _ in {} },
                 waitUntilActive: {}
@@ -234,7 +234,7 @@ struct PairingLinkTests {
                 throw TransportError.disconnected
             }
         }
-        try? await Task.sleep(for: .milliseconds(15))
+        await waitUntil { cancelAttempts == 1 }
         cancelTask.cancel()
         await #expect(throws: CancellationError.self) {
             _ = try await cancelTask.value

@@ -8,8 +8,8 @@ import { Connection, localDaemon, RemoteExecutionEnv } from "@earendil-works/pi-
 import { handleMachineDialog } from "../../src/machines/dialog.ts";
 import type { Machines } from "../../src/machines/machines.ts";
 import { isAlive } from "../../src/signals.ts";
-import { tmpRoot } from "../helpers.ts";
-import { realPi } from "./harness.ts";
+import { tmpRoot, until } from "../helpers.ts";
+import { idle, realPi } from "./harness.ts";
 
 test("real Pi E2E machines: a command runs on the computer it names, and Stop ends it there", { timeout: 90_000 }, async () => {
   const there = mkdtempSync(join(tmpRoot(), "gooko-e2e-there-"));
@@ -29,23 +29,17 @@ test("real Pi E2E machines: a command runs on the computer it names, and Stop en
   const ask = (command: string) => `[TOOLJSON:machine_bash:${JSON.stringify({ machine: "Laptop", description: "try", command })}]`;
   try {
     assert.equal((await host.command("p1", conv, { type: "prompt", message: ask("pwd") })).t, "ack");
-    await pi.until(() => pi.live("agent_settled").length === 1, "the first turn to end");
+    await idle(host, conv);
     const results = host.history(conv, Number.MAX_SAFE_INTEGER).filter((entry) => entry.kind === "tool_result");
     assert.ok(JSON.stringify(results).includes(there), JSON.stringify(results));
 
     assert.equal((await host.command("p2", conv, { type: "prompt", message: ask("echo $$ > pid; exec sleep 60") })).t, "ack");
     const file = join(there, "pid");
-    const running = async (holds: () => boolean, what: string) => {
-      for (let n = 0; !holds(); n++) {
-        assert.ok(n < 400, what);
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-    };
-    await running(() => existsSync(file) && readFileSync(file, "utf8") !== "", "the command to start");
+    await until(() => existsSync(file) && readFileSync(file, "utf8") !== "", "the command to start");
     const pid = Number(readFileSync(file, "utf8"));
     assert.equal((await host.command("s1", conv, { type: "abort" })).t, "ack");
-    await pi.until(() => pi.live("agent_settled").length === 2, "the turn to stop", 15_000);
-    await running(() => !isAlive(pid), "the command to end there");
+    await idle(host, conv);
+    await until(() => !isAlive(pid), "the command to end there");
   } finally {
     await pi.close();
     await connection.close();

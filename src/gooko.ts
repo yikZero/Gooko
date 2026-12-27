@@ -268,7 +268,7 @@ export class Gooko {
       { home, store, host, push: this.push },
       (id, subject, text, details) => this.#noteTo(id, subject, text, { details }),
       () => {
-        void this.#settleModels();
+        this.#settleModels();
         this.#firstModel.changed();
       },
     );
@@ -278,6 +278,7 @@ export class Gooko {
       host,
       providers: () => this.#modelAuth.manager.providers(),
       modelsFetched: () => this.#modelAuth.manager.modelsFetched(),
+      ask: (args, timeoutMs) => this.#modelAuth.manager.ask(args, timeoutMs),
       assistants: () => this.assistants(),
       stopped: () => this.#stopController.signal.aborted || this.#draining,
     });
@@ -349,7 +350,7 @@ export class Gooko {
       active = activePeople();
       for (const row of store.listConversations()) void host.recycle(row.id).catch(() => undefined);
       // Someone who was disabled missed what changed meanwhile.
-      void this.#settleModels();
+      this.#settleModels();
     });
     // Sync specialist assistant directories on disk into active conversations.
     const specialistList = listAssistants(home);
@@ -542,8 +543,9 @@ export class Gooko {
     return { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
   }
 
-  #settleModels(): Promise<void> {
-    return settleModels({ home: this.#home, store: this.#store, host: this.#host, assistants: () => this.assistants() });
+  #settleModels(): void {
+    if (this.#draining) return;
+    this.#trackJob(settleModels({ home: this.#home, store: this.#store, host: this.#host, assistants: () => this.assistants() }));
   }
 
   #updatePrCache(id: string, pr?: PrInfo): void {
@@ -860,12 +862,12 @@ export class Gooko {
     this.#pump.dispose();
     this.#clearWakeTimers();
     this.#mcp.login.stop();
-    this.#modelAuth.stop();
     this.#keepAwake.stop();
     this.machines.close();
     this.push.close();
     this.hostActivity.stop();
     await Promise.allSettled([
+      this.#modelAuth.close(),
       this.#runner.stopAll(),
       this.#browsers.stop(),
       this.#computer.stop(),

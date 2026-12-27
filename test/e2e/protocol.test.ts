@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,20 +15,9 @@ import { type ClientMessage, PROTOCOL_VERSION, type ProjectedEntry, type ServerM
 import { startServer } from "../../src/server.ts";
 import { Store } from "../../src/store.ts";
 import { ensureTlsIdentity } from "../../src/tls.ts";
+import { until } from "../helpers.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const addr = probe.address();
-      const port = typeof addr === "object" && addr ? addr.port : 0;
-      probe.close(() => resolve(port));
-    });
-  });
-}
 
 class E2EClient {
   readonly name: string;
@@ -147,10 +135,17 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
   assert.equal(paired.ok, true);
   if (!paired.ok) return;
 
-  const port = await freePort();
   const localSecret = "s".repeat(64);
-  const wss = await startServer({ host, store, tls: ensureTlsIdentity(join(root, "tls")), port, bind: "127.0.0.1", localSecret });
+  const wss = await startServer({ host, store, tls: ensureTlsIdentity(join(root, "tls")), port: 0, bind: "127.0.0.1", localSecret });
+  const { port } = wss;
   const clients: E2EClient[] = [];
+  /** Once the turn is stored (just after it settles) and these have heard it all. */
+  const level = (...them: E2EClient[]) =>
+    until(() => {
+      if (host.isBusy(conv)) return false;
+      const now = host.snapshot(conv);
+      return now.t === "snapshot" && them.every(({ epoch, seq }) => epoch === now.epoch && seq === now.seq);
+    }, "the clients to have what the server has");
 
   try {
     const a = new E2EClient("A", port, paired.token, conv);
@@ -167,7 +162,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     a.send({ t: "command", key: "k1", conversation: conv, command: { type: "prompt", message: "Reply ALPHA" } });
     a.send({ t: "command", key: "k1", conversation: conv, command: { type: "prompt", message: "Reply ALPHA" } });
     await Promise.all([doneA, doneB]);
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await level(a, b);
 
     const statuses = a.acks
       .filter((ack) => ack.key === "k1")
@@ -187,12 +182,9 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     a.send({ t: "command", key: "k1b", conversation: conv, command: { type: "prompt", message: "只回复两个字：你好" } });
     a.send({ t: "command", key: "k1c", conversation: conv, command: { type: "prompt", message: "只回复两个字：再见" } });
     await bothSettled;
-    for (let i = 0; i < 40 && userCount() < usersBefore + 2; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await until(() => userCount() === usersBefore + 2, "both messages");
     const acks2 = a.acks.filter((ack) => ack.key === "k1b" || ack.key === "k1c").map((ack) => ack.status);
     assert.deepEqual(acks2, ["accepted", "accepted"]);
-    assert.equal(userCount(), usersBefore + 2);
     const projectedJson = JSON.stringify([...a.entries.values()]);
     assert.ok(projectedJson.includes("你好"));
     assert.ok(projectedJson.includes("再见"));
@@ -204,6 +196,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     await a.next((m) => m.t === "live" && (m.event as { type?: string }).type === "message_update");
     b.close();
     await bravoDone;
+    await level(a);
     const b2 = new E2EClient("B2", port, paired.token, conv);
     clients.push(b2);
     await b2.connect();
@@ -221,7 +214,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     await new Promise((resolve) => setTimeout(resolve, 150));
     a.send({ t: "command", key: "k4", conversation: conv, command: { type: "abort" } });
     await abortDone;
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await level(a);
     const last = [...a.entries.values()].at(-1);
     assert.equal(last?.kind, "assistant");
     assert.equal(last.stop?.kind, "aborted");
@@ -243,7 +236,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     a.send({ t: "command", key: "k6", conversation: conv, command: { type: "prompt", message: "Reply OMEGA" } });
     await resumedSnap;
     await resumedDone;
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await level(a);
 
     const entryIds = store.entries(conv, 10_000).map((row) => row.entryId);
     const piIds = await host.sessionEntryIds(conv);

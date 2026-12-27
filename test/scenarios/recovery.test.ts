@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import type { Dock } from "../../src/protocol.ts";
 import { LAB_MODEL } from "../e2e/prompt-lab.ts";
-import { openAgain, shutDown, spawnServer } from "./again.ts";
+import { endFirst, openAgain, spawnServer } from "./again.ts";
 import {
   askCall,
   card,
@@ -180,8 +180,12 @@ scenario("recovery/killed-and-a-message-at-once", {}, async (lab) => {
 scenario("recovery/killed-while-it-starts", {}, async (lab) => {
   const id = await lab.session();
   const sending = lab.send(id, { type: "prompt", message: "hello?" });
-  const until = Date.now() + 5_000;
-  while (lab.requests(id).length === 0 && Date.now() < until) {
+  let answered = false;
+  void sending.finally(() => {
+    answered = true;
+  });
+  // Every start of it is killed, until the server gives up.
+  while (!answered && lab.requests(id).length === 0) {
     lab.host.kill(id);
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
@@ -205,7 +209,7 @@ scenario("recovery/killed-while-compacting", { timeout: 180_000 }, async (lab) =
   for (let i = 0; i < 3; i += 1) await lab.say(id, `filler ${i} ${LONG}`);
   const summary = gate();
   lab.plan(id, ["Long now.", { text: ["## Goal", "\nhalf"], hold: summary.opened }]);
-  lab.api.inflateNext = 400_000;
+  lab.api.inflateNext(id, 400_000);
   const requests = lab.requests(id).length;
   await lab.send(id, { type: "prompt", message: "make it long" });
   const over = () => {
@@ -253,7 +257,7 @@ scenario("recovery/shut-down-during-a-turn", {}, async (lab) => {
   const id = await lab.session();
   const held = await midAnswer(lab, id, "a long story");
   await lab.send(id, { type: "follow_up", message: "then this" });
-  const closing = shutDown(lab);
+  const closing = endFirst(lab);
   const refused = await lab.send(id, { type: "prompt", message: "too late" });
   assert.deepEqual(refused.t === "ack" && [refused.status, refused.restarting], ["failed", true]);
   held.open();
@@ -278,7 +282,7 @@ scenario("recovery/the-next-server", {}, async (lab) => {
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "do it" }, "device-key"));
   await lab.say(lab.main, "and you?");
   const before = [kept(lab, id), kept(lab, lab.main)];
-  await shutDown(lab);
+  await endFirst(lab);
   const next = openAgain(lab, [id, lab.main]);
   const again = (conversation: string) => next.host.history(conversation, Number.MAX_SAFE_INTEGER, 200).map((entry) => `${entry.seq} ${entry.id}`);
   // The end of the old server may add an entry nobody sees; what was there keeps its id and its place.
@@ -306,7 +310,7 @@ scenario("recovery/a-card-answered-on-the-next-server", {}, async (lab) => {
   lab.plan(id, [{ calls: [askCall()] }, "I wait for you."]);
   await lab.send(id, { type: "prompt", message: "ask me" });
   const request = await card(lab, id);
-  await shutDown(lab);
+  await endFirst(lab);
   const next = openAgain(lab, [id]);
   const snapshot = next.host.snapshot(id);
   const shownDock = (snapshot.t === "snapshot" ? snapshot.draft.dock : undefined) as Dock | undefined;
@@ -324,7 +328,7 @@ scenario("recovery/the-server-dies-while-it-answers", {}, async (lab) => {
   const id = await lab.session();
   await lab.say(id, "first");
   const before = kept(lab, id);
-  await shutDown(lab);
+  await endFirst(lab);
   const held = gate();
   lab.plan(id, [{ text: ["Once upon", " a time"], hold: held.opened }]);
   const server = spawnServer(lab);
@@ -355,7 +359,7 @@ scenario("recovery/the-server-dies-while-it-answers", {}, async (lab) => {
 
 scenario("recovery/the-server-dies-during-a-command", {}, async (lab) => {
   const id = await lab.session();
-  await shutDown(lab);
+  await endFirst(lab);
   lab.plan(id, [{ calls: [waitingCall("job")] }]);
   const server = spawnServer(lab);
   server.send("dying-1", id, { type: "prompt", message: "run the job" });

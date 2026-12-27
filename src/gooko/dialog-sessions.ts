@@ -287,8 +287,8 @@ export async function handleSessionDialog(
       if (found.status === "preparing") {
         return { stopped: false, preparing: true, error: "Session is still setting up; wait for setup to finish or cancel setup in the app." };
       }
-      const busy = ctx.host.isBusy ? ctx.host.isBusy(found.id) : ctx.host.isRunning(found.id);
-      if (!busy) return { stopped: false, already_idle: true, note: "Session is not running." };
+      const busy = () => (ctx.host.isBusy ? ctx.host.isBusy(found.id) : ctx.host.isRunning(found.id));
+      if (!busy()) return { stopped: false, already_idle: true, note: "Session is not running." };
       if (input.force !== true) {
         const held = holdStopForOwner(
           ctx.store,
@@ -305,8 +305,9 @@ export async function handleSessionDialog(
       });
       if (ack.t === "ack" && ack.status === "failed") return { stopped: false, error: ack.error ?? "failed to stop session" };
       const deadline = Date.now() + 3_000;
-      while (ctx.host.isRunning(found.id) && Date.now() < deadline) await sleep(100);
-      const stillRunning = ctx.host.isRunning(found.id);
+      // Stopped is what the next call finds idle: a turn that ended is still being stored for a moment.
+      while (busy() && Date.now() < deadline) await sleep(100);
+      const stillRunning = busy();
       return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Session stopped." };
     }
     default:

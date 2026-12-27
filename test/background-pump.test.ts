@@ -11,7 +11,7 @@ import { projectEntries } from "../src/entry-projection-batch.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import { Jobs } from "../src/jobs/jobs.ts";
 import { PrFollower } from "../src/sessions/pr-follow.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 function makeMemorySource(intent: "job" | "pr_follow", customType: "gooko-job" | "gooko-pr-follow") {
   const pendingByConv = new Map<string, string[]>();
@@ -290,11 +290,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       jobs1.start();
       const jA = jobs1.run(row, { command: "echo a", description: "job-a" });
       const jB = jobs1.run(row, { command: "echo b", description: "job-b" });
-      for (let i = 0; i < 40; i += 1) {
-        const list = jobs1.list(row);
-        if (list.find((j) => j.id === jA.id)?.state !== "running" && list.find((j) => j.id === jB.id)?.state !== "running") break;
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      await until(() => jobs1.list(row).every((job) => job.state !== "running"));
       // Claim both jobs, persist ONLY jA in entries, then simulate server crash before jB persists.
       const jobClaim = jobs1.claim("s-boot");
       assert.ok(jobClaim && jobClaim.ids.length === 2);
@@ -846,7 +842,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       // Boot Pi via internal call, then verify TWO consecutive identical `extension_error(event: "send_message")`
       // events BOTH trigger `backgroundRelease` and clear `startingRun` (never swallowed by dedupeExtensionErrors!).
       assert.equal(await host.internal("s-host", "/gooko-wake"), true);
-      for (let i = 0; i < 40 && releases.length < 1; i += 1) await new Promise((r) => setTimeout(r, 15));
+      await until(() => releases.length > 0);
       assert.equal(releases.length, 1);
       assert.equal(releases[0], "s-host:send_message_error");
 
@@ -854,7 +850,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       assert.ok(bgRunId1);
       assert.equal(host.isRunning("s-host"), true);
       assert.equal(await host.internal("s-host", "/gooko-wake"), true);
-      for (let i = 0; i < 40 && (releases.length < 2 || host.isRunning("s-host")); i += 1) await new Promise((r) => setTimeout(r, 15));
+      await until(() => releases.length > 1 && !host.isRunning("s-host"));
       assert.equal(releases.length, 2, "repeat identical send_message error must NOT be swallowed");
       assert.equal(host.isRunning("s-host"), false, "repeat send_message error must still clear startingRun");
 
@@ -864,7 +860,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       store.recordCommand("bg-cmd-2", "s-host", { type: "prompt", message: "job done" }, { origin: "system", intent: "job", runId: bgRunId2 });
       store.setCommandState("bg-cmd-2", "sent", undefined, "started");
       assert.equal(await host.internal("s-host", "/trigger-bg-turn"), true);
-      for (let i = 0; i < 40 && settledActors.length < 1; i += 1) await new Promise((r) => setTimeout(r, 15));
+      await until(() => settledActors.length > 0);
       assert.deepEqual(settledActors, [["system"]]);
       assert.equal(host.lastTurnActor("s-host")?.kind, "system");
     } finally {

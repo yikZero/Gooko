@@ -88,7 +88,7 @@ scenario("old-session/goes-on-to-compact", { timeout: 240_000 }, async (lab) => 
   const LONG = "lorem ipsum dolor sit amet ".repeat(1500);
   for (const tag of ["DELTA", "ECHO", "FOXTROT"]) await next(lab, id, `${tag} ${LONG}`);
   lab.plan(id, [undefined, { text: ["## Goal", "\nLAB-SUMMARY both parts"], gapMs: 400 }]);
-  lab.api.inflateNext = 400_000;
+  lab.api.inflateNext(id, 400_000);
   await next(lab, id, "and one more");
   await lab.quiet();
   await next(lab, id, "what is open?");

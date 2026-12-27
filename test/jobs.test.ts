@@ -9,10 +9,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { BackgroundPump } from "../src/background/pump.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
+import { exitPath } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { type JobRecord, Jobs, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
 import type { InputDetails } from "../src/protocol.ts";
-import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { isAlive } from "../src/signals.ts";
+import { letGo, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 interface Sent {
   readonly id: string;
@@ -126,23 +128,6 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
   return { root, home, store, work, sent, state, make, row, poke, pump };
 }
 
-async function until(what: string, check: () => boolean, ms = 8000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await sleep(25);
-  }
-}
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 test("a command runs in the background as bash would, its output in its log, and its end wakes the conversation once", async (t) => {
   const h = setup(t, "jobs-run");
   const jobs = h.make();
@@ -153,14 +138,14 @@ test("a command runs in the background as bash would, its output in its log, and
     cwd: "sub",
   });
   // The environment of the conversation's Pi, its folder (relative to the conversation's), both streams in the log.
-  await until("its end", () => job.state !== "running");
+  await until(() => job.state !== "running", "its end");
   assert.equal(job.state, "exited");
   assert.equal(job.exitCode, 3);
   const log = readFileSync(job.logPath, "utf8");
   assert.match(log, new RegExp(`out yes ${job.id} s1\\n.*/work/sub\\n`));
   assert.match(log, /oops/);
   assert.ok(job.logPath.startsWith(join(h.root, "users", TEST_USER, "jobs", "s1")), job.logPath);
-  await until("the wake-up", () => h.sent.length === 1);
+  await until(() => h.sent.length === 1, "the wake-up");
   const [woke] = h.sent;
   assert.equal(woke!.id, "s1");
   assert.equal(woke!.customType, "gooko-job");
@@ -180,17 +165,20 @@ test("a command runs in the background as bash would, its output in its log, and
 
 test("commands ending together wake once; success with on_failure, and notify none, do not wake", async (t) => {
   const h = setup(t, "jobs-merge");
-  const jobs = h.make({ mergeMs: 1500 });
+  const jobs = h.make({ mergeMs: 200 });
   jobs.start();
+  // The wait for others stands still until all have ended.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const a = jobs.run(h.row(), { command: "true", description: "First" });
-  // Ending a few checks after the first, still within the wait.
+  // Ending a few checks after the first.
   const b = jobs.run(h.row(), { command: "while [ ! -e go ]; do sleep 0.02; done; false", description: "Second" });
   const quiet = jobs.run(h.row(), { command: "true", description: "Fine", notify: "on_failure" });
   const none = jobs.run(h.row(), { command: "false", description: "Silent", notify: "none" });
-  await until("the first ends", () => a.state === "exited");
+  await until(() => a.state === "exited", "the first ends");
   writeFileSync(join(h.work, "go"), "");
-  await until("all four end", () => [a, b, quiet, none].every((job) => job.state !== "running"));
-  await until("the wake-up", () => h.sent.length > 0);
+  await until(() => [a, b, quiet, none].every((job) => job.state !== "running"), "all four end");
+  t.mock.timers.tick(200);
+  await until(() => h.sent.length > 0, "the wake-up");
   await sleep(400);
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0]!.message, /^2 background commands you started ended\./);
@@ -207,9 +195,9 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   const jobs = h.make();
   jobs.start();
   const job = jobs.run(h.row(), { command: "sleep 60 & echo $! > child.pid; wait", description: "Serve" });
-  await until("the child", () => existsSync(join(h.work, "child.pid")) && readFileSync(join(h.work, "child.pid"), "utf8").trim() !== "");
+  await until(() => existsSync(join(h.work, "child.pid")) && readFileSync(join(h.work, "child.pid"), "utf8").trim() !== "", "the child");
   const child = Number(readFileSync(join(h.work, "child.pid"), "utf8"));
-  assert.ok(alive(child));
+  assert.ok(isAlive(child));
   assert.deepEqual(jobs.pgids(), [job.pid]);
   assert.deepEqual(jobs.pgids("s1"), [job.pid]);
   assert.deepEqual(jobs.pgids("s2"), []);
@@ -218,7 +206,7 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   jobs.halt(h.row(), job.id);
   assert.equal(job.state, "stopped");
   // Asked to end, all of it at once, not only the shell that started it.
-  await until("the child is gone", () => !alive(child), 3000);
+  await until(() => !isAlive(child), "the child is gone");
   assert.deepEqual(jobs.pgids(), []);
   await sleep(300);
   assert.equal(h.sent.length, 0);
@@ -238,20 +226,20 @@ test("stopping a command, or archiving its conversation, also ends what it start
     const pidOf = (name: string) => (existsSync(join(h.work, name)) ? Number(readFileSync(join(h.work, name), "utf8")) : 0);
     for (const name of ["a.pid", "b.pid"]) rmSync(join(h.work, name), { force: true });
     const job = jobs.run(h.row(), { command: OWN_GROUPS, description: "Serve" });
-    await until("its children", () => pidOf("a.pid") > 0 && pidOf("b.pid") > 0);
+    await until(() => pidOf("a.pid") > 0 && pidOf("b.pid") > 0, "its children");
     const children = [pidOf("a.pid"), pidOf("b.pid")];
     t.after(() => {
-      for (const pid of children) if (alive(pid)) process.kill(pid, "SIGKILL");
+      for (const pid of children) if (isAlive(pid)) process.kill(pid, "SIGKILL");
     });
-    assert.ok(children.every(alive));
+    assert.ok(children.every(isAlive));
     return { job, children };
   };
   const stopped = await start();
   jobs.halt(h.row(), stopped.job.id);
-  await until("the children are gone", () => !stopped.children.some(alive), 3000);
+  await until(() => !stopped.children.some(isAlive), "the children are gone");
   const archived = await start();
   await jobs.stopConversation("s1");
-  assert.ok(!archived.children.some(alive), "archiving waits for them");
+  assert.ok(!archived.children.some(isAlive), "archiving waits for them");
 });
 
 test("a command past its time limit is stopped and says so; one of an archived conversation just stops", async (t) => {
@@ -262,11 +250,11 @@ test("a command past its time limit is stopped and says so; one of an archived c
   const other = jobs.run(h.row("s2"), { command: "sleep 60", description: "Other" });
   h.state.clock += 2 * 60_000;
   h.store.archiveConversation("s2");
-  await until("both stop", () => slow.state !== "running" && other.state !== "running");
+  await until(() => slow.state !== "running" && other.state !== "running", "both stop");
   assert.equal(slow.state, "timed_out");
   assert.equal(other.state, "stopped");
-  await until("the processes end", () => !alive(slow.pid) && !alive(other.pid));
-  await until("the wake-up", () => h.sent.length === 1);
+  await until(() => !isAlive(slow.pid) && !isAlive(other.pid), "the processes end");
+  await until(() => h.sent.length === 1, "the wake-up");
   await sleep(300);
   assert.deepEqual(
     h.sent.map((sent) => sent.id),
@@ -292,7 +280,7 @@ test("a restarted server goes on watching its commands, and does not mistake ano
   const h = setup(t, "jobs-restart");
   const first = h.make();
   first.start();
-  const survives = first.run(h.row(), { command: "sleep 0.6; echo done; exit 4", description: "Survives" });
+  const survives = first.run(h.row(), { command: `${WAITS_FOR_GO}; echo done; exit 4`, description: "Survives" });
   const reused = first.run(h.row(), { command: "sleep 60", description: "Reused pid" });
   first.stop();
   // While Gooko was down, that one ended and its pid went to another process.
@@ -304,13 +292,14 @@ test("a restarted server goes on watching its commands, and does not mistake ano
   // The next server checks each running record's process is the one it started.
   const second = h.make();
   second.start();
+  letGo(h.work);
   const told = () => h.sent.map((sent) => sent.message).join("\n");
-  await until("both told", () => told().includes("Survives") && told().includes("Reused pid"));
+  await until(() => told().includes("Survives") && told().includes("Reused pid"), "both told");
   assert.match(told(), /"Survives"[^\n]*exited with code 4/);
   assert.match(told(), /"Reused pid"[^\n]*ended while Gooko restarted/);
   assert.match(told(), /done/);
   assert.equal(survives.state, "running", "the first server's record, left as it was");
-  assert.ok(alive(stranger.pid!), "the stranger was left alone");
+  assert.ok(isAlive(stranger.pid!), "the stranger was left alone");
 });
 
 test("news not taken (Gooko restarting) is told later, by the next server if need be", async (t) => {
@@ -318,21 +307,21 @@ test("news not taken (Gooko restarting) is told later, by the next server if nee
   const first = h.make();
   first.start();
   const job = first.run(h.row(), { command: "exit 1", description: "Fails" });
-  await until("its end", () => job.state === "exited");
+  await until(() => job.state === "exited", "its end");
   await sleep(400);
   assert.equal(h.sent.length, 0);
   // The same server tries again.
   h.state.refuse = false;
-  await until("the wake-up", () => h.sent.length === 1);
+  await until(() => h.sent.length === 1, "the wake-up");
   assert.match(h.sent[0]!.message, /"Fails"/);
   // Not taken before a restart: the next server tells it.
   h.state.refuse = true;
   const late = first.run(h.row(), { command: "exit 2", description: "Late" });
-  await until("its end", () => late.state === "exited");
+  await until(() => late.state === "exited", "its end");
   first.stop();
   h.state.refuse = false;
   h.make().start();
-  await until("the next server's wake-up", () => h.sent.length === 2);
+  await until(() => h.sent.length === 2, "the next server's wake-up");
   assert.match(h.sent[1]!.message, /"Late"/);
   assert.doesNotMatch(h.sent[1]!.message, /"Fails"/);
 });
@@ -351,7 +340,7 @@ test("a command gone without its exit code is lost, and the bridge's answers nam
   const id = String(started.id);
   // Killed from outside: no exit code, so lost.
   process.kill(-Number(jobs.list(h.row())[0]!.pid), "SIGKILL");
-  await until("lost", () => jobs.list(h.row())[0]!.state === "lost");
+  await until(() => jobs.list(h.row())[0]!.state === "lost", "lost");
   const status = handleJobDialog(jobs, h.row(), "job_status", {}) as { running: number; jobs: Record<string, unknown>[] };
   assert.equal(status.running, 0);
   assert.equal(status.jobs[0]!.id, id);
@@ -367,7 +356,7 @@ test("background job claim records structured job details and customType", async
   const jobs = h.make();
   jobs.start();
   jobs.run(h.row(), { command: "true", description: "Quick" });
-  await until("the wake-up", () => h.sent.length === 1);
+  await until(() => h.sent.length === 1, "the wake-up");
   assert.equal(h.sent[0]!.customType, "gooko-job");
   assert.equal(h.sent[0]!.details?.kind, "job");
   assert.equal(h.sent[0]!.details?.jobs[0]?.description, "Quick");
@@ -383,7 +372,7 @@ test("an emoji where a long command, its description or its log is cut goes whol
     jobs.run(h.row(), { command: `printf %s '${pad}${"🚀".repeat(1_000)}'; # ${pad}`, description: `${pad}${"🚀".repeat(100)}` });
   }
   const ended = () => h.sent.flatMap((sent) => (sent.details?.kind === "job" ? sent.details.jobs : []));
-  await until("both commands told", () => ended().length === 2);
+  await until(() => ended().length === 2, "both commands told");
   for (const job of ended())
     assert.ok(
       job.command?.isWellFormed() && job.tail?.isWellFormed() && job.description.isWellFormed(),
@@ -401,13 +390,12 @@ test("a command ending while the news of another is on its way is told once, aft
   jobs.start();
   // The conversation takes long to take the first news (a cold Pi, a compaction, a session waiting for a slot).
   const first = jobs.run(h.row(), { command: "true", description: "First" });
-  await until("its end", () => first.state === "exited");
-  await sleep(300);
+  await until(() => first.claimed === true, "its news to be on its way");
   const second = jobs.run(h.row(), { command: "true", description: "Second" });
-  await until("its end", () => second.state === "exited");
+  await until(() => second.state === "exited", "its end");
   await sleep(300);
   open();
-  await until("both told", () => h.sent.length === 2);
+  await until(() => h.sent.length === 2, "both told");
   await sleep(300);
   assert.equal(h.sent.length, 2);
   assert.match(h.sent[0]!.message, /"First"/);
@@ -422,24 +410,24 @@ test("stopping a command that has just ended keeps its exit code; archiving and 
   const jobs = h.make({ pollMs: 60_000 });
   jobs.start();
   const done = jobs.run(h.row(), { command: "exit 5", description: "Done" });
-  await until("its exit file", () => existsSync(done.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(done.logPath)), "its exit file");
   jobs.halt(h.row(), done.id);
   assert.equal(done.state, "exited");
   assert.equal(done.exitCode, 5);
   // Archiving waits until they are gone, and nobody is told.
   const serve = jobs.run(h.row("s2"), { command: "trap 'sleep 0.4; exit 0' TERM; echo ready; while :; do sleep 0.05; done", description: "Serve" });
-  await until("its trap", () => readFileSync(serve.logPath, "utf8").includes("ready"));
+  await until(() => readFileSync(serve.logPath, "utf8").includes("ready"), "its trap");
   await jobs.stopConversation("s2");
   assert.equal(serve.state, "stopped");
-  assert.ok(!alive(-serve.pid));
+  assert.ok(!isAlive(-serve.pid));
   // One that does not end when asked: the server stopping does not leave it behind.
   const stubborn = jobs.run(h.row(), { command: "trap '' TERM; echo ready; sleep 60", description: "Stubborn" });
-  await until("its trap", () => readFileSync(stubborn.logPath, "utf8").includes("ready"));
+  await until(() => readFileSync(stubborn.logPath, "utf8").includes("ready"), "its trap");
   jobs.halt(h.row(), stubborn.id);
   await sleep(200);
-  assert.ok(alive(-stubborn.pid), "SIGTERM is ignored");
+  assert.ok(isAlive(-stubborn.pid), "SIGTERM is ignored");
   jobs.stop();
-  await until("it is gone", () => !alive(-stubborn.pid), 2000);
+  await until(() => !isAlive(-stubborn.pid), "it is gone");
 });
 
 test("records are only taken from their own folder, and a session given to another person shows them none", async (t) => {
@@ -483,7 +471,7 @@ test("a command with secrets has them in its environment and its output reaches 
     'echo "value is $API_TOKEN"',
     'printf "%s" "$API_TOKEN" | base64',
     `head -c 70000 /dev/zero | tr '\\0' x; printf "%s" "$API_TOKEN"; echo`,
-    "sleep 0.8",
+    WAITS_FOR_GO,
     "exit 3",
   ].join("; ");
   const started = handleJobDialog(first, h.row(), "start_job", { command, description: "Call the API", secrets: ["API_TOKEN"] }, resolve) as Record<
@@ -507,7 +495,8 @@ test("a command with secrets has them in its environment and its output reaches 
   first.stop();
   const second = h.make();
   second.start();
-  await until("told", () => h.sent.some((sent) => sent.message.includes("Call the API")));
+  letGo(h.work);
+  await until(() => h.sent.some((sent) => sent.message.includes("Call the API")), "told");
   const job = second.list(h.row())[0]!;
   assert.equal(job.exitCode, 3);
   const log = readFileSync(job.logPath, "utf8");
@@ -530,7 +519,7 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
 
   // 1. job_status refreshes a finished job on-demand and marks it observed so no stale wake fires.
   const j1 = jobs.run(h.row(), { command: "echo ok-1; exit 0", description: "Check 1" });
-  await until("j1 exit file", () => existsSync(j1.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j1.logPath)), "j1 exit file");
   const view = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
   assert.equal(view.state, "exited");
   assert.equal(view.exit_code, 0);
@@ -544,10 +533,10 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
     command: `echo running; while [ ! -f "${gateFile}" ]; do sleep 0.05; done; echo done-2`,
     description: "Check 2",
   });
-  await until("j2 running output", () => readFileSync(j2.logPath, "utf8").includes("running"));
+  await until(() => readFileSync(j2.logPath, "utf8").includes("running"), "j2 running output");
   assert.deepEqual(handleJobDialog(jobs, h.row(), "job_log_read", { path: j2.logPath }), { acknowledged: 0 });
   writeFileSync(gateFile, "go");
-  await until("j2 exit file", () => existsSync(j2.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j2.logPath)), "j2 exit file");
   // Trigger poll so the wake timer is armed, then read the finished log before mergeMs fires.
   jobs.check();
   assert.deepEqual(handleJobDialog(jobs, h.row(), "job_log_read", { path: `@${j2.logPath}` }), { acknowledged: 1 });
@@ -556,14 +545,14 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
 
   // 3. Summary job_status({}) omits last_lines, so it must NOT suppress the completion wake for an unseen failure.
   const j3 = jobs.run(h.row(), { command: "echo boom-3; exit 2", description: "Check 3" });
-  await until("j3 exit file", () => existsSync(j3.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j3.logPath)), "j3 exit file");
   handleJobDialog(jobs, h.row(), "job_status", {});
-  await until("j3 completion wake still fires after summary list", () => h.sent.some((m) => m.message.includes("Check 3")));
+  await until(() => h.sent.some((m) => m.message.includes("Check 3")), "j3 completion wake still fires after summary list");
 
   // 4. stop_job on a job that already exited returns exit_code + last_lines and suppresses any duplicate wake.
   const sentBefore = h.sent.length;
   const j4 = jobs.run(h.row(), { command: "echo fast-4; exit 1", description: "Check 4" });
-  await until("j4 exit file", () => existsSync(j4.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j4.logPath)), "j4 exit file");
   const halted = handleJobDialog(jobs, h.row(), "stop_job", { id: j4.id }) as Record<string, unknown>;
   assert.equal(halted.state, "exited");
   await sleep(220);
@@ -578,7 +567,7 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
 
   // 1. Job finishes while conversation is busy: never pushed into Pi's follow-up queue, stays pendingDelivery for header pill.
   const j1 = jobs.run(h.row(), { command: "echo done-busy", description: "Install deps" });
-  await until("j1 exit file", () => existsSync(j1.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j1.logPath)), "j1 exit file");
   jobs.check();
   await sleep(120);
   assert.equal(h.sent.length, 0, "must not push job wake into a busy turn's Pi queue");
@@ -602,7 +591,7 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   // 3. Owner clears the gate: pump.poke wakes ONCE and clears pendingCount / pendingDelivery.
   h.state.awaiting = false;
   h.poke("s1");
-  await until("woken after unblocked", () => h.sent.length === 1);
+  await until(() => h.sent.length === 1, "woken after unblocked");
   assert.ok(h.sent[0]!.message.includes("Install deps"));
   assert.equal(jobs.pendingCount(h.row()), 0);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, undefined);
@@ -612,7 +601,7 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   // 4. Archiving a conversation with a deferred job (+ awaiting ask_user) clears pendingCount and stops retrying.
   h.state.awaiting = true;
   const j2 = jobs.run(h.row(), { command: "echo done-before-archive", description: "Build before archive" });
-  await until("j2 exit file", () => existsSync(j2.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(j2.logPath)), "j2 exit file");
   jobs.check();
   assert.equal(jobs.pendingCount(h.row()), 1);
   h.store.setStatus("s1", "archived");
@@ -659,7 +648,7 @@ test("a command that ends while a turn runs is told with that turn's next tool r
   h.state.busy = true;
   const job = jobs.run(h.row(), { command: "echo checked; exit 3", description: "Checks" });
   assert.equal(askEnded(jobs, h.row("s2"), "call-0"), undefined, "another conversation's");
-  await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(job.logPath)), "its end");
   // Not held for others that may end too: this result may be the turn's last.
   const text = askEnded(jobs, h.row(), "call-1");
   assert.match(text ?? "", /^\[From Gooko, not part of the result above\] A background command you started ended\./);
@@ -681,7 +670,7 @@ test("told with a result the model never read, it is told again: after a closing
   const ended = async (id: string, description: string, on = jobs) => {
     h.state.busy = true;
     const job = on.run(h.row(), { command: "true", description });
-    await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+    await until(() => existsSync(exitPath(job.logPath)), "its end");
     assert.match(askEnded(on, h.row(), id) ?? "", new RegExp(description));
   };
   const cuts = [
@@ -697,7 +686,7 @@ test("told with a result the model never read, it is told again: after a closing
     h.state.busy = false;
     h.pump().releaseUnpersisted("s1", reason);
     if (reason === "settled") h.poke();
-    await until(`the news after: ${name}`, () => h.sent.length === index + 1);
+    await until(() => h.sent.length === index + 1, `the news after: ${name}`);
     assert.match(h.sent[index]!.message, new RegExp(name));
   }
   // A turn that began before the one before it had settled keeps what its own calls carry.
@@ -716,7 +705,7 @@ test("told with a result the model never read, it is told again: after a closing
   jobs.stop();
   h.state.busy = false;
   h.make().start();
-  await until("the next server's news", () => h.sent.length === cuts.length + 1);
+  await until(() => h.sent.length === cuts.length + 1, "the next server's news");
   await sleep(300);
   assert.equal(h.sent.length, cuts.length + 1);
   assert.match(h.sent.at(-1)!.message, /Cut off/);
@@ -729,13 +718,13 @@ test("job_status that shows how one ended tells it with its own result, told aga
   jobs.start();
   h.state.busy = true;
   const job = jobs.run(h.row(), { command: "exit 4", description: "Shown" });
-  await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+  await until(() => existsSync(exitPath(job.logPath)), "its end");
   handleJobDialog(jobs, h.row(), "job_status", { id: job.id, callId: "look" });
   assert.equal(askEnded(jobs, h.row(), "look"), undefined, "not said twice in one result");
   h.state.busy = false;
   h.pump().releaseUnpersisted("s1", "exit");
   h.poke();
-  await until("the news", () => h.sent.length === 1);
+  await until(() => h.sent.length === 1, "the news");
   assert.match(h.sent[0]!.message, /"Shown".*exited with code 4/);
 });
 

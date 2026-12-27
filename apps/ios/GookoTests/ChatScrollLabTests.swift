@@ -308,6 +308,9 @@ final class ChatLab {
         let deadline = ContinuousClock.now + .seconds(10)
         while true {
             await controller.settled()
+            // As a frame on a phone does: without it the cells are the ones from before the last scroll, until the run
+            // loop happens to turn.
+            cv.layoutIfNeeded()
             // Done when no render is under way and their completions have run (they may ask for more, or commit).
             guard renderer.isRendering else { break }
             guard ContinuousClock.now < deadline else {

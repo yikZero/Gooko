@@ -116,8 +116,9 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last
   run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
 - **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the
-  moment its message is taken, and counts from the message that began it once that is stored
-  (`buildConversationState`). It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
+  moment its message is taken until its last entry is stored, and counts from the message that began it once that is
+  stored (`buildConversationState`). `streaming` stays on as long: an app drops what was streamed of the answer once it is
+  off, so any state sent before the answer is stored, whatever it is sent for, still says it. It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
   when such a message is stored. An app shows a turn as working by this field alone; `streaming` only says that the
   written answer is over, and `ConversationInfo.running` is for lists.
 - **I15 The list of conversations is sent as its changes.** `src/server-conversations.ts` keeps what each app was last

@@ -68,7 +68,7 @@ struct ComposerDraftStoreTests {
         store.applyRemoteSnapshot([
             "main": DraftRecord(text: "synced from mac", updatedAt: clockMs + 500)
         ])
-        try? await Task.sleep(for: .milliseconds(30))
+        await waitUntil { pushed.contains { $0.0 == "offline-conv" } }
 
         #expect(store.text(for: "main") == "synced from mac")
         #expect(store.text(for: "cleared-elsewhere").isEmpty)
@@ -105,7 +105,7 @@ struct ComposerDraftStoreTests {
         store.applyRemoteSnapshot([
             "main": DraftRecord(text: "stale from desktop", updatedAt: clockMs - 5_000)
         ])
-        try? await Task.sleep(for: .milliseconds(30))
+        await waitUntil { pushed.contains { $0.0 == "main" } }
 
         #expect(store.text(for: "main").isEmpty)
         #expect(pushed.contains(where: { $0.0 == "main" && $0.1.isEmpty }))
@@ -133,7 +133,7 @@ struct ComposerDraftStoreTests {
         staged.uploadedFile = photo
         staged.uploadProgress = 1
         store.updateAttachment(id: staged.id) { $0 = staged }
-        try? await Task.sleep(for: .milliseconds(30))
+        await waitUntil { pushed.last?.1 == [photo.id] }
         #expect(pushed.last?.0 == "看这张")
         #expect(pushed.last?.1 == [photo.id])
         store.flush()

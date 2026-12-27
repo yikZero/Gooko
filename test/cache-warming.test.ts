@@ -5,7 +5,8 @@ import { mock, test } from "node:test";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { CacheWarmingMode } from "@earendil-works/pi-coding-agent";
 import { CacheWarmer, type SentRequest } from "../src/agent/cache-warmer.ts";
-import { agentLab, until } from "./fixtures/agent-lab.ts";
+import { agentLab } from "./fixtures/agent-lab.ts";
+import { until } from "./helpers.ts";
 
 const MINUTE = 60_000;
 const cost = { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 };

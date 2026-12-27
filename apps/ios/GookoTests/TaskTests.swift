@@ -267,7 +267,7 @@ struct TaskTests {
             // Its row says so until the answer, and is itself again after a refusal.
             #expect(desk.isWaiting("s-1"))
             #expect(!desk.isWaiting("s-2"))
-            for _ in 0..<200 where desk.errorText == nil { try await Task.sleep(for: .milliseconds(10)) }
+            await waitUntil { desk.errorText != nil }
             #expect(desk.errorText != nil)
             #expect(!desk.isWaiting("s-1"))
         }

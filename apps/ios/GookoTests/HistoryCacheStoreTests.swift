@@ -172,18 +172,14 @@ struct HistoryCacheStoreTests {
         // Offline by default (`unpaired`): subscribing still hydrates the latest 100 entries from SQLite.
         appState.subscribe(conversation: "gooko")
         let vm = appState.viewModel(for: "gooko")
-        for _ in 0..<40 where !vm.loaded {
-            try? await Task.sleep(for: .milliseconds(15))
-        }
+        await waitUntil { vm.loaded }
         #expect(vm.loaded)
         #expect(vm.earliestSeq == 31)
         #expect(vm.displayItems.count == 100)
 
         // Scrolling up offline loads the remaining 1...30 straight from SQLite.
         appState.loadOlderHistory(for: "gooko")
-        for _ in 0..<40 where vm.earliestSeq != 1 {
-            try? await Task.sleep(for: .milliseconds(15))
-        }
+        await waitUntil { vm.earliestSeq == 1 }
         #expect(vm.earliestSeq == 1)
         #expect(vm.displayItems.count == 130)
         #expect(!vm.loadingHistory)
@@ -242,9 +238,7 @@ struct HistoryCacheStoreTests {
                 ]),
             ]))
         await prependTask.value
-        for _ in 0..<20 where vm.draftSegments.isEmpty {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await waitUntil { !vm.draftSegments.isEmpty }
 
         #expect(vm.earliestSeq == 1)
         #expect(vm.displayItems.count == 40)

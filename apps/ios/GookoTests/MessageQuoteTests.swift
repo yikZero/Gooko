@@ -99,7 +99,7 @@ struct MessageQuoteTests {
         store.setText("Yes", for: "s-1")
         store.setText("", for: "s-1")
         store.setText("Yes, ship", for: "s-1")
-        try? await Task.sleep(for: .milliseconds(30))
+        await waitUntil { pushed.last?.text == "Yes, ship" }
         #expect(pushed.last?.text == "Yes, ship")
         #expect(pushed.last?.quote == quote)
         store.flush()

@@ -6,7 +6,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CHECKPOINT_LIMIT_MS } from "../extensions/checkpoint-ahead.ts";
 import { connectHost } from "../extensions/host.ts";
 import { setupLongTermMemory } from "../extensions/long-term-memory.ts";
-import { agentLab, askTool, type Reply, until, waits } from "./fixtures/agent-lab.ts";
+import { agentLab, askTool, type Reply, waits } from "./fixtures/agent-lab.ts";
+import { until, WAITS_FOR_GO } from "./helpers.ts";
 
 /** Past the size a conversation is compacted at with the lab's model. */
 const FULL = 75_000;
@@ -65,7 +66,7 @@ test("a checkpoint written during a turn comes in when the turn is over", async 
   const lab = await longTerm([
     { text: "noted" },
     { text: "long answer", tokens: FULL },
-    { calls: [{ id: "c1", name: "bash", arguments: { command: "sleep 0.3" } }], tokens: FULL },
+    { calls: [{ id: "c1", name: "bash", arguments: { command: WAITS_FOR_GO } }], tokens: FULL },
     { text: "done", tokens: FULL },
   ]);
   await lab.send("the report is due on Friday").over;
@@ -74,6 +75,7 @@ test("a checkpoint written during a turn comes in when the turn is over", async 
   const { over } = lab.send("run it");
   await until(() => lab.said().includes("assistant: [toolCall]"));
   lab.checkpoints[0]!.write({ text: CHECKPOINT });
+  lab.go();
   await over;
   assert.ok(lab.said().includes("assistant: done"), "the turn was not cut short");
   await until(() => lab.compactions().length === 1);
@@ -198,7 +200,7 @@ test("a checkpoint that failed during a turn its person stopped begins no compac
   const lab = await longTerm([
     { text: "noted" },
     { text: "long answer", tokens: FULL },
-    { calls: [{ id: "c1", name: "bash", arguments: { command: "sleep 5" } }], tokens: FULL },
+    { calls: [{ id: "c1", name: "bash", arguments: { command: "sleep 60" } }], tokens: FULL },
     { text: "sure", tokens: FULL },
   ]);
   await lab.send("the report is due on Friday").over;
@@ -260,7 +262,7 @@ test("a /compact waits for the one being written, and a Stop then ends only the 
 });
 
 test("a turn its person stopped is not followed by a checkpoint", async () => {
-  const lab = await longTerm([{ text: "noted" }, { calls: [{ id: "c1", name: "bash", arguments: { command: "sleep 5" } }], tokens: FULL }]);
+  const lab = await longTerm([{ text: "noted" }, { calls: [{ id: "c1", name: "bash", arguments: { command: "sleep 60" } }], tokens: FULL }]);
   await lab.send("the report is due on Friday").over;
   const { over } = lab.send("go on");
   await until(() => lab.said().includes("assistant: [toolCall]"));

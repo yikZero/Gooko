@@ -18,7 +18,7 @@ export function modelAuthAnswers(ctx: GookoRequestContext, client: ClientContext
   const listed = async () => ({ providers: await auth.providers(), piLink: piLinkState(ctx.home), failing: failingSignIns(ctx.home) });
   return {
     "models.test": async ({ str }) => {
-      const tested = await testModel(ctx.home, str("model") || mainUses(ctx.home, client.userId).model);
+      const tested = await testModel(ctx.home, str("model") || mainUses(ctx.home, client.userId).model, auth.ask);
       // A first passing test is what a new install's greeting waits for.
       if (tested.ok) ctx.modelsReady();
       return localizeModelTest(tested, client.language);

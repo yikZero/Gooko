@@ -21,6 +21,7 @@ import { personalMcp, sharedMcp, writeEffectiveMcp } from "../../src/mcp/layers.
 import { mainOf, personGookoDir } from "../../src/people.ts";
 import { saveProject } from "../../src/projects.ts";
 import type { ServerMessage } from "../../src/protocol.ts";
+import { shutDown } from "../../src/shut-down.ts";
 import { type ConversationRow, Store } from "../../src/store.ts";
 import { CONVERSATION_HEADER, MockAnthropic, systemText, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { git, tmpRoot } from "../helpers.ts";
@@ -270,7 +271,7 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
       // Pi keeps the newest messages as they are (about 20k tokens): these turns are what there is to summarize.
       for (let i = 0; i < 6; i += 1) await say(conversation, `LAB-FILLER ${i} ${"lorem ipsum dolor sit amet ".repeat(1500)}`);
       // The next answer reports a context at Gooko's threshold for the largest window: it compacts once the turn is over.
-      api.inflateNext = thresholds(Number.POSITIVE_INFINITY).compactAt;
+      api.inflateNext(conversation, thresholds(Number.POSITIVE_INFINITY).compactAt);
       await say(conversation, "LAB-FILLER the turn that makes it long");
       const find = () => api.requests.slice(before).find(isSummary);
       await api.until(() => find() !== undefined, "the summary's request");
@@ -280,9 +281,7 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
     },
     close: async () => {
       writeWire(name, api.requests);
-      await host.drainAll(10_000);
-      await gooko.stop(10_000);
-      store.close();
+      await shutDown({ host, gooko, store }, 20_000);
       await api.close();
       rmSync(root, { recursive: true, force: true });
     },

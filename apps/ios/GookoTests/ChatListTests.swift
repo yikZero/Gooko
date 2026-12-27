@@ -4,6 +4,15 @@ import Testing
 import UIKit
 @testable import Gooko
 
+/// The list after a change: UIKit's scroll animation (0.3 s) had its time, and no layout pass runs or waits. Time alone
+/// is not enough on a busy machine, where a pass takes longer than any fixed wait.
+@MainActor
+private func atRest(_ controller: ChatHistoryController) async {
+    try? await Task.sleep(for: .milliseconds(500))
+    await controller.settled()
+    controller.view.layoutIfNeeded()
+}
+
 @Suite("Chat list rows and layout")
 struct ChatListTests {
     @Test("A failed turn's classified error kind reads in plain words; unknown errors keep the server message")
@@ -656,7 +665,7 @@ struct ChatListTests {
         window.makeKeyAndVisible()
         controller.view.frame = window.bounds
         controller.view.layoutIfNeeded()
-        for _ in 0..<20 { try? await Task.sleep(for: .milliseconds(25)) }
+        await atRest(controller)
         let cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         func sliding() -> Bool { !(cv.layer.animationKeys() ?? []).isEmpty }
 
@@ -706,13 +715,7 @@ struct ChatListTests {
         controller.view.layoutIfNeeded()
         controller.setInsets(top: 100, bottom: 72)
 
-        func waitForSettle() async {
-            for _ in 0..<25 {
-                try? await Task.sleep(for: .milliseconds(25))
-            }
-        }
-
-        await waitForSettle()
+        await atRest(controller)
         let cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         func maxY() -> CGFloat {
             max(-cv.contentInset.top, cv.contentSize.height + cv.contentInset.bottom - cv.bounds.height)
@@ -721,14 +724,14 @@ struct ChatListTests {
 
         // Open keyboard
         controller.setInsets(top: 100, bottom: 390)
-        await waitForSettle()
+        await atRest(controller)
         #expect(abs(cv.contentOffset.y - maxY()) < 2, "after keyboard: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
         // User sends a message
         vm.applyEntry(.user(ProjectedUserEntry(seq: 13, id: "e13", text: "你好 Gooko")))
         controller.scrollToBottom()
         controller.isGenerating = true
-        await waitForSettle()
+        await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after user+thinking: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
@@ -738,7 +741,7 @@ struct ChatListTests {
                 "type": .string("message_update"),
                 "assistantMessageEvent": .object(["type": .string("thinking_delta"), "delta": .string("思考一下")]),
             ]))
-        await waitForSettle()
+        await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after thinking draft: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
@@ -747,7 +750,7 @@ struct ChatListTests {
                 "type": .string("message_update"),
                 "assistantMessageEvent": .object(["type": .string("text_delta"), "delta": .string("你好，我在。有什么要我做的？")]),
             ]))
-        await waitForSettle()
+        await atRest(controller)
         #expect(abs(cv.contentOffset.y - maxY()) < 2, "after text draft: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
         // Final stored assistant message arrives + streaming ends
@@ -760,7 +763,7 @@ struct ChatListTests {
                 )))
         vm.applyState(.idle)
         controller.isGenerating = false
-        await waitForSettle()
+        await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after final assistant: offset=\(cv.contentOffset.y) maxY=\(maxY())")
     }
@@ -802,7 +805,7 @@ struct ChatListTests {
         controller.view.layoutIfNeeded()
         controller.setInsets(top: 100, bottom: 390)
 
-        for _ in 0..<20 { try? await Task.sleep(for: .milliseconds(25)) }
+        await atRest(controller)
 
         let cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         func maxY() -> CGFloat {
@@ -821,7 +824,7 @@ struct ChatListTests {
             .assistant(
                 ProjectedAssistantEntry(
                     seq: 13, id: "e13", parts: [.text(text: "一条新到达的后台回复\n\n第二行\n\n第三行")])))
-        for _ in 0..<15 { try? await Task.sleep(for: .milliseconds(25)) }
+        await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - offsetBeforeBackgroundReply) < 2,
             "must not yank reader away after a light upward scroll")
@@ -855,9 +858,8 @@ struct ChatListTests {
         vm.applyState(.idle)
         controller.isGenerating = false
 
-        // Wait past UIKit's 0.3s setContentOffset animation duration.
-        for _ in 0..<25 { try? await Task.sleep(for: .milliseconds(25)) }
-
+        await atRest(controller)
+        await waitUntil { abs(cv.contentOffset.y - maxY()) < 2 }
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2,
             "must land at bottom after AI finishes: offset=\(cv.contentOffset.y) maxY=\(maxY())")
@@ -905,7 +907,7 @@ struct ChatListTests {
         controller.view.layoutIfNeeded()
         controller.setInsets(top: 100, bottom: 72)
 
-        for _ in 0..<25 { try? await Task.sleep(for: .milliseconds(25)) }
+        await atRest(controller)
 
         let cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         let layout = try #require(cv.collectionViewLayout as? ChatListLayout)
@@ -922,7 +924,7 @@ struct ChatListTests {
         let visualTopBefore = oldFrame.minY - cv.contentOffset.y
 
         await vm.prependHistoryOffMain(makeEntries(31...50))
-        for _ in 0..<25 { try? await Task.sleep(for: .milliseconds(25)) }
+        await atRest(controller)
 
         let newFrame = try #require(layout.frame(at: trackedOldIndex + 20))
         let visualTopAfter = newFrame.minY - cv.contentOffset.y
@@ -1011,8 +1013,6 @@ struct ChatListTests {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
 
-        for _ in 0..<25 { try? await Task.sleep(for: .milliseconds(25)) }
-
         func findCollectionView(in root: UIView) -> UICollectionView? {
             if let cv = root as? UICollectionView { return cv }
             for sub in root.subviews {
@@ -1028,21 +1028,22 @@ struct ChatListTests {
             return nil
         }
 
-        let cv = try #require(findCollectionView(in: host.view))
+        await waitUntil { findHistoryController(in: host) != nil }
         let controller = try #require(findHistoryController(in: host))
+        await atRest(controller)
+        let cv = try #require(findCollectionView(in: host.view))
         let maxY = max(-cv.contentInset.top, cv.contentSize.height + cv.contentInset.bottom - cv.bounds.height)
 
         // Simulate user scrolling far up from the bottom so the floating scroll-to-bottom button appears.
         cv.contentOffset.y = max(-cv.contentInset.top, maxY - 400)
         controller.scrollViewDidEndDecelerating(cv)
         controller.scrollViewDidScroll(cv)
-        try? await Task.sleep(for: .milliseconds(50))
+        await waitUntil { !probe.renderedNearBottom }
         #expect(!probe.renderedNearBottom, "scrolling up 400pt should show the scroll-to-bottom button")
 
         // Tap the SwiftUI scroll-to-bottom button (increments scrollToBottomTick -> updateUIViewController -> scrollToBottom()).
         probe.triggerScrollToBottom?()
-        for _ in 0..<25 { try? await Task.sleep(for: .milliseconds(25)) }
-
+        await waitUntil { probe.renderedNearBottom && abs(cv.contentOffset.y - maxY) < 2 }
         #expect(probe.renderedNearBottom, "tapping scroll-to-bottom must sync isNearBottom back to true in SwiftUI")
         #expect(abs(cv.contentOffset.y - maxY) < 2, "must reach the bottom: offset=\(cv.contentOffset.y) maxY=\(maxY)")
     }
@@ -1110,7 +1111,7 @@ struct ChatListTests {
         // There is no socket: both requests fail.
         appState.markAllRead(conversations: ["read", "new"])
         #expect(appState.conversations.map(\.unread) == [false, false])
-        for _ in 0..<100 where !appState.pendingMarkReads.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        await waitUntil { appState.pendingMarkReads.isEmpty }
         #expect(appState.pendingMarkReads.isEmpty)
         #expect(appState.conversations.map(\.unread) == [false, true])
     }
@@ -1182,13 +1183,7 @@ struct ChatListTests {
         controller.view.layoutIfNeeded()
         controller.setInsets(top: 100, bottom: 72)
 
-        func waitForSettle() async {
-            for _ in 0..<12 {
-                try? await Task.sleep(for: .milliseconds(25))
-            }
-        }
-
-        await waitForSettle()
+        await atRest(controller)
         let cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         let baselineReloads = controller.fullReloadCount
 
@@ -1196,7 +1191,7 @@ struct ChatListTests {
         vm.applyEntry(.user(ProjectedUserEntry(seq: 3, id: "e3", text: "展示 Markdown")))
         vm.applyState(ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil))
         controller.isGenerating = true
-        await waitForSettle()
+        await atRest(controller)
         #expect(controller.fullReloadCount == baselineReloads, "appending user + thinking must stay incremental")
 
         let deltas = [
@@ -1215,7 +1210,7 @@ struct ChatListTests {
                         "delta": .string(delta),
                     ]),
                 ]))
-            await waitForSettle()
+            await atRest(controller)
             let draftCell = cv.visibleCells
                 .compactMap { $0 as? ChatRowCell }
                 .first { $0.rowView.currentRowId == "live-draft" }
@@ -1234,7 +1229,7 @@ struct ChatListTests {
         vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 4, id: "e4", parts: [.text(text: fullText)])))
         vm.applyState(.idle)
         controller.isGenerating = false
-        await waitForSettle()
+        await atRest(controller)
 
         let storedCell = cv.visibleCells
             .compactMap { $0 as? ChatRowCell }

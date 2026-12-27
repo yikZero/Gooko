@@ -22,7 +22,7 @@ import { ensureTlsIdentity } from "../src/tls.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
-import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { PATIENCE_MS, scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const NIGHT = { enabled: true, start: "22:00", end: "07:00" };
 const at = (iso: string) => new Date(iso).getTime();
@@ -167,12 +167,12 @@ test("hello keeps a zone Intl knows as the person's, the latest device's; an inv
   const mac = store.registerDevice("Mac");
   const phone = store.registerDevice("iPhone");
   const userId = mac.device.userId;
-  const port = 18000 + Math.floor(Math.random() * 20000);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1" });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1" });
+  const { port } = server;
   const hello = (token: string, extra: Record<string, unknown>) =>
     new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
-      const timer = setTimeout(() => reject(new Error("no welcome")), 5000);
+      const timer = setTimeout(() => reject(new Error("no welcome")), PATIENCE_MS);
       ws.on("error", reject);
       ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "macos", ...extra })));
       ws.on("message", (raw) => {

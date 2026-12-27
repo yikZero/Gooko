@@ -37,7 +37,7 @@ import {
   worktreeBranches,
   worktreeIncludePatterns,
 } from "../src/projects.ts";
-import { git, repoWithUpstream, scratch, TEST_USER, testHome, zhError } from "./helpers.ts";
+import { git, repoWithUpstream, scratch, TEST_USER, testHome, until, zhError } from "./helpers.ts";
 
 test("slugify keeps ASCII words and falls back for Chinese", () => {
   assert.equal(slugify("Fix the Token list!"), "fix-the-token-list");
@@ -205,8 +205,7 @@ test("a trashed worktree recorded before a restart is still deleted, though its 
   const { ino, dev } = statSync(moved);
   writeFileSync(ledger, JSON.stringify([{ path: moved, dev: dev + 4, ino, at: 0 }]));
   sweepTrash(ledger);
-  for (let i = 0; i < 100 && existsSync(moved); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.ok(!existsSync(moved));
+  await until(() => !existsSync(moved));
 });
 
 test("project scripts: per-folder setup and archive, reuse across folders, shared files, outside-root refusal", async () => {

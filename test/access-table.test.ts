@@ -13,6 +13,7 @@ import { mainOf } from "../src/people.ts";
 import type { AssistantInfo, ClientContext, RequestMethod } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { type IdKind, METHODS, type MethodSpec } from "../src/shared/methods.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
@@ -39,8 +40,7 @@ async function household(t: TestContext) {
   const secrets = new SecretVaults(home, store, new VaultKey(root, memoryKeyStore()));
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false, secrets });
   t.after(async () => {
-    await gooko.stop();
-    store.close();
+    await shutDown({ host, gooko, store }, 20_000);
   });
 
   const as = (userId: string): ClientContext =>

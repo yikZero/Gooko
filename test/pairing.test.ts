@@ -24,7 +24,7 @@ import type { HostInfo, ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { normalizeServerUrl } from "../src/shared/pairing-text.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, testStore } from "./helpers.ts";
+import { PATIENCE_MS, scratch, testStore } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 interface TestConnection {
@@ -306,9 +306,9 @@ test("the desktop app is local to its own host by showing the local secret in he
   const store = testStore(join(dir, "app.sqlite"));
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
-  const port = 18000 + Math.floor(Math.random() * 20000);
   const secret = "s".repeat(64);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", localSecret: () => secret });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", localSecret: () => secret });
+  const { port } = server;
   const isLocal = (getLocalSecret?: () => string | undefined) =>
     new Promise<boolean | undefined>((resolve, reject) => {
       const { token } = store.registerDevice("Mac");
@@ -316,7 +316,7 @@ test("the desktop app is local to its own host by showing the local secret in he
       const timer = setTimeout(() => {
         conn.close();
         reject(new Error("no welcome"));
-      }, 5000);
+      }, PATIENCE_MS);
       conn.on("message", (message) => {
         if (message.t !== "welcome") return;
         clearTimeout(timer);

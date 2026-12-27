@@ -17,7 +17,7 @@ import type { NewSuggestion } from "../src/tasks/suggestions.ts";
 import { Tasks, type TaskView } from "../src/tasks/tasks.ts";
 import { TaskWatch } from "../src/tasks/watch.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 import { makeTask, type TaskInput } from "./task-rows.ts";
 
 const ASSISTANT = "assistant_u-test_a1";
@@ -219,7 +219,6 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
   const ownDevice = store.registerDevice("Mac");
   const paired = store.redeemPairingCode(store.createPairingCode(bob.id, 60_000), "iPhone");
   assert.ok(paired.ok);
-  const port = 18000 + Math.floor(Math.random() * 20000);
   const none = () => undefined;
   // Only what the server asks of Gooko while devices connect and lists go out.
   const gooko = {
@@ -239,7 +238,8 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     },
     reads: { presenceChanged: none },
   };
-  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", homeRoot: dir, gooko: gooko as never });
+  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port: 0, bind: "127.0.0.1", homeRoot: dir, gooko: gooko as never });
+  const { port } = server;
   /** A device: what its welcome said its tasks are, and every `tasks` message after it. */
   const connect = (token: string) =>
     new Promise<{ ws: WebSocket; first: string[]; badge?: number; suggested: string[]; later: string[][]; laterSuggested: string[][] }>((resolve, reject) => {
@@ -265,10 +265,6 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
       ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" })));
       ws.on("error", reject);
     });
-  const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 100 && !ready(); i++) await new Promise((r) => setTimeout(r, 20));
-    assert.ok(ready(), "the message never came");
-  };
   try {
     // The first look after a start says every list once: done before anyone connects, not when its timer gets to it.
     watch.sync();
@@ -280,10 +276,10 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     // Her task changes: her device hears, his hears nothing.
     watch.tasks.update(hers.id, { title: "Hers, renamed" });
     watch.sync();
-    await until(() => theirs.later.length === 1);
+    await until(() => theirs.later.length === 1, "her device to hear of it");
     makeTask(store, watch.tasks, { userId: TEST_USER, list: TEST_MAIN, title: "Mine too" });
     watch.sync();
-    await until(() => mine.later.length === 1);
+    await until(() => mine.later.length === 1, "his device to hear of it");
     assert.deepEqual(theirs.later, [["Hers, renamed"]]);
     // Suggestions travel with the tasks, each person's own.
     assert.deepEqual([theirs.laterSuggested.at(-1), mine.laterSuggested.at(-1)], [["Hers to consider"], []]);

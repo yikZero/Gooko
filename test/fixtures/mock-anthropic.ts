@@ -170,8 +170,7 @@ export class MockAnthropic {
   #calls = 0;
   /** Answers a request with this text when it returns one, instead of the scripted reply (a summary request's checkpoint). */
   reply: ((request: WireRequest) => string | WireReply | undefined) | undefined;
-  /** Added to the context size the next answer reports, once: what makes Pi take a conversation for a long one. */
-  inflateNext = 0;
+  readonly #inflate = new Map<string, number>();
   readonly #waiters = new Set<() => void>();
 
   get url(): string {
@@ -188,6 +187,20 @@ export class MockAnthropic {
   async close(): Promise<void> {
     this.#server?.closeAllConnections();
     await new Promise<void>((resolve) => (this.#server ? this.#server.close(() => resolve()) : resolve()));
+  }
+
+  /**
+   * The next answer of this conversation reports a context larger by `tokens`, once: what makes Pi take it for a long
+   * one. Another conversation's request may come first, such as a run that keeps the memory.
+   */
+  inflateNext(conversation: string, tokens: number): void {
+    this.#inflate.set(conversation, tokens);
+  }
+
+  #inflateBy({ conversation = "" }: WireRequest): number {
+    const tokens = this.#inflate.get(conversation) ?? 0;
+    this.#inflate.delete(conversation);
+    return tokens;
   }
 
   /** Forgets what the cache holds, as after its lifetime ran out. */
@@ -246,9 +259,8 @@ export class MockAnthropic {
       input_tokens: tokens(cache.fresh),
       output_tokens: 1,
       cache_creation_input_tokens: tokens(cache.write),
-      cache_read_input_tokens: tokens(cache.read) + this.inflateNext,
+      cache_read_input_tokens: tokens(cache.read) + this.#inflateBy(request),
     };
-    this.inflateNext = 0;
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", ...plan.headers });
     const message = { id: `msg_mock_${n}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage };
     send("message_start", { message });
@@ -314,8 +326,7 @@ export class MockAnthropic {
     const fixed = planned;
     const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
     const calls = afterToolResult || fixed !== undefined || !hasTools ? [] : scriptedCalls(text);
-    const inflate = this.inflateNext;
-    this.inflateNext = 0;
+    const inflate = this.#inflateBy(request);
     const delay = afterToolResult ? 0 : Number(/\[DELAY:(\d+)\]/.exec(text)?.[1] ?? 0);
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
     const send = (event: string, data: Json) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);

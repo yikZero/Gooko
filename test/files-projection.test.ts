@@ -9,7 +9,7 @@ import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { autoRecall } from "../src/memory/recall.ts";
 import { runResultCard } from "../src/sessions/result-cards.ts";
 import { parseGookoUri } from "../src/shared/gooko-uri.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
@@ -50,9 +50,7 @@ test("FileScanQueue cleans up #inFlight so pending entries rescan when target ap
   // Now the file appears on disk; rescanning pending must archive it, bump media_rev, emit entry_updated, and index in search.
   writeFileSync(lateImg, TINY_PNG);
   queue.enqueuePending(TEST_MAIN);
-  for (let i = 0; i < 40 && updates.length === 0; i += 1) {
-    await new Promise((r) => setTimeout(r, 25));
-  }
+  await until(() => updates.length > 0);
   await queue.close();
 
   assert.equal(updates.length, 1);

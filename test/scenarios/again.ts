@@ -10,6 +10,7 @@ import { ConversationHost } from "../../src/conversations.ts";
 import { Gooko } from "../../src/gooko.ts";
 import { gookoHome } from "../../src/home.ts";
 import type { ClientContext, Command, ServerMessage } from "../../src/protocol.ts";
+import { drain, shutDown } from "../../src/shut-down.ts";
 import { Store } from "../../src/store.ts";
 import { LAB_MODEL } from "../e2e/prompt-lab.ts";
 import type { Stage } from "./stage.ts";
@@ -31,19 +32,12 @@ function open(root: string): Again {
     host,
     gooko,
     store,
-    close: async () => {
-      await host.drainAll(10_000);
-      await gooko.stop(10_000);
-      store.close();
-    },
+    close: () => shutDown({ host, gooko, store }, 20_000),
   };
 }
 
 /** The lab's own server ends as it does for an update: its turns settle, then it lets everything go. */
-export async function shutDown(lab: Stage): Promise<void> {
-  await lab.host.drainAll(20_000);
-  await lab.gooko.stop(10_000);
-}
+export const endFirst = (lab: Stage): Promise<void> => drain(lab, 30_000);
 
 export interface NextServer extends Again {
   send(id: string, command: Command, key?: string): Promise<ServerMessage>;

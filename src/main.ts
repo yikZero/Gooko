@@ -27,6 +27,7 @@ import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
 import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "./settings.ts";
+import { shutDown } from "./shut-down.ts";
 import { killEnding } from "./signals.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
@@ -179,8 +180,6 @@ watchFile(settingsFile, { interval: 2000, persistent: false }, () => {
 // A bug in one handler must not take the server (and every running turn) down.
 process.on("unhandledRejection", (reason) => console.error(`${new Date().toISOString()} unhandled rejection:`, reason));
 
-// Graceful drain: refuse new commands, let running turns settle and be stored, then close every connection. (Closing
-// Pi's stdin alone would abort the turns.) Clients stay connected meanwhile and see the turns finish.
 let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
@@ -190,18 +189,11 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     // Invalidate in-memory local secret first, then delete local.json so no local pairing succeeds while draining.
     localSecret = undefined;
     removeLocalCredential(serverDir);
-    // One budget for the whole shutdown, inside launchd's ExitTimeOut (180 s, scripts/launchd.sh): no new commands
-    // from now, setups 15 s, running turns the rest of 150 s, then each Pi gets its stop grace.
-    const deadline = Date.now() + 150_000;
     updateControl.dispose();
-    host.beginDrain();
-    await gooko.stop(15_000);
-    await host.drainAll(Math.max(10_000, deadline - Date.now()));
-    await gooko.dispose();
-    updates?.dispose();
     unwatchFile(settingsFile);
-    await server.close();
-    store.close();
+    // Inside launchd's ExitTimeOut (180 s, scripts/launchd.sh), with each agent's stop grace.
+    await shutDown({ host, gooko, server, store }, 150_000);
+    updates?.dispose();
     killEnding();
     process.exit(0);
   });

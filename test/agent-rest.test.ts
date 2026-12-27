@@ -1,11 +1,11 @@
 // What a conversation of an agent keeps for the process after this one (src/agent/session.ts): the messages that wait
 // for the running turn, and a turn that rests on a question to the person.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { agentLab, askTool, copyStore, until, waits } from "./fixtures/agent-lab.ts";
+import { agentLab, askTool, copyStore, waits } from "./fixtures/agent-lab.ts";
+import { until, WAITS_FOR_GO } from "./helpers.ts";
 import { scratch } from "./temp.ts";
 
 const ASK = { calls: [{ id: "ask", name: "ask_user", arguments: {} }] };
@@ -293,13 +293,13 @@ test("a message that waits when a question runs out of time is answered at once"
 async function askedBesideACommand() {
   const late = Promise.withResolvers<void>();
   const { asked, extension } = asking([], late.promise);
-  const command = { id: "slow", name: "bash", arguments: { command: "until [ -e go ]; do sleep 0.02; done; echo went" } };
+  const command = { id: "slow", name: "bash", arguments: { command: `${WAITS_FOR_GO}; echo went` } };
   const lab = await agentLab({ replies: [{ calls: [...ASK.calls, command] }], extension });
   const { over } = lab.send("which branch?");
   await asked;
   late.resolve();
   await new Promise((resolve) => setTimeout(resolve, 100));
-  return { lab, over, go: () => writeFileSync(join(dirname(lab.file), "work", "go"), "") };
+  return { lab, over, go: lab.go };
 }
 
 test("a question beside a command is rested on once the command is done", async () => {
@@ -361,7 +361,7 @@ test("messages that waited when the process died are answered in the next one, a
 test("a message that waited when the process died after the last answer starts a turn", async () => {
   let left: { file: string } | undefined;
   const before = await agentLab({
-    replies: [{ calls: [{ id: "quick", name: "bash", arguments: { command: "sleep 0.2" } }] }, { text: "done" }],
+    replies: [{ calls: [{ id: "quick", name: "bash", arguments: { command: WAITS_FOR_GO } }] }, { text: "done" }],
     extension: (pi) =>
       pi.on("turn_end", ({ message }) => {
         if (message.role === "assistant" && message.stopReason === "stop") left ??= died(before);
@@ -370,6 +370,7 @@ test("a message that waited when the process died after the last answer starts a
   const { over } = before.send("go");
   await until(() => before.said().includes("assistant: [toolCall]"));
   await before.send("next").became;
+  before.go();
   await over;
   const lab = await agentLab({ replies: [], after: left! });
   assert.equal(lab.said().at(-1), "assistant: done");
