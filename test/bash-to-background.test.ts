@@ -9,10 +9,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { movingBashOperations } from "../extensions/bash-to-background.ts";
 import { registerDescribedBash } from "../extensions/described-bash.ts";
-import { wrapperArgs } from "../src/jobs/command.ts";
+import { isAlive, wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { Jobs, jobsDir, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
-import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { letGo, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 type Handler = (event: Record<string, unknown>) => unknown;
 interface Outcome {
@@ -23,7 +23,7 @@ interface Outcome {
 function setup(
   t: TestContext,
   name: string,
-  options: { foregroundMs?: number; steeredMs?: number; maxLogBytes?: number; onHandOver?: () => Promise<void> } = {},
+  options: { foregroundMs?: number; steeredMs?: number; maxLogBytes?: number; quietMs?: number; onHandOver?: () => Promise<void> } = {},
 ) {
   const root = scratch(name);
   const home = testHome(root);
@@ -62,6 +62,7 @@ function setup(
       foregroundMs: options.foregroundMs ?? 400,
       steeredMs: options.steeredMs ?? 100,
       ...(options.maxLogBytes ? { maxLogBytes: options.maxLogBytes } : {}),
+      ...(options.quietMs ? { quietMs: options.quietMs } : {}),
       host: async <T>(method: string, payload: unknown) => {
         asked.push(method);
         const answer = handleJobDialog(jobs, row(), method, payload as Record<string, unknown>) as T;
@@ -119,32 +120,35 @@ function setup(
     jobs.stop();
     jobs = server();
   };
-  /** Ends told to the conversation from now until `ms` later, each once claimed and delivered. */
-  const told = async (ms: number): Promise<string[]> => {
+  /** The ends told to the conversation, each once claimed and delivered: `count` of them, and what comes right after. */
+  const told = async (count: number): Promise<string[]> => {
     const out: string[] = [];
-    for (const until = Date.now() + ms; Date.now() < until; await sleep(20)) {
+    const take = () => {
       const claim = jobs.claim("s1");
-      if (!claim) continue;
+      if (!claim) return;
       out.push(claim.content);
       jobs.delivered("s1", claim.ids);
-    }
+    };
+    await until(() => {
+      take();
+      return out.length >= count;
+    }, `${count} ends`);
+    for (const end = Date.now() + 300; Date.now() < end; await sleep(20)) take();
     return out;
   };
   return { root, cwd, dir, run, emit, steer, steerRead, asked, told, restart, jobs: () => jobs, list: () => jobs.list(row()) };
 }
 
+/** For `quietMs`: what a command left running is waited for to its end. */
+const TO_ITS_END = 10_000;
+
 const files = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
+
+/** What a command there wrote with `echo $! > pid`. */
+const pidIn = (cwd: string) => Number(readFileSync(join(cwd, "pid"), "utf8"));
 
 test("a command that ends in time answers as Pi's own bash does and leaves nothing behind", async (t) => {
-  const { cwd, dir, run, asked } = setup(t, "bash-quick", { foregroundMs: 20_000 });
+  const { cwd, dir, run, asked } = setup(t, "bash-quick", { foregroundMs: 20_000, quietMs: TO_ITS_END });
   const pi = createBashToolDefinition(cwd) as unknown as ToolDefinition;
   assert.deepEqual(await run("echo out; exit 3"), { text: "out\n\n\nCommand exited with code 3", isError: true });
   for (const command of [
@@ -154,7 +158,6 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
     "kill -9 $$",
     "cat; echo $0; pwd",
     "seq 1 5000 | tail -2500 | head -3",
-    "(sleep 0.05; echo late) & echo first",
     "echo 你好 | sed 's/好/们/'",
     "nosuchcommand",
   ]) {
@@ -162,25 +165,31 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
   }
   // Both outputs, in the order they were written. Not held against Pi's: it reads two pipes, whose order is chance.
   assert.deepEqual(await run("echo out; echo err >&2; echo end"), { text: "out\nerr\nend\n", isError: false });
+  // Nor this one: Pi hears what comes after the shell's end for 100 ms, which a busy machine can take to run the second echo.
+  assert.deepEqual(await run("(sleep 0.05; echo late) & echo first"), { text: "first\nlate\n", isError: false });
   // Linux opens the log anew for these and cuts it off; a Mac, where Gooko runs, writes on.
   if (process.platform === "darwin") assert.deepEqual(await run("echo a > /dev/stderr; echo b > /dev/stdout; echo c"), { text: "a\nb\nc\n", isError: false });
-  assert.deepEqual(await run("echo x; sleep 5", { timeout: 0.3 }), await run("echo x; sleep 5", { timeout: 0.3, tool: pi }));
+  const [ours, pis] = await Promise.all([run("echo x; sleep 60", { timeout: 2 }), run("echo x; sleep 60", { timeout: 2, tool: pi })]);
+  assert.deepEqual(ours, pis);
   assert.deepEqual(files(dir), []);
-  // What a command leaves running keeps its log: it may still write there.
-  assert.deepEqual(await run("sleep 3 & echo started"), { text: "started\n", isError: false });
-  assert.equal(files(dir).filter((name) => name.endsWith(".log")).length, 1);
   assert.deepEqual(asked, []);
+  // What a command leaves running keeps its log: it may still write there.
+  const left = setup(t, "bash-quick-left", { foregroundMs: 20_000 });
+  assert.deepEqual(await left.run("sleep 60 & echo $! > pid; echo started"), { text: "started\n", isError: false });
+  assert.equal(files(left.dir).filter((name) => name.endsWith(".log")).length, 1);
+  process.kill(pidIn(left.cwd), "SIGKILL");
 });
 
 test("a command that takes long goes on as the same process, and its end is told once", async (t) => {
-  const { dir, run, told, list } = setup(t, "bash-moves");
-  const moved = await run("echo pid=$$; sleep 1; echo done; exit 4");
+  const { cwd, dir, run, told, list } = setup(t, "bash-moves", { foregroundMs: 1000 });
+  const moved = await run(`echo pid=$$; ${WAITS_FOR_GO}; echo done; exit 4`);
   assert.equal(moved.isError, false);
   const [job] = list();
   assert.ok(job);
   assert.match(moved.text, new RegExp(`goes on in the background as ${job.id}[\\s\\S]*Log: ${job.logPath}\\nOutput so far:\\npid=\\d+$`));
-  assert.ok(alive(Number(/pid=(\d+)/.exec(moved.text)?.[1])), "the command itself goes on");
-  const ends = await told(1500);
+  assert.ok(isAlive(Number(/pid=(\d+)/.exec(moved.text)?.[1])), "the command itself goes on");
+  letGo(cwd);
+  const ends = await told(1);
   assert.equal(ends.length, 1);
   assert.match(ends[0]!, new RegExp(`${job.id}[\\s\\S]*exited with code 4`));
   assert.match(readFileSync(job.logPath, "utf8"), /^pid=\d+\ndone\n$/, "one run, all its output");
@@ -188,79 +197,85 @@ test("a command that takes long goes on as the same process, and its end is told
 });
 
 test("a command handed over survives the server: the next one tells its end, once", async (t) => {
-  const { run, told, list, restart } = setup(t, "bash-restart");
-  await run("sleep 1; echo survived");
+  const { cwd, run, told, list, restart } = setup(t, "bash-restart");
+  await run(`${WAITS_FOR_GO}; echo survived`);
   restart();
   assert.equal(list()[0]?.state, "running");
-  const ends = await told(1500);
+  letGo(cwd);
+  const ends = await told(1);
   assert.equal(ends.length, 1);
   assert.match(ends[0]!, /exited with code 0[\s\S]*survived/);
 });
 
 test("one that ends while the server takes it over is told by the server only", async (t) => {
-  const { run, told, list } = setup(t, "bash-race", { onHandOver: () => sleep(500) });
-  const moved = await run("sleep 0.6; echo over");
+  const { cwd, dir, run, told, list } = setup(t, "bash-race", {
+    onHandOver: () => {
+      letGo(cwd);
+      return until(() => files(dir).some((name) => name.endsWith(".exit")), "the command's end");
+    },
+  });
+  const moved = await run(`${WAITS_FOR_GO}; echo over`);
   assert.match(moved.text, /goes on in the background/);
   assert.equal(list().length, 1);
-  assert.equal((await told(600)).length, 1);
+  assert.equal((await told(1)).length, 1);
 });
 
 test("its time limit counts from its start and goes with it; one near its limit is left to reach it", async (t) => {
-  const { run, told, list } = setup(t, "bash-limit");
+  let askedAt = 0;
+  const { run, told, list } = setup(t, "bash-limit", {
+    onHandOver: async () => {
+      askedAt = Date.now();
+    },
+  });
   assert.deepEqual(await run("sleep 20", { timeout: 1 }), { text: "Command timed out after 1 seconds", isError: true });
   assert.equal(list().length, 0);
-  const started = Date.now();
   await run("sleep 60", { timeout: 11 });
   const [job] = list();
   assert.equal(job?.timeoutMs, 11_000);
-  assert.ok(job && Math.abs(job.startedAt - started) < 300);
-  assert.deepEqual(await told(300), []);
+  assert.ok(job && askedAt - job.startedAt >= 400, "the time in the foreground counts");
+  assert.deepEqual(await told(0), []);
 });
 
 test("Stop ends a command that is still in the foreground, also while it is being handed over", async (t) => {
   const early = setup(t, "bash-stop", { foregroundMs: 20_000 });
   const stop = new AbortController();
-  setTimeout(() => stop.abort(), 200);
-  const stopped = await early.run("echo pid=$$; sleep 30", { signal: stop.signal });
+  void until(() => existsSync(join(early.cwd, "up")), "the command to run").then(() => stop.abort());
+  const stopped = await early.run("echo pid=$$; touch up; sleep 60", { signal: stop.signal });
   assert.match(stopped.text, /Command aborted$/);
   const pid = Number(/pid=(\d+)/.exec(stopped.text)?.[1]);
   // Killed at once; the system may take a moment to clear it away.
-  for (const until = Date.now() + 2000; alive(pid) && Date.now() < until; ) await sleep(20);
-  assert.equal(alive(pid), false);
+  await until(() => !isAlive(pid), "it to be gone");
   assert.deepEqual(files(early.dir), []);
 
   // Also what it started in a process group of its own.
   const own = setup(t, "bash-stop-own", { foregroundMs: 20_000 });
   const stopOwn = new AbortController();
-  setTimeout(() => stopOwn.abort(), 400);
-  const child = Number(/child=(\d+)/.exec((await own.run("set -m; sleep 30 & echo child=$!; wait", { signal: stopOwn.signal })).text)?.[1]);
+  void until(() => existsSync(join(own.cwd, "up")), "the command to run").then(() => stopOwn.abort());
+  const child = Number(/child=(\d+)/.exec((await own.run("set -m; sleep 60 & echo child=$!; touch up; wait", { signal: stopOwn.signal })).text)?.[1]);
   assert.ok(child > 0);
-  for (const until = Date.now() + 2000; alive(child) && Date.now() < until; ) await sleep(20);
-  assert.equal(alive(child), false);
+  await until(() => !isAlive(child), "what it started to be gone");
 
   const during = new AbortController();
   const late = setup(t, "bash-stop-late", { onHandOver: async () => during.abort() });
   assert.match((await late.run("sleep 30", { signal: during.signal })).text, /aborted/);
   assert.notEqual(late.list()[0]?.state, "running");
-  assert.deepEqual(await late.told(400), [], "the person stopped it: no news");
+  assert.deepEqual(await late.told(0), [], "the person stopped it: no news");
 });
 
 test("a message to be read now frees the conversation sooner; one to be read later does not", async (t) => {
-  const { run, emit, steer, steerRead, list } = setup(t, "bash-steer", { foregroundMs: 1500, steeredMs: 200 });
+  const { run, emit, steer, steerRead, list } = setup(t, "bash-steer", { foregroundMs: 60_000, steeredMs: 200 });
   emit("input", { streamingBehavior: "followUp" });
   assert.match((await run("sleep 0.6; echo waited")).text, /^waited/);
-  const started = Date.now();
   setTimeout(() => {
     steer();
     steer();
   }, 300);
-  assert.match((await run("sleep 5")).text, /goes on in the background/);
-  assert.ok(Date.now() - started < 1200);
+  assert.match((await run("sleep 90")).text, /goes on in the background/);
   assert.equal(list().length, 1);
   // Pi hands over one a turn: the other still waits.
   emit("turn_start");
   steerRead();
-  assert.match((await run("sleep 6")).text, /goes on in the background/);
+  assert.match((await run("sleep 91")).text, /goes on in the background/);
   // Both read: the next command has its full time again.
   emit("turn_start");
   steerRead();
@@ -270,7 +285,7 @@ test("a message to be read now frees the conversation sooner; one to be read lat
 test("what follows it in the same message waits for the next turn", async (t) => {
   const { run, emit } = setup(t, "bash-batch");
   assert.equal(emit("tool_call", { toolName: "bash" }), undefined);
-  await run("sleep 5");
+  await run("sleep 60");
   assert.equal((emit("tool_call", { toolName: "read" }) as { block?: boolean }).block, true);
   emit("turn_start");
   assert.equal(emit("tool_call", { toolName: "read" }), undefined);
@@ -278,14 +293,14 @@ test("what follows it in the same message waits for the next turn", async (t) =>
 
 test("the same command is not started twice in a folder while it runs", async (t) => {
   const { run, list, jobs, root } = setup(t, "bash-twin");
-  await run("sleep 5");
+  await run("sleep 60");
   const [job] = list();
-  const again = await run("sleep 5 ");
+  const again = await run("sleep 60 ");
   assert.equal(again.isError, true);
   assert.match(again.text, new RegExp(`Not started: .*${job?.id}`));
   assert.equal(list().length, 1);
   jobs().halt({ id: "s1", userId: TEST_USER, cwd: root } as Parameters<Jobs["halt"]>[0], job!.id);
-  assert.match((await run("sleep 5")).text, /goes on in the background/);
+  assert.match((await run("sleep 60")).text, /goes on in the background/);
 });
 
 test("with no room for another it stays in the foreground, to its own end", async (t) => {
@@ -323,9 +338,9 @@ test("a command that prints without end does not hold Pi: its time limit, the si
     ticks += 1;
   }, 10);
   t.after(() => clearInterval(timer));
-  // At most 50 MB in that time, however fast the disk: the size limit is not what ends this one.
+  // At most 100 MB in that time, however fast the disk: the size limit is not what ends this one.
   const paced = "while :; do head -c 2000000 /dev/zero | tr '\\0' 'x'; sleep 0.02; done";
-  assert.match((await limit.run(paced, { timeout: 0.5 })).text, /timed out after 0\.5 seconds$/);
+  assert.match((await limit.run(paced, { timeout: 1 })).text, /timed out after 1 seconds$/);
   assert.ok(ticks >= 10, `Pi went on (${ticks} ticks)`);
   assert.deepEqual(files(limit.dir), []);
   const size = setup(t, "bash-flood-size", { foregroundMs: 20_000, maxLogBytes: 3 * 1024 * 1024 });
@@ -335,13 +350,12 @@ test("a command that prints without end does not hold Pi: its time limit, the si
 });
 
 test("what a command leaves printing is ended at the size limit; output written before its shell ended is no reason to wait", async (t) => {
-  const { dir, run } = setup(t, "bash-left-flood", { foregroundMs: 20_000, maxLogBytes: 30 * 1024 * 1024 });
-  const started = Date.now();
+  const { cwd, dir, run } = setup(t, "bash-left-flood", { foregroundMs: 40_000, maxLogBytes: 30 * 1024 * 1024 });
   assert.match((await run("yes &")).text, /\[Stopped: it printed more than 30 MB\]/);
-  assert.ok(Date.now() - started < 10_000);
   assert.deepEqual(files(dir), []);
-  // 25 MB, then a quiet child: done well before the limit.
-  assert.equal((await run("sleep 5 & head -c 25000000 /dev/zero | tr '\\0' 'x'", { timeout: 2 })).isError, false);
+  // 25 MB, then a quiet child: done before the child is, or the limit reached.
+  assert.equal((await run("sleep 60 & echo $! > pid; head -c 25000000 /dev/zero | tr '\\0' 'x'", { timeout: 30 })).isError, false);
+  process.kill(pidIn(cwd), "SIGKILL");
 });
 
 test("a flood is not read to its end: what its shell left printing writes faster than Pi takes it in", async (t) => {
@@ -360,24 +374,24 @@ test("a flood is not read to its end: what its shell left printing writes faster
 });
 
 test("a hand-over whose answer is lost is one all the same: the server tells, the call does not", async (t) => {
-  const { run, told, list } = setup(t, "bash-answer-lost", { onHandOver: () => Promise.reject(new Error("bridge gone")) });
-  assert.match((await run("sleep 1; echo once")).text, /goes on in the background/);
+  const { cwd, run, told, list } = setup(t, "bash-answer-lost", { onHandOver: () => Promise.reject(new Error("bridge gone")) });
+  assert.match((await run(`${WAITS_FOR_GO}; echo once`)).text, /goes on in the background/);
   assert.equal(list().length, 1);
-  assert.equal((await told(1500)).length, 1);
+  letGo(cwd);
+  assert.equal((await told(1)).length, 1);
 });
 
 test("its time limit also ends what its shell left printing", async (t) => {
-  const { cwd, run } = setup(t, "bash-left-printing", { foregroundMs: 20_000 });
-  const out = await run("(while true; do echo tick; sleep 0.02; done) & echo $! > pid", { timeout: 0.6 });
+  const { cwd, run } = setup(t, "bash-left-printing", { foregroundMs: 20_000, quietMs: TO_ITS_END });
+  const out = await run("(while true; do echo tick; sleep 0.02; done) & echo $! > pid", { timeout: 2 });
   assert.equal(out.isError, true);
-  assert.match(out.text, /timed out after 0\.6 seconds/);
-  const pid = Number(readFileSync(join(cwd, "pid"), "utf8"));
-  for (const until = Date.now() + 2000; alive(pid) && Date.now() < until; ) await sleep(20);
-  assert.equal(alive(pid), false);
+  assert.match(out.text, /timed out after 2 seconds/);
+  const pid = pidIn(cwd);
+  await until(() => !isAlive(pid), "it to be gone");
 });
 
 test("a command that signals its own group keeps its exit code; one that cannot be started leaves nothing", async (t) => {
-  const { dir, run } = setup(t, "bash-own-group", { foregroundMs: 20_000 });
+  const { dir, run } = setup(t, "bash-own-group", { foregroundMs: 20_000, quietMs: TO_ITS_END });
   assert.match((await run("trap 'exit 5' TERM; kill 0; sleep 1")).text, /exited with code 5$/);
   assert.match((await run("kill 0; sleep 1")).text, /exited with code 143$/);
   assert.match((await run("kill -9 0")).text, /exited with code 137$/);

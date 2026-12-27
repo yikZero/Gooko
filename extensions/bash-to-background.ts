@@ -22,6 +22,8 @@ const LIMIT_NEAR_MS = 10_000;
 /** After the server left it here (too many run already), it is asked again this much later. */
 const ASK_AGAIN_MS = 30_000;
 const TICK_MS = 100;
+/** What an ended command left running is heard until it says nothing for this long, as in Pi's bash. */
+const QUIET_MS = 100;
 /** Read of the log in one go. */
 const READ_BYTES = 1024 * 1024;
 const LEFTOVER_MS = 2_000;
@@ -41,6 +43,7 @@ export interface MoveOptions {
   readonly foregroundMs?: number;
   readonly steeredMs?: number;
   readonly maxLogBytes?: number;
+  readonly quietMs?: number;
 }
 
 export interface MoveCall {
@@ -88,6 +91,7 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
   const foregroundMs = options.foregroundMs ?? FOREGROUND_MS;
   const steeredMs = options.steeredMs ?? STEERED_MS;
   const maxLogBytes = options.maxLogBytes ?? MAX_LOG_BYTES;
+  const quietMs = options.quietMs ?? QUIET_MS;
   return {
     async exec(command, cwd, { onData, signal, timeout, env }) {
       if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("Invalid timeout: must be a finite number of seconds");
@@ -195,9 +199,11 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
         // As Pi: what the command left running may still have something to say, until it falls quiet or the time is up.
         await drain();
         const endedAt = ran();
+        let quiet = 0;
         while (!killed && ran() - endedAt < foregroundMs && isAlive(-pid)) {
           await sleep(TICK_MS);
-          if (!read()) break;
+          quiet = read() ? 0 : quiet + TICK_MS;
+          if (quiet >= quietMs) break;
           if (timeoutMs !== undefined && ran() >= timeoutMs) timedOut = true;
           if (timedOut || tooBig()) kill();
         }
