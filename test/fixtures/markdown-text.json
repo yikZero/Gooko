@@ -45,6 +45,11 @@
     "text": "中文重点中文 粗 a b c d 中文重点中文"
   },
   {
+    "why": "a name between double underscores is not emphasis, a phrase is",
+    "markdown": "def __init__(self), or __new__？ and __two words__",
+    "text": "def __init__(self), or __new__？ and two words"
+  },
+  {
     "why": "stars that are not emphasis",
     "markdown": "2 * 3 * 4, 2*3*4, a ** b ** c",
     "text": "2 * 3 * 4, 2*3*4, a ** b ** c"

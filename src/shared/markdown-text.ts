@@ -28,7 +28,8 @@ const TABLE_ROW = /^\|(.+)\|$/;
 const STRONG = /(\*\*\*|\*\*|~~)(?=\S)(.{0,1000}?\S)\1/g;
 // `*` and `_` inside a word are part of it (`2*3*4`, `snake_case_name`).
 const STAR = /(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?=[^\w*]|$)/g;
-const UNDERSCORE = /(^|\W)(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=\W|$)/g;
+// `__init__` typed without backticks is a name: the bubble shows it as typed, and a model writes bold with `**`.
+const UNDERSCORE = /(^|\W)(?!__[A-Za-z]\w*__(?:\W|$))(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=\W|$)/g;
 
 /** A comment of Gooko's cut short, on the last line. One that text further up only writes about hides nothing below it. */
 const CUT_COMMENT = /<!--gooko:[^\n]*$/;

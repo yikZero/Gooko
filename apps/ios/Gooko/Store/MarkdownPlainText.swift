@@ -35,7 +35,12 @@ public enum MarkdownPlainText {
     private static let emphasis: [(regex: NSRegularExpression, template: String)] = [
         (regex(#"(\*\*\*|\*\*|~~)(?=\S)(.{0,1000}?\S)\1"#), "$2"),
         (regex(#"(^|[^A-Za-z0-9_*])\*(?=[^\s*])([^*]*[^\s*])\*(?=[^A-Za-z0-9_*]|$)"#), "$1$2"),
-        (regex(#"(^|[^A-Za-z0-9_])(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=[^A-Za-z0-9_]|$)"#), "$1$3"),
+        // `__init__` typed without backticks is a name: the bubble shows it as typed, and a model writes bold with `**`.
+        (
+            regex(
+                #"(^|[^A-Za-z0-9_])(?!__[A-Za-z][A-Za-z0-9_]*__(?:[^A-Za-z0-9_]|$))(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=[^A-Za-z0-9_]|$)"#
+            ), "$1$3"
+        ),
     ]
     private static let marks: Set<Character> = ["\\", "`", "<", "[", "|", "*", "_", "~", "#", ">", "-", "+"]
 
