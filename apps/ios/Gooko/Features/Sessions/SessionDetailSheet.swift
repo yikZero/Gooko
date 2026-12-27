@@ -12,7 +12,8 @@ public struct SessionDetailSheet: View {
     @State private var changes: [SessionDiff.Scope: SessionDiff] = [:]
     @State private var loadingInfo = true
     @State private var loadingDiff = true
-    @State private var actionBusy = false
+    /// The merge or the setup action under way.
+    @State private var running: RpcMethod?
     @State private var errorMessage: String?
     /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
     @State private var prFollow: Bool?
@@ -21,6 +22,9 @@ public struct SessionDetailSheet: View {
     @State private var pendingMergeMethod: String?
     @State private var desk = TaskDesk()
     @State private var successHapticTick = 0
+
+    private var actionBusy: Bool { running != nil }
+    private var isConnected: Bool { appState.connectionStatus == .connected }
 
     public init(
         appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil
@@ -38,14 +42,8 @@ public struct SessionDetailSheet: View {
 
                 if conversation.setup == "failed" {
                     Section {
-                        Button(L10n.t("session.detail.retrySetup")) {
-                            Task { await runSetupAction(.sessionsSetupRetry) }
-                        }
-                        .font(GookoFont.body)
-                        Button(L10n.t("session.detail.skipSetup")) {
-                            Task { await runSetupAction(.sessionsSetupSkip) }
-                        }
-                        .font(GookoFont.body)
+                        setupButton(L10n.t("session.detail.retrySetup"), .sessionsSetupRetry)
+                        setupButton(L10n.t("session.detail.skipSetup"), .sessionsSetupSkip)
                     } header: {
                         sectionHeader(L10n.t("session.detail.setupFailedHeader"))
                     }
@@ -78,7 +76,7 @@ public struct SessionDetailSheet: View {
                             .font(GookoFont.meta)
                     }
                 }
-                .disabled(appState.connectionStatus != .connected)
+                .disabled(!isConnected)
             }
             .listStyle(.insetGrouped)
             .animation(.easeOut(duration: 0.18), value: loadingInfo)
@@ -94,9 +92,10 @@ public struct SessionDetailSheet: View {
                     Button(L10n.t("common.close")) { dismiss() }
                 }
             }
-            // Again when its folder is back (opened again) or its setup is through.
-            .task(id: conversation.setup) {
-                await loadOverview()
+            // Again when its folder is back (opened again), its setup is through or the connection is back.
+            .task(id: LoadKey(setup: conversation.setup, isConnected: isConnected)) {
+                // The connection lost under what is shown: that stays.
+                if isConnected || info == nil { await loadOverview() }
             }
             .confirmationDialog(
                 L10n.t("session.detail.mergeConfirmTitle"),
@@ -123,7 +122,26 @@ public struct SessionDetailSheet: View {
         }
     }
 
+    private struct LoadKey: Equatable {
+        let setup: String?
+        let isConnected: Bool
+    }
+
     // MARK: - Sections
+
+    private func setupButton(_ title: String, _ method: RpcMethod) -> some View {
+        Button {
+            Task { await runSetupAction(method) }
+        } label: {
+            HStack {
+                Text(title)
+                Spacer(minLength: 8)
+                if running == method { ProgressView().controlSize(.small) }
+            }
+            .font(GookoFont.body)
+        }
+        .disabled(actionBusy || !isConnected)
+    }
 
     @ViewBuilder
     private var nextActionSection: some View {
@@ -270,8 +288,13 @@ public struct SessionDetailSheet: View {
                                 pendingMergeMethod = "squash"
                             } label: {
                                 HStack(spacing: 7) {
+                                    // The spinner lies over the mark, so that the words stay where they are.
                                     Image(systemName: "arrow.triangle.merge")
                                         .font(GookoFont.secondaryMedium)
+                                        .opacity(running == .sessionsPrMerge ? 0 : 1)
+                                        .overlay {
+                                            if running == .sessionsPrMerge { ProgressView().controlSize(.small) }
+                                        }
                                     Text(L10n.t("session.detail.squashMerge"))
                                         .font(GookoFont.body)
                                 }
@@ -493,9 +516,9 @@ public struct SessionDetailSheet: View {
     }
 
     private func runSetupAction(_ method: RpcMethod) async {
-        actionBusy = true
+        running = method
         errorMessage = nil
-        defer { actionBusy = false }
+        defer { running = nil }
         do {
             _ = try await appState.request(
                 method: method, params: ["id": .string(conversation.id)]
@@ -517,9 +540,9 @@ public struct SessionDetailSheet: View {
     }
 
     private func mergePR(method: String, deleteRemoteBranch: Bool) async {
-        actionBusy = true
+        running = .sessionsPrMerge
         errorMessage = nil
-        defer { actionBusy = false }
+        defer { running = nil }
         do {
             _ = try await appState.request(
                 method: .sessionsPrMerge,

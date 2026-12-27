@@ -92,7 +92,10 @@ struct NotificationSettingsView: View {
         }
         .sensoryFeedback(.success, trigger: testPushSuccessTick)
         .refreshable { await reload() }
-        .task { await reload() }
+        .task(id: isConnected) {
+            // The connection lost under what is shown: that stays.
+            if isConnected || loading { await reload() }
+        }
         .onDisappear { testPushResetTask?.cancel() }
     }
 

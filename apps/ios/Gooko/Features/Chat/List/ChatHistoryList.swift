@@ -21,6 +21,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onNearTopEdgeChange: (Bool) -> Void
     var onNeedOlder: () -> Void
     var onContinue: () -> Void
+    /// A quick reply did not go: why.
+    var onSendFailed: (String) -> Void = { _ in }
     var onSelectText: (ChatPresentedText) -> Void
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void
@@ -119,6 +121,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
             }
         }
         controller.onContinue = onContinue
+        controller.onSendFailed = onSendFailed
         controller.onSelectText = onSelectText
         controller.onQuote = onQuote
         controller.onOpenQuote = onOpenQuote

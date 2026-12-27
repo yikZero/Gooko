@@ -22,6 +22,8 @@ public final class ConversationViewModel {
     public private(set) var compactionError: String?
     public private(set) var loadingHistory = false
     public private(set) var pendingDecisions: PendingDecisionBatch?
+    /// What the person has filled in of a question card and not sent (`decisionDraft(for:)`).
+    var decisionDraft: DecisionDraft?
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []
@@ -44,6 +46,24 @@ public final class ConversationViewModel {
 
     /// Incremented on every snapshot, so `ChatView` can resume paging older history after a resubscribe.
     public private(set) var snapshotTick: UInt64 = 0
+
+    /// The card's own, or an empty one: what was filled in of another card is not about this one.
+    func decisionDraft(for callId: String) -> DecisionDraft {
+        if let decisionDraft, decisionDraft.callId == callId { return decisionDraft }
+        return DecisionDraft(callId: callId)
+    }
+
+    /// Stop ends the turn or a compaction, and drops what waits. A long-term conversation's compaction (after its run)
+    /// shows only while something waits on it, and so does Stop.
+    var canStop: Bool {
+        state.isTurnGoing || !handoff.isEmpty || (state.isCompacting && !isLongTerm)
+    }
+
+    /// Whether the message at `seq` is among those in memory.
+    func covers(_ seq: Int) -> Bool {
+        guard loaded, let earliestSeq, let latestSeq else { return false }
+        return seq >= earliestSeq && seq <= latestSeq
+    }
 
     public var hasMoreHistory: Bool {
         loaded && rawState.entries.count < total && (earliestSeq ?? 0) > 1

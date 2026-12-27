@@ -19,7 +19,7 @@ extension View {
                     Label(L10n.t("home.openConversation"), systemImage: "bubble.left.and.bubble.right")
                 }
             }
-            if conversation.unread {
+            if conversation.unread, appState.connectionStatus == .connected {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     appState.markRead(conversation: conversation.id)

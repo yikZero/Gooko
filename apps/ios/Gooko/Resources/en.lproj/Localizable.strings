@@ -21,6 +21,7 @@
 "common.later" = "Later";
 "common.dismiss" = "Dismiss";
 "common.failed" = "Failed";
+"common.loadFailed" = "Couldn’t load";
 "common.offline" = "Offline";
 "common.search" = "Search";
 "common.all" = "All";

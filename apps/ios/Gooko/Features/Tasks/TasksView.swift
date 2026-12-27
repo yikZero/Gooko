@@ -249,18 +249,7 @@ private struct DoneTasksList: View {
             if more && isConnected && (answers > 0 || (failed && !groups.isEmpty)) {
                 Group {
                     if failed {
-                        Button {
-                            Task { await load() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(L10n.t("tasks.done.failed")).foregroundStyle(.secondary)
-                                Text(L10n.t("common.retry"))
-                            }
-                            .font(GookoFont.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.pressable)
+                        LoadRetryRow { Task { await load() } }
                     } else {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 44)

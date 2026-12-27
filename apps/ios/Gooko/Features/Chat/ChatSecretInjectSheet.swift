@@ -205,6 +205,8 @@ struct ChatSecretInjectSheet: View {
                     .disabled(!canSubmit)
                 }
             }
+            // As Cancel: put away now, nobody would hear that it was not saved.
+            .interactiveDismissDisabled(busy || authorizingName != nil)
             .task {
                 guard let conversationId else { return }
                 loadingSnapshot = true

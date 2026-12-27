@@ -200,7 +200,7 @@ struct SuggestionDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.close")) { dismiss() }
+                    Button(L10n.t("common.close")) { dismiss() }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction")) {
@@ -211,6 +211,8 @@ struct SuggestionDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        // Put away now, nobody would hear that it did not go through.
+        .interactiveDismissDisabled(busy)
         // Answered elsewhere, taken back or past its time: nothing left to answer.
         .onChange(of: appState.suggestions.contains { $0.id == opened.id }) { _, waiting in
             if !waiting && !busy { dismiss() }

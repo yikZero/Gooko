@@ -504,28 +504,22 @@ public final class AppState {
     }
 
     /// Loads an anchor window centered on `seq` (`0` = latest tail).
-    @discardableResult
     public func loadHistoryAround(
         conversation id: String,
         seq: Int,
         before: Int = 35,
         after: Int = 35
-    ) async -> HistoryAroundResponse? {
-        guard connectionStatus == .connected else { return nil }
+    ) async throws {
         let params: [String: JSONValue] = [
             "id": .string(id),
             "seq": .number(Double(max(0, seq))),
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
-        guard
-            let decoded = try? await fetch(
-                HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params,
-                timeout: .seconds(15)),
-            !Task.isCancelled
-        else { return nil }
-        await showWindow(decoded, conversation: id)
-        return decoded
+        let window = try await fetch(
+            HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params, timeout: .seconds(15))
+        try Task.checkCancellation()
+        await showWindow(window, conversation: id)
     }
 
     /// Puts a window of the history on screen. One that reaches the newest message goes on live, and asks for what came

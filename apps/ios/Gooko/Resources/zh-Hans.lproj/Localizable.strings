@@ -21,6 +21,7 @@
 "common.later" = "稍后";
 "common.dismiss" = "知道了";
 "common.failed" = "失败";
+"common.loadFailed" = "加载失败";
 "common.offline" = "离线";
 "common.search" = "搜索";
 "common.all" = "全部";

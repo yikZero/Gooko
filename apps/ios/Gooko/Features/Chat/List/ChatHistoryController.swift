@@ -31,6 +31,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Near the oldest loaded message with everything laid out: time for an older page (the page decides if it can).
     var onNeedOlder: () -> Void = {}
     var onContinue: () -> Void = {}
+    var onSendFailed: (String) -> Void = { _ in }
     /// The `Dock.next` call a quick reply was just sent for: its buttons stay away unless the send fails.
     var quickReplySent: String?
     var onSelectText: (ChatPresentedText) -> Void = { _ in }

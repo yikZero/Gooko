@@ -184,6 +184,8 @@ struct NewTaskSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        // As Cancel: put away now, nobody would hear that it did not start.
+        .interactiveDismissDisabled(busy)
     }
 
     private func propertyPill(_ title: String, systemImage: String, active: Bool) -> some View {

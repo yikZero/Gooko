@@ -16,6 +16,8 @@ struct ChatHistorySheet: View {
     @State private var model = ChatHistoryModel()
     @State private var isSearching: Bool
     @State private var isPickingDay = false
+    /// Counts the taps on "Retry": each loads the list anew.
+    @State private var retries = 0
 
     init(
         appState: AppState, conversationId: String, assistantName: String?, search: Binding<ChatHistorySearch>,
@@ -61,7 +63,7 @@ struct ChatHistorySheet: View {
         )
         // The day and Done stay in reach while the field has the keyboard.
         .searchPresentationToolbarBehavior(.avoidHidingContent)
-        .task(id: LoadKey(search: search, isConnected: isConnected)) {
+        .task(id: LoadKey(search: search, isConnected: isConnected, retries: retries)) {
             await model.load(search, conversation: conversationId, appState: appState)
             // While the host still builds its index, more turns up by itself.
             while model.indexing != nil, !Task.isCancelled {
@@ -75,6 +77,7 @@ struct ChatHistorySheet: View {
     private struct LoadKey: Equatable {
         let search: ChatHistorySearch
         let isConnected: Bool
+        let retries: Int
     }
 
     // MARK: - What to look for
@@ -233,7 +236,9 @@ struct ChatHistorySheet: View {
     /// The end of the list: the page before is asked for when it comes into sight.
     @ViewBuilder
     private var more: some View {
-        if model.hasMore {
+        if model.hasMore && model.moreFailed {
+            LoadRetryRow { Task { await model.loadMore(conversation: conversationId, appState: appState) } }
+        } else if model.hasMore {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -247,15 +252,19 @@ struct ChatHistorySheet: View {
     private var emptyState: some View {
         if model.records.isEmpty {
             if model.isLoading {
-                EmptyView()
+                LateProgressView()
             } else if model.isOffline && (search.kind != .message || search.query.isEmpty) {
                 ContentUnavailableView(
                     L10n.t("common.offline"), systemImage: "wifi.slash",
                     description: Text(L10n.t("chat.history.offlineHint")))
             } else if let errorMessage = model.errorMessage {
-                ContentUnavailableView(
-                    L10n.t("chat.history.failed"), systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage))
+                ContentUnavailableView {
+                    Label(L10n.t("chat.history.failed"), systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button(L10n.t("common.retry")) { retries += 1 }
+                }
             } else if !search.query.isEmpty {
                 ContentUnavailableView.search(text: search.query)
             } else {
@@ -298,5 +307,19 @@ struct ChatHistorySheet: View {
 
     private func open(_ file: FileObject) {
         HostFileOpener.shared.open(HostFile(file), appState: appState) { UIViewController.topMost }
+    }
+}
+
+/// A spinner only for what takes a while: most answers are there before it would be seen.
+private struct LateProgressView: View {
+    @State private var isLate = false
+
+    var body: some View {
+        ProgressView()
+            .opacity(isLate ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(300))
+                isLate = true
+            }
     }
 }

@@ -48,8 +48,9 @@ public struct SecretsSettingsView: View {
         .refreshable {
             await reload()
         }
-        .task {
-            await reload()
+        .task(id: appState.connectionStatus == .connected) {
+            // The connection lost under what is shown: that stays.
+            if appState.connectionStatus == .connected || loading { await reload() }
         }
         .sheet(isPresented: $showAddSheet) {
             ChatSecretInjectSheet(appState: appState, conversationId: nil) { updated in
