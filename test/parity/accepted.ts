@@ -53,4 +53,9 @@ export const accepted: readonly Accepted[] = [
       /^conversations\.main \d+\.requests\[4\]\.messages\[\d+\]\.content\[\+0\]: \(nothing\) → "Updated system prompt section \\"(codemode|mcp_servers)\\"/,
     why: "Signing in to one server connects the two beside it again. Whether they are up by the turn's first request is chance, and the agent is told which it is.",
   },
+  {
+    scenario: /^compaction\//,
+    difference: /live\.events\[\+\d+\]: \(nothing\) → "state \{\\"running\\":true,\\"streaming\\":false\}"$/,
+    why: "The scenario compacts as soon as a turn is over. On a slow machine the app still hears that the turn is over first, as after every other one.",
+  },
 ];
