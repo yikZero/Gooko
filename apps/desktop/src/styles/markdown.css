@@ -168,8 +168,8 @@
 .gooko-prose [data-streamdown="mermaid-block"] > div:first-child::before {
   content: "";
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin-right: 8px;
   background: currentColor;
   mask:

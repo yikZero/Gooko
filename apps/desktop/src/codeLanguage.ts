@@ -4,6 +4,8 @@ import LANGUAGES from "./codeLanguages.json";
 
 export interface CodeMark {
   readonly path: string;
+  /** In px, if not the usual 14: a full square is drawn smaller and a wide mark larger, so all look the same size. */
+  readonly size?: number;
   readonly color?: string;
   readonly dark?: string;
 }

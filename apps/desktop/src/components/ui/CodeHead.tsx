@@ -10,13 +10,15 @@ import { Tooltip } from "./Tooltip.tsx";
 import { useCopyFeedback } from "./useCopyFeedback.ts";
 
 function LanguageMark({ mark }: { mark: CodeMark | undefined }) {
+  // The page with brackets has room around it on its grid.
+  const size = mark ? (mark.size ?? 14) : 16;
   return (
     <svg
       {...stylex.props(styles.mark)}
       style={mark?.color ? { color: `light-dark(${mark.color}, ${mark.dark ?? mark.color})` } : undefined}
       viewBox="0 0 24 24"
-      width={16}
-      height={16}
+      width={size}
+      height={size}
       aria-hidden="true"
     >
       {mark ? (
@@ -47,7 +49,9 @@ export function CodeHead({ language, filename, folder, children }: { language?: 
   const title = useCodeTitle(language, filename);
   return (
     <div {...stylex.props(styles.head)} data-code-head="">
-      <LanguageMark mark={codeLanguage(language, filename).mark} />
+      <span {...stylex.props(styles.slot)}>
+        <LanguageMark mark={codeLanguage(language, filename).mark} />
+      </span>
       <span {...stylex.props(styles.title)} title={folder ? `${folder}/${title}` : title}>
         <span {...stylex.props(styles.name)}>{title}</span>
         {folder && <span {...stylex.props(styles.folder)}>{folder}</span>}
@@ -106,6 +110,8 @@ const styles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
   },
+  // One width for all, so the titles stand in one line; a wide mark goes a little past it.
+  slot: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 16, justifyContent: "center" },
   mark: { display: "block", flex: "none", color: colors.muted },
   // The folder gives way first, then the name.
   title: { display: "flex", flex: 1, minWidth: 0, gap: 8, whiteSpace: "nowrap" },
