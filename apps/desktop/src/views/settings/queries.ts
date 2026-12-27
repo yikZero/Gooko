@@ -36,19 +36,19 @@ export const settingsKeys = {
 export const snapshotQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.snapshot,
-    queryFn: () => client.request("get_settings"),
+    queryFn: () => client.request("settings.get"),
   });
 
 export const modelAuthQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.modelAuth,
-    queryFn: () => client.request("model_auth", { action: "list" }),
+    queryFn: () => client.request("models.auth.list"),
   });
 
 export const setupQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.setup,
-    queryFn: () => client.request("setup_status"),
+    queryFn: () => client.request("setup.get"),
   });
 
 /**
@@ -63,13 +63,13 @@ export function prefetchSettings(queryClient: QueryClient, client: GookoClient):
 export const automationQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.automation,
-    queryFn: () => client.request("get_automation_status"),
+    queryFn: () => client.request("automation.get"),
   });
 
 /** An automation request that answers with the whole status (saving a switch, opening or stopping the browser). */
 export function useAutomationAction<P extends Record<string, unknown>>(
   client: GookoClient,
-  method: Extract<RequestMethod, "save_automation_settings" | "browser_open_login" | "browser_stop" | "computer_install" | "computer_grant">,
+  method: Extract<RequestMethod, "automation.update" | "browser.openLogin" | "browser.stop" | "computer.install" | "computer.grant">,
 ) {
   const queryClient = useQueryClient();
   return useMutation({

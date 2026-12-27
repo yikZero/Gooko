@@ -271,7 +271,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.ok(store.deviceByToken(okLocal.token));
 
     const created = a.next((m) => m.t === "response" && m.key === "pair-req");
-    a.send({ t: "request", key: "pair-req", method: "create_pairing", params: {} });
+    a.send({ t: "request", key: "pair-req", method: "devices.createPairing", params: {} });
     const createdReply = (await created) as Extract<ServerMessage, { t: "response" }>;
     const offer = createdReply.result as { code?: string; link?: string } | undefined;
     assert.ok(offer?.code && offer?.link?.startsWith("gooko://pair#"));

@@ -52,7 +52,7 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
         const cur = snapshotRef.current?.settings;
         if (!cur) return false;
         try {
-          const next = await client.request("save_settings", {
+          const next = await client.request("settings.update", {
             publicUrls: [...(cur.publicUrls ?? []), trimmed],
           });
           applySnapshot(next);

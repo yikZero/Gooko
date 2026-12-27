@@ -52,7 +52,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
   useEffect(() => {
     let live = true;
     client
-      .request("browse")
+      .request("projects.browse")
       .then((answer) => live && setFolders(answer.folders))
       .catch((reason) => live && setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => live && setLoading(false));

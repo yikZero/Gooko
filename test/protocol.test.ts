@@ -33,16 +33,16 @@ test("client messages are validated before use", () => {
   });
   assert.equal(parse({ t: "request", key: "k", method: "drop_database", params: {} }), undefined);
   assert.equal(parse({ t: "request", key: "k", method: "browse", params: [] }), undefined);
-  assert.deepEqual(parse({ t: "request", key: "k", method: "revoke_device", params: { id: "d1" } }), {
+  assert.deepEqual(parse({ t: "request", key: "k", method: "devices.revoke", params: { id: "d1" } }), {
     t: "request",
     key: "k",
-    method: "revoke_device",
+    method: "devices.revoke",
     params: { id: "d1" },
   });
-  assert.deepEqual(parse({ t: "request", key: "k", method: "create_pairing", params: {} }), {
+  assert.deepEqual(parse({ t: "request", key: "k", method: "devices.createPairing", params: {} }), {
     t: "request",
     key: "k",
-    method: "create_pairing",
+    method: "devices.createPairing",
     params: {},
   });
   assert.deepEqual(parse({ t: "pair_local", secret: "abc", name: "Mac mini" }), {
@@ -200,7 +200,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   };
   const none = () => () => undefined;
   const gooko = {
-    handle: async (method: string) => (method === "history_around" ? around : {}),
+    handle: async (method: string) => (method === "conversations.history.getAround" ? around : {}),
     tasks: { watch: none, blockedSeen: () => 0, tasks: { list: () => [] } },
     projects: () => [],
     assistants: () => [],
@@ -232,7 +232,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   // The request comes after the subscribe on the same socket: a snapshot would have come before its answer.
   const asked = [
     { t: "subscribe", conversation: TEST_MAIN },
-    { t: "request", key: "k1", method: "update_proxy", params: {} },
+    { t: "request", key: "k1", method: "server.update.getProxy", params: {} },
   ];
   const aroundOf = (got: readonly ServerMessage[]) => {
     const answer = got.find((m) => m.t === "response" && m.key === "k2");
@@ -243,7 +243,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   const paged = [
     ...asked,
     { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 },
-    { t: "request", key: "k2", method: "history_around", params: { conversation: TEST_MAIN, anchorSeq: 0 } },
+    { t: "request", key: "k2", method: "conversations.history.getAround", params: { id: TEST_MAIN, seq: 0 } },
   ];
   const pageOf = (got: readonly ServerMessage[]) => got.find((m) => m.t === "history");
   const answered = (got: readonly ServerMessage[]) => pageOf(got) !== undefined && aroundOf(got) !== undefined;

@@ -180,43 +180,43 @@ test("mark_read from a Mac nobody is at leaves the conversation unread and the p
     store.setUnread(conv, true);
     const desk = await open(macDevice.token, "macos", "away");
     // The Mac idled into `away` with Gooko still in front: its read waits.
-    assert.deepEqual(await desk.ask("mark_read", { conversation: conv }), { pending: true });
+    assert.deepEqual(await desk.ask("conversations.markRead", { id: conv }), { pending: true });
     assert.equal(unread(), true, "nobody at the Mac: still unread");
     assert.deepEqual(reads, [], "the phone keeps its notification");
 
     // Still nobody there (another app in front is `present`, not looking at Gooko): nothing yet.
-    await desk.ask("set_client_state", { state: "present", canNotify: true });
+    await desk.ask("client.setState", { state: "present", canNotify: true });
     assert.equal(unread(), true);
     // The person is back at Gooko: the kept read is applied, with the Mac as reader.
-    await desk.ask("set_client_state", { state: "focused", conversationId: conv, canNotify: true });
+    await desk.ask("client.setState", { state: "focused", conversationId: conv, canNotify: true });
     assert.equal(unread(), false);
     assert.deepEqual(reads, [`${conv}:${macDevice.device.id}`]);
 
     // A device someone is at reads at once.
     store.setUnread(conv, true);
-    assert.deepEqual(await desk.ask("mark_read", { conversation: conv }), {});
+    assert.deepEqual(await desk.ask("conversations.markRead", { id: conv }), {});
     assert.equal(unread(), false);
     assert.equal(reads.length, 2);
 
     // A phone whose `mark_read` overtakes its own state frame: kept, then read once it says it is in front.
     store.setUnread(conv, true);
     const pocket = await open(phoneDevice.token, "ios", "away");
-    assert.deepEqual(await pocket.ask("mark_read", { conversation: conv }), { pending: true });
+    assert.deepEqual(await pocket.ask("conversations.markRead", { id: conv }), { pending: true });
     assert.equal(unread(), true);
-    await pocket.ask("set_client_state", { state: "focused", conversationId: conv });
+    await pocket.ask("client.setState", { state: "focused", conversationId: conv });
     assert.equal(unread(), false);
     assert.deepEqual(reads.at(-1), `${conv}:${phoneDevice.device.id}`);
 
     // A device that disconnects loses its kept read: coming back later does not read what arrived meanwhile.
     store.setUnread(conv, true);
-    await desk.ask("set_client_state", { state: "away", canNotify: true });
-    assert.deepEqual(await desk.ask("mark_read", { conversation: conv }), { pending: true });
+    await desk.ask("client.setState", { state: "away", canNotify: true });
+    assert.deepEqual(await desk.ask("conversations.markRead", { id: conv }), { pending: true });
     const closed = new Promise((resolve) => desk.ws.once("close", resolve));
     desk.ws.close();
     await closed;
     await new Promise((resolve) => setTimeout(resolve, 50));
     const back = await open(macDevice.token, "macos", "away");
-    await back.ask("set_client_state", { state: "focused", conversationId: conv, canNotify: true });
+    await back.ask("client.setState", { state: "focused", conversationId: conv, canNotify: true });
     assert.equal(unread(), true, "the dropped read was not applied");
     assert.equal(reads.length, 3);
     back.ws.close();

@@ -240,7 +240,7 @@ test("the host tells the desktop app on its own Mac which proxy its traffic take
           resolve(message.result);
         };
         socket.on("message", on);
-        socket.send(JSON.stringify({ t: "request", key, method: "update_proxy", params: {} }));
+        socket.send(JSON.stringify({ t: "request", key, method: "server.update.getProxy", params: {} }));
       });
     assert.deepEqual(await ask("r1"), { proxy: "http://192.168.1.2:6152" });
     assert.deepEqual(await ask("r0", remote), { proxy: null }, "the host's proxy is for the app on the host, not for another Mac");

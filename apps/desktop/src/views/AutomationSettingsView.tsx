@@ -44,9 +44,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const [asked, setAsked] = useState(false);
   const refreshing = asked && statusQuery.isFetching;
   const loadError = statusQuery.isError ? errorText(statusQuery.error) : "";
-  const save = useAutomationAction<Partial<Record<"browserControl" | "computerControl", AutomationControlSettings>>>(client, "save_automation_settings");
-  const openBrowser = useAutomationAction(client, "browser_open_login");
-  const closeBrowser = useAutomationAction(client, "browser_stop");
+  const save = useAutomationAction<Partial<Record<"browserControl" | "computerControl", AutomationControlSettings>>>(client, "automation.update");
+  const openBrowser = useAutomationAction(client, "browser.openLogin");
+  const closeBrowser = useAutomationAction(client, "browser.stop");
   const saving = save.isPending;
   const browserBusy = openBrowser.isPending ? "open" : closeBrowser.isPending ? "stop" : null;
 

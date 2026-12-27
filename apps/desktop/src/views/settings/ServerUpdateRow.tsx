@@ -108,7 +108,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     };
   }, []);
 
-  const request = useCallback((op: "state" | "check") => client.request("server_update", { op }, undefined, op === "check" ? 60_000 : 10_000), [client]);
+  const request = useCallback((op: "get" | "check") => client.request(`server.update.${op}`, {}, undefined, op === "check" ? 60_000 : 10_000), [client]);
   const setState = useCallback(
     (next: ServerUpdateState) => {
       queryClient.setQueryData(settingsKeys.serverUpdate, next);
@@ -120,7 +120,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
   // During a run the server restarts: requests fail for a moment, then answer from the new process.
   const stateQuery = useQuery({
     queryKey: settingsKeys.serverUpdate,
-    queryFn: () => request("state"),
+    queryFn: () => request("get"),
     enabled,
     refetchInterval: (query) => (query.state.data?.run?.status === "running" || starting ? 2000 : false),
   });
@@ -145,7 +145,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     if (!to) return;
     setStarting(true);
     try {
-      setState(await client.request("server_update", { op: "start", to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
+      setState(await client.request("server.update.start", { to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
     } catch (error) {
       toast.error(errorText(error));
     } finally {

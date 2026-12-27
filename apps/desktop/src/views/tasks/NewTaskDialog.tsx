@@ -253,10 +253,10 @@ export function NewTaskDialog({
       };
       const payload = JSON.stringify(params);
       if (attempt.current?.payload !== payload) attempt.current = { key: crypto.randomUUID(), payload };
-      const answer = await client.request("create_session", params, attempt.current.key);
+      const answer = await client.request("sessions.create", params, attempt.current.key);
       attempt.current = undefined;
       onClose();
-      onStarted(answer.conversation, project?.id);
+      onStarted(answer.id, project?.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {

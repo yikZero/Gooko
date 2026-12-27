@@ -33,7 +33,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const automationQueryState = useQuery({ ...automationQuery(client), enabled: connected });
   const automation = automationQueryState.data;
   const hostLoading = connected && automationQueryState.isPending && automationQueryState.isFetching;
-  const save = useAutomationAction<{ keepAwake: KeepAwakeMode }>(client, "save_automation_settings");
+  const save = useAutomationAction<{ keepAwake: KeepAwakeMode }>(client, "automation.update");
   const saving = save.isPending;
 
   const { isLocal, host, screenSharing } = useHostPlace(client);

@@ -233,7 +233,7 @@ const okLocal = await pairReply({ t: "pair_local", secret: localSecret, name: "L
 check("pair_local issues device token for valid secret", okLocal.t === "paired" && Boolean(store.deviceByToken(okLocal.token)));
 
 const created = a.next((m) => m.t === "response" && m.key === "pair-req");
-a.send({ t: "request", key: "pair-req", method: "create_pairing", params: {} });
+a.send({ t: "request", key: "pair-req", method: "devices.createPairing", params: {} });
 const createdReply = (await created) as Extract<ServerMessage, { t: "response" }>;
 const offer = createdReply.result as { code?: string; link?: string } | undefined;
 check("create_pairing returns a pairing link and code", Boolean(offer?.code && offer?.link?.startsWith("gooko://pair#")));

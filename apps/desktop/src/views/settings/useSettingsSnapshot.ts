@@ -81,7 +81,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
     async (patch: Record<string, unknown>, note?: string, refreshModels = false) => {
       setError("");
       try {
-        const next = await client.request("save_settings", patch);
+        const next = await client.request("settings.update", patch);
         applySnapshot(next);
         // The getting-started guide counts what they said about themselves.
         if ("userContext" in patch) void queryClient.invalidateQueries({ queryKey: ONBOARDING_KEY });

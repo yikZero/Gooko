@@ -15,7 +15,7 @@ test("list_models names the default model, and the model and thinking an assista
     { provider: "acme", id: "deep", name: "Deep" },
   ];
   const ctx = { home, isDraining: () => false, host: { availableModels: async () => models } } as never;
-  const list = () => handleGookoRequest(ctx, "list_models", {}, "k", { userId: TEST_USER } as never) as Promise<Record<string, unknown>>;
+  const list = () => handleGookoRequest(ctx, "models.list", {}, "k", { userId: TEST_USER } as never) as Promise<Record<string, unknown>>;
 
   saveSettings(home, { model: "acme/fast" });
   assert.deepEqual([(await list()).default, (await list()).assistantDefault], ["acme/fast", "acme/fast"]);

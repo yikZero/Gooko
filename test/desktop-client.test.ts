@@ -150,7 +150,7 @@ test("a wake-up from a server one protocol behind has its line, however it comes
   const woken = (seq: number) =>
     ({ seq, id: `t${seq}`, kind: "trigger", intent: "job", name: "Background command", absorb: true, body: "It ended." }) as unknown as ProjectedEntry;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t !== "request" || message.method !== "history_around") return;
+    if (message.t !== "request" || message.method !== "conversations.history.getAround") return;
     reply({
       t: "response",
       key: message.key,
@@ -203,7 +203,7 @@ test("a turn that goes on shows as going with a server that does not say when it
 
 test("a page read around a search hit keeps its messages when the conversation list changes", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t === "request" && message.method === "history_around") {
+    if (message.t === "request" && message.method === "conversations.history.getAround") {
       const entry = { seq: 1, id: "e1", kind: "user", text: "hi" };
       const result = { conversation: "s1", epoch: 1, total: 1, anchorSeq: 1, entries: [entry], hasOlder: false, hasNewer: false, archived: true };
       reply({ t: "response", key: message.key, result });
@@ -223,7 +223,7 @@ test("a page read around a search hit keeps its messages when the conversation l
 test("a search hit opened with its conversation is shown whether the snapshot or the page around it comes first", async (ctx) => {
   let answer: (() => void) | undefined;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t !== "request" || message.method !== "history_around") return;
+    if (message.t !== "request" || message.method !== "conversations.history.getAround") return;
     const seq = Number(message.params.seq);
     const entries = page(seq - 5, 11);
     const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: true, archived: false };

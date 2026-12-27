@@ -62,7 +62,7 @@ export function ProjectDialog({
   useEffect(() => {
     let live = true;
     client
-      .request("browse")
+      .request("projects.browse")
       .then((answer) => live && setHostFolders(answer.folders))
       .catch((reason) => live && setError(String(reason instanceof Error ? reason.message : reason)))
       .finally(() => live && setLoading(false));
@@ -125,7 +125,7 @@ export function ProjectDialog({
         folders: selected.map((f) => ({ path: f.path })),
       };
       if (title.trim()) params.title = title.trim();
-      const answer = await client.request("save_project", params);
+      const answer = await client.request("projects.save", params);
       if (mountedRef.current) onAdded(answer.id);
     } catch (reason) {
       if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));

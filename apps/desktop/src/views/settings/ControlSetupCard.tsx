@@ -43,8 +43,8 @@ export function ControlSetupCard({
 }) {
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
-  const install = useAutomationAction(client, "computer_install");
-  const grant = useAutomationAction(client, "computer_grant");
+  const install = useAutomationAction(client, "computer.install");
+  const grant = useAutomationAction(client, "computer.grant");
   // macOS shows its Screen Recording prompt only once ever: from the first click on, the way to its settings stays.
   const [asked, setAsked] = useState(false);
   const { copied, copy } = useCopyFeedback();

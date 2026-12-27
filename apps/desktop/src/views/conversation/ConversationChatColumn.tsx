@@ -190,7 +190,7 @@ export function ConversationChatColumn({
       if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
       conversationRef.current?.scrollToBottom();
       void client
-        .updateQueue(id, { action: "steer_now", itemId: item.id })
+        .request("conversations.queue.sendNow", { id, itemId: item.id })
         .then((res) => {
           if (res.alreadySent) toast.info(t("queue.alreadySent"));
         })
@@ -211,7 +211,7 @@ export function ConversationChatColumn({
       const seq = ++reorderSeq.current;
       setLocalOrder(itemIds);
       void client
-        .updateQueue(id, { action: "reorder", itemIds })
+        .request("conversations.queue.reorder", { id, itemIds })
         .catch((err) => {
           toast.error(err instanceof Error ? err.message : String(err));
         })
@@ -228,7 +228,7 @@ export function ConversationChatColumn({
       setBusyQueueId(item.id);
       if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
       void client
-        .updateQueue(id, { action: "delete", itemId: item.id })
+        .request("conversations.queue.delete", { id, itemId: item.id })
         .then((res) => {
           if (res.alreadySent) toast.info(t("queue.alreadySent"));
         })
@@ -248,7 +248,7 @@ export function ConversationChatColumn({
     setEditingQueueItem(null);
     void client
       // Steers already show in the conversation as sending; clearing the shelf must not drop them.
-      .updateQueue(id, { action: "clear_all", keepSteer: true })
+      .request("conversations.queue.clear", { id, keepSteer: true })
       .then((res) => {
         // What the server took out (not what this window showed): an item Pi took meanwhile is not sent twice.
         // Only the person's own messages (no sender tag) may be restored as user follow-ups.
@@ -346,7 +346,7 @@ export function ConversationChatColumn({
       setBusyQueueId(itemId);
       try {
         const fileIds = nextFiles.map((f) => ({ id: f.id, name: f.name }));
-        const res = await client.updateQueue(id, { action: "edit", itemId, text: nextText, fileIds });
+        const res = await client.request("conversations.queue.edit", { id, itemId, text: nextText, fileIds });
         setEditingQueueItem(null);
         return res.alreadySent ? "already_sent" : "saved";
       } catch (err) {
@@ -461,7 +461,7 @@ export function ConversationChatColumn({
   const onModel = useCallback(
     (model: string, thinking?: string) => {
       void client
-        .request("set_model", { conversation: id, model, thinking })
+        .request("conversations.setModel", { id: id, model, thinking })
         .catch((reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
     },
     [client, id],
@@ -480,7 +480,7 @@ export function ConversationChatColumn({
     if (setupBusy) return;
     setSetupBusy(action);
     try {
-      await client.request("session_setup_action", { conversation: id, action });
+      await client.request(`sessions.setup.${action}`, { id });
       if (activeIdRef.current === id) onRefreshSessionQuiet();
     } catch (reason) {
       if (activeIdRef.current === id) toast.error(reason instanceof Error ? reason.message : String(reason));
@@ -527,7 +527,7 @@ export function ConversationChatColumn({
     sendAnswer,
     confirmUpdate: async (request) => {
       try {
-        await client.request("server_update", { op: "start", request });
+        await client.request("server.update.start", { requestId: request });
       } catch (error) {
         toast.error(t("serverUpdate.notStarted", { error: error instanceof Error ? error.message : String(error) }));
         throw error;

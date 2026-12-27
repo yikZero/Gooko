@@ -12,9 +12,10 @@ import { REFUSALS } from "./command-refusals.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
 import { MAX_MESSAGE_FILES, MAX_UPLOAD_BYTES } from "./files/types.ts";
+import { type Answers, fieldsOf } from "./gooko/answers.ts";
 import type { Gooko } from "./gooko.ts";
 import { hostDisplayName } from "./hostname.ts";
-import { handleMembers } from "./members.ts";
+import { memberAnswers } from "./members.ts";
 import { isLocalConnection, isLoopbackBind, pairingUrls, reachableLanAddresses } from "./pairing.ts";
 import type {
   ClientContext,
@@ -141,7 +142,7 @@ interface MutableClientContext {
   readonly remoteAddress: string;
   readonly connectedAt: number;
   lastActiveAt: number;
-  /** OS-level presence state (`focused` | `present` | `away`), updated via `hello` & `set_client_state`. */
+  /** OS-level presence state (`focused` | `present` | `away`), updated via `hello` & `client.setState`. */
   state: ClientPresenceState;
   /** Conversation currently open on screen when `state === "focused"`; `null` otherwise. */
   activeConversationId: string | null;
@@ -578,43 +579,48 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // The requests that need this socket; the compiler holds them to their contracts.
             const params = message.params;
             const client = clientCtx;
-            const connection = {
-              update_proxy: () => ({ proxy: client.isLocal ? (options.hostProxy?.() ?? null) : null }),
-              set_client_state: () => {
+            const updates = () => {
+              if (!options.updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新", "not_configured");
+              return options.updates;
+            };
+            const people = memberAnswers(options.store, desk.invite, disconnectUser);
+            const connection: Answers<"connection"> = {
+              "server.update.getProxy": () => ({ proxy: client.isLocal ? (options.hostProxy?.() ?? null) : null }),
+              "client.setState": () => {
                 const { stateChanged, state } = applyClientStateParams(client, params);
                 if (stateChanged) broadcastPresence();
                 presenceChanged([client.userId]);
                 badges?.changed(); // what it has on screen is not counted
                 return { ok: true, state };
               },
-              server_update: async () => {
-                const updates = options.updates;
-                if (!updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新", "not_configured");
-                const { op, request, to, force, by } = params;
-                if (op === "start") {
-                  const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
-                  const started = updates.start({ request: text(request, 100), to: text(to, 100), by: text(by, 5), force: force === true });
-                  return { ...updates.state(client.language), started: started.run };
-                }
-                if (op === "pending") return { pending: (isString(request, 100) && updates.pending(request)) || null };
-                return op === "check" ? await updates.check(client.language) : updates.state(client.language);
+              "server.update.get": () => updates().state(client.language),
+              "server.update.check": () => updates().check(client.language),
+              "server.update.start": ({ params: { requestId, to, by, force } }) => {
+                const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
+                const started = updates().start({ request: text(requestId, 100), to: text(to, 100), by: text(by, 5), force: force === true });
+                return { ...updates().state(client.language), started: started.run };
               },
-              create_pairing: async () => {
+              "server.update.getPending": ({ need }) => ({ pending: updates().pending(need("requestId")) || null }),
+              "devices.createPairing": async () => {
                 await readyForPairing(client.role);
                 return desk.invite(client.userId);
               },
-              members: async () => {
-                if (client.role === "owner" && (params.op === "create" || params.op === "invite")) await readyForPairing(client.role);
-                return handleMembers(options.store, client.role, params, desk.invite, disconnectUser);
+              ...people,
+              "members.create": async (fields) => {
+                await readyForPairing(client.role);
+                return people["members.create"](fields);
               },
-              save_draft: () => {
-                const { conversation: conv, text, updatedAt: rawTs } = params;
-                if (!isString(conv, 200) || !conv.trim()) throw invalidParams("conversation is required");
+              "members.invite": async (fields) => {
+                await readyForPairing(client.role);
+                return people["members.invite"](fields);
+              },
+              "conversations.draft.save": ({ need, params }) => {
+                const convId = need("id");
+                const { text, updatedAt: rawTs } = params;
                 if (!isString(text, 64 * 1024)) throw invalidParams("text must be a string (<= 64 KB)");
                 const fileIds = parseFileInputs(params.fileIds);
                 if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds are invalid");
                 const quote = parseQuote(params.quote);
-                const convId = conv.trim();
                 const nowTs = Date.now();
                 const draftOf = options.store.conversation(convId);
                 if (draftOf?.status === "archived" && draftOf.kind !== "session") return { applied: false, text: "", updatedAt: nowTs };
@@ -625,12 +631,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (saved.applied) broadcastDraft(convId, saved, socket, client.deviceId);
                 return saved;
               },
-            } satisfies { [M in MethodsIn<"connection">]: () => RpcResult<M> | Promise<RpcResult<M>> };
-            const onConnection: Partial<Record<RequestMethod, () => unknown>> = connection;
+            };
+            const onConnection = connection as Partial<Record<RequestMethod, (fields: unknown) => unknown>>;
             const own = onConnection[message.method];
             if (own) {
               // A synchronous handler answers in the same tick.
-              const result = own();
+              const result = own(fieldsOf(message.params));
               return reply(result instanceof Promise ? await result : result);
             }
             if (!options.gooko) throw new Error("not available here");
@@ -642,14 +648,14 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               (userId) => (options.homeRoot ? readUserContext({ root: options.homeRoot }, userId) : ""),
             );
             // Whoever asked shows it read already, and it is not: that may never come.
-            if (message.method === "mark_read" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.conversation as string);
+            if (message.method === "conversations.markRead" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.id as string);
             // A page around an entry is a page of history: an app below the window is sent none of it.
-            if (message.method === "history_around" && !clientReadsConversations(clientCtx.protocol)) {
+            if (message.method === "conversations.history.getAround" && !clientReadsConversations(clientCtx.protocol)) {
               return reply({ ...(result as HistoryAroundResponse), entries: [] });
             }
-            if (message.method !== "get_settings" && message.method !== "save_settings") return reply(result);
+            if (message.method !== "settings.get" && message.method !== "settings.update") return reply(result);
             // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
-            if (message.method === "save_settings" && typeof params.listenOnNetwork === "boolean" && options.listen) {
+            if (message.method === "settings.update" && typeof params.listenOnNetwork === "boolean" && options.listen) {
               try {
                 await applyListen();
               } catch (error) {

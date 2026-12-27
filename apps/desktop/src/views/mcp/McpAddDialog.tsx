@@ -62,7 +62,7 @@ export function McpAddDialog({
   // The server reads what would be added, once the typing stops.
   const read = useEffectEvent(async (asked: string, live: () => boolean) => {
     try {
-      const res = await client.request("parse_mcp_import", { text: asked, layer });
+      const res = await client.request("mcp.parseImport", { text: asked, layer });
       if (live()) setPreview({ text: asked, servers: res.servers });
     } catch (reason) {
       if (live()) setError(errorText(reason));
@@ -79,7 +79,7 @@ export function McpAddDialog({
     };
   }, [json, layer]);
 
-  const run = async (what: string, method: "save_mcp" | "import_mcp", params: Record<string, unknown>, done: () => void) => {
+  const run = async (what: string, method: "mcp.save" | "mcp.import", params: Record<string, unknown>, done: () => void) => {
     if (busy) return;
     setBusy(what);
     setError("");
@@ -95,7 +95,7 @@ export function McpAddDialog({
   const connect = (preset: RemotePreset) =>
     run(
       preset.name,
-      "save_mcp",
+      "mcp.save",
       {
         name: preset.name,
         layer,
@@ -112,7 +112,7 @@ export function McpAddDialog({
       () => onConnected(preset),
     );
   // The server reads the text again and seals its credentials: the preview carries none of them.
-  const importFound = () => found.length > 0 && void run("import", "import_mcp", { text: json, layer }, onImported);
+  const importFound = () => found.length > 0 && void run("import", "mcp.import", { text: json, layer }, onImported);
 
   const query = pasted.kind === "search" ? pasted.query.toLowerCase() : "";
   const services = REMOTE_PRESETS.filter((preset) =>

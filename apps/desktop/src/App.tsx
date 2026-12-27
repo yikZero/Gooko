@@ -90,7 +90,7 @@ export function App() {
     initWindowPauseSync();
     draftStore.setCloudPusher(async (conversation, text, updatedAt, files, quote) => {
       const fileIds = files.map((f) => ({ id: f.id, name: f.name }));
-      await client.request("save_draft", { conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
+      await client.request("conversations.draft.save", { id: conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
     });
     client.setDraftHandlers(
       (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
@@ -325,7 +325,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const onStopConversation = useCallback((id: string) => {
     const conv = client.conversations.find((c) => c.id === id);
     if (conv?.setup === "preparing") {
-      void client.request("session_setup_action", { conversation: id, action: "cancel" }).catch((reason) => {
+      void client.request("sessions.setup.cancel", { id: id }).catch((reason) => {
         client.showError(reason instanceof Error ? reason.message : String(reason));
       });
       return;

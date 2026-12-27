@@ -18,7 +18,7 @@ export const takesQuotes = (host: HostInfo | undefined): boolean => !host || (ho
 const readableEntry = (entry: ProjectedEntry): ProjectedEntry =>
   entry.kind === "trigger" && !entry.line ? { ...entry, ...systemTriggerOf({ ...entry, text: entry.body }) } : entry;
 
-/** Entries that came in a request's answer (`history_around`), each readable. */
+/** Entries that came in a request's answer (`conversations.history.getAround`), each readable. */
 export function entriesFromOlderServer(entries: readonly ProjectedEntry[]): readonly ProjectedEntry[] {
   const readable = entries.map(readableEntry);
   return readable.some((entry, i) => entry !== entries[i]) ? readable : entries;

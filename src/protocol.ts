@@ -737,8 +737,8 @@ export interface AssistantInfo {
 }
 
 /**
- * A long-term conversation's assistant as its panel shows it (`assistant_profile`), the person's own Gooko or another
- * one alike. `save_assistant_profile` takes any of the fields and answers with the whole.
+ * A long-term conversation's assistant as its panel shows it (`assistants.profile.get`), the person's own Gooko or another
+ * one alike. `assistants.profile.save` takes any of the fields and answers with the whole.
  */
 export interface AssistantProfile {
   readonly conversationId: string;
@@ -754,7 +754,7 @@ export interface AssistantProfile {
   readonly tint?: AssistantTint;
 }
 
-/** What an assistant remembers (`assistant_memory`). */
+/** What an assistant remembers (`assistants.memory.list`). */
 export interface AssistantMemory {
   /** From its conversations lately, not yet sorted into a file; newest first. */
   readonly notes: readonly MemoryNote[];
@@ -770,7 +770,7 @@ export interface MemoryNote {
   readonly seq?: number;
 }
 
-/** One of them, with `file` (`assistant_memory`). */
+/** One of them (`assistants.memory.get`). */
 export interface AssistantMemoryFile {
   readonly path: string;
   readonly title: string;
@@ -927,7 +927,7 @@ export interface TaskCounts {
 
 /**
  * A task as the apps show it: a session, by where it stands for its person. The open ones come with every update, each
- * finished one until some days after (the older ones: `task_history`); its conversation, name and folder are the
+ * finished one until some days after (the older ones: `tasks.history.list`); its conversation, name and folder are the
  * session's (`ConversationInfo`), which is not listed any more once its folder was put away but opens all the same.
  */
 export interface TaskInfo {
@@ -974,7 +974,7 @@ export interface TaskInfo {
 
 /**
  * Work that waits for its person to start it: what a routine or an assistant noticed, which goes away by itself when they
- * leave it, or (`asked`) what they asked to have noted, which waits. `suggestion_accept` opens the session it becomes.
+ * leave it, or (`asked`) what they asked to have noted, which waits. `suggestions.accept` opens the session it becomes.
  */
 export interface SuggestionInfo {
   readonly id: string;
@@ -1073,7 +1073,7 @@ export interface ScheduleRunInfo {
   readonly result?: string;
 }
 
-/** One finished run of any of a person's routines (`schedule_history`). */
+/** One finished run of any of a person's routines (`schedules.runs.listRecent`). */
 export interface ScheduleHistoryRun {
   readonly schedule: string;
   readonly at: number;
@@ -1200,7 +1200,7 @@ export interface AutomationStatusResponse {
     readonly accessibility?: boolean;
     readonly screenRecording?: boolean;
     readonly permissionsDetail?: string;
-    /** The server installs the driver and asks for its permissions itself (`computer_install`, `computer_grant`); missing from one that does not. */
+    /** The server installs the driver and asks for its permissions itself (`computer.install`, `computer.grant`); missing from one that does not. */
     readonly setup?: {
       readonly granting: boolean;
       readonly install?: CuaInstallState;
@@ -1379,11 +1379,11 @@ export interface SearchResponse {
   readonly totalMessages?: number;
 }
 
-/** What of one conversation `conversation_records` lists. */
+/** What of one conversation `conversations.records.list` lists. */
 export type RecordKind = "message" | "media" | "file" | "link";
 
 interface RecordBase {
-  /** Where it is in the conversation (`history_around` goes there). */
+  /** Where it is in the conversation (`conversations.history.getAround` goes there). */
   readonly seq: number;
   readonly entryId: string;
   readonly timestampMs: number;
@@ -1954,7 +1954,7 @@ export type ServerMessage =
       /**
        * The person's own messages that no agent got and nothing will send: a Stop took them out of the queue, or the
        * agent went away first. `id` is the sending command's key. Each stays until a device takes it back into its
-       * composer or dismisses it (`dismiss_interrupted` with its id).
+       * composer or dismisses it (`conversations.unsent.dismiss` with its id).
        */
       readonly unsent: readonly QueuedMessage[];
       /** Always empty; an app before protocol 18 cannot read a snapshot without it. Goes when MIN_CLIENT_PROTOCOL reaches 18. */
@@ -1991,7 +1991,7 @@ export type ServerMessage =
       readonly disposition?: "started" | "queued" | "steered";
       /**
        * A Stop's answer: the person's own messages that were still waiting and went with it. The device that stopped
-       * puts them back in its composer and then says it has them (`dismiss_interrupted`); until one does, they stay in
+       * puts them back in its composer and then says it has them (`conversations.unsent.dismiss`); until one does, they stay in
        * the snapshot's `unsent`.
        */
       readonly dropped?: readonly QueuedMessage[];

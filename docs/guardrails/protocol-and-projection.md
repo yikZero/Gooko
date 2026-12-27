@@ -78,7 +78,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
   from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none is taken as it is) is sent
   everything. One below the window gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
-  pages, `history` and `history_around` alike (`clientReadsConversations` in `src/server.ts`; a new request that
+  pages, `history` and `conversations.history.getAround` alike (`clientReadsConversations` in `src/server.ts`; a new request that
   answers with entries is gated there too): it cannot read them, and the desktop app from before protocol 13 broke its
   whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
   the server sends still reads as each version of the window: a field the apps of that version always got is still

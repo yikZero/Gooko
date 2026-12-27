@@ -92,7 +92,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     void queryClient.invalidateQueries({ queryKey: settingsKeys.machines });
     if (!snapshotRef.current) return;
     void client
-      .request("get_settings")
+      .request("settings.get")
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
   }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
@@ -147,7 +147,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRenamingBusy(true);
     try {
-      const res = await client.request("rename_device", { id: device.id, name: trimmed });
+      const res = await client.request("devices.rename", { id: device.id, name: trimmed });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRenamingId(null);
@@ -169,7 +169,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRevokingBusy(true);
     try {
-      const res = await client.request("revoke_device", { id: device.id });
+      const res = await client.request("devices.revoke", { id: device.id });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRevokingId(null);
@@ -429,7 +429,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             // Only refresh the device list (and whether other devices may connect: pairing one turns it on), so unsaved
             // drafts in other settings fields are preserved.
             void client
-              .request("get_settings")
+              .request("settings.get")
               .then((next) => {
                 if (!mountedRef.current) return;
                 const cur = snapshotRef.current;
