@@ -115,7 +115,7 @@ private struct ChatJobsSheet: View {
             errorMessage = nil
         } catch {
             // A list already here stays through a dropped connection.
-            if !Task.isCancelled && jobs == nil { errorMessage = error.localizedDescription }
+            if !Task.isCancelled && jobs == nil { errorMessage = error.textUnlessCancelled }
         }
     }
 
@@ -129,7 +129,7 @@ private struct ChatJobsSheet: View {
                 stops += 1
                 jobs = fresh
             } catch {
-                stopError = error.localizedDescription
+                stopError = error.textUnlessCancelled
             }
             stopping.remove(id)
         }

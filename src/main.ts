@@ -26,6 +26,7 @@ import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
 import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "./settings.ts";
+import { killEnding } from "./signals.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
 import { createUpdateControl, detectService, writeServiceInfo } from "./update/control.ts";
@@ -199,6 +200,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     unwatchFile(settingsFile);
     await server.close();
     store.close();
+    killEnding();
     process.exit(0);
   });
 }

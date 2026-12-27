@@ -38,9 +38,11 @@ export async function within<T>(promise: Promise<T>, ms: number, what: string): 
   }
 }
 
+/** The test's own git, without the person's settings the code under test runs with (test/person-git.mjs). */
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
     cwd,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();

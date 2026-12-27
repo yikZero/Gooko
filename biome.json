@@ -118,6 +118,18 @@
       "plugins": ["./scripts/biome/no-double-cast.grit"]
     },
     {
+      "includes": ["src/**/*.ts", "extensions/**/*.ts", "apps/desktop/electron/**/*.ts", "!src/signals.ts"],
+      "plugins": ["./scripts/biome/one-place.grit"]
+    },
+    {
+      "includes": ["src/**/*.ts", "extensions/**/*.ts", "apps/desktop/src/**/*.{ts,tsx}", "apps/desktop/electron/**/*.ts"],
+      "plugins": ["./scripts/biome/text-cut.grit"]
+    },
+    {
+      "includes": ["apps/desktop/electron/**/*.ts"],
+      "plugins": ["./scripts/biome/main-process.grit"]
+    },
+    {
       "includes": ["apps/desktop/electron/**/*.ts", "!apps/desktop/electron/ipc-main.ts"],
       "plugins": ["./scripts/biome/typed-ipc.grit"]
     },

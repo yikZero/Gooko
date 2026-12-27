@@ -244,7 +244,7 @@ struct SuggestionDetailSheet: View {
                 dismiss()
                 if let id = answer?["conversationId"]?.stringValue { onOpen(.conversation(id, title: opened.title)) }
             } catch {
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }

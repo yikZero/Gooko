@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
+import { isRunning, signalProcess } from "./signals.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -197,21 +198,8 @@ export async function stopDaemon(bin: string, socket: string): Promise<void> {
   const pid = (await status(bin, socket)).pid;
   await execFileAsync(bin, ["stop", "--socket", socket], { timeout: 5_000 }).catch(() => undefined);
   // It stops answering before its process is gone: wait for the process.
-  const gone = await until(async () => (pid ? !alive(pid) : !(await status(bin, socket)).running), 10_000);
-  if (!gone && pid) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {}
-  }
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  const gone = await until(async () => (pid ? !isRunning(pid) : !(await status(bin, socket)).running), 10_000);
+  if (!gone && pid) signalProcess(pid, "SIGKILL");
 }
 
 /**

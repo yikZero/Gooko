@@ -8,12 +8,12 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BrowserController, cuaProfileDir, type DriverResult, markProfileExitedCleanly } from "../src/browser-control.ts";
-import { alive } from "../src/browser-profile.ts";
 import { ComputerController } from "../src/computer-control.ts";
 import { classifyDriverError, readDriverOutcome } from "../src/computer-errors.ts";
 import { CuaSessions } from "../src/computer-sessions.ts";
 import { LeaseManager } from "../src/lease.ts";
 import { driverMcpArgs, StdioMcpClient } from "../src/mcp-stdio.ts";
+import { isRunning } from "../src/signals.ts";
 import { scratch, within } from "./helpers.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -368,11 +368,11 @@ test("a killed browser its driver has not reaped yet (a zombie) is gone: the nex
   const { driver, state } = fakeDriver({ processes: [{ pid: zombie.pid } as ChildProcess & { readonly pid: number }, next] });
   const browser = new BrowserController("u-zombie", driver, new LeaseManager(), { profileDir: join(scratch("zombie"), "p") });
   assert.equal((await browser.callTool("c1", "tabs", {}, "/tmp")).ok, true);
-  assert.equal(alive(zombie.pid), true);
+  assert.equal(isRunning(zombie.pid), true);
 
   process.kill(zombie.pid, "SIGKILL");
-  for (let i = 0; i < 50 && alive(zombie.pid); i += 1) await sleep(20);
-  assert.equal(alive(zombie.pid), false, "a zombie is not a running browser");
+  for (let i = 0; i < 50 && isRunning(zombie.pid); i += 1) await sleep(20);
+  assert.equal(isRunning(zombie.pid), false, "a zombie is not a running browser");
   const read = await browser.callTool("c1", "snapshot", {}, "/tmp");
   assert.equal(read.ok, true);
   assert.equal(state.launches, 2);

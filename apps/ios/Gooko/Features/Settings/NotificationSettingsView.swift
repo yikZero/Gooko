@@ -359,7 +359,7 @@ struct NotificationSettingsView: View {
         } catch {
             if gen == timeSensitiveSaveGeneration {
                 aiTimeSensitive = rollback
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }
@@ -401,7 +401,7 @@ struct NotificationSettingsView: View {
                     quietStart = rollback.1
                     quietEnd = rollback.2
                 }
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }
@@ -432,7 +432,7 @@ struct NotificationSettingsView: View {
                     pushAlwaysToPhone = rollback.1
                     pushSessionAskUser = rollback.2
                 }
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }
@@ -463,7 +463,7 @@ struct NotificationSettingsView: View {
             }
         } catch {
             testPushState = .idle
-            errorText = error.localizedDescription
+            errorText = error.textUnlessCancelled
         }
     }
 

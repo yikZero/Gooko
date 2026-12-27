@@ -1,0 +1,11 @@
+language js
+
+// `slice` counts UTF-16 units: a cut can leave half an emoji, which the apps show as a box and a model provider refuses.
+JsTemplateExpression() as $text where {
+  $text <: or {
+    r"(?s)^`[^`]*\.slice\((?:0|-)[^`]*\)\}\s*(?:\\n)?…[^`]*`$",
+    r"(?s)^`[^`]*…\s*(?:\\n)?\$\{[^`}]*\.slice\([^`}]*\)\}[^`]*`$"
+  },
+  not $text <: r"(?s).*\.join\(.*",
+  register_diagnostic(span=$text, message="Cut text with cut, cutLine or safeSlice (src/shared/message-format.ts): slice can leave half an emoji at the cut.")
+}

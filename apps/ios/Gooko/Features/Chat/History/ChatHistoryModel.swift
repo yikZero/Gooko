@@ -61,7 +61,7 @@ final class ChatHistoryModel {
             records = []
             indexing = nil
             isOffline = appState.connectionStatus != .connected
-            errorMessage = isOffline ? nil : error.localizedDescription
+            errorMessage = isOffline ? nil : error.textUnlessCancelled
         }
         loaded = search
         isLoading = false

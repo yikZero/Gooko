@@ -26,8 +26,9 @@ import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
+import { commandGroups, endCommand, isAlive, killEnding } from "../signals.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { commandGroups, exitPath, isAlive, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
+import { exitPath, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
 
 export type JobState = "running" | "exited" | "stopped" | "timed_out" | "lost";
@@ -132,8 +133,6 @@ export class Jobs implements BackgroundSource {
   readonly #now: () => number;
   readonly #jobs = new Map<string, JobRecord>();
   readonly #mergeDueAt = new Map<string, number>();
-  /** Process groups asked to end that get SIGKILL if still there (at once when the server stops). */
-  readonly #ending = new Set<number>();
   #poll: NodeJS.Timeout | undefined;
   #stopped = false;
 
@@ -156,8 +155,7 @@ export class Jobs implements BackgroundSource {
     this.#stopped = true;
     this.#mergeDueAt.clear();
     if (this.#poll) clearInterval(this.#poll);
-    for (const group of this.#ending) signalGroup(group, "SIGKILL");
-    this.#ending.clear();
+    killEnding();
   }
 
   /** Whether a turn's wait for a command is to end (`waitForEnd`): Gooko restarts, or the turn is over. */
@@ -647,7 +645,7 @@ export class Jobs implements BackgroundSource {
     job.endedAt = this.#now();
     if (exitCode !== undefined) job.exitCode = exitCode;
     if (reason) job.reason = reason;
-    if (kill) this.#kill(job.pid);
+    if (kill) endCommand(job.pid, KILL_AFTER_MS);
     job.told = !worthTelling(job);
     delete job.claimed;
     this.#save(job);
@@ -660,15 +658,6 @@ export class Jobs implements BackgroundSource {
       }
       this.#deps.onPoke?.(job.conversationId);
     }
-  }
-
-  /** Ends a job and what it started: asked first, then made to. */
-  #kill(pid: number): void {
-    const groups = commandGroups([pid]).filter((group) => signalGroup(group, "SIGTERM"));
-    for (const group of groups) this.#ending.add(group);
-    setTimeout(() => {
-      for (const group of groups) if (this.#ending.delete(group)) signalGroup(group, "SIGKILL");
-    }, KILL_AFTER_MS).unref();
   }
 
   #ofConversation(conversationId: string): JobRecord[] {

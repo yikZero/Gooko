@@ -3,8 +3,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { signalGroup } from "../jobs/command.ts";
 import { jsonLines } from "../jsonl.ts";
+import { signalGroup } from "../signals.ts";
 import type { AgentEvent, AgentOptions, AgentState, AnswerOf, CommandOf, CommandType, Disposition, FromAgent, ToAgent } from "./channel.ts";
 import { compileCache } from "./compile-cache.ts";
 

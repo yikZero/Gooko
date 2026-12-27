@@ -75,12 +75,17 @@ export function ResizablePanelGroup({ direction = "horizontal", onLayout, classN
     const added = ids.filter((id) => cur[id] == null);
     const addedTotal = added.reduce((s, id) => s + (configs.get(id)?.defaultSize ?? 0), 0);
     const kept = ids.filter((id) => cur[id] != null);
-    const keptTotal = kept.reduce((s, id) => s + cur[id], 0) || 1;
+    const keptTotal = kept.reduce((s, id) => s + (cur[id] ?? 0), 0) || 1;
     const room = Math.max(0, 100 - addedTotal);
-    const next = Object.fromEntries(ids.map((id) => [id, cur[id] != null ? (cur[id] * room) / keptTotal : (configs.get(id)?.defaultSize ?? 0)]));
+    const next = Object.fromEntries(
+      ids.map((id) => {
+        const size = cur[id];
+        return [id, size != null ? (size * room) / keptTotal : (configs.get(id)?.defaultSize ?? 0)];
+      }),
+    );
     const total = Object.values(next).reduce((a, b) => a + b, 0) || 1;
-    for (const id of ids) next[id] = (next[id] * 100) / total;
-    if (ids.length !== Object.keys(cur).length || ids.some((id) => Math.abs((cur[id] ?? -1) - next[id]) > 0.01)) setSizes(next);
+    for (const id of ids) next[id] = ((next[id] ?? 0) * 100) / total;
+    if (ids.length !== Object.keys(cur).length || ids.some((id) => Math.abs((cur[id] ?? -1) - (next[id] ?? 0)) > 0.01)) setSizes(next);
   }, [version]);
 
   const register = useCallback(

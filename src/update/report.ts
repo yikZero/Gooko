@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
 import { tryLock } from "../lock.ts";
+import { isAlive, signalProcess } from "../signals.ts";
 import type { UpdateReport } from "./types.ts";
 
 /** A release for people: a commit cut to 9 characters, an app release (version+build) whole. */
@@ -80,21 +81,12 @@ export function updateRunning(paths: UpdatePaths): boolean {
   return !unlock;
 }
 
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-};
-
 /** The steps before the hold: nothing has changed yet, so a run there can give way to a newer one. */
 export const BEFORE_HOLD: ReadonlySet<string> = new Set(["preflight", "worktree", "install", "check", "verify", "copy", "smoke", "wait_idle"]);
 
 /** The run in progress, by its report: marked running and its process alive. */
 export function activeRun(paths: UpdatePaths): UpdateReport | undefined {
-  return listReports(paths).find((report) => report.status === "running" && alive(report.pid));
+  return listReports(paths).find((report) => report.status === "running" && isAlive(report.pid));
 }
 
 const giveWayFile = (paths: UpdatePaths, id: string) => join(paths.dir, `give-way-${id}`);
@@ -103,13 +95,9 @@ const giveWayFile = (paths: UpdatePaths, id: string) => join(paths.dir, `give-wa
 export function askToGiveWay(paths: UpdatePaths, run: UpdateReport, by: string): boolean {
   if (!BEFORE_HOLD.has(run.step ?? "preflight") || !isRunId(run.id)) return false;
   writeFileSync(giveWayFile(paths, run.id), by, { mode: 0o600 });
-  try {
-    process.kill(run.pid, "SIGTERM");
-    return true;
-  } catch {
-    rmSync(giveWayFile(paths, run.id), { force: true });
-    return false;
-  }
+  const asked = signalProcess(run.pid, "SIGTERM");
+  if (!asked) rmSync(giveWayFile(paths, run.id), { force: true });
+  return asked;
 }
 
 /** Which run asked this one to give way, if one did (read once). */
@@ -132,7 +120,7 @@ export function markInterrupted(paths: UpdatePaths, now = Date.now()): UpdateRep
   const running = listReports(paths).filter((report) => report.status === "running");
   if (running.length === 0) return [];
   const locked = updateRunning(paths);
-  const stale = running.filter((report) => !locked || !alive(report.pid));
+  const stale = running.filter((report) => !locked || !isAlive(report.pid));
   for (const report of stale) {
     const open = report.steps.at(-1);
     if (open && open.endedAt === undefined) Object.assign(open, { endedAt: now, ok: false, error: "interrupted" });

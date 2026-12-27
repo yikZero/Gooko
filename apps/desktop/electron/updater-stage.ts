@@ -12,9 +12,7 @@ const execFileAsync = promisify(execFile);
 
 /** Validates archive listing output so archives cannot extract outside `allowedRoots`. */
 export function validateArchiveEntries(output: string, allowedRoots: readonly string[]): void {
-  const lines = String(output ?? "")
-    .split(/\r?\n/)
-    .filter((l) => l.length > 0);
+  const lines = output.split(/\r?\n/).filter((l) => l.length > 0);
   if (lines.length === 0) throw new Error(say("emptyUpdate"));
   for (const entry of lines) {
     if (entry.startsWith("/") || entry.includes("\0")) {

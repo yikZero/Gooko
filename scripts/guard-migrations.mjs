@@ -9,10 +9,12 @@
 //   update.
 //
 //   node scripts/guard-migrations.mjs        (part of `pnpm check`; in CI, where the tags are fetched)
+
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PLAIN_OUTPUT } from "../src/git-output.ts";
 import { compareVersions, releaseOfTag } from "../src/shared/version.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -72,7 +74,7 @@ export function migrationViolations(head, tags) {
   return out;
 }
 
-const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (...args) => execFileSync("git", [...PLAIN_OUTPUT, ...args], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /** `{ baseline, files }` of a commit or tag, from git's trees and the one file it reads. */
 function treeAt(ref) {

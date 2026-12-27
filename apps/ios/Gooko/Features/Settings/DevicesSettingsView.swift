@@ -203,7 +203,7 @@ struct DevicesSettingsView: View {
             apply(try await appState.request(method: method, params: params))
             errorText = nil
         } catch {
-            errorText = error.localizedDescription
+            errorText = error.textUnlessCancelled
         }
     }
 }
@@ -337,7 +337,7 @@ private struct PairNewDeviceSheet: View {
         } catch {
             link = nil
             qr = nil
-            errorText = error.localizedDescription
+            errorText = error.textUnlessCancelled
         }
     }
 

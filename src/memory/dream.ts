@@ -533,9 +533,9 @@ export class DreamRunner {
     if (manual) this.#wanted.add(id);
     // One pass at a time: they are background work, never in a hurry.
     this.#chain = this.#chain
-      .then(() => {
-        if (!this.#stopped && !this.#held) return this.#dream(id, manual, Math.max(at, Date.now()));
-        if (this.#wanted.has(id) && !this.#stopped) {
+      .then(async () => {
+        if (!this.#stopped && !this.#held) await this.#dream(id, manual, Math.max(at, Date.now()));
+        else if (this.#wanted.has(id) && !this.#stopped) {
           this.#tell(
             id,
             "Gooko is updating, so memory wasn’t organized this time. Your notes are still safe.",

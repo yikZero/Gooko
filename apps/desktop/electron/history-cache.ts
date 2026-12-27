@@ -451,9 +451,7 @@ export class HistoryCache {
   /** Local offline substring search across cached entries, or those of `conversationIds` (falls back seamlessly when server is unreachable). */
   searchLocal(rawQuery: unknown, options: { readonly conversationIds?: readonly string[]; readonly limit?: number } = {}): LocalCacheSearchResult {
     const started = performance.now();
-    const query = String(rawQuery ?? "")
-      .trim()
-      .slice(0, 120);
+    const query = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 120) : "";
     if (!query) return { query: "", tookMs: 0, messages: [] };
     const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? Math.max(1, Math.min(200, Math.floor(options.limit))) : 25;
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -481,7 +479,7 @@ export class HistoryCache {
     const termRegexes = [...new Set(terms)].sort((a, b) => b.length - a.length).map((t) => new RegExp(escapeRegExp(t), "gi"));
     const messages: LocalCacheSearchResult["messages"][number][] = [];
     for (const row of rows) {
-      const flat = String(row.search_text ?? "");
+      const flat = typeof row.search_text === "string" ? row.search_text : "";
       if (!flat) continue;
       const lower = flat.toLowerCase();
       if (!terms.every((t) => lower.includes(t))) continue;

@@ -142,8 +142,8 @@ function filterShikiCatalog(code: string, varName: string, kept: ReadonlySet<str
       objDepth -= 1;
       if (objDepth === 0 && objStart !== -1) {
         const entry = body.slice(objStart, i + 1);
-        const idMatch = /"id":\s*"([^"]+)"/.exec(entry);
-        if (idMatch && kept.has(idMatch[1])) items.push(entry);
+        const id = /"id":\s*"([^"]+)"/.exec(entry)?.[1];
+        if (id && kept.has(id)) items.push(entry);
         objStart = -1;
       }
     }

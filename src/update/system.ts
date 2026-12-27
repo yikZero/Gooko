@@ -8,9 +8,11 @@ import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+import { PLAIN_OUTPUT } from "../git-output.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
+import { isAlive, signalProcess } from "../signals.ts";
 import { appSource } from "./app-source.ts";
 import { INSTALL_DIR, readServiceInfo, type ServiceInfo } from "./control.ts";
 import { gitSource } from "./git-source.ts";
@@ -72,7 +74,8 @@ export function runner(logFile: string | undefined, baseEnv: NodeJS.ProcessEnv):
 }
 
 export function gitPort(dir: string, run: Run): GitPort {
-  const git = (...args: string[]) => run("git", args, { cwd: dir });
+  // In plain lines, whatever the owner's git config says: two tags of one commit are not two columns.
+  const git = (...args: string[]) => run("git", [...PLAIN_OUTPUT, ...args], { cwd: dir });
   const quiet = (...args: string[]) =>
     git(...args).then(
       (out) => out,
@@ -175,8 +178,8 @@ function control<T>(credential: LocalCredential, op: string, body: Record<string
     req.on("socket", (socket) => {
       socket.once("secureConnect", () => {
         const peer = (socket as import("node:tls").TLSSocket).getPeerCertificate().fingerprint256;
-        if (peer === credential.fp) return req.end(payload);
-        req.destroy(new Error("the server's certificate does not match its local credential"));
+        if (peer === credential.fp) req.end(payload);
+        else req.destroy(new Error("the server's certificate does not match its local credential"));
       });
     });
   });
@@ -186,9 +189,7 @@ function control<T>(credential: LocalCredential, op: string, body: Record<string
 function serverPid(serverDir: string): number | undefined {
   try {
     const pid = Number(readFileSync(join(serverDir, "server.lock"), "utf8").trim());
-    if (!Number.isInteger(pid) || pid <= 0) return undefined;
-    process.kill(pid, 0);
-    return pid;
+    return Number.isInteger(pid) && pid > 0 && isAlive(pid) ? pid : undefined;
   } catch {
     return undefined;
   }
@@ -369,7 +370,7 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
         if (info?.manager === "signal") {
           // The supervisor starts it again when it exits; a server that is not running is the supervisor's to start.
           const pid = serverPid(serverDir);
-          if (pid) process.kill(pid, "SIGTERM");
+          if (pid) signalProcess(pid, "SIGTERM");
           return;
         }
         throw new Error("no service manager to restart through");

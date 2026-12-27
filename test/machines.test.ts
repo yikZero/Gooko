@@ -17,10 +17,10 @@ import { createMachineTools } from "../extensions/machine-tools.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { ensurePersonGooko } from "../src/gooko/person.ts";
 import { Gooko } from "../src/gooko.ts";
-import { isAlive } from "../src/jobs/command.ts";
 import { handleMachineDialog } from "../src/machines/dialog.ts";
 import { startServer } from "../src/server.ts";
 import { loadPersonSettings } from "../src/settings.ts";
+import { isAlive } from "../src/signals.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { freePort, scratch, TEST_MAIN, TEST_USER, testHome, testStore, within } from "./helpers.ts";
 

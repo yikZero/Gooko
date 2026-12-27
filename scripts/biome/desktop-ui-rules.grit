@@ -11,11 +11,28 @@ or {
     $tag <: r"^dialog$",
     register_diagnostic(span=$element, message="No native <dialog>: use the Base UI Dialog (components/ui/Dialog.tsx) so portals stack.")
   },
+  // The system's own tooltip comes late, and says no more than the button's name: ours is Tooltip.
+  or {
+    JsxOpeningElement(name=$tag, attributes=$attributes),
+    JsxSelfClosingElement(name=$tag, attributes=$attributes)
+  } as $element where {
+    $tag <: r"^button$",
+    $attributes <: r"(?s).*\btitle=\{.*",
+    $attributes <: r"(?s).*\baria-label=\{.*",
+    register_diagnostic(span=$element, message="A button with an aria-label takes its tip from Tooltip (components/ui/Tooltip.tsx, as IconButton does), not from title.")
+  },
   // The browser draws a date field's popup, and it cannot be styled.
   JsxAttribute(name=$name, initializer=$value) as $attribute where {
     $name <: r"^type$",
     $value <: r"^=\s*[\"'](?:date|datetime-local|month|week|time)[\"']$",
     register_diagnostic(span=$attribute, message="No native date or time field: use DateField or DatePicker (components/ui) and ClockField.")
+  },
+  // Chromium turns, scales and moves an SVG off the main thread only through `transform`: these restyled the page on every
+  // frame for as long as anything ran.
+  JsCallExpression(callee=$callee, arguments=$frames) as $call where {
+    $callee <: r"(?s)^stylex\s*\.\s*keyframes$",
+    $frames <: r"(?s).*\b(?:rotate|scale|translate|width|height|top|left|right|bottom)\s*:.*",
+    register_diagnostic(span=$call, message="Animate transform or opacity in keyframes, not rotate, scale, translate or a size: those restyle the page on every frame.")
   },
   JsPropertyObjectMember(name=$name, value=$value) as $member where {
     or {

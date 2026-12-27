@@ -3,6 +3,7 @@
 // on the network can say the same, and the exchange over the code is what tells the right server from another. A
 // server on a Mac says it; elsewhere, and across networks, the person types the address.
 import { spawn } from "node:child_process";
+// biome-ignore lint/plugin: lines of a command's plain output, no JSON.
 import { createInterface } from "node:readline";
 
 const SERVICE = "_gooko._tcp";

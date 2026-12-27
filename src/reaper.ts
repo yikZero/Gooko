@@ -15,6 +15,7 @@ import { promisify } from "node:util";
 import { type GookoHome, instanceId, isDefaultHome } from "./home.ts";
 import { linuxListening, linuxProcesses } from "./proc-linux.ts";
 import { PORT_SPAN } from "./projects.ts";
+import { isAlive, signalProcess } from "./signals.ts";
 import type { ConversationRow } from "./store.ts";
 
 const execFileAsync = promisify(execFile);
@@ -155,19 +156,8 @@ export function defaultReaperPorts(): ReaperSystemPorts {
     selfPid: process.pid,
     selfPpid: process.ppid,
     ...processReaders(),
-    signal(pid, sig) {
-      try {
-        process.kill(pid, sig);
-      } catch {}
-    },
-    isAlive(pid) {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    signal: signalProcess,
+    isAlive,
     sleep,
   };
 }

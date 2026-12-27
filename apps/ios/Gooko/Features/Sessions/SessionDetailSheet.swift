@@ -454,7 +454,7 @@ public struct SessionDetailSheet: View {
             prFollow = res?["prFollow"]?.boolValue ?? enabled
         } catch {
             prFollow = nil
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -502,7 +502,7 @@ public struct SessionDetailSheet: View {
             )
             await loadOverview()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -533,7 +533,7 @@ public struct SessionDetailSheet: View {
             successHapticTick += 1
             await loadOverview()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 

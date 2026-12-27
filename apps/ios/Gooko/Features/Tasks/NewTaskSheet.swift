@@ -221,7 +221,7 @@ struct NewTaskSheet: View {
             dismiss()
             onStarted(id, project?.id)
         } catch {
-            errorText = error.localizedDescription
+            errorText = error.textUnlessCancelled
         }
     }
 }

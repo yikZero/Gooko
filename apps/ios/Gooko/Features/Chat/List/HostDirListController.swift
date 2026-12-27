@@ -54,7 +54,7 @@ final class HostDirListController: UITableViewController {
                 self.tableView.reloadData()
             } catch {
                 guard !Task.isCancelled else { return }
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = error.textUnlessCancelled
                 self.loading = false
                 self.updateBackgroundView()
                 self.tableView.reloadData()

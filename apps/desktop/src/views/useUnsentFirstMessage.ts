@@ -5,7 +5,7 @@ import { draftStore } from "../drafts.ts";
 type UpdateText = (next: string | ((prev: string) => string), persist: boolean) => void;
 
 export function unsentTextFallback(hasDraft: boolean, initialText?: string, initialFiles?: readonly FileObject[]): string | undefined {
-  if (!hasDraft && !initialFiles?.length) return initialText;
+  return !hasDraft && !initialFiles?.length ? initialText : undefined;
 }
 
 export function useUnsentFirstMessage(

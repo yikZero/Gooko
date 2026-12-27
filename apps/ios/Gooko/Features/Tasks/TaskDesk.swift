@@ -40,7 +40,7 @@ final class TaskDesk {
                 let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 then?(answer)
             } catch {
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }

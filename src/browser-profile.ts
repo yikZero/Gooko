@@ -1,6 +1,5 @@
-// Where a person's browser keeps its profile, and the state of the processes on it: what cua-driver decides
+// Where a person's browser keeps its profile: what cua-driver decides
 // (its `profile_root`) and what Chrome leaves behind when it is killed.
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -47,39 +46,4 @@ export function cuaProfileDir(name: string, platform: NodeJS.Platform = process.
   const root =
     env.CUA_DRIVER_BROWSER_PROFILE_ROOT || join(env.XDG_STATE_HOME || join(env.HOME || homedir(), ".local", "state"), "cua-driver", "browser-profiles");
   return join(root, name);
-}
-
-/** Whether signal 0 reaches the process: a zombie too, without spawning anything. */
-export function exists(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether a process runs. A killed browser the driver has not reaped yet is a zombie: signal 0 still reaches it. On
- * macOS cua-driver 0.78.0 left the Chrome it launched unreaped after a kill (2026-12-20), so `ps` is asked there.
- */
-export function alive(pid: number): boolean {
-  if (!exists(pid)) return false;
-  if (process.platform !== "linux") {
-    try {
-      return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8", timeout: 2_000 })
-        .trim()
-        .startsWith("Z");
-    } catch (error) {
-      // ps exits 1 when there is no such process (it ended since the signal); anything else is not known.
-      return (error as { status?: unknown }).status !== 1;
-    }
-  }
-  try {
-    // /proc/<pid>/stat: "pid (comm) S …", the state after the last ")".
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
-  } catch {
-    return true;
-  }
 }

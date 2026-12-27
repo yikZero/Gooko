@@ -163,8 +163,8 @@ private struct FileChangesView: View {
                 note = lines.isEmpty ? L10n.t("changes.empty") : diff.truncated == true ? L10n.t("changes.cut") : nil
             }
         } catch {
-            guard !Task.isCancelled else { return }
-            note = error.localizedDescription
+            guard !Task.isCancelled, let text = error.textUnlessCancelled else { return }
+            note = text
             failed = true
         }
         loading = false

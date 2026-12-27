@@ -5,9 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Connection, localDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env";
-import { isAlive } from "../../src/jobs/command.ts";
 import { handleMachineDialog } from "../../src/machines/dialog.ts";
 import type { Machines } from "../../src/machines/machines.ts";
+import { isAlive } from "../../src/signals.ts";
 import { tmpRoot } from "../helpers.ts";
 import { realPi } from "./harness.ts";
 

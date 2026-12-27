@@ -326,7 +326,7 @@ struct ChatSecretRequestCard: View {
             )
             value = ""
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -349,7 +349,7 @@ struct ChatSecretRequestCard: View {
             )
             value = ""
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -365,7 +365,7 @@ struct ChatSecretRequestCard: View {
                 notifyAgent: true
             )
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

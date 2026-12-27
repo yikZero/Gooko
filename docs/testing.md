@@ -29,6 +29,28 @@ A test file's throwaway folders come from `scratch()` (`test/temp.ts`, also from
 which is the file's `TMPDIR` too, so what the code under test puts there is in it. It goes when the file passes; a file that
 fails keeps it and prints where it is.
 
+Every unit test runs with a person's git settings (`test/person-git.mjs`, `test/fixtures/person.gitconfig`: colours, columns,
+another diff, untracked files hidden), so code that reads git's output has to ask for the form it reads. Gooko's own
+repositories are read and written through `src/own-git.ts`, which takes no settings of the person's.
+
+## A bug that should not come back
+
+A fix comes with its own test. Then ask whether the mistake can be made elsewhere, and if so, refuse the mistake itself
+in the cheapest place that sees it:
+
+1. A type, or a compiler flag in the tsconfigs.
+2. One place for the thing, and a Biome rule that refuses it anywhere else: signals (`src/signals.ts`), a cut with "…"
+   (`src/shared/message-format.ts`). The rules are in `scripts/biome/*.grit`; `test/lint-rules.test.ts` plants a refused
+   and a fine line for each, and fails when a rule file has none.
+3. A line of Swift: `scripts/line-rules.mjs`, each with the line it refuses and one it lets through.
+4. What two files must agree on (names in prompts and skills, the page's CSP, what CI runs before it installs):
+   `scripts/guard.mjs`.
+5. A state many small fixes went into: one property test of what must always hold (`test/pbt-password-fields.test.ts`), not one more
+   example.
+
+Before adding a rule, run it on the code from before the fix (`git show <fix>^:<path>`): one that says nothing there does
+not guard against that bug.
+
 ## CI layout
 
 - Every job sets up through `.github/actions/setup`: pnpm from `packageManager`, Node from `mise.toml` (the version development runs and the desktop app ships, not the newest one `engines.node` allows), then Bun and zsh when the job asks.

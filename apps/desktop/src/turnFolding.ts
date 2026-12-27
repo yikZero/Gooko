@@ -1,7 +1,7 @@
 // Pure Codex-style turn-folding and the words of a duration, for finished multi-round assistant turns.
 // Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
 import type { EntryStop } from "../../../src/protocol.ts";
-import { cut } from "../../../src/shared/message-format.ts";
+import { cut, safeSlice } from "../../../src/shared/message-format.ts";
 
 export type RawTurnSegment<TStep, TFiles> =
   | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[] }
@@ -266,10 +266,7 @@ export function previewText(text: string, lines: number, chars: number, from: "h
   let cut = picked.length < all.length;
   let kept = picked.length;
   if (shown.length > chars) {
-    // Not between the two halves of a character outside the BMP (an emoji).
-    let at = from === "head" ? chars : shown.length - chars;
-    if (/[\uDC00-\uDFFF]/.test(shown[at] ?? "")) at += from === "head" ? -1 : 1;
-    shown = from === "head" ? `${shown.slice(0, at)}…` : `…${shown.slice(at)}`;
+    shown = from === "head" ? `${safeSlice(shown, 0, chars)}…` : `…${safeSlice(shown, shown.length - chars)}`;
     kept = shown.split("\n").length;
     cut = true;
   }

@@ -1,8 +1,10 @@
 // What the control-flow scenarios share: an answer held in the middle, a tool that waits for a file, the dock as an app
 // has it now, and whether a process of the turn is still there.
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Dock, ProjectedEntry, ServerMessage } from "../../src/protocol.ts";
+import { isRunning } from "../../src/signals.ts";
 import type { ScriptedCall, WireReply } from "../fixtures/mock-anthropic.ts";
 import type { Stage } from "./stage.ts";
 
@@ -108,15 +110,7 @@ export async function started(lab: Stage, id: string, name: string): Promise<num
   return Number(readFileSync(file, "utf8"));
 }
 
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    // One that ended but was not collected yet still answers.
-    return !/^State:\s+Z/m.test(existsSync(`/proc/${pid}/status`) ? readFileSync(`/proc/${pid}/status`, "utf8") : "");
-  } catch {
-    return false;
-  }
-}
+export const alive = isRunning;
 
 /** Whether the process ends within a while. */
 export async function gone(pid: number, ms = 5_000): Promise<boolean> {

@@ -97,9 +97,8 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
 }
 
 function nearestEffort(level: string | undefined, efforts: readonly ModelEffort[]): ModelEffort {
-  if (efforts.length === 0) return "medium";
-  if (level && (ALL_EFFORTS as readonly string[]).includes(level)) return nearestThinkingLevel(efforts, level) as ModelEffort;
-  return efforts.includes("medium") ? "medium" : efforts[0];
+  if (level && efforts.length && (ALL_EFFORTS as readonly string[]).includes(level)) return nearestThinkingLevel(efforts, level) as ModelEffort;
+  return efforts.includes("medium") ? "medium" : (efforts[0] ?? "medium");
 }
 
 /** Pi level → picker (thinking on/off, effort), respecting what the selected model actually supports. */
