@@ -432,6 +432,7 @@ test("a suggestion as the apps get it, and the apps hear when one comes, changes
     why: "She asked twice",
     sourceApp: "slack",
     sourceLink: "https://acme.slack.com/archives/C1/p1000001",
+    sourceLabel: "Slack · acme",
     fromRoutine: true,
     createdAt: hung.suggestion.createdAt,
     expiresAt: hung.suggestion.createdAt + 5 * 86_400_000,

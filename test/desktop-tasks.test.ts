@@ -9,7 +9,6 @@ import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
 import { folderMark, markOf, NO_PROJECT_FOLDER, sessionMark, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
-import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
   doneGroups,
@@ -24,6 +23,7 @@ import {
 } from "../apps/desktop/src/views/tasks/taskList.ts";
 import { rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
 import type { TaskAttention, TaskInfo, TaskReason, TaskWord } from "../src/protocol.ts";
+import { linkLabel } from "../src/shared/link-label.ts";
 import { byPlace, type TaskFacts, taskCountsOf, taskView } from "../src/shared/task-view.ts";
 
 let n = 0;
@@ -92,6 +92,8 @@ test("a link is shown as what it points at, not its whole address", () => {
       "https://acme.slack.com/archives/C0AB12CD/p1765432100123456?thread_ts=1765432100.123456",
       "https://www.example.com/docs/a-very-long-page-name-that-goes-on-and-on-and-on",
       "https://example.com",
+      // A page of the ticket site that is no ticket goes by its site and the end of its path.
+      "https://acme.atlassian.net/browse/OPS",
       "not a link",
     ].map(linkLabel),
     [
@@ -102,6 +104,7 @@ test("a link is shown as what it points at, not its whole address", () => {
       "Slack · acme",
       "example.com · a-very-long-page-name-that-…",
       "example.com",
+      "acme.atlassian.net · OPS",
       "not a link",
     ],
   );

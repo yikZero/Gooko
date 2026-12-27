@@ -886,7 +886,7 @@
 "tasks.parkNote" = "Note (optional)";
 "tasks.park.laterToday" = "Later today";
 "tasks.park.tomorrow" = "Tomorrow morning";
-"tasks.park.nextMonday" = "Next Monday";
+"tasks.park.nextWeek" = "Next week";
 "tasks.park.pick" = "Pick a time…";
 "tasks.park.confirm" = "Set aside until then";
 "home.project.parked.one" = "%lld set aside";

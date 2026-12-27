@@ -557,6 +557,7 @@ const suggestionFull = {
   project: "app",
   sourceApp: "github",
   sourceLink: "https://example.com/acme/app/pull/12",
+  sourceLabel: "example.com · 12",
   fromRoutine: true,
   createdAt: 1_765_000_000_000,
   expiresAt: 1_765_432_000_000,

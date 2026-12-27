@@ -171,27 +171,33 @@ struct TaskTests {
         #expect((try? JSONDecoder().decode(TaskInfo.self, from: Data(old.utf8))) == nil)
     }
 
-    @Test("Later's times: 18:00 today, 9:00 tomorrow, 9:00 next Monday; no later today once it is evening")
+    @Test("Later's times: 18:00 today, 9:00 tomorrow, 9:00 when next week starts; no later today once it is evening")
     func parkTimes() throws {
         let utc = try #require(TimeZone(secondsFromGMT: 0))
         let cal = TaskDate.gregorianCalendar(timeZone: utc)
         func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
             cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)) ?? .distantPast
         }
+        func times(_ now: Date, _ region: String = "en_US") -> TaskParkTimes {
+            TaskParkTimes.at(now, timeZone: utc, locale: Locale(identifier: region))
+        }
         // Thursday morning.
-        let thursday = TaskParkTimes.at(at(17, 10), timeZone: utc)
+        let thursday = times(at(17, 10))
         #expect(thursday.laterToday == at(17, 18))
         #expect(thursday.tomorrowMorning == at(18, 9))
-        #expect(thursday.nextMonday == at(21, 9))
+        #expect(thursday.nextWeek == at(21, 9))
         // From an hour before 18:00 there is no "later today" left.
-        #expect(TaskParkTimes.at(at(17, 16, 59), timeZone: utc).laterToday == at(17, 18))
-        #expect(TaskParkTimes.at(at(17, 17), timeZone: utc).laterToday == nil)
-        #expect(TaskParkTimes.at(at(17, 22), timeZone: utc).tomorrowMorning == at(18, 9))
+        #expect(times(at(17, 16, 59)).laterToday == at(17, 18))
+        #expect(times(at(17, 17)).laterToday == nil)
+        #expect(times(at(17, 22)).tomorrowMorning == at(18, 9))
         // Monday: next Monday is a week on; Sunday night: tomorrow morning and next Monday are the same.
-        #expect(TaskParkTimes.at(at(21, 10), timeZone: utc).nextMonday == at(28, 9))
-        let sunday = TaskParkTimes.at(at(20, 23), timeZone: utc)
+        #expect(times(at(21, 10)).nextWeek == at(28, 9))
+        let sunday = times(at(20, 23))
         #expect(sunday.tomorrowMorning == at(21, 9))
-        #expect(sunday.nextMonday == at(21, 9))
+        #expect(sunday.nextWeek == at(21, 9))
+        // Where the weekend is Friday and Saturday, the week starts on Sunday: the coming one, a week on when it is today.
+        #expect(times(at(17, 10), "ar_EG").nextWeek == at(20, 9))
+        #expect(times(at(20, 10), "ar_EG").nextWeek == at(27, 9))
         // Sent as `tasks.park` takes it: milliseconds.
         #expect(TaskParkTimes.millis(Date(timeIntervalSince1970: 1_765_000_000.5)) == 1_765_000_000_500)
     }
@@ -396,14 +402,8 @@ struct TaskTests {
         #expect(groups.map { $0.tasks.map(\.id) } == [["now"], ["yesterday"], ["week"], ["month"], ["old"]])
     }
 
-    @Test("A link is shown as what it points at, and only a web address is one to open")
+    @Test("Only a web address is a link to open")
     func links() {
-        #expect(TaskText.linkLabel("https://github.com/acme/app/pull/12/files?diff=split") == "GitHub · acme/app#12")
-        #expect(TaskText.linkLabel("https://acme.atlassian.net/browse/ops-481") == "Jira · OPS-481")
-        #expect(TaskText.linkLabel("https://linear.app/acme/issue/ENG-77/fix-it") == "Linear · ENG-77")
-        #expect(TaskText.linkLabel("https://acme.slack.com/archives/C0AB12CD/p1765432100123456") == "Slack · acme")
-        #expect(TaskText.linkLabel("https://www.example.com/docs/runbook") == "example.com · runbook")
-        #expect(TaskText.linkLabel("https://example.com") == "example.com")
         #expect(TaskText.webLink("https://example.com/a") != nil)
         #expect(TaskText.webLink("file:///etc/passwd") == nil)
         #expect(TaskText.webLink("javascript:alert(1)") == nil)

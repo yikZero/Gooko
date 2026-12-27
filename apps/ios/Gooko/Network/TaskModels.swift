@@ -113,6 +113,8 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
     public var project: String? = nil
     public var sourceApp: String? = nil
     public var sourceLink: String? = nil
+    /// What `sourceLink` points at, as a card shows it.
+    public var sourceLabel: String? = nil
     public var fromRoutine: Bool? = nil
     public let createdAt: Double
     public var expiresAt: Double? = nil
@@ -257,23 +259,25 @@ public struct TaskParkTimes: Equatable, Sendable {
     public let laterToday: Date?
     /// 9:00 the next day.
     public let tomorrowMorning: Date
-    /// 9:00 next Monday (a week on when today is Monday).
-    public let nextMonday: Date
+    /// 9:00 on the day the next working week starts: the first after the region's weekend, Monday in most (a week on
+    /// when that is today).
+    public let nextWeek: Date
 
-    public static func at(_ now: Date, timeZone: TimeZone = .current) -> TaskParkTimes {
-        let cal = TaskDate.gregorianCalendar(timeZone: timeZone)
+    public static func at(_ now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> TaskParkTimes {
+        var cal = TaskDate.gregorianCalendar(timeZone: timeZone)
+        cal.locale = locale
         let today = cal.startOfDay(for: now)
         func day(_ offset: Int, hour: Int) -> Date {
             let start = cal.date(byAdding: .day, value: offset, to: today) ?? today
             return cal.date(bySettingHour: hour, minute: 0, second: 0, of: start) ?? start
         }
         let evening = day(0, hour: 18)
-        let weekday = cal.component(.weekday, from: now)
-        let toMonday = (9 - weekday) % 7
+        func isOff(_ offset: Int) -> Bool { cal.isDateInWeekend(day(offset, hour: 12)) }
+        let toWeekStart = (1...7).first { !isOff($0) && isOff($0 - 1) } ?? 7
         return TaskParkTimes(
             laterToday: now < evening.addingTimeInterval(-3600) ? evening : nil,
             tomorrowMorning: day(1, hour: 9),
-            nextMonday: day(toMonday == 0 ? 7 : toMonday, hour: 9)
+            nextWeek: day(toWeekStart, hour: 9)
         )
     }
 
