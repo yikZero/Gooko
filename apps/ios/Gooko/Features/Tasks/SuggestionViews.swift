@@ -155,8 +155,8 @@ struct SuggestionDetailSheet: View {
                             } label: {
                                 // The arrow says it opens outside the app (the accent color here is the text's own).
                                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                    Text(TaskText.linkLabel(link)).font(GookoFont.secondary).multilineTextAlignment(
-                                        .leading)
+                                    Text(suggestion.sourceLabel ?? link).font(GookoFont.secondary)
+                                        .multilineTextAlignment(.leading)
                                     Image(systemName: "arrow.up.right").font(GookoFont.badgeSemibold).foregroundStyle(
                                         .secondary
                                     )

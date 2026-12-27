@@ -9,6 +9,7 @@ import type { GookoRequestContext } from "../gooko/requests.ts";
 import { mainOf } from "../people.ts";
 import { loadProjects } from "../projects.ts";
 import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
+import { linkLabel } from "../shared/link-label.ts";
 import { byPlace, taskCountsOf, taskView } from "../shared/task-view.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
@@ -58,7 +59,7 @@ export function suggestionInfoOf(s: SuggestionRow): SuggestionInfo {
     ...(s.asked ? { asked: true } : { expiresAt: s.expiresAt }),
     ...(s.projectId ? { project: s.projectId } : {}),
     ...(s.sourceApp ? { sourceApp: s.sourceApp } : {}),
-    ...(s.sourceLink ? { sourceLink: s.sourceLink } : {}),
+    ...(s.sourceLink ? { sourceLink: s.sourceLink, sourceLabel: linkLabel(s.sourceLink) } : {}),
     ...(s.sourceKind === "routine" ? { fromRoutine: true } : {}),
     createdAt: s.createdAt,
   };

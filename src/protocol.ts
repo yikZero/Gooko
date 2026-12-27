@@ -971,6 +971,8 @@ export interface SuggestionInfo {
   /** The app its source is in (github, slack, jira…), and its address there. */
   readonly sourceApp?: string;
   readonly sourceLink?: string;
+  /** What `sourceLink` points at, as a card shows it ("GitHub · acme/app#12"). */
+  readonly sourceLabel?: string;
   /** A routine hung it out (else an assistant, in a conversation). */
   readonly fromRoutine?: boolean;
   readonly createdAt: number;

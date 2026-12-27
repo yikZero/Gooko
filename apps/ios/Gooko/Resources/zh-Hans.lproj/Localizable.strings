@@ -886,7 +886,7 @@
 "tasks.parkNote" = "备注（可选）";
 "tasks.park.laterToday" = "今天晚些";
 "tasks.park.tomorrow" = "明天上午";
-"tasks.park.nextMonday" = "下周一";
+"tasks.park.nextWeek" = "下周";
 "tasks.park.pick" = "选择时间…";
 "tasks.park.confirm" = "选这个时间";
 "home.project.parked.one" = "稍后 %lld";

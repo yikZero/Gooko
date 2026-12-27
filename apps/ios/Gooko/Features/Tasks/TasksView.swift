@@ -69,23 +69,6 @@ enum TaskText {
         }
     }
 
-    /// A link as a card shows it: what it points at, not its whole address (apps/desktop/src/views/tasks/taskGroups.ts).
-    static func linkLabel(_ link: String) -> String {
-        guard let url = URL(string: link), let rawHost = url.host() else { return link }
-        let host = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
-        let parts = url.path().split(separator: "/").map(String.init)
-        if host == "github.com", parts.count >= 4, ["pull", "issues"].contains(parts[2]), Int(parts[3]) != nil {
-            return "GitHub · \(parts[0])/\(parts[1])#\(parts[3])"
-        }
-        if let at = parts.firstIndex(where: { $0 == "browse" || $0 == "issue" }), parts.count > at + 1 {
-            if host.hasSuffix(".atlassian.net") { return "Jira · \(parts[at + 1].uppercased())" }
-            if host == "linear.app" { return "Linear · \(parts[at + 1].uppercased())" }
-        }
-        if host.hasSuffix(".slack.com") { return "Slack · \(host.dropLast(".slack.com".count))" }
-        guard let tail = parts.last else { return host }
-        return "\(host) · \(tail.count > 28 ? String(tail.prefix(27)) + "…" : tail)"
-    }
-
     /// Whether a link is one to open: a web address, nothing else a model could have written there.
     static func webLink(_ link: String?) -> URL? {
         guard let link, let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {

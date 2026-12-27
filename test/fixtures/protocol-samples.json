@@ -248,6 +248,7 @@
           "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
+          "sourceLabel": "example.com · 12",
           "fromRoutine": true,
           "createdAt": 1765000000000,
           "expiresAt": 1765432000000
@@ -646,6 +647,7 @@
           "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
+          "sourceLabel": "example.com · 12",
           "fromRoutine": true,
           "createdAt": 1765000000000,
           "expiresAt": 1765432000000
