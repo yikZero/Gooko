@@ -460,6 +460,7 @@ export function ConversationChatColumn({
     [id, sendOnce],
   );
   const onQuickReply = useCallback((label: string, callId: string) => send(label, "prompt", undefined, { next: callId }), [send]);
+  const onRetry = useCallback(() => send(t("chat.retry"), "prompt"), [send, t]);
   useImperativeHandle(
     chatHandleRef,
     () => ({
@@ -613,6 +614,7 @@ export function ConversationChatColumn({
               jumpSeq={jumpSeq}
               jumpNonce={jumpNonce}
               onQuickReply={onQuickReply}
+              onRetry={readOnly ? undefined : onRetry}
               onRevealDecision={onRevealDecision}
               onOpenSettings={onOpenSettings}
               onSelectConversation={onSelectConversation}

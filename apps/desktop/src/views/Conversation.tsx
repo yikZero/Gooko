@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
+  Fragment,
   memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -56,7 +57,7 @@ import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
-import { AskPreviewContent, answerTo, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { AskPreviewContent, answerTo, DecisionReceipt, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
 import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
@@ -120,6 +121,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   liveStartedAt,
   next,
   onQuickReply,
+  onRetry,
   onRevealDecision,
   client,
   onOpenSettings,
@@ -150,6 +152,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** The quick replies offered under the latest turn (`Dock.next`). */
   next?: DockNext;
   onQuickReply?: (label: string, callId: string) => Promise<boolean>;
+  /** Asks for a reply that failed again, as the owner's message. */
+  onRetry?: () => Promise<boolean>;
   onRevealDecision?: () => void;
   client: GookoClient;
   onOpenSettings?: (section: SettingsSection) => void;
@@ -226,7 +230,15 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const handleTurnProcessToggle = useCallback((open: boolean, key?: string) => writeOpen(key ?? "__turn", open), [writeOpen]);
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
-  const showLiveLoader = streaming && segments.length === 0;
+  // A card answered in the turn stands where it was asked: what the turn did with the answer comes under it.
+  const { answeredInTurn } = base;
+  const answeredLast = answeredInTurn.at(-1)?.at === segments.length;
+  const receiptBetween = (from: number, to: number) => {
+    const cards = answeredInTurn.filter((card) => card.at >= from && card.at <= to);
+    if (cards.length === 0) return null;
+    return <DecisionReceipt key={cards[0]!.callId} questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />;
+  };
+  const showLiveLoader = streaming && (segments.length === 0 || answeredLast);
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
   const waitingForAnswer = streaming && heldByAsk;
@@ -235,12 +247,17 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
-  /** The questions the receipt's answers are of: the turn may have asked others since, without waiting. */
+  /** The answers that came as a message once the turn was over: they stand at its end. */
+  const answersAfter = useMemo(
+    () => absorbedAnswerItems?.slice(answeredInTurn.reduce((count, card) => count + card.answers.length, 0)),
+    [absorbedAnswerItems, answeredInTurn],
+  );
+  /** The questions those answers are of: the turn may have asked others since, without waiting. */
   const receiptQuestions = useMemo(() => {
-    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, absorbedAnswerItems)));
+    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, answersAfter)));
     return (answered.length > 0 ? answered : askedBatches.slice(-1)).flatMap((batch) => batch.questions);
-  }, [askedBatches, absorbedAnswerItems]);
-  const showDecisionReceipt = Boolean(absorbedAnswerItems?.length) && receiptQuestions.length > 0 && !heldByAsk;
+  }, [askedBatches, answersAfter]);
+  const showAnswersAfter = Boolean(answersAfter?.length) && receiptQuestions.length > 0 && !heldByAsk;
   const isPendingAsk = (callId: string) => callId === pendingAskCallId || Boolean(askedMeanwhile?.has(callId));
   const visibleAskedBatches = askedBatches.filter((batch) => isPendingAsk(batch.callId) || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
@@ -255,7 +272,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     !showLiveLoader &&
     receipts.length === 0 &&
     visibleAskedBatches.length === 0 &&
-    !showDecisionReceipt &&
+    answeredInTurn.length === 0 &&
+    !showAnswersAfter &&
     !stopNote &&
     !(isLatest && (todo || next))
   ) {
@@ -292,60 +310,56 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               onManualOpenChange={handleTurnProcessToggle}
             />
           )}
+          {receiptBetween(0, segments.length - 1)}
           {folded.finalText && (
             <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} finalAnswer>
               {folded.finalText.text}
             </Markdown>
           )}
+          {receiptBetween(segments.length, segments.length)}
         </>
       ) : (
-        filteredSegments.map((seg, i) => {
-          if (seg.kind === "process") {
-            const isActiveTail = streaming && i === filteredSegments.length - 1;
+        <>
+          {filteredSegments.map((seg, i) => {
+            if (seg.kind === "process") {
+              const isActiveTail = streaming && i === filteredSegments.length - 1 && !answeredLast;
+              return (
+                <Fragment key={seg.key}>
+                  {receiptBetween(i, i)}
+                  <TurnProcess
+                    steps={seg.steps}
+                    active={isActiveTail}
+                    autoOpen={isActiveTail}
+                    startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
+                    activeLabel={isActiveTail && waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
+                    scopeKey={itemId}
+                    segmentKey={seg.key}
+                    manualOpen={readOpen(seg.key)}
+                    onManualOpenChange={handleTurnProcessToggle}
+                    client={client}
+                  />
+                </Fragment>
+              );
+            }
             return (
-              <TurnProcess
-                key={seg.key}
-                steps={seg.steps}
-                active={isActiveTail}
-                autoOpen={isActiveTail}
-                startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-                activeLabel={isActiveTail && waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
-                scopeKey={itemId}
-                segmentKey={seg.key}
-                manualOpen={readOpen(seg.key)}
-                onManualOpenChange={handleTurnProcessToggle}
-                client={client}
-              />
+              <Fragment key={seg.key}>
+                {receiptBetween(i, i)}
+                <Markdown
+                  client={client}
+                  streaming={streaming && i === lastTextIdx}
+                  files={seg.files}
+                  finalAnswer={i === lastTextIdx && i === filteredSegments.length - 1}
+                >
+                  {seg.text}
+                </Markdown>
+              </Fragment>
             );
-          }
-          return (
-            <Markdown
-              key={seg.key}
-              client={client}
-              streaming={streaming && i === lastTextIdx}
-              files={seg.files}
-              finalAnswer={i === lastTextIdx && i === filteredSegments.length - 1}
-            >
-              {seg.text}
-            </Markdown>
-          );
-        })
+          })}
+          {receiptBetween(segments.length, segments.length)}
+        </>
       )}
       {(retry || showLiveLoader || waitingAfterText) && <TurnStatus retry={retry} waitingForAnswer={waitingForAnswer} />}
-      {showDecisionReceipt && absorbedAnswerItems && (
-        <HoverCard
-          side="top"
-          align="start"
-          offset={8}
-          openDelay={220}
-          closeDelay={180}
-          width={344}
-          xstyle={styles.askPreviewCard}
-          content={<AskPreviewContent questions={receiptQuestions} answers={absorbedAnswerItems} />}
-        >
-          <DecisionReceiptCard answers={absorbedAnswerItems} hoverable />
-        </HoverCard>
-      )}
+      {showAnswersAfter && answersAfter && <DecisionReceipt questions={receiptQuestions} answers={answersAfter} />}
       {(receipts.length > 0 || visibleAskedBatches.length > 0) && (
         <div {...stylex.props(styles.receiptStrip)}>
           {visibleAskedBatches.map((batch) => {
@@ -443,11 +457,12 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           replies={next?.replies}
           repliesXstyle={styles.msgReplies}
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
+          onRetry={onRetry}
           hasProcess={folded.folded && foldedSteps.length > 0}
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
-      {(showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
+      {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
         <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
@@ -501,6 +516,7 @@ export function Conversation({
   jumpSeq,
   jumpNonce,
   onQuickReply,
+  onRetry,
   onRevealDecision,
   onOpenSettings,
   onSelectConversation,
@@ -528,6 +544,8 @@ export function Conversation({
   jumpNonce?: number;
   /** Sends a quick reply of the latest turn (`Dock.next`) as the owner's message naming its call. */
   onQuickReply?: (label: string, callId: string) => Promise<boolean>;
+  /** Asks for a reply that failed again, as the owner's message. */
+  onRetry?: () => Promise<boolean>;
   onRevealDecision?: () => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onSelectConversation?: (id: string) => void;
@@ -993,6 +1011,7 @@ export function Conversation({
             isLatest={item.id === latestAssistantId}
             next={item.id === latestAssistantId ? view.draft.dock?.next : undefined}
             onQuickReply={onQuickReply}
+            onRetry={onRetry}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
             pendingAskCallId={item.id === pendingAskTurnId ? pendingAskCallId : undefined}
             askedMeanwhile={asksHere ? askedMeanwhile : undefined}
@@ -1045,6 +1064,7 @@ export function Conversation({
     view.anchorHasNewer,
     view.draft.dock?.next,
     onQuickReply,
+    onRetry,
     client,
     renderFailedFallback,
     onSelectConversation,

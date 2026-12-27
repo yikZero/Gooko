@@ -824,7 +824,7 @@ function desktopTurn(input: TurnCase["input"]): Turn {
   );
   const stop = turnStopNote(base, false)?.kind;
   const asks = base.askedBatches.map((batch) => batch.callId);
-  const answers = base.answeredInTurn;
+  const answers = base.answeredInTurn.flatMap((card) => card.answers);
   const durationMs = input.streaming ? undefined : base.turnMs;
   return {
     segments,
@@ -904,4 +904,33 @@ test("a thought's time: the message's time since the entry before it, by the tho
   assert.equal(thinkingDurationMs(T, undefined, 1), undefined);
   assert.equal(thinkingDurationMs(T, T + DAY, 1), DAY);
   assert.equal(thinkingDurationMs(T, T + DAY + 1, 1), undefined);
+});
+
+test("a card answered in the turn stands between what came before it and what the turn did with the answer", () => {
+  const answered = (texts: readonly string[]) => {
+    const entries = [
+      assistant(
+        T + 1000,
+        [text("Two ways to go."), { type: "tool_call", callId: "ask-3", name: "ask_user", args: {}, step: toolStepOf("ask_user", {}), questions: [question] }],
+        {
+          expectingTools: true,
+        },
+      ),
+      ...texts.map((words, i) => assistant(T + 63_000 + i, [text(words)])),
+    ].filter((entry): entry is AssistantEntry => entry.kind === "assistant");
+    const reply = result(T + 61_000, "ask-3", { toolName: "ask_user", answers: [{ question: "Deploy to staging now?", answer: "Deploy" }] });
+    const results = new Map(reply.kind === "tool_result" ? [[reply.callId, reply] as const] : []);
+    return assembleTurnBase({ entries, results, streaming: true });
+  };
+  const words = (segments: readonly TurnSegment[]) => segments.map((segment) => segment.kind === "text" && segment.text);
+
+  // Both stored, or the reply still streaming: the texts are two pieces, with the card before the second.
+  const stored = answered(["On it."]);
+  assert.deepEqual(words(mergeTurnDraft(stored, { streaming: false }).segments), ["Two ways to go.", "On it."]);
+  const live = answered([]);
+  assert.deepEqual(words(mergeTurnDraft(live, { streaming: true, draftParts: [{ type: "text", text: "On" }] }).segments), ["Two ways to go.", "On"]);
+  assert.deepEqual(
+    [stored, live].map((base) => base.answeredInTurn.map((card) => card.at)),
+    [[1], [1]],
+  );
 });
