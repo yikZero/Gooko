@@ -28,7 +28,7 @@ export function MessageTimestamp({ at, hoverOnly }: { at: number; hoverOnly?: bo
   const shortLabel = formatMessageTime(at, undefined, lang, hourCycle);
   const fullLabel = formatMessageTimeFull(at, lang, hourCycle);
   return (
-    <Tooltip content={fullLabel} side="bottom" delay={280} xstyle={styles.msgTimeTooltip}>
+    <Tooltip content={fullLabel} side="bottom" xstyle={styles.msgTimeTooltip}>
       <time dateTime={new Date(at).toISOString()} {...stylex.props(styles.msgTime, hoverOnly && styles.msgTimeHover)}>
         {shortLabel}
       </time>

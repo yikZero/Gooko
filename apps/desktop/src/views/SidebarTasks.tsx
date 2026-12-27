@@ -186,7 +186,7 @@ export function SidebarTasks({
         data-unread={session?.unread || undefined}
         data-current={current || undefined}
       >
-        <Tooltip content={tipText} side="right" delay={650} disabled={!interactive || menuOpen || !tipText}>
+        <Tooltip content={tipText} side="right" delay={300} disabled={!interactive || menuOpen || !tipText}>
           <button
             type="button"
             data-shot="nav-task"

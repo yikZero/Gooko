@@ -1,10 +1,12 @@
 // Choosing how a person's Gooko or one of their assistants looks (AvatarSpec, docs/multi-user.md D12): the default, one
 // of Gooko's family, or a picture of their own, cut square first.
+
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconPlusMedium } from "@/icons/central";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
 import type { AvatarChoice, AvatarOption, AvatarSpec } from "../../../../src/protocol.ts";
@@ -130,29 +132,25 @@ export function AvatarPicker({
         {choices.map((choice) => {
           const picked = sameAvatar(value, choice.draft);
           return (
-            <button
-              key={choice.key}
-              type="button"
-              aria-label={choice.label}
-              aria-pressed={picked}
-              title={choice.label}
-              {...stylex.props(styles.tile, picked && styles.tilePicked)}
-              onClick={() => onChange(choice.draft)}
-            >
-              <Avatar name={name || "A"} seed={seed} shape="square" size={TILE} src={draftSrc(choice.draft, owner)} aria-hidden="true" />
-            </button>
+            <Tooltip key={choice.key} content={choice.label}>
+              <button
+                type="button"
+                aria-label={choice.label}
+                aria-pressed={picked}
+                {...stylex.props(styles.tile, picked && styles.tilePicked)}
+                onClick={() => onChange(choice.draft)}
+              >
+                <Avatar name={name || "A"} seed={seed} shape="square" size={TILE} src={draftSrc(choice.draft, owner)} aria-hidden="true" />
+              </button>
+            </Tooltip>
           );
         })}
         {family.isPending && Array.from({ length: FAMILY_SIZE }, (_, i) => <Skeleton key={i} width={TILE} height={TILE} radius={TILE / 4} />)}
-        <button
-          type="button"
-          aria-label={t("avatar.upload")}
-          title={t("avatar.upload")}
-          {...stylex.props(styles.tile, styles.add)}
-          onClick={() => inputRef.current?.click()}
-        >
-          <Icon icon={IconPlusMedium} size={20} />
-        </button>
+        <Tooltip content={t("avatar.upload")}>
+          <button type="button" aria-label={t("avatar.upload")} {...stylex.props(styles.tile, styles.add)} onClick={() => inputRef.current?.click()}>
+            <Icon icon={IconPlusMedium} size={20} />
+          </button>
+        </Tooltip>
       </div>
       <input
         ref={inputRef}

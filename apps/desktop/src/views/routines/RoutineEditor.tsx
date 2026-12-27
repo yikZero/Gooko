@@ -1,5 +1,6 @@
 // New / edit routine: when it runs (picked, not cron), what runs (AI or only a script), where its result goes, and the
 // advanced bits (scope, model, timeout, secrets, timezone).
+
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolder1, IconKey1, IconSparkles } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
@@ -539,9 +541,11 @@ export function RoutineEditor({
               }))}
               empty={t("routines.secretsEmpty")}
               trigger={({ triggerProps }) => (
-                <Button variant="secondary" icon={<Icon icon={IconKey1} />} title={t("routines.secretsHint")} {...triggerProps}>
-                  {secretsText}
-                </Button>
+                <Tooltip content={t("routines.secretsHint")}>
+                  <Button variant="secondary" icon={<Icon icon={IconKey1} />} {...triggerProps}>
+                    {secretsText}
+                  </Button>
+                </Tooltip>
               )}
             />
           </Row>

@@ -1,7 +1,9 @@
 // A routine's result posted into the conversation it delivers to: a report, not the assistant speaking – read in full
 // where it landed, its heading opening the run.
+
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient } from "../../client.ts";
@@ -37,10 +39,12 @@ export const RoutineResultItem = memo(function RoutineResultItem({
   return (
     <div {...stylex.props(styles.item, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={id}>
       {conversationId && onOpenRun ? (
-        <button type="button" {...stylex.props(styles.title, styles.titleLink)} title={t("routines.openRun")} onClick={() => onOpenRun(conversationId)}>
-          {title}
-          <Icon icon={IconArrowUpRight} size={12} />
-        </button>
+        <Tooltip content={t("routines.openRun")}>
+          <button type="button" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpenRun(conversationId)}>
+            {title}
+            <Icon icon={IconArrowUpRight} size={12} />
+          </button>
+        </Tooltip>
       ) : (
         <span {...stylex.props(styles.title)}>{title}</span>
       )}

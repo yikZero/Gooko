@@ -4,10 +4,11 @@ import type { IconSize } from "@/icon";
 import { colors, controlHeight, layout, motion } from "@/theme/tokens.stylex";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { withClass, type XStyle } from "./sx.ts";
+import { Tooltip } from "./Tooltip.tsx";
 
 export type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children"> & {
   icon: GlyphSource;
-  /** What the button does: its accessible name, and the native tooltip unless `title=""`. */
+  /** What the button does: its accessible name, and its tooltip unless `title=""` (a trigger that says it itself, a plain close). */
   label: string;
   /** sm: 24 × 24 · md: 28 × 28 */
   size?: "sm" | "md";
@@ -19,13 +20,13 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children"> 
 
 /** A square, quiet button that is only an icon; a soft wash on hover. */
 export function IconButton({ icon, label, size = "md", iconSize = 16, pressed, title, className, xstyle, type = "button", ...rest }: IconButtonProps) {
-  return (
+  const tip = title ?? label;
+  const button = (
     <button
       type={type}
       {...rest}
       {...withClass(className, stylex.props(styles.button, size === "sm" && styles.sm, pressed && styles.pressed, xstyle))}
       aria-label={label}
-      title={title ?? label}
       aria-pressed={pressed}
     >
       <span {...stylex.props(styles.icon)} style={{ width: iconSize, height: iconSize }} aria-hidden="true">
@@ -33,6 +34,7 @@ export function IconButton({ icon, label, size = "md", iconSize = 16, pressed, t
       </span>
     </button>
   );
+  return tip ? <Tooltip content={tip}>{button}</Tooltip> : button;
 }
 
 const ENABLED_HOVER = ":hover:not(:disabled)";

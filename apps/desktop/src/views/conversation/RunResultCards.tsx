@@ -8,6 +8,7 @@ import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { TextButton } from "@/components/ui/TextButton";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
@@ -135,15 +136,16 @@ function ResultCard({
             {showPreview && <span {...stylex.props(styles.compactPreview)}>{card.preview}</span>}
           </button>
           {target && onOpen && (
-            <button
-              type="button"
-              {...stylex.props(styles.openBtn, open && styles.openBtnVisible)}
-              title={t("chat.notesOpen")}
-              aria-label={t("chat.notesOpen")}
-              onClick={() => onOpen(target)}
-            >
-              <Icon icon={IconArrowUpRight} size={12} />
-            </button>
+            <Tooltip content={t("chat.notesOpen")}>
+              <button
+                type="button"
+                {...stylex.props(styles.openBtn, open && styles.openBtnVisible)}
+                aria-label={t("chat.notesOpen")}
+                onClick={() => onOpen(target)}
+              >
+                <Icon icon={IconArrowUpRight} size={12} />
+              </button>
+            </Tooltip>
           )}
         </div>
         <ReportPictures
@@ -233,10 +235,12 @@ function ExpandedResultCard({
     <div {...stylex.props(styles.card)}>
       <div {...stylex.props(styles.head)}>
         {target && onOpen ? (
-          <button type="button" {...stylex.props(styles.title, styles.titleLink)} title={t("chat.notesOpen")} onClick={() => onOpen(target)}>
-            <span {...stylex.props(styles.titleText)}>{title}</span>
-            <Icon icon={IconArrowUpRight} size={12} />
-          </button>
+          <Tooltip content={t("chat.notesOpen")}>
+            <button type="button" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target)}>
+              <span {...stylex.props(styles.titleText)}>{title}</span>
+              <Icon icon={IconArrowUpRight} size={12} />
+            </button>
+          </Tooltip>
         ) : (
           <span {...stylex.props(styles.title)}>
             <span {...stylex.props(styles.titleText)}>{title}</span>

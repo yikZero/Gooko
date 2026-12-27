@@ -128,7 +128,7 @@ function Card({
               <Parts.Title className={sx(styles.title)}>{title}</Parts.Title>
               {shows(description) && <Parts.Description className={sx(styles.desc)}>{description}</Parts.Description>}
             </div>
-            {close && <Parts.Close render={<IconButton icon={IconCrossMedium} label={close} title={close} xstyle={styles.close} />} />}
+            {close && <Parts.Close render={<IconButton icon={IconCrossMedium} label={close} title="" xstyle={styles.close} />} />}
           </div>
           {shows(children) && (
             <div data-dialog-body="" {...stylex.props(styles.body, shows(footer) && styles.bodyAboveFoot, flush && styles.bodyFlush)}>

@@ -403,7 +403,7 @@ export const ConversationHeader = memo(function ConversationHeader({
             </span>
           </HeaderReveal>
         )}
-        <Tooltip content={pageTitleText} side="bottom" align="start" delay={350} disabled={!titleTruncated}>
+        <Tooltip content={pageTitleText} side="bottom" align="start" disabled={!titleTruncated}>
           <h1 ref={titleRef} {...stylex.props(shellStyles.pageTitleHeading, pillStyles.titleText)}>
             {pageTitleText}
           </h1>
