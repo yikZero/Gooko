@@ -661,7 +661,7 @@ $$
         ),
       },
       // Today, and the README's first picture: Gooko comes with the news, does what it can and asks for little.
-      { routine: MORNING_BRIEF, says: l("Three things moved overnight, two are yours to decide", "夜里推进了三件事，有两件等你定") },
+      { routine: MORNING_BRIEF, says: l("Two things moved overnight, two more are yours to decide", "夜里推进了两件事，还有两件等你定") },
       {
         tool: "create_session",
         thinking: l(
@@ -675,8 +675,8 @@ $$
       },
       {
         reply: l(
-          "**Good morning. Three things moved overnight, two are yours to decide.**\n\n**Taken care of**\n\n- Three beta testers can’t export a trip in Safari. I’ve started on the fix.\n- The 2.0 changelog has a first draft that fits on one screen.\n- Mochi’s shots are at 6 pm today, and in your calendar.\n\n**For you to decide**\n\n1. **How much map a trip keeps offline.** I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. **Which trip card to build.** I’d go with B, because most people open the app on the road.",
-          "**早，夜里推进了三件事，有两件等你定。**\n\n**已经处理**\n\n- 三位内测用户说 Safari 里导不出行程，我已经开始修了。\n- 2.0 更新日志写好了初稿，一屏能看完。\n- 年糕今天傍晚 6 点打疫苗，已经加进日历。\n\n**等你定**\n\n1. **离线地图保存多大范围**：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. **行程卡片做哪一版**：建议做 B，大家多半在路上打开。",
+          "**Good morning. Two things moved overnight, two more are yours to decide.**\n\n**Taken care of**\n\n- Three beta testers can’t export a trip in Safari. I’ve started on the fix.\n- The 2.0 changelog has a first draft that fits on one screen.\n\n**For you to decide**\n\n1. **How much map a trip keeps offline.** I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. **Which trip card to build.** I’d go with B, because most people open the app on the road.",
+          "**早，夜里推进了两件事，还有两件等你定。**\n\n**已经处理**\n\n- 三位内测用户说 Safari 里导不出行程，我已经开始修了。\n- 2.0 更新日志写好了初稿，一屏能看完。\n\n**等你定**\n\n1. **离线地图保存多大范围**：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. **行程卡片做哪一版**：建议做 B，大家多半在路上打开。",
         ),
       },
       { minutesAgo: 24, card: "fix-safari-export-3f9a1c" },
