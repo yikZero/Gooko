@@ -42,6 +42,7 @@ struct RoutinesView: View {
     @State private var errorMessage: String?
 
     var body: some View {
+        // What runs next comes first, as the server lists them.
         let all = routines ?? []
         let ended = all.filter { $0.hasEnded }
         List {
@@ -51,9 +52,7 @@ struct RoutinesView: View {
                     .foregroundStyle(.primary)
             }
             section(
-                all.filter { $0.enabled || $0.isRunning }.sorted {
-                    ($0.nextRunAt ?? .infinity) < ($1.nextRunAt ?? .infinity)
-                },
+                all.filter { $0.enabled || $0.isRunning },
                 footer: allPaused ? L10n.t("routines.allPaused") : nil)
             section(
                 all.filter { !$0.enabled && !$0.isRunning && !$0.hasEnded }, header: L10n.t("routines.paused")
