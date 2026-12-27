@@ -1651,6 +1651,7 @@
   "common.showPassword": "显示密码",
   "common.hidePassword": "隐藏密码",
   "common.code": "代码",
+  "common.plainText": "纯文本",
   "common.breadcrumb": "路径",
   "common.resize": "调整大小",
   "common.previous": "上一页",

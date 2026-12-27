@@ -27,6 +27,8 @@ Simple Icons, CC0
   - apps/desktop/src/components/LinkBrandIcon.tsx and apps/ios/Gooko/Features/Chat/List/ChatLinkIcons.swift (the
     same paths): the brand marks shown beside links. The marks are their owners' trademarks; they are used to name
     the site a link goes to and imply no endorsement.
+  - apps/desktop/src/codeLanguages.json and the Mermaid mark in apps/desktop/src/styles/markdown.css: the marks of
+    languages over a piece of code, used to name the language.
 
 MarkdownView (https://github.com/Lakr233/MarkdownView), MIT License
   - apps/ios/Gooko/Features/Chat/List/ChatStreamingTail.swift follows the rules of its streaming tail, written anew;

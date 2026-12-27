@@ -1,9 +1,9 @@
-// Unified diff viewer for Session changes: virtualizes large patches on the ancestor scroll container while keeping sticky line numbers.
+// Unified diff viewer for Session changes, inside a card of the caller's: virtualizes large patches on the ancestor scroll container while keeping sticky line numbers.
 import * as stylex from "@stylexjs/stylex";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/ScrollArea";
-import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { useT } from "../i18n.ts";
 
 interface DiffLine {
@@ -239,7 +239,7 @@ export const DiffViewer = memo(function DiffViewer({ file, patch, binary, trunca
   }
 
   return (
-    <div {...stylex.props(styles.view)}>
+    <>
       <ScrollArea orientation="horizontal" fade xstyle={styles.scrollArea}>
         {lines.length > VIRTUALIZE_THRESHOLD ? (
           <VirtualizedDiffRows file={file} lines={lines} minWidth={minWidth} />
@@ -252,17 +252,11 @@ export const DiffViewer = memo(function DiffViewer({ file, patch, binary, trunca
         )}
       </ScrollArea>
       {truncated && <div {...stylex.props(styles.trunc)}>{t("session.diffTruncated")}</div>}
-    </div>
+    </>
   );
 });
 
 const styles = stylex.create({
-  view: {
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    boxShadow: shadows.card,
-    overflow: "hidden",
-  },
   scrollArea: {
     width: "100%",
   },

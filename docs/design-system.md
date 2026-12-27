@@ -75,7 +75,7 @@ click anywhere on it. A row that leads somewhere has a chevron instead of the "Â
 
 | Role | Tokens | In another look |
 |---|---|---|
-| Tone and grounds | `tone`, `page`, `panel`, `card`, `tray`, `popover`, `raised`, `code-bg`, `composer-*` | set |
+| Tone and grounds | `tone`, `page`, `panel`, `card`, `tray`, `popover`, `raised`, `block-head`, `block-line`, `code-bg`, `composer-*` | set |
 | Text, lines, washes | `ink` to `faint`, `line`, `hover`, `select`, `wash`, `chip`, `skeleton` | follow: the tone at some strength |
 | Action and accent | `button`, `accent`; `focus` and `accent-soft` follow the accent | set |
 | Bubble | `bubble`, `bubble-hover` | set; Gooko's navy and an assistant's hue stay |
@@ -300,6 +300,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which
   is `src/shared/file-preview.json`.
+- **Code** has one line over it wherever it is shown (`CodeHead`: replies, a file, a diff, a script): the language's mark,
+  the title in the code font, and copy at the right, on `block-head`. Marks are drawn 12 to 18 px, by how much of their
+  square they fill, in a place 14 px wide; a language without one gets the page with brackets.
 - A file named in a reply is a link like any other, with its mark before it and no box. It keeps
   its whole name: several formats share a mark, and an app from before the marks shows only the name.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in

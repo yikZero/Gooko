@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
@@ -12,10 +13,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronDownMedium, IconChevronTopMedium, IconExclamationTriangle, IconFileText, IconFolder1, IconFolderOpen } from "@/icons/central";
-import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { ConversationInfo, GookoClient, SessionDiffFile, SessionDiffResponse } from "../../client.ts";
-import { CopyButton } from "../../components/CopyButton.tsx";
 import { DiffViewer } from "../../components/DiffViewer.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -337,10 +336,10 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           </Card>
           {selectedFile && (
             <div {...stylex.props(sessionStyles.diffSection)}>
-              <div {...stylex.props(rowHoverMarker, sessionStyles.diffSectionHead)}>
-                <span {...stylex.props(sharedStyles.mono, sessionStyles.diffSectionPath)} title={selectedFile}>
-                  {selectedFile}
-                </span>
+              <CodeHead
+                filename={selectedFile.slice(selectedFile.lastIndexOf("/") + 1)}
+                folder={selectedFile.slice(0, Math.max(0, selectedFile.lastIndexOf("/")))}
+              >
                 {activeDiff.files.length > 1 && (
                   <>
                     <Tooltip content={t("session.prevFile")} side="top">
@@ -371,10 +370,10 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                     </Tooltip>
                   </>
                 )}
-                <CopyButton value={selectedFile} label={t("session.copyPath")} />
-              </div>
+                <CopyCodeButton code={selectedFile} label={t("session.copyPath")} />
+              </CodeHead>
               {diffError && !activePatchMatches ? (
-                <p {...stylex.props(sharedStyles.note, sharedStyles.noteError)}>{diffError}</p>
+                <p {...stylex.props(sharedStyles.note, sharedStyles.noteError, sessionStyles.diffError)}>{diffError}</p>
               ) : (
                 <DiffViewer
                   file={selectedFile}

@@ -600,24 +600,12 @@ export const sessionStyles = stylex.create({
     lineHeight: lineHeight.caption,
   },
   diffSection: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  diffSectionHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-  },
-  diffSectionPath: {
-    flex: 1,
-    minWidth: 0,
+    borderRadius: radii.md,
+    backgroundColor: colors.card,
+    boxShadow: shadows.card,
     overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+  },
+  diffError: {
+    padding: 12,
   },
 });

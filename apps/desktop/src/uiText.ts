@@ -21,6 +21,7 @@ const buildUi = () => ({
   showPassword: t("common.showPassword"),
   hidePassword: t("common.hidePassword"),
   code: t("common.code"),
+  plainText: t("common.plainText"),
   breadcrumb: t("common.breadcrumb"),
   resize: t("common.resize"),
   previous: t("common.previous"),

@@ -1651,6 +1651,7 @@
   "common.showPassword": "Show password",
   "common.hidePassword": "Hide password",
   "common.code": "Code",
+  "common.plainText": "Plain text",
   "common.breadcrumb": "Breadcrumb",
   "common.resize": "Resize",
   "common.previous": "Previous",
