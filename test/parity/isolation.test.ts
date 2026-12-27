@@ -243,7 +243,9 @@ scenario("isolation/a-secret-in-use", { without: ["live"] }, async (lab) => {
   const run = (command: string, secrets = ["LAB_TOKEN"]) => does("run_with_secrets", { command, secrets });
   lab.plan(id, [
     run("echo plain $LAB_TOKEN; echo error $LAB_TOKEN >&2; exit 3"),
-    run("printf %s $LAB_TOKEN | base64; printf %s $LAB_TOKEN | xxd -p 2>/dev/null; printf %s $LAB_TOKEN | rev; echo; printf %s $LAB_TOKEN > secret.txt"),
+    run(
+      "printf %s $LAB_TOKEN | base64; printf %s $LAB_TOKEN | od -An -v -tx1 | tr -d ' \\n'; echo; printf %s $LAB_TOKEN | rev; echo; printf %s $LAB_TOKEN > secret.txt",
+    ),
     run("echo $OTHER", ["OTHER"]),
     does("list_available_secrets"),
     does("bash", { command: "echo in bash: [$LAB_TOKEN]; env | grep -c LAB_TOKEN" }),

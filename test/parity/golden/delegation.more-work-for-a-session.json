@@ -409,7 +409,7 @@
         {
           "id": "<id 18>",
           "kind": "user",
-          "text": "Now step two",
+          "text": "Now step two\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> then step two",
           "peer": {
             "id": "<id 16>",
             "conversationId": "main_<owner>",
@@ -515,7 +515,7 @@
             {
               "role": "user",
               "content": [
-                "<!--gooko:cmd gooko-<id 20>-->\nNow step two"
+                "<!--gooko:cmd gooko-<id 20>-->\nNow step two\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> then step two"
               ]
             },
             {

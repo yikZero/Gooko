@@ -377,7 +377,7 @@
             {
               "role": "user",
               "content": [
-                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
               ]
             },
             {

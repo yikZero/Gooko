@@ -56,7 +56,7 @@ export async function openStage(name: string, options: LabOptions = {}) {
   const frames = new Map<string, ServerMessage[]>();
   const plans = new Map<string, (WireReply | string | undefined)[]>();
   const notes: Record<string, unknown> = {};
-  const normal = new Normalizer({ "<repo>": REPO, "<root>": lab.root, "<owner>": lab.owner });
+  const normal = new Normalizer({ "<repo>": REPO, "<node>": process.execPath, "<root>": lab.root, "<owner>": lab.owner });
   const client: ClientContext = {
     deviceId: "lab-device",
     userId: lab.owner,

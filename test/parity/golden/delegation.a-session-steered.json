@@ -493,7 +493,7 @@
         {
           "id": "<id 23>",
           "kind": "user",
-          "text": "Use the other branch",
+          "text": "Use the other branch\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> tell it to use the other branch",
           "peer": {
             "id": "<id 19>",
             "conversationId": "main_<owner>",
@@ -617,7 +617,7 @@
             {
               "role": "user",
               "content": [
-                "<!--gooko:cmd gooko-<id 25>-->\nUse the other branch"
+                "<!--gooko:cmd gooko-<id 25>-->\nUse the other branch\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> tell it to use the other branch"
               ]
             },
             {

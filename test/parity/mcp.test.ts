@@ -320,7 +320,7 @@ scenario("mcp/who-has-which-server", { without: ["live", "requests", "entries"],
   const id = await lab.session();
   await say(lab, id, "hello session");
   const routine = { id: "lab-routine", name: "Lab routine", kind: "manual", prompt: "check the thing", project: lab.project };
-  lab.plan(lab.main, [{ calls: [call("schedules.save", routine)] }, { calls: [call("schedules.run", { id: "lab-routine" })] }, { text: "Started." }]);
+  lab.plan(lab.main, [{ calls: [call("save_schedule", routine)] }, { calls: [call("run_schedule", { id: "lab-routine" })] }, { text: "Started." }]);
   const run = await lab.started("run", () => say(lab, lab.main, "run a routine"));
   const has = {
     main: serversOf(lab.requests(lab.main)[0]),

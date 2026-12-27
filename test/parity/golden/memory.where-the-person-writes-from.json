@@ -211,7 +211,7 @@
             {
               "role": "user",
               "content": [
-                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab iPhone (remote, ios)\nGuidance (remote): they cannot open `localhost` or see windows on vm; share http://<address>:PORT for local web servers and screenshots for what is on screen.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab iPhone (remote, ios)\nGuidance (remote): they cannot open `localhost` or see windows on <host>; share http://<address>:PORT for local web servers and screenshots for what is on screen.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
               ]
             },
             {
