@@ -26,16 +26,17 @@ interface Size {
   readonly height: number;
 }
 
-/**
- * Where password fields are: on the screen in points, and in the window's picture as parts of its size. A point on a
- * window counts in the pixels of its last picture, which has another size from read to read, or of the one the caller
- * names: an earlier one (`capture_id`), or a copy of another size (`coordinate_space`).
- */
-interface SecureFrames {
-  readonly screen: Rect[];
-  readonly picture: Rect[];
-  /** One was read without a picture: no point on the window is taken until a read with one says where it is. */
-  unplaced: boolean;
+/** Where a password field is. */
+interface SecureField {
+  /** In points. */
+  readonly screen: Rect | undefined;
+  /**
+   * Its place in the window's picture, as parts of the picture's size: a point on a window counts in the pixels of its
+   * last picture, which has another size from read to read, or of the one the caller names: an earlier one
+   * (`capture_id`), or a copy of another size (`coordinate_space`). Without a place (it was read without a picture) no
+   * point on the window is taken until a read says where it is.
+   */
+  readonly picture: Rect | undefined;
 }
 
 interface WindowSnapshotState {
@@ -44,7 +45,7 @@ interface WindowSnapshotState {
   windowKey: string;
   /** The read's `snapshot_id`, until an action makes it old: cua-driver's tokens are `<snapshot_id>:<row>`. */
   snapshotId: string | undefined;
-  secureFrames: SecureFrames;
+  secureFields: readonly SecureField[];
   /** The size of the last picture of the window. */
   picture: Size | undefined;
   /**
@@ -88,11 +89,14 @@ function sizeOf(raw: unknown, width: string, height: string): Size | undefined {
   return typeof w === "number" && typeof h === "number" && w > 0 && h > 0 ? { width: w, height: h } : undefined;
 }
 
-const partOf = (r: Rect, { width, height }: Size): Rect => ({ x: r.x / width, y: r.y / height, width: r.width / width, height: r.height / height });
+const partOf = (r: Rect | undefined, size: Size | undefined): Rect | undefined =>
+  r && size && { x: r.x / size.width, y: r.y / size.height, width: r.width / size.width, height: r.height / size.height };
 
 function pointInRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
 }
+
+const sameRect = (a: Rect | undefined, b: Rect | undefined) => a?.x === b?.x && a?.y === b?.y && a?.width === b?.width && a?.height === b?.height;
 
 /** A rectangle as the driver writes it. */
 function rectOf(raw: unknown): Rect | undefined {
@@ -134,18 +138,15 @@ export class SnapshotTracker {
     const id = typeof read.snapshot_id === "string" && read.snapshot_id ? read.snapshot_id : undefined;
     const elements = listOf(read.elements);
     let rows = new Map<string, boolean>();
-    const secureFrames: SecureFrames = { screen: [], picture: [], unplaced: false };
+    const secureFields: SecureField[] = [];
     const picture = this.#pictureOf(read);
     // `observations` are what the window only shows: they have no token, but a place.
     for (const element of [...elements, ...listOf(read.observations)]) {
       const row = rowIn(id, element.element_token);
       if (row !== undefined) rows.set(row, isPassword(element));
       if (!isPassword(element)) continue;
-      const onScreen = rectOf(element.frame);
-      const inPicture = rectOf(element.screenshot_frame);
-      if (onScreen) secureFrames.screen.push(onScreen);
-      if (inPicture && picture) secureFrames.picture.push(partOf(inPicture, picture));
-      else if (inPicture || onScreen) secureFrames.unplaced = true;
+      const field = { screen: rectOf(element.frame), picture: partOf(rectOf(element.screenshot_frame), picture) };
+      if (field.screen || element.screenshot_frame !== undefined) secureFields.push(field);
     }
     let unlisted = !Array.isArray(read.elements);
     let needsFullRead = false;
@@ -154,11 +155,8 @@ export class SnapshotTracker {
     const whole = !partial && (diff ? prev?.whole === true : Array.isArray(read.elements));
     // What a read does not cover may still be on screen: the password fields seen before stay blocked by point.
     if (prev && (diff || partial)) {
-      secureFrames.unplaced ||= prev.secureFrames.unplaced && secureFrames.picture.length === 0;
-      for (const space of ["screen", "picture"] as const) {
-        const now = secureFrames[space];
-        now.push(...prev.secureFrames[space].filter((r) => !now.some((f) => JSON.stringify(f) === JSON.stringify(r))));
-      }
+      const again = (old: SecureField) => secureFields.some((f) => sameRect(f.screen, old.screen) && (!old.picture || sameRect(f.picture, old.picture)));
+      secureFields.push(...prev.secureFields.filter((old) => !again(old)));
     }
     // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here,
     // or it renumbered rows that may hold a password field, nothing is taken until a full read.
@@ -176,7 +174,7 @@ export class SnapshotTracker {
       pidKey: String(pid ?? "_"),
       windowKey: String(windowId ?? "_"),
       snapshotId: needsFullRead ? undefined : id,
-      secureFrames,
+      secureFields,
       picture: picture ?? prev?.picture,
       rows,
       unlisted,
@@ -277,36 +275,32 @@ export class SnapshotTracker {
     const x = typeof args.x === "number" ? args.x : undefined;
     const y = typeof args.y === "number" ? args.y : undefined;
     if (x !== undefined && y !== undefined) {
+      // `withTarget` has said a typed desktop target as the scope.
+      const onScreen = args.scope === "desktop";
+      const desktop = onScreen ? this.#desktops.get(conversationId) : undefined;
       const capture = typeof args.capture_id === "string" ? args.capture_id : undefined;
       const copy = sizeOf(args.coordinate_space, "width", "height");
-      // Undefined for a picture not seen here: where a point of it lies is not known.
-      const sizeIn = (last: Size | undefined) => copy ?? (capture === undefined ? last : this.#captures.get(capture));
-      // `withTarget` has said a typed desktop target as the scope.
-      const desktop = args.scope === "desktop" ? this.#desktops.get(conversationId) : undefined;
-      const fields = matching.flatMap(({ secureFrames, picture }) => {
-        if (args.scope !== "desktop") {
-          const size = sizeIn(picture);
-          return [{ size, rects: secureFrames.picture, unplaced: secureFrames.unplaced || (!size && secureFrames.picture.length > 0) }];
-        }
-        const size = desktop && sizeIn(desktop.picture);
-        const rects = desktop ? secureFrames.screen.map((rect) => partOf(rect, desktop.screen)) : [];
-        return [{ size, rects, unplaced: !size && secureFrames.screen.length > 0 }];
-      });
-      if (fields.some(({ size, rects }) => size && rects.some((rect) => pointInRect(x / size.width, y / size.height, rect)))) {
+      const fields = matching.flatMap((s) =>
+        s.secureFields.map((field) => ({
+          place: onScreen ? partOf(field.screen, desktop?.screen) : field.picture,
+          // Undefined for a picture not seen here: where a point of it lies is not known.
+          size: copy ?? (capture === undefined ? (onScreen ? desktop?.picture : s.picture) : this.#captures.get(capture)),
+        })),
+      );
+      if (fields.some(({ place, size }) => place && size && pointInRect(x / size.width, y / size.height, place))) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
           error: "Refused: coordinates fall inside a secure/password field. Ask your person to enter credentials directly.",
         };
       }
-      if (fields.some(({ unplaced }) => unplaced)) {
+      if (fields.some(({ place, size }) => !place || !size)) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
-          error:
-            args.scope === "desktop"
-              ? "Refused: a window read before has a password field, and no picture of the screen says where that is. Call get_desktop_state first, or act on the window itself."
-              : "Refused: the window has a password field, and no picture read here says where. Act by element_token, or read the whole window with its screenshot first.",
+          error: onScreen
+            ? "Refused: a window read before has a password field, and no picture of the screen says where that is. Call get_desktop_state first, or act on the window itself."
+            : "Refused: the window has a password field, and no picture read here says where. Act by element_token, or read the whole window with its screenshot first.",
         };
       }
     }

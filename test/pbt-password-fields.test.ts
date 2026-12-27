@@ -1,6 +1,6 @@
 // Whatever windows show and in whatever order they are read, nothing an agent may act on is a password field
 // (src/computer-snapshots.ts). A small stand-in for cua-driver: rows with tokens `<snapshot>:<row>`, reads that are
-// whole, narrowed or a diff, and reads the tracker never hears of (a run_script's).
+// whole, narrowed or a diff, with the window's picture or without, and reads the tracker never hears of.
 import assert from "node:assert/strict";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
@@ -11,16 +11,19 @@ interface Row {
   readonly secure: boolean;
 }
 
-/** How much smaller than the window the picture of a read is, in turn: the driver's cap on it, or a window made larger. */
+/** Where the window is on the screen: a field's place in the window's picture is another than on the screen. */
+const WINDOW = { x: 500, y: 1_000 };
+
+/** How large the picture of a read is to the window, in turn: the driver caps it, and a window may be made larger. */
 const SCALES = [1, 0.5, 2];
 
-const element = (snapshot: string, row: number, { id, secure }: Row, scale: number) => ({
+const element = (snapshot: string, row: number, { id, secure }: Row, scale: number | undefined) => ({
   element_token: `${snapshot}:${row}`,
   role: "AXTextField",
   ...(secure ? { subrole: "AXSecureTextField" } : {}),
   label: `Field ${id}`,
-  frame: { x: 700, y: 900 + id * 20, w: 100, h: 10 },
-  screenshot_frame: { x: 0, y: id * 20 * scale, w: 100 * scale, h: 10 * scale },
+  frame: { x: WINDOW.x, y: WINDOW.y + id * 20, w: 100, h: 10 },
+  ...(scale ? { screenshot_frame: { x: 0, y: id * 20 * scale, w: 100 * scale, h: 10 * scale } } : {}),
 });
 
 const step = gen.record({
@@ -28,6 +31,7 @@ const step = gen.record({
   row: gen.int(0, 7),
   /** How many reads back a diff's base is: 0, the newest. */
   back: gen.int(0, 2),
+  picture: gen.bool(),
 });
 
 propTest(
@@ -44,17 +48,20 @@ propTest(
       snapshots.push(taken);
       return taken;
     };
-    /** Of the last read the tracker was shown: a point counts in its pixels. */
+    let picture = true;
+    /** Of the last picture the tracker was shown: a point counts in its pixels. */
     let scale = 1;
+    tracker.recordDesktop("c1", { screenshot_width: 1_000, screenshot_height: 2_000, screen_width: 2_000, screen_height: 4_000 });
     const record = (name: string, rows: readonly (readonly [number, Row])[], more: object, scope?: { max_elements: number }) => {
       for (const [, row] of rows) if (row.secure) shown.add(row);
-      scale = SCALES[snapshots.length % SCALES.length]!;
-      const elements = rows.map(([at, row]) => element(name, at, row, scale));
-      const picture = { screenshot_width: 200 * scale, screenshot_height: 600 * scale };
-      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements, ...picture, ...more }, scope ?? {});
+      if (picture) scale = SCALES[snapshots.length % SCALES.length]!;
+      const elements = rows.map(([at, row]) => element(name, at, row, picture ? scale : undefined));
+      const size = picture ? { screenshot_width: 200 * scale, screenshot_height: 600 * scale } : {};
+      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements, ...size, ...more }, scope ?? {});
     };
 
-    for (const { kind, row: picked, back } of steps) {
+    for (const { kind, row: picked, back, picture: taken } of steps) {
+      picture = taken;
       const at = picked % screen.length;
       if (kind === "toggle") screen = screen.map((row, i) => (i === at ? { id: ids++, secure: !row.secure } : row));
       else if (kind === "insert") screen = [{ id: ids++, secure: picked % 2 === 0 }, ...screen].slice(0, 8);
@@ -90,6 +97,8 @@ propTest(
           false,
           `a point in password field ${row.id}`,
         );
+        const onScreen = { scope: "desktop", x: (WINDOW.x + 50) / 2, y: (WINDOW.y + row.id * 20 + 5) / 2 };
+        assert.equal(tracker.validateMutation("c1", { ...target, ...onScreen }).ok, false, `a point on the screen in password field ${row.id}`);
       }
     }
   }),
