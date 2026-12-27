@@ -19,7 +19,7 @@ import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import type { ConversationHost } from "../conversations.ts";
-import { readApp } from "../github-app/saved.ts";
+import { botLogin, readApp } from "../github-app/saved.ts";
 import { prSummaryFromInfo } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { fetchPrSnapshot, fetchPrSnapshotsBatch, type PrSnapshot } from "../projects/pr-snapshot.ts";
@@ -460,8 +460,8 @@ export class PrFollower implements BackgroundSource {
   }
 
   #rules(row: ConversationRow, project: Project | undefined): SessionPrRules {
-    const bot = readApp(this.#deps.home.root, row.userId)?.slug;
-    return { ...(project?.prFollow ?? { ignoredChecks: [] }), ...(bot ? { bot } : {}) };
+    const app = readApp(this.#deps.home.root, row.userId);
+    return { ...(project?.prFollow ?? { ignoredChecks: [] }), ...(app ? { bot: botLogin(app.slug) } : {}) };
   }
 
   /** After a turn, where PRs are followed by themselves: the open PRs of the session's branches not followed yet. */

@@ -9,12 +9,12 @@ import { type GookoHome, serverEnv } from "../home.ts";
 import { cliCommand } from "../release.ts";
 import type { Store } from "../store.ts";
 import type { Fetch } from "./api.ts";
-import { readApp, repositoriesOf, type SavedApp } from "./saved.ts";
+import { botLogin, readApp, repositoriesOf, type SavedApp } from "./saved.ts";
 import { GitHubApp, missingPermissions } from "./tokens.ts";
 
 function show(app: SavedApp): void {
   const repositories = repositoriesOf(app);
-  console.log(`${app.slug}[bot]  App ID ${app.appId}  ${app.url}`);
+  console.log(`${botLogin(app.slug)}  App ID ${app.appId}  ${app.url}`);
   if (repositories.length) console.log(`installed on: ${repositories.join(", ")}`);
   else console.log(`not installed on any repository yet: install it at ${app.url}/installations/new, then run ${cliCommand()} github-app status`);
   const missing = missingPermissions(app);

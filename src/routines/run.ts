@@ -7,6 +7,7 @@ import { assistantConversationId, assistantDir, readAssistant } from "../assista
 import { type ClientLanguage, clientError, localizer, pick } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
+import { appEnv } from "../github-app/saved.ts";
 import { type ActiveRoutineRun, clip, lastAssistantFromEntries } from "../gooko/helpers.ts";
 import { conversationEnv, type GookoHome, proxyFor } from "../home.ts";
 import type { LeaseManager } from "../lease.ts";
@@ -172,6 +173,7 @@ export async function routinePrecheckEnv(
       GOOKO_CURSOR: join(dir, "cursor"),
       GOOKO_CURSOR_NEXT: join(dir, "cursor.next"),
       PATH: pathWithTools,
+      ...appEnv(ctx.home.root, schedule.userId, { ...project?.env, PATH: pathWithTools }),
     },
     redact: (text) => redactSecrets(text, secrets).text,
   };

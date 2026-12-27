@@ -1021,8 +1021,8 @@ test("PRs followed without asking: one the session opened is taken up after its 
 
 test("a session whose person has a GitHub App knows the App's words and PRs for its own, and its person's there as feedback", async () => {
   const at = T0 + MIN;
-  const as = { ...rules, bot: "acme-bot" };
-  const byBot = (id: number, body: string) => note(id, "acme-bot", body, at, { bot: true, association: "NONE" });
+  const as = { ...rules, bot: "acme-bot[bot]" };
+  const byBot = (id: number, body: string) => note(id, "acme-bot[bot]", body, at, { bot: true, association: "NONE" });
   const heard = (author: string) =>
     assessPr(
       snap({
@@ -1037,14 +1037,14 @@ test("a session whose person has a GitHub App knows the App's words and PRs for 
       at + QUIET_MS,
       as,
     ).feedback;
-  const onItsOwn = heard("acme-bot");
+  const onItsOwn = heard("acme-bot[bot]");
   assert.deepEqual([onItsOwn?.comments.map((c) => c.id), onItsOwn?.threads.map((t) => t.id)], [[1], ["T2"]]);
   // One opened as the person, before there was an App: there what they write may still be the session's.
   assert.equal(heard("me"), undefined);
 
   const f = follower({ followed: false });
   savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
-  f.set(snap({ author: "acme-bot" }));
+  f.set(snap({ author: "acme-bot[bot]" }));
   const settle = () => f.pf.checkAfterTurn(f.store.conversation("s1")!);
   await settle();
   assert.equal(f.pf.follows("s1", URL), false);

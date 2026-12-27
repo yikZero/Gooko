@@ -2,7 +2,8 @@
 // Undefined for what is about an account (`gh auth`, `gh api user`, `gh search`): the person's own sign-in answers it.
 import { parseGitHubSlug } from "../projects/github.ts";
 
-const ACCOUNT_COMMANDS = new Set(
+/** Commands that are about an account, never a repository; the `gh` script passes them on without asking (saved.ts). */
+export const ACCOUNT_COMMANDS = new Set(
   "alias attestation auth codespace completion config extension gist gpg-key help org project search ssh-key status version".split(" "),
 );
 /** `gh repo` commands that name a new repository or list an account's. */

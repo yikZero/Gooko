@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { hasDedicatedBrowser } from "../browser-profile.ts";
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { FilesStoreStats } from "../files/gc.ts";
-import { peopleWithApp, readApp, repositoriesOf, type SavedApp } from "../github-app/saved.ts";
+import { botLogin, repositoriesOf, type SavedApp, savedApps } from "../github-app/saved.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
@@ -207,7 +207,7 @@ function parses(file: string): boolean | undefined {
 
 /** The GitHub App a person's assistants act as (src/github-app); only those set up are shown. */
 function githubAppCheck(app: SavedApp, l: (en: string, zh: string) => string): DoctorCheck {
-  const name = `${app.slug}[bot]`;
+  const name = botLogin(app.slug);
   const count = repositoriesOf(app).length;
   const look = `${cliCommand()} github-app status`;
   const check = (level: DoctorCheck["level"], detail: string, hint?: string): DoctorCheck => ({
@@ -394,7 +394,7 @@ export function doctorChecks({
           },
     );
   add(vaultCheck(vault ?? vaultStatus(home.root, masterKeyStoreFor(home.root, env)), l));
-  for (const userId of peopleWithApp(home.root)) add(githubAppCheck(readApp(home.root, userId)!, l));
+  for (const { app } of savedApps(home.root)) add(githubAppCheck(app, l));
   const test = status.lastTest ? localizeModelTest(status.lastTest, language) : undefined;
   if (test) {
     const when = new Date(test.at).toISOString();

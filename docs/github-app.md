@@ -25,8 +25,8 @@ It is optional and yours alone. Gooko ships with no App; without one nothing cha
    It tries the key with GitHub, says where the App is installed and which permissions it lacks, and saves the key sealed
    in the vault. Delete the `.pem` file then.
 
-Conversations use the App from their next start. `github-app status` looks again where it is installed, and `github-app
-remove` goes back to your own sign-in. Installing the App on another repository needs nothing more: Gooko looks again
+Conversations use the App from their next start. `github-app status` looks again where it is installed (System status in
+Settings → Updates & about shows it too), and `github-app remove` goes back to your own sign-in. Installing the App on another repository needs nothing more: Gooko looks again
 when a conversation starts, at most every ten minutes. Git 2.36 or later is needed.
 
 ## Who acts where

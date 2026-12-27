@@ -4,11 +4,11 @@ import { createPrivateKey } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
-import { openServer, type SealedSecret, sealServer, serverKey } from "../vault/crypto.ts";
+import type { SealedSecret } from "../vault/crypto.ts";
 import { EnvelopeVault, VaultKey } from "../vault/envelope.ts";
-import { type MasterKeyStore, masterKeyStoreFor } from "../vault/master-key.ts";
+import { masterKeyStoreFor } from "../vault/master-key.ts";
 import { type AppToken, type Fetch, GitHubAppApi, GitHubError } from "./api.ts";
-import { appDir, installationFor, readApp, type SavedApp, saveApp } from "./saved.ts";
+import { appDir, botLogin, installationFor, readApp, type SavedApp, saveApp } from "./saved.ts";
 
 /** A token this near its end is not handed out: what is started with it may run for a while. */
 const RENEW_MS = 10 * 60_000;
@@ -25,10 +25,10 @@ export class GitHubApp {
   readonly #fetch: Fetch | undefined;
   readonly #now: () => number;
 
-  constructor(root: string, userId: string, options: { readonly keys?: MasterKeyStore; readonly fetch?: Fetch; readonly now?: () => number } = {}) {
+  constructor(root: string, userId: string, options: { readonly fetch?: Fetch; readonly now?: () => number } = {}) {
     this.#root = root;
     this.#userId = userId;
-    this.#key = new VaultKey(root, options.keys ?? masterKeyStoreFor(root));
+    this.#key = new VaultKey(root, masterKeyStoreFor(root));
     this.#vault = new EnvelopeVault({ root, userId: "server", scope: "server", key: this.#key });
     this.#fetch = options.fetch;
     this.#now = options.now ?? Date.now;
@@ -125,7 +125,7 @@ export class GitHubApp {
     let botId = 0;
     for (const { id, permissions } of await api.installations()) {
       const { token } = await api.token(id, { permissions: { metadata: "read" } });
-      botId ||= await api.botId(slug, token);
+      botId ||= await api.userId(botLogin(slug), token);
       installations.push({ id, permissions, repositories: await api.repositories(token) });
     }
     return { appId, slug, botId, url, installations, checkedAt: this.#now() };
@@ -144,31 +144,16 @@ export class GitHubApp {
     writeFileAtomic(this.#tokensFile, `${JSON.stringify(tokens)}\n`, 0o600);
   }
 
-  /** The key the vault's file is sealed with, which the tokens are sealed with too. */
-  #withKey<T>(use: (key: Buffer) => T): T {
-    const file = this.#vault.file();
-    const key = serverKey(this.#key.read(file?.keyVersion ?? 1, file?.keyId));
-    try {
-      return use(key);
-    } finally {
-      key.fill(0);
-    }
-  }
-
   #kept(repo: string): AppToken | undefined {
     const entry = this.#tokens()[repo];
-    if (!entry) return undefined;
-    try {
-      return { token: this.#withKey((key) => openServer(key, `${this.#keyName}:${repo}`, entry.sealed)), expiresAt: entry.expiresAt };
-    } catch {
-      return undefined; // sealed under a key since changed
-    }
+    const token = entry && this.#vault.openApart(`${this.#keyName}:${repo}`, entry.sealed);
+    return token ? { token, expiresAt: entry.expiresAt } : undefined;
   }
 
   #keep(repo: string, token: AppToken): void {
-    const now = this.#now();
-    const live = Object.fromEntries(Object.entries(this.#tokens()).filter(([, one]) => one.expiresAt > now));
-    const sealed = this.#withKey((key) => sealServer(key, `${this.#keyName}:${repo}`, token.token, now));
+    const sealed = this.#vault.sealApart(`${this.#keyName}:${repo}`, token.token);
+    if (!sealed) return;
+    const live = Object.fromEntries(Object.entries(this.#tokens()).filter(([, one]) => one.expiresAt > this.#now()));
     this.#writeTokens({ ...live, [repo]: { expiresAt: token.expiresAt, sealed } });
   }
 }

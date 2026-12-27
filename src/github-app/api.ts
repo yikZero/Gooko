@@ -22,7 +22,6 @@ export interface AppToken {
 
 export interface Installation {
   readonly id: number;
-  readonly account: string;
   readonly permissions: Readonly<Record<string, string>>;
 }
 
@@ -31,8 +30,8 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** The proof that a request comes from the App: signed with its key, for nine minutes (GitHub takes ten), a clock a minute ahead allowed for. */
-export function appJwt(appId: number, privateKey: string, now = Date.now()): string {
-  const seconds = Math.floor(now / 1000);
+function appJwt(appId: number, privateKey: string): string {
+  const seconds = Math.floor(Date.now() / 1000);
   const text = `${base64url({ alg: "RS256", typ: "JWT" })}.${base64url({ iat: seconds - 60, exp: seconds + 540, iss: String(appId) })}`;
   return `${text}.${sign("sha256", Buffer.from(text), createPrivateKey(privateKey)).toString("base64url")}`;
 }
@@ -63,7 +62,7 @@ export class GitHubAppApi {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (error) {
-      const cause = (error as { cause?: { code?: string } }).cause?.code ?? (error as Error).name;
+      const cause = (error as { cause?: { code?: string } }).cause?.code || (error as Error).name;
       throw new GitHubError(0, `GitHub cannot be reached (${cause})`);
     }
     if (response.ok) return (await response.json()) as T;
@@ -81,10 +80,8 @@ export class GitHubAppApi {
 
   /** Where it is installed and not suspended. */
   async installations(): Promise<Installation[]> {
-    const all = await this.#ask<{ id: number; account: { login: string } | null; permissions: Record<string, string>; suspended_at: string | null }[]>(
-      `/app/installations?per_page=${PAGE}`,
-    );
-    return all.filter((one) => !one.suspended_at).map(({ id, account, permissions }) => ({ id, account: account?.login ?? "", permissions }));
+    const all = await this.#ask<{ id: number; permissions: Record<string, string>; suspended_at: string | null }[]>(`/app/installations?per_page=${PAGE}`);
+    return all.filter((one) => !one.suspended_at).map(({ id, permissions }) => ({ id, permissions }));
   }
 
   /** A token of an installation: for one of its repositories, or for looking only (`metadata`). */
@@ -108,8 +105,8 @@ export class GitHubAppApi {
     }
   }
 
-  /** The id of the App's own account, which its commits' address starts with. */
-  async botId(slug: string, token: string): Promise<number> {
-    return (await this.#ask<{ id: number }>(`/users/${encodeURIComponent(`${slug}[bot]`)}`, { token })).id;
+  /** The id of an account, which the address of its commits starts with. */
+  async userId(login: string, token: string): Promise<number> {
+    return (await this.#ask<{ id: number }>(`/users/${encodeURIComponent(login)}`, { token })).id;
   }
 }

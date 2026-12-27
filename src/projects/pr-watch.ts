@@ -33,9 +33,15 @@ export interface SessionPrRules extends PrFollowRules {
 
 const sameLogin = (a: string, b: string | undefined) => b !== undefined && a.toLowerCase() === b.toLowerCase();
 
+/**
+ * Whether an account's words on a PR are its session's: the App's always are; its person's too, except on a PR the
+ * App opened, where the session writes as the App alone and what they write is feedback like anyone's.
+ */
+const isSessions = (pr: PrSnapshot, author: string, bot: string | undefined) =>
+  sameLogin(author, bot) || (sameLogin(author, pr.viewer) && !sameLogin(pr.author, bot));
+
 /** Whether a PR was opened by its session: as its person, or as their GitHub App. */
-export const openedBySession = (pr: PrSnapshot, bot: string | undefined): boolean =>
-  pr.author !== "" && (sameLogin(pr.author, pr.viewer) || sameLogin(pr.author, bot));
+export const openedBySession = (pr: PrSnapshot, bot: string | undefined): boolean => pr.author !== "" && isSessions(pr, pr.author, bot);
 
 /** What was already handed over (or there before following started), so nothing is handled twice. */
 export interface PrSeen {
@@ -142,8 +148,7 @@ export function pruneSeen(seen: PrSeen, pr: PrSnapshot): PrSeen {
 export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: SessionPrRules): PrAssessment {
   if (pr.state !== "OPEN" && pr.state !== "DRAFT") return { waiting: false };
   const known = new Set(seen.ids);
-  // On a PR the App opened the session writes as the App alone: what its person writes there is feedback like anyone's.
-  const mine = (note: PrNote) => (note.bot && sameLogin(note.author, rules.bot)) || (!sameLogin(pr.author, rules.bot) && sameLogin(note.author, pr.viewer));
+  const mine = (note: PrNote) => isSessions(pr, note.author, rules.bot);
   const trusted = (note: PrNote) => note.bot || TRUSTED.has(note.association);
   const draft = pr.state === "DRAFT";
 

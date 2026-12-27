@@ -5,8 +5,7 @@ import { basename, join } from "node:path";
 import { assistantDir, assistantSlugFromId, listAssistants, memoryIndex, ownerPromptBlock, readAssistant, readUserContext } from "../assistant.ts";
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
-import { refreshAppSoon } from "../github-app/refresh.ts";
-import { appEnv, appNote } from "../github-app/saved.ts";
+import { withGitHubApp } from "../github-app/launch.ts";
 import type { GookoHome } from "../home.ts";
 import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import type { Machines } from "../machines/machines.ts";
@@ -246,14 +245,9 @@ function projectSecretNames(ctx: LaunchContext, userId: string, projectId: strin
 }
 
 export async function buildLaunch(ctx: LaunchContext, row: ConversationRow): Promise<Launch> {
-  const launch = await launchFor(ctx, row);
-  // Its person's GitHub App, when they set one up: for their conversations alone (docs/github-app.md).
-  refreshAppSoon(ctx.home, row.userId);
-  return {
-    ...launch,
-    appendSystemPrompt: [launch.appendSystemPrompt, appNote(ctx.home, row.userId), privacyRule(ctx, row)].filter(Boolean).join("\n\n"),
-    env: { ...launch.env, ...appEnv(ctx.home, row.userId, launch.env ?? {}) },
-  };
+  const launch = withGitHubApp(ctx.home, row.userId, await launchFor(ctx, row));
+  const privacy = privacyRule(ctx, row);
+  return privacy ? { ...launch, appendSystemPrompt: [launch.appendSystemPrompt, privacy].filter(Boolean).join("\n\n") } : launch;
 }
 
 /**

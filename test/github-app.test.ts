@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Fetch } from "../src/github-app/api.ts";
-import { appEnv, appNote, readApp, repositoriesOf } from "../src/github-app/saved.ts";
+import { appEnv, readApp, repositoriesOf } from "../src/github-app/saved.ts";
 import { ghTarget, repoOfRemotes } from "../src/github-app/target.ts";
 import { GitHubApp, missingPermissions } from "../src/github-app/tokens.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
@@ -43,7 +43,7 @@ function standIn(on: string[], now: () => number = Date.now) {
     if (path === "/users/acme-bot%5Bbot%5D") return answer(200, { id: 99 });
     return answer(404, { message: "Not Found" });
   };
-  return { ...state, state, fetch };
+  return { state, fetch };
 }
 
 /** A home whose scripts find the vault's key as the service has it, not in the environment (an agent's has none). */
@@ -134,7 +134,7 @@ test("taken off a repository, the App leaves it to the person; a key GitHub refu
   assert.deepEqual(repositoriesOf(kept), ["acme/site"], "a failed look keeps what was known");
 
   assert.equal(app.remove(), true);
-  assert.deepEqual(appEnv(home, TEST_USER, {}), {});
+  assert.deepEqual(appEnv(home.root, TEST_USER, {}), {});
   app.dispose();
 });
 
@@ -157,7 +157,7 @@ test("an agent's git and gh are the App in its repositories, whatever the person
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "\${GH_TOKEN:-own sign-in} $*"\n`);
   chmodSync(join(bin, "gh"), 0o755);
   const before = { HOME: person, PATH: `${bin}:${process.env.PATH}`, NODE_OPTIONS: "--require /nonexistent.cjs", GIT_TERMINAL_PROMPT: "0" };
-  const env = { ...before, ...appEnv(home, TEST_USER, before) };
+  const env = { ...before, ...appEnv(home.root, TEST_USER, before) };
   assert.ok(!JSON.stringify(env).includes("ghs_"));
 
   const checkout = (url: string) => {
@@ -213,7 +213,7 @@ test("only the conversations of the person whose App it is are started with it",
     return buildLaunch(ctx, store.conversation(`s-${userId}`)!);
   };
   const own = await launch(TEST_USER);
-  assert.ok(own.appendSystemPrompt?.includes(appNote(home, TEST_USER)!));
+  assert.match(own.appendSystemPrompt ?? "", /acme-bot\[bot\].* in acme\/app/);
   assert.equal(own.env?.GIT_CONFIG_KEY_0, "include.path");
   const theirs = await launch(member);
   assert.doesNotMatch(theirs.appendSystemPrompt ?? "", /acme-bot/);

@@ -7,7 +7,14 @@ import { ghTarget, repoOfRemotes } from "./target.ts";
 import { GitHubApp } from "./tokens.ts";
 
 const [userId = "", what, ...args] = process.argv.slice(2);
-const app = new GitHubApp(gookoHome().root, userId);
+let proxied: (() => void) | undefined;
+const app = new GitHubApp(gookoHome().root, userId, {
+  // Most commands use a token kept from before: the proxy of the environment is set up only for those that ask GitHub.
+  fetch: async (url, init) => {
+    proxied ??= (await import("node:http")).setGlobalProxyFromEnv();
+    return fetch(url, init);
+  },
+});
 
 /** The repository of the folder the command runs in. */
 function here(): string | undefined {
