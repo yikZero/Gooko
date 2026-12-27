@@ -25,13 +25,14 @@ import {
 import { stripGookoComments } from "./shared/gooko-comments.ts";
 import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
+import { markdownText } from "./shared/markdown-text.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
-export const SEARCH_INDEX_VERSION = "5";
+export const SEARCH_INDEX_VERSION = "6";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";
 
@@ -232,42 +233,10 @@ function normalizeUrlKey(url: URL): string {
   return `${host}${pathname}${url.search}`;
 }
 
-function stripInlineMarkdown(raw: string): string {
-  return raw
-    .replace(/``([^`\n]+?)``/g, "$1")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/(\*\*\*|___)([^\n]*?)\1/g, "$2")
-    .replace(/(\*\*|~~)([^\n]*?)\1/g, "$2")
-    .replace(/(^|[^\w`])__([^\n`]+?)__(?=[^\w`]|$)/g, "$1$2")
-    .replace(/(^|[^\w`*])\*([^\s*\n](?:[^\n*]*?[^\s*\n])?)\*(?=[^\w`*]|$)/g, "$1$2")
-    .replace(/(^|[^\w`_])_([^\s_\n](?:[^\n_]*?[^\s_\n])?)_(?=[^\w`_]|$)/g, "$1$2")
-    .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1");
-}
-
-function cleanMarkdownForSearch(raw: string, maxChars: number): string {
-  const bounded = safeSlice(raw, 0, maxChars * 2);
-  const cleaned = stripGookoComments(bounded)
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<(https?:\/\/[^\s<>]+)>/gi, "$1")
-    .replace(/<\/?(?:details|summary|sup|sub|kbd|mark|span|div|p|strong|em|b|i|code|pre|del|ins)\b[^>]*>/gi, " ")
-    .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/\[([^[\]\n]*)\]\(((?:[^()\s\n]|\([^()\s\n]*\))*)\)/g, (_, label: string, url: string) => (label.trim() ? label : url))
-    .replace(/(?:^|\n)[ \t]*(?:`{3,}|~{3,})[^\n]*(?=\n|$)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*(?=\n|$)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*(?:[-*_][ \t]*){3,}(?=\n|$)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*(?:>[ \t]*)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|>[ \t]*)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*\|([^\n]+?)\|[ \t]*(?=\n|$)/g, (_, row: string) => `\n${row.replace(/\s*\|\s*/g, " · ")}`)
-    .replace(/[ \t]+\|[ \t]+/g, " · ");
-
-  return stripInlineMarkdown(cleaned)
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function cleanMarkdownBounded(raw: string, maxChars: number): string {
-  const cleaned = cleanMarkdownForSearch(raw, maxChars);
-  return cleaned.length > maxChars ? safeSlice(cleaned, 0, maxChars).trimEnd() : cleaned;
+/** What the index holds of a message: its words, cut to `maxChars`. */
+function indexedText(markdown: string, maxChars: number): string {
+  const text = markdownText(safeSlice(markdown, 0, maxChars * 2)).replace(/[ \t]+/g, " ");
+  return safeSlice(text, 0, maxChars).trimEnd();
 }
 
 function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity | undefined {
@@ -281,7 +250,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
   const host = parsed.hostname.toLowerCase();
   const displayHost = host.replace(/^www\./, "");
-  const cleanLabel = label ? safeSlice(stripInlineMarkdown(label).replace(/\s+/g, " ").trim(), 0, 120) : "";
+  const cleanLabel = label ? safeSlice(markdownText(label).replace(/\s+/g, " ").trim(), 0, 120) : "";
   const iconKind = resolveLinkIconKind(cleaned);
 
   // GitHub Pull Request
@@ -518,7 +487,7 @@ export function extractSearchArtifacts(
 
   if (e?.type === "custom_message" && e.display === true) {
     const raw = textOfContent(e.content).replace(NOTICE_HEADER_RE, "");
-    const clean = cleanMarkdownBounded(raw, 8_192);
+    const clean = indexedText(raw, 8_192);
     if (clean) {
       docs.push({ docKind: "notice", plainText: clean, tokens: buildSearchTokens(clean) });
       collectEntitiesFromText(safeSlice(raw, 0, 16_384), entityMap);
@@ -538,7 +507,7 @@ export function extractSearchArtifacts(
       stripCommandKey: Boolean(options?.commandKey),
       hasFiles: Boolean(options?.files?.length),
     });
-    const clean = cleanMarkdownBounded(body, 16_384);
+    const clean = indexedText(body, 16_384);
     if (clean) {
       docs.push({ docKind: "user", plainText: clean, tokens: buildSearchTokens(clean) });
       collectEntitiesFromText(safeSlice(body, 0, 32_768), entityMap);
@@ -550,7 +519,7 @@ export function extractSearchArtifacts(
     collectFileRefEntities(options?.files, entityMap);
     const content = e.message.content;
     if (typeof content === "string") {
-      const clean = cleanMarkdownBounded(content, 32_768);
+      const clean = indexedText(content, 32_768);
       if (clean) {
         docs.push({ docKind: "assistant", plainText: clean, tokens: buildSearchTokens(clean) });
         collectEntitiesFromText(safeSlice(content, 0, 65_536), entityMap);
@@ -587,7 +556,7 @@ export function extractSearchArtifacts(
       }
       if (textParts.length > 0) {
         const joined = textParts.join("\n\n");
-        const clean = cleanMarkdownBounded(joined, 32_768);
+        const clean = indexedText(joined, 32_768);
         if (clean) {
           docs.push({ docKind: "assistant", plainText: clean, tokens: buildSearchTokens(clean) });
           collectEntitiesFromText(safeSlice(joined, 0, 65_536), entityMap);
