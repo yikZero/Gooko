@@ -151,12 +151,13 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     void enqueuePatch(() => patchServer({ [key]: value }, undefined, true));
 
   /** One default: its model and its thinking level, two choices that a member makes or leaves to the admin one by one. */
-  const defaultRow = (key: "assistantModel" | "model", levelKey: "assistantThinkingLevel" | "thinkingLevel", title: string, hint: string) => {
+  const defaultRow = (key: "assistantModel" | "model", levelKey: "assistantThinkingLevel" | "thinkingLevel", title: string) => {
     if (!settings) return null;
     const forAssistants = key === "assistantModel";
     const uses = settings[key] ?? settings.model;
     // Their own choice, off or signed out for now: the admin's stands in until it is back.
     const passedOver = own[key] !== undefined && own[key] !== uses;
+    const problem = modelGone(uses) ? t("settings.modelUnavailable") : passedOver ? t("settings.modelPassedOver") : undefined;
     const levels = thinkingOptionsFor(uses);
     // As this model makes of the level. Assistants always have one (a running Pi keeps the last it was told).
     const levelOn = (level: string | undefined) => {
@@ -177,9 +178,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       <div {...stylex.props(settingsStyles.row, !forAssistants && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
-          <small {...stylex.props(settingsStyles.labelDesc, modelGone(uses) && settingsStyles.errorText)}>
-            {modelGone(uses) ? t("settings.modelUnavailable") : passedOver ? t("settings.modelPassedOver") : hint}
-          </small>
+          {problem && <small {...stylex.props(settingsStyles.labelDesc, modelGone(uses) && settingsStyles.errorText)}>{problem}</small>}
         </span>
         <span {...stylex.props(settingsStyles.modelControls)}>
           <Select
@@ -257,7 +256,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       <SettingsSectionHeader
         title={t("settings.defaultsSection")}
         info={<ModelRule member={member} hasOthers={hasOthers} />}
-        description={member ? t("settings.defaultsOwnHint") : hasOthers ? t("settings.defaultsFollowedHint") : undefined}
+        description={hasOthers && !member ? t("settings.defaultsFollowedHint") : undefined}
         first={member}
       />
       {loading ? (
@@ -265,13 +264,13 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       ) : settings ? (
         <>
           <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.defaultsSection")}>
-            {defaultRow("assistantModel", "assistantThinkingLevel", t("settings.assistantDefault"), t("settings.assistantDefaultHint"))}
-            {defaultRow("model", "thinkingLevel", t("settings.sessionDefault"), t("settings.sessionDefaultHint"))}
+            {defaultRow("assistantModel", "assistantThinkingLevel", t("settings.assistantDefault"))}
+            {defaultRow("model", "thinkingLevel", t("settings.sessionDefault"))}
           </section>
 
           <SettingsSectionHeader
             title={t("settings.modelList")}
-            description={t(member ? "settings.ownerManaged" : "settings.modelListHint")}
+            description={member ? t("settings.ownerManaged") : undefined}
             action={
               (allModels?.length ?? 0) > 0 ? (
                 <TextField
