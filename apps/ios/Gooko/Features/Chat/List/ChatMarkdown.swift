@@ -157,9 +157,12 @@ enum ChatMarkdown {
         }
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var out: [String] = []
-        var fences = MarkdownFences()
+        var open: String?
         for (i, line) in lines.enumerated() {
-            if !fences.isCode(line), i > 0,
+            let inside = open != nil
+            open = MarkdownFences.next(open, line)
+            // An item may begin with a fence on its own line (`5. ```sh`).
+            if !inside, i > 0,
                 let match = numberedItem.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                 let range = Range(match.range(at: 1), in: line), Int(line[range]) != 1
             {

@@ -25,6 +25,16 @@
     "code": [false, true, true, true, false]
   },
   {
+    "why": "a list item that begins with one, on its mark's line",
+    "lines": ["- ```bash", "  ls", "  ```", "- 1. ~~~", "     ls", "     ~~~", "3) ```", "   ls", "   ```", "next"],
+    "code": [true, true, true, true, true, true, true, true, true, false]
+  },
+  {
+    "why": "a list mark needs a space after it, and closes nothing",
+    "lines": ["-```", "1.5 ```", "```", "- ```", "```", "after"],
+    "code": [false, false, true, true, true, false]
+  },
+  {
     "why": "lines that end in CRLF",
     "lines": ["```js\r", "code\r", "```\r", "after\r"],
     "code": [true, true, true, false]

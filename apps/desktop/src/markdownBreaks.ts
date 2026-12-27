@@ -3,7 +3,7 @@
 // (safety), so it showed as the literal text "<br>". Turn it into what it means instead: a line break inline, nothing
 // when it stands alone. Pure, no dependencies (the mdast tree is walked by hand).
 
-import { fenceReader } from "../../../src/shared/markdown-fences.ts";
+import { fenceReader, nextFence } from "../../../src/shared/markdown-fences.ts";
 
 const BREAK_TAG = /^<br\s*\/?>$/i;
 
@@ -118,9 +118,12 @@ export function separateNumberedLists(markdown: string): string {
   if (!/\n {0,3}\d{1,9}[.)][ \t]/.test(markdown)) return markdown;
   const lines = markdown.split("\n");
   const out: string[] = [];
-  const inFence = fenceReader();
+  let open: string | undefined;
   for (const [i, line] of lines.entries()) {
-    if (!inFence(line)) {
+    const inside = open;
+    open = nextFence(open, line);
+    // An item may begin with a fence on its own line (`5. ```sh`).
+    if (!inside) {
       const prev = lines[i - 1];
       const start = NUMBERED_ITEM.exec(line)?.[1];
       if (start && Number(start) !== 1 && prev?.trim() && !NOT_TEXT.test(prev)) out.push("");
