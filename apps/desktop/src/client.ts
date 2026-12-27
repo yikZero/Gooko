@@ -634,7 +634,7 @@ export class GookoClient {
   }
 
   /** Full-text & structured entity search via server FTS5, with automatic local SQLite cache fallback when offline. */
-  async search(params: SearchRequestParams): Promise<SearchResponse & { readonly offline?: boolean }> {
+  async search<P extends SearchRequestParams>(params: Exactly<"conversations.search", P>): Promise<SearchResponse & { readonly offline?: boolean }> {
     if (this.status === "connected") {
       try {
         return await this.request("conversations.search", { ...params }, undefined, 10_000);
