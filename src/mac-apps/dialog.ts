@@ -361,7 +361,7 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
   const people = (event: MacEvent) => {
     const names = event.attendees.slice(0, 3).join(say(", ", "、"));
     const more = event.attendees.length - 3;
-    return more > 0 ? say(`${names} and ${more} more`, `${names} 等 ${event.attendees.length} 人`) : names;
+    return more > 0 ? say(`${names} and ${more} more`, `${names}，共 ${event.attendees.length} 人`) : names;
   };
   /** What is sent as it is: shown whole, or with how much of it is not shown. */
   const whole = (text: string) => {

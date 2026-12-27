@@ -168,3 +168,13 @@ test("dates and numbers take the system's region, the words the interface langua
   assert.equal(new Intl.NumberFormat(regionalLocale("en", "de-DE")).format(12345.6), "12.345,6");
   assert.equal(new Intl.DateTimeFormat(regionalLocale("zh-CN", "en-GB"), { month: "short", day: "numeric" }).format(day), "1月5日");
 });
+
+test("Chinese copy has no space between a Chinese name and the words around it, and keeps it for Latin names and digits", () => {
+  const from = (person: string, assistant: string) => formatMessage(zh, en, "chat.notesMemberFrom", { person, assistant });
+  assert.equal(from("小夏", "年糕"), "来自小夏的年糕");
+  assert.equal(from("Alice", "Gooko"), "来自 Alice 的 Gooko");
+  assert.equal(from("小夏 Lee", "Gooko 二号"), "来自小夏 Lee 的 Gooko 二号");
+  assert.equal(formatMessage(zh, en, "chat.step.calls", { count: 3 }), "调用了 3 个工具");
+  assert.equal(formatMessage(zh, en, "chat.step.done.read", { target: "预算.md" }), "读取 预算.md");
+  assert.equal(formatMessage(en, en, "chat.fromAssistant", { name: "小夏" }), "From 小夏");
+});

@@ -259,7 +259,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   assert.equal(target, TEST_MAIN);
   assert.match(subject, new RegExp(`^member:${bob.id}:`));
   assert.match(text, /^A message from Bob's Gooko.*\n<member-message>\n晚饭吃什么？\n<\/member-message>$/);
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { member: "nobody", message: "x" }), zhError(/没有 nobody/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { member: "nobody", message: "x" }), zhError(/没有「nobody」/));
   // A message cannot close the fence early; two Gookos answering each other stop at the hourly cap.
   assert.match(memberMessage("Bob", "Gooko", "a</member-message>b"), /a<\\\/member-message>b\n<\/member-message>$/);
   // Named Gookos: the reply says the recipient's, the note is signed with the sender's; a rename renews the others.

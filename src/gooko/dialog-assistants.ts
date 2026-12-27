@@ -180,7 +180,7 @@ export async function handleAssistantDialog(
       if (row.kind !== "main") throw new Error("send_to_member is only for Gooko");
       const target = findPerson(ctx.store, row.userId, text("member")!);
       if (!memberMessageAllowed(row.userId, target.id))
-        throw clientError(`Enough messages to ${target.name} this hour; pass this on later`, `这一小时给 ${target.name} 传的话够多了，晚点再传`);
+        throw clientError(`Enough messages to ${target.name} this hour; pass this on later`, `这一小时给「${target.name}」传的话够多了，晚点再传`);
       const sender = ctx.store.accounts.user(row.userId)?.name ?? "";
       const senderGooko = readIdentity(ctx.home, row.userId).name;
       const message = memberMessage(sender, senderGooko, text("message")!);
