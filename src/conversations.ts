@@ -132,7 +132,7 @@ export class ConversationHost {
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
   /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
-  readonly askedMeanwhile = (id: string, callId: string): void => void this.#asks.pushLater(id, callId);
+  readonly askedMeanwhile = (id: string, callId: string): void => this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;
   /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
@@ -732,6 +732,7 @@ export class ConversationHost {
     );
     await this.#fileScanner.close(Math.min(2_000, Math.max(200, left())));
     this.#liveCoalescer.clearAll();
+    this.#asks.close();
   }
 
   async #deliver(

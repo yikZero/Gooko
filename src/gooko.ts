@@ -275,6 +275,7 @@ export class Gooko {
       host,
       providers: () => this.#modelAuth.manager.providers(),
       modelsFetched: () => this.#modelAuth.manager.modelsFetched(),
+      ask: (args, timeoutMs) => this.#modelAuth.manager.ask(args, timeoutMs),
       assistants: () => this.assistants(),
       stopped: () => this.#stopController.signal.aborted || this.#draining,
     });
@@ -865,12 +866,12 @@ export class Gooko {
     this.#pump.dispose();
     this.#clearWakeTimers();
     this.#mcp.login.stop();
-    this.#modelAuth.stop();
     this.#keepAwake.stop();
     this.machines.close();
     this.push.close();
     this.hostActivity.stop();
     await Promise.allSettled([
+      this.#modelAuth.close(),
       this.#runner.stopAll(),
       this.#browsers.stop(),
       this.#computer.stop(),

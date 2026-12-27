@@ -101,6 +101,11 @@ export class ModelAuthLive {
     this.manager.stop();
   }
 
+  close(): Promise<void> {
+    this.stop();
+    return this.manager.close();
+  }
+
   /** Entries a conversation just stored: a reply refused because its provider's login expired is told at once. */
   stored(_row: Pick<ConversationRow, "id" | "kind">, entries: readonly unknown[]): void {
     for (const entry of entries) {

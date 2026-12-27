@@ -19,7 +19,7 @@ export function modelAuthAnswers(ctx: GookoRequestContext, client: ClientContext
   return {
     "models.test": async ({ str }) => {
       const settings = settingsFor(ctx.home, client.userId);
-      const tested = await testModel(ctx.home, str("model") || settings.mainModel || settings.assistantModel || settings.model);
+      const tested = await testModel(ctx.home, str("model") || settings.mainModel || settings.assistantModel || settings.model, auth.ask);
       // A first passing test is what a new install's greeting waits for.
       if (tested.ok) ctx.modelsReady();
       return localizeModelTest(tested, client.language);
