@@ -168,13 +168,13 @@ test("set_assistant_avatar: Gooko changes its own and its assistants', an assist
   const asPip = store.conversation(assistantConversationId(TEST_USER, pip.id))!;
 
   // Drawn, seen, then saved from the file it was drawn to.
-  const drawn = (await handleGookoDialog(ctx, asPip, "draw_avatar", { like: "cat", color: "#88C0D0" })) as { imagePath: string; design: { body: string } };
+  const drawn = (await handleGookoDialog(ctx, asPip, "draw_avatar", { like: "cloud", color: "#88C0D0" })) as { imagePath: string; design: { body: string } };
   assert.deepEqual(imageSize(readFileSync(drawn.imagePath)), { width: 512, height: 512 });
-  assert.equal(drawn.design.body, FAMILY.cat.body);
+  assert.equal(drawn.design.body, FAMILY.cloud.body);
   assert.equal(readAssistant(home, TEST_USER, pip.id)?.avatar, undefined, "drawing changes nothing");
   await handleGookoDialog(ctx, asPip, "set_assistant_avatar", { image_path: drawn.imagePath });
   assert.equal(readAssistant(home, TEST_USER, pip.id)?.avatar?.kind, "image");
-  await handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "bear" });
+  await handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "horns" });
   assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "image");
   await handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "drop" });
   // The app finds the one an assistant has among its choices.

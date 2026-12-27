@@ -26,7 +26,7 @@ test("a person shapes their own Gooko: name, avatar and impression, each kept un
 
   assert.deepEqual(await saveIdentityFrom(home, store, TEST_USER, { name: "Pip" }), { name: "Pip", relaunch: true, renamed: true });
   // One of the family is kept as a picture; Gooko's own is the default, so it is not stored.
-  await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "family", id: "cat" } });
+  await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "family", id: "cloud" } });
   assert.equal(identityAvatar(home, TEST_USER).avatar?.kind, "image");
   await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "preset", id: "gooko" } });
   assert.deepEqual(identityAvatar(home, TEST_USER), {});
