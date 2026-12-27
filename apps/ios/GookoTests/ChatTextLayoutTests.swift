@@ -207,6 +207,25 @@ struct ChatTextLayoutTests {
         #expect(ChatMarkdown.copyable("a\n<br>\nb ``x<br>y`` c<br>d") == "a\nb ``x<br>y`` c\nd")
     }
 
+    @Test("A code block that shows another one is drawn and copied as written; three backticks inline open none")
+    func codeWithFencesInIt() {
+        let code = "```bash\ncd ~/Code\n<br>\nstep\n2. next\n**https://a.com/**，然后\n```"
+        let md = "````md\n\(code)\n````"
+        if case .code(_, let drawn) = ChatMarkdown.blocks(md, style: style).first {
+            #expect(drawn == code)
+        } else {
+            Issue.record("expected code")
+        }
+        #expect(ChatMarkdown.copyable(md) == md)
+        if case .image(_, let source) = ChatMarkdown.blocks(
+            "```npm test``` runs it\n\n![shot](/tmp/s.png)", style: style
+        ).last {
+            #expect(source == "/tmp/s.png")
+        } else {
+            Issue.record("expected an image")
+        }
+    }
+
     @Test("An image inside prose becomes an image block between its text")
     func inlineImage() {
         let kinds = ChatMarkdown.blocks("看这张 ![shot](/tmp/s.png) 截图", style: style).map { block -> String in

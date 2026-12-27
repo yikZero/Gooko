@@ -41,7 +41,7 @@ public enum MarkdownPlainText {
         var out: [String] = []
         for line in raw.prefix(16_384).components(separatedBy: "\n") {
             let inside = open != nil
-            open = GookoURI.nextFence(open, line)
+            open = MarkdownFences.next(open, line)
             if inside != (open != nil) { continue }
             out.append(inside ? line : strip(line))
         }

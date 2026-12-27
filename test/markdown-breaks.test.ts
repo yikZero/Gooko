@@ -77,6 +77,7 @@ test("a numbered list that doesn't start at 1 right under a line of text still b
   // CommonMark lets only `1.` interrupt a paragraph, so `5.` joined the bold line above it as plain text.
   assert.equal(separateNumberedLists("**第二档**\n5. **补项目指令**：\n   - a\n6. b"), "**第二档**\n\n5. **补项目指令**：\n   - a\n6. b");
   assert.equal(separateNumberedLists("intro\n3) x"), "intro\n\n3) x");
+  assert.equal(separateNumberedLists("intro\n5. ```sh\n   ls\n   ```"), "intro\n\n5. ```sh\n   ls\n   ```");
   assert.equal(separateNumberedLists("intro\n   2. x"), "intro\n\n   2. x");
   // `1.`, list items, indented lines, tables, quotes and code are left as written.
   for (const md of ["intro\n1. x", "4. a\n5. b", "- a\n2. b", "- a\n  x\n2. b", "| a |\n2. b", "> a\n2. b", "```\na\n2. b\n```", "a\n\n2. b", "a\n2.5 版本"]) {

@@ -18,18 +18,9 @@ extension ChatMarkdown {
 
     static func cjkFriendlyEmphasis(_ markdown: String) -> String {
         guard markdown.contains(where: { $0 == "*" || $0 == "~" }) else { return markdown }
-        var fence: String?
+        var fences = MarkdownFences()
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-                return String(line)
-            }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
-                return String(line)
-            }
-            guard line.contains(where: { $0 == "*" || $0 == "~" }) else { return String(line) }
+            guard !fences.isCode(line), line.contains(where: { $0 == "*" || $0 == "~" }) else { return String(line) }
             return emphasisLine(Array(closeAutolinkEmphasis(String(line))))
         }
         return lines.joined(separator: "\n")
