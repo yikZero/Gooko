@@ -627,8 +627,8 @@ export const usableChoice = (home: Pick<GookoHome, "root" | "piDir">, chosen: Mo
 export function assertUsable(home: Pick<GookoHome, "root" | "piDir">, model: string | undefined, now?: string | null): void {
   if (!model || model === now || usableModel(home, model)) return;
   throw clientError(
-    `This model can’t be used now: ${model}. It is turned off, or its provider is signed out.`,
-    `这个模型现在不能用：${model}。它已关闭，或服务商已退出登录。`,
+    `${model} isn’t available right now. It’s turned off, or its provider is signed out.`,
+    `「${model}」暂时用不了，模型已关闭，或服务商已退出登录`,
   );
 }
 

@@ -99,7 +99,7 @@ test("a model turned off or signed out is passed over wherever it was chosen, an
 
 test("a model that is off cannot be chosen anywhere, and one already there may be saved again", async (t) => {
   const { store, bob, asBob, asOwner } = install(t);
-  const gone = zhError(/现在不能用：c\/off/);
+  const gone = zhError(/「c\/off」暂时用不了/);
   await assert.rejects(asBob("settings.update", { assistantModel: "c/off" }), gone);
   await assert.rejects(asBob("conversations.setModel", { id: mainOf(bob), model: "c/off" }), gone);
   await assert.rejects(asBob("sessions.create", { title: "x", model: "c/off" }), gone);

@@ -193,7 +193,7 @@ export const settingsStyles = stylex.create({
     flexShrink: 0,
     width: 112,
   },
-  // Its first option names the level it follows ("Follow admin (Extra high)").
+  // Its first option names the level it follows ("Admin’s (Extra high)").
   selectThinkingNamed: {
     flexShrink: { default: 0, [MOBILE]: 1 },
     width: 184,
@@ -207,7 +207,7 @@ export const settingsStyles = stylex.create({
     width: { default: 248, [MOBILE]: "auto" },
     minWidth: { default: "auto", [MOBILE]: 0 },
   },
-  // Its first option names the admin's model ("Follow admin (Claude Sonnet 5.6)").
+  // Its first option names the admin's model ("Admin’s (Claude Sonnet 5.6)").
   selectModelFollowing: {
     width: { default: 288, [MOBILE]: "auto" },
   },

@@ -169,7 +169,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
         )
       );
     };
-    const sharedLevel = levels.find((o) => o.value === levelOn(shared?.[levelKey]))?.label ?? t("settings.thinkingDefault");
+    const sharedValue = levelOn(shared?.[levelKey]) || levelOn(USUAL_THINKING_LEVEL);
+    const sharedLevel = levels.find((o) => o.value === sharedValue)?.label ?? t("settings.thinkingDefault");
     const noLevel = member ? t("settings.followAdmin", { name: sharedLevel }) : forAssistants ? undefined : t("settings.thinkingDefault");
     const followed = shared && modelOption(shared[key]);
     return (

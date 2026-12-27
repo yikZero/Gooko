@@ -516,7 +516,7 @@
 "modelError.contextLength" = "Conversation reached the context limit";
 "modelError.rateLimit" = "Model rate limit reached. Try again shortly.";
 "modelError.overloaded" = "Model service is busy. Try again shortly.";
-"modelError.auth" = "Model sign-in expired. Sign in again on your computer.";
+"modelError.auth" = "Model sign-in expired. It has to be renewed on the computer.";
 "modelError.timeout" = "Model request timed out";
 "modelError.network" = "Unable to reach model service";
 "modelError.server" = "Model service error";
