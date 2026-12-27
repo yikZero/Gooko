@@ -21,7 +21,7 @@ import { hintAtHistory, lastOf } from "./history-hint.ts";
 import { host } from "./host.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
-import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
+import { captures, compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { createMacAppTools } from "./mac-app-tools.ts";
 import { createMachineTools, type KnownMachine } from "./machine-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
@@ -636,7 +636,9 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     const usage = ctx.getContextUsage();
     // The reminder to save memories comes a little before the conversation is compacted (by its model's window).
     const nearCompaction = typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).flushAt;
-    if (nearCompaction && lastOf(ctx.sessionManager.getBranch(), FLUSH_REMINDER) !== "custom_message") {
+    const branch = ctx.sessionManager.getBranch();
+    const oldest = branch[branch.findLastIndex((entry) => entry.type === "compaction") + 1];
+    if (nearCompaction && oldest && lastOf(branch, FLUSH_REMINDER) !== "custom_message" && (await captures(host, Date.parse(oldest.timestamp)))) {
       return {
         message: {
           customType: FLUSH_REMINDER,
@@ -696,10 +698,16 @@ interface TurnContext {
   /** A person's Gooko and assistants: the slow-changing sections of their prompt. */
   readonly owner?: string;
   readonly memory?: string;
+  /** Whether its person lets it note things down unasked. */
+  readonly memoryCapture?: boolean;
   readonly projects?: string;
   readonly assistants?: string;
   readonly error?: string;
 }
+
+/** For an assistant whose person turned "Remember from conversations" off. */
+const NOT_UNASKED =
+  "\nYour person turned off remembering by yourself: write to memory/ and USER.md only what they ask you to remember, change or forget, whatever your other instructions say about keeping memories.";
 
 /**
  * Every conversation's prompt for this turn: the skills, without the ones the person turned off in Settings (a skill
@@ -721,7 +729,7 @@ function registerTurnContext(pi: ExtensionAPI) {
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;
       else delete sections["gooko-person"];
       sections["gooko-memory"] =
-        `Files in your private memory/ (title — path). Read the ones relevant to the task. memory/conversation-notes.md is where Gooko leaves notes from your conversations for the nightly tidy-up to file into topics: leave the file and its lines in place, even when only its title is left.\n${context.memory}`;
+        `Files in your private memory/ (title — path). Read the ones relevant to the task. memory/conversation-notes.md is where Gooko leaves notes from your conversations for the nightly tidy-up to file into topics: leave the file and its lines in place, even when only its title is left.${context.memoryCapture === false ? NOT_UNASKED : ""}\n${context.memory}`;
       sections["gooko-projects"] = context.projects;
       if (context.assistants) sections["gooko-assistants"] = context.assistants;
       else delete sections["gooko-assistants"];

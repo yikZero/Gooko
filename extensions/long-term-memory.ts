@@ -90,6 +90,15 @@ export function recalledKeysOf(branch: readonly { type: string; customType?: unk
   return keys;
 }
 
+/**
+ * Whether its person lets the conversation note things down unasked ("Remember from conversations" in Settings). `from`
+ * is when the earliest of what would be noted was said (ms): not when they turned it on only after that.
+ */
+export async function captures(host: HostCall, from = Number.POSITIVE_INFINITY): Promise<boolean> {
+  const policy = await host<{ enabled?: boolean; since?: number }>("memory_capture", {}).catch(() => undefined);
+  return policy?.enabled === true && from >= (policy.since ?? 0);
+}
+
 type Json = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json): void {
@@ -143,8 +152,12 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
       if (usage) pi.appendUsage({ kind: "checkpoint-unused", provider: model.provider, model: model.id, usage, note: why });
     };
     try {
-      const language = (await host<{ replyLanguage?: string }>("client_context", {}).catch(() => undefined))?.replyLanguage;
-      const result = await longTermSummary(preparation, { today: localDate(), language, focus }, ask);
+      const first = preparation.messagesToSummarize[0] ?? preparation.turnPrefixMessages[0];
+      const [client, remember] = await Promise.all([
+        host<{ replyLanguage?: string }>("client_context", {}).catch(() => undefined),
+        captures(host, first?.timestamp),
+      ]);
+      const result = await longTermSummary(preparation, { today: localDate(), language: client?.replyLanguage, focus, remember }, ask);
       signal.throwIfAborted();
       return {
         drop: () => countUnused("outdated"),
@@ -154,7 +167,7 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
           tokensBefore: preparation.tokensBefore,
           ...(usage ? { usage } : {}),
           // No file lists: Pi carries those of its own summaries from one compaction to the next, for good.
-          details: { remember: result.remember, size: result.size, rewritten: result.rewritten },
+          details: { remember: remember ? result.remember : [], size: result.size, rewritten: result.rewritten },
         },
       };
     } catch (error) {
@@ -202,11 +215,11 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
   });
 
   // What the summary said to remember goes to memory/: beside our checkpoint (its `details`), or in the text of Pi's own.
-  pi.on("session_compact", (event, ctx) => {
+  pi.on("session_compact", async (event, ctx) => {
     recalledKeys.clear();
     const kept = (event.compactionEntry.details as { remember?: unknown } | undefined)?.remember;
     const lines = Array.isArray(kept) ? kept.filter((line): line is string => typeof line === "string") : rememberedLines(event.compactionEntry.summary ?? "");
-    if (lines.length === 0) return;
+    if (lines.length === 0 || !(await captures(host))) return;
     // Checked as the capture's are (saveRemembered: no secret, the shape and length of a note), and as many as asked for.
     if (lines.length > REMEMBER_MAX_LINES)
       logToHost(`memory-notes dropped ${lines.length - REMEMBER_MAX_LINES} line(s) past the ${REMEMBER_MAX_LINES} a compaction files`);

@@ -18,7 +18,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
   ~/.gooko/
     users/<id>/
       USER.md            about this person
-      settings.json      personal settings: their default model, skills turned on or off, MCP scopes, shared servers turned off
+      settings.json      personal settings: their default model, what Gooko does unasked (`switches`), skills turned on or off, MCP scopes, shared servers turned off
       secrets.json       the list of permanent secrets (name, label, when used; no values)
       secrets.vault.json the values of the permanent secrets, each sealed with AES-256-GCM (0600)
       gooko/             this person's Gooko (SOUL.md, AGENTS.md, identity.json, memory/, skills/)
@@ -28,7 +28,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
       pi/                Pi agent directory: mcp.json (written by Gooko), mcp-auth.json; auth.json links to ~/.gooko/pi/auth.json
     pi/auth.json         model subscription sign-ins: one for the whole install
     server/bin/secret-get the command MCP servers run to read a secret (rewritten at every server start)
-    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list, memory switches, settle check)
+    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list; the models of the memory work and the settle check, and whether they are on for who never chose)
     shared/skills/       shared skills
     shared/mcp/mcp.json  shared MCP servers
     projects/<id>/       projects (whose: the `user` in project.json)
@@ -126,6 +126,13 @@ install settings; when the owner changes the model list and a person's choice is
 global default (with the thinking level chosen for it). A Gooko or assistant that follows the defaults changes model
 with them (`followDefaults`). One given another model in its conversation keeps it (`keepAssistantModel`), until the
 default is chosen there again; its routines without a model of their own follow it.
+
+**What Gooko does without being asked is each person's own to turn off** (`PERSONAL_SWITCHES` in `src/settings.ts`:
+capturing, recalling and tidying up memory, the settle check). The choice, the owner's too, is stored as `switches` in
+their own settings; `settingsFor` lays it over the install's `enabled`, which stands for who never chose. A check in the
+server or a bridge method therefore reads `settingsFor(home, row.userId)`, never `loadSettings(home)`: that is somebody
+else's choice. What costs or risks something for everyone (keeping awake, the proxy, browser and computer control) stays
+the owner's.
 
 ### 4.3 Access control: one place
 

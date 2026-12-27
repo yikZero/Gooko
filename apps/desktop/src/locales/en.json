@@ -815,7 +815,6 @@
   "settings.defaultsOwnHint": "Applies only to you. What you don’t change follows the admin’s choice.",
   "settings.defaultsReset": "Reset to defaults",
   "settings.ownerManaged": "Set by the admin for everyone",
-  "settings.sharedByEveryone": "Applies to everyone",
   "settings.sessionDefault": "Tasks",
   "settings.sessionDefaultHint": "Used for new tasks, and you can change it in each task",
   "settings.assistantDefault": "Assistants",

@@ -7,7 +7,7 @@ import { projectUserText } from "../files/user-entry.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { parseCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
-import { loadSettings } from "../settings.ts";
+import { settingsFor } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { cleanMessageForRecall, formatAutoRecall } from "./related.ts";
@@ -252,7 +252,7 @@ export function autoRecall(
   input: { text?: unknown; exclude?: unknown },
 ): { readonly text?: string; readonly keys: string[] } {
   if (row.kind !== "main" && row.kind !== "assistant") return { keys: [] };
-  if (!loadSettings(home).memoryRecall.enabled || store.accounts.user(row.userId)?.status !== "active") return { keys: [] };
+  if (!settingsFor(home, row.userId).memoryRecall.enabled || store.accounts.user(row.userId)?.status !== "active") return { keys: [] };
   const text = typeof input.text === "string" ? input.text : "";
   if (!text.trim()) return { keys: [] };
   const cmdKey = parseCommandKeyMarker(text);

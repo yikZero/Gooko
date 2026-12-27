@@ -230,7 +230,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
         </section>
       )}
 
-      <TaskBehaviorSection client={client} controller={controller} />
+      <TaskBehaviorSection controller={controller} />
 
       {/* A failed load shows with its retry, not inside the closed fold. */}
       {!loading && !settings && loadError}

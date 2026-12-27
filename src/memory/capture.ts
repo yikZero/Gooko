@@ -17,7 +17,7 @@ import { runHeadlessPi } from "../gooko/headless-run.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
 import { replyLanguageOf } from "../reply-language.ts";
-import { loadSettings } from "../settings.ts";
+import { loadSettings, settingsFor } from "../settings.ts";
 import { localDate, looksSecret, MEMORY_WORTH, NOTE_MAX_CHARS, NOTES_FILE, noteLine, saveRemembered } from "../shared/memory-notes.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -359,6 +359,16 @@ export interface CaptureDeps {
   readonly now?: () => number;
 }
 
+const sinceKey = (userId: string) => `capture:since:${userId}`;
+
+/** A person turned capture on again: nothing said until now is noted down unasked, or what they said while it was off would be. */
+export const captureFromNow = (store: Store, userId: string, now = Date.now()): void => store.kvSet(sinceKey(userId), String(now));
+
+/** Whether a person lets Gooko note things down unasked, and from when on (ms): what was said before is left alone. */
+export function capturePolicy(home: GookoHome, store: Store, userId: string): { readonly enabled: boolean; readonly since: number } {
+  return { enabled: settingsFor(home, userId).memoryCapture.enabled, since: Number(store.kvGet(sinceKey(userId))) || 0 };
+}
+
 export class CaptureRunner {
   readonly #deps: CaptureDeps;
   readonly #runs = new Map<string, { readonly brief: string; resolve: (run: { aborted: boolean; exited?: boolean }) => void }>();
@@ -388,11 +398,13 @@ export class CaptureRunner {
     return this.#deps.batchMessages ?? CAPTURE_BATCH_MESSAGES;
   }
 
-  #cursor(id: string, now: number): { readonly afterSeq: number; readonly afterMs: number } {
-    const saved = this.#deps.store.kvGet(`capture:seq:${id}`);
-    if (saved !== undefined) return { afterSeq: Number(saved) || 0, afterMs: 0 };
+  #cursor({ id, userId }: ConversationRow, now: number): { readonly afterSeq: number; readonly afterMs: number } {
+    const { home, store } = this.#deps;
+    const { since } = capturePolicy(home, store, userId);
+    const saved = store.kvGet(`capture:seq:${id}`);
+    if (saved !== undefined) return { afterSeq: Number(saved) || 0, afterMs: since };
     // Without a watermark yet, only inspect the last 24 hours so dormant conversations are not re-captured on rollout.
-    return { afterSeq: 0, afterMs: Math.max(0, now - CAPTURE_INITIAL_LOOKBACK_MS) };
+    return { afterSeq: 0, afterMs: Math.max(since, now - CAPTURE_INITIAL_LOOKBACK_MS) };
   }
 
   /** Called when a main or assistant turn settles: resets its 3-minute quiet timer, or runs right away at 10 new messages. */
@@ -401,9 +413,9 @@ export class CaptureRunner {
     this.#clearTimer(row.id);
     if (this.#stopped || this.#held || this.#queued.has(row.id)) return;
     const { store, home, host } = this.#deps;
-    if (!loadSettings(home).memoryCapture.enabled || store.accounts.user(row.userId)?.status !== "active") return;
+    if (!settingsFor(home, row.userId).memoryCapture.enabled || store.accounts.user(row.userId)?.status !== "active") return;
 
-    const { afterSeq, afterMs } = this.#cursor(row.id, now);
+    const { afterSeq, afterMs } = this.#cursor(row, now);
     const personCount = countPersonMessagesSince(store, row.id, afterSeq, this.#batchMessages(), afterMs);
     if (personCount === 0) return;
 
@@ -447,11 +459,11 @@ export class CaptureRunner {
   #due(row: ConversationRow, now: number, checkActivityAge: boolean, backlog = false): boolean {
     const { store, host, home } = this.#deps;
     if ((row.kind !== "main" && row.kind !== "assistant") || row.status === "archived") return false;
-    if (!loadSettings(home).memoryCapture.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
+    if (!settingsFor(home, row.userId).memoryCapture.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
     if (host.isBusy(row.id)) return false;
     const lastAt = Number(store.kvGet(`capture:at:${row.id}`)) || 0;
     if (!backlog && lastAt && now - lastAt < this.#cooldownMs()) return false;
-    const { afterSeq, afterMs } = this.#cursor(row.id, now);
+    const { afterSeq, afterMs } = this.#cursor(row, now);
     const personCount = countPersonMessagesSince(store, row.id, afterSeq, this.#batchMessages(), afterMs);
     if (personCount === 0) return false;
     if (checkActivityAge && personCount < this.#batchMessages() && now - (row.lastActivityAt ?? 0) < this.#quietMs()) return false;
@@ -533,7 +545,7 @@ export class CaptureRunner {
     const row = store.conversation(id);
     if (!row || !this.#due(row, now, false, backlog)) return false;
 
-    const { afterSeq, afterMs } = this.#cursor(id, now);
+    const { afterSeq, afterMs } = this.#cursor(row, now);
     const transcript = extractCaptureTranscript(store, id, afterSeq, { afterMs });
     if (transcript.personCount === 0 || transcript.messages.length === 0) {
       // A stretch with nothing of the person's in it is not worth a run: past it, to what follows.
@@ -576,6 +588,8 @@ export class CaptureRunner {
         await this.#whenQuiet(id);
         const current = store.conversation(id);
         if (!current || current.status === "archived" || current.cwd !== row.cwd) return false;
+        // Turned off while the model read: nothing more is written.
+        if (!settingsFor(home, row.userId).memoryCapture.enabled) return false;
         const added = saveRemembered(row.cwd, parsed.lines, today);
         if (added > 0) {
           await commitHomePaths(row.cwd, [NOTES_REL], `capture: ${added} notes`);

@@ -146,7 +146,7 @@ export function SettingsPage({
           {/* The members page is the owner's: anyone else landing there gets the preferences. */}
           {(section === "general" || (section === "members" && !isOwner)) && <GeneralSettingsSection client={client} />}
 
-          {section === "personalization" && <PersonalizationSettingsSection client={client} controller={controller} loadError={loadError} />}
+          {section === "personalization" && <PersonalizationSettingsSection controller={controller} loadError={loadError} />}
 
           {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} loadError={loadError} />}
 

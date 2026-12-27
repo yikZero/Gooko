@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { saveUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError, invalidParams } from "../client-errors.ts";
 import { proxyFor, withoutPassword } from "../home.ts";
+import { captureFromNow } from "../memory/capture.ts";
 import { modelAuthAnswers } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
 import { validateBranchPrefix } from "../projects.ts";
@@ -15,8 +16,6 @@ import { runningRelease } from "../release.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import {
   assistantUses,
-  HOST_SWITCHES,
-  hostSwitchPatch,
   listenAddress,
   loadPersonSettings,
   loadSettings,
@@ -26,6 +25,8 @@ import {
   offeredModel,
   onlyOnItsMachine,
   PERSONAL_MODEL_KEYS,
+  PERSONAL_SWITCHES,
+  type PersonalSwitch,
   parseAutomationControl,
   proxyUrl,
   type Settings,
@@ -99,7 +100,7 @@ export function settingsSnapshot(
 }
 
 /**
- * Saves what the caller may change (access.ts lets a member through with their profile and model defaults only). The
+ * Saves what the caller may change (access.ts lets a member through with their profile, switches and model defaults only). The
  * conversations that follow a default move with it, for everyone whose defaults changed.
  */
 export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawParams<"settings.update">, client: ClientContext): Promise<void> {
@@ -170,16 +171,20 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
     if (!opening) throw onlyOnItsMachine();
     Object.assign(patch, opening);
   }
-  // The memory switches and the settle check, `{ enabled }` each: the owner's, as each one's model and thinking (left as
-  // they are here).
-  for (const key of HOST_SWITCHES) {
+  // What Gooko does without being asked, `{ enabled }` each: the caller's own, the owner's too. On which model it runs is
+  // the instance's and not changed here.
+  const switches: Partial<Record<PersonalSwitch, boolean>> = {};
+  for (const key of PERSONAL_SWITCHES) {
     const raw = typed(key, "object") as Record<string, unknown> | undefined;
     if (raw === undefined) continue;
-    if (!owner) throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置", "forbidden");
     if (typeof raw.enabled !== "boolean" || Object.keys(raw).some((k) => k !== "enabled")) {
       throw clientError(`${key} takes only { enabled: true or false }`, `${key} 只能设置 { enabled: true 或 false }`);
     }
-    patch[key] = hostSwitchPatch(ctx.home, key, raw.enabled);
+    switches[key] = raw.enabled;
+  }
+  if (Object.keys(switches).length > 0) {
+    if (switches.memoryCapture && !current.memoryCapture.enabled) captureFromNow(ctx.store, client.userId);
+    savePersonSettings(ctx.home, client.userId, { switches: { ...loadPersonSettings(ctx.home, client.userId).switches, ...switches } });
   }
   // The language this person's conversations answer in; "" or null: the one they write in again.
   if (params.replyLanguage === null) saveReplyLanguage(ctx.home, client.userId, "");

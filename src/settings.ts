@@ -80,6 +80,8 @@ export interface Settings {
   readonly listenOn?: string;
   /** What a self-update tracks instead of the install checkout's upstream (src/update). */
   readonly update: { readonly remote?: string; readonly branch?: string };
+  // The four below: `enabled` is what holds for a person who has not chosen for themselves (`PersonSettings.switches`,
+  // laid over it by `settingsFor`); the model and thinking are the instance's.
   /**
    * The memory tidy-up (src/memory/dream.ts): on unless `enabled: false`; by default on the assistant's own model with
    * low thinking (its provider's terms already cover what it remembers).
@@ -317,17 +319,12 @@ function parseModelSwitch(raw: unknown, onByDefault: boolean): { readonly enable
   return { enabled, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
 }
 
-/** The memory work Settings turns on and off (src/memory/): capture and the daily tidy-up call the model in the background, recall searches. */
-export const MEMORY_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
-/** Everything the owner turns on and off as `{ enabled }` in Settings: the memory work and the sessions' settle check. */
-export const HOST_SWITCHES = [...MEMORY_SWITCHES, "settleCheck"] as const;
-type HostSwitch = (typeof HOST_SWITCHES)[number];
-
-/** `key` as settings.json holds it, turned on or off: the rest of it (its model and thinking) stays as written. */
-export function hostSwitchPatch(home: Pick<GookoHome, "root">, key: HostSwitch, enabled: boolean): Record<string, unknown> {
-  const raw = readRawSettings(join(home.root, "settings.json"))[key];
-  return { ...(raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}), enabled };
-}
+/**
+ * What Gooko does without being asked and each person turns on or off for themselves, as `{ enabled }` in Settings: the
+ * memory work (src/memory/) and the sessions' settle check.
+ */
+export const PERSONAL_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream", "settleCheck"] as const;
+export type PersonalSwitch = (typeof PERSONAL_SWITCHES)[number];
 
 function parseUpdateSettings(raw: unknown): Settings["update"] {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -542,6 +539,8 @@ export interface PersonSettings {
   readonly disabledSkills: readonly string[];
   /** Their own model defaults; one left out follows the instance's. */
   readonly defaults: Readonly<Partial<Record<PersonalModelKey, string>>>;
+  /** What they turned on or off for themselves; one left out is as the instance has it. */
+  readonly switches: Readonly<Partial<Record<PersonalSwitch, boolean>>>;
   /** Shared MCP servers this person turned off for themselves. */
   readonly sharedMcpOff: readonly string[];
   /** The language their conversations answer in, as they named it ("Simplified Chinese"); unset: the one they write in. */
@@ -568,10 +567,12 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     raw = JSON.parse(readFileSync(personSettingsFile(home, userId), "utf8")) as Record<string, unknown>;
   } catch {}
   const defaults = raw.defaults && typeof raw.defaults === "object" ? (raw.defaults as Record<string, unknown>) : {};
+  const switches = raw.switches && typeof raw.switches === "object" ? (raw.switches as Record<string, unknown>) : {};
   return {
     mcpScopes: parseMcpScopes(raw.mcpScopes),
     disabledSkills: Array.isArray(raw.disabledSkills) ? [...new Set(raw.disabledSkills.filter((s): s is string => typeof s === "string" && Boolean(s)))] : [],
     defaults: Object.fromEntries(PERSONAL_MODEL_KEYS.flatMap((key) => (typeof defaults[key] === "string" && defaults[key] ? [[key, defaults[key]]] : []))),
+    switches: Object.fromEntries(PERSONAL_SWITCHES.flatMap((key) => (typeof switches[key] === "boolean" ? [[key, switches[key]]] : []))),
     sharedMcpOff: Array.isArray(raw.sharedMcpOff) ? raw.sharedMcpOff.filter((s): s is string => typeof s === "string") : [],
     ...(typeof raw.replyLanguage === "string" && raw.replyLanguage.trim()
       ? { replyLanguage: safeSlice(raw.replyLanguage.replace(/\s+/g, " ").trim(), 0, 60) }
@@ -593,12 +594,13 @@ export function savePersonSettings(home: Pick<GookoHome, "root">, userId: string
 }
 
 /**
- * The settings as one person gets them: the instance's, with their own model defaults on top. A default model the
- * instance's list no longer offers falls back to the instance's (the owner changed the list).
+ * The settings as one person gets them: the instance's, with their own switches and model defaults on top. A default
+ * model the instance's list no longer offers falls back to the instance's (the owner changed the list).
  */
 export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Settings {
   const settings = loadSettings(home);
-  const own: Partial<Record<PersonalModelKey, string>> = { ...loadPersonSettings(home, userId).defaults };
+  const person = loadPersonSettings(home, userId);
+  const own: Partial<Record<PersonalModelKey, string>> = { ...person.defaults };
   // A model off the list goes, and the thinking level chosen for it with it.
   for (const [model, thinking] of [
     ["model", "thinkingLevel"],
@@ -613,7 +615,13 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
   }
   // Their own default for assistants goes before what the owner chose for Gooko.
   const { mainModel, mainThinkingLevel, ...instance } = settings;
-  return { ...instance, ...(own.assistantModel ? {} : { mainModel }), ...(own.assistantThinkingLevel ? {} : { mainThinkingLevel }), ...own };
+  return {
+    ...instance,
+    ...Object.fromEntries(Object.entries(person.switches).map(([key, enabled]) => [key, { ...settings[key as PersonalSwitch], enabled }])),
+    ...(own.assistantModel ? {} : { mainModel }),
+    ...(own.assistantThinkingLevel ? {} : { mainThinkingLevel }),
+    ...own,
+  };
 }
 
 /** Whether the instance offers `model`: on its list (empty: every model), or one of its own defaults. */

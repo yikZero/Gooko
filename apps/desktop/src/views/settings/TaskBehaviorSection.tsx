@@ -1,22 +1,16 @@
-// Settings → Projects → Task behavior: automatic PR follow-up (personal) and pre-settle review (host-wide, owner-only).
+// Settings → Projects → Task behavior: automatic PR follow-up and the review before a task finishes, each person's own.
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/Switch";
-import { type GookoClient, useClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { settleCheckRow } from "./settingsRules.ts";
-import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
-export function TaskBehaviorSection({ client, controller }: { client: GookoClient; controller: SettingsSnapshotController }) {
+export function TaskBehaviorSection({ controller }: { controller: SettingsSnapshotController }) {
   const t = useT();
-  const settleScopeId = useId();
   const { snapshot, loading, enqueuePatch, patchServer } = controller;
-  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
-  const hasOthers = useHasOtherPeople(client);
   const [prPicked, setPrPicked] = useState<boolean | undefined>(undefined);
   const [settlePicked, setSettlePicked] = useState<boolean | undefined>(undefined);
   const mountedRef = useRef(true);
@@ -36,8 +30,6 @@ export function TaskBehaviorSection({ client, controller }: { client: GookoClien
       </>
     );
   }
-  const settle = settleCheckRow(owner, snapshot.settings);
-  const settleScopeNote = !owner ? t("settings.ownerManaged") : hasOthers ? t("settings.sharedByEveryone") : undefined;
 
   const saveAutoFollowPrs = async (next: boolean) => {
     setPrPicked(next);
@@ -79,18 +71,12 @@ export function TaskBehaviorSection({ client, controller }: { client: GookoClien
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.settleCheck")}</b>
             <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.settleCheckHint")}</small>
-            {settleScopeNote && (
-              <small id={settleScopeId} {...stylex.props(settingsStyles.labelDesc)}>
-                {settleScopeNote}
-              </small>
-            )}
           </span>
           <span {...stylex.props(settingsStyles.control)}>
             <Switch
               aria-label={t("settings.settleCheck")}
-              aria-describedby={settleScopeNote ? settleScopeId : undefined}
-              checked={settlePicked ?? settle.checked}
-              disabled={settle.disabled || settlePicked !== undefined}
+              checked={settlePicked ?? snapshot.settings.settleCheck.enabled}
+              disabled={settlePicked !== undefined}
               onCheckedChange={(next) => void saveSettleCheck(next)}
             />
           </span>

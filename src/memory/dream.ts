@@ -28,7 +28,7 @@ import { runHeadlessPi } from "../gooko/headless-run.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import { conversationSessionDir, type GookoHome } from "../home.ts";
 import { personLanguage } from "../reply-language.ts";
-import { loadSettings } from "../settings.ts";
+import { loadSettings, settingsFor } from "../settings.ts";
 import { MAX_SOURCE_MARKS, MEMORY_WORTH, NOTES_FILE, noteKey, noteLines, notesPath, readSeen, seenPath, sourceSeqs } from "../shared/memory-notes.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -423,7 +423,7 @@ export class DreamRunner {
   #due(row: ConversationRow, now: number): boolean {
     const { store, host, home } = this.#deps;
     if ((row.kind !== "main" && row.kind !== "assistant") || row.status === "archived") return false;
-    if (!loadSettings(home).memoryDream.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
+    if (!settingsFor(home, row.userId).memoryDream.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
     if (host.isBusy(row.id) || now - (row.lastActivityAt ?? 0) < IDLE_MS) return false;
     const last = Number(store.kvGet(`dream:at:${row.id}`)) || undefined;
     return dreamDue(

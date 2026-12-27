@@ -103,6 +103,8 @@ export const BRIDGE_METHODS = {
   recall_history: { for: ASSISTANTS, area: "memory", readOnly: true },
   read_history: { for: ASSISTANTS, area: "memory", readOnly: true },
   memory_recall: { for: ASSISTANTS, area: "memory", tool: false },
+  // Whether its person lets it note things down unasked: asked around a compaction, which files notes too.
+  memory_capture: { for: ASSISTANTS, area: "core", tool: false },
   dream: { for: ASSISTANTS, area: "memory", tool: false },
   dream_report: { for: ASSISTANTS, area: "memory", tool: false },
 

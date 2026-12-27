@@ -19,7 +19,7 @@ export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
 type Messages = Parameters<typeof convertToLlm>[0];
 type Message = Messages[number];
 
-/** What the server answers to `settle_check` (src/gooko/dialog.ts): the owner's setting, read at each call. */
+/** What the server answers to `settle_check` (src/gooko/dialog.ts): its person's setting, read at each call. */
 export interface SettleCheckConfig {
   readonly enabled: boolean;
   readonly model?: string;

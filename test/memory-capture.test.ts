@@ -13,6 +13,7 @@ import {
   type CaptureJob,
   CaptureRunner,
   captureBrief,
+  captureFromNow,
   captureMessage,
   captureWatermark,
   countPersonMessagesSince,
@@ -308,6 +309,46 @@ test("CaptureRunner triggers after quiet delay, appends to conversation-notes.md
   await runner.whenIdle();
   assert.equal(jobs.length, 2);
 
+  await runner.stop();
+  store.close();
+});
+
+test("capture turned off by its person: a run under way writes nothing, and turned on again it does not go back over that time", async () => {
+  let clock = Date.UTC(2026, 11, 7, 12, 0, 0);
+  const jobs: CaptureJob[] = [];
+  const { home, store, gooko, runner } = captureSetup(
+    "capture-off",
+    async (job) => {
+      jobs.push(job);
+      if (jobs.length === 1) turn(false);
+      return { ok: true, reply: "- 2026-12-07 Alice likes short replies" };
+    },
+    { quietMs: 60_000, cooldownMs: 0, batchMessages: 1, now: () => clock },
+  );
+  const turn = (on: boolean) => {
+    if (on) captureFromNow(store, TEST_USER, clock + 30_000);
+    savePersonSettings(home, TEST_USER, { switches: { memoryCapture: on } });
+  };
+  const says = async (id: string, text: string) => {
+    clock += 60_000;
+    store.appendEntries(TEST_MAIN, [userMsg(id, text, clock), assistantMsg(`${id}-a`, "ok", clock + 1_000)]);
+    runner.conversationSettled(store.conversation(TEST_MAIN)!, clock + 2_000);
+    await runner.whenIdle();
+  };
+  const notes = join(gooko, "memory", "conversation-notes.md");
+
+  await says("m1", "FIRST-WORDS");
+  assert.equal(jobs.length, 1);
+  assert.equal(existsSync(notes), false);
+  await says("m2", "WHILE-IT-WAS-OFF");
+  assert.equal(jobs.length, 1);
+
+  turn(true);
+  await says("m3", "AFTER-IT-WAS-ON");
+  assert.equal(jobs.length, 2);
+  assert.match(jobs[1]!.message, /AFTER-IT-WAS-ON/);
+  assert.doesNotMatch(jobs[1]!.message, /FIRST-WORDS|WHILE-IT-WAS-OFF/);
+  assert.equal(existsSync(notes), true);
   await runner.stop();
   store.close();
 });
