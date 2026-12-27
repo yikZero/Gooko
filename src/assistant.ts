@@ -79,7 +79,7 @@ function assertNameFree(home: Pick<GookoHome, "root">, userId: string, name: str
   const wanted = name.toLowerCase();
   const taken =
     readIdentity(home, userId).name.toLowerCase() === wanted || assistantsOf(home, userId).some((a) => a.id !== exceptId && a.name.toLowerCase() === wanted);
-  if (taken) throw clientError(`Another assistant is already called ${name}`, `已经有一位助手叫 ${name}`, "conflict");
+  if (taken) throw clientError(`Another assistant is already called ${name}`, `已经有一位助手叫「${name}」`, "conflict");
 }
 
 function defaultSpecialistSoul(name: string, description: string): string {

@@ -46,7 +46,7 @@ export function identitySaved(
 export function findPerson(store: Store, userId: string, raw: string): { readonly id: string; readonly name: string } {
   const wanted = raw.trim().toLowerCase();
   const found = otherPeople(store, userId).find((p) => p.id === raw.trim() || p.name.toLowerCase() === wanted);
-  if (!found) throw clientError(`There is no ${raw} on this Gooko`, `这台 Gooko 上没有 ${raw}`, "not_found");
+  if (!found) throw clientError(`There is no ${raw} on this Gooko`, `这台 Gooko 上没有「${raw}」`, "not_found");
   return found;
 }
 
