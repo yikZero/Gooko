@@ -58,6 +58,29 @@ private final class MockBackgroundTaskController: BackgroundTaskController {
 @MainActor
 @Suite("AppState background sync")
 struct AppStateBackgroundTests {
+    @Test(
+        "A pairing link opened on a paired device is refused and forgotten; on one that is not, it waits to be confirmed"
+    )
+    func pairLinkWhilePaired() throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+            try? FileManager.default.removeItem(at: fixture.cacheURL)
+        }
+        let link = SafePairingLink(
+            link: "gooko://pair#x", urls: ["wss://host.local:7777"], fp: "sha256:00", code: "code")
+        fixture.appState.pendingPairLink = link
+        #expect(fixture.appState.refusePairLink())
+        // Kept, it would come up on its own the next time the device is unpaired.
+        #expect(fixture.appState.pendingPairLink == nil)
+        #expect(!fixture.appState.refusePairLink())
+
+        let unpaired = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        unpaired.pendingPairLink = link
+        #expect(!unpaired.refusePairLink())
+        #expect(unpaired.pendingPairLink == link)
+    }
+
     private func makeFixture() throws -> (
         appState: AppState,
         connection: GookoConnection,

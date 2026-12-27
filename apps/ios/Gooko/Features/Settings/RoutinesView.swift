@@ -81,7 +81,7 @@ struct RoutinesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         // Also on the way back from one (its switch may have moved there), and when the connection is back.
-        .task(id: appState.connectionStatus == .connected) { await load() }
+        .loads(appState, isLoaded: routines != nil) { await load() }
     }
 
     @ViewBuilder
@@ -201,8 +201,13 @@ private struct RoutineDetailView: View {
                             }
                         }
                     }
-                } else {
+                } else if errorMessage == nil {
                     ProgressView().frame(maxWidth: .infinity)
+                } else {
+                    LoadRetryRow {
+                        errorMessage = nil
+                        Task { await load() }
+                    }
                 }
             } header: {
                 gookoSectionHeader(L10n.t("routines.recentRuns"))
@@ -297,6 +302,8 @@ private struct RoutineResultView: View {
     let appState: AppState
     let run: RoutineRun
     @State private var text: String?
+    /// The full result did not come: what shows is its summary.
+    @State private var failed = false
 
     var body: some View {
         ScrollView {
@@ -305,13 +312,21 @@ private struct RoutineResultView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
+            if failed && text == nil { LoadRetryRow { Task { await load() } } }
         }
         .navigationTitle(RoutineText.when(run.startedAt))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            let answer = try? await appState.fetch(
-                RoutineRunAnswer.self, method: .schedulesRunsGet, params: ["runId": .number(Double(run.id))])
-            text = answer?.run.result
+        .loads(appState, isLoaded: text != nil) { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        do {
+            text = try await appState.fetch(
+                RoutineRunAnswer.self, method: .schedulesRunsGet, params: ["runId": .number(Double(run.id))]
+            ).run.result
+        } catch {
+            failed = !error.isCancellation && !Task.isCancelled
         }
     }
 

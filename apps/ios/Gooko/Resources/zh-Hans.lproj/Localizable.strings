@@ -21,6 +21,7 @@
 "common.later" = "稍后";
 "common.dismiss" = "知道了";
 "common.failed" = "失败";
+"common.loadFailed" = "加载失败";
 "common.offline" = "离线";
 "common.search" = "搜索";
 "common.all" = "全部";
@@ -162,6 +163,8 @@
 "pairing.fingerprintSection" = "安全校验码";
 "pairing.urlsSection" = "连接地址";
 "pairing.confirmConnect" = "连接";
+"pairing.already" = "已经和电脑配对了";
+"pairing.alreadyHint" = "要换一台电脑，先在设置里选“重新配对”";
 "pairing.qr.hint" = "对准配对二维码";
 "pairing.qr.unavailableTitle" = "无法使用摄像头";
 "pairing.qr.unavailableDesc" = "请改用配对码连接";

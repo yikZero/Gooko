@@ -336,4 +336,12 @@ public enum CommandAckResult: Sendable, Equatable {
     case notSent(String)
     /// It may or may not have run (no acknowledgement): retry with the same key so the host runs it at most once.
     case unknown(String)
+
+    /// What to tell the person: why the host does not have it, or may not. Nil once it does.
+    var failure: String? {
+        switch self {
+        case .accepted, .duplicate: nil
+        case .failed(let reason), .notSent(let reason), .unknown(let reason): reason
+        }
+    }
 }

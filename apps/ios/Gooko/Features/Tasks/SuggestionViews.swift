@@ -27,6 +27,7 @@ struct SuggestionsSection: View {
                         who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
                 .buttonStyle(.pressable)
+                .dimmed(whileWaiting: suggestion.id, on: desk)
                 .gookoListRow()
                 // Not by a swipe all the way: it starts work.
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -198,10 +199,8 @@ struct SuggestionDetailSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(L10n.t(suggestion.asked == true ? "tasks.section.asked" : "tasks.section.suggestions"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose(L10n.t("common.close"), busy: busy) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.close")) { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction")) {
                         send(.suggestionsAccept, ["id": .string(opened.id)])

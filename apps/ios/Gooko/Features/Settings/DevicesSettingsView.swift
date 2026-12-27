@@ -73,9 +73,11 @@ struct DevicesSettingsView: View {
         .navigationTitle(L10n.t("devices.title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task(id: appState.connectionStatus == .connected) { await load() }
+        .loads(appState, isLoaded: !devices.isEmpty) { await load() }
         // Presence changes (a device comes or goes, or one just paired from here): read the list again.
-        .onChange(of: appState.onlineDevices.map(\.deviceId).sorted()) { _, _ in Task { await load() } }
+        .onChange(of: appState.onlineDevices.map(\.deviceId).sorted()) { _, _ in
+            if appState.connectionStatus == .connected { Task { await load() } }
+        }
         .alert(
             L10n.t("settings.renameDevice.title"),
             isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
@@ -187,7 +189,6 @@ struct DevicesSettingsView: View {
 
     private func load() async {
         defer { loading = false }
-        guard appState.connectionStatus == .connected else { return }
         do {
             apply(try await appState.request(method: .settingsGet))
             errorText = nil

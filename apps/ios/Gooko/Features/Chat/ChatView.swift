@@ -18,6 +18,10 @@ public struct ChatView: View {
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
     @State private var sendError: String?
+    /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
+    @State private var stopError: String?
+    /// Something asked for that could not be done, said for a moment at the top.
+    @State private var notice: String?
     /// For the composer's message (`sendSignature`), a quick prompt and "继续": each is sent on its own.
     @State private var messageRetry = RetryKey()
     @State private var quickPromptRetry = RetryKey()
@@ -42,6 +46,7 @@ public struct ChatView: View {
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
     @State private var isSendingContinue = false
+    @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
     @State private var showDecisionSheet = false
     @State private var autoPresentedDecisionCallId: String?
@@ -100,6 +105,12 @@ public struct ChatView: View {
 
     private var isGenerating: Bool { viewModel.state.isTurnGoing }
 
+    /// Whether a message sent now is the next turn here, not one that waits behind something: drawn in the conversation
+    /// at once. (What waits, the host shows in the dock.)
+    private var startsTurnNow: Bool {
+        !isGenerating && viewModel.outgoing.isEmpty && viewModel.handoff.isEmpty && !viewModel.anchorHasNewer
+    }
+
     private var showsQueue: Bool {
         !isReadOnly
             && (!viewModel.queuedMessages.isEmpty || viewModel.handoff.contains { $0.mode != "prompt" })
@@ -108,7 +119,7 @@ public struct ChatView: View {
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
     private var barsOverComposer: [String] {
         [
-            viewModel.unsent.isEmpty ? nil : "unsent", sendError == nil ? nil : "error",
+            viewModel.unsent.isEmpty ? nil : "unsent", (stopError ?? sendError) == nil ? nil : "error",
             showsQueue ? "queue" : nil, activePendingDecisions?.callId,
             viewModel.pendingSecretRequest?.id,
         ].compactMap { $0 } + viewModel.routineSecretNotices.map(\.id) + viewModel.mcpSignInNotices.map(\.id)
@@ -201,6 +212,7 @@ public struct ChatView: View {
                     onNearTopEdgeChange: { isNearTopEdge = $0 },
                     onNeedOlder: { loadOlderHistoryIfNeeded() },
                     onContinue: { Task { await sendContinue() } },
+                    onSendFailed: fail,
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
                     onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
@@ -253,9 +265,10 @@ public struct ChatView: View {
                             guard !Task.isCancelled else { return }
                             viewModel.dismissCompactionError()
                         }
-                    } else if let queueNotice = queueEditor.noticeMessage {
-                        ChatQueueNoticeToast(message: queueNotice) {
-                            if queueEditor.noticeMessage == queueNotice { queueEditor.noticeMessage = nil }
+                    } else if let shown = notice ?? queueEditor.noticeMessage {
+                        ChatNoticeToast(message: shown) {
+                            if notice == shown { notice = nil }
+                            if queueEditor.noticeMessage == shown { queueEditor.noticeMessage = nil }
                         }
                     } else if let doneToast {
                         Label(doneToast, systemImage: "checkmark")
@@ -286,6 +299,11 @@ public struct ChatView: View {
                     if viewModel.anchorHasNewer && viewModel.loaded {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            // The newest messages come from the host: this window is an older part of the conversation.
+                            guard appState.connectionStatus == .connected else {
+                                notice = L10n.t("error.notConnected")
+                                return
+                            }
                             appState.exitAnchorMode(conversation: conversationId)
                             unseenWhileScrolledUp = 0
                             hasLiveReplyBelow = false
@@ -401,9 +419,11 @@ public struct ChatView: View {
                         unsentBanner
                             .padding(.horizontal, 16)
                     }
-                    if let sendError {
-                        sendErrorRow(sendError)
-                            .padding(.horizontal, 16)
+                    if let failure = stopError ?? sendError {
+                        ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
+                            if stopError != nil { stopError = nil } else { sendError = nil }
+                        }
+                        .padding(.horizontal, 16)
                     }
                     if showsQueue {
                         ChatQueueDockView(
@@ -419,7 +439,7 @@ public struct ChatView: View {
                                     if let e = await queueEditor.steerNow(
                                         item, appState: appState, conversationId: conversationId)
                                     {
-                                        sendError = e; errorHapticTick += 1
+                                        fail(e)
                                     }
                                 }
                             },
@@ -439,7 +459,7 @@ public struct ChatView: View {
                                         item, appState: appState, conversationId: conversationId, draftText: $draftText,
                                         stagedAttachments: $stagedAttachments)
                                     {
-                                        sendError = e; errorHapticTick += 1
+                                        fail(e)
                                     }
                                 }
                             },
@@ -449,7 +469,7 @@ public struct ChatView: View {
                                         appState: appState, conversationId: conversationId, draftText: $draftText,
                                         stagedAttachments: $stagedAttachments)
                                     {
-                                        sendError = e; errorHapticTick += 1
+                                        fail(e)
                                     }
                                 }
                             },
@@ -522,10 +542,7 @@ public struct ChatView: View {
                             isInputFocused: $isInputFocused,
                             maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
-                            // Stop also ends a compaction and drops what waits. A long-term conversation's compaction (after its
-                            // run) shows only while something waits on it, and so does Stop.
-                            canStop: !viewModel.handoff.isEmpty
-                                || (viewModel.state.isCompacting && !viewModel.isLongTerm),
+                            canStop: viewModel.canStop,
                             isConnected: appState.connectionStatus == .connected,
                             isSending: isSending || queueEditor.busyItemId != nil,
                             editingQueueItem: queueEditor.editingItem,
@@ -539,7 +556,7 @@ public struct ChatView: View {
                                         appState: appState, conversationId: conversationId, draftText: $draftText,
                                         stagedAttachments: $stagedAttachments)
                                     {
-                                        sendError = e; errorHapticTick += 1
+                                        fail(e)
                                     } else {
                                         sendHapticTick += 1
                                     }
@@ -644,7 +661,7 @@ public struct ChatView: View {
             }
             .sheet(isPresented: $showDecisionSheet) {
                 if let batch = activePendingDecisions {
-                    DecisionSheetView(batch: batch) { answers in
+                    DecisionSheetView(batch: batch, draft: decisionDraft(for: batch.callId)) { answers in
                         await submitDecisionAnswer(request: batch.callId, answers: answers)
                     } onApproveUpdate: {
                         await submitDecisionAnswer(request: $0, answers: nil)
@@ -720,6 +737,9 @@ public struct ChatView: View {
                     queue: newQueue, appState: appState, conversationId: conversationId, draftText: $draftText,
                     stagedAttachments: $stagedAttachments)
             }
+            .onChange(of: viewModel.canStop) { _, canStop in
+                if !canStop { stopError = nil }
+            }
             .onChange(of: isGenerating) { wasGenerating, nowGenerating in
                 if wasGenerating && !nowGenerating && viewModel.loaded {
                     turnCompleteHapticTick += 1
@@ -757,16 +777,14 @@ public struct ChatView: View {
 
     private func jumpToSeq(_ seq: Int) async {
         guard seq > 0 else { return }
-        let covered: Bool = {
-            guard viewModel.loaded, let first = viewModel.earliestSeq, let last = viewModel.latestSeq else {
-                return false
-            }
-            return seq >= first && seq <= last
-        }()
-        if !covered {
-            _ = await appState.loadHistoryAround(conversation: conversationId, seq: seq, before: 35, after: 35)
-        }
+        let failure = await appState.reach(seq: seq, conversation: conversationId)
         guard !Task.isCancelled else { return }
+        // Not to the nearest message there is: that one is not what was asked for.
+        if let failure {
+            notice = failure
+            errorHapticTick += 1
+            return
+        }
         if let rowId = viewModel.displayItemId(containingSeq: seq) {
             jumpRowId = rowId
             jumpNonce += 1
@@ -779,40 +797,6 @@ public struct ChatView: View {
     private func loadOlderHistoryIfNeeded() {
         guard viewModel.hasMoreHistory, !viewModel.loadingHistory else { return }
         appState.loadOlderHistory(for: conversationId)
-    }
-
-    private func sendErrorRow(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(GookoFont.secondary)
-                .foregroundStyle(AlertTone.waiting.color)
-            Text(message)
-                .font(GookoFont.meta)
-                .foregroundStyle(.primary)
-            Spacer()
-            if messageRetry.key(
-                for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
-            {
-                Button {
-                    Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(GookoFont.badgeSemibold)
-                        Text(L10n.t("common.retry"))
-                            .font(GookoFont.badgeSemibold)
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var unsentBanner: some View {
@@ -846,6 +830,22 @@ public struct ChatView: View {
 
     private enum SendMode { case prompt, followUp }
 
+    private func fail(_ reason: String) {
+        sendError = reason
+        errorHapticTick += 1
+    }
+
+    /// What is said is about a message, and the composer holds the one whose answer was lost: it goes again under its key.
+    private var canRetrySend: Bool {
+        stopError == nil
+            && messageRetry.key(
+                for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
+    }
+
+    private func retrySend() {
+        Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
+    }
+
     private func performSend(mode: SendMode) async {
         let rawDraft = draftText
         let trimmed = rawDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -859,12 +859,9 @@ public struct ChatView: View {
         let signature = Self.sendSignature(rawDraft, files, quote)
         let retryKey = messageRetry.key(for: signature)
         let key = retryKey ?? UUID().uuidString
-        // Shown in the conversation at once when it will start a turn there: not mid-turn or behind one still on its way
-        // (it queues: the host shows it in the dock), not a "/" command (it may never become a message), not a retry
-        // (the first attempt may already be there). While the conversation compacts it is drawn waiting.
-        let showsAtOnce =
-            mode == .prompt && retryKey == nil && !isGenerating && viewModel.outgoing.isEmpty
-            && viewModel.handoff.isEmpty && !viewModel.anchorHasNewer && !trimmed.hasPrefix("/")
+        // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
+        // the conversation compacts it is drawn waiting.
+        let showsAtOnce = mode == .prompt && retryKey == nil && startsTurnNow && !trimmed.hasPrefix("/")
         if viewModel.anchorHasNewer {
             appState.exitAnchorMode(conversation: conversationId)
         }
@@ -915,67 +912,55 @@ public struct ChatView: View {
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
         messageRetry.settle(signature, key: key, result)
         viewModel.removeSending(key: key)
-        switch result {
-        case .accepted, .duplicate: break
-        case .failed(let reason), .notSent(let reason), .unknown(let reason):
+        if let reason = result.failure {
             putBack()
-            sendError = reason
-            errorHapticTick += 1
+            fail(reason)
         }
     }
 
+    /// A next step from the task's details.
     private func sendQuickPrompt(_ prompt: String) async {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isSending else { return }
-        isSending = true
+        guard !trimmed.isEmpty, !isSendingQuickPrompt else { return }
+        isSendingQuickPrompt = true
+        defer { isSendingQuickPrompt = false }
+        await sendAlone(trimmed, retry: $quickPromptRetry, showsAtOnce: startsTurnNow)
+    }
+
+    /// Sends `message` without touching what the person is typing in the composer: a message from there that is still on
+    /// its way does not hold it back.
+    private func sendAlone(_ message: String, retry: Binding<RetryKey>, showsAtOnce: Bool) async {
+        appState.exitAnchorMode(conversation: conversationId)
         sendError = nil
-        defer { isSending = false }
         let seq = viewModel.latestSeq
-        let retryKey = quickPromptRetry.key(for: trimmed, after: seq)
+        let retryKey = retry.wrappedValue.key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
-        if retryKey == nil { viewModel.addSending(key: key, text: trimmed, files: []) }
+        if showsAtOnce && retryKey == nil { viewModel.addSending(key: key, text: message, files: []) }
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
-            conversation: conversationId, command: .prompt(message: trimmed, fileIds: nil), key: key)
-        quickPromptRetry.settle(trimmed, after: seq, key: key, result)
+            conversation: conversationId, command: .prompt(message: message), key: key)
+        retry.wrappedValue.settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        switch result {
-        case .accepted, .duplicate:
-            sendHapticTick += 1
-        case .failed(let reason), .notSent(let reason), .unknown(let reason):
-            sendError = reason
-            errorHapticTick += 1
-        }
+        if let reason = result.failure { fail(reason) } else { sendHapticTick += 1 }
     }
 
     private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {
         ([text] + files.map { "\($0.id):\($0.name)" } + (quote.map { [$0.text] } ?? [])).joined(separator: "\u{0}")
     }
 
-    /// "继续" after a failed turn, sent without touching whatever the user is typing in the composer.
+    /// "继续" after a failed turn.
     private func sendContinue() async {
         guard !isSendingContinue else { return }
-        if viewModel.anchorHasNewer {
-            appState.exitAnchorMode(conversation: conversationId)
-        }
         isSendingContinue = true
         defer { isSendingContinue = false }
-        sendError = nil
-        let message = L10n.t("common.continue")
-        let seq = viewModel.latestSeq
-        let key = continueRetry.key(for: message, after: seq) ?? UUID().uuidString
-        let result = await appState.sendCommand(
-            conversation: conversationId, command: .prompt(message: message), key: key)
-        continueRetry.settle(message, after: seq, key: key, result)
-        switch result {
-        case .accepted, .duplicate:
-            sendHapticTick += 1
-            scrollToBottomTick += 1
-        case .failed(let reason), .notSent(let reason), .unknown(let reason):
-            sendError = reason
-            errorHapticTick += 1
-        }
+        await sendAlone(L10n.t("common.continue"), retry: $continueRetry, showsAtOnce: false)
+    }
+
+    private func decisionDraft(for callId: String) -> Binding<DecisionDraft> {
+        let viewModel = viewModel
+        return Binding(
+            get: { viewModel.decisionDraft(for: callId) }, set: { viewModel.decisionDraft = $0 })
     }
 
     /// Sends structured answers, or starts the update an update card asks for (nil); returns the error for the sheet.
@@ -984,16 +969,14 @@ public struct ChatView: View {
         (isSending, inFlightDecisionCallId, sendError) = (true, request, nil)
         defer { (inFlightDecisionCallId, isSending) = (nil, false) }
         let result = await appState.answerDecision(conversation: conversationId, request: request, answers: answers)
-        switch result {
-        case .accepted, .duplicate:
-            submittingDecisionCallId = request
-            sendHapticTick += 1
-            return nil
-        case .failed(let reason), .notSent(let reason), .unknown(let reason):
+        if let reason = result.failure {
             errorHapticTick += 1
             if !showDecisionSheet { sendError = reason }
             return reason
         }
+        submittingDecisionCallId = request
+        sendHapticTick += 1
+        return nil
     }
 
     /// Messages no agent got go back into the input.
@@ -1005,6 +988,7 @@ public struct ChatView: View {
 
     private func performAbort() async {
         warningHapticTick += 1
+        stopError = nil
         // A queued message open for editing comes back with the rest of the queue.
         if queueEditor.isEditing {
             queueEditor.cancelEdit(
@@ -1015,11 +999,9 @@ public struct ChatView: View {
         let result = await appState.sendCommand(conversation: conversationId, command: .abort, key: key)
         // What was still waiting went with the run: back into the input, not lost.
         takeBack(appState.takeDropped(byStop: key))
-        if case .failed(let reason) = result {
-            sendError = L10n.t("error.abortFailed", reason)
-            errorHapticTick += 1
-        } else if case .notSent(let reason) = result {
-            sendError = L10n.t("error.abortFailed", reason)
+        // Ended meanwhile, it needs no Stop any more, whatever became of this one.
+        if let reason = result.failure, viewModel.canStop {
+            stopError = L10n.t("error.abortFailed", reason)
             errorHapticTick += 1
         }
     }

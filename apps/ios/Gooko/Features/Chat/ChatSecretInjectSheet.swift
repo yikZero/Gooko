@@ -19,7 +19,7 @@ struct ChatSecretInjectSheet: View {
     @State private var authorizingName: String?
     @State private var errorMessage: String?
     @State private var snapshot: SecretsSnapshot?
-    @State private var loadingSnapshot = false
+    @State private var loadingSnapshot = true
 
     init(
         appState: AppState,
@@ -102,7 +102,7 @@ struct ChatSecretInjectSheet: View {
                     } header: {
                         gookoSectionHeader(L10n.t("secrets.inject.savedSection"))
                     }
-                } else if conversationId != nil && loadingSnapshot {
+                } else if conversationId != nil && snapshot == nil && loadingSnapshot {
                     Section {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -110,6 +110,10 @@ struct ChatSecretInjectSheet: View {
                                 .font(GookoFont.secondary)
                                 .foregroundStyle(.secondary)
                         }
+                    }
+                } else if conversationId != nil && snapshot == nil {
+                    Section {
+                        LoadRetryRow { Task { await loadSaved() } }
                     }
                 }
 
@@ -188,14 +192,11 @@ struct ChatSecretInjectSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose(L10n.t("common.cancel"), busy: busy || authorizingName != nil) {
+                value = ""
+                dismiss()
+            }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) {
-                        value = ""
-                        dismiss()
-                    }
-                    .disabled(busy || authorizingName != nil)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(
                         title: conversationId != nil ? L10n.t("secrets.inject.action") : L10n.t("common.save")
@@ -205,15 +206,22 @@ struct ChatSecretInjectSheet: View {
                     .disabled(!canSubmit)
                 }
             }
-            .task {
-                guard let conversationId else { return }
-                loadingSnapshot = true
-                defer { loadingSnapshot = false }
-                snapshot = try? await appState.listSecrets(conversation: conversationId)
-            }
+            .loads(appState, isLoaded: snapshot != nil) { await loadSaved() }
             .onDisappear {
                 value = ""
             }
+        }
+    }
+
+    /// The saved secrets this conversation may be given.
+    private func loadSaved() async {
+        guard let conversationId else { return }
+        loadingSnapshot = true
+        defer { loadingSnapshot = false }
+        do {
+            snapshot = try await appState.listSecrets(conversation: conversationId)
+        } catch {
+            // `snapshot` stays nil: the retry row says so.
         }
     }
 

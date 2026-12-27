@@ -8,12 +8,11 @@ public final class AppState {
     public static let maxCachedViews = 8
 
     public private(set) var connectionStatus: ConnectionStatus = .unpaired {
-        didSet { updatePresentedStatus() }
+        didSet { shownConnection.follow(connectionStatus) }
     }
-    /// The status the UI shows. A drop from connected (or a cold start) shows only after `statusGrace`, so a socket that
-    /// recovers in time, the usual case when coming back to the foreground, never flashes "连接中…". Telegram delays its
-    /// title change the same way. Recovery and terminal states show at once.
-    public private(set) var presentedStatus: ConnectionStatus = .unpaired
+    @ObservationIgnored private let shownConnection = ShownConnection()
+    /// The status the UI shows.
+    public var presentedStatus: ConnectionStatus { shownConnection.status }
     public private(set) var activeURL: String?
     public private(set) var activeRouteKind: URLRouteKind?
     public private(set) var rttMs: Int?
@@ -81,13 +80,15 @@ public final class AppState {
     @ObservationIgnored private var pendingCommands: [String: PendingCommand] = [:]
     /// What a Stop took out of the queue, by the Stop's key, until the view that stopped puts it back in the composer.
     @ObservationIgnored private var droppedByStop: [String: [QueuedMessage]] = [:]
-    @ObservationIgnored private var presentStatusTask: Task<Void, Never>?
     /// Bumped on every transition to `.connected`, so a waiter can tell a new connection from the one it doubted.
     @ObservationIgnored private var connectedGeneration: UInt64 = 0
     /// Set while this device unpairs itself: the server answers its own `devices.revoke` by closing with "revoked",
     /// which is not an error to show. A new pairing clears it.
     @ObservationIgnored private var unpairing = false
-    @ObservationIgnored var backgroundedAt: Date?
+    /// Since when the app is off screen; nil while it is on it.
+    @ObservationIgnored var backgroundedAt: Date? {
+        didSet { backgroundedAt == nil ? shownConnection.returned() : shownConnection.left() }
+    }
     @ObservationIgnored var backgroundWorkTask: Task<Void, Never>?
     /// Going away's part of `backgroundWorkTask` that the connection waits for: `away` sent, then backgrounded. Each
     /// one waits for the one before, so a late one never backgrounds the connection after a later return cleared it.
@@ -114,7 +115,6 @@ public final class AppState {
     /// Taken from `pendingShares`, and perhaps not out of the inbox yet.
     @ObservationIgnored var takenShares: Set<String> = []
 
-    private static let statusGrace: Duration = .milliseconds(1200)
     /// Away this long, the host has dropped the silent socket (it pings every 25 s): reconnect instead of probing.
     static let assumeDeadAfterBackground: TimeInterval = 30
 
@@ -169,8 +169,7 @@ public final class AppState {
                 initialPairing = saved
                 loadHomeCache()
                 collectShares()
-                // Start quiet: the cached list is on screen, and "连接中…" appears only if connecting takes a while.
-                self.presentedStatus = .connected
+                shownConnection.launched()
                 self.connectionStatus = .connecting
             } else {
                 self.connectionStatus = .unpaired
@@ -504,28 +503,22 @@ public final class AppState {
     }
 
     /// Loads an anchor window centered on `seq` (`0` = latest tail).
-    @discardableResult
     public func loadHistoryAround(
         conversation id: String,
         seq: Int,
         before: Int = 35,
         after: Int = 35
-    ) async -> HistoryAroundResponse? {
-        guard connectionStatus == .connected else { return nil }
+    ) async throws {
         let params: [String: JSONValue] = [
             "id": .string(id),
             "seq": .number(Double(max(0, seq))),
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
-        guard
-            let decoded = try? await fetch(
-                HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params,
-                timeout: .seconds(15)),
-            !Task.isCancelled
-        else { return nil }
-        await showWindow(decoded, conversation: id)
-        return decoded
+        let window = try await fetch(
+            HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params, timeout: .seconds(15))
+        try Task.checkCancellation()
+        await showWindow(window, conversation: id)
     }
 
     /// Puts a window of the history on screen. One that reaches the newest message goes on live, and asks for what came
@@ -953,28 +946,6 @@ public final class AppState {
             if viewModels.count <= Self.maxCachedViews {
                 break
             }
-        }
-    }
-
-    private func updatePresentedStatus() {
-        switch connectionStatus {
-        case .connecting, .offline:
-            if presentedStatus == .connected {
-                // Keep a pending reveal armed (not restarted) while the status flaps between connecting and offline.
-                guard presentStatusTask == nil else { return }
-                presentStatusTask = Task { [weak self] in
-                    try? await Task.sleep(for: Self.statusGrace)
-                    guard let self, !Task.isCancelled else { return }
-                    self.presentStatusTask = nil
-                    self.presentedStatus = self.connectionStatus
-                }
-            } else {
-                presentedStatus = connectionStatus
-            }
-        default:
-            presentStatusTask?.cancel()
-            presentStatusTask = nil
-            presentedStatus = connectionStatus
         }
     }
 

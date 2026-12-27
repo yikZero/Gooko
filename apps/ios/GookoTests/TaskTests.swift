@@ -264,9 +264,35 @@ struct TaskTests {
         ] {
             let desk = TaskDesk()
             send(desk)
+            // Its row says so until the answer, and is itself again after a refusal.
+            #expect(desk.isWaiting("s-1"))
+            #expect(!desk.isWaiting("s-2"))
             for _ in 0..<200 where desk.errorText == nil { try await Task.sleep(for: .milliseconds(10)) }
             #expect(desk.errorText != nil)
+            #expect(!desk.isWaiting("s-1"))
         }
+    }
+
+    @Test("What was asked of a task is under way until the list shows it, which comes after the answer")
+    @MainActor
+    func boardMoved() async {
+        let board = TaskBoard()
+        board.set([task("a", .yours), task("b", .yours)], [])
+        let before = board.row("a")
+        var hasMoved = false
+        let wait = Task {
+            await board.moved("a", from: before, within: .seconds(60))
+            hasMoved = true
+        }
+        // Another task's change is not this one's.
+        board.set([task("a", .yours), task("b", .done)], [])
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(!hasMoved)
+        board.set([task("b", .done)], [])
+        await wait.value
+        #expect(hasMoved)
+        // Nothing to send: it does not wait forever.
+        await board.moved("b", from: board.row("b"), within: .milliseconds(10))
     }
 
     @Test("Keeps what the server's task samples say, with every field and with none")
