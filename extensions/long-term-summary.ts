@@ -6,6 +6,7 @@
 // `## To remember` lines go to memory/ instead of staying in it.
 import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
 import { isCalendarDate, MEMORY_WORTH, NOTE_MAX_CHARS } from "../src/shared/memory-notes.ts";
+import { safeSlice } from "../src/shared/message-format.ts";
 import { changesFormat, numbered, withChanges } from "./checkpoint-changes.ts";
 import { withResultEnds } from "./result-ends.ts";
 
@@ -142,7 +143,7 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions, asC
   const before = previousCheckpoint(input.previousSummary);
   const lines = asChanges ? numbered(before) : undefined;
   const previous = lines ?? before;
-  const focus = options.focus?.replace(/\s+/g, " ").trim().slice(0, 800);
+  const focus = options.focus && safeSlice(options.focus.replace(/\s+/g, " ").trim(), 0, 800);
   return [
     conversation ? wrap("conversation", conversation) : undefined,
     turn ? wrap("current-turn", turn) : undefined,

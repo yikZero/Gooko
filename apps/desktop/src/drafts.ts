@@ -6,6 +6,7 @@
 // - Keeps staged attachments in memory across conversation switches (including in-flight uploads) and revokes blob URLs
 //   only when attachments are removed, sent, evicted, or cleared on archive/unpair.
 import { useCallback, useSyncExternalStore } from "react";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import { parseQuote } from "../../../src/shared/message-quote.ts";
 import type { DraftRecord, FileObject, MessageQuote, QueuedMessage } from "./client.ts";
 import { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "./files/resolver.ts";
@@ -191,7 +192,7 @@ export function createDraftStore(
               continue;
             }
             textMap.set(k, {
-              text: isTombstone ? "" : entry.text.slice(0, MAX_DRAFT_CHARS),
+              text: isTombstone ? "" : safeSlice(entry.text, 0, MAX_DRAFT_CHARS),
               updatedAt,
               ...(validFiles ? { files: validFiles } : {}),
               ...(quote ? { quote } : {}),
@@ -366,7 +367,7 @@ export function createDraftStore(
     if (!isCloudKey(key)) return false;
     const refs = (attachmentMap.get(key) ?? []).flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
     const entry = textMap.get(key);
-    const text = seedText?.trim() ? seedText.slice(0, MAX_DRAFT_CHARS) : (entry?.text ?? "");
+    const text = seedText?.trim() ? safeSlice(seedText, 0, MAX_DRAFT_CHARS) : (entry?.text ?? "");
     if (text === (entry?.text ?? "") && sameFiles(entry?.files, refs) && !(entry && recoveredDrafts.has(entry))) return false;
     const { updatedAt } = edit(key, { text, files: refs.length ? refs : undefined });
     enforceLimit();
@@ -424,7 +425,7 @@ export function createDraftStore(
 
     restoreUnsent(key, text, files) {
       if (hasContent(currentDraft(key)) || attachmentMap.get(key)?.length || !files.length) return;
-      const entry = { text: text.slice(0, MAX_DRAFT_CHARS), updatedAt: now(), files };
+      const entry = { text: safeSlice(text, 0, MAX_DRAFT_CHARS), updatedAt: now(), files };
       const items = files.map(fromFile);
       recoveredDrafts.add(entry);
       textMap.set(key, entry);
@@ -442,7 +443,7 @@ export function createDraftStore(
     },
 
     setText(key: string, text: string): void {
-      const clamped = text.length > MAX_DRAFT_CHARS ? text.slice(0, MAX_DRAFT_CHARS) : text;
+      const clamped = safeSlice(text, 0, MAX_DRAFT_CHARS);
       const prevEntry = currentDraft(key);
       const existing = prevEntry?.text ?? "";
       if (clamped === existing) return;
@@ -629,7 +630,7 @@ export function createDraftStore(
         const local = stored && !recoveredDrafts.has(stored) ? stored : undefined;
         if (!local || remote.updatedAt > local.updatedAt) {
           cancelCloudTimer(key);
-          const clamped = remote.text.slice(0, MAX_DRAFT_CHARS);
+          const clamped = safeSlice(remote.text, 0, MAX_DRAFT_CHARS);
           const refs = remote.files ?? [];
           if (
             local?.text !== clamped ||
@@ -683,7 +684,7 @@ export function createDraftStore(
       const empty = !hasContent({ text, files, ...(quote ? { quote } : {}) });
       if (stored && !local && empty) return;
       cancelCloudTimer(conversation);
-      const clamped = text.slice(0, MAX_DRAFT_CHARS);
+      const clamped = safeSlice(text, 0, MAX_DRAFT_CHARS);
       const hadRefs = (attachmentMap.get(conversation) ?? []).some((item) => item.status === "ready");
       if (empty) {
         const had = textMap.delete(conversation);

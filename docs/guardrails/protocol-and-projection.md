@@ -84,9 +84,10 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   The app shows only which side to update (`apps/desktop/src/views/VersionGate.tsx`,
   `apps/ios/Gooko/Features/Home/OtherVersionView.swift`), keeps what it had cached, and takes nothing but answers from
   that server.
-- **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
+- **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`, `safeTail` or `cut`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
-  a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
+  a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame. Biome refuses the plain
+  slices that are surely on text (`scripts/biome/whole-characters.grit`); it cannot see the others.
 - **I9a What a command printed is text to read.** Its output, live or stored, and any log go to the apps through
   `terminalText` (`src/shared/terminal-text.ts`), which takes out colors, link and cursor codes. The apps strip nothing.
 - **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back

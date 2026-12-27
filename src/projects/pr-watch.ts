@@ -2,6 +2,7 @@
 // an earlier orchestrator's PR follow-up: a round is handed over once the head's checks finished and nobody wrote for QUIET_MS, or
 // at the latest MAX_WAIT_MS after its first new item, everything at once. What a project adds (checks that are process
 // gates, how its team wants feedback handled) comes from its project.json (`prFollow`), never from code.
+import { safeSlice } from "../shared/message-format.ts";
 import type { PrCheckRun, PrNote, PrSnapshot } from "./pr-snapshot.ts";
 
 /** Quiet after the checks finished before a round is handed over, so a reviewer's batch of comments is one round. */
@@ -206,11 +207,14 @@ export const botsOnly = (feedback: PrFeedback) =>
   !feedback.conflict;
 
 const quote = (text: string) =>
-  text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .slice(0, 600);
+  safeSlice(
+    text
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .trim()
+      .replace(/\s+/g, " "),
+    0,
+    600,
+  );
 
 /** One PR's round as part of the wake-up message: what happened, with the IDs the session needs to answer. */
 export function describeFeedback(pr: PrSnapshot, feedback: PrFeedback, folder?: string): string {

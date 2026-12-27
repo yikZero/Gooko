@@ -4,6 +4,7 @@
 // size and SHA-256 against this manifest and the app inside it against the running app's signature.
 import fs from "node:fs";
 import path from "node:path";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import { isVersion } from "../../../src/shared/version.ts";
 import type { DesktopDeltaInfo, DesktopReleaseInfo } from "../src/clientTypes.ts";
 
@@ -55,7 +56,7 @@ export function parsePublicRelease(raw: unknown): DesktopReleaseInfo | undefined
   const platform = obj.platform === "darwin" ? "darwin" : undefined;
   const sha = sha256(obj.sha256);
   const size = positiveInt(obj.size);
-  const notes = typeof obj.notes === "string" ? obj.notes.trim().slice(0, NOTES_LIMIT) : "";
+  const notes = typeof obj.notes === "string" ? safeSlice(obj.notes.trim(), 0, NOTES_LIMIT) : "";
   const zipPath = httpsUrl(obj.zipPath);
   // Anything but X.Y.Z is no release (src/shared/version.ts).
   if (!isVersion(version) || !build || !arch || !platform || !sha || !size || !publishedAt || !zipPath) {
@@ -65,7 +66,7 @@ export function parsePublicRelease(raw: unknown): DesktopReleaseInfo | undefined
   if (obj.localizedNotes && typeof obj.localizedNotes === "object" && !Array.isArray(obj.localizedNotes)) {
     const localized: Record<string, string> = {};
     for (const [tag, text] of Object.entries(obj.localizedNotes).slice(0, 16)) {
-      if (LANGUAGE_TAG_RE.test(tag) && typeof text === "string" && text.trim()) localized[tag] = text.trim().slice(0, NOTES_LIMIT);
+      if (LANGUAGE_TAG_RE.test(tag) && typeof text === "string" && text.trim()) localized[tag] = safeSlice(text.trim(), 0, NOTES_LIMIT);
     }
     if (Object.keys(localized).length) out.localizedNotes = localized;
   }

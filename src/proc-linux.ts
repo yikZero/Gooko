@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ListeningSocket, ProcessEntry } from "./reaper.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const LISTEN = "0A";
 
@@ -45,7 +46,7 @@ export function linuxProcesses(): ProcessEntry[] {
         pgid: Number(pgid),
         ...(conversationId ? { conversationId } : {}),
         ...(instance ? { instance } : {}),
-        command: read("cmdline").replaceAll("\0", " ").trim().slice(0, 160),
+        command: safeSlice(read("cmdline").replaceAll("\0", " ").trim(), 0, 160),
         isUpdater: envValue(environ, "GOOKO_UPDATE_DETACHED") === "1",
       });
     } catch {

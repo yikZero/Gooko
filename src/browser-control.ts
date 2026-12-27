@@ -31,6 +31,7 @@ import {
 import { validateBrowserUrl } from "./browser-urls.ts";
 import { ClientError, clientError } from "./client-errors.ts";
 import type { LeaseInfo, LeaseManager, ResourceName } from "./lease.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 // Where they were before the split: the doctor and the tests import them from here.
 export { BROWSER_TOOLS, cuaProfileDir, hasDedicatedBrowser, markProfileExitedCleanly };
@@ -142,7 +143,7 @@ interface ListedWindow {
 class BindError extends ClientError {
   readonly driverCode: string | undefined;
   constructor(code: string | undefined, text: string) {
-    super(`Couldn’t connect to the browser: ${text.slice(0, 300)}`, `无法连接到浏览器：${text.slice(0, 300)}`);
+    super(`Couldn’t connect to the browser: ${safeSlice(text, 0, 300)}`, `无法连接到浏览器：${safeSlice(text, 0, 300)}`);
     this.driverCode = code ?? (/no CDP target correlates/.test(text) ? "browser_wrong_target_refused" : undefined);
   }
 }
@@ -347,7 +348,8 @@ export class BrowserController {
         if (front.ok && (front.data as { activated?: boolean } | undefined)?.activated !== false) return this.status();
         if (broughtUnverified(front)) return this.status();
         if (attempt === 1) {
-          throw clientError(`Couldn’t bring the browser to the front: ${front.text.slice(0, 300)}`, `无法将浏览器切到前台：${front.text.slice(0, 300)}`);
+          const said = safeSlice(front.text, 0, 300);
+          throw clientError(`Couldn’t bring the browser to the front: ${said}`, `无法将浏览器切到前台：${said}`);
         }
         // Another window of it may be its main one now; a browser that went away starts again (once).
         bound = alive(bound.pid) ? await this.#rebind(bound, evidenceDir, call) : await this.#ensure(evidenceDir, call, true);
@@ -592,7 +594,7 @@ export class BrowserController {
     }
     const pid = (prepared.data as { prepared_pid?: number } | undefined)?.prepared_pid;
     if (!prepared.ok || !pid) {
-      throw clientError(`Couldn’t start the browser: ${prepared.text.slice(0, 300)}`, `无法启动浏览器：${prepared.text.slice(0, 300)}`);
+      throw clientError(`Couldn’t start the browser: ${safeSlice(prepared.text, 0, 300)}`, `无法启动浏览器：${safeSlice(prepared.text, 0, 300)}`);
     }
     const bound = await this.#waitForWindow(pid, evidenceDir);
     if (previous) call.restartedFrom = previous.map((t) => t.url ?? "").filter((u) => u && u !== "about:blank");

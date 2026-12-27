@@ -31,6 +31,7 @@ import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
 import { type CuaInstallState, olderThanTested, TESTED_CUA_DRIVER, whereToSetUpCuaDriver } from "./shared/cua-driver.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -544,7 +545,7 @@ export class ComputerController {
               accessibility = parsed.accessibility;
               screenRecording = parsed.screenRecording;
               if (parsed.hints.length > 0) healthHints = parsed.hints;
-              permissionsDetail = text.slice(0, 400);
+              permissionsDetail = safeSlice(text, 0, 400);
             }
           }
         } catch {}
@@ -558,7 +559,7 @@ export class ComputerController {
               .map((b) => b.text ?? "")
               .join("\n")
               .trim();
-            permissionsDetail ??= text.slice(0, 400);
+            permissionsDetail ??= safeSlice(text, 0, 400);
             try {
               const obj = JSON.parse(text) as Record<string, unknown>;
               if (accessibility === undefined && typeof obj.accessibility === "boolean") accessibility = obj.accessibility;

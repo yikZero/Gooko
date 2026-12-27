@@ -9,6 +9,7 @@ import { gitAvailable } from "../git-available.ts";
 import type { GookoHome } from "../home.ts";
 import type { ProjectDetail, ProjectFolderDetail, ProjectInfo, ProjectScriptDetail } from "../protocol.ts";
 import { expandPath, loadPersonSettings, loadSettings } from "../settings.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import {
   canonicalPath,
   folderKeyBase,
@@ -240,7 +241,7 @@ function parsePrFollow(raw: unknown): Project["prFollow"] {
   const ignoredChecks = Array.isArray(obj.ignoredChecks)
     ? obj.ignoredChecks.filter((name): name is string => typeof name === "string" && name.trim() !== "").map((name) => name.trim())
     : [];
-  const instructions = typeof obj.instructions === "string" && obj.instructions.trim() ? obj.instructions.trim().slice(0, 2000) : undefined;
+  const instructions = typeof obj.instructions === "string" && obj.instructions.trim() ? safeSlice(obj.instructions.trim(), 0, 2000) : undefined;
   return { ignoredChecks, ...(instructions ? { instructions } : {}), ...(typeof obj.auto === "boolean" ? { auto: obj.auto } : {}) };
 }
 

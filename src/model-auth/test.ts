@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type ClientLanguage, clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { runWorker } from "./manager.ts";
 import type { ModelTest } from "./types.ts";
 
@@ -74,10 +75,10 @@ export async function testModel(home: GookoHome, model: string, run = runWorker)
     result =
       output.t === "tested" && output.ok
         ? { at: Date.now(), model, ok: true }
-        : { at: Date.now(), model, ok: false, kind: classifyModelError(error ?? ""), error: (error ?? "").slice(0, 500) };
+        : { at: Date.now(), model, ok: false, kind: classifyModelError(error ?? ""), error: safeSlice(error ?? "", 0, 500) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    result = { at: Date.now(), model, ok: false, kind: /timed? ?out|killed|SIGTERM/i.test(message) ? "network" : "other", error: message.slice(0, 500) };
+    result = { at: Date.now(), model, ok: false, kind: /timed? ?out|killed|SIGTERM/i.test(message) ? "network" : "other", error: safeSlice(message, 0, 500) };
   }
   mkdirSync(dirname(file(home)), { recursive: true, mode: 0o700 });
   writeFileSync(file(home), `${JSON.stringify(result)}\n`, { mode: 0o600 });

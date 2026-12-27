@@ -26,6 +26,7 @@ import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { commandGroups, exitPath, isAlive, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
@@ -174,7 +175,7 @@ export class Jobs implements BackgroundSource {
 
   run(row: ConversationRow, input: StartJob, secrets: readonly JobSecret[] = []): JobRecord {
     const command = input.command.trim();
-    const description = input.description.trim().replace(/\s+/g, " ").slice(0, 120);
+    const description = safeSlice(input.description.trim().replace(/\s+/g, " "), 0, 120);
     if (!command) throw clientError("command is empty", "命令为空");
     if (!description) throw clientError("description is empty: say in a few words what the command does", "缺少 description：用几个字说明命令做什么");
     if (this.#ofConversation(row.id).filter((job) => job.state === "running").length >= MAX_RUNNING_PER_CONVERSATION)
@@ -259,7 +260,7 @@ export class Jobs implements BackgroundSource {
       id: input.id,
       userId: row.userId,
       conversationId: row.id,
-      description: (input.description.trim() || command).replace(/\s+/g, " ").slice(0, 120),
+      description: safeSlice((input.description.trim() || command).replace(/\s+/g, " "), 0, 120),
       command,
       cwd: input.cwd,
       logPath,

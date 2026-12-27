@@ -1,6 +1,7 @@
 // The real machine behind the update engine's ports: the release source (git and pnpm in the install's checkout, the
 // app's copy of the server, or the server's own package), the boot smoke test, the database backup, the live server's loopback control
 // endpoint and the service manager.
+
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { request } from "node:https";
@@ -11,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
+import { safeTail } from "../shared/message-format.ts";
 import { appSource } from "./app-source.ts";
 import { INSTALL_DIR, readServiceInfo, type ServiceInfo } from "./control.ts";
 import { gitSource } from "./git-source.ts";
@@ -64,7 +66,7 @@ export function runner(logFile: string | undefined, baseEnv: NodeJS.ProcessEnv):
             const path = (options.env ?? baseEnv).PATH ?? "";
             return reject(new Error(`${command} was not found on PATH (${path}); the service's PATH must include it`));
           }
-          const tail = `${stdout}\n${stderr}`.trim().split("\n").slice(-25).join("\n").slice(-3000);
+          const tail = safeTail(`${stdout}\n${stderr}`.trim().split("\n").slice(-25).join("\n"), 3000);
           reject(new Error(`${command} ${args.slice(0, 3).join(" ")} failed${tail ? `:\n${tail}` : `: ${error.message}`}`));
         },
       );
@@ -276,14 +278,14 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
     try {
       const deadline = Date.now() + SMOKE_TIMEOUT_MS;
       for (;;) {
-        if (exitCode !== undefined) throw new Error(`the candidate server exited (${exitCode}) before it was ready:\n${output.trim().slice(-2000)}`);
+        if (exitCode !== undefined) throw new Error(`the candidate server exited (${exitCode}) before it was ready:\n${safeTail(output.trim(), 2000)}`);
         const status = await liveStatus(join(temp, "server")).catch(() => undefined);
         if (status && status.pid === child.pid) {
           const reported = status.release ?? status.commit;
           if (reported !== release) throw new Error(`the candidate server reports ${reported ?? "no release"}, expected ${release}`);
           return;
         }
-        if (Date.now() >= deadline) throw new Error(`the candidate server was not ready in ${SMOKE_TIMEOUT_MS / 1000}s:\n${output.trim().slice(-2000)}`);
+        if (Date.now() >= deadline) throw new Error(`the candidate server was not ready in ${SMOKE_TIMEOUT_MS / 1000}s:\n${safeTail(output.trim(), 2000)}`);
         await sleep(250);
       }
     } finally {

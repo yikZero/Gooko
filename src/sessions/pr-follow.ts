@@ -39,6 +39,7 @@ import {
 } from "../projects/pr-watch.ts";
 import { fetchPrByUrl, fetchPrInfo, loadProjects, type Project, worktreeBranches } from "../projects.ts";
 import type { ConversationPrSummary, PrInfo } from "../protocol.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders, samePr, sessionPrFolders } from "./pr-folders.ts";
 import {
@@ -57,11 +58,11 @@ import {
 /** Why a check failed, for the log: what `gh` said, not its command line (the GraphQL query fills the first lines). */
 const why = (error: unknown) => {
   const failed = error as { stderr?: unknown; killed?: boolean; signal?: string | null; code?: unknown; cmd?: unknown } | null;
-  if (typeof failed?.stderr === "string" && failed.stderr.trim()) return failed.stderr.trim().slice(0, 300);
+  if (typeof failed?.stderr === "string" && failed.stderr.trim()) return safeSlice(failed.stderr.trim(), 0, 300);
   // Killed (the timeout) or silent: how it ended, still without the command line.
   if (typeof failed?.cmd === "string")
     return `${failed.cmd.split(" ").slice(0, 3).join(" ")} ${failed.killed ? "timed out" : "failed"} (${failed.signal ?? `exit ${String(failed.code)}`})`;
-  return String(error).slice(0, 300);
+  return safeSlice(String(error), 0, 300);
 };
 
 export const TICK_MS = 3 * 60_000;

@@ -7,6 +7,7 @@ import { mcpNamespace } from "@earendil-works/pi-mcp";
 import type { AgentSetup } from "../agent/channel.ts";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
+import { safeSlice } from "../shared/message-format.ts";
 
 /** The folder of an `mcp.json`: a Pi agent directory, or a layer's source folder. */
 export type McpPlace = Pick<GookoHome, "piDir">;
@@ -205,7 +206,7 @@ export function mcpFileWith(home: McpPlace, input: SaveMcpInput, before?: RawMcp
   // Fields the app has no form for, set by hand in mcp.json: an edit keeps them.
   const replaced = before ?? servers[previous || name];
   if (replaced?.protocol !== undefined) nextEntry.protocol = replaced.protocol;
-  const desc = (input.description ?? "").trim().slice(0, 240);
+  const desc = safeSlice((input.description ?? "").trim(), 0, 240);
   if (desc) nextEntry.description = desc;
 
   if (input.transport === "http") {
