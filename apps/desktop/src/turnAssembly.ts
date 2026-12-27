@@ -107,11 +107,14 @@ class TurnSegments {
   /** Still the stored turn's own arrays: copied before the first change. */
   #closedShared: boolean;
   #stepsShared: boolean;
+  /** An answered card stands before the segment of this number: what comes after it does not join what came before. */
+  #card: number | undefined;
 
-  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps">) {
+  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps" | "answeredInTurn">) {
     this.#closed = after?.baseSegments ?? [];
     this.#steps = after?.trailingSteps ?? [];
     this.#closedShared = this.#stepsShared = after !== undefined;
+    this.#card = after?.answeredInTurn.at(-1)?.at;
   }
 
   /** The segments closed so far. */
@@ -137,11 +140,18 @@ class TurnSegments {
     const prev = this.#closed[this.#closed.length - 1];
     // Keys in `files` are content-addressed SHA-256 IDs so consecutive text segments never clash. A blank line between
     // the pieces: each is a paragraph of its own, and a single line break would run the next into the last one's.
-    if (prev && prev.kind === "text") {
+    if (prev && prev.kind === "text" && this.#card !== this.#closed.length) {
       this.#own()[this.#closed.length - 1] = { ...prev, text: `${prev.text}\n\n${text}`, ...(files ? { files: { ...prev.files, ...files } } : {}) };
     } else {
       this.#own().push({ kind: "text", key: `txt-${this.#closed.length}`, text, files });
     }
+  }
+
+  /** An answered card: how many segments come before it. */
+  card(): number {
+    this.#close();
+    this.#card = this.#closed.length;
+    return this.#card;
   }
 
   /** Every segment, the steps still open as the last one. */
@@ -176,6 +186,14 @@ export interface TurnBaseInput {
   readonly triggers?: readonly TriggerTimelineItem[];
 }
 
+/** A card its person answered while the turn waited on it (`tool_result.answers`); `at`: how many segments come before it. */
+export interface AnsweredCard {
+  readonly callId: string;
+  readonly at: number;
+  readonly questions: readonly AskQuestion[];
+  readonly answers: readonly AnswerItem[];
+}
+
 /** What the stored entries of a turn come to, before the streamed draft is added. */
 export interface TurnBase {
   readonly baseSegments: TurnSegment[];
@@ -189,8 +207,8 @@ export interface TurnBase {
   readonly baseText: string;
   /** `ask_user` calls that asked something, shown as cards instead of steps. */
   readonly askedBatches: { callId: string; questions: AskQuestion[] }[];
-  /** What those cards got while the turn waited on them (`tool_result.answers`), in order. */
-  readonly answeredInTurn: readonly AnswerItem[];
+  /** Those of them that were answered in the turn, in order. */
+  readonly answeredInTurn: readonly AnsweredCard[];
   /** How long the turn waited on them: its live clock leaves it out. */
   readonly waitedMs: number;
   /** What the turn's calls changed for good, one for each thing changed. */
@@ -216,7 +234,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   const callIds = new Set<string>();
   const receipts: ToolReceipt[] = [];
   const askedBatches: { callId: string; questions: AskQuestion[] }[] = [];
-  const answeredInTurn: AnswerItem[] = [];
+  const answeredInTurn: AnsweredCard[] = [];
   let waitedMs = 0;
   const textParts: string[] = [];
   let stopNote: TurnStop | undefined;
@@ -254,7 +272,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
         if (part.name === "ask_user" && part.questions?.length && !result?.isError) {
           askedBatches.push({ callId: part.callId, questions: [...part.questions] });
           if (result?.answers?.length) {
-            answeredInTurn.push(...result.answers);
+            answeredInTurn.push({ callId: part.callId, at: run.card(), questions: part.questions, answers: result.answers });
             waitedMs += result.durationMs ?? 0;
           }
           continue;

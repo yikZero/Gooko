@@ -1,4 +1,4 @@
-// The "For you" page is a list: across projects, what waits on the
+// The inbox is a list: across projects, what waits on the
 // person now (waiting on you, new replies) under one line of what runs, then what waits to be started (what they asked
 // to note, then suggestions); what is set aside; what is done, all of it. Open tasks are also in the sidebar, by project.
 import * as stylex from "@stylexjs/stylex";
@@ -279,12 +279,12 @@ export function TasksPage({
     <div ref={listRootRef} {...stylex.props(settingsStyles.body)}>
       <div {...stylex.props(settingsStyles.inner)}>
         <div {...stylex.props(styles.header)}>
-          <h1 {...stylex.props(settingsStyles.pageHeadTitle)}>{t("tasks.title")}</h1>
+          <h1 {...stylex.props(settingsStyles.pageHeadTitle)}>{t("nav.inbox")}</h1>
           <SegmentedControl<TaskFilter>
             variant="underline"
             kind="tabs"
             size="md"
-            aria-label={t("tasks.title")}
+            aria-label={t("nav.inbox")}
             value={filter}
             onChange={setFilter}
             options={[

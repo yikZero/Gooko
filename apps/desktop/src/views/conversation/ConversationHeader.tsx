@@ -21,7 +21,7 @@ import {
   IconSquareBehindSquare1,
   IconTextEdit,
 } from "@/icons/central";
-import { colors, controlHeight, fontSize, layout, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, layout, lineHeight, motion } from "@/theme/tokens.stylex";
 import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
@@ -36,6 +36,7 @@ import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.
 import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
+import { HeaderButton } from "./HeaderButton.tsx";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
 import { HeaderPrPill } from "./HeaderPrPill.tsx";
 import { type OpenInRow, openInRows, rememberedOpenInApps, rememberOpenInApps, sameOpenInApps } from "./openInMenu.ts";
@@ -43,38 +44,6 @@ import { type OpenInRow, openInRows, rememberedOpenInApps, rememberOpenInApps, s
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const pillStyles = stylex.create({
-  headPill: {
-    height: controlHeight.sm,
-    paddingBlock: 0,
-    paddingInline: 8,
-    gap: 4,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: {
-      default: colors.line,
-      ":hover": colors.lineStrong,
-    },
-    backgroundColor: {
-      default: colors.panel,
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.ink,
-      ":hover": colors.strong,
-    },
-    fontFamily: typography.mono,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
-    display: "inline-flex",
-    alignItems: "center",
-    WebkitAppRegion: "no-drag",
-    transitionProperty: "background-color, border-color, color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
-  },
   headPillCount: {
     color: colors.muted,
     paddingLeft: 4,
@@ -124,13 +93,8 @@ const pillStyles = stylex.create({
     flexShrink: 1,
     minWidth: 0,
   },
-  actionContext: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    marginRight: 6,
-    flexShrink: 0,
-  },
+  // The one framed button among the quiet ones stands a little clear of them.
+  actionStep: { marginInline: 4 },
   actionAwaited: {
     visibility: "hidden",
   },
@@ -428,7 +392,7 @@ export const ConversationHeader = memo(function ConversationHeader({
       {info && !readOnly && (
         <div {...stylex.props(shellStyles.pageActions)}>
           {hasContextActions && (
-            <div {...stylex.props(pillStyles.actionContext)}>
+            <div {...stylex.props(pillStyles.actionTools)}>
               {info && (
                 <HeaderJobsPill
                   key={info.id}
@@ -441,17 +405,18 @@ export const ConversationHeader = memo(function ConversationHeader({
               )}
               {dirtyCount > 0 && (
                 <Tooltip content={t("session.uncommittedChanges", { count: dirtyCount })} side="bottom">
-                  <button type="button" {...stylex.props(pillStyles.headPill)} onClick={() => onOpenDetailsOn("changes")}>
+                  <HeaderButton onClick={() => onOpenDetailsOn("changes")}>
                     <span {...stylex.props(pillStyles.diffAdd)}>+{git?.insertions ?? 0}</span>
                     <span {...stylex.props(pillStyles.diffDel)}>-{git?.deletions ?? 0}</span>
                     <span {...stylex.props(pillStyles.headPillCount)}>{dirtyCount}</span>
-                  </button>
+                  </HeaderButton>
                 </Tooltip>
               )}
               {next && (
                 <Tooltip content={next.note ?? ""} side="bottom" disabled={!next.note}>
                   <Button
                     size="sm"
+                    xstyle={pillStyles.actionStep}
                     variant={next.kind === "merge" ? "primary" : "secondary"}
                     icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} /> : undefined}
                     loading={actionBusy}
@@ -465,8 +430,8 @@ export const ConversationHeader = memo(function ConversationHeader({
             </div>
           )}
           {!hasContextActions && awaited && (
-            <span aria-hidden="true" {...stylex.props(pillStyles.actionContext, pillStyles.actionAwaited)}>
-              <Button size="sm" variant="secondary" disabled tabIndex={-1}>
+            <span aria-hidden="true" {...stylex.props(pillStyles.actionTools, pillStyles.actionAwaited)}>
+              <Button size="sm" variant="secondary" disabled tabIndex={-1} xstyle={pillStyles.actionStep}>
                 {t(awaited)}
               </Button>
             </span>

@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import type { CustomScheme, Protocol } from "electron";
 import { FILE_ID_RE } from "../../../src/shared/gooko-uri.ts";
 import type { CachedEntry, FileDiskCache } from "./file-disk-cache.ts";
+import { say } from "./main-text.ts";
 import { type HttpTarget, openPinnedHttps } from "./pinned-https.ts";
 
 export { FileDiskCache } from "./file-disk-cache.ts";
@@ -267,7 +268,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       }
 
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       const qs = new URLSearchParams();
       if (isThumb) qs.set("variant", "thumb");
       if (disposition) qs.set("disposition", disposition);
@@ -417,7 +418,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       const filePath = url.searchParams.get("path");
       if (!filePath) return new Response("missing path", { status: 400, headers: CORS_HEADERS });
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       const qs = new URLSearchParams({ path: filePath });
       const kind = url.searchParams.get("kind");
       if (kind === "file" || kind === "dir") qs.set("kind", kind);
@@ -430,7 +431,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
 
     if (host === "export") {
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       try {
         return await streamPassthrough(target, request, `/v1/export${url.search}`, 60_000);
       } catch (error) {
@@ -442,7 +443,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       const match = CONV_FILES_RE.exec(url.pathname);
       if (!match) return new Response("not found", { status: 404, headers: CORS_HEADERS });
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       try {
         return await streamPassthrough(
           target,

@@ -5,7 +5,7 @@ import type { FileObject } from "../../../src/protocol.ts";
 import type { WireError } from "../../../src/shared/error-codes.ts";
 import { answerIpcEvent, handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import { say, textLanguage } from "./main-text.ts";
-import { agentForFingerprint, attachPinCheck, type HttpTarget, unbracketHost } from "./pinned-https.ts";
+import { agentForFingerprint, attachPinCheck, type HttpTarget, transferError, unbracketHost } from "./pinned-https.ts";
 
 export interface UploadRequest {
   conversation: string;
@@ -42,7 +42,7 @@ export function uploadBinaryPinned(
   { conversation, name, mimeType, purpose, bytes, filePath, onProgress, signal }: UploadRequest,
 ): Promise<FileObject> {
   return new Promise((resolve, reject) => {
-    if (!target) return void reject(new Error("not connected"));
+    if (!target) return void reject(new Error(say("notConnected")));
     let parsed: URL;
     try {
       parsed = new URL("/v1/files", target.baseUrl);
@@ -108,9 +108,9 @@ export function uploadBinaryPinned(
         }
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("error", (err) => finish(() => reject(err), true));
+        res.on("error", (err) => finish(() => reject(transferError(err)), true));
         res.on("close", () => {
-          if (!res.complete) finish(() => reject(new Error("upload interrupted")), true);
+          if (!res.complete) finish(() => reject(new Error(say("transferCut"))), true);
         });
         res.on("end", () => {
           const raw = Buffer.concat(chunks).toString("utf8");
@@ -128,10 +128,10 @@ export function uploadBinaryPinned(
         });
       },
     );
-    req.setTimeout(300_000, () => req.destroy(new Error("upload timeout")));
+    req.setTimeout(300_000, () => req.destroy(new Error(say("transferCut"))));
     req.once("close", () => bodyStream?.destroy());
     req.on("error", (error) => {
-      finish(() => reject(error), true);
+      finish(() => reject(transferError(error)), true);
     });
     req.on("socket", (socket) => {
       attachPinCheck(

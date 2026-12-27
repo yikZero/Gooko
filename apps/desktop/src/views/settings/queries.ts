@@ -77,14 +77,12 @@ export function useAutomationAction<P = void>(ask: (params: P) => Promise<Automa
   });
 }
 
-export const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
-
 /** Tells `onError` of each failure while the page is open, once (not of one left from an earlier visit). */
-export function useQueryErrorNotice(query: { readonly error: unknown; readonly errorUpdatedAt: number }, onError: (message: string) => void) {
+export function useQueryErrorNotice(query: { readonly error: unknown; readonly errorUpdatedAt: number }, onError: (error: unknown) => void) {
   const seenRef = useRef(query.errorUpdatedAt);
   useEffect(() => {
     if (!query.error || query.errorUpdatedAt <= seenRef.current) return;
     seenRef.current = query.errorUpdatedAt;
-    onError(errorText(query.error));
+    onError(query.error);
   }, [query.error, query.errorUpdatedAt, onError]);
 }

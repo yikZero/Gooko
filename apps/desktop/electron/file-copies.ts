@@ -14,6 +14,7 @@ import { baseMediaType, fileNameFor } from "../../../src/shared/file-preview.ts"
 import type { FileFetch } from "./file-proxy.ts";
 import type { FileProgress } from "./ipc-contract.ts";
 import { say } from "./main-text.ts";
+import { transferError } from "./pinned-https.ts";
 
 const copiesDir = () => path.join(os.tmpdir(), "gooko-preview");
 /** One copy, and all that are kept, at most: the temporary folder is on the person's disk. */
@@ -234,9 +235,8 @@ async function writeBody(
     await fs.promises.rm(part, { force: true });
     // A transfer of unknown size (an export) can only tell from these that it did not get to its end.
     const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
-    if (code === "ECONNRESET") throw new Error(say("transferCut"));
     if (code === "ENOSPC") throw new Error(say("diskFull"));
-    throw error;
+    throw transferError(error);
   }
 }
 

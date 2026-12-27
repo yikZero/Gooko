@@ -18,9 +18,10 @@ import { saveBlob } from "../../files/fileSource.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { errorText } from "../../requestError.ts";
 import { AppUpdateRows } from "./AppUpdateRows.tsx";
 import { DataExportRow, DataExportRowSkeleton, useExportOffer } from "./DataExportRow.tsx";
-import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
+import { settingsKeys, useQueryErrorNotice } from "./queries.ts";
 import { ServerUpdateRow, useServerUpdate } from "./ServerUpdateRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
@@ -46,8 +47,8 @@ function CheckDot({ tone }: { tone: ReturnType<typeof checkTone> }) {
   );
 }
 
-const toastError = (message: string) => {
-  toast.error(message);
+const toastError = (error: unknown) => {
+  toast.error(errorText(error));
 };
 
 function SystemStatus({ client }: { client: GookoClient }) {

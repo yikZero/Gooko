@@ -17,10 +17,11 @@ export const TAB_KINDS: Record<SearchScopeTab, readonly SearchResultKind[]> = {
 
 /** Where a conversation stands, in words for its second line: running, preparing, failed, or its PR. */
 export function conversationState(
-  info: Pick<ConversationInfo, "running" | "setup" | "pr"> | undefined,
-  labels: { running: string; preparing: string; failed: string },
+  info: Pick<ConversationInfo, "running" | "waiting" | "setup" | "pr"> | undefined,
+  labels: { waiting: string; running: string; preparing: string; failed: string },
 ): string | undefined {
   if (!info) return undefined;
+  if (info.waiting) return labels.waiting;
   if (info.running) return labels.running;
   if (info.setup === "preparing") return labels.preparing;
   if (info.setup === "failed") return labels.failed;

@@ -15,7 +15,7 @@ Black and white, quiet by default: information first, color only when something 
 tuned separately, not inverted. The window is one sidebar, the conversation, and a panel on the right only when one
 is open (a session's details); no second sidebar, so a small MacBook screen keeps room for the conversation.
 They lie flat, edge to edge: the sidebar on `colors.page`, the rest on `colors.panel`, a single hairline between them.
-The sidebar starts with search, then "For you". It folds away whole (⌘B, or its edge dragged in), and the page slides
+The sidebar starts with search, then the inbox. It folds away whole (⌘B, or its edge dragged in), and the page slides
 over it. A new task starts from ⌘N, search or a project's "+"; it has no row of its own.
 
 ## 2. Surfaces and shadows
@@ -131,7 +131,7 @@ What asks for the person, as a dot or a mark:
   repeats it. A pull request's icon in the sidebar is gray; its state has its color in the conversation.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
   (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
-- A count is plain muted digits, one number a row: beside "For you", the tasks stopped on the person, the same ones that have
+- A count is plain muted digits, one number a row: beside the inbox, the tasks stopped on the person, the same ones that have
   an amber dot. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.
 
@@ -326,7 +326,7 @@ Say what happened where the person is looking, and only when they can't see it:
    large or did not upload (`components/AttachmentChip.tsx`), a settings row's own error.
 4. **A toast**, for the rest: an action with an undo; something done from a menu or a shortcut, where no button
    changes (copying, a download); a failure or a note from the background or another place with nowhere else to go.
-   Toasts sit in the bottom right corner, over the composer where the window is too narrow for both; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text
+   Toasts appear in place in the bottom right corner, over the composer where the window is too narrow for both; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text
    within 2 s shows once.
 
 ## 10. Conversation timeline
@@ -346,8 +346,9 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 make of it. How the work went (`Worked for 52s ›`) stands over every reply and opens there: one place for it, and
 nothing moves when a newer turn begins.
 
-Live operational state (such as running background commands) belongs in a transient header pill that disappears once
-settled, not in chat messages.
+Live operational state (such as running background commands) belongs in the header while it lasts, not in
+chat messages. There it is a `HeaderButton`: words beside the icon buttons, as high and as quiet as they are; only the
+task's next step is a framed button.
 
 **Adding a new event type:** register every new `customType` in `CUSTOM_MESSAGE_POLICIES` and every new
 input intent in `INTENT_POLICIES` inside `src/shared/timeline-events.ts` (`scripts/guard.mjs`

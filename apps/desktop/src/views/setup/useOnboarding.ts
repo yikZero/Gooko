@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OnboardingState } from "../../../../../src/setup/types.ts";
 import { isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { failureOf } from "../../requestError.ts";
 
 export const ONBOARDING_KEY = ["onboarding"] as const;
 
@@ -37,6 +38,6 @@ export function useDismissOnboarding(client: GookoClient) {
     // A read already on its way would answer from before the close.
     onMutate: () => queryClient.cancelQueries({ queryKey: ONBOARDING_KEY }),
     onSuccess: (next) => queryClient.setQueriesData({ queryKey: ONBOARDING_KEY }, next),
-    onError: (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)),
+    onError: (reason) => client.showError(failureOf(reason)),
   });
 }

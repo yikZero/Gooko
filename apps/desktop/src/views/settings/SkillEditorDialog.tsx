@@ -16,7 +16,7 @@ import type { GookoClient, ProjectInfo, SkillDetail, SkillScope } from "../../cl
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { errorText } from "./queries.ts";
+import { errorText } from "../../requestError.ts";
 import { SKILL_PROBLEM, SkillFileDrop } from "./SkillGrid.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { sharedScopeOffered } from "./settingsRules.ts";

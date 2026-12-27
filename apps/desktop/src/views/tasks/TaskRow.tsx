@@ -1,4 +1,4 @@
-// A task row on the "For you" page: its mark, title, one muted line, what it is filed under at the end, and under
+// A task row on the inbox page: its mark, title, one muted line, what it is filed under at the end, and under
 // the pointer two buttons (done and later, or what fits a task set aside or done) beside its "…" menu.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";

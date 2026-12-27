@@ -110,7 +110,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
   wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
 - **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
-  numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
+  numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
   filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
   color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last

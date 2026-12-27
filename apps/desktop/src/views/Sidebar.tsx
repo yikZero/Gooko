@@ -1,4 +1,4 @@
-// The sidebar: search first, then "For you", the assistants and the projects (SidebarTasks.tsx).
+// The sidebar: search first, then the inbox, the assistants and the projects (SidebarTasks.tsx).
 
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -14,6 +14,7 @@ import {
   ViewTransition,
 } from "react";
 import { Badge } from "@/components/ui/Badge";
+import type { DotTone } from "@/components/ui/Dot";
 import { Kbd } from "@/components/ui/Kbd";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -171,8 +172,13 @@ export const Sidebar = memo(function Sidebar({
 
   const main = conversations.find((c) => c.kind === "main");
   const own = useGookoIdentity();
-  /** What the dot or the spinner of an assistant's row shows, in words. */
-  const stands = (conv: ConversationInfo) => (conv.running ? t("search.stateRunning") : conv.unread ? t("nav.unread") : undefined);
+  /** What an assistant's row shows: a dot, and a spinner in place of the time while it goes on by itself; and both in words. */
+  const stands = ({ waiting, running, unread }: ConversationInfo): { tone?: DotTone; works?: boolean; words?: string } => {
+    if (waiting) return { tone: "wait", words: t("chat.waitingForAnswer") };
+    const tone = unread ? "new" : undefined;
+    return running ? { tone, works: true, words: t("search.stateRunning") } : { tone, words: tone && t("nav.unread") };
+  };
+  const mainStands = main && stands(main);
   const mainPreview = main?.preview;
   const specialistRows = useMemo(() => {
     const byId = new Map(conversations.filter((c) => c.kind === "assistant").map((c) => [c.id, c]));
@@ -214,6 +220,13 @@ export const Sidebar = memo(function Sidebar({
   useEffect(() => () => prefetchFrom(null), [prefetchFrom]);
 
   const [listScrolled, setListScrolled] = useState(false);
+  // Opened from elsewhere (search, a notification, just created), its row can be out of view.
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedListed = conversations.some((c) => c.id === selected);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when another row becomes the current one
+  useEffect(() => {
+    listRef.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+  }, [selected, selectedListed]);
 
   const buildContextItems = useCallback(
     (target: HTMLElement): ContextMenuItem[] => {
@@ -268,7 +281,7 @@ export const Sidebar = memo(function Sidebar({
     ],
   );
 
-  // "For you" has one number: what is stopped on the person. New replies have their dots below; the tooltip counts them.
+  // The inbox has one number: what is stopped on the person. New replies have their dots below; the tooltip counts them.
   const onInbox = page.kind === "tasks";
   const inboxCounts = [
     taskCounts.waiting > 0 && t("nav.inboxWaiting", { count: taskCounts.waiting }),
@@ -359,6 +372,7 @@ export const Sidebar = memo(function Sidebar({
                   onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && prefetchFrom(null)}
                 >
                   <div
+                    ref={listRef}
                     {...stylex.props(styles.listScroll, listScrolled && styles.listScrolled)}
                     onScroll={(e) => setListScrolled(e.currentTarget.scrollTop > 0)}
                   >
@@ -372,15 +386,15 @@ export const Sidebar = memo(function Sidebar({
                             data-main-assistant=""
                             data-conversation-id={main.id}
                             data-unread={main.unread || undefined}
-                            aria-description={stands(main)}
+                            aria-description={mainStands?.words}
                             aria-current={selected === main.id ? "page" : undefined}
                             onClick={() => onPage({ kind: "conversation", id: main.id })}
                           >
-                            <AssistantAvatar unread={main.unread} />
+                            <AssistantAvatar tone={mainStands?.tone} />
                             <span {...stylex.props(styles.navLines)}>
                               <span {...stylex.props(styles.navTop)}>
                                 <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)}>{main.title || own.name}</span>
-                                {main.running ? (
+                                {mainStands?.works ? (
                                   <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
                                     <Spinner size={12} />
                                   </span>
@@ -412,6 +426,7 @@ export const Sidebar = memo(function Sidebar({
                         {specialistRows.map(({ assistant, conv }) => {
                           const subText = conv.preview || assistant.description;
                           const isSelected = selected === conv.id;
+                          const { tone, works, words } = stands(conv);
                           const draftText = !isSelected ? draftStore.draftPreview(conv.id) : undefined;
                           return (
                             <button
@@ -421,17 +436,17 @@ export const Sidebar = memo(function Sidebar({
                               data-assistant-id={assistant.id}
                               data-conversation-id={conv.id}
                               data-unread={conv.unread || undefined}
-                              aria-description={stands(conv)}
+                              aria-description={words}
                               aria-current={isSelected ? "page" : undefined}
                               onClick={() => onPage({ kind: "conversation", id: conv.id })}
                             >
-                              <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} unread={conv.unread} />
+                              <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} tone={tone} />
                               <span {...stylex.props(styles.navLines)}>
                                 <span {...stylex.props(styles.navTop)}>
                                   <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={assistant.name}>
                                     {assistant.name}
                                   </span>
-                                  {conv.running ? (
+                                  {works ? (
                                     <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
                                       <Spinner size={12} />
                                     </span>

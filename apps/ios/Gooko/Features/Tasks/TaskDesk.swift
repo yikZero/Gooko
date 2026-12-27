@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a person does with a task, wherever it shows (the "For you" tab, a project's page, its conversation's details):
+/// What a person does with a task, wherever it shows (the inbox tab, a project's page, its conversation's details):
 /// the requests, and what they need to ask or say on the way. Finishing a task deletes nothing and asks nothing: its
 /// conversation stays, and saying something in it opens the task again.
 @MainActor

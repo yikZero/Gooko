@@ -14,13 +14,14 @@ import { type GookoClient, type ProjectDetail, useClient } from "../client.ts";
 import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { errorText } from "../requestError.ts";
+import { useRetryOnReconnect } from "../retryOnReconnect.ts";
 import { ProjectBasicGitSection } from "./project-settings/ProjectBasicGitSection.tsx";
 import { ProjectEnvSection } from "./project-settings/ProjectEnvSection.tsx";
 import { ProjectFolderScripts } from "./project-settings/ProjectFolderScripts.tsx";
 import { ProjectScriptCard } from "./project-settings/ProjectScriptCard.tsx";
 import { ProjectSecretsSection } from "./project-settings/ProjectSecretsSection.tsx";
 import { ProjectDetailSkeleton } from "./settings/PageSkeletons.tsx";
-import { errorText } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 
@@ -100,6 +101,7 @@ export function ProjectSettingsView({
       live = false;
     };
   }, [client, projectId, attempt, applyDetail]);
+  useRetryOnReconnect(client, error !== "", () => setAttempt((n) => n + 1));
 
   const knownProject = useClient(client, () => client.projects.find((p) => p.id === projectId));
   const branchRepo = detail?.path ?? knownProject?.path;

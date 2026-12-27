@@ -19,6 +19,7 @@ import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
 import type { Page } from "../../navigation.ts";
+import { failureOf } from "../../requestError.ts";
 import { settingsKeys, setupQuery } from "../settings/queries.ts";
 import { type GuideStepId, guideSteps, modelReady } from "./guideSteps.ts";
 import { ProjectFolderDialog } from "./ProjectFolderDialog.tsx";
@@ -210,9 +211,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   const go: Record<GuideStepId, () => void> = {
     model: () => {
       if (setup?.skipped.includes("model"))
-        void client
-          .request("setup.setSkipped", { step: "model", skip: false })
-          .then(reopenSetup, (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
+        void client.request("setup.setSkipped", { step: "model", skip: false }).then(reopenSetup, (reason) => client.showError(failureOf(reason)));
       // Signed in but never tested: setup goes on from there.
       else if (setup?.steps.includes("test")) reopenSetup();
       else onPage({ kind: "settings", section: "models" });
@@ -317,7 +316,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
             setPickingProject(false);
             onPage({ kind: "conversation", id: mainId });
             void client.command(mainId, { type: "prompt", message: t("starter.project.prompt", { path }) }).then((result) => {
-              if (result.status === "failed" || result.status === "unknown") client.showError(result.error);
+              if (result.status === "failed" || result.status === "unknown") client.showError(result);
             });
           }}
         />

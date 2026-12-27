@@ -1,5 +1,5 @@
 // Isolated floating scroll chrome (top history spinner, jump-to-bottom button, anchor return pill).
-// Owns `away` and `nearTop` state locally so scrolling past thresholds never re-renders the heavy message list.
+// Owns `awaySince` and `nearTop` state locally so scrolling past thresholds never re-renders the heavy message list.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, type RefObject, useEffect, useImperativeHandle, useState } from "react";
@@ -11,8 +11,9 @@ import { Icon } from "../../icon.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 
 export interface ScrollChromeHandle {
-  setScrollState(away: boolean, nearTop: boolean): void;
-  setAway(away: boolean): void;
+  /** `awaySince`: the newest entry the reader saw before leaving the bottom; undefined at the bottom. */
+  setScrollState(awaySince: number | undefined, nearTop: boolean): void;
+  setAway(awaySince: number | undefined): void;
   reset(): void;
 }
 
@@ -21,31 +22,34 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
   loadingHistory,
   anchorHasNewer,
   streaming,
+  lastSeq,
   onScrollToBottom,
 }: {
   chromeRef: RefObject<ScrollChromeHandle | null>;
   loadingHistory: boolean;
   anchorHasNewer?: boolean;
   streaming: boolean;
+  /** The newest entry of the conversation. */
+  lastSeq: number;
   onScrollToBottom: () => void;
 }) {
   const t = useT();
-  const [away, setAway] = useState(false);
+  const [awaySince, setAway] = useState<number>();
+  const away = awaySince !== undefined;
+  const news = streaming || (away && lastSeq > awaySince);
   const [nearTop, setNearTop] = useState(false);
   const [showTopLoader, setShowTopLoader] = useState(false);
 
   useImperativeHandle(
     chromeRef,
     () => ({
-      setScrollState(nextAway, nextNearTop) {
-        setAway((prev) => (prev === nextAway ? prev : nextAway));
+      setScrollState(nextAwaySince, nextNearTop) {
+        setAway(nextAwaySince);
         setNearTop((prev) => (prev === nextNearTop ? prev : nextNearTop));
       },
-      setAway(nextAway) {
-        setAway((prev) => (prev === nextAway ? prev : nextAway));
-      },
+      setAway,
       reset() {
-        setAway(false);
+        setAway(undefined);
         setNearTop(false);
       },
     }),
@@ -77,17 +81,17 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
         </button>
       ) : (
         // Always mounted so it fades out as well as in; `inert` keeps the hidden one out of Tab order and a11y tree.
-        <Tooltip content={streaming ? t("chat.newMessages") : t("chat.jumpBottom")} side="top" disabled={!away}>
+        <Tooltip content={news ? t("chat.newMessages") : t("chat.jumpBottom")} side="top" disabled={!away}>
           <button
             type="button"
             {...stylex.props(styles.jumpBottom, !away && styles.jumpBottomHidden)}
-            data-streaming={streaming ? "true" : undefined}
-            aria-label={streaming ? t("chat.newMessages") : t("chat.jumpBottom")}
+            data-news={news || undefined}
+            aria-label={news ? t("chat.newMessages") : t("chat.jumpBottom")}
             inert={!away}
             onClick={onScrollToBottom}
           >
             <Icon icon={IconArrowDown} />
-            {streaming && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
+            {news && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
           </button>
         </Tooltip>
       )}

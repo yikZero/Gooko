@@ -316,7 +316,6 @@ type T = ReturnType<typeof useT>;
 
 function Row({
   text,
-  error,
   running,
   thought,
   tail,
@@ -327,7 +326,7 @@ function Row({
   children,
 }: {
   text: string;
-  error?: boolean;
+  /** Broken off by a stop. A step that failed is not marked: the agent deals with it, and its details show the error. */
   interrupted?: boolean;
   running?: boolean;
   /** Set in italics: what the agent thought, not what it did. */
@@ -345,7 +344,7 @@ function Row({
     <div>
       <button type="button" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
-        {error && <span {...stylex.props(styles.rowTag)}>{t(interrupted ? "chat.step.interrupted" : "chat.step.failed")}</span>}
+        {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
         <FoldChevron open={open} xstyle={styles.rowChevron} />
         {time && (
           <span {...stylex.props(styles.rowTime)} aria-hidden="true">
@@ -515,8 +514,7 @@ const ToolRow = memo(function ToolRow({ step, scopeKey, now }: { step: ToolStep;
   return (
     <Row
       text={labelText(t, step.label, step.status === "running", names) || step.name}
-      error={step.status === "error"}
-      interrupted={step.interrupted}
+      interrupted={step.status === "error" && step.interrupted}
       running={step.status === "running"}
       tail={now === undefined ? undefined : toolTailLine(step, now)}
       time={step.status !== "running" && step.startedAt !== undefined ? clock.time(step.startedAt) : undefined}

@@ -16,8 +16,9 @@ import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, t
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { errorText } from "../requestError.ts";
 import { SkillsSkeleton } from "./settings/PageSkeletons.tsx";
-import { errorText, settingsKeys } from "./settings/queries.ts";
+import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { type EditableScope, SkillEditorDialog } from "./settings/SkillEditorDialog.tsx";
 import { SKILL_PROBLEM, SkillGrid, type SkillTag, SkillTile } from "./settings/SkillGrid.tsx";

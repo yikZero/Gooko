@@ -16,6 +16,8 @@ import { IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconMagnifyingGlass
 import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { errorText } from "../requestError.ts";
+import { useRetryOnReconnect } from "../retryOnReconnect.ts";
 import { McpAddDialog } from "./mcp/McpAddDialog.tsx";
 import { McpDiscoverDialog } from "./mcp/McpDiscoverDialog.tsx";
 import { McpEditorDialog } from "./mcp/McpEditorDialog.tsx";
@@ -25,7 +27,6 @@ import { mcpStyles } from "./mcp/mcp.styles.ts";
 import { type McpFix, mcpGroups, type RemotePreset } from "./mcp/presets.ts";
 import { withToolsOn } from "./mcp/toolSwitches.ts";
 import { MAC_APPS, MacAppsSection } from "./settings/MacAppsSection.tsx";
-import { errorText } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
@@ -132,6 +133,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       live = false;
     };
   }, [fetchServers, runProbe, attempt]);
+  useRetryOnReconnect(client, error !== "", () => setAttempt((n) => n + 1));
 
   const handleEdit = useCallback((item: McpServerConfig, fix?: McpFix) => setEditorState({ editing: item, fix }), []);
   const handleDelete = useCallback((item: McpServerConfig) => setDeleting(item), []);

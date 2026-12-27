@@ -346,9 +346,6 @@ export const settingsStyles = stylex.create({
   errorText: {
     color: colors.ink,
   },
-  bottomError: {
-    marginTop: 12,
-  },
   mutedVal: {
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,

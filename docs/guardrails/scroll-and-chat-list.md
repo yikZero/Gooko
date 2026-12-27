@@ -41,8 +41,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the resize observer goes back to the bottom on every frame. Going down to `dist < 80` pins again. The jump-to-bottom
   control shows when `!pinned.current && dist > 140`. The top fade applies when `scrollTop < 48`.
 - **I3 Desktop scroll memory.** `scrollMemory.ts` remembers at most `MAX_SCROLL_MEMORY` (40) conversations. An
-  unpinned place is `{ anchorId, offsetTop }`, a row and its offset from the top of the viewport, never a raw
-  `scrollTop`. Restoring moves `scrollTop` only when the shift is at least 0.5 px.
+  unpinned place is `{ anchorId, offsetTop, seen }`: a row and its offset from the top of the viewport, never a raw
+  `scrollTop`, and the newest entry seen before leaving the bottom, after which the way down says that something came.
+  Restoring moves `scrollTop` only when the shift is at least 0.5 px. A notification goes to the latest: `showLatest`.
 - **I4 Desktop render window alignment.** `startAt` steps back at most `WINDOW_STEP` entries to where a turn begins
   (`opensTurn` in `src/shared/turn-start.ts`: a `user` entry without `answers`, or a `trigger`), the same rule the host
   cuts its snapshots and history pages by. The window never opens in the middle of a turn, and never at a reply to

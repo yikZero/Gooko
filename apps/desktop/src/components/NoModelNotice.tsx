@@ -13,6 +13,7 @@ import { colors } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
+import { failureOf } from "../requestError.ts";
 import { setupQuery } from "../views/settings/queries.ts";
 import { reopenSetup } from "../views/setup/setupSteps.ts";
 import { useGookoIdentity } from "./GookoIdentity.tsx";
@@ -38,12 +39,12 @@ export function useConnectAccount(client: GookoClient, onOpenModels?: () => void
       await client.request("setup.setSkipped", { step: "model", skip: false });
       reopenSetup();
     } catch (reason) {
-      client.showError(reason instanceof Error ? reason.message : String(reason));
+      client.showError(failureOf(reason));
     } finally {
       setBusy(false);
     }
   };
-  // Without a connection nobody knows whose window it is: only a known member is sent to the owner.
+  // Before the server has said whose window it is, nobody knows: only a known member is sent to the owner.
   return { owner, member: role !== undefined && !owner, skipped, busy, connect: !owner ? undefined : skipped ? () => void resume() : onOpenModels };
 }
 

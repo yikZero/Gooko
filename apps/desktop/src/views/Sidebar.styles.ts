@@ -79,7 +79,7 @@ export const styles = stylex.create({
     transitionTimingFunction: "ease",
   },
   searchKeys: { marginRight: -2 },
-  // Search and "For you" stay in place above the list.
+  // Search and the inbox stay in place above the list.
   inboxWrap: {
     flexShrink: 0,
     display: "flex",

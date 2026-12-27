@@ -11,7 +11,7 @@ import { CopyButton } from "../../components/CopyButton.tsx";
 import { regionLocale, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clockOptions } from "../../systemClock.ts";
-import { shortDate } from "../../time.ts";
+import { ago } from "../../time.ts";
 
 export function CommitTrail({ commits }: { commits: readonly SessionCommitInfo[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -43,7 +43,7 @@ function CommitRow({ commit: c, last, open, onToggle }: { commit: SessionCommitI
         </span>
         <span {...stylex.props(styles.subject)}>{subject}</span>
         <time dateTime={new Date(c.timestamp).toISOString()} {...stylex.props(styles.ago)}>
-          {sinceShort(c.timestamp, t("session.commitNow"))}
+          {ago(c.timestamp)}
         </time>
       </button>
       {open && (
@@ -70,16 +70,6 @@ function CommitRow({ commit: c, last, open, onToggle }: { commit: SessionCommitI
       )}
     </li>
   );
-}
-
-/** "now", "12m", "8h", "3d", then the date. */
-function sinceShort(at: number, now: string): string {
-  const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return now;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
-  return shortDate(at);
 }
 
 const fullDateFormats = new Map<string, Intl.DateTimeFormat>();

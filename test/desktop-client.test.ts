@@ -143,6 +143,62 @@ for (const works of [true, false])
     assert.equal(client.pendingPairLink, link);
   });
 
+test("Stop says that it is on its way until the turn has ended, however soon the server answers, and no longer once it could not", async (ctx) => {
+  const { isStopping } = await import("../apps/desktop/src/clientTypes.ts");
+  let answer: "accepted" | "failed" = "accepted";
+  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
+    if (message.t === "command") reply({ t: "ack", key: message.key, status: answer });
+  });
+  const snapshot = (turnStartedAt?: number) =>
+    bridge.onMessage({
+      t: "snapshot",
+      conversation: "s1",
+      epoch: 1,
+      seq: 0,
+      entries: [],
+      total: 0,
+      state: { running: turnStartedAt !== undefined, streaming: false, ...(turnStartedAt ? { turnStartedAt } : {}) },
+      draft: { parts: [] },
+      unsent: [],
+    });
+  bridge.onStatus("connected");
+  ctx.after(client.subscribe("s1"));
+  snapshot(5);
+  await client.stop("s1");
+  assert.equal(isStopping(client.view("s1")), true);
+  snapshot();
+  assert.equal(isStopping(client.view("s1")), false);
+  answer = "failed";
+  snapshot(9);
+  await client.stop("s1");
+  assert.equal(isStopping(client.view("s1")), false);
+});
+
+test("the banner of something tried without a connection goes when that is back, and any other stays", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const { failureOf, notConnected } = await import("../apps/desktop/src/requestError.ts");
+  bridge.onStatus("offline");
+  client.showError(failureOf(notConnected()));
+  bridge.onStatus("connected");
+  assert.equal(client.error, "");
+  client.showError({ error: "No space left" });
+  bridge.onStatus("offline");
+  bridge.onStatus("connected");
+  assert.equal(client.error, "No space left");
+});
+
+test("who the person is here stays through a lost connection, so an owner's page does not change under them, and goes with the pairing", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const host = { name: "host.local", protocol: PROTOCOL_VERSION } as HostInfo;
+  const self = { deviceId: "d1", deviceName: "Mac", user: { id: "u1", name: "Alice", role: "owner" } } as never;
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host, self });
+  bridge.onStatus("offline");
+  assert.equal(client.selfInfo?.user.role, "owner");
+  bridge.onStatus("unpaired");
+  assert.equal(client.selfInfo, undefined);
+});
+
 test("a server of another version is only named: what the app holds stays, and its messages come again after the update", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, () => undefined);
   const rows = [{ id: "s1", kind: "session", title: "Kept" }] as never;
