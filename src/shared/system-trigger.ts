@@ -5,7 +5,7 @@
 // (test/fixtures/trigger-words.json).
 
 import type { InputDetails, InputIntent, QueuedSender } from "../protocol.ts";
-import { cut } from "./message-format.ts";
+import { cutLine } from "./message-format.ts";
 import { isSystemSender, isTriggerIntent } from "./timeline-events.ts";
 
 export type TriggerLine =
@@ -31,19 +31,16 @@ const NAME_CHARS = 36;
 const TITLE_CHARS = 48;
 const PROJECT_CHARS = 24;
 
-/** `text` on one line, cut to `max`. */
-const clip = (text: string, max: number): string => cut(text.replace(/\s+/g, " ").trim(), max);
-
 const failed = (yes: boolean): { failed?: true } => (yes ? { failed: true } : {});
 
 function lineOf(intent: InputIntent | undefined, details: InputDetails | undefined, sender: string): TriggerLine {
-  const named: TriggerLine = { label: "named", name: clip(sender, TITLE_CHARS) || "System" };
+  const named: TriggerLine = { label: "named", name: cutLine(sender, TITLE_CHARS) || "System" };
   switch (details?.kind) {
     case "job": {
       const [job, ...more] = details.jobs;
       if (!job) return { label: "job", ...failed(details.failed) };
       if (more.length > 0) return { label: "jobs", count: details.jobs.length, ...failed(details.failed) };
-      const name = clip(job.description, NAME_CHARS);
+      const name = cutLine(job.description, NAME_CHARS);
       return {
         label: "job",
         ...(name ? { name } : {}),
@@ -57,15 +54,15 @@ function lineOf(intent: InputIntent | undefined, details: InputDetails | undefin
       return { label: "pr", ...(number !== undefined ? { number } : {}) };
     }
     case "handover": {
-      const title = clip(details.title, TITLE_CHARS);
-      const project = clip(details.project ?? "", PROJECT_CHARS);
+      const title = cutLine(details.title, TITLE_CHARS);
+      const project = cutLine(details.project ?? "", PROJECT_CHARS);
       return title ? { label: "handover", name: title, ...(project ? { project } : {}) } : named;
     }
     case "secret_resume": {
       const [item, ...more] = details.items;
       if (!item) return named;
       if (more.length > 0) return { label: "secrets", count: details.items.length };
-      return { label: item.action === "cancelled" ? "secret_cancelled" : "secret", name: clip(item.name, TITLE_CHARS) };
+      return { label: item.action === "cancelled" ? "secret_cancelled" : "secret", name: cutLine(item.name, TITLE_CHARS) };
     }
     default:
       // An input from before its details were recorded says only what kind it is.

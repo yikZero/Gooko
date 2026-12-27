@@ -1,6 +1,7 @@
 // Pure Codex-style turn-folding and the words of a duration, for finished multi-round assistant turns.
 // Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
 import type { EntryStop } from "../../../src/protocol.ts";
+import { cut } from "../../../src/shared/message-format.ts";
 
 export type RawTurnSegment<TStep, TFiles> =
   | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[] }
@@ -164,7 +165,7 @@ export function thoughtLine(text: string, max = 80, whole = false): string {
   // A thought still streaming has a line once its heading or first sentence is complete, not while it is half-typed.
   if (whole && heading === undefined && !end && plain.length < max) return "";
   const line = end ? plain.slice(0, end.index + end[0].length) : plain;
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+  return cut(line, max);
 }
 
 interface FoldableThought {

@@ -3,6 +3,7 @@
 // exercise the exact same implementation.
 
 import type { AttentionItem, AttentionKind, AttentionResolution, PendingSecretRequest, PendingUpdateCard, QuestionAttentionPayload } from "../protocol.ts";
+import { cutLine } from "../shared/message-format.ts";
 import type { AttentionBackend, StoredAttentionRecord } from "./backend.ts";
 
 export type AttentionPayload = QuestionAttentionPayload | PendingUpdateCard | PendingSecretRequest;
@@ -78,11 +79,6 @@ function toRow(r: StoredAttentionRecord): AttentionRow {
     resolution: r.resolution,
     resolvedBy: r.resolvedBy,
   };
-}
-
-function clipSummary(text: string, max: number): string {
-  const one = text.replace(/\s+/g, " ").trim();
-  return one.length <= max ? one : `${one.slice(0, max - 1)}…`;
 }
 
 /** Whose place a new card takes. A question the agent goes on without takes nobody's, and nobody takes its. */
@@ -280,7 +276,7 @@ export class AttentionStore {
     const q = rows.find((r) => r.kind === "question");
     if (!q) return [];
     const payload = q.payload as QuestionAttentionPayload;
-    return payload.questions.slice(0, 4).map((item) => clipSummary(item.header ? `${item.header}：${item.question}` : item.question, 140));
+    return payload.questions.slice(0, 4).map((item) => cutLine(item.header ? `${item.header}：${item.question}` : item.question, 140));
   }
 
   /** Returns the first open `secret` payload (with `more` count if others wait behind it). */

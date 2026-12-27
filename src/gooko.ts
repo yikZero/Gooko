@@ -43,7 +43,6 @@ import type { Greeter } from "./gooko/greeter.ts";
 import {
   type ActiveRoutineRun,
   type CreateSession,
-  clip,
   isAutomationAllowed,
   loadPrSummaries,
   MAIN,
@@ -134,6 +133,7 @@ import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
 import { assistantUses, loadPersonSettings, loadSettings, mainUses, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { cut } from "./shared/message-format.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -708,7 +708,7 @@ export class Gooko {
         ?.trim() ?? "";
     const title = (
       request.title?.trim() ||
-      clip(firstLine, 60) ||
+      cut(firstLine, 60) ||
       pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId))
     ).slice(0, 120);
     const ascii = slugify(request.slug || title);

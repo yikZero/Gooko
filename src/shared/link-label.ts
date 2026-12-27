@@ -1,4 +1,5 @@
 // What a link points at, in a few words. Worked out by the server for every app (`SuggestionInfo.sourceLabel`).
+import { cut } from "./message-format.ts";
 
 /**
  * A link as a card shows it: what it points at, not its whole address (which wraps over lines of parameters). A pull
@@ -21,6 +22,6 @@ export function linkLabel(link: string): string {
     return `${host.endsWith(".atlassian.net") ? "Jira" : "Linear"} · ${ticket.toUpperCase()}`;
   if (host.endsWith(".slack.com")) return `Slack · ${host.replace(/\.slack\.com$/, "")}`;
   const tail = path.split("/").filter(Boolean).at(-1) ?? "";
-  const short = tail.length > 28 ? `${tail.slice(0, 27)}…` : tail;
+  const short = cut(tail, 28);
   return short ? `${host} · ${short}` : host;
 }

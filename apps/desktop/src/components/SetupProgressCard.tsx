@@ -8,6 +8,7 @@ import { CodeBlock } from "@/components/ui/CodeBlock";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
+import { cut } from "../../../../src/shared/message-format.ts";
 import type { SetupProgress, SetupStepId } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { SetupSteps, type SetupStepView } from "./SetupSteps.tsx";
@@ -40,7 +41,7 @@ export function SetupProgressCard({ setup, error, unsentMessage, progress, busyA
       .map((l) => l.trim())
       .filter(Boolean);
     const tail = lines[lines.length - 1];
-    return tail && tail.length > 72 ? `${tail.slice(0, 72)}…` : tail;
+    return tail && cut(tail, 72);
   }, [log]);
 
   const steps = useMemo<SetupStepView[]>(() => {

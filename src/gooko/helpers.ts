@@ -16,6 +16,7 @@ import type {
   SessionFolderWorktreeInput,
 } from "../protocol.ts";
 import { leakedToolCallName, stripLeakedToolCalls } from "../shared/leaked-tool-call.ts";
+import { cut } from "../shared/message-format.ts";
 import { prBadgeOf } from "../shared/pr-tone.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
 import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
@@ -117,8 +118,6 @@ export function readTrimmed(path: string): string {
     return "";
   }
 }
-
-export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /** Parses per-repo worktree & branch overrides from either bridge tool calls or app requests. */
 export function parseFolderWorktrees(raw: unknown): SessionFolderWorktreeInput[] | undefined {
@@ -626,7 +625,7 @@ export function formatSettledOutcome(input: {
         : aborted || last?.aborted
           ? "was aborted"
           : last?.error
-            ? `stopped on an error: ${clip(last.error, 300)}`
+            ? `stopped on an error: ${cut(last.error, 300)}`
             : hasQuestion
               ? "stopped to wait for an answer"
               : hasSecret
@@ -636,7 +635,7 @@ export function formatSettledOutcome(input: {
     ? `Waiting for secret "${pendingSecret.name}"${pendingSecret.label && pendingSecret.label !== pendingSecret.name ? ` (${pendingSecret.label})` : ""}.`
     : "";
   const questionNote = hasQuestion ? `Open questions: ${pendingQuestions.join("; ")}.${secretNote ? ` ${secretNote}` : ""}` : secretNote;
-  const reply = last?.text ? `Last reply:\n${clip(last.text, REPORTED_CHARS)}` : awaitingOwner ? "" : "This turn left no text reply.";
+  const reply = last?.text ? `Last reply:\n${cut(last.text, REPORTED_CHARS)}` : awaitingOwner ? "" : "This turn left no text reply.";
   const urgent = Boolean(exited || (!manualAbort && (aborted || last?.aborted || last?.leakedToolCall)) || last?.error || awaitingOwner);
   const state: RunNoteDetails["state"] =
     exited || last?.leakedToolCall || last?.error ? "error" : manualAbort || aborted || last?.aborted ? "stopped" : awaitingOwner ? "asking" : "done";

@@ -5,6 +5,7 @@
 // nothing until its source moves again.
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { cut, cutLine } from "../shared/message-format.ts";
 import { DONE_VISIBLE_MS, titleKey } from "./tasks.ts";
 
 export type SuggestionState = "waiting" | "added" | "dismissed" | "expired" | "withdrawn";
@@ -96,10 +97,8 @@ const PLAN_MAX = 600;
 type Sql = Record<string, string | number | null>;
 const str = (value: unknown) => (typeof value === "string" ? value : null);
 const num = (value: unknown) => (typeof value === "number" ? value : null);
-const clip = (text: string | undefined, max: number) => {
-  const one = (text ?? "").trim();
-  return one.length > max ? `${one.slice(0, max - 1)}…` : one;
-};
+/** Its lines stay: the plan and what was noticed may have several. */
+const trimmed = (text: string | undefined, max: number) => cut((text ?? "").trim(), max);
 
 const toRow = (r: Sql): SuggestionRow => ({
   id: String(r.id),
@@ -227,10 +226,10 @@ export class Suggestions {
     const now = this.#now();
     this.expire();
     const fields = {
-      title: clip(input.title, TITLE_MAX),
-      why: clip(input.why, WHY_MAX),
-      noticed: clip(input.noticed, NOTICED_MAX),
-      plan: clip(input.plan, PLAN_MAX),
+      title: cutLine(input.title, TITLE_MAX),
+      why: trimmed(input.why, WHY_MAX),
+      noticed: trimmed(input.noticed, NOTICED_MAX),
+      plan: trimmed(input.plan, PLAN_MAX),
     };
     if (!fields.title) throw new Error("title is required");
     const key = input.sourceKey;

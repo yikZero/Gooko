@@ -10,6 +10,7 @@ import { conversationMark, type GookoHome } from "../home.ts";
 import { withProjectEnv } from "../projects/session-env.ts";
 import type { Project } from "../projects.ts";
 import type { SessionRunnerState } from "../protocol.ts";
+import { cut } from "../shared/message-format.ts";
 
 const MAX_LOG_LINES = 250;
 const MAX_LINE_CHARS = 8192;
@@ -45,10 +46,6 @@ export function extractLocalUrls(text: string): string[] {
 
 export function stripAnsi(text: string): string {
   return text.replace(ANSI_RE, "");
-}
-
-function capLine(line: string): string {
-  return line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line;
 }
 
 export class SessionRunner {
@@ -125,7 +122,7 @@ export class SessionRunner {
     entry.pgid = child.pid;
 
     const pushLine = (rawLine: string) => {
-      const cleanLine = capLine(stripAnsi(rawLine));
+      const cleanLine = cut(stripAnsi(rawLine), MAX_LINE_CHARS);
       for (const url of extractLocalUrls(cleanLine)) {
         if (!entry.urls.includes(url) && entry.urls.length < MAX_URLS) {
           entry.urls.push(url);

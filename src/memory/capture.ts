@@ -14,13 +14,12 @@ import { commitHomePaths, commitsSettled, memoryIndex } from "../assistant.ts";
 import { errorText } from "../client-errors.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
 import { runHeadlessPi } from "../gooko/headless-run.ts";
-import { clip } from "../gooko/helpers.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
 import { replyLanguageOf } from "../reply-language.ts";
 import { loadSettings } from "../settings.ts";
 import { localDate, looksSecret, MEMORY_WORTH, NOTE_MAX_CHARS, NOTES_FILE, noteLine, saveRemembered } from "../shared/memory-notes.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cut, safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { pendingNotes } from "./dream.ts";
 import { cleanMessageForRecall, type RelatedMemoryHit } from "./related.ts";
@@ -593,7 +592,7 @@ export class CaptureRunner {
       const failures = (Number(store.kvGet(`capture:failures:${id}`)) || 0) + 1;
       store.kvSet(`capture:failures:${id}`, String(failures));
       if (failures === FAILURE_NOTE_AFTER) {
-        const reason = clip(errorText(error, "en"), 300);
+        const reason = cut(errorText(error, "en"), 300);
         this.#deps.noteTo(id, `[Memory capture] Failed ${failures} times in a row; the last time: ${reason}.`);
       }
       return false;

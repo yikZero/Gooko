@@ -2,6 +2,7 @@
 
 import type { ProjectedEntry } from "../../../src/protocol.ts";
 import { markdownText } from "../../../src/shared/markdown-text.ts";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import { triggerSearchText } from "../../../src/shared/system-trigger.ts";
 
 type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
@@ -9,20 +10,6 @@ type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 /** A value read without trusting its shape: a cached payload, or whatever a caller handed in. */
 type Loose = Readonly<Record<string, unknown>>;
 const loose = (value: unknown): Loose | undefined => (value !== null && typeof value === "object" ? (value as Loose) : undefined);
-
-export function safeSlice(str: string, start: number, end: number = str.length): string {
-  let s = Math.max(0, Math.min(str.length, start));
-  let e = Math.max(s, Math.min(str.length, end));
-  if (s > 0 && s < str.length) {
-    const c = str.charCodeAt(s);
-    if (c >= 0xdc00 && c <= 0xdfff) s += 1;
-  }
-  if (e > s && e < str.length) {
-    const p = str.charCodeAt(e - 1);
-    if (p >= 0xd800 && p <= 0xdbff) e -= 1;
-  }
-  return str.slice(s, e);
-}
 
 /** As much of a message as the server reads for its index (src/search.ts). */
 const MAX_SEARCHED_CHARS = 65_536;
