@@ -91,7 +91,7 @@
   margin: var(--gooko-prose-block) 0;
   border-radius: 10px;
   background: var(--gooko-card);
-  box-shadow: 0 0 0 0.5px var(--gooko-line-strong);
+  box-shadow: 0 0 0 0.5px var(--gooko-line);
   overflow: hidden;
   /* Override Streamdown's inline content-visibility:auto (200px intrinsic guess), which causes visible
      scroll-position jumps whenever offscreen code blocks above the viewport are revealed while scrolling up. */
@@ -151,7 +151,7 @@
   margin: var(--gooko-prose-block) 0;
   border-radius: 10px;
   background: var(--gooko-card);
-  box-shadow: 0 0 0 0.5px var(--gooko-line-strong);
+  box-shadow: 0 0 0 0.5px var(--gooko-line);
   overflow: hidden;
 }
 .gooko-prose [data-streamdown="mermaid-block"] > div:first-child {
@@ -204,7 +204,7 @@
 }
 .gooko-prose [data-streamdown="mermaid-block"] > div:last-child {
   background: var(--gooko-card);
-  border-top: 0.5px solid var(--gooko-line-strong);
+  border-top: 0.5px solid var(--gooko-line);
   overflow: hidden;
 }
 .gooko-prose [data-streamdown="mermaid"] {
