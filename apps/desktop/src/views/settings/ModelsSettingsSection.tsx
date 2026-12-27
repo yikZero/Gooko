@@ -200,6 +200,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               xstyle={member ? settingsStyles.selectThinkingNamed : settingsStyles.selectThinking}
               aria-label={`${title}, ${t("settings.defaultThinking")}`}
               value={member && (own[levelKey] === undefined || passedOver) ? "" : levelOn(settings[levelKey])}
+              // A level goes with the model chosen for it: the admin's stands in for both.
+              disabled={passedOver}
               options={noLevel ? [{ value: "", label: noLevel }, ...levels] : levels}
               onChange={(value) => saveDefault(levelKey, value)}
             />

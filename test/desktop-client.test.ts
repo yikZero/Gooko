@@ -300,6 +300,36 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   stopLast();
 });
 
+test("a notification opens its conversation at the latest, also one left at an old search hit", async (ctx) => {
+  let select: (id: string) => void = () => undefined;
+  const { client, bridge } = await fakeClient(
+    ctx,
+    (message, reply) => {
+      if (message.t !== "request" || message.method !== "conversations.history.getAround") return;
+      const seq = Number(message.params.seq);
+      const entries = seq === 0 ? page(241, 60) : page(seq - 5, 11);
+      const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: seq !== 0, archived: false };
+      reply({ t: "response", key: message.key, result });
+    },
+    {
+      onSelect: (listener: typeof select) => {
+        select = listener;
+        return () => undefined;
+      },
+    },
+  );
+  bridge.onStatus("connected");
+  const shown = client.onViewChange("s1", () => undefined);
+  await client.loadHistoryAround("s1", 50);
+  assert.equal(client.view("s1").anchorHasNewer, true);
+  select("s1");
+  client.consumeSelect();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.view("s1").entries.at(-1)?.seq, 300);
+  assert.equal(client.view("s1").anchorHasNewer, false);
+  shown();
+});
+
 test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {
   const subscribes: string[] = [];
   const { client, bridge } = await fakeClient(ctx, (message) => {

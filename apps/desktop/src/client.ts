@@ -266,6 +266,8 @@ export class GookoClient {
     if (!id) return;
     this.pendingSelect = undefined;
     this.#bridge?.selected?.(id);
+    // It opens at its latest: left at an old message a search had jumped to, it holds the history around that one only.
+    this.exitAnchorMode(id);
     this.#emit();
   }
 

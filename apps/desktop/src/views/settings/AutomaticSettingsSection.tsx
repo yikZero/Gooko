@@ -34,6 +34,8 @@ const GROUPS: readonly {
   },
 ];
 
+/** Whether the server has it: one from before suggestions could be turned off says nothing of them. */
+const isKnown = (snapshot: SettingsSnapshot, key: Feature) => key === "autoFollowPrs" || key in snapshot.settings;
 const isOn = (snapshot: SettingsSnapshot, key: Feature) => (key === "autoFollowPrs" ? snapshot.autoFollowPrs : snapshot.settings[key].enabled);
 const change = (key: Feature, enabled: boolean): SettingsChange => ({ [key]: key === "autoFollowPrs" ? enabled : { enabled } });
 
@@ -72,22 +74,24 @@ export function AutomaticSettingsSection({ controller, loadError }: { controller
               <CardSkeleton rows={3} variant="toggle" label={t("chat.loading")} />
             ) : (
               <div {...stylex.props(settingsStyles.card)}>
-                {group.rows.map((row, index) => (
-                  <div key={row.key} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
-                    <span {...stylex.props(settingsStyles.label)}>
-                      <b {...stylex.props(settingsStyles.labelTitle)}>{t(row.title)}</b>
-                      {row.hint && <small {...stylex.props(settingsStyles.labelDesc)}>{t(row.hint)}</small>}
-                    </span>
-                    <span {...stylex.props(settingsStyles.control)}>
-                      <Switch
-                        aria-label={t(row.title)}
-                        checked={on(row.key)}
-                        disabled={picked[row.key] !== undefined}
-                        onCheckedChange={(next) => void save(row.key, next)}
-                      />
-                    </span>
-                  </div>
-                ))}
+                {group.rows
+                  .filter((row) => isKnown(snapshot, row.key))
+                  .map((row, index) => (
+                    <div key={row.key} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
+                      <span {...stylex.props(settingsStyles.label)}>
+                        <b {...stylex.props(settingsStyles.labelTitle)}>{t(row.title)}</b>
+                        {row.hint && <small {...stylex.props(settingsStyles.labelDesc)}>{t(row.hint)}</small>}
+                      </span>
+                      <span {...stylex.props(settingsStyles.control)}>
+                        <Switch
+                          aria-label={t(row.title)}
+                          checked={on(row.key)}
+                          disabled={picked[row.key] !== undefined}
+                          onCheckedChange={(next) => void save(row.key, next)}
+                        />
+                      </span>
+                    </div>
+                  ))}
               </div>
             )}
           </section>

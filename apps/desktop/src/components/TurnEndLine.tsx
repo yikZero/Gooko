@@ -54,8 +54,8 @@ export function TurnEndLine({
   replies?: readonly string[];
   /** Sends a reply's label; resolves false when it was not sent, which makes the buttons usable again. */
   onReply?: (label: string) => Promise<boolean>;
-  /** Asks for a reply that failed again; resolves false when that was not sent. */
-  onRetry?: () => Promise<boolean>;
+  /** Asks for a reply that failed again; resolves once that was sent or could not be. */
+  onRetry?: () => Promise<unknown>;
   /** The turn's say in how far the replies stand from what is above them. */
   repliesXstyle?: XStyle;
   /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
@@ -127,7 +127,8 @@ export function TurnEndLine({
     failed && latest && onRetry
       ? () => {
           setRetrying(true);
-          void onRetry().then((ok) => !ok && setRetrying(false));
+          // Sent, it goes with its line; taken back before it was read, the line is the latest again.
+          void onRetry().finally(() => setRetrying(false));
         }
       : undefined;
   const settingsLink = recoverySection && onOpenSettings ? () => onOpenSettings(recoverySection) : undefined;

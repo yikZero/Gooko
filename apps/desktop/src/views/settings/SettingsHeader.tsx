@@ -66,7 +66,8 @@ const styles = stylex.create({
   titled: {
     display: "flex",
     alignItems: "center",
-    gap: 2,
+    // The focus ring of what follows the title needs the room.
+    gap: 4,
   },
   action: {
     display: "flex",
