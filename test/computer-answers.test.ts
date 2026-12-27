@@ -86,7 +86,7 @@ const read = (a) => {
     { element_index: 2, element_token: snap + ":2", role: "AXTextField", subrole: "AXSecureTextField", screenshot_frame: { x: 100, y: 100, w: 200, h: 20 } },
     { element_index: 3, element_token: snap + ":3", role: "AXButton", label: "OK", frame: { x: 100, y: 140, w: 60, h: 20 } },
   ];
-  return { structuredContent: { snapshot_id: snap, tree_format: a.tree_format ?? "markdown", tree_markdown: tree, ...(withElements ? { elements } : {}) },
+  return { structuredContent: { snapshot_id: snap, screenshot_width: 800, screenshot_height: 600, tree_format: a.tree_format ?? "markdown", tree_markdown: tree, ...(withElements ? { elements } : {}) },
     content: [{ type: "text", text: head + "\\n\\n" + tree }] };
 };
 `;

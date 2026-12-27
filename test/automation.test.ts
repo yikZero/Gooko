@@ -93,6 +93,8 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
     99,
     {
       snapshot_id: "s1",
+      screenshot_width: 400,
+      screenshot_height: 300,
       elements: [
         { element_token: "s1:1", role: "AXButton", frame: { x: 510, y: 410, w: 80, h: 30 } },
         { element_token: "s1:2", role: "AXSecureTextField", frame: { x: 510, y: 460, w: 200, h: 30 }, screenshot_frame: { x: 10, y: 60, w: 200, h: 30 } },
@@ -114,6 +116,9 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
   if (!byCoord.ok) assert.equal(byCoord.code, "SECURE_FIELD_BLOCKED");
   // A point on a window counts in its picture, one on the desktop in the screen: the field is not at the other's place.
   assert.equal(tracker.validateMutation("main", { pid: 42, window_id: 99, x: 550, y: 475 }).ok, true);
+  // No picture of the screen yet, so nobody knows what a point on it counts in.
+  assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 50, y: 75 }).ok, false);
+  tracker.recordDesktop("main", { screenshot_width: 1440, screenshot_height: 900, screen_width: 1440, screen_height: 900 });
   assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 550, y: 475 }).ok, false);
   assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 50, y: 75 }).ok, true);
 
@@ -154,8 +159,9 @@ test("SnapshotTracker: a narrowed read keeps a password field off limits", () =>
     frame: { x: 10, y: 10, w: 100, h: 20 },
     screenshot_frame: { x: 10, y: 10, w: 100, h: 20 },
   };
+  const picture = { screenshot_width: 400, screenshot_height: 400 };
   const ok = (snap: string) => ({ element_index: 3, element_token: `${snap}:3`, role: "AXButton", label: "OK", frame: { x: 10, y: 50, w: 40, h: 20 } });
-  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", elements: [pin, ok("s1")] });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", ...picture, elements: [pin, ok("s1")] });
 
   // A read narrowed by `query` lists the button only: the field's row is not taken unseen, nor its point.
   tracker.recordObservation("c", 1, 2, { snapshot_id: "s2", elements: [ok("s2")] }, { query: "OK" });
@@ -170,8 +176,41 @@ test("SnapshotTracker: a narrowed read keeps a password field off limits", () =>
   tracker.recordObservation("c", 1, 2, { snapshot_id: "s3", elements: [{ ...unplaced, element_token: "s3:2" }, ok("s3")] });
   assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, x: 300, y: 300 }).ok, false);
   assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s3:3" }).ok, true);
-  tracker.recordObservation("c", 1, 2, { snapshot_id: "s4", elements: [{ ...pin, element_token: "s4:2" }, ok("s4")] }, { max_elements: 9 });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s4", ...picture, elements: [{ ...pin, element_token: "s4:2" }, ok("s4")] }, { max_elements: 9 });
   assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, x: 300, y: 300 }).ok, true);
+});
+
+// Recorded from cua-driver 0.87.0 on a Retina screen: a point counts in the pixels of the picture it was read from, and
+// `coordinate_space` names the size of a smaller copy. A click at half the numbers landed in the field.
+test("SnapshotTracker finds a password field from a scaled copy of the window's picture, and from a picture of the screen", () => {
+  const tracker = new SnapshotTracker();
+  const field = {
+    element_token: "s2:1",
+    role: "AXTextField",
+    subrole: "AXSecureTextField",
+    frame: { x: 319, y: 491, w: 302, h: 30 },
+    screenshot_frame: { x: 38, y: 326, w: 604, h: 60 },
+  };
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", capture_id: "small", screenshot_width: 400, screenshot_height: 272, elements: [] });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s2", capture_id: "whole", screenshot_width: 800, screenshot_height: 544, elements: [field] });
+  const click = (args: object) => tracker.validateMutation("c", { pid: 1, window_id: 2, ...args }).ok;
+  const half = { coordinate_space: { width: 400, height: 272 } };
+  assert.equal(click({ x: 340, y: 356 }), false);
+  assert.equal(click({ x: 170, y: 178, ...half }), false);
+  assert.equal(click({ x: 170, y: 178 }), true);
+  assert.equal(click({ x: 340, y: 250, ...half }), true);
+  // An earlier picture is still one to click on, by its id; of one never seen here no point is known.
+  assert.equal(click({ x: 170, y: 178, capture_id: "small" }), false);
+  assert.equal(click({ x: 340, y: 250, capture_id: "small" }), true);
+  assert.equal(click({ x: 340, y: 250, capture_id: "unseen" }), false);
+
+  // The screen has 1440x900 points and its picture 1366x854 pixels: (320, 492) in points is (304, 467) there, and
+  // (600, 500) of it, in the field if taken for points, is below it.
+  tracker.recordDesktop("c", { screenshot_width: 1366, screenshot_height: 854, screen_width: 1440, screen_height: 900 });
+  const onScreen = (args: object) => tracker.validateMutation("c", { scope: "desktop", ...args }).ok;
+  assert.equal(onScreen({ x: 304, y: 467 }), false);
+  assert.equal(onScreen({ x: 600, y: 500 }), true);
+  assert.equal(onScreen({ x: 152, y: 234, coordinate_space: { width: 683, height: 427 } }), false);
 });
 
 test("SnapshotTracker keeps a password field through diff reads, unless the diff lists that row as something else", () => {

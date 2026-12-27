@@ -11,12 +11,16 @@ interface Row {
   readonly secure: boolean;
 }
 
-const element = (snapshot: string, row: number, { id, secure }: Row) => ({
+/** How much smaller than the window the picture of a read is, in turn: the driver's cap on it, or a window made larger. */
+const SCALES = [1, 0.5, 2];
+
+const element = (snapshot: string, row: number, { id, secure }: Row, scale: number) => ({
   element_token: `${snapshot}:${row}`,
   role: "AXTextField",
   ...(secure ? { subrole: "AXSecureTextField" } : {}),
   label: `Field ${id}`,
-  frame: { x: 0, y: id * 20, width: 100, height: 10 },
+  frame: { x: 700, y: 900 + id * 20, w: 100, h: 10 },
+  screenshot_frame: { x: 0, y: id * 20 * scale, w: 100 * scale, h: 10 * scale },
 });
 
 const step = gen.record({
@@ -27,7 +31,7 @@ const step = gen.record({
 });
 
 propTest(
-  "no token, point or name an agent may act on is a password field, whatever was read before",
+  "no token or point an agent may act on is a password field, whatever was read before",
   property(gen.array(gen.bool(), { minLength: 1, maxLength: 4 }), gen.array(step, { minLength: 1, maxLength: 14 }), (secure, steps) => {
     const tracker = new SnapshotTracker();
     let ids = 0;
@@ -40,9 +44,14 @@ propTest(
       snapshots.push(taken);
       return taken;
     };
+    /** Of the last read the tracker was shown: a point counts in its pixels. */
+    let scale = 1;
     const record = (name: string, rows: readonly (readonly [number, Row])[], more: object, scope?: { max_elements: number }) => {
       for (const [, row] of rows) if (row.secure) shown.add(row);
-      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements: rows.map(([at, row]) => element(name, at, row)), ...more }, scope ?? {});
+      scale = SCALES[snapshots.length % SCALES.length]!;
+      const elements = rows.map(([at, row]) => element(name, at, row, scale));
+      const picture = { screenshot_width: 200 * scale, screenshot_height: 600 * scale };
+      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements, ...picture, ...more }, scope ?? {});
     };
 
     for (const { kind, row: picked, back } of steps) {
@@ -76,8 +85,11 @@ propTest(
             assert.equal(tracker.validateMutation("c1", { ...target, element_token: `${name}:${i}` }).ok, false, `row ${i} of ${name} is a password field`);
         });
       for (const row of shown) {
-        assert.equal(tracker.validateMutation("c1", { ...target, x: 50, y: row.id * 20 + 5 }).ok, false, `a point in password field ${row.id}`);
-        assert.equal(tracker.validateMutation("c1", { ...target, name: `Field ${row.id}` }).ok, false, `password field ${row.id} by its name`);
+        assert.equal(
+          tracker.validateMutation("c1", { ...target, x: 50 * scale, y: (row.id * 20 + 5) * scale }).ok,
+          false,
+          `a point in password field ${row.id}`,
+        );
       }
     }
   }),

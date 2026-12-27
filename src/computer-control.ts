@@ -337,6 +337,8 @@ export class ComputerController {
 
     // What was read stays known by its tokens and password fields, from the structured content: the text has neither.
     if (reads) this.#snapshots.recordObservation(conversationId, pid, windowId, resp.structuredContent, scopeOf(args));
+    else if (name === "get_desktop_state" && args.metadata_only === undefined && args.display_only !== true)
+      this.#snapshots.recordDesktop(conversationId, resp.structuredContent);
     else if (mutating && !batch) this.#snapshots.invalidate(conversationId, pid, windowId);
 
     const after =
@@ -357,6 +359,8 @@ export class ComputerController {
       const { pid, window_id } = withTarget(step.args);
       this.#snapshots.invalidate(conversationId, pid, window_id);
     }
+    // Its pictures are not in the answer: which one points on the screen count in now is not known.
+    if (steps.some((step) => step.tool === "get_desktop_state")) this.#snapshots.recordDesktop(conversationId, undefined);
     const seen = batchObservation(resp.structuredContent);
     if (seen) this.#snapshots.recordObservation(conversationId, seen.pid, seen.window_id, seen);
   }
