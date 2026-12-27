@@ -457,6 +457,8 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
+  /** An assistant's that goes no further until its person answers: a question, an update to agree to, a secret to give. A task says so itself (`TaskInfo.attention`). */
+  readonly waiting?: true;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -895,7 +897,7 @@ export interface TaskRowText {
   readonly until?: number;
 }
 
-/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside "For you". */
+/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside the inbox. */
 export interface TaskCounts {
   readonly waiting: number;
   readonly news: number;

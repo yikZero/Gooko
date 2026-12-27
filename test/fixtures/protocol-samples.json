@@ -51,6 +51,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "waiting": true,
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,
@@ -393,6 +394,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "waiting": true,
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,

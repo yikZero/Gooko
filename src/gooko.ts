@@ -26,7 +26,7 @@ import {
   saveAssistant,
   VALID_ASSISTANT_ID,
 } from "./assistant.ts";
-import { ConversationStatusTracker } from "./attention/status.ts";
+import { ConversationStatusTracker, computeConversationStatus, type StatusInput } from "./attention/status.ts";
 import { withTint } from "./avatar-hue.ts";
 import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
@@ -531,10 +531,13 @@ export class Gooko {
   #recomputeStatus(id: string): void {
     const row = this.#store.conversation(id);
     if (!row || row.kind === "run" || row.status === "archived") return;
+    this.#status.recompute(id, this.#statusInput(id), () => this.#host.listChanged());
+  }
+
+  #statusInput(id: string): StatusInput {
     const runStartedAt = this.#host.runStartedAt(id);
     const askingInTurn = runStartedAt !== undefined && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
-    const input = { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
-    this.#status.recompute(id, input, () => this.#host.listChanged());
+    return { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
   }
 
   #enrichConversation(row: ConversationRow) {
@@ -542,11 +545,10 @@ export class Gooko {
     const pendingJobs = this.#background.pendingCount(row);
     const jobsPart =
       runningJobs > 0 || pendingJobs > 0 ? { ...(runningJobs > 0 ? { runningJobs } : {}), ...(pendingJobs > 0 ? { pendingJobs } : {}) } : undefined;
-    if (row.kind === "main") {
-      const avatar = identityAvatar(this.#home, row.userId);
-      return avatar || jobsPart ? { ...(avatar ?? {}), ...(jobsPart ?? {}) } : undefined;
+    if (row.kind !== "session") {
+      const waits = row.kind !== "run" && computeConversationStatus(this.#statusInput(row.id)).phase === "waiting";
+      return { ...jobsPart, ...(row.kind === "main" ? identityAvatar(this.#home, row.userId) : undefined), ...(waits ? { waiting: true as const } : {}) };
     }
-    if (row.kind !== "session") return jobsPart;
     const pr = prBadgeIn(this.#prCache, row.id);
     const setupStage =
       row.status === "preparing" ? [...(this.#setupTrackers.get(row.id)?.steps.values() ?? [])].find((s) => s.state === "running")?.id : undefined;

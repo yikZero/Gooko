@@ -226,7 +226,7 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
 export function buildConversationInfo(
   row: ConversationRow,
   runtime: Runtime | undefined,
-  extra?: Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs">>,
+  extra?: Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs" | "waiting">>,
 ): ConversationInfo {
   const active = activeRunOf(runtime?.runs);
   return {

@@ -55,8 +55,8 @@ export interface HostHooks {
   settled?(row: ConversationRow, run: SettledRun): void;
   /** Entries newly copied into the projection. */
   stored?(row: ConversationRow, entries: readonly unknown[]): void;
-  /** Optional in-memory status overlay (cached PR badge, active setup stage, running jobs) attached to ConversationInfo. */
-  enrich?(row: ConversationRow): Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs">> | undefined;
+  /** Optional in-memory status overlay (cached PR badge, active setup stage, running jobs, waiting for an answer) attached to ConversationInfo. */
+  enrich?(row: ConversationRow): Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs" | "waiting">> | undefined;
   /** Persistent non-blocking notices (routine secrets, MCP sign-ins) docked above the composer. */
   dockNotices?(id: string): readonly DockNotice[];
   /** Called when a conversation's running state transitions (for status tracking). */
