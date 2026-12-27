@@ -49,6 +49,23 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     );
   });
 
+  it("lists open sessions before finished ones, however well those match, and does not cut them off for these", () => {
+    const store = testStore(":memory:");
+    const add = (id: string, title: string) =>
+      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: "/tmp/repo", title });
+    for (let n = 1; n <= 13; n += 1) {
+      add(`done-${n}`, "Login");
+      store.tasks.update(`done-${n}`, { doneAt: n }, n);
+    }
+    add("put-away", "Login");
+    store.archiveConversation("put-away");
+    add("open", "Fix the login page");
+    const ids = store.search({ query: "login", kinds: ["conversation"] }).conversations.map((hit) => hit.id);
+    assert.equal(ids[0], "open");
+    assert.equal(ids.length, 12);
+    store.close();
+  });
+
   it("indexes 1/2/3+ char Chinese, English prefixes, PRs, JIRA, archived sessions, and skips background runs", () => {
     const store = testStore(":memory:");
     store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
