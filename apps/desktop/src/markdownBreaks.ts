@@ -81,7 +81,8 @@ export function copyableMarkdown(markdown: string): string {
 // the closing `**` (the URL only ends at a space), the CJK plugin then cuts it at the `，`, and the link keeps the `**`
 // while the bold never closes. An angle-bracket autolink ends at its `>`, so the emphasis around it closes as written.
 // Only a URL with the same mark on both sides (`**URL**`, `_URL_`): a lone `_` or `*` after a URL is left to the URL.
-const BARE_URL_BEFORE_MARK = /(^|[^\w*_~])(\*{1,3}|_{1,3}|~{1,2})(https?:\/\/[^\s<>`*_~（）]+)\2(?=[\s\p{P}\p{Script=Han}]|$)/gu;
+// iOS has the same rule (ChatMarkdownCJK.swift); both run test/fixtures/markdown-url-emphasis.json.
+const BARE_URL_BEFORE_MARK = /(^|[^\w*_~])(\*{1,3}|_{1,3}|~{1,2})(https?:\/\/[^\s<>`*_~（）]+)\2(?!\2)(?=[\s\p{P}\p{Script=Han}]|$)/gu;
 const CODE_SPAN = /(`+)[\s\S]*?\1/g;
 
 /** Text for the renderer: a bare URL directly followed by an emphasis mark becomes `<URL>`; code is left as written. */
