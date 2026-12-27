@@ -61,7 +61,14 @@ import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
 import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
-import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
+import {
+  getRememberedScrollPosition,
+  offerLatest,
+  RememberScrollPosition,
+  ROW_ID_ATTR,
+  restoreViewportAnchor,
+  rowSelector,
+} from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
 import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
@@ -560,6 +567,18 @@ export function Conversation({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const firstSeq = view.entries[0]?.seq ?? 0;
   const lastSeq = view.entries[view.entries.length - 1]?.seq ?? 0;
+  // The newest entry the reader has seen: all of them while following the bottom, none of the later ones once they left it.
+  const seenSeq = useRef(lastSeq);
+  const lastSeqRef = useRef(lastSeq);
+  /** What the way down is told (`awaySince`) `dist` px above the bottom. */
+  const awaySince = useCallback((dist: number) => {
+    if (pinned.current) seenSeq.current = lastSeqRef.current;
+    return !pinned.current && dist > 140 ? seenSeq.current : undefined;
+  }, []);
+  useLayoutEffect(() => {
+    lastSeqRef.current = lastSeq;
+    if (pinned.current) seenSeq.current = lastSeq;
+  }, [lastSeq]);
   const hasMoreHistory = view.loaded && view.entries.length < view.total && firstSeq > 1;
   // What of the loaded history is rendered (renderWindow.ts): decided as it first shows loaded, before anything mounts.
   const [renderFrom, setRenderFrom] = useState<number | undefined>(undefined);
@@ -612,37 +631,40 @@ export function Conversation({
         el.scrollTop = el.scrollHeight;
       } else if (!pinned.current && !scrollingDown.current) {
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        chromeRef.current?.setAway(dist > 140);
+        chromeRef.current?.setAway(awaySince(dist));
       }
     });
     ro.observe(el);
     if (view.loaded && contentRef.current) ro.observe(contentRef.current);
     return () => ro.disconnect();
-  }, [view.loaded]);
+  }, [view.loaded, awaySince]);
   // Opening or closing something in the conversation (a long message, a turn's steps, a tool call) changes it below its
   // own top, as on iOS: the reader goes on from where they clicked instead of being carried to the bottom. Once it has
   // settled, height transitions included, the conversation follows the bottom again only if it still ends there.
   const toggleSeqRef = useRef(0);
-  const handleToggleClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
-    const el = box.current;
-    if (!el || !pinned.current || scrollingDown.current || !(e.target instanceof Element)) return;
-    const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
-    if (!toggle || !el.contains(toggle)) return;
-    pinned.current = false;
-    const seq = ++toggleSeqRef.current;
-    const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
-    const settle = () => {
-      if (seq !== toggleSeqRef.current) return;
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      if (dist < 80) pinned.current = true;
-      chromeRef.current?.setScrollState(!pinned.current && dist > 140, el.scrollTop < 48);
-    };
-    // A frame later React has committed the toggle and any height transition is running.
-    requestAnimationFrame(() => {
-      const transitions = scope.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
-      void Promise.allSettled(transitions.map((a) => a.finished)).then(() => requestAnimationFrame(settle));
-    });
-  }, []);
+  const handleToggleClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const el = box.current;
+      if (!el || !pinned.current || scrollingDown.current || !(e.target instanceof Element)) return;
+      const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
+      if (!toggle || !el.contains(toggle)) return;
+      pinned.current = false;
+      const seq = ++toggleSeqRef.current;
+      const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
+      const settle = () => {
+        if (seq !== toggleSeqRef.current) return;
+        const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (dist < 80) pinned.current = true;
+        chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
+      };
+      // A frame later React has committed the toggle and any height transition is running.
+      requestAnimationFrame(() => {
+        const transitions = scope.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
+        void Promise.allSettled(transitions.map((a) => a.finished)).then(() => requestAnimationFrame(settle));
+      });
+    },
+    [awaySince],
+  );
   // Reset transient scroll/glide state on conversation switch before restoring or following bottom.
   useLayoutEffect(() => {
     if (prevId.current === id) return;
@@ -695,7 +717,7 @@ export function Conversation({
       // or `scrollingDown.current` will block `useLayoutEffect` from snapping to the fresh tail.
       cancelScrollingDown();
       pinned.current = true;
-      chromeRef.current?.setAway(false);
+      chromeRef.current?.setAway(undefined);
       client.exitAnchorMode(id);
       return;
     }
@@ -703,7 +725,7 @@ export function Conversation({
     if (!el) return;
     giveUpJump();
     pinned.current = true;
-    chromeRef.current?.setAway(false);
+    chromeRef.current?.setAway(undefined);
     // Already on its way down (a send right after the jump button): the glide in flight follows the new tail too.
     if (scrollingDown.current) return;
     scrollingDown.current = true;
@@ -715,6 +737,7 @@ export function Conversation({
   }, [cancelScrollingDown, giveUpJump, client, id, view.anchorHasNewer]);
 
   useImperativeHandle(conversationRef, () => ({ scrollToBottom }), [scrollToBottom]);
+  useEffect(() => offerLatest(id, scrollToBottom), [id, scrollToBottom]);
 
   const renderFailedFallback = useMemo(() => <div {...stylex.props(sharedStyles.note)}>{t("chat.renderFailed")}</div>, [t]);
 
@@ -1039,13 +1062,15 @@ export function Conversation({
     const mem = getRememberedScrollPosition(id);
     if (mem && !mem.pinned && restoreViewportAnchor(el, mem)) {
       pinned.current = false;
+      seenSeq.current = mem.seen ?? lastSeqRef.current;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      chromeRef.current?.setScrollState(dist > 140, el.scrollTop < 48);
+      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
       return;
     }
     pinned.current = true;
+    seenSeq.current = lastSeqRef.current;
     el.scrollTop = el.scrollHeight;
-  }, [id, view.loaded, scrollEl, isJumpPending]);
+  }, [id, view.loaded, scrollEl, isJumpPending, awaySince]);
 
   const galleryCatalog = useMemo(
     () => (client.hasFileProtocol ? extractGalleryCatalog(items, (fileId, opts) => fileResolver.fileUrl(fileId, opts), results) : undefined),
@@ -1102,7 +1127,8 @@ export function Conversation({
       handledJumpRef.current = jumpKey;
       restoredIdRef.current = id; // The jump placed the reading position: the restore waiting on it must not move it.
       placed.current = true;
-      chromeRef.current?.setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 140);
+      seenSeq.current = lastSeqRef.current;
+      chromeRef.current?.setAway(awaySince(el.scrollHeight - el.scrollTop - el.clientHeight));
       if (interrupted) return;
       setHighlightItemId(itemId);
       clearTimeout(highlightTimerRef.current);
@@ -1126,7 +1152,7 @@ export function Conversation({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed]);
+  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed, awaySince]);
 
   const scrollPrefetchRef = useRef({ isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder });
   useLayoutEffect(() => {
@@ -1150,11 +1176,11 @@ export function Conversation({
       // the observer follows on every frame, and would undo a scroll that has to get some way first.
       if (isReaderScroll() && (moved < 0 || dist >= 80)) pinned.current = dist <= 1;
       else if (dist <= 1 || (moved > 0 && dist < 80)) pinned.current = true;
-      chromeRef.current?.setScrollState(!pinned.current && dist > 140, el.scrollTop < 48);
+      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
       const s = scrollPrefetchRef.current;
       if (!s.isJumpPending && s.canShowOlder && !s.loadingHistory && el.scrollTop < prefetchMargin(el)) s.showOlder();
     });
-  }, [isReaderScroll]);
+  }, [isReaderScroll, awaySince]);
 
   return (
     <div {...stylex.props(styles.chatStage)}>
@@ -1188,7 +1214,7 @@ export function Conversation({
                   </div>
                 )}
                 {/* Before the rows: leaving, it reads them while they are still in the document. */}
-                <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} />
+                <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} seen={seenSeq} />
                 {(historyRows.length > 0 || renderLiveRow) && (
                   <div {...stylex.props(styles.messageList)}>{renderLiveRow ? [...historyRows, renderLiveRow(view.draft, liveStartedAt)] : historyRows}</div>
                 )}
@@ -1256,6 +1282,7 @@ export function Conversation({
         loadingHistory={view.loadingHistory}
         anchorHasNewer={view.anchorHasNewer}
         streaming={turnGoing}
+        lastSeq={lastSeq}
         onScrollToBottom={scrollToBottom}
       />
       <QuoteToolbar scrollEl={scrollEl} items={items} />

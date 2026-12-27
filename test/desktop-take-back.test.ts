@@ -8,7 +8,7 @@ import { stopConversation } from "../apps/desktop/src/takeBack.ts";
 test("what a Stop returns is in that conversation's draft before the host is told to let go of it", async () => {
   const dismissed: unknown[] = [];
   const client = {
-    command: async () => ({ status: "accepted", key: "s", dropped: [{ id: "k2", mode: "follow_up", text: "one more thing", createdAt: 0 }] }),
+    stop: async () => ({ status: "accepted", key: "s", dropped: [{ id: "k2", mode: "follow_up", text: "one more thing", createdAt: 0 }] }),
     dismissUnsent: (conversation: string, keys: readonly string[]) => dismissed.push([conversation, keys, draftStore.getText(conversation)]),
   } as unknown as GookoClient;
   await stopConversation(client, "c1");

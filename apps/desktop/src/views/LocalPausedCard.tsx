@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardFooter, CardHeader } from "@/components/ui/Card";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
-import { localServiceError, useLocalPaused } from "../localService.ts";
+import { useLocalPaused } from "../localService.ts";
+import { failureOf } from "../requestError.ts";
 
 export function LocalPausedCard({ client }: { client: GookoClient }) {
   const t = useT();
@@ -36,7 +37,7 @@ export function useResume(client: GookoClient): { readonly busy: boolean; readon
     try {
       await client.localPause(false);
     } catch (reason) {
-      client.showError(localServiceError(reason).message);
+      client.showError(failureOf(reason));
       setAsked(false);
     }
   };

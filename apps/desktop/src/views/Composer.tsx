@@ -31,7 +31,7 @@ import { textToSend } from "../composerMarkdown.ts";
 import { type DraftAttachment, draftStore, isHeicFile, isImageFile, joinDraft, release, withUnsent } from "../drafts.ts";
 import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
-import { Icon, IconStopFill } from "../icon.tsx";
+import { Icon, type IconComponent, IconStopFill } from "../icon.tsx";
 import { type ModelChoices, toLevel, toPicker } from "../models.ts";
 import { composerStyles } from "./Composer.styles.ts";
 import { ComposerAttachments } from "./ComposerAttachments.tsx";
@@ -69,6 +69,8 @@ export interface ComposerProps {
   draftKey: string;
   placeholder?: string;
   running?: boolean;
+  /** The running turn stands still on a question: a message goes to it at once, in place of the answer, and does not queue. */
+  questionWaits?: boolean;
   /** Stop applies though no turn runs (a compaction, a message on its way): once nothing of this composer's is sending,
    * Stop takes the send button's place until there is something to send (Enter still sends). */
   stoppable?: boolean;
@@ -84,6 +86,8 @@ export interface ComposerProps {
   /** Resolves true when the text was accepted (the box clears), false to keep it. */
   onSend: (text: string, how: SendHow, files?: FileObject[], extra?: { readonly quote?: MessageQuote }) => Promise<boolean>;
   onStop?: () => void;
+  /** Stop was pressed and what it ends has not ended yet: the button says so, and can be pressed again. */
+  stopping?: boolean;
   /** Optional shelf tucked cleanly on top of the composer card (inside the wrap, below the top fade gradient). */
   above?: ReactNode;
   /** Optional quiet control rendered on the left side of the composer bar right beside `+` (e.g. project actions). */
@@ -110,12 +114,28 @@ export interface ComposerProps {
   onEditLastQueued?: () => void;
 }
 
+/** The icon of a round button; a spinner takes its place once the server has not answered for half a second. */
+function BusyIcon({ icon, busy, xstyle }: { icon: IconComponent; busy: boolean; xstyle?: stylex.StyleXStyles }) {
+  if (!busy) return <Icon icon={icon} />;
+  return (
+    <>
+      <span {...stylex.props(composerStyles.busyIcon)}>
+        <Icon icon={icon} />
+      </span>
+      <span {...stylex.props(composerStyles.busySpinner, xstyle)}>
+        <Spinner size={14} />
+      </span>
+    </>
+  );
+}
+
 export const Composer = memo(function Composer({
   client,
   composerRef,
   draftKey,
   placeholder,
   running,
+  questionWaits,
   stoppable,
   disabled,
   models,
@@ -125,6 +145,7 @@ export const Composer = memo(function Composer({
   onUploadFile,
   onSend,
   onStop,
+  stopping,
   above,
   leading,
   foot,
@@ -149,6 +170,7 @@ export const Composer = memo(function Composer({
   textRef.current = text;
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const queues = Boolean(running && !questionWaits);
   const showStop = running || (Boolean(stoppable) && !busy);
   const [previewLightbox, setPreviewLightbox] = useState<{ items: readonly LightboxImage[]; activeId: string } | null>(null);
   const [editItems, setEditItems] = useState<DraftAttachment[]>([]);
@@ -477,7 +499,7 @@ export const Composer = memo(function Composer({
   const hasPayload = Boolean(textToSend(text)) || readyFiles.length > 0;
   const filesPending = uploadingCount > 0 || failedCount > 0;
   const actions = composerActions({
-    running: Boolean(running),
+    running: queues,
     stoppable: showStop && Boolean(onStop),
     busy,
     hasPayload,
@@ -590,8 +612,8 @@ export const Composer = memo(function Composer({
     void submit(running ? (steer ? "steer" : "follow_up") : "prompt");
   };
 
-  // While a turn runs the placeholder names both ways to send, with the shortcut drawn as a key chip.
-  const runningHint = running && !isEditingQueue && placeholder === undefined ? t("composer.placeholderRunning", { keys: "\0" }).split("\0") : null;
+  // While messages queue the placeholder names both ways to send, with the shortcut drawn as a key chip.
+  const runningHint = queues && !isEditingQueue && placeholder === undefined ? t("composer.placeholderRunning", { keys: "\0" }).split("\0") : null;
 
   const openAttachmentLightbox = (clickedId: string) => {
     const gallery: LightboxImage[] = items.flatMap((it) => {
@@ -708,19 +730,20 @@ export const Composer = memo(function Composer({
             ) : (
               <>
                 {actions.stop && (
-                  <Tooltip content={t("composer.stop")} shortcut="Esc" side="top">
+                  <Tooltip content={stopping ? t("composer.stopping") : t("composer.stop")} shortcut="Esc" side="top">
                     <button
                       type="button"
                       {...stylex.props(composerStyles.send, actions.stop === "secondary" ? composerStyles.sendSecondary : composerStyles.sendReady)}
+                      aria-busy={stopping || undefined}
                       onClick={onStop}
-                      aria-label={t("composer.stop")}
+                      aria-label={stopping ? t("composer.stopping") : t("composer.stop")}
                     >
-                      <Icon icon={IconStopFill} />
+                      <BusyIcon icon={IconStopFill} busy={Boolean(stopping)} />
                     </button>
                   </Tooltip>
                 )}
                 {actions.send && (
-                  <Tooltip content={running ? t("composer.queue") : t("composer.send")} shortcut="↵" side="top" disabled={!canSend}>
+                  <Tooltip content={queues ? t("composer.queue") : t("composer.send")} shortcut="↵" side="top" disabled={!canSend}>
                     <button
                       type="button"
                       {...stylex.props(
@@ -732,20 +755,9 @@ export const Composer = memo(function Composer({
                       disabled={!canSend}
                       aria-busy={busy || undefined}
                       onClick={() => void submit(running ? "follow_up" : "prompt")}
-                      aria-label={busy ? t("composer.sending") : running ? t("composer.queue") : t("composer.send")}
+                      aria-label={busy ? t("composer.sending") : queues ? t("composer.queue") : t("composer.send")}
                     >
-                      {busy ? (
-                        <>
-                          <span {...stylex.props(composerStyles.sendBusyArrow)}>
-                            <Icon icon={IconArrowUp} />
-                          </span>
-                          <span {...stylex.props(composerStyles.sendBusySpinner)}>
-                            <Spinner size={14} />
-                          </span>
-                        </>
-                      ) : (
-                        <Icon icon={IconArrowUp} />
-                      )}
+                      <BusyIcon icon={IconArrowUp} busy={busy} xstyle={composerStyles.sendBusySpinner} />
                       {actions.queues && <span>{t("composer.queue")}</span>}
                     </button>
                   </Tooltip>

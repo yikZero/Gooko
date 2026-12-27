@@ -13,8 +13,9 @@ import { CUA_DRIVER_INSTALL } from "../../../../../src/shared/cua-driver.ts";
 import { type AutomationStatusResponse, type GookoClient, useClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { failureOf } from "../../requestError.ts";
 import type { ControlStep, ControlStepId } from "./controlSetup.ts";
-import { errorText, useAutomationAction } from "./queries.ts";
+import { useAutomationAction } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
@@ -50,7 +51,7 @@ export function ControlSetupCard({
   const { copied, copy } = useCopyFeedback();
   const now = steps.find((step) => !step.done)?.id;
 
-  const onError = (error: unknown) => client.showError(errorText(error));
+  const onError = (error: unknown) => client.showError(failureOf(error));
   const { setup } = computer;
   const state = setup?.install;
   const failed = state?.phase === "failed" ? state.reason : undefined;

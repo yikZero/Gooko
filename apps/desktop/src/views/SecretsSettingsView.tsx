@@ -14,10 +14,11 @@ import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex"
 import { type GookoClient, type PermanentSecretInfo, type SecretsSnapshot, type TemporarySecretInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { errorText } from "../requestError.ts";
 import { ago } from "../time.ts";
 import { SecretInjectDialog } from "./conversation/SecretInjectDialog.tsx";
 import { MenuRow } from "./settings/MenuRow.tsx";
-import { errorText, settingsKeys } from "./settings/queries.ts";
+import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";

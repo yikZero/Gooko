@@ -13,13 +13,15 @@ import {
   type FileObject,
   type GookoClient,
   type HandoffMessage,
+  isStopping,
   type McpSignInNotice,
   type MessageQuote,
   type QueuedMessage,
   type SetupProgress,
+  useClient,
   useConversationView,
 } from "../../client.ts";
-import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
+import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf, turnWaitsOn } from "../../clientLive.ts";
 import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
@@ -29,6 +31,7 @@ import { useT } from "../../i18n.ts";
 import { useLocalPaused } from "../../localService.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
+import { type Failure, failureOf } from "../../requestError.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
@@ -37,6 +40,7 @@ import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
 import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
+import { DockedCard } from "./DockedCard.tsx";
 import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
@@ -119,7 +123,12 @@ export function ConversationChatColumn({
   const isDark = useIsDark();
   // Subscribing here isolates 60fps streaming token deltas from ConversationHeader, ResizablePanelGroup, and SessionDetails.
   const view = useConversationView(client, id);
-  const [notice, setNotice] = useState("");
+  const connected = useClient(client, () => client.status === "connected");
+  /** Why the last message or answer was not sent. */
+  const [notice, setNotice] = useState<Failure>();
+  useEffect(() => {
+    if (connected) setNotice((prev) => (prev?.unsent ? undefined : prev));
+  }, [connected]);
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
   const [editingQueueItem, setEditingQueueItem] = useState<QueuedMessage | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
@@ -259,7 +268,7 @@ export function ConversationChatColumn({
           const stillRunning = liveView.state.turnStartedAt !== undefined;
           // If the turn already settled (or stands still on a decision card), restore to composer draft instead of starting an unintended turn.
           const decision = dockDecisionOf(liveView.draft.dock);
-          if (!stillRunning || (decision && !decision.keepsWorking)) {
+          if (!stillRunning || turnWaitsOn(decision)) {
             draftStore.putBack(id, cleared);
             return;
           }
@@ -301,7 +310,7 @@ export function ConversationChatColumn({
   // An account came: why the last message was not sent is over.
   const hadModels = useRef(hasModels);
   useEffect(() => {
-    if (hasModels && !hadModels.current) setNotice("");
+    if (hasModels && !hadModels.current) setNotice(undefined);
     hadModels.current = hasModels;
   }, [hasModels]);
 
@@ -337,7 +346,7 @@ export function ConversationChatColumn({
 
   const hasUnsent = Boolean(info?.unsentMessage || info?.unsentFiles?.length);
   const composerNote = useMemo(
-    () => (notice ? <span {...stylex.props(sharedStyles.noteError)}>{notice}</span> : hasUnsent ? t("composer.unsent") : undefined),
+    () => (notice ? <span {...stylex.props(sharedStyles.noteError)}>{notice.error}</span> : hasUnsent ? t("composer.unsent") : undefined),
     [notice, hasUnsent, t],
   );
 
@@ -381,6 +390,10 @@ export function ConversationChatColumn({
     };
   }, [running, outgoing.length, handoff.length, view.anchorHasNewer]);
 
+  const sayNotSent = useCallback(
+    ({ error, unsent }: Partial<Failure>) => setNotice({ error: error ? t("composer.notSentWhy", { error }) : t("composer.notSent"), unsent }),
+    [t],
+  );
   const sendOnce = useCallback(
     async (message: string, sig: string, how: SendHow, files?: FileObject[], { quote, next }: SendExtra = {}) => {
       const targetId = id;
@@ -419,22 +432,20 @@ export function ConversationChatColumn({
       if (result.status === "accepted" || result.status === "duplicate") {
         lostSends.delete(targetId);
         if (activeIdRef.current === targetId) {
-          setNotice("");
+          setNotice(undefined);
         }
         return true;
       }
       if (result.status === "unknown" || (retry && result.status === "failed" && result.unsent)) {
         lostSends.set(targetId, { text: sig, key: retry ?? result.key });
-        if (activeIdRef.current === targetId) setNotice(t("composer.unknown"));
+        if (activeIdRef.current === targetId) setNotice({ error: t("composer.unknown") });
       } else {
         lostSends.delete(targetId);
-        if (activeIdRef.current === targetId) {
-          setNotice(result.error ? t("composer.notSentWhy", { error: result.error }) : t("composer.notSent"));
-        }
+        if (activeIdRef.current === targetId) sayNotSent(result);
       }
       return false;
     },
-    [client, id, t],
+    [client, id, sayNotSent, t],
   );
   const send = useCallback(
     (message: string, how: SendHow, files?: FileObject[], extra?: SendExtra) => {
@@ -460,9 +471,7 @@ export function ConversationChatColumn({
 
   const onModel = useCallback(
     (model: string, thinking?: string) => {
-      void client
-        .request("conversations.setModel", { id: id, model, thinking })
-        .catch((reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
+      void client.request("conversations.setModel", { id: id, model, thinking }).catch((reason) => client.showError(failureOf(reason)));
     },
     [client, id],
   );
@@ -508,15 +517,13 @@ export function ConversationChatColumn({
       const result = await client.command(targetId, { type: "answer", request, answers }, echo?.key);
       dropEcho();
       if (result.status === "accepted" || result.status === "duplicate") {
-        if (activeIdRef.current === targetId) setNotice("");
+        if (activeIdRef.current === targetId) setNotice(undefined);
         return true;
       }
-      if (activeIdRef.current === targetId) {
-        setNotice(result.error ? t("composer.notSentWhy", { error: result.error }) : t("composer.notSent"));
-      }
+      if (activeIdRef.current === targetId) sayNotSent(result);
       return false;
     },
-    [client, id, t],
+    [client, id, sayNotSent],
   );
 
   const { pendingBatch, dockedDecisions, activeBatchAnswers, revealTick, decisionResetTick, onRevealDecision, onDecide } = useDecisionDock({
@@ -534,6 +541,9 @@ export function ConversationChatColumn({
       }
     },
   });
+
+  const cardShown = dockedDecisions.length > 0;
+  const focusComposer = useCallback(() => composerRef.current?.focus(), []);
 
   // Not while a queued message is edited: what it replies to stays as it was sent.
   const canQuote = !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
@@ -596,7 +606,7 @@ export function ConversationChatColumn({
                 )
               }
               serverOff={serverOff}
-              pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
+              pendingAskCallId={cardShown ? pendingBatch?.callId : undefined}
               pendingSteers={pendingSteers}
               waitingIds={waitingIds}
               sending={outgoing}
@@ -621,7 +631,7 @@ export function ConversationChatColumn({
             name={assistantName ?? t("search.roleAssistant")}
             known={view.loaded && !view.fromCache}
             streaming={Boolean(view.state.streaming)}
-            asking={dockedDecisions.length > 0}
+            asking={cardShown}
           />
           {drop.dragging && <FileDropOverlay maxFileBytes={client.uploadLimits.maxFileBytes} />}
           {!readOnly &&
@@ -630,17 +640,16 @@ export function ConversationChatColumn({
                 <RoutineSecretWarning client={client} routine={notice.routine} name={notice.name} secrets={notice.secrets} />
               </div>
             ))}
-          {!readOnly && <McpSignInDock client={client} conversationId={id} notices={mcpSignIns.length ? mcpSignIns : NO_SIGN_INS} />}
-          {!readOnly && pendingSecretRequest && (
-            <div {...stylex.props(conversationStyles.decisionDock)}>
-              <SecretRequestCard key={pendingSecretRequest.id} client={client} conversationId={id} request={pendingSecretRequest} />
-            </div>
+          {!readOnly && (
+            <McpSignInDock client={client} conversationId={id} notices={mcpSignIns.length ? mcpSignIns : NO_SIGN_INS} onFocusLeft={focusComposer} />
           )}
-          {pendingBatch && (
-            <div
-              {...stylex.props(conversationStyles.decisionDock, dockedDecisions.length === 0 && conversationStyles.decisionDockEmpty)}
-              data-empty={dockedDecisions.length === 0 || undefined}
-            >
+          {!readOnly && pendingSecretRequest && (
+            <DockedCard key={pendingSecretRequest.id} onFocusLeft={focusComposer}>
+              <SecretRequestCard client={client} conversationId={id} request={pendingSecretRequest} />
+            </DockedCard>
+          )}
+          {pendingBatch && cardShown && (
+            <DockedCard onFocusLeft={focusComposer}>
               <DecisionCard
                 key={`${pendingBatch.callId}:${decisionResetTick}`}
                 questions={dockedDecisions}
@@ -648,7 +657,7 @@ export function ConversationChatColumn({
                 reveal={revealTick}
                 onDecide={(qId, answer) => void onDecide(qId, answer)}
               />
-            </div>
+            </DockedCard>
           )}
           {readOnly ? (
             <div {...stylex.props(conversationStyles.readOnlyBar)} role="status">
@@ -674,7 +683,9 @@ export function ConversationChatColumn({
               focusIfDraft={!jumpSeq}
               composerRef={composerRef}
               running={running}
+              questionWaits={cardShown && turnWaitsOn(pendingDecision)}
               stoppable={stoppable}
+              stopping={isStopping(view)}
               models={models}
               model={view.state.model ?? info?.model}
               thinking={view.state.thinkingLevel ?? models.thinking}

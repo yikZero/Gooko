@@ -4,7 +4,11 @@ import { contextBridge, type IpcRendererEvent, ipcRenderer, webUtils } from "ele
 import type { DesktopBridge, IpcEventMap, IpcInvokeMap, IpcSendMap, MenuSettingsSection } from "./ipc-contract.ts";
 
 const ask = <K extends keyof IpcInvokeMap>(channel: K, ...args: IpcInvokeMap[K]["args"]): Promise<IpcInvokeMap[K]["result"]> =>
-  ipcRenderer.invoke(channel, ...args);
+  ipcRenderer.invoke(channel, ...args).catch((reason: unknown) => {
+    // Electron puts the channel in front of the main process's own words, which are for a person to read.
+    const said = reason instanceof Error ? reason.message : String(reason);
+    throw new Error(said.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ""));
+  });
 const tell = <K extends keyof IpcSendMap>(channel: K, ...args: IpcSendMap[K]): void => ipcRenderer.send(channel, ...args);
 /** Hears what the main process pushes on a channel; returns how to stop. */
 function hear<K extends keyof IpcEventMap>(channel: K, listener: (...payload: IpcEventMap[K]) => void): () => void {

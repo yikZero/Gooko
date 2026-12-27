@@ -17,7 +17,8 @@ import { useClock } from "../../clock.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { errorText, settingsKeys } from "./queries.ts";
+import { errorText } from "../../requestError.ts";
+import { settingsKeys } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./settingsRules.ts";
 

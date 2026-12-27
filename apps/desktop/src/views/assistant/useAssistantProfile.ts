@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { AssistantProfile, AvatarChoice } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
-import { errorText } from "../settings/queries.ts";
+import { errorText } from "../../requestError.ts";
 
 const keys = {
   all: (id: string) => ["assistant", id] as const,

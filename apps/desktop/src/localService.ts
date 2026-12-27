@@ -2,7 +2,6 @@
 // window says so and offers to turn it on, instead of "Can't connect, retrying".
 import { useQuery } from "@tanstack/react-query";
 import { type GookoClient, useClient } from "./client.ts";
-import { t } from "./i18n.ts";
 
 export function useLocalPaused(client: GookoClient): boolean {
   // Only while there is no connection: a server that answers is not paused.
@@ -15,7 +14,3 @@ export function useLocalPaused(client: GookoClient): boolean {
   });
   return away && local.data?.paused === true;
 }
-
-/** What a call to the main process failed with, without the words Electron puts around it. */
-export const localServiceError = (reason: unknown): Error =>
-  new Error(String(reason).replace(/^Error: (Error invoking remote method 'gooko:\w+': )?(Error: )?/, "") || t("error.generic"));

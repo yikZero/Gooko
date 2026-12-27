@@ -75,10 +75,6 @@ export const conversationStyles = stylex.create({
     paddingBlock: 4,
     paddingInline: layout.columnInset,
   },
-  decisionDockEmpty: {
-    paddingBlock: 0,
-    paddingInline: 0,
-  },
 
   // Conversation stage & messages list
   chatStage: {

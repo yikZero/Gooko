@@ -3,7 +3,6 @@ import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
-import { sharedStyles } from "@/theme/shared.styles";
 import { type AssistantInfo, type ConnectionStatus, type GookoClient, type ProjectInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
@@ -62,8 +61,7 @@ export function SettingsPage({
   const isOwner = useClient(client, () => client.selfInfo?.user.role === "owner");
   const bodyRef = useRef<HTMLDivElement>(null);
   const controller = useSettingsSnapshot(client, section, onSaved);
-  const { snapshot, loading, error, retry } = controller;
-  const settings = snapshot?.settings;
+  const { error, retry } = controller;
   const activeProjectId = projectSectionId(section);
 
   const queryClient = useQueryClient();
@@ -76,7 +74,7 @@ export function SettingsPage({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [section]);
 
-  const loadError = !loading && !settings && error && (
+  const loadError = error && (
     <section {...stylex.props(settingsStyles.card)}>
       <div {...stylex.props(settingsStyles.row)}>
         <span {...stylex.props(settingsStyles.label)}>
@@ -182,12 +180,6 @@ export function SettingsPage({
           {section === "members" && isOwner && <MembersSettingsSection client={client} />}
           {section === "devices" && <DevicesSettingsSection client={client} status={status} controller={controller} loadError={loadError} />}
           {section === "about" && <AboutSettingsSection client={client} />}
-
-          {settings && error && (
-            <p role="alert" {...stylex.props(sharedStyles.note, sharedStyles.noteError, settingsStyles.bottomError)}>
-              {error}
-            </p>
-          )}
         </div>
       </div>
     </div>

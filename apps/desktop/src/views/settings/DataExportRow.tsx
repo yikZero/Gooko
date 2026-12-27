@@ -14,7 +14,8 @@ import { fileErrorMessage } from "../../files/fileSource.ts";
 import { downloadFile } from "../../files/useFileActions.tsx";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
-import { errorText, settingsKeys } from "./queries.ts";
+import { errorText } from "../../requestError.ts";
+import { settingsKeys } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 
 const EXPORT_URL = "gooko-file://export/";

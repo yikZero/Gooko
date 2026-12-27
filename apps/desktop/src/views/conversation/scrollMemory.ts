@@ -3,7 +3,15 @@
 // being hidden behind another page. Element Web keeps its place the same way.
 import { type RefObject, useLayoutEffect } from "react";
 
-export type ConversationScrollMemory = { readonly pinned: true } | { readonly pinned: false; readonly anchorId: string; readonly offsetTop: number };
+export type ConversationScrollMemory =
+  | { readonly pinned: true }
+  | {
+      readonly pinned: false;
+      readonly anchorId: string;
+      readonly offsetTop: number;
+      /** The newest entry they saw before leaving the bottom: what came since is news. */
+      readonly seen?: number;
+    };
 
 type Box = Pick<HTMLElement, "scrollTop" | "getBoundingClientRect" | "querySelector" | "querySelectorAll">;
 
@@ -57,6 +65,22 @@ export function getRememberedScrollPosition(id: string): ConversationScrollMemor
   return hit;
 }
 
+const onScreen = new Map<string, () => void>();
+
+/** The conversation is on screen: `down` takes it to its bottom. Returns how to say that it no longer is. */
+export function offerLatest(id: string, down: () => void): () => void {
+  onScreen.set(id, down);
+  return () => {
+    if (onScreen.get(id) === down) onScreen.delete(id);
+  };
+}
+
+/** Whoever looks at the conversation next sees its latest: on screen it goes there now, any other opens there. */
+export function showLatest(id: string): void {
+  rememberScrollPosition(id, { pinned: true });
+  onScreen.get(id)?.();
+}
+
 /** Forgets every remembered position (on unpair and in unit tests). */
 export function clearScrollMemory(): void {
   scrollMemory.clear();
@@ -72,20 +96,22 @@ export function RememberScrollPosition({
   scrollEl,
   pinned,
   placed,
+  seen,
 }: {
   conversationId: string;
   scrollEl: HTMLElement | null;
   pinned: RefObject<boolean>;
   /** Whether the position was placed yet: left before (a jump still on its way), the last one remembered stays. */
   placed: RefObject<boolean>;
+  seen: RefObject<number>;
 }): null {
   useLayoutEffect(() => {
     if (!scrollEl) return;
     return () => {
       if (scrollEl.clientHeight <= 0 || !placed.current) return;
       const anchor = pinned.current ? undefined : captureViewportAnchor(scrollEl);
-      rememberScrollPosition(conversationId, anchor ? { pinned: false, ...anchor } : { pinned: true });
+      rememberScrollPosition(conversationId, anchor ? { pinned: false, ...anchor, seen: seen.current } : { pinned: true });
     };
-  }, [conversationId, scrollEl, pinned, placed]);
+  }, [conversationId, scrollEl, pinned, placed, seen]);
   return null;
 }

@@ -13,7 +13,7 @@ import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient, McpImportPreview, McpServerConfig } from "../../client.ts";
 import { useT } from "../../i18n.ts";
-import { errorText } from "../settings/queries.ts";
+import { errorText } from "../../requestError.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
 import { readPastedMcp } from "./import-syntax.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";

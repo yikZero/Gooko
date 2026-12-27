@@ -42,11 +42,7 @@ export function SetupGate({
   children: ReactNode;
 }) {
   const t = useT();
-  // The role goes with the connection; setup keeps its place while that comes back.
-  const role = useClient(client, () => client.selfInfo?.user?.role);
-  const lastRole = useRef(role);
-  if (role) lastRole.current = role;
-  const owner = lastRole.current === "owner";
+  const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const { isLocal, host: hostName } = useHostPlace(client);
   const remote = !isLocal;
   const [status, setStatus] = useState<SetupStatus | undefined>();

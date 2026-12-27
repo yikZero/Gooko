@@ -214,6 +214,13 @@ export const Sidebar = memo(function Sidebar({
   useEffect(() => () => prefetchFrom(null), [prefetchFrom]);
 
   const [listScrolled, setListScrolled] = useState(false);
+  // Opened from elsewhere (search, a notification, just created), its row can be out of view.
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedListed = conversations.some((c) => c.id === selected);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when another row becomes the current one
+  useEffect(() => {
+    listRef.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+  }, [selected, selectedListed]);
 
   const buildContextItems = useCallback(
     (target: HTMLElement): ContextMenuItem[] => {
@@ -359,6 +366,7 @@ export const Sidebar = memo(function Sidebar({
                   onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && prefetchFrom(null)}
                 >
                   <div
+                    ref={listRef}
                     {...stylex.props(styles.listScroll, listScrolled && styles.listScrolled)}
                     onScroll={(e) => setListScrolled(e.currentTarget.scrollTop > 0)}
                   >

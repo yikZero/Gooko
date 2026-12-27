@@ -6,7 +6,8 @@ import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
-import { errorText, settingsKeys } from "./queries.ts";
+import { errorText } from "../../requestError.ts";
+import { settingsKeys } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 
 export function MachineAccessRow({ client }: { client: GookoClient }) {
