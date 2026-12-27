@@ -1,0 +1,92 @@
+[
+  {
+    "why": "code in a fence is as written, a search finds it",
+    "markdown": "Look:\n```python\ndef __init__(self):\n    # one *two* three\n    return a | b\n```\nDone",
+    "text": "Look:\ndef __init__(self):\n    # one *two* three\n    return a | b\nDone"
+  },
+  {
+    "why": "a code block that shows another one",
+    "markdown": "````md\n```sh\n- **x**\n```\n````\nend",
+    "text": "```sh\n- **x**\n```\nend"
+  },
+  {
+    "why": "a word with underscores inside",
+    "markdown": "call foo__bar__baz and snake_case_name now",
+    "text": "call foo__bar__baz and snake_case_name now"
+  },
+  {
+    "why": "a code span keeps its characters, and its backticks go",
+    "markdown": "use `__init__` or ``a`b`` and `**x**`",
+    "text": "use __init__ or a`b and **x**"
+  },
+  {
+    "why": "code on one line that starts with three backticks",
+    "markdown": "```npm test``` runs it\nnext",
+    "text": "npm test runs it\nnext"
+  },
+  {
+    "why": "escaped characters",
+    "markdown": "\\*not bold\\* and \\_\\_x\\_\\_",
+    "text": "*not bold* and __x__"
+  },
+  {
+    "why": "an address keeps its underscores and loses the emphasis around it",
+    "markdown": "**https://a.com/__tests__/b_c_** and <https://b.com/_x_>",
+    "text": "https://a.com/__tests__/b_c_ and https://b.com/_x_"
+  },
+  {
+    "why": "a link shows its words, one without words its address, a picture its description",
+    "markdown": "[**docs**](https://a.com/x_(1)) [](https://a.com/y) ![shot](/tmp/a.png)",
+    "text": "docs https://a.com/y shot"
+  },
+  {
+    "why": "emphasis goes, also beside Chinese",
+    "markdown": "中文**重点**中文 __粗__ *a* _b_ ***c*** ~~d~~ 中文__重点__中文",
+    "text": "中文重点中文 粗 a b c d 中文重点中文"
+  },
+  {
+    "why": "stars that are not emphasis",
+    "markdown": "2 * 3 * 4, 2*3*4, a ** b ** c",
+    "text": "2 * 3 * 4, 2*3*4, a ** b ** c"
+  },
+  {
+    "why": "headings, lists, tasks and quotes",
+    "markdown": "## Title\n- [x] done\n* item\n> > quoted\n1. first",
+    "text": "Title\ndone\nitem\nquoted\n1. first"
+  },
+  {
+    "why": "a table is its cells, its rule and a line across go",
+    "markdown": "| a | **b** |\n| --- | :-: |\n| 1 | 2 |\n\n---\nafter",
+    "text": "a · b\n1 · 2\n\nafter"
+  },
+  {
+    "why": "a pipe outside a table stays",
+    "markdown": "run ls | grep x",
+    "text": "run ls | grep x"
+  },
+  {
+    "why": "HTML that lays out text",
+    "markdown": "a<br>b <details><summary>More</summary>x</details> H<sub>2</sub>O a < b > c",
+    "text": "a b   More x  H 2 O a < b > c"
+  },
+  {
+    "why": "Gooko's own comments are not text",
+    "markdown": "Done.\n<!--gooko:todo Review the PR-->",
+    "text": "Done."
+  },
+  {
+    "why": "a comment cut short",
+    "markdown": "Done.\n<!--gooko:todo Rev",
+    "text": "Done."
+  },
+  {
+    "why": "lines that end in CRLF",
+    "markdown": "# T\r\n```\r\ncode\r\n```\r\n**b**\r",
+    "text": "T\ncode\nb"
+  },
+  {
+    "why": "code still open at the end",
+    "markdown": "a\n```\n__x__",
+    "text": "a\n__x__"
+  }
+]

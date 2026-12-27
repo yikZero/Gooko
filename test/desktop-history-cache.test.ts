@@ -180,6 +180,17 @@ describe("Desktop HistoryCache", () => {
     }
   });
 
+  it("finds code and names offline as they are written, not as Markdown would read their underscores", () => {
+    const cache = new HistoryCache(":memory:");
+    try {
+      const text = "Rename foo__bar__baz:\n```python\ndef __init__(self):\n```";
+      cache.save("main", 1, [{ seq: 1, id: "m1", kind: "assistant", parts: [{ type: "text", text }] }], 1);
+      for (const query of ["foo__bar", "__init__"]) assert.equal(cache.searchLocal(query).messages.length, 1, query);
+    } finally {
+      cache.close();
+    }
+  });
+
   it("supports local offline search across cached entries with snippet highlights", () => {
     const cache = new HistoryCache(":memory:");
     try {

@@ -211,6 +211,15 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     assert.equal(snippet.slice(s, e), "季度路线图");
   });
 
+  it("finds code as it is written, not as Markdown would read its underscores", () => {
+    const store = testStore(":memory:");
+    store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
+    store.appendEntries("main", [
+      makeMessage("code1", "assistant", "It fails here:\n```python\ndef __init__(self):\n```\nand in `src/__tests__/a.ts`, after ls | grep a."),
+    ]);
+    for (const query of ["__init__", "src/__tests__/a.ts", "ls | grep"]) assert.equal(store.search({ query }).messages.length, 1, query);
+  });
+
   it("handles CJK-adjacent ASCII/numbers, emoji, Markdown cleaning, surrogate-safe snippets, and İ case-folding", () => {
     const store = testStore(":memory:");
     store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
