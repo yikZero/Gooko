@@ -28,7 +28,7 @@ import {
   validateGitRef,
 } from "../src/projects.ts";
 
-import { extractLocalUrls, SessionRunner, stripAnsi } from "../src/sessions/runner.ts";
+import { extractLocalUrls, SessionRunner } from "../src/sessions/runner.ts";
 import { TEST_USER, zhError } from "./helpers.ts";
 
 const tempDirs: string[] = [];
@@ -314,7 +314,6 @@ describe("session workflow & git/PR helpers", () => {
     const live = runner.status("sess-run", true);
     assert.equal(live.status, "running");
     assert.ok(live.urls.includes("http://127.0.0.1:4123/app"));
-    assert.equal(stripAnsi("\u001b[32mhi\u001b[0m"), "hi");
     assert.deepEqual(extractLocalUrls("listening on `http://0.0.0.0:3000/` and http://[::]:5173?foo=1"), [
       "http://localhost:3000/",
       "http://localhost:5173?foo=1",

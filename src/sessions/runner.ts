@@ -11,14 +11,12 @@ import { withProjectEnv } from "../projects/session-env.ts";
 import type { Project } from "../projects.ts";
 import type { SessionRunnerState } from "../protocol.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
+import { terminalText } from "../shared/terminal-text.ts";
 
 const MAX_LOG_LINES = 250;
 const MAX_LINE_CHARS = 8192;
 const MAX_LOG_BYTES = 128 * 1024;
 const MAX_URLS = 8;
-const ESC = String.fromCharCode(0x1b);
-const BEL = String.fromCharCode(0x07);
-const ANSI_RE = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]|${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`, "g");
 const LOCAL_URL_RE = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):\d{2,5}(?:[/?#][^\s"'`<>)\]]*)?/gi;
 
 interface RunEntry {
@@ -44,10 +42,6 @@ export function extractLocalUrls(text: string): string[] {
   return found;
 }
 
-export function stripAnsi(text: string): string {
-  return text.replace(ANSI_RE, "");
-}
-
 export class SessionRunner {
   readonly #runs = new Map<string, RunEntry>();
   #closed = false;
@@ -57,10 +51,10 @@ export class SessionRunner {
     if (!entry) {
       return { configured, status: "idle", urls: [], log: "" };
     }
-    const partials = Object.values(entry.partial).filter(Boolean);
+    const partials = Object.values(entry.partial).map(terminalText).filter(Boolean);
     const urls = new Set(entry.urls);
     for (const partial of partials) {
-      for (const url of extractLocalUrls(stripAnsi(partial))) {
+      for (const url of extractLocalUrls(partial)) {
         if (urls.size < MAX_URLS) urls.add(url);
       }
     }
@@ -122,7 +116,7 @@ export class SessionRunner {
     entry.pgid = child.pid;
 
     const pushLine = (rawLine: string) => {
-      const cleanLine = cut(stripAnsi(rawLine), MAX_LINE_CHARS);
+      const cleanLine = cut(terminalText(rawLine), MAX_LINE_CHARS);
       for (const url of extractLocalUrls(cleanLine)) {
         if (!entry.urls.includes(url) && entry.urls.length < MAX_URLS) {
           entry.urls.push(url);

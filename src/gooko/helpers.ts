@@ -18,6 +18,7 @@ import type {
 import { leakedToolCallName, stripLeakedToolCalls } from "../shared/leaked-tool-call.ts";
 import { cut } from "../shared/message-format.ts";
 import { prBadgeOf } from "../shared/pr-tone.ts";
+import { terminalText } from "../shared/terminal-text.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
 import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
 
@@ -537,8 +538,7 @@ export function readTailLines(file: string, maxLines: number, maxBytes = 64 * 10
       if (n <= 0) break;
       offset += n;
     }
-    const text = buf.subarray(0, offset).toString("utf8");
-    const lines = text.split("\n");
+    const lines = terminalText(buf.subarray(0, offset).toString("utf8")).split("\n");
     if (start > 0 && lines.length > 1) lines.shift();
     return lines.slice(-maxLines).join("\n");
   } catch {
