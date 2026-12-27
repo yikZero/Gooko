@@ -1,6 +1,5 @@
 // The settings pages in their four groups: the settings sidebar lists them and the command palette jumps to them.
 import {
-  IconArrowRotateClockwise,
   IconBell,
   IconBook,
   IconChart1,
@@ -10,6 +9,7 @@ import {
   IconGlobe2,
   IconImac,
   IconKey1,
+  IconNoteCheck,
   IconPeople,
   IconPlugin1,
   IconProcessor,
@@ -48,8 +48,8 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
       {
         id: "automatic-features",
         labelKey: "settings.automatic",
-        icon: IconArrowRotateClockwise,
-        keywords: ["memory", "suggestions", "settle", "pr", "pull request", "记忆", "建议", "复查", "自动跟进"],
+        icon: IconNoteCheck,
+        keywords: ["automatic", "memory", "suggestions", "settle", "pr", "pull request", "自动", "记忆", "建议", "复查", "自动跟进"],
       },
       {
         id: "notifications",

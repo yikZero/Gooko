@@ -3,7 +3,7 @@ import Testing
 
 @testable import Gooko
 
-@Suite("Automatic features")
+@Suite("Memory & tasks")
 struct AutomaticSettingsTests {
     @Test("Shows each switch as the server says it")
     func readsTheServersAnswer() throws {

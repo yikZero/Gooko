@@ -97,7 +97,7 @@ public struct ConnectionSettingsView: View {
             NavigationLink {
                 AutomaticSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("automatic.title"), systemImage: "arrow.clockwise")
+                SettingsRowLabel(title: L10n.t("automatic.title"), systemImage: "checkmark.rectangle.portrait")
             }
         }
     }

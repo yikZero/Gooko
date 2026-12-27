@@ -118,7 +118,7 @@
 "notify.timeSensitive" = "Time-sensitive notifications";
 "notify.timeSensitiveFooter" = "Let assistants alert you even during quiet hours, up to 3 a day";
 
-"automatic.title" = "Automatic features";
+"automatic.title" = "Memory & tasks";
 "automatic.memory" = "Memory";
 "automatic.tasks" = "Tasks";
 "automatic.memoryCapture" = "Remember from conversations";
@@ -126,11 +126,11 @@
 "automatic.memoryRecall" = "Recall related memories";
 "automatic.memoryDream" = "Tidy memories nightly";
 "automatic.suggestions" = "Suggest tasks";
-"automatic.suggestionsHint" = "When off, only what you ask to note is kept";
+"automatic.suggestionsHint" = "When off, only tasks you ask to note are kept";
 "automatic.settleCheck" = "Review before finishing";
 "automatic.settleCheckHint" = "Sends unfinished work back once, using one extra model request";
 "automatic.autoFollowPrs" = "Follow PRs automatically";
-"automatic.autoFollowPrsHint" = "Handles failed checks, reviews, and conflicts, pushing and replying as you";
+"automatic.autoFollowPrsHint" = "Handles failed checks, reviews, and conflicts, pushing and replying on its own";
 
 /* Push notifications */
 "push.fallback.body" = "Couldn’t show a new message. Tap to read it.";

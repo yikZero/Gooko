@@ -118,7 +118,7 @@
 "notify.timeSensitive" = "紧急通知";
 "notify.timeSensitiveFooter" = "允许助手在免打扰时段发声提醒，每天最多 3 条";
 
-"automatic.title" = "自动功能";
+"automatic.title" = "记忆与任务";
 "automatic.memory" = "记忆";
 "automatic.tasks" = "任务";
 "automatic.memoryCapture" = "对话后自动记忆";
@@ -126,11 +126,11 @@
 "automatic.memoryRecall" = "回复前关联记忆";
 "automatic.memoryDream" = "每晚整理记忆";
 "automatic.suggestions" = "主动提建议";
-"automatic.suggestionsHint" = "关闭后，只保留你让它记下的事";
+"automatic.suggestionsHint" = "关闭后，只保留你让它记下的任务";
 "automatic.settleCheck" = "完成前复查";
 "automatic.settleCheckHint" = "没做完会返工一次，每次多用一次模型请求";
 "automatic.autoFollowPrs" = "自动跟进 PR";
-"automatic.autoFollowPrsHint" = "处理失败的检查、评审意见和冲突，以你的名义推送和回复";
+"automatic.autoFollowPrsHint" = "处理失败的检查、评审意见和冲突，并直接推送和回复";
 
 /* Push notifications */
 "push.fallback.body" = "新消息没能显示，点开查看";
