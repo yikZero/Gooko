@@ -1038,6 +1038,7 @@ export interface ScheduleRunInfo {
   readonly startedAt: number;
   readonly finishedAt: number | null;
   readonly status: ScheduleRunStatus;
+  /** What it came to, in short: on one line without Markdown where the runs are listed. */
   readonly summary?: string;
   readonly notified: boolean;
   /** The slot it was due at (scheduled runs; a late catch-up starts after it). */
