@@ -9,6 +9,7 @@ import type { DraftToolCall, LiveDraft, LiveEvent, QueuedMessage, RetryStatus } 
 import { withScratch } from "./scratch.ts";
 import { endedTool, isBlockIndex, runningParts, startedTool, streamedParts, tailedTool } from "./shared/draft-parts.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { terminalText } from "./shared/terminal-text.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { WRAP_UP_TOOL } from "./shared/wrap-up.ts";
 import type { ConversationRow, Store } from "./store.ts";
@@ -188,8 +189,7 @@ export function toolOutputTail(partial: unknown): string | undefined {
     // Only the end matters: a long output is not split whole.
     const lines = block.text.slice(-4096).split(/\r?\n|\r/);
     for (let j = lines.length - 1; j >= 0; j--) {
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal escape sequences
-      const line = lines[j]!.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").trim();
+      const line = terminalText(lines[j]!).trim();
       if (!line) continue;
       // Either cut can split a surrogate pair; a lone half is not valid JSON text for the apps.
       const whole = (line.length > TAIL_CHARS ? `${line.slice(0, TAIL_CHARS - 1)}…` : line).replace(/[\uD800-\uDFFF]/gu, "");

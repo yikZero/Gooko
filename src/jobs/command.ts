@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { safeSlice } from "../shared/message-format.ts";
+import { terminalText } from "../shared/terminal-text.ts";
 
 /** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. The wrapper's own
  * messages ("Killed: 9 /bin/bash -c ...") stay out of the output, and it outlives a command that signals its whole
@@ -30,9 +31,6 @@ export function readExit(logPath: string): number | undefined {
   }
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escape sequences (colours, cursor moves) are not output anyone reads
-const TERMINAL_ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
-
 /** The last lines of a log, from its last 16 KB. */
 export function logTail(logPath: string, lines: number, chars: number): string {
   let fd: number | undefined;
@@ -42,11 +40,7 @@ export function logTail(logPath: string, lines: number, chars: number): string {
     const length = Math.min(size, 16 * 1024);
     const buf = Buffer.alloc(length);
     const read = readSync(fd, buf, 0, length, size - length);
-    const text = buf
-      .subarray(0, read)
-      .toString("utf8")
-      .replace(TERMINAL_ESCAPES, "")
-      .replace(/\r(?!\n)/g, "\n");
+    const text = terminalText(buf.subarray(0, read).toString("utf8")).replace(/\r(?!\n)/g, "\n");
     const tail = text
       .split("\n")
       .filter((line, index, all) => index < all.length - 1 || line)
