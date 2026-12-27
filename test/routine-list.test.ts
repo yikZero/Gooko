@@ -1,4 +1,5 @@
-// list_schedules as an assistant reads it: a summary that fits one tool result, and one routine whole by id.
+// The routines as they are listed: to an assistant (list_schedules), a summary that fits one tool result and one routine
+// whole by id; to the apps, in the order they show them.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -8,6 +9,7 @@ import { test } from "node:test";
 import { MAX_BRIDGE_JSON_CHARS, serializeBridgeJson } from "../extensions/bridge-format.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
+import { routineAnswers } from "../src/routines/requests.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
@@ -53,6 +55,30 @@ test("list_schedules leaves prompts and scripts out, so many routines still arri
     assert.equal(one.schedule.precheckScript, store.getSchedule("watch-3")!.precheckScript);
     assert.ok(one.schedule.prompt.length > 3000);
     await assert.rejects(list({ id: "nope" }), zhError(/没有这个定时任务/));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the apps get the routines in the order they run next, a paused one by when it would, those that never will last", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gooko-routine-order-"));
+  try {
+    const store = testStore(join(dir, "app.sqlite"));
+    const at = (days: number) => Date.now() + days * 86_400_000;
+    const add = (id: string, enabled: boolean, runAt?: number) =>
+      store.upsertSchedule({ ...validateScheduleInput({ userId: TEST_USER, id, name: id, kind: runAt ? "once" : "manual", runAt, enabled, prompt: "p" }), id });
+    add("by-hand", true);
+    add("paused-in-4-days", false, at(4));
+    add("in-3-days", true, at(3));
+    add("paused-in-2-days", false, at(2));
+    add("tomorrow", true, at(1));
+    const ctx = { store, secrets: { knownPermanentNames: () => [] } } as unknown as Parameters<typeof routineAnswers>[0];
+    const call = { client: { userId: TEST_USER, language: "en" } } as unknown as Parameters<typeof routineAnswers>[1];
+    const { schedules } = await routineAnswers(ctx, call)["schedules.list"](call as never);
+    assert.deepEqual(
+      schedules.map((s) => s.id),
+      ["tomorrow", "paused-in-2-days", "in-3-days", "paused-in-4-days", "by-hand"],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

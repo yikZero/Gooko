@@ -8,6 +8,9 @@ import { localizeBuiltinSchedule } from "./builtins.ts";
 import { clearRoutineFailureStreak, hasEnded, upcomingRuns } from "./scheduler.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, withMissingSecrets } from "./secrets.ts";
 
+/** When a listed routine runs next, for a paused one when it would: the apps list them in this order, those that never will last. */
+const nextOf = (schedule: ScheduleInfo): number => schedule.upcoming?.[0] ?? schedule.nextRunAt ?? Number.MAX_SAFE_INTEGER;
+
 export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"routines"> {
   /** As the apps list it. */
   const listed = (schedule: ScheduleInfo): ScheduleInfo => ({
@@ -21,7 +24,8 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
         schedules: ctx.store
           .listSchedules()
           .filter((s) => s.userId === client.userId)
-          .map(listed),
+          .map(listed)
+          .sort((a, b) => nextOf(a) - nextOf(b)),
       };
     },
     "schedules.save": ({ typed, str, bool, strings, need }) => {
