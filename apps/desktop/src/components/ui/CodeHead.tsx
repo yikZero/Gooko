@@ -22,7 +22,10 @@ function LanguageMark({ mark }: { mark: CodeMark | undefined }) {
       aria-hidden="true"
     >
       {mark ? (
-        <path d={mark.path} fill="currentColor" />
+        <>
+          {mark.plate && <path d={mark.plate.path} fill={mark.plate.color} />}
+          <path d={mark.path} fill="currentColor" />
+        </>
       ) : (
         <path
           d={FILE_ICONS.marks.code.line}

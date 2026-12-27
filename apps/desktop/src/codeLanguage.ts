@@ -1,5 +1,6 @@
-// What a language is called and its mark, for the line over a piece of code. The marks are Simple Icons (CC0); one
-// without a color is black and follows the text, and `dark` is a color too dark for the dark theme, made lighter.
+// What a language is called and its mark, for the line over a piece of code. The names are Shiki's, the marks Simple
+// Icons (CC0). A mark without a color is black and follows the text. A color too near the line's ground in one theme is
+// moved there in lightness only (at least 3 to 1 in light, 2.2 for a yellow; 4.2 in dark).
 import LANGUAGES from "./codeLanguages.json";
 
 export interface CodeMark {
@@ -7,7 +8,10 @@ export interface CodeMark {
   /** In px, if not the usual 14: a full square is drawn smaller and a wide mark larger, so all look the same size. */
   readonly size?: number;
   readonly color?: string;
+  /** Its color in the dark theme, if another. */
   readonly dark?: string;
+  /** What shows through its cut-out letters: white on TypeScript's blue in both themes, not the line's ground. */
+  readonly plate?: { readonly path: string; readonly color: string };
 }
 
 interface CodeLanguage {
