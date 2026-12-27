@@ -372,6 +372,8 @@ struct TaskTests {
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
             #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))
+            // A date in another year says which.
+            #expect(TaskText.time(nowMs + 30 * 86_400_000, now: now).contains("2027"))
         }
         L10n.withLanguage(.zhHans) {
             #expect(line(TaskRowText(word: .ready, line: "PR #12 已合并")) == "可完成：PR #12 已合并")

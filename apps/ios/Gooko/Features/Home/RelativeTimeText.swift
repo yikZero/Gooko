@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// How long ago something happened, as a list row says it.
+/// How long ago something happened, as a list row says it. The desktop app has the same rule (`agoOf` in
+/// apps/desktop/src/time.ts), as time passes without the server: test/fixtures/relative-times.json holds both to it.
 enum RelativeTime: Equatable {
     case justNow
     case minutes(Int)

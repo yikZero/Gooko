@@ -40,13 +40,15 @@ enum TaskText {
         return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// A moment (ms) as a row says it: the time alone today, else the day and the time.
+    /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another
+    /// one.
     static func time(_ ms: Double, now: Date = Date()) -> String {
         let date = Date(timeIntervalSince1970: ms / 1000)
-        if TaskDate.gregorianCalendar().isDate(date, inSameDayAs: now) {
-            return date.formatted(.dateTime.hour().minute().locale(L10n.currentLocale))
-        }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(L10n.currentLocale))
+        let calendar = TaskDate.gregorianCalendar()
+        let clock = Date.FormatStyle.dateTime.hour().minute().locale(L10n.currentLocale)
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(clock) }
+        let day = clock.month(.abbreviated).day()
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? day : day.year())
     }
 
     static func shelfTitle(_ shelf: TaskInbox.Shelf) -> String {
