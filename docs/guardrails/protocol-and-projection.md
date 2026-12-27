@@ -87,6 +87,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
   a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
+- **I9a What a command printed is text to read.** Its output, live or stored, and any log go to the apps through
+  `terminalText` (`src/shared/terminal-text.ts`), which takes out colors, link and cursor codes. The apps strip nothing.
 - **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back
   to the newest entry that begins a turn (`alignedEntries` in `src/conversation-runtime.ts`; `turnStartBetween` in
   `src/store-windows.ts` matches `opensTurn` in `src/shared/turn-start.ts`: an owner's user message, or a trigger stored
