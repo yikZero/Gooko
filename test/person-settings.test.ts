@@ -231,3 +231,15 @@ test("quiet hours are off until a person turns them on; stored ones are kept", (
   assert.deepEqual(loadPersonSettings(home, bob.id).quietHours, { enabled: true, start: "23:00", end: "07:30" });
   assert.deepEqual(loadPersonSettings(home, TEST_USER).quietHours.enabled, false);
 });
+
+test("a change of one notification setting leaves the ones another device changed meanwhile", async () => {
+  const { home, store } = setup();
+  const ctx = { home, store } as never;
+  const save = (change: Record<string, unknown>) => saveSettingsRequest(ctx, change, client(TEST_USER, "owner"));
+  await save({ push: { sessionAskUser: false } });
+  await save({ push: { alwaysPushToPhone: true } });
+  assert.deepEqual(loadPersonSettings(home, TEST_USER).push, { enabled: true, alwaysPushToPhone: true, sessionAskUser: false });
+  await save({ quietHours: { start: "23:00" } });
+  await save({ quietHours: { enabled: true } });
+  assert.deepEqual(loadPersonSettings(home, TEST_USER).quietHours, { enabled: true, start: "23:00", end: "09:00" });
+});
