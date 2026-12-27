@@ -276,6 +276,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   does it lie over the picture.
 - A day is picked with `DateField` (a field) or `DatePicker` (any button), a time of day with `ClockField`; in a menu the
   `Calendar` stands in the menu itself. Biome refuses the browser's own date and time fields: their popup cannot be styled.
+- How a group of settings works, where its rows cannot say it, is an `InfoTip` beside the heading: a few lines on hover, on
+  a click or from the keyboard. What one needs in order to choose stays in the open, as the row's hint.
 - Controls side by side are one height, and one size is one height: buttons, fields, selects and segmented controls are
   24 · 28 · 32 (sm · md · lg, `controlHeight`). Medium is the usual one: fields, a search that stands alone, the actions
   in a dialog's body and footer. Small is for a settings row's button, a label's own action ("More" beside "Avatar"), a

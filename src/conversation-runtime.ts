@@ -5,6 +5,7 @@ import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
+import type { ListedExtras } from "./conversation-hooks.ts";
 import type { TrackedQueuedItem } from "./conversation-queue.ts";
 import { arrangeAs, fitPendingNotes, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import {
@@ -223,11 +224,7 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
   };
 }
 
-export function buildConversationInfo(
-  row: ConversationRow,
-  runtime: Runtime | undefined,
-  extra?: Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs" | "waiting">>,
-): ConversationInfo {
+export function buildConversationInfo(row: ConversationRow, runtime: Runtime | undefined, extra?: ListedExtras): ConversationInfo {
   const active = activeRunOf(runtime?.runs);
   return {
     id: row.id,

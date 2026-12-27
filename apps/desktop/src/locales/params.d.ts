@@ -424,4 +424,6 @@ export interface MessageParams {
   "routines.unfinished": { readonly count: string | number };
   "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
   "project.primaryNamed": { readonly name: string | number };
+  "settings.followAdmin": { readonly name: string | number };
+  "picker.followDefault": { readonly name: string | number };
 }

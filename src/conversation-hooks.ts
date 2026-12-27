@@ -35,6 +35,9 @@ export interface Launch {
   readonly env?: Record<string, string>;
 }
 
+/** What a conversation's owner knows of it beyond its row (src/gooko/listed.ts). */
+export type ListedExtras = Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "ownModel" | "runningJobs" | "pendingJobs" | "waiting">>;
+
 /** What the layer above the host (Gooko: main conversation, sessions) plugs in. */
 export interface HostHooks {
   launch?(row: ConversationRow): Promise<Launch>;
@@ -55,8 +58,8 @@ export interface HostHooks {
   settled?(row: ConversationRow, run: SettledRun): void;
   /** Entries newly copied into the projection. */
   stored?(row: ConversationRow, entries: readonly unknown[]): void;
-  /** Optional in-memory status overlay (cached PR badge, active setup stage, running jobs, waiting for an answer) attached to ConversationInfo. */
-  enrich?(row: ConversationRow): Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs" | "waiting">> | undefined;
+  /** What `ConversationInfo` says of a conversation beyond its row. */
+  enrich?(row: ConversationRow): ListedExtras;
   /** Persistent non-blocking notices (routine secrets, MCP sign-ins) docked above the composer. */
   dockNotices?(id: string): readonly DockNotice[];
   /** Called when a conversation's running state transitions (for status tracking). */

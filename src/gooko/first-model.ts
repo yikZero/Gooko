@@ -95,8 +95,9 @@ export class FirstModel {
 
   /** The defaults: for the main conversation, assistants and tasks. */
   #chosen(): string[] {
-    const settings = settingsFor(this.#o.home, this.#o.store.accounts.owner().id);
-    return [mainUses(settings).model, assistantUses(settings).model, settings.model];
+    const { home, store } = this.#o;
+    const owner = store.accounts.owner().id;
+    return [mainUses(home, owner).model, assistantUses(home, owner).model, settingsFor(home, owner).model];
   }
 
   /** No account, or a choice only the person can make. */

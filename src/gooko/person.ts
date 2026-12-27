@@ -8,7 +8,7 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { settleSharedOff, writeEffectiveMcp } from "../mcp/layers.ts";
 import { mainOf, personDataDir, personGookoDir, personPiDir } from "../people.ts";
-import { mainUses, settingsFor } from "../settings.ts";
+import { mainUses, moveMainModel } from "../settings.ts";
 import type { Store } from "../store.ts";
 
 export function ensurePersonGooko(home: GookoHome, store: Store, host: ConversationHost, userId: string): void {
@@ -25,20 +25,25 @@ export function ensurePersonGooko(home: GookoHome, store: Store, host: Conversat
     title: "Gooko",
     userId,
     ownerConversation: id,
-    ...mainUses(settingsFor(home, userId)),
+    ...mainUses(home, userId),
   });
   host.listChanged();
 }
 
-/** At start: everyone who is not disabled has theirs. Returns their ids. */
+/** At start: everyone who is not disabled has theirs, on the model it is to run on. Returns their ids. */
 export function ensureEveryonesGooko(home: GookoHome, store: Store, host: ConversationHost): string[] {
+  moveMainModel(home, store.accounts.owner().id);
   const users = store.accounts.listUsers();
   settleSharedOff(
     home,
     users.map((user) => user.id),
   );
   const ids = users.flatMap((user) => (user.status === "disabled" ? [] : [user.id]));
-  for (const id of ids) ensurePersonGooko(home, store, host, id);
+  for (const id of ids) {
+    ensurePersonGooko(home, store, host, id);
+    const { model, thinking } = mainUses(home, id);
+    store.setModel(mainOf(id), model, thinking);
+  }
   return ids;
 }
 

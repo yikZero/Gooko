@@ -172,8 +172,6 @@ export interface AppSettings {
   readonly worktreeRoot: string;
   readonly browseRoots: readonly string[];
   readonly model: string;
-  readonly mainModel?: string;
-  readonly mainThinkingLevel?: string;
   readonly thinkingLevel?: string;
   readonly assistantModel?: string;
   readonly assistantThinkingLevel?: string;
@@ -230,8 +228,15 @@ export interface SettingsSnapshot {
   readonly httpProxySource: "env" | "settings" | "direct" | "unset";
   /** What decides `listenOnNetwork`: GOOKO_BIND on the host (Settings cannot change it), or the owner's setting. */
   readonly listenOnNetworkSource: "env" | "settings";
-  /** A member's own model defaults (the rest follows the owner's). */
+  /** What this person chose for themselves, also what cannot be used now (`settings` has what counts); the owner's defaults are the shared ones. */
   readonly ownDefaults: Readonly<Record<string, string>>;
+  /** The owner's defaults, which count for everyone who chose nothing. */
+  readonly sharedDefaults: {
+    readonly model: string;
+    readonly thinkingLevel?: string;
+    readonly assistantModel: string;
+    readonly assistantThinkingLevel?: string;
+  };
   /** The owner's view: each person's usage. */
   readonly people?: readonly PersonUsage[];
 }
@@ -242,8 +247,6 @@ export interface SettingsChange {
   readonly worktreeRoot?: string;
   readonly browseRoots?: readonly string[];
   readonly model?: string;
-  readonly mainModel?: string;
-  readonly mainThinkingLevel?: string;
   readonly thinkingLevel?: string;
   readonly assistantModel?: string;
   readonly assistantThinkingLevel?: string;

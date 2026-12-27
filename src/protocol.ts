@@ -468,6 +468,8 @@ export interface ConversationInfo {
   readonly workspaces?: readonly SessionWorkspace[];
   /** provider/model. */
   readonly model?: string;
+  /** Gooko or an assistant on a model chosen for it; left out, it follows its person's default. */
+  readonly ownModel?: true;
   /** Finished a run the owner has not looked at. */
   readonly unread: boolean;
   /** The first message, when it was never handed to the agent (to resend). */

@@ -246,7 +246,7 @@ export function readHistory(
 
 /** Automatic per-turn recall from the conversation's own memory/ (main & assistants only). */
 export function autoRecall(
-  home: Pick<GookoHome, "root">,
+  home: Pick<GookoHome, "root" | "piDir">,
   store: Store,
   row: ConversationRow,
   input: { text?: unknown; exclude?: unknown },

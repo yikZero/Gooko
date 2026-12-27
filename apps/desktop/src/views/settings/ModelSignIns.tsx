@@ -147,12 +147,7 @@ export function ModelSignIns({
   return (
     <>
       {!embedded && (
-        <SettingsSectionHeader
-          title={t("modelAuth.section")}
-          description={t(hasOthers ? "modelAuth.sectionHint" : "modelAuth.sectionHintSolo")}
-          first
-          action={addBtn}
-        />
+        <SettingsSectionHeader title={t("modelAuth.section")} description={hasOthers ? t("modelAuth.sectionHint") : undefined} first action={addBtn} />
       )}
       {error && !list ? (
         <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>

@@ -23,7 +23,9 @@ const EFFORT_KEY = {
 } as const;
 
 export function ModelPicker({
-  models,
+  models: offered,
+  defaultModel,
+  followsDefault = false,
   value,
   onChange,
   thinking,
@@ -35,6 +37,10 @@ export function ModelPicker({
   side = "top",
 }: {
   models: PickerModel[];
+  /** An assistant's default model, first in the list as the choice "" (follow it). */
+  defaultModel?: PickerModel;
+  followsDefault?: boolean;
+  /** The model in use. */
   value: string;
   onChange: (id: string) => void;
   thinking: boolean;
@@ -48,11 +54,16 @@ export function ModelPicker({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(value);
+  const picked = defaultModel && followsDefault ? "" : value;
+  const [active, setActive] = useState(picked);
   const list = useRef<HTMLDivElement>(null);
   // How it last closed: a click elsewhere or focus moving on leaves the focus where the person put it.
   const closedBy = useRef<string | undefined>(undefined);
   const uid = useId();
+  const models = useMemo(
+    () => (defaultModel ? [{ ...defaultModel, id: "", name: t("picker.followDefault", { name: defaultModel.name }), group: undefined }, ...offered] : offered),
+    [offered, defaultModel, t],
+  );
   const groups = useMemo(() => {
     const all: { label?: string; models: PickerModel[] }[] = [];
     for (const m of models) {
@@ -62,7 +73,7 @@ export function ModelPicker({
     }
     return all;
   }, [models]);
-  const current = models.find((m) => m.id === value);
+  const current = offered.find((m) => m.id === value);
   const efforts = current?.efforts ?? ["low", "medium", "high"];
   const canDisable = current?.canDisableThinking ?? true;
   const showEffort = efforts.length > 0 && (thinking || !canDisable);
@@ -71,7 +82,7 @@ export function ModelPicker({
   const setOpenAll = (next: boolean, details?: { reason: string }) => {
     closedBy.current = next ? undefined : details?.reason;
     setOpen(next);
-    if (next) setActive(models.some((m) => m.id === value) ? value : (models[0]?.id ?? value));
+    if (next) setActive(models.some((m) => m.id === picked) ? picked : (models[0]?.id ?? picked));
     onOpenChange?.(next);
   };
   const pick = (id: string) => {
@@ -95,7 +106,7 @@ export function ModelPicker({
     if (next === undefined) return;
     e.preventDefault();
     const id = models[next]?.id;
-    if (id) {
+    if (id !== undefined) {
       setActive(id);
       showOption(id);
     }
@@ -161,15 +172,15 @@ export function ModelPicker({
                       id={optionId(m.id)}
                       role="option"
                       tabIndex={-1}
-                      aria-selected={m.id === value}
+                      aria-selected={m.id === picked}
                       data-highlighted={m.id === active ? "" : undefined}
                       {...stylex.props(floatingStyles.item)}
                       onClick={() => pick(m.id)}
                       onMouseMove={() => setActive(m.id)}
                     >
                       {m.icon && <span {...stylex.props(floatingStyles.icon)}>{m.icon}</span>}
-                      <span {...stylex.props(floatingStyles.label, m.id === value && styles.optionOn)}>{m.name}</span>
-                      {m.id === value && <Tick />}
+                      <span {...stylex.props(floatingStyles.label, m.id === picked && styles.optionOn)}>{m.name}</span>
+                      {m.id === picked && <Tick />}
                     </div>
                   ))}
                 </div>

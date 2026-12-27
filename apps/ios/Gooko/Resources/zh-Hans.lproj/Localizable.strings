@@ -533,7 +533,7 @@
 "modelError.contextLength" = "对话超出了上下文上限";
 "modelError.rateLimit" = "模型服务请求过于频繁，稍等一会儿再试";
 "modelError.overloaded" = "模型服务正忙，稍后再试";
-"modelError.auth" = "模型登录已失效，请在电脑上重新登录";
+"modelError.auth" = "模型登录已失效，需要在电脑上重新登录";
 "modelError.timeout" = "模型服务响应超时";
 "modelError.network" = "连不上模型服务";
 "modelError.server" = "模型服务暂时出错";

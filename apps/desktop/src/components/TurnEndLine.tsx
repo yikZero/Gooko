@@ -75,7 +75,13 @@ export function TurnEndLine({
     if (stop.errorKind) {
       const i18nKey = ERROR_I18N_KEY[stop.errorKind];
       const title = t(`chat.modelError.${i18nKey}`);
-      text = latest && isHinted(i18nKey) ? t("chat.modelErrorLine", { title, hint: t(`chat.modelErrorHint.${i18nKey}`) }) : title;
+      const hint =
+        stop.errorKind === "auth" && !onOpenSettings
+          ? t("chat.modelErrorHint.authMember")
+          : isHinted(i18nKey)
+            ? t(`chat.modelErrorHint.${i18nKey}`)
+            : undefined;
+      text = latest && hint ? t("chat.modelErrorLine", { title, hint }) : title;
       details = stop.raw;
       recoverySection = latest ? modelErrorSettingsSection(stop.errorKind) : undefined;
     } else {

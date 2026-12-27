@@ -25,6 +25,7 @@ import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
 import { type ModelChoices, thinkingFor, thinkingOptions } from "../../models.ts";
+import { homeIdOf } from "../../navigation.ts";
 import {
   type CadenceForm,
   cadenceFields,
@@ -173,8 +174,8 @@ export function RoutineEditor({
   ];
   // The levels the model its runs will use takes (this routine's, else its assistant's, else the default).
   const runModel = (own: string) => {
-    const chosen = assistant ? assistants.find((a) => a.id === assistant)?.model : client.conversations.find((c) => c.kind === "main")?.model;
-    const id = own || chosen || models.assistantFallback || models.fallback;
+    const target = assistant ? assistants.find((a) => a.id === assistant)?.conversationId : homeIdOf(client.conversations);
+    const id = own || client.conversations.find((c) => c.id === target)?.model || models.assistantFallback || models.fallback;
     return models.models.find((m) => m.id === id);
   };
   const levels = thinkingOptions(runModel(model), thinking, t("routines.modelDefault"), t);
