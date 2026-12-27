@@ -8,15 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { isDriverRelease } from "./cua-binary.ts";
+import type { DriverPermissions } from "./cua-daemon.ts";
 import { fileSha256 } from "./sha256.ts";
-import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState, olderThanTested } from "./shared/cua-driver.ts";
+import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState } from "./shared/cua-driver.ts";
 
 const execFileAsync = promisify(execFile);
-
-export interface DriverPermissions {
-  readonly accessibility: boolean;
-  readonly screenRecording: boolean;
-}
 
 class InstallError extends Error {
   readonly reason: CuaInstallFailure;
@@ -45,16 +42,19 @@ export const driverRequirement = ({ bundleId, teamId }: Pick<typeof CUA_DRIVER_R
 
 /**
  * Puts the pinned CuaDriver.app into /Applications. Nothing of the archive runs before its size, SHA-256 and signature
- * are right, and the app appears there whole or not at all. One that is there already is left alone.
+ * are right, and the app appears there whole or not at all. Another release of it is replaced: macOS keeps the
+ * permissions, which are the maker's and the identifier's, not the file's.
  */
 export async function installCuaDriver(options: InstallOptions = {}): Promise<void> {
   const { proxy, onState, signal, release = CUA_DRIVER_RELEASE, applications = "/Applications" } = options;
   const run: Run = options.run ?? ((file, args, extra) => execFileAsync(file, [...args], { ...extra, ...(signal ? { signal } : {}) }));
   const target = join(applications, "CuaDriver.app");
-  // Only asked for when no driver was found: what is there has none in it, and is not Gooko's to throw away.
-  if (existsSync(target)) throw new InstallError("other", `${target} is there without a driver in it`);
+  // Something else of that name is not Gooko's to throw away.
+  if (existsSync(target) && !existsSync(join(target, "Contents", "MacOS", "cua-driver")))
+    throw new InstallError("other", `${target} is there without a driver in it`);
   const work = mkdtempSync(join(tmpdir(), "gooko-cua-install-"));
   const beside = join(applications, `.CuaDriver-${randomBytes(4).toString("hex")}.app`);
+  const before = `${beside}.old`;
   const archive = join(work, "driver.tar.gz");
   const percent = () => {
     try {
@@ -88,24 +88,29 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
       throw new InstallError(denied ? "permission" : "other", `ditto: ${String(error).slice(0, 300)}`);
     });
     signal?.throwIfAborted();
-    if (!existsSync(target)) renameSync(beside, target);
+    const replacing = existsSync(target);
+    try {
+      if (replacing) renameSync(target, before);
+      renameSync(beside, target);
+    } catch (error) {
+      if (replacing && !existsSync(target)) renameSync(before, target);
+      throw new InstallError(
+        (error as NodeJS.ErrnoException).code === "EACCES" || (error as NodeJS.ErrnoException).code === "EPERM" ? "permission" : "other",
+        String(error),
+      );
+    }
   } finally {
     clearInterval(progress);
     rmSync(work, { recursive: true, force: true });
     rmSync(beside, { recursive: true, force: true });
+    if (existsSync(target)) rmSync(before, { recursive: true, force: true });
   }
 }
 
-/** The app `bin` is in when it can be asked the way below; an older driver may take that for something else. */
+/** The app `bin` is in when it can be asked the way below; another release may take that for something else. */
 async function askableApp(bin: string): Promise<string | undefined> {
-  try {
-    const app = /^(.+\.app)\/Contents\/MacOS\//.exec(realpathSync(bin))?.[1];
-    if (!app) return undefined;
-    const { stdout } = await execFileAsync("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", join(app, "Contents", "Info.plist")]);
-    return olderThanTested(stdout.trim()) ? undefined : app;
-  } catch {
-    return undefined;
-  }
+  const app = /^(.+\.app)\/Contents\/MacOS\//.exec(existsSync(bin) ? realpathSync(bin) : "")?.[1];
+  return app && (await isDriverRelease(bin)) ? app : undefined;
 }
 
 /** Whether Gooko can have macOS ask for this driver's permissions. */

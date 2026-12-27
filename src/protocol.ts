@@ -1155,7 +1155,7 @@ export interface AutomationStatusResponse {
   readonly browser: {
     readonly settings: AutomationControlSettings;
     readonly available: boolean;
-    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host. */
+    /** Google Chrome, Microsoft Edge or Brave is on the host. */
     readonly chrome: boolean;
     readonly running: boolean;
     readonly profileDir: string;
@@ -1169,6 +1169,7 @@ export interface AutomationStatusResponse {
     readonly binaryPath?: string;
     readonly connected: boolean;
     readonly version?: string;
+    /** The driver that is there is another release than the one Gooko works with: nothing uses it until it is changed. */
     readonly latestVersion?: string;
     readonly updateAvailable?: boolean;
     readonly healthOverall?: "ok" | "degraded" | "failed";
@@ -1182,7 +1183,7 @@ export interface AutomationStatusResponse {
       readonly install?: CuaInstallState;
       /** macOS 27.3 and later: Accessibility is System & App Protection Override, where the person adds the driver themselves. */
       readonly addByHand?: boolean;
-      /** This driver (an old one, or not the app) cannot be asked for: its person switches the permissions on. */
+      /** This driver (not the app) cannot be asked for: its person switches the permissions on. */
       readonly manual?: boolean;
     };
     readonly toolCount: number;

@@ -3,11 +3,12 @@
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { assistantDir, assistantSlugFromId, listAssistants, memoryIndex, ownerPromptBlock, readAssistant, readUserContext } from "../assistant.ts";
-import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
+import { findCuaDriverBinary } from "../cua-binary.ts";
 import type { GookoHome } from "../home.ts";
 import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import type { Machines } from "../machines/machines.ts";
+import { findChrome } from "../managed-chrome.ts";
 import { mcpSetup } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
@@ -180,12 +181,27 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
   ].join("\n");
 }
 
+/** What the browser and the computer tools need on the host; without it they are not offered. */
+interface AutomationPrograms {
+  readonly browser: boolean;
+  readonly computer: boolean;
+}
+
 /**
- * No cua-driver on the host, so no browser or computer tools: said once, so a request for them gets pointed to where it is
- * installed instead of a guess. Nothing is asked of the person on day one (they opt in later).
+ * Said once for what is missing, so a request for it gets pointed to where it is installed instead of a guess. Nothing
+ * is asked of the person on day one (they opt in later).
  */
-export function automationMissing(member: boolean): string {
-  return `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, say ${member ? "the admin" : "they"} can set them up ${whereToSetUpCuaDriver(process.platform)}.`;
+function automationMissing({ browser, computer }: AutomationPrograms, member: boolean): string | undefined {
+  const who = member ? "the admin" : "they";
+  const lines = [
+    browser
+      ? undefined
+      : `Browser control is not set up on ${THIS_MACHINE} (no Google Chrome, Microsoft Edge or Brave). If your person asks for it, say ${who} can install one of them there.`,
+    computer
+      ? undefined
+      : `Computer control is not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for it, say ${who} can set it up ${whereToSetUpCuaDriver(process.platform)}.`,
+  ].filter(Boolean);
+  return lines.join("\n") || undefined;
 }
 
 /** Said to the owner's assistants while both are off for them: a request for one gets pointed to the switch. */
@@ -216,8 +232,8 @@ export interface LaunchContext {
   readonly sessionPort: (id: string) => number | undefined;
   /** The saved secrets a person allowed every session of a project to use (names). */
   readonly projectSecrets?: (userId: string, projectId: string) => readonly string[];
-  /** Whether cua-driver is on the host (default: looked up now); without it no browser or computer tools are offered. */
-  readonly cuaDriverInstalled?: () => boolean;
+  /** Default: looked up now. */
+  readonly automation?: () => AutomationPrograms;
   /** Reminders, Calendar and Shortcuts of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
   readonly macApps?: Pick<MacApps, "unavailable">;
   /** The person's other computers that their agents may work on; without it, or with none, nothing is offered or said. */
@@ -274,11 +290,10 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const gookoDir = personGookoDir(ctx.home, row.userId);
   const mcpFor = (kind: ConversationRow["kind"]) => mcpSetup(personHome(ctx.home, row.userId), kind, loadPersonSettings(ctx.home, row.userId).mcpScopes);
   const ownProjects = projects.filter((p) => p.userId === row.userId);
-  // Both run on cua-driver: without it every call could only answer that it is not installed. Read once per start, so a
-  // conversation started before the driver was installed gets the tools when its Pi next starts.
-  const driver = (ctx.cuaDriverInstalled ?? (() => Boolean(findCuaDriverBinary())))();
-  const browserEnabled = driver && isAutomationAllowed(settings.browserControl, row.kind);
-  const computerEnabled = driver && isAutomationAllowed(settings.computerControl, row.kind);
+  // Read once per start, so a conversation started before one was installed gets the tools when its Pi next starts.
+  const programs = ctx.automation?.() ?? { browser: Boolean(findChrome()), computer: Boolean(findCuaDriverBinary()) };
+  const browserEnabled = programs.browser && isAutomationAllowed(settings.browserControl, row.kind);
+  const computerEnabled = programs.computer && isAutomationAllowed(settings.computerControl, row.kind);
   // The owner's: it is their account on the Mac that these are in.
   const macAppsHere = !member && ctx.macApps !== undefined && !ctx.macApps.unavailable;
   const macApps = macAppsHere ? MAC_APPS.filter((app) => isAutomationAllowed(settings.macApps[app], row.kind)) : [];
@@ -310,7 +325,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         `You are ${readIdentity(ctx.home, row.userId).name}, the long-term assistant of the person you talk to here in Gooko, in your main conversation. Your home directory is ${gookoDir} (your memory is in memory/ there).`,
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
         sharedDataHint,
-        driver ? undefined : automationMissing(member),
+        automationMissing(programs, member),
         macAppsNote,
         own.note,
         BASE_RULES,
@@ -342,7 +357,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       appendSystemPrompt: [
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
-        driver ? undefined : automationMissing(member),
+        automationMissing(programs, member),
         macAppsNote,
         own.note,
         BASE_RULES,

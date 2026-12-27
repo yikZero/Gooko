@@ -1,13 +1,13 @@
 // Gooko's cua-driver policy (src/cua-daemon.ts) against the installed driver: a throwaway daemon on its own socket
-// loads it, refuses the blocked chords however they are written (also inside run_script and run_steps) and the
-// driver's settings, and lets other keys through. The live daemon and its LaunchAgent are not touched. Run it on the
+// loads it, refuses the blocked chords however they are written (also inside run_steps), the Apple menu and the
+// driver's settings, and lets other keys and menus through. The live daemon and its LaunchAgent are not touched. Run it on the
 // server Mac after upgrading cua-driver.
 //   node spikes/cua-policy.ts
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findCuaDriverBinary } from "../src/computer-control.ts";
+import { findCuaDriverBinary } from "../src/cua-binary.ts";
 import { checkPolicy, driverPolicy, parseDaemonStatus, stopDaemon } from "../src/cua-daemon.ts";
 
 const bin = findCuaDriverBinary();
@@ -47,31 +47,25 @@ try {
   check("status reports a hash of the loaded policy (what ensureCuaDaemon compares)", /^[0-9a-f]{64}$/.test(status.policySha ?? ""), String(status.policySha));
 
   for (const [name, tool, args] of [
-    ["hotkey ctrl+cmd+q", "hotkey", { pid: 1, keys: ["ctrl", "cmd", "q"] }],
-    ["hotkey Command+Control+Q (aliases, case)", "hotkey", { pid: 1, keys: ["Command", "Control", "Q"] }],
+    ["press_key Command+Control+Q (aliases, case)", "press_key", { pid: 1, key: "Command+Control+Q" }],
     ["press_key q with modifiers cmd, shift", "press_key", { pid: 1, key: "q", modifiers: ["cmd", "shift"] }],
     ["press_key cmd+ctrl+q as one key", "press_key", { pid: 1, key: "cmd+ctrl+q" }],
+    ["the Apple menu", "invoke_menu", { pid: 1, window_id: 1, path: ["Apple", "Lock Screen"] }],
     ["set_config", "set_config", { "cursor.halo": "off" }],
   ] as const) {
     const out = call(tool, args);
     check(`refused: ${name}`, refused(out), out);
   }
   for (const [name, tool, args] of [
-    ["hotkey cmd+c", "hotkey", { pid: 1, keys: ["cmd", "c"] }],
     ["press_key q with modifier cmd", "press_key", { pid: 1, key: "q", modifiers: ["cmd"] }],
+    ["another menu", "invoke_menu", { pid: 1, window_id: 1, path: ["File", "New"] }],
     ["list_apps", "list_apps", {}],
   ] as const) {
     const out = call(tool, args);
     check(`not refused by the policy: ${name}`, !refused(out), out);
   }
 
-  const finder = Number(execFileSync("pgrep", ["-x", "Finder"], { encoding: "utf8" }).trim().split("\n")[0]);
-  const inScript = call("run_script", {
-    script: `const ws = await cua.listWindows({pid: ${finder}}); const w = (ws.windows ?? ws)[0];
-      await cua.call("hotkey", {pid: ${finder}, window_id: w.window_id, keys: ["ctrl", "cmd", "q"]}); return "pressed"`,
-  });
-  check("refused inside run_script", refused(inScript) && !inScript.includes('"pressed"'), inScript);
-  const inSteps = call("run_steps", { steps: [{ tool: "hotkey", args: { pid: finder, keys: ["cmd", "shift", "q"] } }] });
+  const inSteps = call("run_steps", { steps: [{ tool: "press_key", args: { pid: 1, key: "q", modifiers: ["cmd", "shift"] } }] });
   check("refused inside run_steps", refused(inSteps), inSteps);
 
   check("checkPolicy accepts the policy", (await checkPolicy(bin, policy)) === undefined);

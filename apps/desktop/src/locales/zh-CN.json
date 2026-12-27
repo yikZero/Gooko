@@ -1882,12 +1882,12 @@
   "automation.setup.install": "安装",
   "automation.setup.copyCommand": "复制命令",
   "automation.setup.permissions": "允许操控应用",
-  "automation.setup.permissionsWhy": "让 CuaDriver 看到屏幕，在应用里读取、点击和输入，浏览器不需要",
-  "automation.setup.permissionsRemote": "让 CuaDriver 看到 {host} 的屏幕，在应用里读取、点击和输入，浏览器不需要",
+  "automation.setup.permissionsWhy": "让 CuaDriver 看到屏幕，在应用里读取、点击和输入",
+  "automation.setup.permissionsRemote": "让 CuaDriver 看到 {host} 的屏幕，在应用里读取、点击和输入",
   "automation.setup.done": "已完成",
   "automation.setup.todo": "待完成",
   "automation.setup.afterSetup": "完成设置后可用",
-  "automation.setup.driverElsewhere": "暂不可用，需要先在 {host} 上安装 cua-driver",
+  "automation.setup.missingElsewhere": "暂不可用，需要先在 {host} 上安装 {program}",
   "automation.setup.ownerSetsUp": "还没设置好，需要管理员来完成",
   "nav.otherComputer": "那台电脑",
   "modelAuth.piLinkOffRemote": "直接用 {host} 上已有的 Pi 登录，不用再登录一次",
@@ -2085,5 +2085,8 @@
   "settings.usageMetricTokens": "Token",
   "settings.usageMetricCost": "费用",
   "settings.usageDailyAvg": "日均",
-  "settings.usageEstimateHint": "费用按 Token 用量估算，实际以各模型服务商的账单为准"
+  "settings.usageEstimateHint": "费用按 Token 用量估算，实际以各模型服务商的账单为准",
+  "automation.setup.driverUpdate": "更新 CuaDriver",
+  "automation.setup.driverUpdateWhy": "{version} 版与当前的 Gooko 不兼容",
+  "automation.setup.update": "更新"
 }

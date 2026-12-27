@@ -112,7 +112,8 @@ of its own, found on the `PATH` of your login shell once the server restarts; `g
 | Pull request follow-up | `gh`, signed in |
 | Video in conversations, pictures for assistants | `ffmpeg` |
 | HEIC photos from an iPhone | `heif-dec` or `heif-convert` (`libheif-examples`) |
-| Browser and computer control | [cua-driver](https://cua.ai/docs/cua-driver) and a desktop session |
+| Browser control | Google Chrome, Microsoft Edge, Brave or Chromium, and a desktop session |
+| Computer control | [cua-driver](https://cua.ai/docs/cua-driver) in the release `gooko-server doctor` names, and a desktop session |
 
 Keeping the computer awake, the Keychain and iOS simulators are a Mac's.
 

@@ -39,6 +39,9 @@ const STATEFUL = [
 /** What a conversation's model is sent and how its agent is started: test/e2e/prompt-wire.test.ts reads both off the wire. */
 const PROMPT = ["extensions/", "src/gooko/launch.ts", "src/project.ts", "src/prompt.ts", "src/scratch.ts", "src/mcp/", "src/memory/capture.ts"];
 
+/** A person's browser: test/e2e/browser.test.ts drives a real Chrome with it. */
+const BROWSER = ["src/browser-*", "src/managed-chrome.ts"];
+
 /** The iOS app, and what its tests read from the rest of the repository. */
 const IOS = [
   "apps/ios/",
@@ -154,7 +157,7 @@ export const CHECKS = [
   {
     id: "e2e",
     // evals/: the behaviour benchmark's runner, whose live path test/e2e/evals-session.test.ts runs on the scripted model.
-    paths: [...STATEFUL, ...PROMPT, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
+    paths: [...STATEFUL, ...PROMPT, ...BROWSER, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
   // What a person and the model see of a whole Gooko. Up to ten minutes, so CI leaves it to Nightly.

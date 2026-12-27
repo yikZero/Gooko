@@ -1,18 +1,18 @@
 // `gooko doctor` (read-only): what is healthy on this install and what is not, each with what to do, and a
 // diagnostics file to share. Built on the setup status (status.ts). Nothing here prints a secret: the export leaves out
 // credentials, keeps only the log's warnings and errors, and masks tokens, addresses and the home folder.
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { hasDedicatedBrowser } from "../browser-profile.ts";
-import { findCuaDriverBinary } from "../computer-control.ts";
+import { driverVersion, findCuaDriverBinary } from "../cua-binary.ts";
 import type { FilesStoreStats } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
+import { findChrome } from "../managed-chrome.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
 import { cliCommand } from "../release.ts";
-import { CUA_DRIVER_DOCS, CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
+import { CUA_DRIVER_DOCS, CUA_DRIVER_INSTALL, CUA_DRIVER_VERSION } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
 import { masterKeyStoreFor } from "../vault/master-key.ts";
@@ -49,7 +49,7 @@ export interface OptionalTools {
   readonly agentBrowser: boolean;
   readonly agentDevice: boolean;
   readonly cuaDriver: boolean;
-  /** What `cua-driver --version` printed (`0.78.0`); left out when it is missing or did not answer. */
+  /** The release it said it is (`0.87.0`); left out when it is missing or did not answer. */
   readonly cuaDriverVersion?: string;
   readonly chrome: boolean;
   /** ffmpeg and ffprobe both. */
@@ -57,15 +57,6 @@ export interface OptionalTools {
 }
 
 const GB = 2 ** 30;
-
-/** The release `cua-driver --version` prints (`cua-driver 0.78.0`), or nothing when it does not answer in time. */
-function cuaDriverVersion(bin: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile(bin, ["--version"], { env, encoding: "utf8", timeout: 3000, killSignal: "SIGKILL" }, (error, stdout) => {
-      resolve(error ? undefined : /\b(\d+\.\d+(?:\.\d+)?)\b/.exec(stdout)?.[1]);
-    });
-  });
-}
 
 function onPath(name: string, path: string): boolean {
   return path.split(":").some((dir) => dir && existsSync(join(dir, name)));
@@ -85,21 +76,21 @@ export async function optionalTools(env: NodeJS.ProcessEnv = process.env): Promi
   const path = env.PATH ?? "";
   const gh = onPath("gh", path) ? ((await succeeds("gh", ["auth", "token"], env)) ? "signed-in" : "signed-out") : "missing";
   const cua = findCuaDriverBinary(env);
-  const cuaVersion = cua ? await cuaDriverVersion(cua, env) : undefined;
+  const cuaVersion = cua ? await driverVersion(cua) : undefined;
   return {
     gh,
     agentBrowser: onPath("agent-browser", path),
     agentDevice: onPath("agent-device", path),
     cuaDriver: cua !== undefined,
     ...(cuaVersion ? { cuaDriverVersion: cuaVersion } : {}),
-    chrome: hasDedicatedBrowser(),
+    chrome: findChrome() !== undefined,
     ffmpeg: onPath("ffmpeg", path) && onPath("ffprobe", path),
   };
 }
 
 /**
  * One line per optional tool: ok when it is there, else information (`info`) with the feature it is for and how to get
- * it. A cua-driver older than the tested release is a warning.
+ * it. Another release of cua-driver than the one Gooko works with is a warning.
  */
 function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJS.Platform, l: (en: string, zh: string) => string): DoctorCheck[] {
   const restart = l(`then restart the server: ${reinstall}`, `然后重启服务端：${reinstall}`);
@@ -125,9 +116,6 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
             detail: l("Optional, not installed: PR follow-up is off and assistants can’t open pull requests", "可选，尚未安装：不会跟进 PR，助手也无法开 PR"),
             hint: l(`Install gh (https://cli.github.com), run gh auth login, ${restart}`, `安装 gh（https://cli.github.com）并运行 gh auth login，${restart}`),
           };
-  const browserMissing = [!tools.cuaDriver && "cua-driver", !tools.chrome && l("Google Chrome (or Edge, Brave)", "Google Chrome（或 Edge、Brave）")]
-    .filter(Boolean)
-    .join(l(" and ", " 和 "));
   const computer = line(
     "computer-control",
     l("Computer control", "电脑操控"),
@@ -138,8 +126,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
       ? l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`)
       : l(`Needs a desktop session: ${CUA_DRIVER_DOCS}`, `需要桌面环境：${CUA_DRIVER_DOCS}`),
   );
-  // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
-  const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderThanTested(tools.cuaDriverVersion);
+  const other = tools.cuaDriver && tools.cuaDriverVersion !== undefined && tools.cuaDriverVersion !== CUA_DRIVER_VERSION;
   return [
     gh,
     line(
@@ -158,27 +145,30 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
       l("Optional, not installed: assistants can’t test on simulators and devices", "可选，尚未安装：助手无法在模拟器和设备上测试"),
       l(`Install it (https://github.com/callstack/agent-device), ${restart}`, `安装它（https://github.com/callstack/agent-device），${restart}`),
     ),
-    old
+    other
       ? {
           ...computer,
           level: "warn",
           detail: l(
-            `CuaDriver ${tools.cuaDriverVersion} is older than the tested ${TESTED_CUA_DRIVER} — update it`,
-            `CuaDriver ${tools.cuaDriverVersion} 比测试过的 ${TESTED_CUA_DRIVER} 旧，请更新`,
+            `CuaDriver ${tools.cuaDriverVersion} is installed; Gooko works with ${CUA_DRIVER_VERSION} only`,
+            `已安装 CuaDriver ${tools.cuaDriverVersion}，Gooko 只支持 ${CUA_DRIVER_VERSION}`,
           ),
-          hint: l(`Run ${CUA_DRIVER_INSTALL}, ${restart}`, `运行 ${CUA_DRIVER_INSTALL}，${restart}`),
+          hint:
+            platform === "darwin"
+              ? l("Update it in Settings → Browser & computer use", "在「设置 → 浏览器与电脑操控」中更新")
+              : l(`Install ${CUA_DRIVER_VERSION}: ${CUA_DRIVER_DOCS}`, `安装 ${CUA_DRIVER_VERSION}：${CUA_DRIVER_DOCS}`),
         }
       : computer,
     line(
       "browser-control",
       l("Browser control", "浏览器操控"),
-      tools.cuaDriver && tools.chrome,
-      l("cua-driver and a browser for it found", "已找到 cua-driver 和可用的浏览器"),
+      tools.chrome,
+      l("a browser for it found", "已找到可用的浏览器"),
       l(
-        `Optional, needs ${browserMissing}: assistants can’t use a signed-in browser of their own`,
-        `可选，缺少 ${browserMissing}：助手无法使用自己的已登录浏览器`,
+        "Optional, no Google Chrome, Edge or Brave: assistants can’t use a signed-in browser of their own",
+        "可选，没有 Google Chrome、Edge 或 Brave：助手无法使用自己的已登录浏览器",
       ),
-      l("Install what is missing; Settings → Browser & computer use shows how", "装上缺少的部分，方法见「设置 → 浏览器与电脑操控」"),
+      l("Install Google Chrome", "安装 Google Chrome"),
     ),
     line(
       "video",

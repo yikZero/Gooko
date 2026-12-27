@@ -20,7 +20,7 @@ import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
-import { controlSteps, driverElsewhere } from "./settings/controlSetup.ts";
+import { controlSteps, missingElsewhere } from "./settings/controlSetup.ts";
 import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -105,14 +105,12 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
   const steps = status ? controlSteps(status) : [];
   // Not usable yet: the owner has the steps above, anyone else is told whose they are.
-  const pending =
-    status && driverElsewhere(status)
-      ? t("automation.setup.driverElsewhere", { host: hostName })
-      : steps.length === 0
-        ? undefined
-        : owner
-          ? t("automation.setup.afterSetup")
-          : t("automation.setup.ownerSetsUp");
+  const pending = (part: "browser" | "computer") => {
+    const program = status && missingElsewhere(status, part);
+    if (program) return t("automation.setup.missingElsewhere", { program, host: hostName });
+    if (steps.length === 0) return undefined;
+    return owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
+  };
 
   const openLoginBtn = browser && (
     <Button
@@ -132,7 +130,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
   const computerToggleSubtitle = !cuaPermsReady
     ? computer?.settings.enabled
-      ? pending
+      ? pending("computer")
       : undefined
     : computer?.version
       ? t("automation.permsReadyVersion", { version: computer.version })
@@ -197,7 +195,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         )}
                       </b>
                       <small {...stylex.props(settingsStyles.labelDesc)}>
-                        {(!browser.available && browser.settings.enabled && pending) || t("automation.browserToggleHint")}
+                        {(!browser.available && browser.settings.enabled && pending("browser")) || t("automation.browserToggleHint")}
                       </small>
                     </span>
                   </span>
@@ -264,8 +262,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                           <span>{t("automation.computerToggle")}</span>
                           {computer.lease ? (
                             <StatusText tone="ok">{t("automation.leasedBy", { who: computer.lease.holderTitle ?? computer.lease.holder })}</StatusText>
-                          ) : computer.updateAvailable && computer.latestVersion ? (
-                            <StatusText dot={false}>{`↑ v${computer.latestVersion}`}</StatusText>
                           ) : null}
                         </b>
                         {computerToggleSubtitle && <small {...stylex.props(settingsStyles.labelDesc)}>{computerToggleSubtitle}</small>}

@@ -1882,12 +1882,12 @@
   "automation.setup.install": "Install",
   "automation.setup.copyCommand": "Copy command",
   "automation.setup.permissions": "Allow app control",
-  "automation.setup.permissionsWhy": "Lets CuaDriver see the screen, and read, click and type in apps. The browser doesn’t need it.",
-  "automation.setup.permissionsRemote": "Lets CuaDriver see the screen of {host}, and read, click and type in its apps. The browser doesn’t need it.",
+  "automation.setup.permissionsWhy": "Lets CuaDriver see the screen, and read, click and type in apps",
+  "automation.setup.permissionsRemote": "Lets CuaDriver see the screen of {host}, and read, click and type in its apps",
   "automation.setup.done": "Done",
   "automation.setup.todo": "To do",
   "automation.setup.afterSetup": "Ready once setup is finished",
-  "automation.setup.driverElsewhere": "Not available: install cua-driver on {host} first",
+  "automation.setup.missingElsewhere": "Not available: install {program} on {host} first",
   "automation.setup.ownerSetsUp": "Not set up yet. The admin does this once.",
   "nav.otherComputer": "the other computer",
   "modelAuth.piLinkOffRemote": "Use Pi’s existing sign-ins on {host} without signing in again",
@@ -2085,5 +2085,8 @@
   "settings.usageMetricTokens": "Tokens",
   "settings.usageMetricCost": "Cost",
   "settings.usageDailyAvg": "Daily average",
-  "settings.usageEstimateHint": "Costs are estimated from tokens, and your model providers’ bills are what counts"
+  "settings.usageEstimateHint": "Costs are estimated from tokens, and your model providers’ bills are what counts",
+  "automation.setup.driverUpdate": "Update CuaDriver",
+  "automation.setup.driverUpdateWhy": "Version {version} doesn’t work with this Gooko",
+  "automation.setup.update": "Update"
 }

@@ -10,7 +10,6 @@ export const HOTKEY_ALIASES: Readonly<Record<string, string>> = {
   control: "ctrl",
   option: "alt",
   opt: "alt",
-  shift: "shift",
   powerbutton: "power",
   sleep: "power",
 };
@@ -44,10 +43,4 @@ export const BLOCKED_CHORDS: ReadonlySet<string> = new Set(
 /** Blocks session-level lock/logout/sleep/shutdown shortcuts before they ever reach the driver. */
 export function isBlockedHotkey(keys: readonly string[]): boolean {
   return BLOCKED_CHORDS.has(normalizeHotkeyChord(keys));
-}
-
-/** The first blocked chord every key of which is among `keys` (in any order or grouping), if any. */
-export function findBlockedChord(keys: readonly string[]): string | undefined {
-  const present = new Set(normalizeHotkeyChord(keys).split("+"));
-  return [...BLOCKED_CHORDS].find((chord) => chord.split("+").every((key) => present.has(key)));
 }

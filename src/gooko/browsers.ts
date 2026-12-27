@@ -1,54 +1,26 @@
-// Every person's own managed browser (docs/multi-user.md §4.5): their cua-driver profile, logins, session and lease
-// (src/browser-control.ts), and what the shared computer needs to know about the people at it.
+// Every person's own managed browser (docs/multi-user.md §4.5): their profile, logins and lease (src/browser-control.ts),
+// and what the shared computer needs to know about the people at it.
 
-import { BrowserController as Browser, type BrowserController, type BrowserDriver } from "../browser-control.ts";
+import { BrowserController } from "../browser-control.ts";
 import { clientError } from "../client-errors.ts";
-import type { ComputerController, ComputerPeople } from "../computer-control.ts";
+import type { ComputerPeople } from "../computer-control.ts";
 import type { GookoHome } from "../home.ts";
 import type { LeaseInfo, LeaseManager } from "../lease.ts";
-import { say } from "../local-text.ts";
-import { mainOf } from "../people.ts";
+import { personBrowserDir } from "../people.ts";
 import type { AutomationLeaseView } from "../protocol.ts";
-import { pushEvent } from "../push/notice.ts";
-import type { PushService } from "../push/service.ts";
-import { personLanguage } from "../reply-language.ts";
 import type { Store } from "../store.ts";
 import { readIdentity } from "./identity.ts";
-
-/** How often a person is told a password dialog holds their browser. */
-const DIALOG_NOTICE_MS = 10 * 60_000;
-
-/** The managed browsers' way to cua-driver: through the computer's one connection (src/computer-control.ts). */
-export function computerDriver(computer: () => ComputerController): BrowserDriver {
-  return {
-    installed: () => computer().installed(),
-    call: (key, tool, args, dir, timeoutMs) => computer().driverCall(key, tool, args, dir, timeoutMs),
-    end: (key) => computer().endSession(key),
-  };
-}
 
 export class Browsers {
   readonly #home: GookoHome;
   readonly #store: Store;
   readonly #leases: LeaseManager;
-  readonly #driver: BrowserDriver;
   readonly #browsers = new Map<string, BrowserController>();
-  readonly #push: () => Pick<PushService, "notify"> | undefined;
-  /** When each person was last told a password dialog holds their browser. */
-  readonly #toldDialog = new Map<string, number>();
 
-  constructor(
-    home: GookoHome,
-    store: Store,
-    leases: LeaseManager,
-    driver: BrowserDriver,
-    push: () => Pick<PushService, "notify"> | undefined = () => undefined,
-  ) {
+  constructor(home: GookoHome, store: Store, leases: LeaseManager) {
     this.#home = home;
     this.#store = store;
     this.#leases = leases;
-    this.#driver = driver;
-    this.#push = push;
   }
 
   /** The managed browser of a person. */
@@ -56,36 +28,10 @@ export class Browsers {
     let browser = this.#browsers.get(userId);
     if (!browser) {
       if (!this.#store.accounts.user(userId)) throw clientError(`Member not found: ${userId}`, `找不到这个成员：${userId}`, "not_found");
-      browser = new Browser(userId, this.#driver, this.#leases, { onSystemDialog: (conversationId) => this.#systemDialog(userId, conversationId) });
+      browser = new BrowserController(userId, personBrowserDir(this.#home, userId), this.#leases);
       this.#browsers.set(userId, browser);
     }
     return browser;
-  }
-
-  /**
-   * A password dialog on the host Mac holds a person's browser: only someone at the Mac can answer it, so the person is
-   * told on their devices (once in DIALOG_NOTICE_MS), not only the conversation that hit it.
-   */
-  #systemDialog(userId: string, conversationId: string, now = Date.now()): void {
-    if (now - (this.#toldDialog.get(userId) ?? 0) < DIALOG_NOTICE_MS) return;
-    this.#toldDialog.set(userId, now);
-    // Told where its replies are: a session or an assistant in its own conversation, anything else in the main one,
-    // which speaks as the person's Gooko.
-    const kind = this.#store.conversation(conversationId)?.kind;
-    const own = kind === "assistant" || kind === "session";
-    const language = personLanguage(this.#home, this.#store, userId);
-    const event = pushEvent({ home: this.#home, store: this.#store }, userId, own ? conversationId : mainOf(userId), {
-      ...(own ? {} : { title: readIdentity(this.#home, userId).name }),
-      body: say(
-        language,
-        "A Keychain prompt is holding up the browser. Enter the password or dismiss it on the Mac.",
-        "钥匙串弹窗拦住了浏览器，到 Mac 上输入密码或关闭",
-      ),
-      kind: "reply",
-    });
-    void this.#push()
-      ?.notify(event)
-      .catch(() => undefined);
   }
 
   /** What the shared computer needs to know about the people at it (src/computer-control.ts). */
@@ -101,8 +47,6 @@ export class Browsers {
       foreignPids: (id) => this.pidsOfOthers(personOf(id)),
       running,
       sessionLabel: (id) => {
-        // A person's browser runs in a session of its own (`browser:<userId>`).
-        if (id.startsWith("browser:")) return `${this.#store.accounts.user(id.slice(8))?.name ?? ""} · Browser`;
         const row = this.#store.conversation(id);
         const person = this.#store.accounts.user(row?.userId ?? "")?.name ?? "";
         const title = row?.kind === "main" ? readIdentity(this.#home, row.userId).name : (row?.title ?? id);
@@ -116,9 +60,15 @@ export class Browsers {
     await Promise.all(this.#others(userId).map((browser) => browser.hide()));
   }
 
-  /** Process ids of every managed Chrome but this person's: never acted on for them. */
+  /** Every managed Chrome but this person's: never acted on for them. */
   async pidsOfOthers(userId: string): Promise<Set<number>> {
-    return new Set((await Promise.all(this.#others(userId).map((browser) => browser.pids()))).flat());
+    const pids = await Promise.all(this.#others(userId).map((browser) => browser.pid()));
+    return new Set(pids.filter((pid) => pid !== undefined));
+  }
+
+  /** The browsers a Gooko that crashed left running. */
+  async adoptLeft(): Promise<void> {
+    await Promise.allSettled(this.#store.accounts.listUsers().map((user) => this.for(user.id).adoptLeft()));
   }
 
   async stop(): Promise<void> {

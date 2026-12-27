@@ -4,10 +4,10 @@
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { request } from "node:https";
-import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+import { freePort } from "../free-port.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
@@ -207,17 +207,6 @@ export async function liveStatus(serverDir: string): Promise<LiveStatus | undefi
     if (!serverPid(serverDir)) return undefined;
     throw error;
   }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      probe.close(() => (address && typeof address === "object" ? resolve(address.port) : reject(new Error("no free port"))));
-    });
-  });
 }
 
 /** Whether `pid` is this process or one of its ancestors. */

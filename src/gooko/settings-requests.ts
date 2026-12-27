@@ -357,7 +357,7 @@ export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCal
       return ctx.automationStatus();
     },
     "browser.openLogin": async () => {
-      await ctx.browser.openForLogin(join(ctx.home.root, "scratch", "browser-login"));
+      await ctx.browser.openForLogin();
       return ctx.automationStatus();
     },
     "browser.stop": async () => {
