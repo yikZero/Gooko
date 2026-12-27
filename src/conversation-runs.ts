@@ -77,6 +77,11 @@ export function hasSettlingRun(runs: readonly Run[] | undefined): boolean {
   return Boolean(runs?.some((r) => r.phase === "settling"));
 }
 
+/** The newest run that settled and whose last entries are still to be stored: to a reader its turn is not over yet. */
+export function storingRunOf(runs: readonly Run[] | undefined): Run | undefined {
+  return runs?.findLast((r) => r.phase === "settling" && !r.synced);
+}
+
 /** True when a specific run id is still in `starting` or `streaming` (has not yet entered `settling` or finished). */
 export function isRunActive(runs: readonly Run[] | undefined, id: string): boolean {
   return Boolean(runs?.some((r) => r.id === id && (r.phase === "starting" || r.phase === "streaming")));
