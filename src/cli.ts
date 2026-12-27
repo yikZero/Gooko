@@ -13,11 +13,13 @@
 //   update [--check] [--force] [--by HH:MM] [--ref <commit> | --app <Gooko Server.app>]  updates the install and restarts the service (src/update)
 //   auth status | login <provider> [--api-key] [--no-browser] | logout <provider> | link-pi | unlink-pi  model sign-ins (src/model-auth/cli.ts)
 //   doctor [--json] [--export <file>]  read-only checks with what to do, and a diagnostics file to share (src/setup)
+//   github-app setup | status | remove  the GitHub App the assistants of a person act as (src/github-app/cli.ts)
 //   vault status | get | rotate-key  the saved secrets' vault (src/vault/cli.ts)
 // Extra addresses for the link (a mesh VPN, a tunnel or a reverse proxy): settings.publicUrls or GOOKO_PUBLIC_URLS="wss://host.example.com:4801,wss://...".
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { filesCommand } from "./files/cli.ts";
+import { githubAppCommand } from "./github-app/cli.ts";
 import { envFileValue, gookoHome, prepareHome } from "./home.ts";
 import { createInvite } from "./members.ts";
 import { authCommand } from "./model-auth/cli.ts";
@@ -109,6 +111,8 @@ if (command === "update") {
   }
 } else if (command === "push") {
   process.exitCode = await pushCommand(home, store, rest);
+} else if (command === "github-app") {
+  process.exitCode = await githubAppCommand(home, store, rest);
 } else if (command === "revoke" && rest[0]) {
   const revoked = store.revokeDevice(rest[0]);
   if (revoked) store.push.delete(rest[0]);
@@ -119,7 +123,7 @@ if (command === "update") {
 
 function usage(): void {
   console.error(
-    `usage: ${cliCommand()} pair [--user <id>] [--url <wss://…>] | listen [local|<address>|all] | members | devices | revoke <id> | push <status|setup|test> | doctor [--json] [--export <file>] | update [--check] [--force] [--by HH:MM] [--ref <commit | tag> | --app <Gooko Server.app>] | auth <status|login|logout|link-pi|unlink-pi> | vault <status|get|rotate-key> | files <verify|gc|status> | service <install|uninstall|restart|status|logs>`,
+    `usage: ${cliCommand()} pair [--user <id>] [--url <wss://…>] | listen [local|<address>|all] | members | devices | revoke <id> | push <status|setup|test> | doctor [--json] [--export <file>] | update [--check] [--force] [--by HH:MM] [--ref <commit | tag> | --app <Gooko Server.app>] | auth <status|login|logout|link-pi|unlink-pi> | vault <status|get|rotate-key> | github-app <setup|status|remove> | files <verify|gc|status> | service <install|uninstall|restart|status|logs>`,
   );
   process.exitCode = 1;
 }

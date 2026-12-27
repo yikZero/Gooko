@@ -17,6 +17,7 @@ import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
 import { askDriverApp, CuaSetup, canAskDriverApp, driverAddedByHand, installCuaDriver } from "./cua-setup.ts";
+import { rewriteAgentFiles } from "./github-app/saved.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
@@ -64,6 +65,7 @@ const maxRunningSessions = numberEnv("GOOKO_MAX_RUNNING_SESSIONS", 3);
 takeVaultKeyFromEnv();
 const secrets = new SecretVaults(home, store);
 writeSecretGet(home.root);
+rewriteAgentFiles(home.root);
 const host = new ConversationHost(home, store, {
   model: loadSettings(home).model,
   idleMs: numberEnv("GOOKO_IDLE_MINUTES", 30) * 60_000,

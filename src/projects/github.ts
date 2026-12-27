@@ -144,7 +144,8 @@ export function normalizePrData(raw: RawGhPr): PrInfo | undefined {
     mergeStateStatus: raw.mergeStateStatus,
     reviewDecision,
     commentCount: Array.isArray(raw.comments) ? raw.comments.length : undefined,
-    ...(raw.author?.login ? { author: raw.author.login } : {}),
+    // gh writes an App's account as `app/dependabot`, GitHub's pages as `dependabot[bot]`.
+    ...(raw.author?.login ? { author: raw.author.login.replace(/^app\/(.+)$/, "$1[bot]") } : {}),
     ...(raw.headRefOid ? { headSha: raw.headRefOid } : {}),
     ...(typeof raw.additions === "number" && typeof raw.deletions === "number" ? { additions: raw.additions, deletions: raw.deletions } : {}),
     ...(items.length > 0 ? { checks: { total: items.length, passed, failed, pending, items: items.slice(0, 30) } } : {}),

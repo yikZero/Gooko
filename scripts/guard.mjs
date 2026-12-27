@@ -628,7 +628,7 @@ if (unresolved.length) {
 // A fallback: the rules of record are .gitleaks.toml (CI, and the pre-commit hook where gitleaks is installed). This one
 // runs for everyone, so a commit is never unguarded on a machine without gitleaks.
 const SECRET =
-  /(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+  /(?:gh[pousr]_[A-Za-z0-9]{36}|ghs_\d+_eyJ[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 for (const path of activeFiles) {
   if (path.startsWith("test/") || path === "pnpm-lock.yaml" || /\.(png|jpe?g|gif|webp|ico|icns|car|ttf|woff2?)$/.test(path)) continue;
   const hit = readFileSync(path, "utf8").match(SECRET);

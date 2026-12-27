@@ -73,8 +73,9 @@ read checks or path blocklists at the request or path level: the ownership check
 
 **Shared identities:** the `gh` sign-in, the git commit identity, ssh keys and the sign-ins of other command line tools
 on the host come from the Mac's global configuration and are everyone's: a member's commits, pushes and PRs from Gooko
-use the owner's GitHub account. A service that needs separate identities goes through each person's own MCP sign-in or
-their own browser.
+use the owner's GitHub account. A person's own GitHub App ([github-app.md](github-app.md)) is the exception: it acts for
+their conversations alone, and only in the repositories it is installed on. A service that needs separate identities
+goes through each person's own MCP sign-in or their own browser.
 
 **Between people there are only messages** (D15 `send_to_member`); there is no shared family space. Things to keep up
 together are noted by each person, or passed on as messages.

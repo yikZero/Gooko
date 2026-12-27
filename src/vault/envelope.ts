@@ -239,6 +239,39 @@ export class EnvelopeVault implements SecretBackend {
     this.#cache = undefined;
   }
 
+  /** Runs `use` with the key this file's entries are sealed with, wiped after. */
+  #withKey<T>(file: VaultFile, use: (key: Buffer) => T): T {
+    const key = this.#scope === "server" ? serverKey(this.#master(file)) : personKey(this.#master(file), this.#userId);
+    try {
+      return use(key);
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  #open(file: VaultFile, name: string, sealed: SealedSecret): string {
+    return this.#withKey(file, (key) => (this.#scope === "server" ? openServer(key, name, sealed) : open(key, this.#userId, name, sealed)));
+  }
+
+  /** Seals a value as an entry of this vault is, for the caller to keep elsewhere; undefined while the vault is empty. */
+  sealApart(name: string, value: string): SealedSecret | undefined {
+    const file = this.file();
+    if (!file) return undefined;
+    return this.#withKey(file, (key) =>
+      this.#scope === "server" ? sealServer(key, name, value, this.#now()) : seal(key, this.#userId, name, value, this.#now()),
+    );
+  }
+
+  /** Opens what `sealApart` gave; undefined when it does not open (sealed under a key since changed). */
+  openApart(name: string, sealed: SealedSecret): string | undefined {
+    const file = this.file();
+    try {
+      return file && this.#open(file, name, sealed);
+    } catch {
+      return undefined;
+    }
+  }
+
   has(name: string): boolean {
     return Object.hasOwn(this.file()?.entries ?? {}, name);
   }
@@ -250,12 +283,7 @@ export class EnvelopeVault implements SecretBackend {
   get(name: string): string | undefined {
     const file = this.file();
     if (!file || !Object.hasOwn(file.entries, name)) return undefined;
-    const key = this.#scope === "server" ? serverKey(this.#master(file)) : personKey(this.#master(file), this.#userId);
-    try {
-      return this.#scope === "server" ? openServer(key, name, file.entries[name]!) : open(key, this.#userId, name, file.entries[name]!);
-    } finally {
-      key.fill(0);
-    }
+    return this.#open(file, name, file.entries[name]!);
   }
 
   set(name: string, value: string): void {
