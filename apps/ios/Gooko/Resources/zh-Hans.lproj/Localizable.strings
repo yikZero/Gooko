@@ -118,21 +118,18 @@
 "notify.timeSensitiveFooter" = "允许助手在免打扰时段发声提醒，每天最多 3 条";
 
 "automatic.title" = "自动功能";
-"automatic.footer" = "Gooko 不用你开口就会做的事。你的选择只影响你自己。";
 "automatic.memory" = "记忆";
 "automatic.tasks" = "任务";
 "automatic.memoryCapture" = "对话后自动记忆";
-"automatic.memoryCaptureHint" = "聊完后，自动记下你的偏好和重要信息。关闭后，只记你让它记的事。";
+"automatic.memoryCaptureHint" = "关闭后，只记你让它记的事";
 "automatic.memoryRecall" = "回复前关联记忆";
-"automatic.memoryRecallHint" = "回复前自动参考相关记忆，不用反复交代背景";
 "automatic.memoryDream" = "每晚整理记忆";
-"automatic.memoryDreamHint" = "合并重复的记忆，清理过时的内容";
 "automatic.suggestions" = "主动提建议";
-"automatic.suggestionsHint" = "发现值得做的事时，列为建议等你决定。关闭后，只保留你让它记下的事。";
+"automatic.suggestionsHint" = "关闭后，只保留你让它记下的事";
 "automatic.settleCheck" = "完成前复查";
-"automatic.settleCheckHint" = "任务有改动时会再检查一遍，没做完就返工一次，每次多用一次模型请求";
+"automatic.settleCheckHint" = "没做完会返工一次，每次多用一次模型请求";
 "automatic.autoFollowPrs" = "自动跟进 PR";
-"automatic.autoFollowPrsHint" = "你开的 PR 检查失败、有评审意见或冲突时，自动继续处理，并以你的名义推送和回复";
+"automatic.autoFollowPrsHint" = "处理失败的检查、评审意见和冲突，以你的名义推送和回复";
 
 /* Push notifications */
 "push.fallback.body" = "新消息没能显示，点开查看";

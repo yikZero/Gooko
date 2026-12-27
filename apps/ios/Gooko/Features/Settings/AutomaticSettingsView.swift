@@ -34,9 +34,6 @@ struct AutomaticSettingsView: View {
                     rows(AutomaticSettings.Feature.tasks)
                 } header: {
                     settingsSectionHeader(L10n.t("automatic.tasks"))
-                } footer: {
-                    Text(L10n.t("automatic.footer"))
-                        .font(GookoFont.meta)
                 }
             } else if errorText == nil {
                 Section {
@@ -70,11 +67,14 @@ struct AutomaticSettingsView: View {
                     Text(feature.title)
                         .font(GookoFont.body)
                         .foregroundStyle(.primary)
-                    Text(feature.hint)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let hint = feature.hint {
+                        Text(hint)
+                            .font(GookoFont.meta)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(minHeight: 24)
             }
             .disabled(!isConnected)
         }
@@ -114,11 +114,11 @@ extension AutomaticSettings.Feature {
         }
     }
 
-    fileprivate var hint: String {
+    /// Only what the name leaves out: what still happens when it is off, or what it costs or does in the person's name.
+    fileprivate var hint: String? {
         switch self {
         case .memoryCapture: L10n.t("automatic.memoryCaptureHint")
-        case .memoryRecall: L10n.t("automatic.memoryRecallHint")
-        case .memoryDream: L10n.t("automatic.memoryDreamHint")
+        case .memoryRecall, .memoryDream: nil
         case .suggestions: L10n.t("automatic.suggestionsHint")
         case .settleCheck: L10n.t("automatic.settleCheckHint")
         case .autoFollowPrs: L10n.t("automatic.autoFollowPrsHint")
