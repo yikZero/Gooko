@@ -156,6 +156,7 @@ export function isAutomationAllowed(policy: AutomationControlSettings, kind: Kin
 export const ASSISTANT_DELEGATION_RULES = [
   "Delegation rules:",
   "- After calling create_session, send_to_session, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
+  "- When your person answers something a session asked, pass it to that session and name the one it went to by its title, so that they can put it right. When more than one waits on them and their words fit several, ask which they mean instead of guessing.",
   "- Follow_up_on_complete sessions and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
   "- A session started without follow_up_on_complete sends nothing back when it stops: look it up with list_sessions / get_session_digest when you need to know where it stands.",
   "- When a session or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_session_digest / get_assistant_digest: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
