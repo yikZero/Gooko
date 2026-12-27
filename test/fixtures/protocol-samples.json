@@ -2552,6 +2552,33 @@
     }
   },
   {
+    "name": "response, automatic features",
+    "message": {
+      "t": "response",
+      "key": "r4",
+      "result": {
+        "autoFollowPrs": true,
+        "settings": {
+          "memoryCapture": {
+            "enabled": false
+          },
+          "memoryRecall": {
+            "enabled": true
+          },
+          "memoryDream": {
+            "enabled": false
+          },
+          "settleCheck": {
+            "enabled": true
+          },
+          "suggestions": {
+            "enabled": false
+          }
+        }
+      }
+    }
+  },
+  {
     "name": "response, failed",
     "message": {
       "t": "response",

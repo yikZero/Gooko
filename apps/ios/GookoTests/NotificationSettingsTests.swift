@@ -30,7 +30,7 @@ struct NotificationSettingsTests {
     @Test("A change leaves what another device changed since the page was read, and shows it")
     func keepsOtherDevices() async throws {
         let host = Host()
-        let model = NotificationSettingsModel()
+        let model = HostSettingsModel<NotificationSettings>()
         _ = try await model.load { try host.answer($0, $1) }
         host.settings.push?.sessionAskUser = false
         host.settings.quietStart = "23:30"
@@ -46,7 +46,7 @@ struct NotificationSettingsTests {
     @Test("A change shows at once; one that fails is taken back alone")
     func takesBackOnlyTheFailed() async throws {
         let host = Host()
-        let model = NotificationSettingsModel()
+        let model = HostSettingsModel<NotificationSettings>()
         _ = try await model.load { try host.answer($0, $1) }
 
         let failing = model.save(.quietEnabled(true)) { _, _ in throw TransportError.requestFailed("no") }
@@ -60,7 +60,7 @@ struct NotificationSettingsTests {
     @Test("Settings asked for before a save do not undo it when they arrive after")
     func ignoresAnOlderAnswer() async throws {
         let host = Host()
-        let model = NotificationSettingsModel()
+        let model = HostSettingsModel<NotificationSettings>()
         _ = try await model.load { method, params in
             let before = try host.answer(method, params)
             _ = await model.save(.aiTimeSensitive(false)) { try host.answer($0, $1) }.value

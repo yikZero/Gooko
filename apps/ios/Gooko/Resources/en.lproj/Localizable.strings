@@ -117,6 +117,23 @@
 "notify.timeSensitive" = "Time-sensitive notifications";
 "notify.timeSensitiveFooter" = "Let assistants alert you even during quiet hours, up to 3 a day";
 
+"automatic.title" = "Automatic features";
+"automatic.footer" = "What Gooko does without being asked. Your choices apply only to you.";
+"automatic.memory" = "Memory";
+"automatic.tasks" = "Tasks";
+"automatic.memoryCapture" = "Remember from conversations";
+"automatic.memoryCaptureHint" = "Notes your preferences and key facts once a conversation goes quiet. When off, only what you ask to remember is saved.";
+"automatic.memoryRecall" = "Recall related memories";
+"automatic.memoryRecallHint" = "Checks related memories before replying, so you don’t have to repeat yourself";
+"automatic.memoryDream" = "Tidy memories nightly";
+"automatic.memoryDreamHint" = "Merges duplicate memories and trims outdated ones overnight";
+"automatic.suggestions" = "Suggest tasks";
+"automatic.suggestionsHint" = "Lists work worth doing for you to decide on. When off, only what you ask to note is kept.";
+"automatic.settleCheck" = "Review before finishing";
+"automatic.settleCheckHint" = "Rechecks a task’s changes and sends unfinished work back once, using one extra model request";
+"automatic.autoFollowPrs" = "Follow PRs automatically";
+"automatic.autoFollowPrsHint" = "Handles failed checks, reviews, and conflicts on your PRs, pushing and replying as you";
+
 /* Push notifications */
 "push.fallback.body" = "Couldn’t show a new message. Tap to read it.";
 "push.reply" = "Reply";
