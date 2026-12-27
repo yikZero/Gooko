@@ -286,7 +286,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 20,
+        "protocol": 21,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],

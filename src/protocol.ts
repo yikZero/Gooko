@@ -517,7 +517,7 @@ export type AvatarChoice = AvatarSpec | { readonly kind: "family"; readonly id: 
  * change the other side has to know. The server and the apps talk only when it is the same on both (docs/api.md): with
  * another one an app shows which side to update, and may ask for `ANY_VERSION` alone.
  */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 
 /**
  * What an app of any version may ask, so it can update the server and be unpaired. Their names, params and answers never
