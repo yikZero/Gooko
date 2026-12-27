@@ -1,12 +1,12 @@
-// Writes the demo's story (story.ts) into a Gooko home of its own: the database, the assistants, the projects with real
-// Git repositories and worktrees, and what `gh` is to answer. It uses the server's own functions, so the demo keeps up
-// with how Gooko stores things.
+// Writes the demo's story (story.ts) into a Gooko home of its own: the database, the assistants, their memories, the
+// projects with real Git repositories and worktrees, skills, routines with 30-day run history, 7-day usage across
+// people, and what `gh` is to answer. It uses the server's own functions, so the demo keeps up with how Gooko stores things.
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cron } from "croner";
-import { saveAssistant, saveUserContext } from "../../src/assistant.ts";
+import { commitsSettled, saveAssistant, saveUserContext } from "../../src/assistant.ts";
 import { designAvatars } from "../../src/avatar.ts";
 import { memberMessage } from "../../src/gooko/dialog-access.ts";
 import { saveIdentity } from "../../src/gooko/identity.ts";
@@ -14,7 +14,7 @@ import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import { pick } from "../../src/local-text.ts";
 import { mainOf } from "../../src/people.ts";
-import { saveProject } from "../../src/projects.ts";
+import { projectCommitsSettled, saveProject } from "../../src/projects.ts";
 import type { AvatarSpec } from "../../src/protocol.ts";
 import { BUILTIN_SCHEDULES } from "../../src/routines/builtins.ts";
 import { DEFAULT_TIMEZONE } from "../../src/routines/cron.ts";
@@ -23,13 +23,18 @@ import { notesHeadline } from "../../src/sessions/news.ts";
 import { runResultCard } from "../../src/sessions/result-cards.ts";
 import { savePersonSettings, saveSettings } from "../../src/settings.ts";
 import { extractAskQuestionsFromCall } from "../../src/shared/ask-questions.ts";
+import { NOTES_TITLE, notesPath } from "../../src/shared/memory-notes.ts";
+import { saveSkill } from "../../src/skills.ts";
 import { type NoteDetails, Store } from "../../src/store.ts";
+import { DAY_FMT } from "../../src/store-format.ts";
 import { TaskStore } from "../../src/tasks/store.ts";
 import { CONVERSATION_HEADER } from "./model.ts";
-import { type DemoLanguage, FILES, type Line, MORNING_BRIEF, type Story } from "./story.ts";
+import { type DemoLanguage, type DemoMemoryNote, FILES, type Line, MORNING_BRIEF, type Story } from "./story.ts";
 
 const MODEL = "anthropic/claude-sonnet-5-5";
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Where one language's demo lives. Everything it writes is under `root`. */
@@ -52,7 +57,22 @@ function avatarOf(avatar: NonNullable<Story["assistants"][number]["avatar"]>): A
 
 type Entry = { readonly id: string } & Record<string, unknown>;
 
-const usage = { input: 1200, output: 300, cacheRead: 0, cacheWrite: 0, totalTokens: 1500, cost: { total: 0 } };
+const msgUsage = { input: 1200, output: 300, cacheRead: 0, cacheWrite: 0, totalTokens: 1500, cost: { total: 0.008 } };
+
+/** Formats `memory/conversation-notes.md` grouped by YYYY-MM-DD, attaching real `[#seq]` message links when tagged. */
+function formatConversationNotes(notes: readonly DemoMemoryNote[], tags: ReadonlyMap<string, number>, now: number): string {
+  const byDay = new Map<string, string[]>();
+  for (const note of [...notes].sort((a, b) => b.daysAgo - a.daysAgo)) {
+    const day = DAY_FMT.format(new Date(now - note.daysAgo * DAY));
+    const seq = note.sourceTag ? tags.get(note.sourceTag) : undefined;
+    const line = seq ? `- ${note.text} [#${seq}]` : `- ${note.text}`;
+    const list = byDay.get(day) ?? [];
+    list.push(line);
+    byDay.set(day, list);
+  }
+  const sections = [...byDay.entries()].map(([day, lines]) => `## ${day}\n\n${lines.join("\n")}`);
+  return `${NOTES_TITLE}\n\n${sections.join("\n\n")}\n`;
+}
 
 export async function seedDemo(root: string, story: Story, language: DemoLanguage, modelUrl: string): Promise<{ readonly token: string }> {
   const places = demoPlaces(root);
@@ -82,7 +102,11 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   const now = Date.now();
   const owner = store.accounts.owner().id;
   store.accounts.renameUser(owner, story.person);
-  savePersonSettings(home, owner, { replyLanguage: story.replyLanguage });
+  savePersonSettings(home, owner, {
+    replyLanguage: story.replyLanguage,
+    quietHours: { enabled: true, start: "23:00", end: "07:30" },
+    autoFollowPrs: true,
+  });
   saveUserContext(home, owner, story.about);
   ensurePersonPiDir(home, owner);
   const main = mainOf(owner);
@@ -91,94 +115,14 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   mkdirSync(files, { recursive: true });
   for (const from of ["shared", language]) cpSync(join(here, "files", from), files, { recursive: true });
 
-  // The other person here: a member with a phone of their own.
+  // The other person here: a member with a phone and their own private Gooko conversation (for Usage share).
   const partner = store.accounts.createMember(story.partner.name).id;
   store.redeemPairingCode(store.createPairingCode(partner), story.partner.device);
   saveIdentity(home, partner, { name: story.partner.gooko });
-
-  const brief = BUILTIN_SCHEDULES.find((routine) => routine.id === MORNING_BRIEF)!;
-  const routines = [
-    { ...brief, name: pick(brief.name, language), description: pick(brief.description, language), cronExpr: brief.cronExpr!, delivery: "findings" as const },
-    ...story.routines.map((routine) => ({
-      ...routine,
-      builtin: undefined,
-      kind: "cron" as const,
-      prompt: routine.description,
-      delivery: "conversation" as const,
-    })),
-  ];
-  /** When a routine last ran before `before`. */
-  const lastRun = (cronExpr: string, before: number) =>
-    new Cron(cronExpr, { timezone: DEFAULT_TIMEZONE, paused: true }).previousRuns(1, new Date(before))[0]!.getTime();
-
-  let count = 0;
-  const message = (at: number, value: Record<string, unknown>): Entry => ({
-    id: `demo${++count}`,
-    type: "message",
-    timestamp: new Date(at).toISOString(),
-    message: value,
-  });
-  const assistant = (at: number, content: readonly unknown[], stopReason: "stop" | "toolUse"): Entry =>
-    message(at, { role: "assistant", content, stopReason, usage, model: MODEL.split("/")[1], provider: "anthropic" });
-  const result = (at: number, toolCallId: string, toolName: string, text: string): Entry =>
-    message(at, { role: "toolResult", toolCallId, toolName, content: [{ type: "text", text }], isError: false });
-  const custom = (at: number, customType: string, content: string, details: Record<string, unknown>): Entry => ({
-    id: `demo${++count}`,
-    type: "custom_message",
-    customType,
-    timestamp: new Date(at).toISOString(),
-    content,
-    display: true,
-    details,
-  });
-  const write = (conversation: string, lines: readonly Line[]) => {
-    let at = now - 60 * MINUTE;
-    const entries = lines.flatMap((written, index): Entry[] => {
-      const line = JSON.parse(JSON.stringify(written).replaceAll(FILES, files)) as Line;
-      at = line.minutesAgo === undefined ? at + 6_000 : now - line.minutesAgo * MINUTE;
-      const notes = (text: string, details: Record<string, unknown>) =>
-        custom(at, "gooko-notes", `[Gooko notes]\n${text}`, { mode: "wake", noteIds: [1], ...details });
-      const headed = (text: string, details: NoteDetails) => notes(text, { ...notesHeadline([{ text, details }]) });
-      if ("user" in line) return [message(at, { role: "user", content: [{ type: "text", text: line.user }] })];
-      if ("routine" in line) {
-        const { name, cronExpr, delivery } = routines.find((routine) => routine.id === line.routine)!;
-        const next = lines.slice(index + 1).find((later) => later.minutesAgo !== undefined)?.minutesAgo ?? 0;
-        at = lastRun(cronExpr, now - next * MINUTE);
-        return [
-          delivery === "conversation"
-            ? custom(at, "gooko-routine-result", `Routine result: ${name}\n\n${line.says}`, { name })
-            : headed(line.says, { kind: "routine", routine: name }),
-        ];
-      }
-      if ("fromPartner" in line) {
-        const { name: person, gooko } = story.partner;
-        return [headed(memberMessage(person, gooko, line.fromPartner), { kind: "member", person, assistant: gooko })];
-      }
-      if ("card" in line) {
-        const { id: conversationId, title } = story.sessions.find((session) => session.id === line.card)!;
-        const run = { kind: "session", conversationId, title, state: "done", fromSeq: 0, toSeq: store.lastSeq(conversationId) } as const;
-        return [notes(title, { cards: [runResultCard(store, run, at)] })];
-      }
-      const call = `call${++count}`;
-      if ("tool" in line) {
-        const started = at;
-        at += (line.seconds ?? 2) * 1000;
-        return [
-          assistant(started, [{ type: "toolCall", id: call, name: line.tool, arguments: line.args }], "toolUse"),
-          result(at, call, line.tool, line.result),
-        ];
-      }
-      const text = { type: "text", text: line.reply };
-      if (!line.todo && !line.next) return [assistant(at, [text], "stop")];
-      const wrapUp = { ...(line.todo ? { todo: line.todo } : {}), replies: (line.next ?? []).map((label) => ({ label })) };
-      return [
-        assistant(at - 2_000, [{ type: "toolCall", id: call, name: "wrap_up", arguments: wrapUp }], "toolUse"),
-        result(at - 1_500, call, "wrap_up", "ok"),
-        assistant(at, [text], "stop"),
-      ];
-    });
-    store.appendEntries(conversation, entries);
-  };
+  const partnerMain = mainOf(partner);
+  const partnerFiles = join(home.root, "users", partner, "gooko");
+  mkdirSync(partnerFiles, { recursive: true });
+  store.upsertConversation({ id: partnerMain, kind: "main", cwd: partnerFiles, title: story.partner.gooko, userId: partner, ownerConversation: partnerMain });
 
   // Projects: a repository each, its `main` also what `origin/main` points at.
   const projects = new Map<string, { readonly id: string; readonly repo: string }>();
@@ -197,6 +141,165 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     projects.set(project.id, { id: await saveProject(home, { userId: owner, title: project.title, folders: [repo] }), repo });
   }
+
+  // Create specialists first so routines can point at their real assistant IDs.
+  const assistantsByKey = new Map<string, { readonly id: string; readonly conversationId: string; readonly dir: string }>();
+  for (const spec of story.assistants) {
+    const look = { ...(spec.avatar ? { avatar: avatarOf(spec.avatar) } : {}), ...(spec.color ? { color: spec.color } : {}) };
+    const { assistant: made, dir } = saveAssistant(home, {
+      userId: owner,
+      name: spec.name,
+      description: spec.description,
+      soul: spec.soul,
+      ...(spec.model ? { model: spec.model } : {}),
+      ...(spec.thinking ? { thinking: spec.thinking } : {}),
+      ...look,
+    });
+    store.upsertConversation({
+      id: made.conversationId,
+      kind: "assistant",
+      cwd: dir,
+      title: spec.name,
+      userId: owner,
+      ownerConversation: made.conversationId,
+      ...(spec.model ? { model: spec.model } : {}),
+      ...(spec.thinking ? { thinking: spec.thinking } : {}),
+    });
+    assistantsByKey.set(spec.key, { id: made.id, conversationId: made.conversationId, dir });
+  }
+
+  const brief = BUILTIN_SCHEDULES.find((routine) => routine.id === MORNING_BRIEF)!;
+  const routines = [
+    {
+      ...brief,
+      name: pick(brief.name, language),
+      description: pick(brief.description, language),
+      cronExpr: brief.cronExpr!,
+      kind: "cron" as const,
+      enabled: true,
+      delivery: "findings" as const,
+      assistant: undefined as string | undefined,
+      project: undefined as string | undefined,
+      runInHours: undefined as number | undefined,
+      ranDaysAgo: undefined as number | undefined,
+      runSummaries: story.morningBriefRuns,
+      errorDaysAgo: undefined as number | undefined,
+      errorSummary: undefined as string | undefined,
+    },
+    ...story.routines.map((routine) => ({
+      ...routine,
+      builtin: undefined,
+      kind: routine.kind ?? ("cron" as const),
+      enabled: routine.enabled ?? true,
+      delivery: routine.delivery ?? ("conversation" as const),
+      assistant: routine.assistant ? assistantsByKey.get(routine.assistant)?.id : undefined,
+      project: routine.project ? projects.get(routine.project)?.id : undefined,
+    })),
+  ];
+  /** When a routine last ran before `before`. */
+  const lastRun = (cronExpr: string, before: number) =>
+    new Cron(cronExpr, { timezone: DEFAULT_TIMEZONE, paused: true }).previousRuns(1, new Date(before))[0]!.getTime();
+
+  let count = 0;
+  const message = (at: number, value: Record<string, unknown>, extra?: Record<string, unknown>): Entry => ({
+    id: `demo${++count}`,
+    type: "message",
+    timestamp: new Date(at).toISOString(),
+    message: value,
+    ...(extra ?? {}),
+  });
+  const assistant = (at: number, content: readonly unknown[], stopReason: "stop" | "toolUse"): Entry =>
+    message(at, { role: "assistant", content, stopReason, usage: msgUsage, model: MODEL.split("/")[1], provider: "anthropic" });
+  const result = (at: number, toolCallId: string, toolName: string, text: string): Entry =>
+    message(at, { role: "toolResult", toolCallId, toolName, content: [{ type: "text", text }], isError: false });
+  const custom = (at: number, customType: string, content: string, details: Record<string, unknown>): Entry => ({
+    id: `demo${++count}`,
+    type: "custom_message",
+    customType,
+    timestamp: new Date(at).toISOString(),
+    content,
+    display: true,
+    details,
+  });
+
+  /** Writes a conversation's lines and returns a map of `tag` -> stored `seq` (for quotes and `[#seq]` memory links). */
+  const write = (conversation: string, lines: readonly Line[]): Map<string, number> => {
+    let at = now - 60 * MINUTE;
+    const tags = new Map<string, number>();
+    const toolDurations = new Map<string, number>();
+    const nextSeq = () => store.lastSeq(conversation) + 1;
+
+    for (let index = 0; index < lines.length; index++) {
+      const written = lines[index]!;
+      const line = JSON.parse(JSON.stringify(written).replaceAll(FILES, files)) as Line;
+      at = line.minutesAgo === undefined ? at + 6_000 : now - line.minutesAgo * MINUTE;
+      const notes = (text: string, details: Record<string, unknown>) =>
+        custom(at, "gooko-notes", `[Gooko notes]\n${text}`, { mode: "wake", noteIds: [1], ...details });
+      const headed = (text: string, details: NoteDetails) => notes(text, { ...notesHeadline([{ text, details }]) });
+
+      let batch: Entry[] = [];
+      if ("user" in line) {
+        if (line.quote) {
+          const targetSeq = tags.get(line.quote.target);
+          const key = `demo-cmd-${++count}`;
+          const quote = { text: line.quote.text, ...(targetSeq ? { seq: targetSeq } : {}) };
+          store.recordCommand(key, conversation, { type: "prompt", message: line.user, quote }, { origin: "owner", intent: "chat" });
+          store.setCommandState(key, "delivered");
+          batch = [message(at, { role: "user", content: [{ type: "text", text: line.user }] }, { sentAs: key })];
+        } else {
+          batch = [message(at, { role: "user", content: [{ type: "text", text: line.user }] })];
+        }
+      } else if ("routine" in line) {
+        const found = routines.find((routine) => routine.id === line.routine)!;
+        const next = lines.slice(index + 1).find((later) => later.minutesAgo !== undefined)?.minutesAgo ?? 0;
+        if (found.cronExpr) at = lastRun(found.cronExpr, now - next * MINUTE);
+        batch = [
+          found.delivery === "conversation"
+            ? custom(at, "gooko-routine-result", `Routine result: ${found.name}\n\n${line.says}`, { name: found.name })
+            : headed(line.says, { kind: "routine", routine: found.name }),
+        ];
+      } else if ("fromPartner" in line) {
+        const { name: person, gooko } = story.partner;
+        batch = [headed(memberMessage(person, gooko, line.fromPartner), { kind: "member", person, assistant: gooko })];
+      } else if ("card" in line) {
+        const { id: conversationId, title } = story.sessions.find((session) => session.id === line.card)!;
+        const run = { kind: "session", conversationId, title, state: "done", fromSeq: 0, toSeq: store.lastSeq(conversationId) } as const;
+        batch = [notes(title, { cards: [runResultCard(store, run, at)] })];
+      } else if ("tool" in line) {
+        const call = `call${++count}`;
+        const thinkMs = (line.thinkSeconds ?? (line.thinking ? 4 : 0)) * 1000;
+        const started = at + thinkMs;
+        const durMs = (line.seconds ?? 2) * 1000;
+        at = started + durMs;
+        toolDurations.set(call, durMs);
+        const content: unknown[] = [
+          ...(line.thinking ? [{ type: "thinking", thinking: line.thinking }] : []),
+          { type: "toolCall", id: call, name: line.tool, arguments: line.args },
+        ];
+        batch = [assistant(started, content, "toolUse"), result(at, call, line.tool, line.result)];
+      } else {
+        const call = `call${++count}`;
+        const thinkMs = (line.thinkSeconds ?? (line.thinking ? 5 : 0)) * 1000;
+        at += thinkMs;
+        const content: unknown[] = [...(line.thinking ? [{ type: "thinking", thinking: line.thinking }] : []), { type: "text", text: line.reply }];
+        if (!line.todo && !line.next) {
+          batch = [assistant(at, content, "stop")];
+        } else {
+          const wrapUp = { ...(line.todo ? { todo: line.todo } : {}), replies: (line.next ?? []).map((label) => ({ label })) };
+          batch = [
+            assistant(at - 2_000, [{ type: "toolCall", id: call, name: "wrap_up", arguments: wrapUp }], "toolUse"),
+            result(at - 1_500, call, "wrap_up", "ok"),
+            assistant(at, content, "stop"),
+          ];
+        }
+      }
+
+      const firstSeq = nextSeq();
+      store.appendEntries(conversation, batch, undefined, toolDurations);
+      if (line.tag) tags.set(line.tag, firstSeq + batch.length - 1);
+    }
+    return tags;
+  };
 
   store.upsertConversation({ id: main, kind: "main", cwd: files, title: "Gooko", userId: owner, ownerConversation: main });
 
@@ -297,21 +400,87 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   }
   writeFileSync(join(root, "prs.json"), JSON.stringify(pullRequests));
 
-  write(main, story.main);
-  for (const { name, description, avatar, color, unread, lines } of story.assistants) {
-    const look = { ...(avatar ? { avatar: avatarOf(avatar) } : {}), ...(color ? { color } : {}) };
-    const { assistant: made, dir } = saveAssistant(home, { userId: owner, name, description, ...look });
-    const id = made.conversationId;
-    store.upsertConversation({ id, kind: "assistant", cwd: dir, title: name, userId: owner, ownerConversation: id });
-    write(id, lines);
-    store.setUnread(id, unread ?? false);
+  const mainTags = write(main, story.main);
+  if (story.mainNotes.length > 0) {
+    mkdirSync(join(files, "memory"), { recursive: true });
+    writeFileSync(notesPath(files), formatConversationNotes(story.mainNotes, mainTags, now));
   }
 
+  for (const spec of story.assistants) {
+    const made = assistantsByKey.get(spec.key)!;
+    const tags = write(made.conversationId, spec.lines);
+    store.setUnread(made.conversationId, spec.unread ?? false);
+    const memDir = join(made.dir, "memory");
+    mkdirSync(memDir, { recursive: true });
+    for (const [name, body] of Object.entries(spec.memoryFiles ?? {})) {
+      writeFileSync(join(memDir, name), body);
+    }
+    if (spec.memoryNotes?.length) {
+      writeFileSync(notesPath(made.dir), formatConversationNotes(spec.memoryNotes, tags, now));
+    }
+  }
+
+  // Routines and 30-day run history (powers Settings → Schedules and the assistant side panels).
+  const thirtyDaysAgo = now - 29 * DAY;
   for (const routine of routines) {
     const { builtin } = routine;
-    store.upsertSchedule({ ...validateScheduleInput({ ...routine, userId: owner }, now), ...(builtin ? { builtin } : {}) });
-    store.updateScheduleAfterRun(routine.id, { lastRunAt: lastRun(routine.cronExpr, now), lastStatus: "ok" });
+    const runAt =
+      routine.kind === "once" ? (routine.runInHours !== undefined ? now + routine.runInHours * HOUR : now - (routine.ranDaysAgo ?? 2) * DAY) : undefined;
+    store.upsertSchedule({
+      ...validateScheduleInput(
+        {
+          id: routine.id,
+          userId: owner,
+          name: routine.name,
+          description: routine.description,
+          enabled: routine.enabled,
+          kind: routine.kind,
+          cronExpr: routine.cronExpr,
+          runAt,
+          prompt: routine.prompt,
+          delivery: routine.delivery,
+          assistant: routine.assistant,
+          project: routine.project,
+        },
+        now,
+      ),
+      ...(builtin ? { builtin } : {}),
+    });
+
+    const summaries = routine.runSummaries ?? [];
+    if (routine.kind === "cron" && routine.cronExpr) {
+      const slots = new Cron(routine.cronExpr, { timezone: DEFAULT_TIMEZONE, paused: true })
+        .previousRuns(30, new Date(now))
+        .map((date) => date.getTime())
+        .filter((at) => at >= thirtyDaysAgo && at < now - 5 * MINUTE)
+        .reverse();
+      const keptSlots = routine.enabled ? slots : slots.slice(0, Math.min(2, slots.length));
+      const errorDay = routine.errorDaysAgo !== undefined ? DAY_FMT.format(new Date(now - routine.errorDaysAgo * DAY)) : undefined;
+      let latest: { at: number; status: "ok" | "error"; summary: string } | undefined;
+      for (const [idx, startedAt] of keptSlots.entries()) {
+        const isError = errorDay !== undefined && DAY_FMT.format(new Date(startedAt)) === errorDay;
+        const status = isError ? "error" : "ok";
+        const summary = isError ? (routine.errorSummary ?? "Timed out") : (summaries[idx % Math.max(1, summaries.length)] ?? "");
+        const runId = store.insertScheduleRun(routine.id, startedAt, { scheduledAt: startedAt });
+        store.finishScheduleRun(runId, {
+          finishedAt: startedAt + (18 + (idx % 4) * 7) * 1000,
+          status,
+          summary,
+          notified: routine.id === MORNING_BRIEF || routine.id === "beta-feedback" || isError,
+        });
+        latest = { at: startedAt, status, summary };
+      }
+      if (latest) {
+        store.updateScheduleAfterRun(routine.id, { lastRunAt: latest.at, lastStatus: latest.status, lastSummary: latest.summary });
+      }
+    } else if (routine.kind === "once" && !routine.enabled && runAt !== undefined) {
+      const summary = summaries[0] ?? "";
+      const runId = store.insertScheduleRun(routine.id, runAt, { scheduledAt: runAt });
+      store.finishScheduleRun(runId, { finishedAt: runAt + 24_000, status: "ok", summary, notified: true });
+      store.updateScheduleAfterRun(routine.id, { enabled: false, nextRunAt: null, lastRunAt: runAt, lastStatus: "ok", lastSummary: summary });
+    }
   }
+
   for (const { project, ...suggestion } of story.suggestions) {
     store.suggestions.suggest({
       ...suggestion,
@@ -322,7 +491,40 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
       ...(project ? { projectId: projects.get(project)!.id } : {}),
     });
   }
-  const { token } = store.registerDevice("Demo");
+
+  // Skills across shared, assistant, and project scopes (Settings → Skills).
+  for (const skill of story.skills) {
+    saveSkill(home, files, {
+      scope: skill.scope,
+      ...(skill.project ? { project: projects.get(skill.project)!.id } : {}),
+      name: skill.name,
+      description: skill.description,
+      body: skill.body,
+    });
+  }
+
+  // Seven-day token and cost curve across Alice and Ben (Settings → Usage).
+  const todayLocal = new Date(now);
+  const dayNoon = (daysAgo: number) =>
+    daysAgo === 0 ? now - 1_000 : new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate() - daysAgo, 12, 0, 0).getTime();
+  const usageEntry = (at: number, tokens: number, cost: number): Entry => ({
+    id: `demo${++count}`,
+    type: "usage",
+    timestamp: new Date(at).toISOString(),
+    usage: { totalTokens: tokens, cost: { total: cost } },
+  });
+  store.appendEntries(
+    main,
+    story.usage.map((d) => usageEntry(dayNoon(d.daysAgo), d.ownerTokens, d.ownerCost)),
+  );
+  store.appendEntries(
+    partnerMain,
+    story.usage.map((d) => usageEntry(dayNoon(d.daysAgo), d.partnerTokens, d.partnerCost)),
+  );
+
+  // Pair Alice's iPhone as the demo token's device so Settings → Devices shows her MacBook + iPhone cleanly.
+  const { token } = store.registerDevice(story.mobileDevice);
   store.close();
+  await Promise.all([commitsSettled(), projectCommitsSettled()]);
   return { token };
 }
