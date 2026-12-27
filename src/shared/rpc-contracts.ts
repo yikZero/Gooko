@@ -330,6 +330,8 @@ export interface RpcContracts {
     };
     result: { readonly skill?: SkillInfo };
   };
+  /** A built-in or shared skill, copied to the caller's own to change. */
+  "skills.copy": { params: ById; result: { readonly skill: SkillDetail } };
   "skills.delete": { params: ById; result: { readonly deleted: string } };
   "skills.setEnabled": { params: ById & { readonly enabled: boolean }; result: { readonly id: string; readonly enabled: boolean } };
 

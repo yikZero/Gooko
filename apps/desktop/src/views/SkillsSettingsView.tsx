@@ -11,7 +11,7 @@ import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBook, IconFileText, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconTrashCan } from "@/icons/central";
+import { IconBook, IconFileText, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconSquareBehindSquare1, IconTrashCan } from "@/icons/central";
 import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, type SkillScope, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
@@ -110,10 +110,24 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     return tags;
   };
 
+  const ownNames = new Set(skills?.filter((s) => s.scope === "assistant").map((s) => s.name));
+
+  /** The copy opens to be changed right away. */
+  const copySkill = async (item: SkillInfo) => {
+    const { skill } = await client.request("skills.copy", { id: item.id });
+    await fetchSkills();
+    if (!mountedRef.current) return;
+    setFreshName(skill.name);
+    setEditor({ skill, scope: "assistant" });
+  };
+
   const menuOf = (item: SkillInfo): MenuItem[] => {
     const mine = item.scope !== "builtin" && !(item.scope === "shared" && member);
     return [
       { label: t(mine ? "skills.edit" : "skills.view"), icon: mine ? IconPencil : IconFileText, onSelect: () => void openInspect(item) },
+      ...(!mine && !item.problem && !ownNames.has(item.name)
+        ? [{ label: t("skills.copy"), icon: IconSquareBehindSquare1, onSelect: () => void copySkill(item).catch((reason) => toast.error(errorText(reason))) }]
+        : []),
       ...(mine ? [{ label: t("skills.delete"), icon: IconTrashCan, danger: true, divider: true, onSelect: () => setDeleting(item) }] : []),
     ];
   };
@@ -150,6 +164,9 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
       togglingIdsRef.current.delete(item.id);
     }
   };
+
+  // The skill of the same name that is used again once the one being deleted is gone.
+  const next = deleting && skills?.find((s) => s.shadowedBy === deleting.id);
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -257,6 +274,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
 
       {editor && (
         <SkillEditorDialog
+          key={editor.skill?.id ?? "new"}
           client={client}
           projects={projects}
           skill={editor.skill}
@@ -271,6 +289,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
             setEditor(undefined);
           }}
           onDelete={() => setDeleting(editor.skill)}
+          onCopy={editor.skill && !editor.skill.editable && !ownNames.has(editor.skill.name) ? () => copySkill(editor.skill!) : undefined}
         />
       )}
 
@@ -278,7 +297,13 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("skills.deleteTitle", { name: deleting?.name ?? "" })}
-        description={deleting && deleting.scope !== "builtin" ? t(DELETE_BODY[deleting.scope]) : undefined}
+        description={
+          next
+            ? t("skills.deleteBodyNext", { scope: t(SCOPE_LABEL[next.scope]) })
+            : deleting && deleting.scope !== "builtin"
+              ? t(DELETE_BODY[deleting.scope])
+              : undefined
+        }
         cancelLabel={t("common.cancel")}
         confirmLabel={t("skills.delete")}
         danger

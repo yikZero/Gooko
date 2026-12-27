@@ -5,6 +5,7 @@
 // Gooko, the person's own, the shared and the built-in one. When the repository's is hidden from the model
 // (`disable-model-invocation`), the next takes its place.
 import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
 
@@ -30,7 +31,8 @@ const PROJECT_SKILLS: readonly string[] = ["project-curator", "project-setup"].m
 /**
  * The skills turned off for this conversation: the person's (`disabled`), the host-automation skill when it has
  * neither the browser nor the computer tools (its role leaves both out, or cua-driver is not installed:
- * src/gooko/launch.ts), and the built-in ones its kind has no tools for.
+ * src/gooko/launch.ts), and the built-in ones its kind has no tools for; with each, the person's own copy of it
+ * (`copySkill`, src/skills.ts), which needs the same tools.
  */
 export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
   const more = [
@@ -38,7 +40,9 @@ export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv 
     ...(NOT_FOR[env.GOOKO_KIND ?? ""] ?? []),
     ...(env.GOOKO_KIND === "session" && !env.GOOKO_PROJECT ? PROJECT_SKILLS : []),
   ];
-  return more.length === 0 ? disabled : new Set([...disabled, ...more]);
+  const own = env.GOOKO_ASSISTANT_SKILLS_DIR;
+  const copies = own ? more.map((file) => join(own, basename(dirname(file)), "SKILL.md")) : [];
+  return more.length === 0 ? disabled : new Set([...disabled, ...more, ...copies]);
 }
 
 const safeReal = (p: string) => {

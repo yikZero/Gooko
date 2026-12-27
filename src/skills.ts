@@ -286,6 +286,27 @@ export function saveSkill(
   return { id: nextId, filePath: safeRealpath(file), existed };
 }
 
+/**
+ * Copies a skill others keep (a built-in or a shared one) to the person's own, with everything in its folder: theirs to
+ * change, and used in its place from then on. The original goes on by itself; deleting the copy brings it back.
+ */
+export function copySkill(home: GookoHome, assistantDir: string, id: string): string {
+  const source = listSkills(home, assistantDir, [], []).find((skill) => skill.id === id && (skill.scope === "builtin" || skill.scope === "shared"));
+  if (!source) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
+  const { name, filePath } = source;
+  const root = scopeRootDir(home, assistantDir, "assistant");
+  const folder = join(root, name);
+  if (skillFile(root, name) || existsSync(folder))
+    throw clientError(`A skill named “${name}” already exists here`, `这里已有名为「${name}」的技能`, "conflict");
+  if (basename(filePath) === "SKILL.md") cpSync(dirname(filePath), folder, { recursive: true });
+  else {
+    mkdirSync(folder, { recursive: true });
+    cpSync(filePath, join(folder, "SKILL.md"));
+  }
+  commitScope(home, assistantDir, "assistant", `copy skill ${name}`);
+  return makeSkillId("assistant", name);
+}
+
 export function deleteSkill(home: GookoHome, assistantDir: string, id: string): void {
   const parsed = parseSkillId(id);
   if (!parsed) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");

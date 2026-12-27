@@ -141,6 +141,7 @@ export const METHODS = {
   "skills.list": { area: "skills", access: "self", whileRestarting: "allow" },
   "skills.get": { area: "skills", access: "self", ids: { id: "handler" }, whileRestarting: "allow" },
   "skills.save": { area: "skills", access: "self", ids: { "projectId?": "project", "previousId?": "handler" }, whileRestarting: "refuse" },
+  "skills.copy": { area: "skills", access: "self", ids: { id: "handler" }, whileRestarting: "refuse" },
   "skills.delete": { area: "skills", access: "self", ids: { id: "handler" }, whileRestarting: "refuse" },
   "skills.setEnabled": { area: "skills", access: "self", ids: { id: "handler" }, whileRestarting: "refuse" },
 

@@ -188,6 +188,7 @@ test("an id a request looks up itself: another person's does nothing and is answ
     "schedules.save": { assistantId: [alice.assistant, schedule] },
     "skills.get": { id: [alice.skill, {}, "project:p-nobody:notes"] },
     "skills.save": { previousId: [alice.skill, skill, "project:p-nobody:notes"] },
+    "skills.copy": { id: [alice.skill, {}, "project:p-nobody:notes"] },
     "skills.delete": { id: [alice.skill, {}, "project:p-nobody:notes"] },
     "skills.setEnabled": { id: [alice.skill, { enabled: false }, "project:p-nobody:notes"] },
     "mcp.import": { ids: [[server], {}] },

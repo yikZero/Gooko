@@ -8,7 +8,7 @@ import { commitsSettled, ensureAssistantHome } from "../src/assistant.ts";
 import type { GookoHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import type { Project } from "../src/projects.ts";
-import { deleteSkill, disabledSkillFilePaths, getSkill, listSkills, saveSkill } from "../src/skills.ts";
+import { copySkill, deleteSkill, disabledSkillFilePaths, getSkill, listSkills, saveSkill } from "../src/skills.ts";
 import { TEST_USER, zhError } from "./helpers.ts";
 
 function tempHome(): { home: GookoHome; assistantDir: string; cleanup: () => void } {
@@ -144,6 +144,34 @@ test("a project's skill of the same name replaces the person's own in its projec
         ["assistant:release", undefined],
         ["project:app:release", undefined],
       ],
+    );
+    await commitsSettled();
+  } finally {
+    cleanup();
+  }
+});
+
+test("a copy of a built-in skill has its whole folder and is used in its place until it is deleted; there is one copy at most", async () => {
+  const { home, assistantDir, cleanup } = tempHome();
+  try {
+    await commitsSettled();
+    const id = copySkill(home, assistantDir, "builtin:routine-recipes");
+    assert.equal(id, "assistant:routine-recipes");
+    assert.ok(existsSync(join(assistantDir, "skills", "routine-recipes", "backlog-triage.md")), "what the skill points to comes along");
+    const named = () => listSkills(home, assistantDir, [], []).filter((s) => s.name === "routine-recipes");
+    assert.deepEqual(
+      named().map((s) => [s.id, s.editable, s.shadowedBy]),
+      [
+        [id, true, undefined],
+        ["builtin:routine-recipes", false, id],
+      ],
+    );
+    assert.throws(() => copySkill(home, assistantDir, "builtin:routine-recipes"), zhError(/这里已有名为/));
+    assert.throws(() => copySkill(home, assistantDir, id), zhError(/找不到这个技能/), "one's own is changed, not copied");
+    deleteSkill(home, assistantDir, id);
+    assert.deepEqual(
+      named().map((s) => [s.id, s.shadowedBy]),
+      [["builtin:routine-recipes", undefined]],
     );
     await commitsSettled();
   } finally {

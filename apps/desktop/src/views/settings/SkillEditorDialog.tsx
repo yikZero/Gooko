@@ -1,5 +1,5 @@
-// One skill, to add, change or (a built-in one, or a shared one for a member) read: who it is for, its name, when it is
-// used, and what it says.
+// One skill, to add, change or (a built-in one, or a shared one for a member) read and copy: who it is for, its name,
+// when it is used, and what it says.
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -39,6 +39,7 @@ export function SkillEditorDialog({
   onClose,
   onSaved,
   onDelete,
+  onCopy,
 }: {
   client: GookoClient;
   projects: readonly ProjectInfo[];
@@ -50,6 +51,8 @@ export function SkillEditorDialog({
   onClose: () => void;
   onSaved: (name: string) => Promise<void>;
   onDelete: () => void;
+  /** Copies a skill that can only be read to the person's own; left out when they have one of that name. */
+  onCopy?: () => Promise<void>;
 }) {
   const t = useT();
   const id = useId();
@@ -104,6 +107,19 @@ export function SkillEditorDialog({
     }
   };
 
+  const copy = async () => {
+    if (saving || !onCopy) return;
+    setError("");
+    setSaving(true);
+    try {
+      await onCopy();
+    } catch (reason) {
+      if (mounted.current) setError(errorText(reason));
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  };
+
   const projectOptions = useMemo(() => projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} /> })), [projects]);
 
   return (
@@ -118,9 +134,19 @@ export function SkillEditorDialog({
       closeLabel={t("common.close")}
       footer={
         readOnly ? (
-          <Button variant="secondary" onClick={onClose}>
-            {t("common.close")}
-          </Button>
+          <div {...stylex.props(styles.foot)}>
+            {onCopy && <span {...stylex.props(settingsStyles.labelDesc)}>{t("skills.copyHint")}</span>}
+            <span {...stylex.props(styles.footEnd)}>
+              <Button variant="secondary" disabled={saving} onClick={onClose}>
+                {t("common.close")}
+              </Button>
+              {onCopy && (
+                <Button variant="primary" loading={saving} onClick={() => void copy()}>
+                  {t("skills.copy")}
+                </Button>
+              )}
+            </span>
+          </div>
         ) : (
           <div {...stylex.props(styles.foot)}>
             {skill && (

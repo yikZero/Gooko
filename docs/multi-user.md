@@ -189,7 +189,7 @@ themselves (`automation.update` with only `enabled`), never on where the owner h
     signs out the people it concerns, since Pi keeps a sign-in by name and URL (`src/mcp/requests.ts`); saved keys stay
     in the vault, and the delete dialog names them.
 - **Skills in four layers:** shared (`shared/skills`, changed by the owner), built-in (the repository's `skills/` and
-  those that come with agent-browser; read-only, never copied into a person's folder), personal
+  those that come with agent-browser; read-only; a person copies one to their own to change it, `copySkill`, and the copy gets no later updates), personal
   (`users/<id>/gooko/skills`, usable in all of the person's conversations, sessions included) and project
   (`projects/<id>/skills`). Which skills are on is per person: every turn the bridge asks `context` for the skills this
   person turned off, and a conversation already running (of any kind) loses such a skill from its next turn

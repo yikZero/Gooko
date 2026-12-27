@@ -122,6 +122,8 @@ test("a built-in skill is listed only where the conversation has the tools it is
   assert.deepEqual(names({ GOOKO_KIND: "session", GOOKO_PROJECT: "app" }), without("profile-curator", "routine-recipes"));
   // A scratch or task session (no project) has no project tools either.
   assert.deepEqual(names({ GOOKO_KIND: "session" }), without("profile-curator", "routine-recipes", "project-curator", "project-setup"));
+  // The person's own copy of one needs the same tools.
+  assert.ok(skillsOff(new Set(), { GOOKO_KIND: "session", GOOKO_ASSISTANT_SKILLS_DIR: "/me/skills" }).has("/me/skills/routine-recipes/SKILL.md"));
   // A routine run saves no routine and sets up no project; the weekly check-up follows the two curator skills.
   assert.deepEqual(names({ GOOKO_KIND: "run" }), without("routine-recipes", "project-setup"));
 });

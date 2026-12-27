@@ -7,7 +7,7 @@ import { personGookoDir } from "../people.ts";
 import { loadProjects } from "../projects.ts";
 import type { SkillScope } from "../protocol.ts";
 import { loadPersonSettings, savePersonSettings } from "../settings.ts";
-import { carrySkillChoices, deleteSkill, getSkill, listSkills, makeSkillId, parseSkillId, saveSkill } from "../skills.ts";
+import { carrySkillChoices, copySkill, deleteSkill, getSkill, listSkills, makeSkillId, parseSkillId, saveSkill } from "../skills.ts";
 import type { Answers, RequestCall } from "./answers.ts";
 import type { GookoRequestContext } from "./requests.ts";
 
@@ -61,6 +61,10 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
         carrySkillChoices(home, usersOf(previousId), previousId, scope === "shared" ? saved.id : undefined);
       }
       return { skill: listSkills(home, gookoDir, projects, disabled(), owner).find((s) => s.id === saved.id) };
+    },
+    "skills.copy": ({ need }) => {
+      const id = copySkill(home, gookoDir, need("id"));
+      return { skill: getSkill(home, gookoDir, projects, disabled(), id, owner) };
     },
     "skills.delete": ({ need }) => {
       const id = need("id");
