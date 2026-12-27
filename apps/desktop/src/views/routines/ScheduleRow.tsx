@@ -45,14 +45,7 @@ export function ScheduleRow({
   const { t, when, rel, outcome } = useRoutineText();
   const [menuOpen, setMenuOpen] = useState(false);
   const { last, running } = schedule;
-  const amiss =
-    running || schedule.paused
-      ? undefined
-      : last?.outcome === "blocked"
-        ? t("routines.lastBlocked")
-        : last?.outcome === "failed"
-          ? t("routines.lastFailed")
-          : undefined;
+  const amiss = schedule.amiss && t(schedule.amiss === "blocked" ? "routines.lastBlocked" : "routines.lastFailed");
   const more = [
     next !== undefined && `${t("routines.nextLabel")} ${when(next, now)}`,
     last && !running && `${t("routines.lastLabel")} ${when(last.at, now)} · ${outcome(last.outcome)}`,

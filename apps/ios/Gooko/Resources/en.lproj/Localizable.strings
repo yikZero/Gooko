@@ -922,6 +922,7 @@
 "routines.ended" = "Ended";
 "routines.allPaused" = "All scheduled tasks are paused";
 "routines.lastFailed" = "Last run failed";
+"routines.lastBlocked" = "Last run blocked";
 "routines.running" = "Running";
 "routines.runNow" = "Run now";
 "routines.upcoming" = "Next: %@";

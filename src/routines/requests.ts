@@ -5,16 +5,20 @@ import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import { localizeBuiltinSchedule } from "./builtins.ts";
-import { clearRoutineFailureStreak, hasEnded, upcomingRuns } from "./scheduler.ts";
+import { clearRoutineFailureStreak, hasEnded, lastAmiss, upcomingRuns } from "./scheduler.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, withMissingSecrets } from "./secrets.ts";
 
 export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"routines"> {
   /** As the apps list it. */
-  const listed = (schedule: ScheduleInfo): ScheduleInfo => ({
-    ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
-    upcoming: upcomingRuns(schedule),
-    ...(hasEnded(schedule) ? { ended: true } : {}),
-  });
+  const listed = (schedule: ScheduleInfo): ScheduleInfo => {
+    const amiss = lastAmiss(schedule);
+    return {
+      ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
+      upcoming: upcomingRuns(schedule),
+      ...(amiss ? { lastAmiss: amiss } : {}),
+      ...(hasEnded(schedule) ? { ended: true } : {}),
+    };
+  };
   return {
     "schedules.list": () => {
       return {

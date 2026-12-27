@@ -980,6 +980,8 @@ export interface SuggestionInfo {
 
 export type ScheduleKind = "cron" | "once" | "manual" | "watch";
 export type ScheduleRunStatus = "running" | "ok" | "notified" | "skipped" | "blocked" | "error";
+/** How a run went wrong: it failed, or it could not do its work and said why. */
+export type ScheduleAmiss = Extract<ScheduleRunStatus, "blocked" | "error">;
 /** Where a routine's result goes: posted into its conversation, a note only when it found something, or kept in its runs. */
 export type ScheduleDelivery = "conversation" | "findings" | "record";
 
@@ -1026,6 +1028,8 @@ export interface ScheduleInfo {
   readonly upcoming?: readonly number[];
   readonly lastRunAt: number | null;
   readonly lastStatus?: ScheduleRunStatus;
+  /** How its last run went wrong, while it is on; none when it went well (listed only). An app only words it. */
+  readonly lastAmiss?: ScheduleAmiss;
   readonly lastSummary?: string;
   readonly createdAt: number;
   readonly updatedAt: number;

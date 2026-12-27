@@ -7,11 +7,13 @@ import { test } from "node:test";
 import { DAYS, runDays } from "../apps/desktop/src/views/routines/runDays.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { BUILTIN_SCHEDULES } from "../src/routines/builtins.ts";
+import { routineAnswers } from "../src/routines/requests.ts";
 import { routinePrecheckEnv, saveRoutineSchedule } from "../src/routines/run.ts";
 import {
   clearRoutineFailureStreak,
   computeNextRun,
   hasEnded,
+  lastAmiss,
   nextCronTime,
   parseCron,
   RoutineScheduler,
@@ -389,6 +391,30 @@ test("a routine that will not run again by itself says so, and one that was only
   assert.equal(ended({ kind: "watch", untilAt: now + day, lastStatus: "notified" }), true);
   assert.equal(ended({ kind: "watch", untilAt: now + day }), false);
   assert.equal(ended({ kind: "watch", untilAt: now - 1, enabled: true }), false);
+});
+
+test("a routine that is on says how its last run went wrong, blocked as well as failed; one turned off says nothing", () => {
+  const outcomes = ["running", "ok", "notified", "skipped", "blocked", "error", undefined] as const;
+  const said = (enabled: boolean) => outcomes.map((lastStatus) => lastAmiss({ enabled, lastStatus }));
+  assert.deepEqual(said(true), [undefined, undefined, undefined, undefined, "blocked", "error", undefined]);
+  assert.deepEqual(new Set(said(false)), new Set([undefined]));
+});
+
+test("the list the apps get says which routine's last run was blocked: they do not work it out", async () => {
+  const { store, cleanup } = tempStore();
+  try {
+    const id = "report";
+    store.upsertSchedule({ ...validateScheduleInput({ userId: TEST_USER, id, name: "Report", kind: "manual", prompt: "p" }), id });
+    const ctx = { store, secrets: { knownPermanentNames: () => [] } } as unknown as Parameters<typeof routineAnswers>[0];
+    const call = { client: { userId: TEST_USER, language: "en" } } as unknown as Parameters<typeof routineAnswers>[1];
+    const list = async () => (await routineAnswers(ctx, call)["schedules.list"](call as never)).schedules.map((s) => s.lastAmiss);
+    store.updateScheduleAfterRun(id, { lastRunAt: 1, lastStatus: "blocked" });
+    assert.deepEqual(await list(), ["blocked"]);
+    store.updateScheduleAfterRun(id, { lastRunAt: 2, lastStatus: "ok" });
+    assert.deepEqual(await list(), [undefined]);
+  } finally {
+    cleanup();
+  }
 });
 
 test("a script-only routine runs no model, keeps its output, and posts it when it delivers to a conversation", async () => {

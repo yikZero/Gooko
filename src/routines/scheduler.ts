@@ -21,7 +21,7 @@ import { computeNextRun, DEFAULT_TIMEZONE, nextWatchCheck, parseCron, validateTi
 import type { ScheduleRow } from "./store.ts";
 import { failureStreakAlert } from "./streak.ts";
 
-export { computeNextRun, hasEnded, nextCronTime, nextWatchCheck, parseCron, upcomingRuns, WATCH_DEFAULT_DAYS } from "./cron.ts";
+export { computeNextRun, hasEnded, lastAmiss, nextCronTime, nextWatchCheck, parseCron, upcomingRuns, WATCH_DEFAULT_DAYS } from "./cron.ts";
 export { clearRoutineFailureStreak } from "./streak.ts";
 
 const MAX_PRECHECK_BYTES = 64 * 1024;
