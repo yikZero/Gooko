@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a person does with a task, wherever it shows (the "For you" tab, a project's page, its conversation's details):
+/// What a person does with a task, wherever it shows (the inbox tab, a project's page, its conversation's details):
 /// the requests, and what they need to ask or say on the way. Finishing a task deletes nothing and asks nothing: its
 /// conversation stays, and saying something in it opens the task again.
 @MainActor
@@ -23,24 +23,36 @@ final class TaskDesk {
         renaming = true
     }
 
-    /// Requests under way, by what they ask: a second tap while one is out does nothing.
-    @ObservationIgnored private var inFlight: Set<String> = []
+    private struct Request: Hashable {
+        let method: RpcMethod
+        /// The task or suggestion it is about.
+        let id: String?
+    }
 
-    /// The list itself comes back from the server (`tasks`); only a refusal is said here. `then`: with the answer.
+    /// Requests under way: a second tap while one is out does nothing.
+    private var inFlight: Set<Request> = []
+
+    /// Whether something asked of this task or suggestion is under way: its row is dimmed.
+    func isWaiting(_ id: String) -> Bool { inFlight.contains { $0.id == id } }
+
+    /// The list itself comes back from the server (`tasks`), a moment after the answer: the request is under way until
+    /// then. Only a refusal is said here. `then`: with the answer.
     func request(
         _ appState: AppState, _ method: RpcMethod, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
     ) {
-        var what = method.rawValue
-        if case .string(let id)? = params["id"] { what += ":" + id }
+        let what = Request(method: method, id: params["id"]?.stringValue)
         guard inFlight.insert(what).inserted else { return }
+        let row = what.id.map { appState.board.row($0) }
         Task {
             defer { inFlight.remove(what) }
             do {
                 // On its own line: inside `then?(…)` it would not be sent at all when there is no `then`.
                 let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 then?(answer)
+                // Not after a new name: it may be changed again at once, and moves no row.
+                if let id = what.id, let row, method != .sessionsRename { await appState.board.moved(id, from: row) }
             } catch {
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }
@@ -88,6 +100,14 @@ extension View {
     /// The alerts and the sheets a task needs; put once on the screen that shows it.
     func taskDesk(_ desk: TaskDesk, appState: AppState) -> some View {
         modifier(TaskDeskModifier(desk: desk, appState: appState))
+    }
+}
+
+extension View {
+    /// The row of a task or suggestion: dimmed while what was asked of it is under way.
+    func dimmed(whileWaiting id: String, on desk: TaskDesk) -> some View {
+        let isWaiting = desk.isWaiting(id)
+        return opacity(isWaiting ? 0.4 : 1).animation(.easeOut(duration: 0.2), value: isWaiting)
     }
 }
 
@@ -139,6 +159,7 @@ struct TaskRows: View {
                     who: filed(task), marked: marked)
             }
             .buttonStyle(.pressable)
+            .dimmed(whileWaiting: task.id, on: desk)
             // Where it stands is said: a mark is only drawn.
             .accessibilityValue(TaskText.word(task, listName: appState.taskListName(task.list)))
             .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)

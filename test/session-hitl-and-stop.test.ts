@@ -219,6 +219,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       const mainRunId = store.insertScheduleRun("sched-main", Date.now());
 
       let running = true;
+      let beingStored = false;
       const abortedCalls: { id: string; actor: unknown }[] = [];
       const activeRuns = new Map([["run-1", { schedule: store.getSchedule("sched-scout")! }]]);
       const ctx = {
@@ -226,10 +227,14 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
         store,
         host: {
           isRunning: (id: string) => id === "sess-1" && running,
+          isBusy: (id: string) => id === "sess-1" && (running || beingStored),
           command: async (_key: string, id: string, cmd: { type: string }, _client: unknown, actor: unknown) => {
             if (cmd.type === "abort") {
               abortedCalls.push({ id, actor });
               running = false;
+              // The turn is over a moment before all of it is stored: until then the session is still busy.
+              beingStored = true;
+              setTimeout(() => (beingStored = false), 50);
             }
             return { t: "ack", key: _key, status: "accepted" };
           },

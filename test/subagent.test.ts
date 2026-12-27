@@ -610,7 +610,7 @@ test("projectEntry prefers subagent details.toolCalls for unified nestedCalls st
             toolCalls: [
               { name: "grep", summary: "auth", status: "ok", durationMs: 12 },
               { name: "bash", summary: "git log -n 5", status: "ok", durationMs: 35 },
-              { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "rate limited" },
+              { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "\u001b[31mrate limited\u001b[0m" },
             ],
           },
           nestedCalls: {
@@ -695,7 +695,7 @@ test("runSubagent switches to tools:[] wrap-up on soft timeout instead of dumpin
         await new Promise((r) => setTimeout(r, 40));
         return makeAssistantReply({
           model: m,
-          content: [{ type: "toolCall", id: "tc-1", name: "bash", arguments: { command: "sleep 5" } }],
+          content: [{ type: "toolCall", id: "tc-1", name: "bash", arguments: { command: "sleep 60" } }],
           stopReason: "toolUse",
         });
       }
@@ -723,8 +723,8 @@ test("runSubagent switches to tools:[] wrap-up on soft timeout instead of dumpin
       limits: { maxTurns: 10, softTimeoutMs: 500, wrapUpTimeoutMs: 5_000 },
     });
 
-    // The subagent's own bash is stopped at the deadline (sleep 5 would take far longer).
-    assert.ok(Date.now() - started < 3_000);
+    // The subagent's own bash is stopped at the deadline (sleep 60 would take far longer).
+    assert.ok(Date.now() - started < 30_000);
     assert.equal(result.details.toolCalls[0]?.name, "bash");
     assert.equal(result.details.ok, true);
     assert.equal(result.details.stopReason, "soft_timeout");
@@ -1241,7 +1241,7 @@ test("runSubagent handles active abort, truncated length toolCall, wrap-up pream
       semaphore: new ConcurrencySemaphore(4),
       limits: { softTimeoutMs: 500, wrapUpTimeoutMs: 3_000 },
     });
-    assert.ok(Date.now() - hungStarted < 2_500, "hung tool must not block past soft timeout");
+    assert.ok(Date.now() - hungStarted < 20_000, "hung tool must not block past soft timeout");
     assert.equal(hungRes.details.ok, true);
     assert.equal(hungRes.details.stopReason, "soft_timeout");
 

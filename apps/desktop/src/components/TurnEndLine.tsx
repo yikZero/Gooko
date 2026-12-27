@@ -4,8 +4,9 @@
 // above already asks, the buttons answer, and the to-do still marks the task as waiting on the owner. The first reply
 // is the one the agent recommends: a solid button, the other an outlined one. Only the latest turn says "send a message".
 // A failure says what went wrong in plain words (src/shared/model-error.ts); what the provider said is one click away, behind the
-// same trailing chevron as the conversation's other quiet lines. A network failure offers the owner the proxy setting,
-// a sign-in failure the model sign-ins.
+// same trailing chevron as the conversation's other quiet lines. The latest one that the same request can get past has
+// "Retry", which sends the word as the owner's message; a network failure also offers the owner the proxy setting, a
+// sign-in failure the model sign-ins.
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +19,10 @@ import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
 import type { TurnStop } from "../turnFolding.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
+
+/** What to do before trying again; the others have only "Retry". */
+const HINTED = new Set(["quota", "tooLong", "rateLimit", "overloaded", "auth", "network"] as const);
+const isHinted = (key: string): key is typeof HINTED extends Set<infer Key> ? Key : never => (HINTED as ReadonlySet<string>).has(key);
 
 const ERROR_I18N_KEY: Record<ModelErrorKind, "quota" | "tooLong" | "rateLimit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected"> = {
   quota: "quota",
@@ -37,6 +42,7 @@ export function TurnEndLine({
   latest,
   replies,
   onReply,
+  onRetry,
   repliesXstyle,
   hasProcess = false,
   onOpenSettings,
@@ -48,6 +54,8 @@ export function TurnEndLine({
   replies?: readonly string[];
   /** Sends a reply's label; resolves false when it was not sent, which makes the buttons usable again. */
   onReply?: (label: string) => Promise<boolean>;
+  /** Asks for a reply that failed again; resolves once that was sent or could not be. */
+  onRetry?: () => Promise<unknown>;
   /** The turn's say in how far the replies stand from what is above them. */
   repliesXstyle?: XStyle;
   /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
@@ -59,6 +67,7 @@ export function TurnEndLine({
   const [open, setOpen] = useState(false);
   // The offer a reply was sent for: a later offer (a new `Dock.next`) is a new list, open again.
   const [sentFor, setSentFor] = useState<readonly string[]>();
+  const [retrying, setRetrying] = useState(false);
   let text: string | undefined;
   let details: string | undefined;
   let recoverySection: "devices" | "models" | undefined;
@@ -66,17 +75,22 @@ export function TurnEndLine({
     if (stop.errorKind) {
       const i18nKey = ERROR_I18N_KEY[stop.errorKind];
       const title = t(`chat.modelError.${i18nKey}`);
-      text = latest ? t("chat.modelErrorLine", { title, hint: t(`chat.modelErrorHint.${i18nKey}`) }) : title;
+      const hint =
+        stop.errorKind === "auth" && !onOpenSettings
+          ? t("chat.modelErrorHint.authMember")
+          : isHinted(i18nKey)
+            ? t(`chat.modelErrorHint.${i18nKey}`)
+            : undefined;
+      text = latest && hint ? t("chat.modelErrorLine", { title, hint }) : title;
       details = stop.raw;
       recoverySection = latest ? modelErrorSettingsSection(stop.errorKind) : undefined;
     } else {
       const rawMessage = stop.message.replace(/[.。]+$/, "").trim();
-      const message = rawMessage || t("chat.error");
-      text = latest ? t("chat.resumeAfterError", { message }) : message;
+      text = rawMessage || t("chat.error");
       if (stop.raw && stop.raw !== stop.message) details = stop.raw;
     }
   } else if (stop?.kind === "aborted" && stop.leakedToolCall) {
-    text = t(latest ? "chat.resumeLeakedToolCall" : "chat.leakedToolCall");
+    text = t("chat.leakedToolCall");
   } else if (stop && latest) {
     text = stop.kind === "aborted" ? t("chat.resumeStopped") : stop.kind === "length" ? t("chat.resumeTruncated") : t("chat.resumeCut");
   } else if (stop && !hasProcess) {
@@ -107,6 +121,17 @@ export function TurnEndLine({
       </div>
     );
   }
+  // A conversation that is too long for the model stays so: what helps there is in the line's words.
+  const failed = stop?.kind === "error" ? stop.errorKind !== "context_length" : stop?.kind === "aborted" && Boolean(stop.leakedToolCall);
+  const retry =
+    failed && latest && onRetry
+      ? () => {
+          setRetrying(true);
+          // Sent, it goes with its line; taken back before it was read, the line is the latest again.
+          void onRetry().finally(() => setRetrying(false));
+        }
+      : undefined;
+  const settingsLink = recoverySection && onOpenSettings ? () => onOpenSettings(recoverySection) : undefined;
   const body = (
     <>
       <Dot tone="wait" xstyle={styles.dot} />
@@ -128,10 +153,19 @@ export function TurnEndLine({
         </div>
       )}
       {details && open && <div {...stylex.props(styles.details)}>{details}</div>}
-      {recoverySection && onOpenSettings && (
-        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings(recoverySection)}>
-          {recoverySection === "devices" ? t("chat.checkProxy") : t("chat.signInAgain")}
-        </button>
+      {(retry || settingsLink) && (
+        <div {...stylex.props(styles.ways)}>
+          {retry && (
+            <Button size="sm" variant="secondary" disabled={retrying} onClick={retry}>
+              {t("chat.retry")}
+            </Button>
+          )}
+          {settingsLink && (
+            <button type="button" {...stylex.props(styles.link)} onClick={settingsLink}>
+              {recoverySection === "devices" ? t("chat.checkProxy") : t("chat.signInAgain")}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -181,10 +215,16 @@ const styles = stylex.create({
       [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
     },
   },
-  link: {
-    display: "block",
-    marginTop: 4,
+  // What to do about a failure, flush with its words.
+  ways: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 8,
     marginLeft: 12,
+  },
+  link: {
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",

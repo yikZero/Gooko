@@ -92,7 +92,6 @@ export function AssistantsSettingsView({
         <button type="button" {...stylex.props(settingsStyles.row, settingsStyles.rowBtn)} onClick={onOpenModels}>
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("setup.modelDefault")}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.assistantDefaultHint")}</small>
           </span>
           <span {...stylex.props(settingsStyles.control, styles.value)}>
             {defaultName}

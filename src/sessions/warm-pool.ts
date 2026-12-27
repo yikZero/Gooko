@@ -4,6 +4,7 @@
 // manifests, patches), so a session claiming it does not have to run the whole setup again.
 import { type GookoHome, serverEnv } from "../home.ts";
 import { hasWarmWorktree, loadProjects, type PrepareQueue, type Project, refillWarmWorktree, warmWorktreeStale } from "../projects.ts";
+import { safeSlice } from "../shared/message-format.ts";
 
 export const REFRESH_MS = 30 * 60_000;
 
@@ -90,7 +91,7 @@ export class WarmPool {
         console.log(`${new Date().toISOString()} warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
         this.#deps.changed();
       })
-      .catch((error) => console.error(`warm ${projectId}: ${kind} failed: ${String(error).slice(0, 300)}`))
+      .catch((error) => console.error(`warm ${projectId}: ${kind} failed: ${safeSlice(String(error), 0, 300)}`))
       .finally(() => {
         if (this.#jobs.get(projectId)?.controller !== controller) return;
         this.#jobs.delete(projectId);

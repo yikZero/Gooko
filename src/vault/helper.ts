@@ -7,27 +7,27 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { keyFilePath } from "./master-key.ts";
 
-const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+export const shellQuote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 export const secretGetPath = (root: string): string => join(root, "server", "bin", "secret-get");
 
 /**
- * The script runs in Pi's environment, which carries a project's variables: it sets Gooko's own home and key file and
- * drops what could load other code into Node or point it at another key.
+ * The shell's way to run one of this install's files that opens the vault, from an environment that carries a project's
+ * variables: `clean` drops what could load other code into Node or point it at another key, `run` sets Gooko's own
+ * home and key file and becomes that process.
  */
-export function writeSecretGet(root: string, node = process.execPath, env: NodeJS.ProcessEnv = process.env): void {
+export function ownNodeCommand(root: string, entry: URL): { readonly clean: string; readonly run: string } {
+  const keyFile = process.env.GOOKO_VAULT_KEY_FILE?.trim() ? keyFilePath(root) : undefined;
+  return {
+    clean: "unset NODE_OPTIONS NODE_PATH GOOKO_VAULT_KEY GOOKO_VAULT_KEY_FILE",
+    run: `GOOKO_HOME=${shellQuote(root)} ${keyFile ? `GOOKO_VAULT_KEY_FILE=${shellQuote(keyFile)} ` : ""}exec ${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(entry))}`,
+  };
+}
+
+export function writeSecretGet(root: string): void {
   const path = secretGetPath(root);
-  const entry = fileURLToPath(new URL("./secret-get.ts", import.meta.url));
-  const keyFile = env.GOOKO_VAULT_KEY_FILE?.trim() ? keyFilePath(root, env) : undefined;
-  const script = [
-    "#!/bin/sh",
-    "# Written by the Gooko server at start: prints one saved secret for Pi's MCP servers.",
-    "unset NODE_OPTIONS NODE_PATH GOOKO_VAULT_KEY GOOKO_VAULT_KEY_FILE",
-    `GOOKO_HOME=${quote(root)}; export GOOKO_HOME`,
-    ...(keyFile ? [`GOOKO_VAULT_KEY_FILE=${quote(keyFile)}; export GOOKO_VAULT_KEY_FILE`] : []),
-    `exec ${quote(node)} ${quote(entry)} "$@"`,
-    "",
-  ].join("\n");
+  const { clean, run } = ownNodeCommand(root, new URL("./secret-get.ts", import.meta.url));
+  const script = ["#!/bin/sh", "# Written by the Gooko server at start: prints one saved secret for Pi's MCP servers.", clean, `${run} "$@"`, ""].join("\n");
   let current = "";
   try {
     current = readFileSync(path, "utf8");

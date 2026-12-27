@@ -93,11 +93,15 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
   saveSettings(home, { model: "a/one", assistantModel: "a/one", assistantThinkingLevel: "high" });
   const told: string[] = [];
   const assistant = { id: "a1", conversationId: "asst_a1", userId: TEST_USER, thinking: "low" };
+  store.upsertConversation({ id: "asst_a1", kind: "assistant", cwd: home.root, title: "A", userId: TEST_USER, ownerConversation: TEST_MAIN });
   const ctx = {
     home,
     store,
     host: {
-      setModel: async (id: string, model: string, thinking?: string) => void told.push([id, model, thinking].join(" ")),
+      setModel: async (id: string, model: string, thinking: string) => {
+        store.setModel(id, model, thinking);
+        told.push([id, model, thinking].join(" "));
+      },
       availableModels: async () => [
         { provider: "a", id: "one" },
         { provider: "a", id: "two" },
@@ -111,27 +115,31 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
     await saveSettingsRequest(ctx, patch, client(TEST_USER, "owner"));
     return told.filter((line) => !line.startsWith(mainOf(bob.id)));
   };
-  assert.deepEqual(await save({ mainThinkingLevel: "max" }), [`${TEST_MAIN} a/one max`]);
-  assert.deepEqual(await save({ assistantThinkingLevel: "medium" }), [], "its own choice stays");
-  assert.deepEqual(await save({ mainThinkingLevel: "" }), [`${TEST_MAIN} a/one medium`]);
-  await assert.rejects(() => save({ mainThinkingLevel: "a lot" }), zhError(/无效的思考深度/));
+  await save({ assistantThinkingLevel: "medium" });
+  savePersonSettings(home, TEST_USER, { defaults: { mainThinkingLevel: "max" } });
+  assert.deepEqual(await save({ assistantThinkingLevel: "low" }), [`${TEST_MAIN} a/one max`], "its own choice stays");
+  savePersonSettings(home, TEST_USER, { defaults: {} });
+  assert.deepEqual(await save({ assistantThinkingLevel: "medium" }), [`${TEST_MAIN} a/one medium`]);
+  await assert.rejects(() => save({ assistantThinkingLevel: "a lot" }), zhError(/无效的思考深度/));
   // A default that names no level: a running conversation would keep the last one, so it is told the usual one.
   await save({ assistantThinkingLevel: "high" });
   assert.deepEqual(await save({ assistantThinkingLevel: "default" }), [`${TEST_MAIN} a/one medium`]);
-  // Another model says nothing about the level, which may have been picked in the conversation.
-  assert.deepEqual(await save({ assistantModel: "a/two" }), [`${TEST_MAIN} a/two `, "asst_a1 a/two "]);
+  // Another model says nothing about the level.
+  assert.deepEqual(await save({ assistantModel: "a/two" }), [`${TEST_MAIN} a/two medium`, "asst_a1 a/two low"]);
   // The tasks' level goes back to its default: the assistants, which followed it, keep theirs.
   saveSettings(home, { thinkingLevel: "high", assistantThinkingLevel: "" });
+  await save({ assistantThinkingLevel: "" });
   assert.deepEqual(await save({ thinkingLevel: "" }), []);
 });
 
-test("a member's own default for assistants goes before what the owner chose for Gooko", () => {
+test("what a person chose for their Gooko goes before their default for assistants", () => {
   const { home, bob } = setup();
-  saveSettings(home, { model: "a/one", mainModel: "a/big", mainThinkingLevel: "max" });
-  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/big", thinking: "max" });
-  savePersonSettings(home, bob.id, { defaults: { assistantModel: "a/one", assistantThinkingLevel: "low" } });
-  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/one", thinking: "low" });
-  assert.deepEqual(mainUses(settingsFor(home, TEST_USER)), { model: "a/big", thinking: "max" });
+  saveSettings(home, { model: "a/one" });
+  savePersonSettings(home, bob.id, { defaults: { assistantModel: "a/two", assistantThinkingLevel: "low", mainModel: "a/big", mainThinkingLevel: "max" } });
+  assert.deepEqual(mainUses(home, bob.id), { model: "a/big", thinking: "max" });
+  savePersonSettings(home, bob.id, { defaults: { assistantModel: "a/two", assistantThinkingLevel: "low" } });
+  assert.deepEqual(mainUses(home, bob.id), { model: "a/two", thinking: "low" });
+  assert.deepEqual(mainUses(home, TEST_USER), { model: "a/one", thinking: "medium" });
 });
 
 /** Asks about skills as someone on this host. */
@@ -230,4 +238,16 @@ test("quiet hours are off until a person turns them on; stored ones are kept", (
   savePersonSettings(home, bob.id, { quietHours: { enabled: true, start: "23:00", end: "07:30" } });
   assert.deepEqual(loadPersonSettings(home, bob.id).quietHours, { enabled: true, start: "23:00", end: "07:30" });
   assert.deepEqual(loadPersonSettings(home, TEST_USER).quietHours.enabled, false);
+});
+
+test("a change of one notification setting leaves the ones another device changed meanwhile", async () => {
+  const { home, store } = setup();
+  const ctx = { home, store } as never;
+  const save = (change: Record<string, unknown>) => saveSettingsRequest(ctx, change, client(TEST_USER, "owner"));
+  await save({ push: { sessionAskUser: false } });
+  await save({ push: { alwaysPushToPhone: true } });
+  assert.deepEqual(loadPersonSettings(home, TEST_USER).push, { enabled: true, alwaysPushToPhone: true, sessionAskUser: false });
+  await save({ quietHours: { start: "23:00" } });
+  await save({ quietHours: { enabled: true } });
+  assert.deepEqual(loadPersonSettings(home, TEST_USER).quietHours, { enabled: true, start: "23:00", end: "09:00" });
 });

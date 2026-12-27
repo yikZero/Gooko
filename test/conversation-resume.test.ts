@@ -8,7 +8,7 @@ import { MAX_RESUMES } from "../src/conversation-resume.ts";
 import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { QueuedMessage } from "../src/protocol.ts";
-import { scratch, TEST_USER, testStore } from "./helpers.ts";
+import { scratch, TEST_USER, testStore, until } from "./helpers.ts";
 
 const FAKE_AGENT = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
@@ -40,7 +40,7 @@ function lab(
       maxProcesses,
       prepare: async (_argv, env) => ({
         argv: [process.execPath, FAKE_AGENT],
-        env: { ...env, FAKE_AGENT_GO_ON: goOn, FAKE_AGENT_QUEUE_FILE: join(dir, "queue.json") },
+        env: { ...env, FAKE_AGENT_GO_ON: goOn, FAKE_AGENT_QUEUE_FILE: join(dir, `queue-${env.GOOKO_CONVERSATION}.json`) },
       }),
     });
     host.setHooks({ settled: (_row, run) => settled.push(run), runningChanged: (id) => running.push(host.isRunning(id)) });
@@ -82,14 +82,6 @@ function lab(
       const { message } = entry as { message?: { content: { text: string }[] } };
       return message ? [message.content[0]!.text] : [];
     });
-  }
-}
-
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
 

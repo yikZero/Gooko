@@ -301,6 +301,8 @@ test("doctor says what is wrong and what to do; its export leaves secrets and na
     "/Users/me",
   );
   assert.equal(masked, "token=<redacted> <key> <token> <email> https://<url> ~/<path>");
+  // A GitHub App's token holds its App's id and a JWT.
+  assert.equal(redact(`pushed with ghs_42_eyJ${"a1".repeat(20)}.${"b2".repeat(20)}.c-_3 to main`), "pushed with <token> to main");
   assert.equal(
     redact(
       "connect ECONNREFUSED fd7a:115c:a1e0::1:4801 getaddrinfo ENOTFOUND proxy.acme.internal at 15:32:10.841 in /Users/me/Code/acme-app, log ~/.gooko/server/logs/gooko.log",

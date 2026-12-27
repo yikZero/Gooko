@@ -22,7 +22,6 @@ import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { TaskBehaviorSection } from "./TaskBehaviorSection.tsx";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 export interface ProjectsSettingsSectionProps {
@@ -229,8 +228,6 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
           ))}
         </section>
       )}
-
-      <TaskBehaviorSection client={client} controller={controller} />
 
       {/* A failed load shows with its retry, not inside the closed fold. */}
       {!loading && !settings && loadError}

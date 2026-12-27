@@ -74,15 +74,16 @@ const graphemes = (text: string) => Array.from(SEGMENTER.segment(text), (s) => s
 /** "Ada Lovelace" → "AL", "李雷" → "李", an emoji name → the emoji. */
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "";
+  if (!words[0]) return "";
   const lead = graphemes(words[0])[0];
   if (lead && EMOJI.test(lead) && !LETTER.test(lead)) return lead;
   const firsts = words
     .filter((w, i, all) => !(i > 0 && i === all.length - 1 && SUFFIX.test(w)))
     .map((w) => graphemes(w).find((g) => LETTER.test(g)))
     .filter((g): g is string => Boolean(g));
-  if (!firsts.length) return lead ?? "";
-  return (firsts.length > 1 ? firsts[0] + firsts[firsts.length - 1] : firsts[0]).toLocaleUpperCase();
+  const [first, ...others] = firsts;
+  if (!first) return lead ?? "";
+  return (first + (others.at(-1) ?? "")).toLocaleUpperCase();
 }
 
 const styles = stylex.create({

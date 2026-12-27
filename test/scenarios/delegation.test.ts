@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import type { RpcParams } from "../../src/shared/rpc-contracts.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { type Stage, scenario } from "./stage.ts";
-import { answering, call, firstWords, gate, killAgent, newResults, processes, wordsOf } from "./work.ts";
+import { answering, call, firstWords, gate, killAgent, newResults, processes, sleepFor, wordsOf } from "./work.ts";
 
 const says = (text: string): WireReply => ({ text });
 const does = (name: string, input: Record<string, unknown> = {}): WireReply => ({ calls: [call(name, input)] });
@@ -184,7 +184,7 @@ scenario("delegation/a-session-steered", {}, async (lab) => {
 });
 
 scenario("delegation/a-session-stopped", {}, async (lab) => {
-  const nap = "sleep 71.125";
+  const nap = sleepFor(71);
   working(lab, { Nap: [does("bash", { command: nap })] });
   const id = await opens(lab, "Nap", { follow_up_on_complete: true });
   await lab.until(() => processes(nap) > 0, "its command");
@@ -365,7 +365,7 @@ scenario("delegation/put-away-and-taken-up", {}, async (lab) => {
 
 scenario("delegation/put-away-while-it-works", {}, async (lab) => {
   const id = await lab.session("Busy");
-  const [job, nap] = ["sleep 73.125", "sleep 72.125"];
+  const [job, nap] = [sleepFor(73), sleepFor(72)];
   lab.plan(id, [does("start_job", { command: job, description: "In the background" }), does("bash", { command: nap })]);
   await lab.send(id, { type: "prompt", message: "work" });
   await lab.until(() => processes(nap) + processes(job) === 2, "both commands");
@@ -461,7 +461,7 @@ scenario("delegation/routine-with-a-check-before", {}, async (lab) => {
 
 // The least a routine may be given is a minute.
 scenario("delegation/routine-that-takes-too-long", { timeout: 180_000 }, async (lab) => {
-  const nap = "sleep 173.125";
+  const nap = sleepFor(173);
   const { record, conversation } = await routine(lab, { timeoutMinutes: 1 }, [does("bash", { command: nap, timeout: 170 })]);
   assert.equal(record.status, "error");
   assert.equal(lab.requests(conversation!).length, 1);

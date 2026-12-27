@@ -457,6 +457,8 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
+  /** An assistant's that goes no further until its person answers: a question, an update to agree to, a secret to give. A task says so itself (`TaskInfo.attention`). */
+  readonly waiting?: true;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -466,6 +468,8 @@ export interface ConversationInfo {
   readonly workspaces?: readonly SessionWorkspace[];
   /** provider/model. */
   readonly model?: string;
+  /** Gooko or an assistant on a model chosen for it; left out, it follows its person's default. */
+  readonly ownModel?: true;
   /** Finished a run the owner has not looked at. */
   readonly unread: boolean;
   /** The first message, when it was never handed to the agent (to resend). */
@@ -895,7 +899,7 @@ export interface TaskRowText {
   readonly until?: number;
 }
 
-/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside "For you". */
+/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside the inbox. */
 export interface TaskCounts {
   readonly waiting: number;
   readonly news: number;
@@ -971,6 +975,8 @@ export interface SuggestionInfo {
   /** The app its source is in (github, slack, jira…), and its address there. */
   readonly sourceApp?: string;
   readonly sourceLink?: string;
+  /** What `sourceLink` points at, as a card shows it ("GitHub · acme/app#12"). */
+  readonly sourceLabel?: string;
   /** A routine hung it out (else an assistant, in a conversation). */
   readonly fromRoutine?: boolean;
   readonly createdAt: number;
@@ -980,6 +986,8 @@ export interface SuggestionInfo {
 
 export type ScheduleKind = "cron" | "once" | "manual" | "watch";
 export type ScheduleRunStatus = "running" | "ok" | "notified" | "skipped" | "blocked" | "error";
+/** How a run went wrong: it failed, or it could not do its work and said why. */
+export type ScheduleAmiss = Extract<ScheduleRunStatus, "blocked" | "error">;
 /** Where a routine's result goes: posted into its conversation, a note only when it found something, or kept in its runs. */
 export type ScheduleDelivery = "conversation" | "findings" | "record";
 
@@ -1026,6 +1034,8 @@ export interface ScheduleInfo {
   readonly upcoming?: readonly number[];
   readonly lastRunAt: number | null;
   readonly lastStatus?: ScheduleRunStatus;
+  /** How its last run went wrong, while it is on; none when it went well (listed only). An app only words it. */
+  readonly lastAmiss?: ScheduleAmiss;
   readonly lastSummary?: string;
   readonly createdAt: number;
   readonly updatedAt: number;
@@ -1038,6 +1048,7 @@ export interface ScheduleRunInfo {
   readonly startedAt: number;
   readonly finishedAt: number | null;
   readonly status: ScheduleRunStatus;
+  /** What it came to, in short: on one line without Markdown where the runs are listed. */
   readonly summary?: string;
   readonly notified: boolean;
   /** The slot it was due at (scheduled runs; a late catch-up starts after it). */
@@ -1300,6 +1311,7 @@ export interface DiscoveredMcpServer extends McpImportPreview {
 export type SearchEntityKind = "link" | "pr" | "ticket" | "file";
 export type SearchResultKind = "conversation" | "message" | SearchEntityKind;
 
+/** In a search's answer the open ones come before the finished (put away, or done), whatever matches better. */
 export interface SearchConversationHit {
   readonly id: string;
   readonly kind: "main" | "assistant" | "session";

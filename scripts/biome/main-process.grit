@@ -1,0 +1,23 @@
+language js
+
+// Rules of Electron's main process (apps/desktop/electron).
+or {
+  // Work that may be large, done synchronously, stops every window, menu and IPC answer while it runs. Not `rmSync`:
+  // Electron's asynchronous `rm` takes an app.asar for a folder.
+  JsCallExpression(callee=$callee) as $call where {
+    $callee <: r"(?s)^.*\b(?:read|write|copyFile|cp|execFile|exec|spawn|brotliDecompress|brotliCompress|gunzip|gzip|inflate|deflate)Sync$",
+    $call <: within or {
+      JsFunctionDeclaration(),
+      JsArrowFunctionExpression(),
+      JsMethodClassMember(),
+      JsMethodObjectMember()
+    } as $fn where { $fn <: r"(?s)^(?:(?:private|public|static|override)\s+)*async\b.*" },
+    register_diagnostic(span=$call, message="Asynchronous file and process calls in the main process (fs.promises, promisify): the whole app stands still during a synchronous one.")
+  },
+  // `String(x ?? "")` (or another text) takes anything, also a Promise or an object, and tsc says nothing when the type of x changes.
+  JsCallExpression(callee=$callee, arguments=$args) as $call where {
+    $callee <: r"^String$",
+    $args <: r"(?s)^\(\s*[\w.?\[\]\"']+\s*(?:\?\?|\|\|)\s*(?:\"[^\"]*\"|'[^']*')\s*\)$",
+    register_diagnostic(span=$call, message="Not String(x ?? \"\"): it hides a Promise or an object from tsc. Give x its type, or check typeof x === \"string\".")
+  }
+}

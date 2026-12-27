@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
 import { isDriverRelease } from "./cua-binary.ts";
-import { isAlive } from "./jobs/command.ts";
 import { CUA_DRIVER_VERSION } from "./shared/cua-driver.ts";
+import { safeTail } from "./shared/message-format.ts";
+import { isRunning, signalProcess } from "./signals.ts";
 import { until } from "./until.ts";
 
 const execFileAsync = promisify(execFile);
@@ -177,8 +178,8 @@ export async function checkPolicy(bin: string, policy: string): Promise<string |
       const s = await status(bin, socket);
       return s.running && s.policyActive && s.policyValid;
     }, 10_000);
-    if (child.exitCode !== null) return `the daemon would not start: ${output.trim().slice(-400)}`;
-    return loaded ? undefined : `the daemon did not load it in 10 s: ${output.trim().slice(-400)}`;
+    if (child.exitCode !== null) return `the daemon would not start: ${safeTail(output.trim(), 400)}`;
+    return loaded ? undefined : `the daemon did not load it in 10 s: ${safeTail(output.trim(), 400)}`;
   } finally {
     await stopDaemon(bin, socket);
     if (child?.exitCode === null) child.kill("SIGKILL");
@@ -191,12 +192,8 @@ export async function stopDaemon(bin: string, socket: string): Promise<void> {
   const pid = (await status(bin, socket)).pid;
   await execFileAsync(bin, ["stop", "--socket", socket], { timeout: 5_000 }).catch(() => undefined);
   // It stops answering before its process is gone: wait for the process.
-  const gone = await until(async () => (pid ? !isAlive(pid) : !(await status(bin, socket)).running), 10_000);
-  if (!gone && pid) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {}
-  }
+  const gone = await until(async () => (pid ? !isRunning(pid) : !(await status(bin, socket)).running), 10_000);
+  if (!gone && pid) signalProcess(pid, "SIGKILL");
 }
 
 /**

@@ -3,7 +3,7 @@ import SwiftUI
 enum HomeRoute: Hashable {
     /// A project's page (Home's second level), or `TaskMap.noProjectId` for what is in none.
     case project(String)
-    /// What is running, set aside or done ("For you").
+    /// What is running, set aside or done (the inbox).
     case tasks(TaskInbox.Shelf)
     /// `title`: what it is called, for one that is not in the list (a task finished a while ago) until it has loaded.
     case conversation(String, jumpSeq: Int? = nil, title: String? = nil)
@@ -73,7 +73,7 @@ struct HomeShellView: View {
                 HomeDestination(appState: appState, route: route, path: $path)
             }
             .toolbar {
-                // Like Telegram's title: nothing while things work; a quiet status only once a drop outlasts the grace period.
+                // Nothing while things work; a quiet status only once a drop lasts (`ShownConnection`).
                 // Tapping it reconnects at once (pull to refresh does too).
                 if appState.presentedStatus == .connecting || appState.presentedStatus == .offline {
                     ToolbarItem(placement: .largeSubtitle) {
@@ -379,9 +379,7 @@ struct ConversationRow: View {
 
     @ViewBuilder
     private var sessionLeadingIndicator: some View {
-        if conversation.setup == "failed" {
-            AlertDot(tone: .waiting, label: L10n.t("common.failed"))
-        } else if let task, let tone = task.alert {
+        if let task, let tone = task.alert {
             AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
         } else if isActive {
             QuietActivityDot()

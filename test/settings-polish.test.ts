@@ -88,7 +88,7 @@ test("modelErrorSettingsSection routes network/timeout errors to Computer & devi
 });
 
 test("needsSettingsSnapshot enables snapshot loading only for snapshot-backed sections", () => {
-  for (const s of ["personalization", "notifications", "models", "projects", "routines", "usage", "devices"] as const) {
+  for (const s of ["personalization", "automatic-features", "notifications", "models", "projects", "routines", "usage", "devices"] as const) {
     assert.equal(needsSettingsSnapshot(s), true, `expected snapshot enabled for ${s}`);
   }
   for (const s of ["general", "assistants", "skills", "mcp", "automation", "secrets", "members", "about", "project:abc"] as const) {

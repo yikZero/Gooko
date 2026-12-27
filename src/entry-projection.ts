@@ -34,6 +34,7 @@ import { firstSentence, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
 import { systemTriggerOf } from "./shared/system-trigger.ts";
+import { terminalText } from "./shared/terminal-text.ts";
 import { foldsIntoTurn, isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest, type TriggerIntent } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
@@ -318,7 +319,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
         ...(summary ? { summary: cut(summary, 160) } : {}),
         status: c?.status === "error" ? "error" : "ok",
         ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-        ...(err ? { error: cut(err, 512) } : {}),
+        ...(err ? { error: cut(terminalText(err), 512) } : {}),
       };
     });
     return { complete: true, calls };
@@ -341,7 +342,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       ...(argumentsBytes !== undefined ? { argumentsBytes } : {}),
       status,
       ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-      ...(err ? { error: cut(err, 512) } : {}),
+      ...(err ? { error: cut(terminalText(err), 512) } : {}),
     };
   });
   return { complete: nested?.complete !== false, calls };
@@ -665,7 +666,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const toolName = strField(message, "toolName");
     if ((toolName ?? ctx.call?.name) === WRAP_UP_TOOL) return hidden();
     const texts = extractTextBlocks(message.content);
-    const output = texts.join("\n").trim();
+    const output = terminalText(texts.join("\n")).trim();
     const isError = isFailedToolResultEntry({ message: { content: message.content, isError: message.isError } });
     const aborted = asRecord(message.details)?.stopReason === "aborted" ? true : undefined;
     const nestedCalls = extractNestedCalls(callId, message);

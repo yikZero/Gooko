@@ -1,0 +1,9 @@
+language js
+
+// A plain slice can leave half of an emoji. JSON carries the half as an escape that iOS's decoder refuses, and the app
+// drops the whole frame (I9 in docs/guardrails/protocol-and-projection.md). Caught here: the calls that are surely on
+// free text, `x.trim().slice(0, n)`, `x.replace(/\s+/g, " ").slice(0, n)`, `String(x).slice(0, n)`, and their ends (-n).
+JsCallExpression() as $call where {
+  $call <: r"(?s)^(?:.*(?:\.trim\(\)|\.replace\(/\\s\+/g, . .\))|String\([^()]*\))\s*\??\.slice\((?:0,|-).*$",
+  register_diagnostic(span=$call, message="Cut text with cut, cutLine, safeSlice or safeTail (src/shared/message-format.ts): a plain slice can leave half of an emoji.")
+}

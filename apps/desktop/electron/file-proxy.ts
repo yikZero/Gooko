@@ -1,12 +1,15 @@
 // Electron main-process pinned-TLS HTTPS file proxy (`gooko-file://`), 200 MiB content-addressed disk LRU cache,
 // and native binary file upload (`POST /v1/files`).
 // The pinned requests themselves are pinned-https.ts; the upload half is file-upload.ts.
+
 import fs from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { Readable } from "node:stream";
 import type { CustomScheme, Protocol } from "electron";
+import { baseMediaType } from "../../../src/shared/file-preview.ts";
 import { FILE_ID_RE } from "../../../src/shared/gooko-uri.ts";
 import type { CachedEntry, FileDiskCache } from "./file-disk-cache.ts";
+import { say } from "./main-text.ts";
 import { type HttpTarget, openPinnedHttps } from "./pinned-https.ts";
 
 export { FileDiskCache } from "./file-disk-cache.ts";
@@ -65,17 +68,13 @@ function toWebBody(stream: Readable): BodyInit {
   return Readable.toWeb(stream) as BodyInit;
 }
 
-function baseMime(mimeType: unknown): string {
-  return (String(mimeType || "").split(";")[0] ?? "").trim().toLowerCase();
-}
-
-function isStreamMediaMime(mimeType: unknown): boolean {
-  const m = baseMime(mimeType);
+function isStreamMediaMime(mimeType: string | undefined): boolean {
+  const m = baseMediaType(mimeType);
   return m.startsWith("video/") || m.startsWith("audio/");
 }
 
-function isSvgMime(mimeType: unknown): boolean {
-  return baseMime(mimeType) === "image/svg+xml";
+function isSvgMime(mimeType: string | undefined): boolean {
+  return baseMediaType(mimeType) === "image/svg+xml";
 }
 
 /** Parses a single HTTP `Range: bytes=...` header against a known `totalSize`. */
@@ -114,7 +113,7 @@ export function parseByteRange(rangeHeader: unknown, totalSize: number): ByteRan
 }
 
 function resolveDispositionHeader(storedDisposition: string | undefined, mimeType: string, requestedDisposition: string | undefined): string {
-  const safeInline = INLINE_SAFE_MIMES.has(baseMime(mimeType));
+  const safeInline = INLINE_SAFE_MIMES.has(baseMediaType(mimeType));
   const desired = requestedDisposition === "inline" && safeInline ? "inline" : "attachment";
   const semi = typeof storedDisposition === "string" ? storedDisposition.indexOf(";") : -1;
   const params = typeof storedDisposition === "string" && semi >= 0 ? storedDisposition.slice(semi) : "";
@@ -267,7 +266,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       }
 
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       const qs = new URLSearchParams();
       if (isThumb) qs.set("variant", "thumb");
       if (disposition) qs.set("disposition", disposition);
@@ -417,7 +416,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       const filePath = url.searchParams.get("path");
       if (!filePath) return new Response("missing path", { status: 400, headers: CORS_HEADERS });
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       const qs = new URLSearchParams({ path: filePath });
       const kind = url.searchParams.get("kind");
       if (kind === "file" || kind === "dir") qs.set("kind", kind);
@@ -430,7 +429,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
 
     if (host === "export") {
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       try {
         return await streamPassthrough(target, request, `/v1/export${url.search}`, 60_000);
       } catch (error) {
@@ -442,7 +441,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       const match = CONV_FILES_RE.exec(url.pathname);
       if (!match) return new Response("not found", { status: 404, headers: CORS_HEADERS });
       const target = getTarget();
-      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      if (!target) return new Response(say("notConnected"), { status: 503, headers: CORS_HEADERS });
       try {
         return await streamPassthrough(
           target,

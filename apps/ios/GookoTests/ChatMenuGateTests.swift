@@ -38,7 +38,7 @@ struct ChatMenuGateTests {
         var ran = 0
         gate.began()
         gate.run({ ran += 1 }, dismiss: {})
-        try await Task.sleep(for: ChatMenuGate.longest + .milliseconds(250))
+        await waitUntil { ran == 1 }
         #expect(ran == 1)
         // Long after a highlight nobody ended, a tap is not held back.
         gate.began()

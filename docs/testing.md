@@ -29,6 +29,51 @@ A test file's throwaway folders come from `scratch()` (`test/temp.ts`, also from
 which is the file's `TMPDIR` too, so what the code under test puts there is in it. It goes when the file passes; a file that
 fails keeps it and prints where it is.
 
+Every unit test runs with a person's git settings (`test/person-git.mjs`, `test/fixtures/person.gitconfig`: colours, columns,
+another diff, untracked files hidden), so code that reads git's output has to ask for the form it reads. Gooko's own
+repositories are read and written through `src/own-git.ts`, which takes no settings of the person's.
+
+## A bug that should not come back
+
+A fix comes with its own test. Then ask whether the mistake can be made elsewhere, and if so, refuse the mistake itself
+in the cheapest place that sees it:
+
+1. A type, or a compiler flag in the tsconfigs.
+2. One place for the thing, and a Biome rule that refuses it anywhere else: signals (`src/signals.ts`), a cut with "…"
+   (`src/shared/message-format.ts`). The rules are in `scripts/biome/*.grit`; `test/lint-rules.test.ts` plants a refused
+   and a fine line for each, and fails when a rule file has none.
+3. A line of Swift: `scripts/line-rules.mjs`, each with the line it refuses and one it lets through.
+4. What two files must agree on (names in prompts and skills, the page's CSP, what CI runs before it installs):
+   `scripts/guard.mjs`.
+5. A state many small fixes went into: one property test of what must always hold (`test/pbt-password-fields.test.ts`), not one more
+   example.
+
+Before adding a rule, run it on the code from before the fix (`git show <fix>^:<path>`): one that says nothing there does
+not guard against that bug.
+
+## Tests that pass every time
+
+A test that sometimes fails has a cause, in the test or in what it tests; find it in the failure's log and fix that, never
+with a longer sleep or another try. To make it show itself, run the file several times at once on fewer cores
+(`taskset -c 0 node --test …`). What the causes were so far:
+
+- **A fixed wait for something that takes as long as it takes** (a process, a file, a request). Wait for the condition:
+  `until(() => …)` (`test/helpers.ts`), `idle(host, id)` for a turn to be over and stored (`test/e2e/harness.ts`),
+  `waitUntil { … }` (`GookoTests/WaitUntil.swift`), `controller.settled()` for the iOS chat list. Its limit
+  (`PATIENCE_MS`) only ends a test that hangs, so it is long.
+- **A command that sleeps so that the test comes first.** Let it wait for the test instead: `WAITS_FOR_GO` and `letGo`
+  (`test/helpers.ts`).
+- **"It took less than a second."** Assert what would be different, such as the list being the very one read before. Where
+  only time tells, keep the limit far from both: what is stopped would have gone on for a minute.
+- **A port picked or closed before it is used.** Listen on port 0 and ask what it became (`RunningServer.port`).
+- **Something another test, or another conversation, can take or change**: a process found by its command line, "the next
+  request". Give it an owner: `sleepFor` (`test/scenarios/work.ts`), `inflateNext(conversation, tokens)`.
+- **Two words for one state**, where code waits for the one and the next step reads the other ("not running" while what
+  the turn wrote is still being stored). That is a bug of the code: it asks one of them.
+- **Something that outlives its owner** (a timer, a socket's close handler, a child process) and then reads a closed
+  database or writes in a removed folder. That is a bug of the owner: its `close` ends it or waits for it, and nothing
+  begins after. A test that runs a whole Gooko ends it with `shutDown` (`src/shut-down.ts`), as the server itself does.
+
 ## CI layout
 
 - Every job sets up through `.github/actions/setup`: pnpm from `packageManager`, Node from `mise.toml` (the version development runs and the desktop app ships, not the newest one `engines.node` allows), then Bun and zsh when the job asks.

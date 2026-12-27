@@ -18,10 +18,11 @@ import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { errorText } from "../../requestError.ts";
 import { planName, providerName } from "./loginWords.ts";
 import { MenuRow } from "./MenuRow.tsx";
 import { ModelLoginDialog } from "./ModelLoginDialog.tsx";
-import { errorText, settingsKeys } from "./queries.ts";
+import { settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -146,12 +147,7 @@ export function ModelSignIns({
   return (
     <>
       {!embedded && (
-        <SettingsSectionHeader
-          title={t("modelAuth.section")}
-          description={t(hasOthers ? "modelAuth.sectionHint" : "modelAuth.sectionHintSolo")}
-          first
-          action={addBtn}
-        />
+        <SettingsSectionHeader title={t("modelAuth.section")} description={hasOthers ? t("modelAuth.sectionHint") : undefined} first action={addBtn} />
       )}
       {error && !list ? (
         <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>

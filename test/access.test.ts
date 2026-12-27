@@ -121,8 +121,8 @@ test("each device is sent only its person's conversations, drafts and presence",
   const ownDevice = store.registerDevice("Mac");
   const paired = store.redeemPairingCode(store.createPairingCode(bob.userId, 60_000), "iPhone");
   assert.ok(paired.ok);
-  const port = 18000 + Math.floor(Math.random() * 20000);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", homeRoot: dir });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", homeRoot: dir });
+  const { port } = server;
   const hello = (token: string) =>
     new Promise<{ ws: WebSocket; welcome: Extract<ServerMessage, { t: "welcome" }> }>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
@@ -297,8 +297,8 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
-  const port = 18000 + Math.floor(Math.random() * 20000);
-  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", homeRoot: dir });
+  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port: 0, bind: "127.0.0.1", homeRoot: dir });
+  const { port } = server;
   t.after(() => server.close());
   const paired = store.redeemPairingCode(store.createPairingCode(bob.userId, 60_000), "iPhone");
   assert.ok(paired.ok);

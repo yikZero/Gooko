@@ -1,6 +1,7 @@
 // One cua-driver session per conversation (docs: cua.ai/docs/cua-driver/concepts/how-cua-driver-works#processes-and-sessions):
 // its own cursor, colored and named after whose conversation it is, its own element cache. Every
 // call to a tool that takes `session` carries the conversation's label; the agent never picks one.
+import { safeSlice } from "./shared/message-format.ts";
 
 /** The part of the MCP client this needs. */
 export interface SessionClient<R extends { readonly isError?: boolean } = { readonly isError?: boolean }> {
@@ -57,11 +58,7 @@ export class CuaSessions {
     }
     const known = this.#labels.get(conversationId);
     if (known) return known;
-    const base =
-      this.#label(conversationId)
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, MAX_LABEL - 3) || "Gooko";
+    const base = safeSlice(this.#label(conversationId).replace(/\s+/g, " ").trim(), 0, MAX_LABEL - 3) || "Gooko";
     const taken = new Set(this.#labels.values());
     let label = base;
     for (let n = 2; taken.has(label); n += 1) label = `${base} ${n}`;

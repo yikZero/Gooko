@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sessionFactsOf } from "../../src/tasks/watch.ts";
 import type { WireReply } from "../fixtures/mock-anthropic.ts";
+import { letGo, WAITS_FOR_GO } from "../helpers.ts";
 import { askCall, DEV, dock, idle, lastSaid } from "../scenarios/control.ts";
 import { openStage } from "../scenarios/stage.ts";
 import type { LabOptions } from "./prompt-lab.ts";
@@ -69,7 +70,7 @@ test("what ends in the background wakes the agent past an open card, whose answe
   const it = await asking(
     "ask-woken",
     [
-      { calls: [ask(), { name: "start_job", input: { command: "sleep 1", description: "Build", on_complete: "Look at it" } }] },
+      { calls: [ask(), { name: "start_job", input: { command: WAITS_FOR_GO, description: "Build", on_complete: "Look at it" } }] },
       { text: "The build runs." },
       { text: "The build is fine." },
       { text: "On dev then." },
@@ -78,6 +79,9 @@ test("what ends in the background wakes the agent past an open card, whose answe
   );
   try {
     await it.send({ type: "prompt", message: "build it" });
+    await it.until(() => it.settled() === 1, "the turn that started it");
+    await it.over();
+    letGo(it.stage.store.conversation(it.id)!.cwd);
     await it.until(() => it.settled() === 2, "the turn the command wakes");
     await it.over();
     assert.equal(it.cards().length, 1, "the card is still there");

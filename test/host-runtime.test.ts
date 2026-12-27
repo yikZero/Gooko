@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { HandoffMessage, ServerMessage } from "../src/protocol.ts";
-import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testStore, until } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
@@ -26,14 +26,6 @@ function fakeHost(name: string, options: { compactionWaitMs?: number; stopTimeou
   const frames: ServerMessage[] = [];
   host.watchConversation("c1", (message) => frames.push(message));
   return { host, store, frames };
-}
-
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
 }
 
 const queueFrames = (frames: readonly ServerMessage[]) =>

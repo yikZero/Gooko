@@ -33,17 +33,18 @@ interface WindowSnapshotState {
   /** The read's `snapshot_id`, until an action makes it old: cua-driver's tokens are `<snapshot_id>:<row>`. */
   snapshotId: string | undefined;
   secureFrames: SecureFrames;
-  /** The rows of the current snapshot that are password fields: a diff read keeps the rows it does not list. */
-  secureRows: Set<string>;
   /**
-   * The rows of the current snapshot its `elements` listed (with a diff, the ones before as well): only these take a
-   * token, so a row a narrowed read left out (a `query`, `max_elements`) is not taken unseen. None: a read without
-   * elements, where any row of the snapshot is taken.
+   * What each row of the current snapshot was seen to be: true, a password field. A read's `elements` say it, and a diff
+   * adds to what the read before it said. A row seen to be something else takes a token.
    */
-  rows: Set<string> | undefined;
+  rows: ReadonlyMap<string, boolean>;
+  /** Whether a row not in `rows` takes a token too: a read of text alone, which says of no row what it is (the server asks for `elements` too, `withElements`), or a window known to have no password field. */
+  unlisted: boolean;
+  /** Whether the reads cover the whole window, so a password field in it was seen. */
+  whole: boolean;
   /**
-   * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field, or a base
-   * that is not the read recorded here): no token is taken until a full read.
+   * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field or not
+   * seen whole, or a base that is not the read recorded here): no token is taken until a full read.
    */
   needsFullRead: boolean;
   /** The `snapshot_id` of the last read recorded, kept when an action stales the tokens: the base a diff must have. */
@@ -107,40 +108,41 @@ export class SnapshotTracker {
     const read = record(payload) ?? {};
     const id = typeof read.snapshot_id === "string" && read.snapshot_id ? read.snapshot_id : undefined;
     const elements = listOf(read.elements);
-    const listed = new Set<string>();
-    const secureRows = new Set<string>();
+    let rows = new Map<string, boolean>();
     const secureFrames: SecureFrames = { screen: [], picture: [], unplaced: false };
     // `observations` are what the window only shows: they have no token, but a place.
     for (const element of [...elements, ...listOf(read.observations)]) {
       const row = rowIn(id, element.element_token);
-      if (row !== undefined) listed.add(row);
+      if (row !== undefined) rows.set(row, isPassword(element));
       if (!isPassword(element)) continue;
-      if (row !== undefined) secureRows.add(row);
       const onScreen = rectOf(element.frame);
       const inPicture = rectOf(element.screenshot_frame);
       if (onScreen) secureFrames.screen.push(onScreen);
       if (inPicture) secureFrames.picture.push(inPicture);
       else if (onScreen) secureFrames.unplaced = true;
     }
-    let rows = Array.isArray(read.elements) ? listed : undefined;
+    let unlisted = !Array.isArray(read.elements);
     let needsFullRead = false;
     const diff = isDiffRead(read);
+    const partial = narrowed(read, scope ?? prev?.scope ?? {});
+    const whole = !partial && (diff ? prev?.whole === true : Array.isArray(read.elements));
     // What a read does not cover may still be on screen: the password fields seen before stay blocked by point.
-    if (prev && (diff || narrowed(read, scope ?? prev.scope))) {
+    if (prev && (diff || partial)) {
       secureFrames.unplaced ||= prev.secureFrames.unplaced && secureFrames.picture.length === 0;
       for (const space of ["screen", "picture"] as const) {
         const now = secureFrames[space];
         now.push(...prev.secureFrames[space].filter((r) => !now.some((f) => JSON.stringify(f) === JSON.stringify(r))));
       }
     }
-    // A diff read lists only what changed: the password fields of the read before stay, at the same rows unless the
-    // diff lists that row again (it says what the row is now). When its base is not the read recorded here or it renumbered the rows, nothing is taken until a full read.
+    // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here,
+    // or it renumbered rows that may hold a password field, nothing is taken until a full read.
     if (diff) {
-      if (!prev || prev.needsFullRead || read.since !== prev.lastSnapshotId || (prev.secureRows.size > 0 && reindexed(read))) needsFullRead = true;
+      const renumbered = reindexed(read);
+      const noPassword = prev?.whole === true && ![...prev.rows.values()].includes(true);
+      if (!prev || prev.needsFullRead || read.since !== prev.lastSnapshotId || (renumbered && !noPassword)) needsFullRead = true;
       else {
-        for (const row of prev.secureRows) if (!listed.has(row)) secureRows.add(row);
-        // Renumbered rows of a window without a password field: the rows listed before no longer say which are there.
-        rows = prev.rows && !reindexed(read) ? new Set([...prev.rows, ...listed]) : undefined;
+        if (!renumbered) rows = new Map([...prev.rows, ...rows]);
+        unlisted = renumbered || prev.unlisted;
       }
     }
     this.#windows.set(key, {
@@ -149,8 +151,9 @@ export class SnapshotTracker {
       windowKey: String(windowId ?? "_"),
       snapshotId: needsFullRead ? undefined : id,
       secureFrames,
-      secureRows: needsFullRead ? new Set() : secureRows,
-      rows: needsFullRead ? undefined : rows,
+      rows,
+      unlisted,
+      whole,
       needsFullRead,
       lastSnapshotId: id,
       scope: scope ? { ...scope } : (prev?.scope ?? {}),
@@ -205,7 +208,7 @@ export class SnapshotTracker {
     const token = args.element_token;
     if (typeof token === "string" && token) {
       // Also when an action has made the read old: the field is still one.
-      if (matching.some((s) => s.secureRows.has(rowIn(s.lastSnapshotId, token) ?? ""))) {
+      if (matching.some((s) => s.rows.get(rowIn(s.lastSnapshotId, token) ?? "") === true)) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
@@ -214,7 +217,7 @@ export class SnapshotTracker {
       }
       const known = matching.some((s) => {
         const row = rowIn(s.snapshotId, token);
-        return row !== undefined && (s.rows === undefined || s.rows.has(row));
+        return row !== undefined && (s.unlisted || s.rows.has(row));
       });
       if (!known) {
         return {

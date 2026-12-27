@@ -4,6 +4,7 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { syncDraftFileRefs } from "./files/store.ts";
 import { FILE_ID_RE } from "./files/types.ts";
 import type { DraftRecord, FileObject, MessageQuote } from "./protocol.ts";
+import { safeSlice } from "./shared/message-format.ts";
 import { parseQuote } from "./shared/message-quote.ts";
 
 const DRAFT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -165,7 +166,7 @@ export function setDraftRecord(
         ...(keptQuote ? { quote: keptQuote } : {}),
       };
     }
-    const clamped = text.slice(0, MAX_DRAFT_CHARS);
+    const clamped = safeSlice(text, 0, MAX_DRAFT_CHARS);
     // Store an empty tombstone row on clear so older dirty drafts from offline devices cannot resurrect cleared text.
     const storedText = clamped.trim() ? clamped : "";
     const resolved = typeof files === "function" ? files() : files;

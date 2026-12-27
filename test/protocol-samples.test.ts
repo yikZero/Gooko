@@ -22,6 +22,7 @@ import {
   type TaskInfo,
 } from "../src/protocol.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
+import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
 import { systemTriggerOf } from "../src/shared/system-trigger.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
@@ -86,6 +87,7 @@ const conversationFull = {
   preview: "Working on it",
   userId: "u1",
   avatar: { kind: "image", fileId: "c".repeat(64) },
+  waiting: true,
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
@@ -557,6 +559,7 @@ const suggestionFull = {
   project: "app",
   sourceApp: "github",
   sourceLink: "https://example.com/acme/app/pull/12",
+  sourceLabel: "example.com · 12",
   fromRoutine: true,
   createdAt: 1_765_000_000_000,
   expiresAt: 1_765_432_000_000,
@@ -572,6 +575,20 @@ const suggestionMinimal = {
 
 // Every kind of `live` event but the dock (sampled on its own below), as one run sends them. A kind added to
 // `LiveEvent` must be added to `LIVE_KINDS`, and the test at the end asks for a sample of each.
+/** What the iPhone app's page of automatic features reads of a `settings.get`. */
+const automaticSettings: Pick<SettingsSnapshot, "autoFollowPrs"> & {
+  readonly settings: Pick<SettingsSnapshot["settings"], "memoryCapture" | "memoryRecall" | "memoryDream" | "settleCheck" | "suggestions">;
+} = {
+  autoFollowPrs: true,
+  settings: {
+    memoryCapture: { enabled: false },
+    memoryRecall: { enabled: true },
+    memoryDream: { enabled: false },
+    settleCheck: { enabled: true },
+    suggestions: { enabled: false },
+  },
+};
+
 const LIVE_KINDS: { readonly [K in LiveEvent["type"]]: true } = {
   agent_start: true,
   agent_settled: true,
@@ -1152,6 +1169,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
   { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
+  { name: "response, automatic features", message: { t: "response", key: "r4", result: automaticSettings } },
   { name: "response, failed", message: { t: "response", key: "r2", error: { code: "not_found", message: "Not found" } } },
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },

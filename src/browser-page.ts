@@ -1,11 +1,13 @@
 // What the browser tool does on one page, through Playwright: elements are named by the refs of the page's outline
 // (src/browser-snapshot.ts), and a failure comes back as a code the agent can act on.
+
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Locator, Page } from "playwright-core";
 import { withoutPasswords } from "./browser-snapshot.ts";
 import { POINTER_ACTIONS } from "./browser-tools.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 /** How long an element may take to be there, still and uncovered. */
 export const ACTION_MS = 5_000;
@@ -42,16 +44,16 @@ export function refusal(error: unknown): BrowserRefusal {
   if (covering) {
     return new BrowserRefusal(
       "COVERED",
-      `Another element is over this one and would get the click: ${JSON.stringify(covering.slice(0, 300))}. Close it, or if nothing visible is there, click with input_route: "dom_event".`,
+      `Another element is over this one and would get the click: ${JSON.stringify(safeSlice(covering, 0, 300))}. Close it, or if nothing visible is there, click with input_route: "dom_event".`,
     );
   }
   if (/Target crashed|page has crashed/i.test(text)) return new BrowserRefusal("PAGE_CRASHED", "The page crashed: open it again.");
-  const first = text.split("\nCall log:")[0]!.trim().slice(0, 600);
+  const first = safeSlice(text.split("\nCall log:")[0]!.trim(), 0, 600);
   if (timedOut(error)) {
     const last = text.split("\n").findLast((line) => /- (element|waiting|locator) /.test(line));
     return new BrowserRefusal(
       "TIMEOUT",
-      `${first}${last ? ` Last seen: ${last.replace(/^[\s-]+/, "").slice(0, 300)}.` : ""} Snapshot to see what the page shows now.`,
+      `${first}${last ? ` Last seen: ${safeSlice(last.replace(/^[\s-]+/, ""), 0, 300)}.` : ""} Snapshot to see what the page shows now.`,
     );
   }
   return new BrowserRefusal("ACTION_FAILED", first);

@@ -19,9 +19,10 @@ import { shortHome } from "../format.ts";
 import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { errorText, failureOf } from "../requestError.ts";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
 import { controlSteps, missingElsewhere } from "./settings/controlSetup.ts";
-import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
+import { automationQuery, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -57,15 +58,21 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
   const hasOthers = useHasOtherPeople(client);
 
-  // A failed load says so in the app's error banner (the page keeps the last status it had).
-  const showLoadError = useCallback((message: string) => client.showError(message), [client]);
+  // With the last status still on the page, a failed load says so in the app's error banner; without one the page does.
+  const hasStatus = Boolean(status);
+  const showLoadError = useCallback(
+    (error: unknown) => {
+      if (hasStatus) client.showError(failureOf(error));
+    },
+    [client, hasStatus],
+  );
   useQueryErrorNotice(statusQuery, showLoadError);
 
   const load = () => {
     setAsked(true);
     void statusQuery.refetch().finally(() => setAsked(false));
   };
-  const showError = (err: unknown) => client.showError(errorText(err));
+  const showError = (err: unknown) => client.showError(failureOf(err));
 
   const updateControl = (target: "browserControl" | "computerControl", next: AutomationControlSettings) =>
     save.mutate({ [target]: next }, { onError: showError });

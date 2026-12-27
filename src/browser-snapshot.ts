@@ -1,6 +1,8 @@
 // A page as the agent reads it: Playwright's outline of it (one line per element, indented under its parent, with the
 // refs actions take), without what is typed into password fields, and in parts small enough to answer with.
 
+import { safeSlice } from "./shared/message-format.ts";
+
 /** How much of an outline one answer holds. */
 const PART_CHARS = 24_000;
 
@@ -85,6 +87,6 @@ export function outlinePart(lines: readonly string[], from = 0, max = PART_CHARS
     size += lines[end]!.length + 1;
     end += 1;
   }
-  const text = lines.slice(from, end).join("\n").slice(0, max);
+  const text = safeSlice(lines.slice(from, end).join("\n"), 0, max);
   return end < lines.length ? { text, next: end } : { text };
 }

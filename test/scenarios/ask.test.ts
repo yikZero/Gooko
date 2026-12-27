@@ -231,6 +231,8 @@ scenario("ask/the-agent-dies-while-a-card-waits", {}, async (lab) => {
   const id = await lab.session();
   await asked(lab, id);
   await card(lab, id);
+  // The words before the card are Gooko's by then, not only in the agent that is about to go.
+  await lab.until(() => lab.watch(id).some((frame) => frame.t === "entry" && frame.entry.kind === "assistant"), "what it said to be stored");
   lab.host.kill(id);
   await lab.until(() => !lab.host.isBusy(id), "the loss to be noticed");
   // Nobody waits any more, but the question still stands.

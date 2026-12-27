@@ -12,17 +12,9 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import type { Command } from "../src/protocol.ts";
 import { parseMessage } from "../src/server-parse.ts";
 import { parseQuote } from "../src/shared/message-quote.ts";
-import { scratch, TEST_USER, testStore } from "./helpers.ts";
+import { scratch, TEST_USER, testStore, until } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
-
-async function until(check: () => boolean, what: string, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 15));
-  }
-}
 
 const sent = (command: unknown): Command | undefined => {
   const parsed = parseMessage(JSON.stringify({ t: "command", key: "k", conversation: "c1", command }));

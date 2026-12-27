@@ -17,7 +17,7 @@ import { fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { DiscoveredMcpServer, GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
-import { errorText } from "../settings/queries.ts";
+import { errorText } from "../../requestError.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
 import { mcpStyles } from "./mcp.styles.ts";

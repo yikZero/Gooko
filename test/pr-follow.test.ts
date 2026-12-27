@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BackgroundPump } from "../src/background/pump.ts";
+import { saveApp } from "../src/github-app/saved.ts";
 import { answer } from "../src/gooko/answers.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
@@ -1016,6 +1017,41 @@ test("PRs followed without asking: one the session opened is taken up after its 
   assert.equal(f.pf.enabled("s1"), false);
   f.pf.setEnabled("s1", true, URL);
   assert.equal(f.pf.follows("s1", URL), true);
+});
+
+test("a session whose person has a GitHub App knows the App's words and PRs for its own, and its person's there as feedback", async () => {
+  const at = T0 + MIN;
+  const as = { ...rules, bot: "acme-bot[bot]" };
+  const byBot = (id: number, body: string) => note(id, "acme-bot[bot]", body, at, { bot: true, association: "NONE" });
+  const heard = (author: string) =>
+    assessPr(
+      snap({
+        author,
+        comments: [note(1, "me", "please rename this", at)],
+        threads: [
+          { id: "T1", resolved: false, path: "a.ts", line: 3, comments: [note(10, "ox", "why?", at), byBot(11, "because")] },
+          { id: "T2", resolved: false, path: "b.ts", line: 3, comments: [byBot(12, "done"), note(13, "me", "not yet", at)] },
+        ],
+      }),
+      seenOf(snap()),
+      at + QUIET_MS,
+      as,
+    ).feedback;
+  const onItsOwn = heard("acme-bot[bot]");
+  assert.deepEqual([onItsOwn?.comments.map((c) => c.id), onItsOwn?.threads.map((t) => t.id)], [[1], ["T2"]]);
+  // One opened as the person, before there was an App: there what they write may still be the session's.
+  assert.equal(heard("me"), undefined);
+
+  const f = follower({ followed: false });
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  f.set(snap({ author: "acme-bot[bot]" }));
+  const settle = () => f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  await settle();
+  assert.equal(f.pf.follows("s1", URL), false);
+  saveApp(f.home.root, TEST_USER, { appId: 42, slug: "acme-bot", botId: 99, url: "https://github.com/apps/acme-bot", installations: [], checkedAt: 0 });
+  await settle();
+  assert.equal(f.pf.follows("s1", URL), true);
+  f.pf.stop();
 });
 
 test("PRs followed without asking: an older open PR is taken up by its badge, its old remarks not news", async () => {

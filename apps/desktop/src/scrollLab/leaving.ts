@@ -1,4 +1,5 @@
 // The scroll lab's scenarios about leaving the bottom by scrolling up while a reply arrives, and coming back to it.
+import { showLatest } from "../views/conversation/scrollMemory.ts";
 
 interface Place {
   readonly id: string;
@@ -13,11 +14,14 @@ interface Lab {
   readonly start: () => Promise<void>;
   /** Replays the turn; `at[tag]` runs after the step with that tag. The bottom distance after every step. */
   readonly replay: (at: Record<string, () => Promise<void>>) => Promise<readonly { readonly dist: number }[]>;
+  /** The whole turn at once, as one that ran elsewhere. */
+  readonly land: () => Promise<unknown>;
   readonly readerScroll: (dy: number, speed?: number) => Promise<void>;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly dist: () => number;
   readonly firstVisible: () => Place;
   readonly driftOf: (was: Place) => number;
+  readonly truthy: (name: string, ok: boolean) => void;
   readonly atLeast: (name: string, value: number, limit: number) => void;
   readonly atMost: (name: string, value: number, limit: number) => void;
   readonly limits: { readonly bottom: number; readonly hold: number };
@@ -102,5 +106,19 @@ export const leavingScenarios = (lab: Lab): Record<string, () => Promise<unknown
     });
     lab.atMost("the answer grows below the reader", drift, lab.limits.hold);
     lab.atMost("follows again to the end", log.at(-1)!.dist, lab.limits.bottom);
+  },
+
+  /** A little above the bottom, too little for the way down to show, when a whole reply lands: it shows, and says so. A
+   *  notification of it, clicked with the conversation open, goes there. */
+  async replyWhileJustOffTheBottom() {
+    const news = () => document.querySelector("button[data-news]:not([inert])") !== null;
+    await lab.open();
+    await lab.readerScroll(-90);
+    lab.truthy("no way down yet", !news());
+    await lab.land();
+    lab.truthy("the way down says that something came", news());
+    showLatest("lab");
+    await lab.sleep(1500);
+    lab.atMost("at the latest", lab.dist(), lab.limits.bottom);
   },
 });

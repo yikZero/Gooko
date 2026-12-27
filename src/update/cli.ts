@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { GookoHome } from "../home.ts";
 import { cliCommand } from "../release.ts";
 import { loadSettings } from "../settings.ts";
+import { isAlive } from "../signals.ts";
 import { newerApp } from "./app-source.ts";
 import { appRunner, DETACHED_ENV, launchUpdater, readServiceInfo } from "./control.ts";
 import { planFromRunning, runUpdate, UpdateLockedError, upToDate } from "./engine.ts";
@@ -178,15 +179,6 @@ export async function updateCommand(home: GookoHome, args: readonly string[]): P
   }
 }
 
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Prints the detached run's log as it grows until its report ends, or its process does. Closing the terminal or
  * Ctrl-C stops only this: the run goes on.
@@ -216,7 +208,7 @@ async function follow(home: GookoHome, id: string): Promise<number> {
     }
     // Ended without a final report (gave up waiting for another run, or crashed): its log says what happened.
     const pid = Number(/running as pid (\d+)/.exec(seen)?.[1]) || undefined;
-    if (pid ? !alive(pid) : tick > 30) {
+    if (pid ? !isAlive(pid) : tick > 30) {
       print();
       console.error(`update ${id}: the background run ${pid ? "ended" : "did not start"}; its log: ${log}`);
       return 1;

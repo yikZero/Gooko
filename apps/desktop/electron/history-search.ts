@@ -1,6 +1,8 @@
 // Pure helpers for local SQLite history cache search-text extraction and seq-range merging.
 
 import type { ProjectedEntry } from "../../../src/protocol.ts";
+import { markdownText } from "../../../src/shared/markdown-text.ts";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import { triggerSearchText } from "../../../src/shared/system-trigger.ts";
 
 type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
@@ -9,33 +11,8 @@ type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 type Loose = Readonly<Record<string, unknown>>;
 const loose = (value: unknown): Loose | undefined => (value !== null && typeof value === "object" ? (value as Loose) : undefined);
 
-export function safeSlice(str: string, start: number, end: number = str.length): string {
-  let s = Math.max(0, Math.min(str.length, start));
-  let e = Math.max(s, Math.min(str.length, end));
-  if (s > 0 && s < str.length) {
-    const c = str.charCodeAt(s);
-    if (c >= 0xdc00 && c <= 0xdfff) s += 1;
-  }
-  if (e > s && e < str.length) {
-    const p = str.charCodeAt(e - 1);
-    if (p >= 0xd800 && p <= 0xdbff) e -= 1;
-  }
-  return str.slice(s, e);
-}
-
-export function stripMarkdown(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/\[([^[\]\n]*)\]\(((?:[^()\s\n]|\([^()\s\n]*\))*)\)/g, (_: string, label: string, url: string) => (label.trim() ? label : url))
-    .replace(/(?:^|\n)[ \t]*(?:`{3,}|~{3,})[^\n]*(?=\n|$)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*(?=\n|$)/g, "\n")
-    .replace(/(?:^|\n)[ \t]*(?:>[ \t]*)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|>[ \t]*)/g, "\n")
-    .replace(/(\*\*|~~|__)([^\n]*?)\1/g, "$2")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+/** As much of a message as the server reads for its index (src/search.ts). */
+const MAX_SEARCHED_CHARS = 65_536;
 
 function collectFileNames(files: unknown): string[] {
   if (!files) return [];
@@ -114,7 +91,7 @@ export function extractSearchIndexFields(entry: unknown, fallbackSeq: number): S
     default:
       break;
   }
-  const searchText = role && rawText ? stripMarkdown(rawText) : "";
+  const searchText = role && rawText ? markdownText(safeSlice(rawText, 0, MAX_SEARCHED_CHARS)).replace(/\s+/g, " ") : "";
   const timestamp = projected?.timestamp;
   const searchTs = typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : 0;
   return {

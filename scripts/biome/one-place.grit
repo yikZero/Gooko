@@ -1,0 +1,18 @@
+language js
+
+// Calls that have one home, because each copy of them once had a fault of its own.
+or {
+  JsCallExpression(callee=$callee) as $call where {
+    $callee <: r"(?s)^process\s*\.\s*kill$",
+    register_diagnostic(span=$call, message="Signal a process through src/signals.ts: it knows zombies, other users' processes and the groups a command starts.")
+  },
+  // A packaged Gooko moves a package's entry into the bundle: a path taken from there names a folder that is not there.
+  JsCallExpression(callee=$callee) as $call where {
+    $callee <: r"(?s)^(?:import\s*\.\s*meta|require)\s*\.\s*resolve$",
+    register_diagnostic(span=$call, message="Find a package's folder with findPackageJSON (node:module): a packaged Gooko moves its entry into the bundle.")
+  },
+  JsModuleSource() as $from where {
+    $from <: r"^[\"'](?:node:)?readline(?:/promises)?[\"']$",
+    register_diagnostic(span=$from, message="node:readline also ends a line at U+2028, which JSON may hold: read lines with src/jsonl.ts.")
+  }
+}

@@ -138,7 +138,8 @@ function List() {
         sx(
           styles.toast,
           s.expanded && styles.expanded,
-          (s.transitionStatus === "starting" || s.transitionStatus === "ending") && styles.away,
+          s.transitionStatus === "starting" && styles.away,
+          s.transitionStatus === "ending" && (s.swipeDirection ? styles.swiped : [styles.away, styles.leaving]),
           s.limited && styles.limited,
         )
       }
@@ -192,17 +193,21 @@ const styles = stylex.create({
     transform: "translate(var(--toast-swipe-movement-x), calc(var(--toast-index) * -8px)) scale(calc(max(0, 1 - var(--toast-index) * 0.05)))",
     // Bridges the gap to the next toast, so moving between them keeps the stack open.
     "::after": { content: '""', position: "absolute", bottom: "100%", left: 0, right: 0, height: 9 },
-    transitionProperty: "transform, opacity",
-    transitionDuration: `440ms, ${motion.slow}`,
-    transitionTimingFunction: `${layout.ease}, ease`,
+    // `transform` places it in the stack; coming and going are `translate` and `scale`, on their own clock.
+    transitionProperty: "transform, translate, scale, opacity",
+    transitionDuration: `440ms, ${motion.panel}, ${motion.panel}, ${motion.panel}`,
+    transitionTimingFunction: `${layout.ease}, ${layout.ease}, ${layout.ease}, ease`,
   },
   // Hovered or focused: the stack spreads out.
   expanded: {
     height: "var(--toast-height)",
     transform: "translate(var(--toast-swipe-movement-x), calc((var(--toast-offset-y) + var(--toast-index) * 8px) * -1))",
   },
-  // Off the right edge; a swipe keeps going from where the finger let go instead of snapping back first.
-  away: { opacity: 0, transform: "translateX(calc(var(--toast-swipe-movement-x, 0px) + 110%))" },
+  // It appears and goes where it stands.
+  away: { opacity: 0, translate: "0 8px", scale: "0.98" },
+  leaving: { transitionDuration: `440ms, ${motion.base}, ${motion.base}, ${motion.base}` },
+  // Swiped, it goes off the right edge from where the finger let go instead of snapping back first.
+  swiped: { opacity: 0, transform: "translateX(calc(var(--toast-swipe-movement-x, 0px) + 110%))" },
   limited: { opacity: 0 },
   content: {
     display: "flex",

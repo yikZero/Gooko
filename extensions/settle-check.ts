@@ -1,5 +1,5 @@
 // A second read of a coding session's run, right before it settles (opt-in: `settleCheck` in settings.json, Settings →
-// Projects). One model request, without tools, reads what the person asked and what the run did, and looks for one
+// Automatic features). One model request, without tools, reads what the person asked and what the run did, and looks for one
 // thing only: a claim of completion the run's own evidence does not support. When it finds one, the session gets a
 // hidden note with the points and goes back to work once (Pi's `agent_before_settle`: a hidden `custom_message` and
 // `continue: true`); otherwise nothing is added. The check fails open: a timeout, an error or an answer it cannot read
@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { convertToLlm, type ExtensionAPI, serializeConversation } from "@earendil-works/pi-coding-agent";
 import { CHANGING_BRIDGE_TOOLS } from "../src/shared/bridge-methods.ts";
-import { safeSlice } from "../src/shared/message-format.ts";
+import { cut, safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
 import { type HostCall, logToHost } from "./host.ts";
 import { withResultEnds } from "./result-ends.ts";
@@ -19,7 +19,7 @@ export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
 type Messages = Parameters<typeof convertToLlm>[0];
 type Message = Messages[number];
 
-/** What the server answers to `settle_check` (src/gooko/dialog.ts): the owner's setting, read at each call. */
+/** What the server answers to `settle_check` (src/gooko/dialog.ts): its person's setting, read at each call. */
 export interface SettleCheckConfig {
   readonly enabled: boolean;
   readonly model?: string;
@@ -142,7 +142,7 @@ export function parseVerdict(text: string): Verdict {
   for (const line of lines.slice(first + 1)) {
     const point = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line)?.[1]?.replace(/\s+/g, " ").trim();
     if (!point) continue;
-    points.push(point.length > POINT_CHARS ? `${safeSlice(point, 0, POINT_CHARS - 1)}…` : point);
+    points.push(cut(point, POINT_CHARS));
     if (points.length === MAX_POINTS) break;
   }
   return points.length ? { verdict, points } : { verdict: "ok" };

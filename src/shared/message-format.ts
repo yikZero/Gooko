@@ -16,9 +16,19 @@ export function safeSlice(str: string, start: number, end = str.length): string 
   return str.slice(s, e);
 }
 
+/** The last `max` characters at most, never beginning with half of an emoji. */
+export function safeTail(text: string, max: number): string {
+  return safeSlice(text, text.length - max);
+}
+
 /** At most `max` characters, the last an ellipsis when some were left out; never half of an emoji. */
 export function cut(text: string, max: number): string {
   return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
+}
+
+/** `text` on one line, cut to `max`. */
+export function cutLine(text: string, max: number): string {
+  return cut(text.replace(/\s+/g, " ").trim(), max);
 }
 
 /** Placeholder text written to Pi when a person sends files without accompanying words. */

@@ -10,8 +10,9 @@ import { toast } from "@/components/ui/Toaster";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
+import { errorText } from "../../requestError.ts";
 import { reopenSetup, STEP_ORDER, STEP_TITLES } from "../setup/setupSteps.ts";
-import { errorText, setupQuery } from "./queries.ts";
+import { setupQuery } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 
 const local = stylex.create({

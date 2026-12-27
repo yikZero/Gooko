@@ -67,11 +67,12 @@ export function NotificationsSettingsSection({
 
   const quietHours: QuietHoursSettings = picked ?? snapshot?.quietHours ?? DEFAULT_QUIET;
 
-  const saveQuietHours = async (next: QuietHoursSettings) => {
+  // Only what was picked is sent: another device may have changed the rest since this page was read.
+  const saveQuietHours = async (patch: Partial<QuietHoursSettings>) => {
     setSavingQuiet(true);
-    setPicked(next);
+    setPicked({ ...quietHours, ...patch });
     try {
-      await enqueuePatch(() => patchServer({ quietHours: next }));
+      await enqueuePatch(() => patchServer({ quietHours: patch }));
     } finally {
       if (mountedRef.current) {
         setPicked(undefined);
@@ -144,7 +145,7 @@ export function NotificationsSettingsSection({
                   disabled={savingQuiet}
                   value={quietHours.start}
                   options={halfHours(quietHours.start, clock.value)}
-                  onChange={(next) => next !== quietHours.start && void saveQuietHours({ ...quietHours, start: next })}
+                  onChange={(next) => next !== quietHours.start && void saveQuietHours({ start: next })}
                 />
                 <span {...stylex.props(styles.timeDash)} aria-hidden="true">
                   –
@@ -155,7 +156,7 @@ export function NotificationsSettingsSection({
                   disabled={savingQuiet}
                   value={quietHours.end}
                   options={halfHours(quietHours.end, clock.value)}
-                  onChange={(next) => next !== quietHours.end && void saveQuietHours({ ...quietHours, end: next })}
+                  onChange={(next) => next !== quietHours.end && void saveQuietHours({ end: next })}
                 />
               </div>
             )}
@@ -165,7 +166,7 @@ export function NotificationsSettingsSection({
               checked={quietHours.enabled}
               onCheckedChange={(next) => {
                 setAnimateBar(true);
-                void saveQuietHours({ ...quietHours, enabled: next });
+                void saveQuietHours({ enabled: next });
               }}
             />
           </div>

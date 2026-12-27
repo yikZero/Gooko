@@ -9,7 +9,8 @@ import { IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import type { ModelChoices } from "../../models.ts";
-import { errorText, settingsKeys } from "../settings/queries.ts";
+import { errorText } from "../../requestError.ts";
+import { settingsKeys } from "../settings/queries.ts";
 import { RoutineDetail, runOutcome } from "./RoutineDetail.tsx";
 import { RoutineEditor } from "./RoutineEditor.tsx";
 import { ScheduleRow } from "./ScheduleRow.tsx";
@@ -147,19 +148,20 @@ export function useRoutineList({
             paused: !raw.enabled,
             running,
             last,
+            amiss: running ? undefined : raw.lastAmiss,
           };
           return { raw, ui, running };
         }),
     [schedules, of, startingIds, cadence, assistantName, projectTitle],
   );
-  // What runs next comes first. A routine switched here keeps its place while the list is open.
+  // What runs next comes first, as the server lists them. A routine switched here keeps its place while the list is open.
+  // A one-time one is off from the moment it runs: at work, it is not paused.
   const wasOn = useRef(new Map<string, boolean>()).current;
-  for (const { raw } of items) if (!wasOn.has(raw.id)) wasOn.set(raw.id, raw.enabled);
-  const place = (raw: ScheduleInfo) => raw.upcoming?.[0] ?? raw.nextRunAt ?? Number.MAX_SAFE_INTEGER;
+  for (const { raw, running } of items) if (!wasOn.has(raw.id)) wasOn.set(raw.id, raw.enabled || running);
   const selected = items.find((item) => item.raw.id === selectedId);
   // Those that will not run again are folded away below the others, so they do not pile up.
   const isEnded = ({ raw, running }: RoutineItem) => raw.ended === true && !running;
-  const lasting = items.filter((item) => !isEnded(item)).sort((a, b) => place(a.raw) - place(b.raw));
+  const lasting = items.filter((item) => !isEnded(item));
   const active = lasting.filter(({ raw }) => wasOn.get(raw.id));
   const paused = lasting.filter(({ raw }) => !wasOn.get(raw.id));
   const ended = items.filter(isEnded);

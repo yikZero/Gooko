@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { driverVersion, findCuaDriverBinary } from "../cua-binary.ts";
 import type { FilesStoreStats } from "../files/gc.ts";
+import { botLogin, repositoriesOf, type SavedApp, savedApps } from "../github-app/saved.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { findChrome } from "../managed-chrome.ts";
@@ -194,6 +195,24 @@ function parses(file: string): boolean | undefined {
   }
 }
 
+/** The GitHub App a person's assistants act as (src/github-app); only those set up are shown. */
+function githubAppCheck(app: SavedApp, l: (en: string, zh: string) => string): DoctorCheck {
+  const name = botLogin(app.slug);
+  const count = repositoriesOf(app).length;
+  const look = `${cliCommand()} github-app status`;
+  const check = (level: DoctorCheck["level"], detail: string, hint?: string): DoctorCheck => ({
+    id: `github-app:${app.appId}`,
+    level,
+    title: "GitHub App",
+    detail,
+    ...(hint ? { hint } : {}),
+  });
+  if (app.problem) return check("warn", `${name}: ${app.problem}`, l(`Run ${look} in Terminal to try again`, `在终端运行 ${look} 重试`));
+  if (count === 0)
+    return check("warn", l(`${name} isn’t installed on any repository`, `${name} 还没安装到任何仓库`), l(`Install it at ${app.url}`, `前往 ${app.url} 安装`));
+  return check("ok", l(`Assistants act as ${name} in ${count} ${count === 1 ? "repository" : "repositories"}`, `助手在 ${count} 个仓库里用 ${name} 的身份`));
+}
+
 /** Saved secrets: a damaged file, or a key that is missing, unreadable or not the one the secrets were sealed with. */
 function vaultCheck(vault: VaultStatus, l: (en: string, zh: string) => string): DoctorCheck {
   const title = l("Saved secrets", "已保存的密钥");
@@ -365,6 +384,7 @@ export function doctorChecks({
           },
     );
   add(vaultCheck(vault ?? vaultStatus(home.root, masterKeyStoreFor(home.root, env)), l));
+  for (const { app } of savedApps(home.root)) add(githubAppCheck(app, l));
   const test = status.lastTest ? localizeModelTest(status.lastTest, language) : undefined;
   if (test) {
     const when = new Date(test.at).toISOString();
@@ -504,7 +524,8 @@ export function redact(text: string, home = homedir()): string {
       .replace(/~\/(?!\.gooko\b)[^\s"'<>:,)]+/g, "~/<path>")
       .replace(/\b(ENOTFOUND|EAI_AGAIN)\s+[^\s"',)]+/g, "$1 <host>")
       .replace(/\b(sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, "<key>")
-      .replace(/\bgh[pousr]_[A-Za-z0-9]{16,}/g, "<token>")
+      // An App's token is `ghs_<App ID>_<a JWT>` (since 2026), any other one run of letters and digits.
+      .replace(/\bgh[pousr]_[A-Za-z0-9._-]{16,}/g, "<token>")
       .replace(/\bxox[abposr]-[A-Za-z0-9-]{8,}/g, "<token>")
       .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "<token>")
       .replace(/\bya29\.[A-Za-z0-9._-]{8,}/g, "<token>")
@@ -534,8 +555,6 @@ function redactAll<T>(value: T, home?: string): T {
 /** The settings that help and say nothing about whose Mac this is (no folders, addresses, branch prefix or remotes). */
 const SHARED_SETTINGS = [
   "model",
-  "mainModel",
-  "mainThinkingLevel",
   "assistantModel",
   "thinkingLevel",
   "assistantThinkingLevel",

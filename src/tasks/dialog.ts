@@ -4,6 +4,7 @@
 
 import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { checkSetAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
@@ -15,6 +16,8 @@ import type { TaskFieldsInput, Tasks, TaskView } from "./tasks.ts";
 export interface TaskDialogContext {
   readonly tasks: Tasks;
   readonly suggestions: Suggestions;
+  /** Whether a person takes suggestions they did not ask for (Settings). */
+  readonly takesSuggestions: (userId: string) => boolean;
   /** The routine a run conversation belongs to (its suggestions are that routine's to take back). */
   readonly routineOf: (row: ConversationRow) => string | undefined;
   /** Whether the turn a conversation is in began with its person's own message. */
@@ -105,10 +108,10 @@ function sourceInput(raw: unknown): SourceInput | string | undefined {
  * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_owner` with one), on the caller's list: a
  * routine's goes on the list of the conversation it runs for. A person's Gooko and its routines may name the assistant
  * whose work it is (`list`), so the session that starts on it is that assistant's. The answer says what became of it, in
- * the caller's words.
+ * the caller's words. A person who turned suggestions off gets only those they asked for.
  */
 export function hangSuggestion(
-  suggestions: Suggestions,
+  { suggestions, takesSuggestions }: Pick<TaskDialogContext, "suggestions" | "takesSuggestions">,
   row: ConversationRow,
   routineId: string | undefined,
   input: Record<string, unknown>,
@@ -119,6 +122,13 @@ export function hangSuggestion(
   const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
   const title = text("title");
   if (!title) throw new Error("title is required");
+  if (!asked && !takesSuggestions(row.userId)) {
+    return {
+      suggested: false,
+      reason:
+        "Your person turned off suggestions they did not ask for; nothing was added. Do not offer it another way or ask them to turn it on. What they need to know about it still belongs in your report or reply.",
+    };
+  }
   const source = sourceOf(sourceInput(input.source));
   const sourceUpdatedAt = timeOf(input.source_updated_at);
   const mine = row.kind === "run" ? row.ownerConversation : row.id;
@@ -187,8 +197,8 @@ function resourcesOf(raw: unknown): TaskResource[] | undefined {
     if (typeof name !== "string" || !name.trim()) return [];
     return [
       {
-        kind: typeof kind === "string" && kind.trim() ? kind.trim().slice(0, 20) : "other",
-        name: name.trim().slice(0, 60),
+        kind: typeof kind === "string" && kind.trim() ? safeSlice(kind.trim(), 0, 20) : "other",
+        name: safeSlice(name.trim(), 0, 60),
         ...(typeof link === "string" && link.length <= LINK_MAX && /^https?:\/\/\S+$/.test(link.trim()) ? { link: link.trim() } : {}),
       },
     ];
@@ -279,7 +289,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       if (project && !ctx.ownsProject(row, project)) throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`, "not_found");
       // A routine's words are never its person's.
       const asked = input.asked_by_person === true && row.kind !== "run" ? { ...(project ? { project } : {}) } : undefined;
-      return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant), asked);
+      return hangSuggestion(ctx, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant), asked);
     }
     case "dismiss_suggestion": {
       const suggestion = ctx.suggestions.get(text("id") ?? "");

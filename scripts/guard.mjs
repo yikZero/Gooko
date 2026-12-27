@@ -11,6 +11,8 @@ import { isVersion } from "../src/shared/version.ts";
 
 import { COLOR_FILES, colorProblems } from "./colors.mjs";
 
+import { brokenRules, codeLines, lineProblems } from "./line-rules.mjs";
+
 import { findPrivateWord, privateWords } from "./private-words.mjs";
 
 const { values: cli } = parseArgs({
@@ -513,6 +515,84 @@ for (const path of activeFiles) {
   }
 }
 
+// One-line rules (scripts/line-rules.mjs), and that each still refuses the line it was written for.
+for (const rule of brokenRules()) fail(`scripts/line-rules.mjs: a rule no longer tells its own two examples apart: ${rule}`);
+for (const path of activeFiles) if (path.endsWith(".swift")) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
+
+// The page's Content-Security-Policy keeps what `default-src` does not cover, and never lets code in from elsewhere.
+const PAGE = "apps/desktop/index.html";
+if (touchesAny((p) => p === PAGE)) {
+  const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(readFileSync(PAGE, "utf8"))?.[1] ?? "";
+  const said = policy.split(";").map((part) => part.trim().replace(/\s+/g, " "));
+  for (const kept of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"])
+    if (!said.includes(kept)) fail(`${PAGE}: its Content-Security-Policy no longer says ${kept}`);
+}
+
+// "Settings → X" names a page of Settings as its menu does (a page renamed once left the doctor, the prompt and the docs
+// sending people to one that was gone). Not comments, records, or macOS's own System Settings.
+const LOCALES = ["apps/desktop/src/locales/en.json", "apps/desktop/src/locales/zh-CN.json"];
+const SETTINGS_MENU = "apps/desktop/src/views/settings/settingsPages.ts";
+const NAMES_PAGES = /^(?:src|extensions|skills|templates|apps\/desktop\/(?:src|electron)|docs)\/.*\.(?:tsx?|md|json)$|^README[\w.-]*\.md$|\.strings$/;
+if (touchesAny((p) => p === SETTINGS_MENU || NAMES_PAGES.test(p))) {
+  const keys = [...readFileSync(SETTINGS_MENU, "utf8").matchAll(/labelKey: "(settings\.(?!group)\w+)"/g)].map((m) => m[1]);
+  const pages = LOCALES.flatMap((file) => {
+    const words = JSON.parse(readFileSync(file, "utf8"));
+    return keys.map((key) => words[key]);
+  }).sort((a, b) => b.length - a.length);
+  const known = (named) => pages.some((page) => page.startsWith(named) || (named.startsWith(page) && !/^[a-z]/i.test(named.slice(page.length))));
+  for (const path of [SETTINGS_MENU, ...LOCALES].some((p) => activeSet.has(p)) ? tracked : activeFiles) {
+    if (!NAMES_PAGES.test(path) || /^docs\/(?:history|plans|releases)\//.test(path)) continue;
+    const text = readFileSync(path, "utf8");
+    if (!/(?:Settings|设置) [→›]/.test(text)) continue;
+    for (const [n, line] of codeLines(text)) {
+      if (/\.tsx?$/.test(path) && /^[^"'`]*\/\/ /.test(line)) continue;
+      for (const [, named] of line.matchAll(/(?<!System |系统)(?:Settings|设置) [→›] (?!\$\{)([^\n]+)/g))
+        if (!known(named)) fail(`${path}:${n}: Settings has no page "${named.slice(0, 30)}"; its pages are in ${SETTINGS_MENU}`);
+    }
+  }
+}
+
+// A tool a model is told of in `backticks` exists: skills, templates and the prompt once named tools that were renamed.
+const TOLD_TO_MODELS = /^(?:skills|templates)\/.*\.md$|^src\/prompt\.ts$/;
+if (touchesAny((p) => TOLD_TO_MODELS.test(p) || /^(?:src|extensions)\/.*\.ts$/.test(p))) {
+  const names = new Map();
+  for (const path of tracked.filter((p) => TOLD_TO_MODELS.test(p)))
+    for (const [, name] of readFileSync(path, "utf8").matchAll(/\\?`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\?`/g)) if (!names.has(name)) names.set(name, path);
+  for (const path of tracked) {
+    if (names.size === 0) break;
+    if (!/^(?:src|extensions)\/.*\.ts$/.test(path) || TOLD_TO_MODELS.test(path)) continue;
+    const code = codeLines(readFileSync(path, "utf8"))
+      .map(([, line]) => line)
+      .join("\n");
+    for (const name of names.keys()) if (new RegExp(`(?<![a-z0-9_])${name}(?![a-z0-9_])`).test(code)) names.delete(name);
+  }
+  for (const [name, path] of names) fail(`${path}: names \`${name}\`, which no code has; a tool or field was renamed or removed`);
+}
+
+// CI asks some scripts a question before anything is installed: they and what they import use Node's own modules only.
+const workflows = tracked.filter((p) => /^\.github\/(?:workflows\/[^/]+|actions\/[^/]+\/action)\.yml$/.test(p));
+if (touchesAny((p) => p.startsWith("scripts/") || p.startsWith("src/shared/") || workflows.includes(p))) {
+  const packagesOf = (path, seen = new Set()) => {
+    if (seen.has(path) || !existsSync(path)) return [];
+    seen.add(path);
+    return [...readFileSync(path, "utf8").matchAll(/^import ["']([^"']+)["']|^(?:import|export)\b[^"'`;=]*\bfrom ["']([^"']+)["']/gm)].flatMap(([, a, b]) => {
+      const from = a ?? b;
+      if (from.startsWith(".")) return packagesOf(new URL(from, `file:///${path}`).pathname.slice(1), seen);
+      return from.startsWith("node:") ? [] : [from];
+    });
+  };
+  for (const file of workflows) {
+    // Each job, or the whole of an action, up to the step that installs.
+    for (const job of readFileSync(file, "utf8").split(/^ {2}[\w-]+:\n/m)) {
+      const before = job.split(/uses: \.\/\.github\/actions\/setup\b|pnpm install/)[0];
+      for (const [, script] of before.matchAll(/\bnode (scripts\/[\w-]+\.mjs)/g)) {
+        const packages = packagesOf(script);
+        if (packages.length) fail(`${file}: runs ${script} before anything is installed, and it needs ${[...new Set(packages)].join(", ")}`);
+      }
+    }
+  }
+}
+
 // Docs: docs/<topic>.md is the live description; a feature plan is one docs/plans/YYYY-MM-DD-<slug>.md, moved to
 // docs/history/ when shipped; each desktop release's notes are docs/releases/<version>.md. No loose
 // plan/design/review files and no parallel folders.
@@ -626,7 +706,7 @@ if (unresolved.length) {
 // A fallback: the rules of record are .gitleaks.toml (CI, and the pre-commit hook where gitleaks is installed). This one
 // runs for everyone, so a commit is never unguarded on a machine without gitleaks.
 const SECRET =
-  /(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+  /(?:gh[pousr]_[A-Za-z0-9]{36}|ghs_\d+_eyJ[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 for (const path of activeFiles) {
   if (path.startsWith("test/") || path === "pnpm-lock.yaml" || /\.(png|jpe?g|gif|webp|ico|icns|car|ttf|woff2?)$/.test(path)) continue;
   const hit = readFileSync(path, "utf8").match(SECRET);

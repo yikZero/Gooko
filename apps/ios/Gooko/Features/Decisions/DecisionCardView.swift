@@ -3,6 +3,7 @@ import SwiftUI
 /// Dismissible medium/large sheet for `ask_user` decisions with thumb-friendly 52pt bottom action bar.
 public struct DecisionSheetView: View {
     let batch: PendingDecisionBatch
+    @Binding var draft: DecisionDraft
     /// Sends the structured answers; returns why they did not go, or nil. The sheet closes only once they went.
     let onSubmit: ([AnsweredItem]) async -> String?
     /// For an update card (`batch.updateRequest`): approving starts the update; returns what to show when it did not.
@@ -15,28 +16,26 @@ public struct DecisionSheetView: View {
     /// Shown as written (not as answers that were not sent): why an approved update did not start.
     @State private var updateError: String?
 
-    @State private var currentIndex = 0
-    @State private var singleSelections: [String: String] = [:]
-    @State private var multiSelections: [String: Set<String>] = [:]
-    @State private var approvals: [String: Bool] = [:]
-    @State private var customNotes: [String: String] = [:]
-    @State private var skipped: Set<String> = []
     @State private var selectionTick = 0
     @State private var contentHeight: CGFloat = 240
     @State private var bottomBarHeight: CGFloat = 68
     @State private var selectedDetent: PresentationDetent = .height(372)
 
-    public init(
-        batch: PendingDecisionBatch, onSubmit: @escaping ([AnsweredItem]) async -> String?,
+    init(
+        batch: PendingDecisionBatch, draft: Binding<DecisionDraft>,
+        onSubmit: @escaping ([AnsweredItem]) async -> String?,
         onApproveUpdate: ((String) async -> String?)? = nil
     ) {
         self.batch = batch
+        _draft = draft
         self.onSubmit = onSubmit
         self.onApproveUpdate = onApproveUpdate
     }
 
+    private var currentIndex: Int { min(draft.index, max(0, batch.questions.count - 1)) }
+
     private var currentQuestion: AskQuestion {
-        batch.questions[min(currentIndex, max(0, batch.questions.count - 1))]
+        batch.questions[currentIndex]
     }
 
     /// Hugs compact cards so a single-question sheet doesn't open with a tall empty void,
@@ -47,7 +46,7 @@ public struct DecisionSheetView: View {
 
     private func navigate(to nextIndex: Int) {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-            currentIndex = nextIndex
+            draft.index = nextIndex
         }
     }
 
@@ -124,13 +123,8 @@ public struct DecisionSheetView: View {
                         TextField(
                             L10n.t("decision.notePlaceholder"),
                             text: Binding(
-                                get: { customNotes[currentQuestion.id] ?? "" },
-                                set: { newValue in
-                                    customNotes[currentQuestion.id] = newValue
-                                    if !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                        skipped.remove(currentQuestion.id)
-                                    }
-                                }
+                                get: { draft.note(on: currentQuestion) },
+                                set: { draft.write($0, on: currentQuestion) }
                             ), axis: .vertical
                         )
                         .lineLimit(1...4)
@@ -167,7 +161,7 @@ public struct DecisionSheetView: View {
             .safeAreaInset(edge: .bottom) {
                 let actionFill = Color(uiColor: ChatPalette.composerActionFill)
                 let actionLabel = Color(uiColor: ChatPalette.composerActionIcon)
-                let canAdvance = hasAnswer(for: currentQuestion)
+                let canAdvance = draft.answer(to: currentQuestion) != nil
                 let canSubmit = !isSubmitting && allAnswered
 
                 VStack(spacing: 8) {
@@ -192,7 +186,7 @@ public struct DecisionSheetView: View {
                             .disabled(isSubmitting)
                         }
 
-                        let isSkipped = skipped.contains(currentQuestion.id)
+                        let isSkipped = draft.isSkipped(currentQuestion)
                         Button {
                             skipCurrentQuestion()
                         } label: {
@@ -263,15 +257,9 @@ public struct DecisionSheetView: View {
                 }
             }
             .onChange(of: batch.callId) { _, _ in
-                currentIndex = 0
                 isSubmitting = false
                 submitError = nil
                 updateError = nil
-                singleSelections = [:]
-                multiSelections = [:]
-                approvals = [:]
-                customNotes = [:]
-                skipped = []
             }
         }
         .presentationDetents([.height(fittedDetentHeight), .large], selection: $selectedDetent)
@@ -280,11 +268,10 @@ public struct DecisionSheetView: View {
 
     @ViewBuilder
     private func approvalControls(for question: AskQuestion) -> some View {
-        let choice = approvals[question.id]
+        let choice = draft.approval(of: question)
         HStack(spacing: 10) {
             Button {
-                skipped.remove(question.id)
-                approvals[question.id] = true
+                draft.approve(true, question)
                 selectionTick += 1
             } label: {
                 Label(
@@ -309,8 +296,7 @@ public struct DecisionSheetView: View {
             .accessibilityAddTraits(choice == true ? .isSelected : [])
 
             Button {
-                skipped.remove(question.id)
-                approvals[question.id] = false
+                draft.approve(false, question)
                 selectionTick += 1
             } label: {
                 Label(L10n.t("decision.decline"), systemImage: choice == false ? "xmark.circle.fill" : "xmark.circle")
@@ -337,9 +323,9 @@ public struct DecisionSheetView: View {
     private func optionControls(for question: AskQuestion) -> some View {
         VStack(spacing: 8) {
             ForEach(question.options) { option in
-                let isSelected = isOptionSelected(option.id, in: question)
+                let isSelected = draft.isChosen(option.id, in: question)
                 Button {
-                    toggleOption(option.id, in: question)
+                    draft.choose(option.id, in: question)
                     selectionTick += 1
                 } label: {
                     HStack(alignment: .top, spacing: 11) {
@@ -421,31 +407,8 @@ public struct DecisionSheetView: View {
         return selected ? "largecircle.fill.circle" : "circle"
     }
 
-    private func isOptionSelected(_ optionId: String, in question: AskQuestion) -> Bool {
-        if question.multiSelect {
-            return multiSelections[question.id]?.contains(optionId) == true
-        }
-        return singleSelections[question.id] == optionId
-    }
-
-    private func toggleOption(_ optionId: String, in question: AskQuestion) {
-        skipped.remove(question.id)
-        if question.multiSelect {
-            var set = multiSelections[question.id] ?? []
-            if set.contains(optionId) { set.remove(optionId) } else { set.insert(optionId) }
-            multiSelections[question.id] = set
-        } else {
-            singleSelections[question.id] = optionId
-        }
-    }
-
     private func skipCurrentQuestion() {
-        let qid = currentQuestion.id
-        singleSelections.removeValue(forKey: qid)
-        multiSelections.removeValue(forKey: qid)
-        approvals.removeValue(forKey: qid)
-        customNotes.removeValue(forKey: qid)
-        skipped.insert(qid)
+        draft.skip(currentQuestion)
         selectionTick += 1
         if currentIndex < batch.questions.count - 1 {
             navigate(to: currentIndex + 1)
@@ -454,38 +417,13 @@ public struct DecisionSheetView: View {
         }
     }
 
-    private func hasAnswer(for question: AskQuestion) -> Bool {
-        if skipped.contains(question.id) { return true }
-        if question.kind == .approval {
-            return approvals[question.id] != nil
-        }
-        let note = (customNotes[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !note.isEmpty { return true }
-        if question.multiSelect {
-            return !(multiSelections[question.id]?.isEmpty ?? true)
-        }
-        return singleSelections[question.id] != nil
-    }
-
     private var allAnswered: Bool {
-        batch.questions.allSatisfy(hasAnswer(for:))
+        batch.questions.allSatisfy { draft.answer(to: $0) != nil }
     }
 
     private func submitAll() {
-        let pairs: [(question: AskQuestion, answer: AskDecisionAnswer)] = batch.questions.compactMap { q in
-            if skipped.contains(q.id) {
-                return (q, .skip)
-            }
-            if q.kind == .approval {
-                guard let approved = approvals[q.id] else { return nil }
-                return (q, approved ? .approve : .decline)
-            }
-            let note = (customNotes[q.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if q.multiSelect {
-                let ids = q.options.map(\.id).filter { multiSelections[q.id]?.contains($0) == true }
-                return (q, .choice(options: ids, text: note.isEmpty ? nil : note))
-            }
-            return (q, .choice(option: singleSelections[q.id], text: note.isEmpty ? nil : note))
+        let pairs: [(question: AskQuestion, answer: AskDecisionAnswer)] = batch.questions.compactMap { question in
+            draft.answer(to: question).map { (question, $0) }
         }
         // Once this one is on its way the next card may take its place here: the answer is not about that one.
         let sent = batch.callId

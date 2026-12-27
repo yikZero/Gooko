@@ -64,7 +64,7 @@ const PAIRS: readonly {
     label: "Main sidebar & Git (16 px)",
     size: 16,
     icons: [
-      { name: "For you", icon: CentralIcons.IconInbox },
+      { name: "Inbox", icon: CentralIcons.IconInbox },
       { name: "Project", icon: CentralIcons.IconFolder1 },
       { name: "Schedules", icon: CentralIcons.IconClock },
       { name: "Commits", icon: CentralIcons.IconCommits },

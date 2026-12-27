@@ -10,9 +10,12 @@ import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import type { ServerMessage } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
-import { tmpRoot } from "../helpers.ts";
+import { tmpRoot, until } from "../helpers.ts";
 
 export const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+
+/** The turn is over and stored; its settling alone is a moment before its last entries reach the store. */
+export const idle = (host: ConversationHost, conversation: string) => until(() => !host.isBusy(conversation), `${conversation} to be idle`);
 
 export interface RealPi {
   readonly host: ConversationHost;
@@ -61,7 +64,7 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
     for (const check of [...waiters]) check();
   });
   const live = <T>(type: string) => frames.flatMap((f) => (f.t === "live" && (f.event as { type?: unknown }).type === type ? [f.event as T] : []));
-  const until = (ready: () => boolean, what: string, ms = 30_000) =>
+  const seen = (ready: () => boolean, what: string, ms = 30_000) =>
     new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         waiters.delete(check);
@@ -87,7 +90,7 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
     conv,
     frames,
     live,
-    until,
+    until: seen,
     shape,
     close: async () => {
       unwatch();

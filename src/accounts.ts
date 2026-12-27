@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
 import { SHORT_CODES_OPEN } from "./pairing-code.ts";
 import type { DevicePlatform } from "./protocol.ts";
+import { safeSlice } from "./shared/message-format.ts";
 import { SHORT_CODE_DIGITS } from "./shared/pairing-text.ts";
 
 export type Role = "owner" | "member";
@@ -303,7 +304,7 @@ export class Accounts {
     const token = randomBytes(32).toString("base64url");
     const device: DeviceRow = {
       id: randomBytes(6).toString("hex"),
-      name: deviceName.slice(0, 80) || "device",
+      name: safeSlice(deviceName, 0, 80) || "device",
       userId,
       createdAt: now,
       lastSeenAt: null,
@@ -347,7 +348,7 @@ export class Accounts {
   }
 
   renameDevice(id: string, rawName: string): DeviceRow | undefined {
-    const name = rawName.trim().slice(0, 80);
+    const name = safeSlice(rawName.trim(), 0, 80);
     if (!name) return undefined;
     if (Number(this.#db.prepare("UPDATE devices SET name = ? WHERE id = ? AND revoked_at IS NULL").run(name, id).changes) === 0) return undefined;
     const row = this.#db.prepare(`SELECT ${DEVICE_COLUMNS} FROM devices d WHERE d.id = ?`).get(id) as DeviceSql | undefined;
@@ -373,7 +374,7 @@ export class Accounts {
 }
 
 function cleanName(raw: string): string {
-  const name = raw.trim().replace(/\s+/g, " ").slice(0, 40);
+  const name = safeSlice(raw.trim().replace(/\s+/g, " "), 0, 40);
   if (!name) throw clientError("The name cannot be empty", "名字不能为空");
   return name;
 }

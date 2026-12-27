@@ -207,6 +207,40 @@ struct ChatTextLayoutTests {
         #expect(ChatMarkdown.copyable("a\n<br>\nb ``x<br>y`` c<br>d") == "a\nb ``x<br>y`` c\nd")
     }
 
+    @Test("A code block that shows another one is drawn and copied as written; three backticks inline open none")
+    func codeWithFencesInIt() {
+        let code = "```bash\ncd ~/Code\n<br>\nstep\n2. next\n**https://a.com/**，然后\n```"
+        let md = "````md\n\(code)\n````"
+        if case .code(_, let drawn) = ChatMarkdown.blocks(md, style: style).first {
+            #expect(drawn == code)
+        } else {
+            Issue.record("expected code")
+        }
+        #expect(ChatMarkdown.copyable(md) == md)
+        if case .image(_, let source) = ChatMarkdown.blocks(
+            "```npm test``` runs it\n\n![shot](/tmp/s.png)", style: style
+        ).last {
+            #expect(source == "/tmp/s.png")
+        } else {
+            Issue.record("expected an image")
+        }
+    }
+
+    @Test("A bare URL in emphasis is closed off, over the cases the desktop app runs too")
+    func urlEmphasis() throws {
+        struct Case: Decodable {
+            let why: String
+            let markdown: String
+            let prepared: String
+        }
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/markdown-url-emphasis.json")
+        for item in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) {
+            let prepared = ChatMarkdown.cjkFriendlyEmphasis(item.markdown).filter { $0 != ChatMarkdown.cjkSentinel }
+            #expect(prepared == item.prepared, "\(item.why)")
+        }
+    }
+
     @Test("An image inside prose becomes an image block between its text")
     func inlineImage() {
         let kinds = ChatMarkdown.blocks("看这张 ![shot](/tmp/s.png) 截图", style: style).map { block -> String in
@@ -418,9 +452,7 @@ struct ChatTextLayoutTests {
         let view = ChatTextView(frame: CGRect(origin: .zero, size: layout.size))
         view.setLayout(layout)
 
-        for _ in 0..<40 where view.layer.sublayers?.first?.contents == nil {
-            try? await Task.sleep(for: .milliseconds(15))
-        }
+        await waitUntil { view.layer.sublayers?.first?.contents != nil }
         #expect(view.layer.sublayers?.first?.contents != nil, "in-flight tiny label must not stay permanently blank")
     }
 

@@ -10,8 +10,9 @@ import { type CreateSession, Gooko } from "../src/gooko.ts";
 import type { FileInputSpec } from "../src/protocol.ts";
 import { DelegationBatches } from "../src/sessions/delegation-batches.ts";
 import { briefWithPersonWords, ownerMessages, personSaidThisTurn, personWords, refreshNotes, unseenOwnerMessages } from "../src/sessions/news.ts";
+import { shutDown } from "../src/shut-down.ts";
 import type { NoteRow, Store } from "../src/store.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { letGo, scratch, TEST_MAIN, TEST_USER, testHome, testStore, WAITS_FOR_GO } from "./helpers.ts";
 
 const SCOUT = `assistant_${TEST_USER}_scout`;
 let cmdSeq = 0;
@@ -165,9 +166,7 @@ test("delegated results wait only for the work handed out in the same turn", asy
   const root = scratch("session-news-batch");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   for (const id of ["a", "b", "c"]) session(h.store, id);
@@ -218,9 +217,7 @@ test("a word steered into running work leaves it in the batch it was handed out 
   const root = scratch("session-news-steer");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   const steer = (id: string) => h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `note for ${id}`, mode: "steer" });
@@ -253,9 +250,7 @@ test("delegated work that waits for a background command reports once that comma
   const h = harness(root);
   h.host.launchEnv = () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" });
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   const SYSTEM: CommandActor = { kind: "system" };
@@ -269,7 +264,7 @@ test("delegated work that waits for a background command reports once that comma
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
 
   // a ends its turn while its tests run; b, handed out with it, waits for a.
-  const tests = await start("a", "sleep 0.2");
+  const tests = await start("a", `cd "${root}"; ${WAITS_FOR_GO}`);
   h.store.appendEntries("a", [reply("waiting for the tests")]);
   h.settle("a", { actors: [GOOKO] });
   assert.equal(h.store.conversation("a")?.followUp, true);
@@ -281,6 +276,7 @@ test("delegated work that waits for a background command reports once that comma
   assert.deepEqual(h.wakes, []);
 
   // The command ends and a's next turn, started by Gooko, has the result.
+  letGo(root);
   for (let state = "running"; state === "running"; await new Promise((resolve) => setTimeout(resolve, 50)))
     state = ((await h.dialog("a", "job_status", { id: tests })) as { state: string }).state;
   h.store.appendEntries("a", [reply("a done")]);
@@ -315,9 +311,7 @@ test("a session's settled turn writes the to-do line it ended on as its task's m
   const root = scratch("session-news-todo");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "fix");
@@ -363,9 +357,7 @@ test("a wake-up the person overtook starts no turn; the notes wait, brought up t
   const root = scratch("session-news-wake");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "s1", { followUp: true });
@@ -385,9 +377,7 @@ test("send_to_session holds a message once when the person has talked to the ses
   const root = scratch("session-news-send");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "s1");
@@ -424,9 +414,7 @@ test("an @ in a session's reply tells nobody; what the session sends an assistan
   const root = scratch("session-news-request");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   const { assistant: biscuit } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Biscuit", description: "Ops" })) as {
@@ -451,9 +439,7 @@ test("what a session sends its assistant waits for no batch, and nothing after i
   const root = scratch("session-news-request-batch");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   for (const id of ["a", "b"]) {
@@ -486,9 +472,7 @@ test("work handed out without asking to hear back reports nothing; the first mes
   const root = scratch("session-news-at-own");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "s1");
@@ -568,9 +552,7 @@ test("work handed out can carry the person's last messages and the files they up
   const root = scratch("session-news-files");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "s1");
@@ -658,9 +640,7 @@ test("delegated assistant skips duplicate completion card when it already replie
   const root = scratch("session-news-peer-dedupe");
   const h = harness(root);
   t.after(async () => {
-    await h.gooko.stop();
-    await h.gooko.dispose();
-    h.store.close();
+    await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
   const { assistant: biscuit } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Biscuit", description: "Ops" })) as {

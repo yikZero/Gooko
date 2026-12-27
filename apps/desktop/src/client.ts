@@ -30,12 +30,12 @@ import type {
 } from "../../../src/protocol.ts";
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
-import { requestFrame } from "../../../src/shared/request-frame.ts";
 import type { Exactly, RequestArgs, RpcParams, RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { NO_LIMITS } from "./attachments.ts";
+import { Answers } from "./clientAnswers.ts";
 import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
@@ -52,13 +52,12 @@ import type {
   SearchRequestParams,
   UnpairResult,
 } from "./clientTypes.ts";
-import { type Attempt, whileRestarting } from "./commandRetry.ts";
+import { whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
-import { language, t } from "./i18n.ts";
 import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
-import { noAnswer, RequestError, unreachable } from "./requestError.ts";
+import type { Failure } from "./requestError.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -103,7 +102,7 @@ export class GookoClient {
   #receivedLiveStatus = false;
   #disposed = false;
   #unsubs: (() => void)[] = [];
-  #pending = new Map<string, (result: Attempt) => void>();
+  readonly #answers = new Answers((message) => this.#send(message));
   views = new Map<string, ConversationView>();
   conversations: readonly ConversationInfo[] = [];
   projects: readonly ProjectInfo[] = [];
@@ -124,9 +123,12 @@ export class GookoClient {
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
   #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void;
   #exitingAnchor = new Set<string>();
-  #requests = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
   status: ConnectionStatus = "connecting";
-  error = "";
+  #failure?: Failure;
+  /** What the app's error banner says; empty without one. */
+  get error(): string {
+    return this.#failure?.error ?? "";
+  }
 
   setDraftHandlers(
     onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void,
@@ -264,6 +266,8 @@ export class GookoClient {
     if (!id) return;
     this.pendingSelect = undefined;
     this.#bridge?.selected?.(id);
+    // It opens at its latest: left at an old message a search had jumped to, it holds the history around that one only.
+    this.exitAnchorMode(id);
     this.#emit();
   }
 
@@ -481,12 +485,7 @@ export class GookoClient {
     this.#earlier.dispose();
     for (const timer of this.#draftClearTimers.values()) clearTimeout(timer);
     this.#draftClearTimers.clear();
-    for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
-    this.#requests.clear();
-    for (const [key, resolve] of [...this.#pending]) {
-      this.#pending.delete(key);
-      resolve({ status: "unknown", error: t("error.disconnected") });
-    }
+    this.#answers.disconnected();
     this.#listeners.clear();
     this.#viewListeners.clear();
   }
@@ -496,28 +495,19 @@ export class GookoClient {
    * an attempt whose answer was lost (`unknown`) to retry it: Gooko answers `duplicate` instead of running it twice.
    */
   async command(conversation: string, command: Command, key: string = crypto.randomUUID()): Promise<CommandResult & { key: string }> {
-    return { ...(await whileRestarting(() => this.#attempt(conversation, command, key))), key };
+    return { ...(await whileRestarting(() => this.#answers.command(conversation, command, key))), key };
   }
 
-  #attempt(conversation: string, command: Command, key: string): Promise<Attempt> {
-    return new Promise((resolve) => {
-      let settled = false;
-      // The hand-off can take minutes (Pi resuming, compacting first), not forever.
-      const timer = setTimeout(() => done({ status: "unknown", error: t("error.noAnswer") }), 16 * 60_000);
-      const done = (result: Attempt) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (this.#pending.get(key) === done) this.#pending.delete(key);
-        resolve(result);
-      };
-      const existing = this.#pending.get(key);
-      if (existing) existing({ status: "unknown", error: t("error.noAnswer") });
-      this.#pending.set(key, done);
-      void this.#send({ t: "command", key, conversation, command, language: language() })
-        .then((sent) => !sent && done({ status: "unsent", error: t("error.notConnected") }))
-        .catch(() => done({ status: "unsent", error: t("error.notConnected") }));
-    });
+  /** Stops what runs. The view says so (`stoppingTurn`) until the turn has ended, which for a slow one is well after the answer. */
+  async stop(conversation: string): Promise<CommandResult> {
+    const mark = (stoppingTurn?: number) => {
+      if (this.views.has(conversation)) this.#update(conversation, (view) => ({ ...view, stoppingTurn }));
+    };
+    const turn = this.view(conversation).state.turnStartedAt ?? 0;
+    mark(turn);
+    const result = await this.command(conversation, { type: "abort" });
+    if (turn === 0 || result.status === "failed" || result.status === "unknown") mark();
+    return result;
   }
 
   /** The unread mark goes here at once; the host's next list says the same. */
@@ -613,29 +603,7 @@ export class GookoClient {
    */
   request<M extends RequestMethod, P extends RpcParams<M>>(method: M, ...args: RequestArgs<M, P>): Promise<RpcResult<M>> {
     const [params = {} as Exactly<M, P>, key = crypto.randomUUID(), timeoutMs = 60_000] = args;
-    return new Promise<RpcResult<M>>((resolve, reject) => {
-      const timer = setTimeout(() => fail(noAnswer(method)), timeoutMs);
-      let entry!: { resolve: (result: unknown) => void; reject: (error: Error) => void };
-      const done = () => {
-        clearTimeout(timer);
-        if (this.#requests.get(key) === entry) this.#requests.delete(key);
-      };
-      const fail = (error: Error) => {
-        done();
-        reject(error);
-      };
-      const succeed = (result: unknown) => {
-        done();
-        resolve(result as RpcResult<M>);
-      };
-      entry = { resolve: succeed, reject: fail };
-      const existing = this.#requests.get(key);
-      if (existing) existing.reject(noAnswer(method));
-      this.#requests.set(key, entry);
-      void this.#send(requestFrame(key, method, params, language()))
-        .then((sent) => !sent && fail(unreachable(t("error.notConnected"))))
-        .catch(() => fail(unreachable(t("error.notConnected"))));
-    });
+    return this.#answers.request<M, P>(method, params, key, timeoutMs);
   }
 
   /** Full-text & structured entity search via server FTS5, with automatic local SQLite cache fallback when offline. */
@@ -713,12 +681,12 @@ export class GookoClient {
     }
   }
 
-  showError(message: string): void {
-    this.#fail(message);
+  showError(failure: Failure): void {
+    this.#fail(failure);
   }
 
   dismissError(): void {
-    this.error = "";
+    this.#failure = undefined;
     this.#emit();
   }
 
@@ -792,8 +760,8 @@ export class GookoClient {
     }
   }
 
-  #fail(message: string): void {
-    this.error = message;
+  #fail(failure: Failure): void {
+    this.#failure = failure;
     this.#emit();
   }
 
@@ -817,24 +785,21 @@ export class GookoClient {
       this.#liveFields.clear();
       this.views.clear();
       this.#earlier.clear();
-      this.error = "";
+      this.#failure = undefined;
       for (const id of this.#viewListeners.keys()) this.#emitView(id);
     }
+    // Who the person is here (owner or member) stays through a lost connection: pages show what it decides.
     if (status !== "connected") {
-      this.selfInfo = undefined;
       this.onlineDevices = [];
       this.#awaitingSnapshot.clear();
       this.#prefetching.clear();
       this.#earlier.disconnected();
-      for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
-      // Sent but not acknowledged: Gooko may or may not have it.
-      for (const [key, resolve] of [...this.#pending]) {
-        this.#pending.delete(key);
-        resolve({ status: "unknown", error: t("error.disconnected") });
-      }
+      this.#answers.disconnected();
     }
     this.#cursor.clear();
     if (status === "connected") {
+      // What was tried without a connection said so; that is over.
+      if (this.#failure?.unsent) this.#failure = undefined;
       for (const id of this.#subscribed) this.#sendSubscribe(id);
       // What waits for the snapshot moves on with it.
       this.#earlier.advanceAll();
@@ -938,24 +903,14 @@ export class GookoClient {
         else this.#setTasks(message);
         this.#emit();
         return;
-      case "response": {
-        const request = this.#requests.get(message.key);
-        if (message.error) request?.reject(new RequestError(message.error));
-        else request?.resolve(message.result);
+      case "response":
+        this.#answers.response(message);
         return;
-      }
-      case "ack": {
-        const resolve = this.#pending.get(message.key);
-        this.#pending.delete(message.key);
-        resolve?.(
-          message.status === "failed"
-            ? { status: "failed", error: message.error ?? t("error.generic") }
-            : { status: message.status, ...(message.error ? { error: message.error } : {}), ...(message.dropped?.length ? { dropped: message.dropped } : {}) },
-        );
+      case "ack":
+        this.#answers.ack(message);
         return;
-      }
       case "error":
-        this.#fail(message.message);
+        this.#fail({ error: message.message });
         return;
       case "history": {
         const id = message.conversation;

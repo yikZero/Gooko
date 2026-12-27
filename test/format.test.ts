@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bareGithubPr, decodeMarkdownUrl, prRepoLabel } from "../apps/desktop/src/format.ts";
+import { bareGithubPr, decodeMarkdownUrl, formatBytes, prRepoLabel } from "../apps/desktop/src/format.ts";
 import { firstSentence, plainPreview } from "../src/shared/plain-preview.ts";
+import sizes from "./fixtures/file-sizes.json" with { type: "json" };
+
+test("a file has the same size on the desktop as on iOS", () => {
+  for (const [bytes, text] of sizes.cases) assert.equal(formatBytes(Number(bytes)), text);
+});
 
 test("plainPreview unwraps markdown links, images, and inline formatting", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345) 已经处理到只差人工审批"), "PR #12345 已经处理到只差人工审批");

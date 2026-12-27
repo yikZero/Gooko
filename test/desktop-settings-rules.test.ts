@@ -1,7 +1,7 @@
 // What the desktop settings pages show when (apps/desktop/src/views/settings/settingsRules.ts and its neighbours): solo
 // wording, the server update card, system status, the proxy's scope, phone pushes, "Disconnect", who may connect, the
-// model groups, the integrations editor and list, link previews, a routine's daily notification limit, the memory
-// switches and the reply language picker.
+// model groups, the integrations editor and list, link previews, a routine's daily notification limit and the reply
+// language picker.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
@@ -15,14 +15,12 @@ import {
   hasOtherPeople,
   listenOnNetworkRow,
   macAppsAskAgainMs,
-  memorySwitchRows,
   phonePushVisible,
   proxyScopeVisible,
   REPLY_LANGUAGES,
   replyLanguageChoices,
   serverUpdateCardVisible,
   serverVersionHeadline,
-  settleCheckRow,
   sharedScopeOffered,
   splitChecks,
   versionLabel,
@@ -235,31 +233,6 @@ test("a routine's daily notification limit: 1 to 20 is kept; empty or out of ran
   assert.equal(notifyLimitParam(21), 0);
   assert.equal(notifyLimitParam(0), 0);
   assert.equal(notifyLimitParam(2.5), 0);
-});
-
-test("memory switches: as the server has them, the owner's to change", () => {
-  const settings = { memoryCapture: { enabled: true }, memoryRecall: { enabled: false }, memoryDream: { enabled: true } };
-  assert.deepEqual(memorySwitchRows(true, settings), [
-    { key: "memoryCapture", checked: true, disabled: false },
-    { key: "memoryRecall", checked: false, disabled: false },
-    { key: "memoryDream", checked: true, disabled: false },
-  ]);
-  // A member sees them as they are, and cannot switch them.
-  assert.deepEqual(
-    memorySwitchRows(false, settings).map((r) => [r.checked, r.disabled]),
-    [
-      [true, true],
-      [false, true],
-      [true, true],
-    ],
-  );
-});
-
-test("the settle check: as the server has it, the owner's to change", () => {
-  assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: true } }), { checked: true, disabled: false });
-  assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: false } }), { checked: false, disabled: false });
-  // A member sees it as it is, and cannot switch it.
-  assert.deepEqual(settleCheckRow(false, { settleCheck: { enabled: true } }), { checked: true, disabled: true });
 });
 
 test("reply language: automatic first, the list by its own names, the stored one kept when the list lacks it", () => {

@@ -3,7 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { TextButton } from "@/components/ui/TextButton";
 import { type GookoClient, useClient } from "../client.ts";
 import { useClock } from "../clock.ts";
@@ -61,11 +61,7 @@ function ServerOlder({ client }: { client: GookoClient }) {
   const t = useT();
   const { isLocal, host } = useHostPlace(client);
   const clock = useClock();
-  // The role goes with the connection, which drops while the server restarts for the update started here.
-  const role = useClient(client, () => client.selfInfo?.user?.role);
-  const lastRole = useRef(role);
-  if (role) lastRole.current = role;
-  const admin = lastRole.current === "owner";
+  const admin = useClient(client, () => client.selfInfo?.user?.role === "owner");
   // The app brings the server it installed here along by itself, soon after it starts.
   const [soon, setSoon] = useState(true);
   useEffect(() => {

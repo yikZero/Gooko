@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { freePort } from "./free-port.ts";
-import { isAlive } from "./jobs/command.ts";
+import { isRunning, signalProcess } from "./signals.ts";
 import { until } from "./until.ts";
 
 const execFileAsync = promisify(execFile);
@@ -95,12 +95,8 @@ export async function quitChrome(profileDir: string): Promise<void> {
   const running = await runningChrome(profileDir);
   if (!running) return;
   const end = (signal: NodeJS.Signals) => {
-    try {
-      process.kill(running.pid, signal);
-    } catch {
-      // Gone since.
-    }
-    return until(async () => !isAlive(running.pid), QUIT_MS);
+    signalProcess(running.pid, signal);
+    return until(async () => !isRunning(running.pid), QUIT_MS);
   };
   if (!(await end("SIGTERM"))) await end("SIGKILL");
 }

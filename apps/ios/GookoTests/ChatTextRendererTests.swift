@@ -29,10 +29,6 @@ struct ChatTextRendererTests {
         }
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-    }
-
     @Test("A drawable queued at low priority and then needed on screen is drawn at once, and its waiters answered")
     func renderNowTakesOverTheQueue() async throws {
         let renderer = ChatTextRenderer.shared

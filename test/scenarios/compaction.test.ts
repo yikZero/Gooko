@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
 import { personGookoDir } from "../../src/people.ts";
+import { savePersonSettings } from "../../src/settings.ts";
 import { localDate } from "../../src/shared/memory-notes.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { gate, idle, inFolder, lives, settled, shown, status, unsent } from "./control.ts";
@@ -28,13 +29,13 @@ async function long(lab: Stage, id: string) {
 
 /** The next answer reports a context of `tokens`, which is what Gooko goes by. */
 async function grown(lab: Stage, id: string, tokens = COMPACT_AT, message = "and one more") {
-  lab.api.inflateNext = tokens;
+  lab.api.inflateNext(id, tokens);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message }));
 }
 
 /** The same, for one whose summary is held back: it is busy until that is there. */
 async function growing(lab: Stage, id: string) {
-  lab.api.inflateNext = COMPACT_AT;
+  lab.api.inflateNext(id, COMPACT_AT);
   await lab.send(id, { type: "prompt", message: "and one more" });
   await lab.until(() => summaries(lab, id).length === 1 && compacting(lab, id) && !streaming(lab, id), "the summary's request");
 }
@@ -336,6 +337,15 @@ scenario("compaction/the-reminder-to-save-memories", TIME, async (lab) => {
   await lab.restart(id);
   await grown(lab, id, REMIND_AT, "and after a new start?");
   assert.equal(reminders(), 1, "nor again by a new start");
+});
+
+scenario("compaction/no-reminder-with-capturing-off", TIME, async (lab) => {
+  const id = lab.main;
+  savePersonSettings(lab.home, lab.owner, { switches: { memoryCapture: false } });
+  await lab.settles(id, () => lab.send(id, { type: "prompt", message: "hello" }));
+  await grown(lab, id, REMIND_AT);
+  await grown(lab, id, REMIND_AT, "what else?");
+  assert.ok(!said(lab.requests(id).at(-1)).includes("will be compacted soon"));
 });
 
 // --- left alone -------------------------------------------------------------------------------------------------------

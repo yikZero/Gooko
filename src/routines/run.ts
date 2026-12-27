@@ -7,7 +7,8 @@ import { assistantConversationId, assistantDir, readAssistant } from "../assista
 import { type ClientLanguage, clientError, localizer, pick } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
-import { type ActiveRoutineRun, clip, lastAssistantFromEntries } from "../gooko/helpers.ts";
+import { appEnv } from "../github-app/saved.ts";
+import { type ActiveRoutineRun, lastAssistantFromEntries } from "../gooko/helpers.ts";
 import { conversationEnv, type GookoHome, proxyFor } from "../home.ts";
 import type { LeaseManager } from "../lease.ts";
 import { mainOf, personDataDir, personGookoDir } from "../people.ts";
@@ -15,7 +16,8 @@ import { type Project, toolPath } from "../projects.ts";
 import type { ScheduleInfo, ScheduleRunStatus } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
-import { assistantUses, mainUses, settingsFor } from "../settings.ts";
+import { assertUsable, assistantUses, mainUses, usableChoice } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { Store } from "../store.ts";
 import { withAutomation } from "../tools.ts";
 import { redactSecrets, type SecretVault } from "../vault/secrets.ts";
@@ -89,7 +91,7 @@ export function watchExpiredNote(language: ClientLanguage | undefined): string {
 /** What a person reads once per streak of failed or blocked runs (its first line is the headline, after the routine's
  * name from the note's details: NotesLine, iOS NoticeHeadline). */
 export function failureStreakNote(summary: string, status: "blocked" | "error", language: ClientLanguage | undefined): string {
-  const what = clip(summary, 400);
+  const what = cut(summary, 400);
   return pick(
     status === "blocked"
       ? {
@@ -118,6 +120,7 @@ export function saveRoutineSchedule(ctx: Pick<RoutineContext, "home" | "store" |
   const model = input.model?.trim() || undefined;
   if (model && !/^[^/\s]+\/\S+$/.test(model)) throw clientError(`Use the format provider/model: ${model}`, `模型格式应为 provider/model：${model}`);
   const existing = input.id?.trim() ? ctx.store.getSchedule(input.id.trim()) : undefined;
+  assertUsable(ctx.home, model, existing?.model);
   // Left out (an older app, an agent): the routine keeps what it had.
   const validated = validateScheduleInput({
     ...input,
@@ -172,17 +175,18 @@ export async function routinePrecheckEnv(
       GOOKO_CURSOR: join(dir, "cursor"),
       GOOKO_CURSOR_NEXT: join(dir, "cursor.next"),
       PATH: pathWithTools,
+      ...appEnv(ctx.home.root, schedule.userId, { ...project?.env, PATH: pathWithTools }),
     },
     redact: (text) => redactSecrets(text, secrets).text,
   };
 }
 
-/** What a run of this routine uses: its own model and thinking, else its assistant's. */
+/** What a run of this routine uses: its own model and thinking, else its assistant's (the rule: src/settings.ts). */
 function routineUses({ home }: Pick<RoutineContext, "home">, schedule: ScheduleInfo): { readonly model: string; readonly thinking: string } {
-  const settings = settingsFor(home, schedule.userId);
-  const specialist = schedule.assistant ? readAssistant(home, schedule.userId, schedule.assistant) : undefined;
-  const uses = specialist ? assistantUses(settings, specialist) : mainUses(settings);
-  return { model: schedule.model ?? uses.model, thinking: schedule.thinking ?? uses.thinking };
+  const { userId, assistant, model, thinking } = schedule;
+  const specialist = assistant ? readAssistant(home, userId, assistant) : undefined;
+  const uses = specialist ? assistantUses(home, userId, specialist) : mainUses(home, userId);
+  return { ...uses, ...usableChoice(home, { ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) }) };
 }
 
 export const routineModel = (ctx: Pick<RoutineContext, "home">, schedule: ScheduleInfo): string => routineUses(ctx, schedule).model;
@@ -203,7 +207,6 @@ export async function executeRoutineRun(
   const project = schedule.project ? ctx.project(schedule.project) : undefined;
   const specialist = schedule.assistant ? readAssistant(ctx.home, schedule.userId, schedule.assistant) : undefined;
   const cwd = project?.repo ?? (specialist ? assistantDir(ctx.home, schedule.userId, specialist.id) : personGookoDir(ctx.home, schedule.userId));
-  const settings = settingsFor(ctx.home, schedule.userId);
   const runId = `run-${schedule.id.slice(0, 20)}-${randomBytes(3).toString("hex")}`;
   ctx.store.upsertConversation({
     id: runId,
@@ -239,7 +242,7 @@ export async function executeRoutineRun(
     if (ack.t !== "ack" || ack.status === "failed") {
       return {
         status: "error",
-        summary: clip(
+        summary: cut(
           ack.t === "ack"
             ? (ack.error ?? say("The scheduled task could not start", "定时任务启动失败"))
             : say("The scheduled task could not start", "定时任务启动失败"),
@@ -262,20 +265,20 @@ export async function executeRoutineRun(
     if (outcome.exited || last?.error) {
       return {
         status: "error",
-        summary: clip(last?.error || say("The process exited unexpectedly", "进程意外退出"), 500),
+        summary: cut(last?.error || say("The process exited unexpectedly", "进程意外退出"), 500),
         conversationId: runId,
         notified: active.notified,
       };
     }
-    const result = last?.text ? clip(last.text, 20_000) : undefined;
+    const result = last?.text ? cut(last.text, 20_000) : undefined;
     if (active.blocked) {
-      const headline = clip(`[${active.blocked.category}] ${active.blocked.summary}`, 500);
+      const headline = cut(`[${active.blocked.category}] ${active.blocked.summary}`, 500);
       const details = [active.blocked.evidence, result].filter(Boolean).join("\n\n");
       return {
         status: "blocked",
         summary: headline,
         retryable: active.blocked.retryable,
-        ...(details ? { result: clip(details, 20_000) } : {}),
+        ...(details ? { result: cut(details, 20_000) } : {}),
         conversationId: runId,
         notified: active.notified,
       };
@@ -284,11 +287,11 @@ export async function executeRoutineRun(
       const headline = active.notifyTitle
         ? `${active.notifyTitle}${active.notifyBody ? ` — ${active.notifyBody}` : ""}`
         : (last?.text ?? say("Notified you", "已通知你"));
-      return { status: "notified", summary: clip(headline, 500), result, conversationId: runId, notified: true };
+      return { status: "notified", summary: cut(headline, 500), result, conversationId: runId, notified: true };
     }
     return {
       status: "ok",
-      summary: clip(last?.text || say("Done (nothing to tell you)", "已完成（无需通知）"), 500),
+      summary: cut(last?.text || say("Done (nothing to tell you)", "已完成（无需通知）"), 500),
       result,
       conversationId: runId,
       notified: false,

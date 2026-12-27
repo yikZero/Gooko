@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "playwright-core";
 import type { CodeResult, CodeTask } from "./browser-code-worker.ts";
 import { BrowserRefusal } from "./browser-page.ts";
-import { signalGroup } from "./jobs/command.ts";
+import { signalGroup } from "./signals.ts";
 
 const WORKER = fileURLToPath(new URL("./browser-code-worker.ts", import.meta.url));
 const DEFAULT_SECONDS = 30;

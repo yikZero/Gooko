@@ -10,10 +10,12 @@
 // - The tag is on main or a release/ branch, at a commit whose "CI result" passed (or, its own run not done yet, the
 //   pull request it was merged from passed with the same tree: ciPassed); on a release/ branch only, it brings no
 //   migration main lacks.
+
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PLAIN_OUTPUT } from "../src/git-output.ts";
 import { compareReleases, compareVersions, releaseOfTag } from "../src/shared/version.ts";
 import { ciPassed } from "./ci-passed.mjs";
 import { releaseNotesFile } from "./release-notes.mjs";
@@ -74,10 +76,10 @@ export function releaseArgs({ tag, title, notesFile, files, latest }) {
 }
 
 const run =
-  (command) =>
+  (command, always = []) =>
   (...args) =>
-    execFileSync(command, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const git = run("git");
+    execFileSync(command, [...always, ...args], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = run("git", PLAIN_OUTPUT);
 const gh = run("gh");
 
 /**

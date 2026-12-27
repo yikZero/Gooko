@@ -4,24 +4,33 @@ import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
+import { plainPreview } from "../shared/plain-preview.ts";
 import { localizeBuiltinSchedule } from "./builtins.ts";
-import { clearRoutineFailureStreak, hasEnded, upcomingRuns } from "./scheduler.ts";
+import { clearRoutineFailureStreak, hasEnded, lastAmiss, upcomingRuns } from "./scheduler.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, withMissingSecrets } from "./secrets.ts";
+
+/** When a listed routine runs next, for a paused one when it would: the apps list them in this order, those that never will last. */
+const nextOf = (schedule: ScheduleInfo): number => schedule.upcoming?.[0] ?? schedule.nextRunAt ?? Number.MAX_SAFE_INTEGER;
 
 export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"routines"> {
   /** As the apps list it. */
-  const listed = (schedule: ScheduleInfo): ScheduleInfo => ({
-    ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
-    upcoming: upcomingRuns(schedule),
-    ...(hasEnded(schedule) ? { ended: true } : {}),
-  });
+  const listed = (schedule: ScheduleInfo): ScheduleInfo => {
+    const amiss = lastAmiss(schedule);
+    return {
+      ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
+      upcoming: upcomingRuns(schedule),
+      ...(amiss ? { lastAmiss: amiss } : {}),
+      ...(hasEnded(schedule) ? { ended: true } : {}),
+    };
+  };
   return {
     "schedules.list": () => {
       return {
         schedules: ctx.store
           .listSchedules()
           .filter((s) => s.userId === client.userId)
-          .map(listed),
+          .map(listed)
+          .sort((a, b) => nextOf(a) - nextOf(b)),
       };
     },
     "schedules.save": ({ typed, str, bool, strings, need }) => {
@@ -83,7 +92,8 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     "schedules.runs.list": ({ typed, need }) => {
       const id = need("id");
       const limit = typed("limit", "number");
-      return { runs: ctx.store.listScheduleRuns(id, limit ?? 20) };
+      // A row says it on a line; one run's detail has the text as it was written.
+      return { runs: ctx.store.listScheduleRuns(id, limit ?? 20).map((run) => (run.summary ? { ...run, summary: plainPreview(run.summary) } : run)) };
     },
     "schedules.runs.listRecent": ({ typed }) => ({ runs: ctx.store.scheduleHistory(client.userId, typed("since", "number") ?? 0) }),
     "schedules.runs.get": ({ typed }) => {

@@ -197,7 +197,10 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   const tasks = useClient(client, () => client.tasks);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   // The second line of a conversation: where it stands (what its dot says first), then its project (left out once a project is picked).
-  const stateLabels = useMemo(() => ({ running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }), [t]);
+  const stateLabels = useMemo(
+    () => ({ waiting: t("chat.waitingForAnswer"), running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }),
+    [t],
+  );
   const whereItStands = useCallback(
     (live: ConversationInfo | undefined, projectId?: string, branch?: string) => {
       const task = live && taskById.get(live.id);
@@ -351,7 +354,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       );
     }
     if (tab === "all" || tab === "sessions") {
-      // Open ones first, so they are not buried under the finished.
+      // The server lists open ones first; what only matched here goes between them and the finished.
       const serverConvHits = (response?.conversations ?? []).filter((c) => c.kind === "session");
       const openRows = serverConvHits.filter((c) => !finished(c)).map(toConversationRow);
       const finishedRows = serverConvHits.filter(finished).map(toConversationRow);

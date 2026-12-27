@@ -81,7 +81,13 @@ export const UserItem = memo(function UserItem({
   return (
     <article
       aria-label={sender?.name ?? t("search.roleUser")}
-      {...stylex.props(styles.msgUserWrap, highlighted && styles.msgJumpHighlight, pendingNote !== undefined && styles.msgPending, messageHoverMarker)}
+      {...stylex.props(
+        styles.msgUserWrap,
+        highlighted && styles.msgJumpHighlight,
+        highlighted && styles.msgJumpHighlightBubble,
+        pendingNote !== undefined && styles.msgPending,
+        messageHoverMarker,
+      )}
       data-ui-message=""
       data-item-id={itemId}
     >

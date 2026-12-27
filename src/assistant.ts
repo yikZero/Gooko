@@ -2,23 +2,22 @@
 // SOUL.md, AGENTS.md, memory/ and skills/, each a git repository so every change is versioned; and the person's
 // USER.md (~/.gooko/users/<user>/USER.md). Paths come from src/people.ts.
 
-import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { parseAvatarSpec, storedAvatar } from "./avatar-spec.ts";
 import { clientError } from "./client-errors.ts";
-import { gitAvailable } from "./git-available.ts";
 import { readIdentity, renamedSoul } from "./gooko/identity.ts";
 import type { GookoHome } from "./home.ts";
+import { initOwnRepo, ownGit } from "./own-git.ts";
 import { personAssistantsDir, personUserFile } from "./people.ts";
 import type { AssistantInfo, AvatarSpec } from "./protocol.ts";
 import { loadPersonSettings } from "./settings.ts";
 import { isAssistantColor } from "./shared/assistant-color.ts";
 import { assistantConversationId, parseAssistantConversationId } from "./shared/conversation-ids.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const TEMPLATES = fileURLToPath(new URL("../templates/assistant/", import.meta.url));
 export const MAX_USER_CONTEXT_CHARS = 20_000;
@@ -171,7 +170,7 @@ export function saveAssistant(
   const id = existing?.id ?? newAssistantId(home, input.userId);
   const created = !existing;
   if (name.toLowerCase() !== existing?.name.toLowerCase()) assertNameFree(home, input.userId, name, existing?.id);
-  const description = input.description !== undefined ? input.description.trim().slice(0, 240) : (existing?.description ?? "");
+  const description = input.description !== undefined ? safeSlice(input.description.trim(), 0, 240) : (existing?.description ?? "");
   const effectiveModel = input.model !== undefined ? rawModel : existing?.model;
   const effectiveThinking = input.thinking !== undefined ? rawThinking : existing?.thinking;
   const effectiveAvatar = input.avatar === undefined ? existing?.avatar : parseAvatarSpec(input.avatar, "assistant");
@@ -210,9 +209,7 @@ export function saveAssistant(
   }
   const ignoreFile = join(dir, ".gitignore");
   if (!existsSync(ignoreFile)) writeFileSync(ignoreFile, "*.tmp.*\n");
-  if (!existsSync(join(dir, ".git")) && gitAvailable()) {
-    git(dir, "init", "-q", "-b", "main");
-  }
+  initOwnRepo(dir);
   void commitAssistantHome(dir, created ? `init specialist ${id}` : `update specialist ${id}`);
   return { assistant: readAssistant(home, input.userId, id)!, created, dir };
 }
@@ -256,13 +253,6 @@ export function saveUserContext(home: GookoHome, userId: string, content: string
   return content;
 }
 
-const git = (dir: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=Gooko", "-c", "user.email=gooko@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", dir, ...args],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-  );
-
 /** Ensures `~/.gooko/shared` (the instance's skills, no personal data) is a git repository so every change is versioned. */
 export function ensureSharedGit(home: GookoHome): string {
   const dir = sharedDir(home);
@@ -270,10 +260,7 @@ export function ensureSharedGit(home: GookoHome): string {
   const ignoreFile = join(dir, ".gitignore");
   if (!existsSync(ignoreFile)) writeFileSync(ignoreFile, "*.tmp.*\n");
   // Without git (no command line tools yet) nothing is versioned; it starts once git is there.
-  if (!existsSync(join(dir, ".git")) && gitAvailable()) {
-    git(dir, "init", "-q", "-b", "main");
-    void commitRepo(dir, "init: shared skills");
-  }
+  if (initOwnRepo(dir)) void commitRepo(dir, "init: shared skills");
   return dir;
 }
 
@@ -289,10 +276,7 @@ export function ensureAssistantHome(home: GookoHome, dir: string, chinese = fals
     if (!existsSync(join(dir, file))) copyFileSync(join(TEMPLATES, template), join(dir, file));
   }
   ensureSharedGit(home);
-  if (!existsSync(join(dir, ".git")) && gitAvailable()) {
-    git(dir, "init", "-q", "-b", "main");
-    void commitAssistantHome(dir, "init");
-  }
+  if (initOwnRepo(dir)) void commitAssistantHome(dir, "init");
   return dir;
 }
 
@@ -315,10 +299,9 @@ export function commitHomePaths(dir: string, paths: readonly string[], message: 
   // No paths would mean the whole repository to git; no repository: nothing is versioned (no git on this Mac).
   if (paths.length === 0 || !existsSync(join(dir, ".git"))) return Promise.resolve();
   const done = commits.then(async () => {
-    const run = gitRunner(dir);
-    if (!(await run("status", "--porcelain", "--", ...paths)).trim()) return;
-    await run("add", "--", ...paths);
-    await run("commit", "-q", "-m", `gooko: ${message}`, "--only", "--", ...paths);
+    if (!(await ownGit(dir, "status", "--porcelain", "--", ...paths)).trim()) return;
+    await ownGit(dir, "add", "--", ...paths);
+    await ownGit(dir, "commit", "-q", "-m", `gooko: ${message}`, "--only", "--", ...paths);
   });
   commits = done.catch(() => undefined);
   return done;
@@ -329,23 +312,12 @@ function commitRepo(dir: string, fullMessage: string): Promise<void> {
   return commits;
 }
 
-// Off the event loop, bounded, and without the owner's global signing or hooks (a pinentry prompt would hang it).
-const gitRunner =
-  (dir: string) =>
-  (...args: string[]) =>
-    promisify(execFile)(
-      "git",
-      ["-c", "user.name=Gooko", "-c", "user.email=gooko@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", dir, ...args],
-      { timeout: 15_000 },
-    ).then((r) => r.stdout);
-
 async function commitNow(dir: string, fullMessage: string): Promise<void> {
   if (!existsSync(join(dir, ".git"))) return;
-  const run = gitRunner(dir);
   try {
-    if (!(await run("status", "--porcelain")).trim()) return;
-    await run("add", "-A");
-    await run("commit", "-q", "-m", fullMessage);
+    if (!(await ownGit(dir, "status", "--porcelain")).trim()) return;
+    await ownGit(dir, "add", "-A");
+    await ownGit(dir, "commit", "-q", "-m", fullMessage);
   } catch (error) {
     console.error(`committing ${dir} failed:`, error);
   }
@@ -410,7 +382,7 @@ export function memoryIndex(dir: string, maxLines = 120, maxChars = 6000): strin
   };
   for (const file of files) {
     const first = readFirstLine(file);
-    const line = `- ${relative(dir, file)} — ${first.replace(/^#+\s*/, "").slice(0, 120)}`;
+    const line = `- ${relative(dir, file)} — ${safeSlice(first.replace(/^#+\s*/, ""), 0, 120)}`;
     if (lines.length >= maxLines || size + line.length > maxChars) {
       lines.push(`- … ${files.length - lines.length} more files under memory/ (list them with ls)`);
       break;

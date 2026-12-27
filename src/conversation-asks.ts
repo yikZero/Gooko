@@ -46,7 +46,7 @@ export const ASK_PUSH_GRACE_MS = 20_000;
 interface Waiting {
   readonly callId: string;
   readonly settle: (outcome: AskOutcome) => void;
-  readonly timers: readonly (NodeJS.Timeout | undefined)[];
+  readonly park: NodeJS.Timeout;
 }
 
 export interface InTurnAsksOptions {
@@ -60,6 +60,9 @@ export interface InTurnAsksOptions {
 
 export class InTurnAsks {
   readonly #waits = new Map<string, Waiting>();
+  /** By call: the timer that tells its person of the card once the grace is over. */
+  readonly #pushes = new Map<string, NodeJS.Timeout>();
+  #closed = false;
   readonly #options: InTurnAsksOptions;
 
   constructor(attention: AttentionStore, options: InTurnAsksOptions) {
@@ -81,15 +84,28 @@ export class InTurnAsks {
   wait(conversationId: string, callId: string): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
       const park = setTimeout(() => this.#settle(conversationId, { status: "awaiting_owner_response" }), this.#options.waitMs ?? ASK_WAIT_MS).unref();
-      this.#waits.set(conversationId, { callId, settle: resolve, timers: [park, this.pushLater(conversationId, callId)] });
+      this.#waits.set(conversationId, { callId, settle: resolve, park });
+      this.pushLater(conversationId, callId);
       this.#options.changed(conversationId);
     });
   }
 
   /** Tells the person of a card if it is still open after the grace. */
-  pushLater(conversationId: string, callId: string): NodeJS.Timeout | undefined {
+  pushLater(conversationId: string, callId: string): void {
     const { pushDue, pushGraceMs = ASK_PUSH_GRACE_MS } = this.#options;
-    return pushDue && setTimeout(() => pushDue(conversationId, callId), pushGraceMs).unref();
+    if (!pushDue || this.#closed) return;
+    const push = () => {
+      this.#pushes.delete(callId);
+      pushDue(conversationId, callId);
+    };
+    this.#pushes.set(callId, setTimeout(push, pushGraceMs).unref());
+  }
+
+  /** The server is down: nobody is told of a card any more, whose store closes next. */
+  close(): void {
+    this.#closed = true;
+    for (const timer of this.#pushes.values()) clearTimeout(timer);
+    this.#pushes.clear();
   }
 
   /** Answers the waiting call; false when `callId` is not the one waiting (it was parked: the answer is a new turn). */
@@ -129,7 +145,9 @@ export class InTurnAsks {
     const waiting = this.#waits.get(conversationId);
     if (!waiting) return;
     this.#waits.delete(conversationId);
-    for (const timer of waiting.timers) clearTimeout(timer);
+    clearTimeout(waiting.park);
+    clearTimeout(this.#pushes.get(waiting.callId));
+    this.#pushes.delete(waiting.callId);
     waiting.settle(outcome);
     this.#options.changed(conversationId);
   }

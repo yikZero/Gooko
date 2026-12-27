@@ -8,7 +8,6 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { SuggestionInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
-import { linkLabel } from "./taskGroups.ts";
 import type { DismissReason } from "./taskText.ts";
 
 export function SuggestionCardDialog({
@@ -102,7 +101,7 @@ export function SuggestionCardDialog({
           <section {...stylex.props(styles.part)}>
             <h3 {...stylex.props(styles.label)}>{t("tasks.suggestion.source")}</h3>
             <a href={shown.sourceLink} title={shown.sourceLink} target="_blank" rel="noopener noreferrer" dir="auto" {...stylex.props(styles.link)}>
-              {linkLabel(shown.sourceLink)}
+              {shown.sourceLabel ?? shown.sourceLink}
             </a>
           </section>
         )}

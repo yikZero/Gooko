@@ -113,8 +113,13 @@ export interface ConversationView {
   /** The person's own messages no agent got, until taken back or dismissed. */
   readonly unsent: readonly QueuedMessage[];
   readonly loadingHistory: boolean;
+  /** The turn stopped from here, by its `turnStartedAt` (0: something else that Stop ends); see `isStopping`. */
+  readonly stoppingTurn?: number;
   readonly compactionError?: { readonly id: number; readonly message: string };
 }
+
+/** Stop was pressed here and what it ends has not ended yet. */
+export const isStopping = (view: ConversationView): boolean => view.stoppingTurn !== undefined && view.stoppingTurn === (view.state.turnStartedAt ?? 0);
 
 export interface SearchRequestParams {
   readonly query: string;

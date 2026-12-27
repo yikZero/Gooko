@@ -154,14 +154,10 @@ extension HistoryCacheStore {
         case .hidden, .toolResult, .compaction:
             return nil
         }
-        let flat = cleanTextForLocalSearch(rawText)
+        let flat = MarkdownPlainText.strip(rawText)
         guard !flat.isEmpty else { return nil }
         let tsMs = projected.timestamp ?? (Date().timeIntervalSince1970 * 1000)
         return (role, flat, tsMs, projected.entryId)
-    }
-
-    private static func cleanTextForLocalSearch(_ raw: String) -> String {
-        MarkdownPlainText.strip(raw, maxChars: 16_384)
     }
 
     private static func buildLocalSnippet(flat: String, terms: [String], maxChars: Int = 120) -> (String, [[Int]]) {

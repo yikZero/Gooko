@@ -5,8 +5,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ModelLoginView, ModelProvider } from "../../../../../src/model-auth/types.ts";
 import type { GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
+import { errorText } from "../../requestError.ts";
 import { type LoginMethod, type LoginStep, loginEnded, loginStep, mayBeBlank, ownWay } from "./loginFlow.ts";
-import { errorText } from "./queries.ts";
 
 export const openPage = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 

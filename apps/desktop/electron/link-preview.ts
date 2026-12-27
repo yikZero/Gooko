@@ -3,6 +3,7 @@
 import dns from "node:dns";
 import { Parser } from "htmlparser2";
 import ipaddr from "ipaddr.js";
+import { cutLine } from "../../../src/shared/message-format.ts";
 import type { LinkPreview } from "../src/clientTypes.ts";
 
 /** The request a preview fetch makes: never following redirects itself, never sending credentials. */
@@ -125,9 +126,7 @@ export function isSafePreviewUrl(raw: unknown): raw is string {
 
 function cleanText(raw: unknown, maxLen: number): string | undefined {
   if (typeof raw !== "string") return undefined;
-  const text = raw.replace(/\s+/g, " ").trim();
-  if (!text) return undefined;
-  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+  return cutLine(raw, maxLen) || undefined;
 }
 
 function resolveSafeUrl(candidate: unknown, baseUrl: string): string | undefined {

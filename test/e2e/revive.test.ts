@@ -10,7 +10,7 @@ import { loadProjects, saveProject } from "../../src/projects.ts";
 import { archiveSession } from "../../src/sessions/archive.ts";
 import { runSessionSetup, type SessionLifecycleContext } from "../../src/sessions/lifecycle.ts";
 import { sessionFolderHooks, setupAction } from "../../src/sessions/revive.ts";
-import { repoWithUpstream, scratch, testHome } from "../helpers.ts";
+import { repoWithUpstream, scratch, testHome, until } from "../helpers.ts";
 import { fakeSessionCtx } from "../session-ctx.ts";
 import { realPi } from "./harness.ts";
 
@@ -28,9 +28,6 @@ test("real Pi E2E: a message to a finished session waits for its folder, then go
   ctx = { ...fakeSessionCtx(home, store), host, trackJob: (job) => void jobs.push(job) };
   const userId = store.accounts.owner().id;
   const count = (role: string) => store.entries(conv, 100).filter((row) => (row.entry as { message?: { role?: string } }).message?.role === role).length;
-  const until = async (ready: () => boolean, what: string) => {
-    for (const end = Date.now() + 20_000; !ready(); await delay(50)) if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
-  };
   try {
     const repo = repoWithUpstream(root);
     const project = await saveProject(home, { userId, path: repo, setupScript: '#!/bin/bash\n[ ! -e "$GOOKO_MAIN_CHECKOUT/../broken" ]\n' });

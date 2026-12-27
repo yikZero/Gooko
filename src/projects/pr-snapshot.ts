@@ -4,7 +4,7 @@ import { run } from "./common.ts";
 export interface PrNote {
   readonly id: number;
   readonly author: string;
-  /** GitHub App accounts (`__typename` Bot). */
+  /** An App's account (`__typename` Bot); its name ends in `[bot]`, as on GitHub's pages. */
   readonly bot: boolean;
   /** OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE… (who the author is to the repository). */
   readonly association: string;
@@ -95,7 +95,7 @@ interface RawPr {
   url: string;
   state: string;
   isDraft: boolean;
-  author?: { login: string } | null;
+  author?: RawNote["author"];
   createdAt?: string;
   mergeable: string;
   reviewDecision?: string | null;
@@ -109,9 +109,12 @@ interface RawPr {
   commits: { nodes: { commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: boolean }; nodes: RawContext[] } } | null } }[] };
 }
 
+/** GraphQL leaves out what marks an App's account, whose name a person may have too. */
+const loginOf = (raw: RawNote["author"] | undefined) => (raw?.__typename === "Bot" ? `${raw.login}[bot]` : raw?.login);
+
 const toNote = (raw: RawNote): PrNote => ({
   id: raw.databaseId,
-  author: raw.author?.login ?? "ghost",
+  author: loginOf(raw.author) ?? "ghost",
   bot: raw.author?.__typename === "Bot",
   association: raw.authorAssociation ?? "NONE",
   body: raw.body ?? "",
@@ -136,7 +139,7 @@ function rawToSnapshot(pr: RawPr, viewer: string): PrSnapshot {
     mergeable: pr.mergeable,
     reviewDecision: pr.reviewDecision ?? null,
     viewer,
-    author: pr.author?.login ?? "",
+    author: loginOf(pr.author) ?? "",
     createdAt: Date.parse(pr.createdAt ?? "") || 0,
     // The threads are read from the newest (last:100): older ones beyond them are what a partial answer misses.
     complete: !rollup?.contexts.pageInfo.hasNextPage && !pr.reviewThreads.pageInfo.hasPreviousPage,
@@ -203,7 +206,7 @@ export async function fetchPrSnapshotsBatch(urls: readonly string[], env?: NodeJ
 
 const NOTE = "databaseId author{login __typename} authorAssociation body url";
 const PR_FIELDS = `
-  number url state isDraft author{login} createdAt mergeable headRefOid reviewDecision
+  number url state isDraft author{login __typename} createdAt mergeable headRefOid reviewDecision
   reviewThreads(last:100){pageInfo{hasPreviousPage} nodes{id isResolved path line comments(last:10){nodes{${NOTE} createdAt}}}}
   comments(last:50){nodes{${NOTE} createdAt}}
   reviews(last:30){nodes{${NOTE} state submittedAt}}

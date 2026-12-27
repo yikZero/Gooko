@@ -1,13 +1,14 @@
 // The settings snapshot most sections read (a TanStack query) and the queue their saves go through, one at a time.
 // Usage and devices ask again on every visit; the others whenever Settings opens or they come back into view.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { DeviceInfo, SettingsChange, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
+import { errorText } from "../../requestError.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { ONBOARDING_KEY } from "../setup/useOnboarding.ts";
-import { errorText, settingsKeys, snapshotQuery } from "./queries.ts";
+import { settingsKeys, snapshotQuery } from "./queries.ts";
 import { needsSettingsSnapshot } from "./settingsRules.ts";
 
 export interface SettingsSnapshotController {
@@ -15,8 +16,8 @@ export interface SettingsSnapshotController {
   /** The latest snapshot, for saves queued behind others. */
   snapshotRef: RefObject<SettingsSnapshot | undefined>;
   loading: boolean;
+  /** Why the first snapshot could not be loaded. */
   error: string;
-  setError: (message: string) => void;
   retry: () => void;
   applySnapshot: (data: SettingsSnapshot) => void;
   updateDevices: (devices: readonly DeviceInfo[], fallback?: SettingsSnapshot) => void;
@@ -34,8 +35,6 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
   const query = useQuery({ ...snapshotQuery(client), enabled: needsSnapshot });
   const snapshot = query.data;
   const { refetch } = query;
-  // A save's own error, shown until the section changes.
-  const [saveError, setError] = useState("");
 
   const snapshotRef = useMemo<RefObject<SettingsSnapshot | undefined>>(
     () => ({
@@ -67,11 +66,6 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
     [queryClient],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: section change clears a save's error
-  useEffect(() => {
-    setError("");
-  }, [section]);
-
   // Usage and devices change by themselves: ask again on each visit (joining a request already on its way).
   useEffect(() => {
     if (section === "usage" || section === "devices") void refetch({ cancelRefetch: false });
@@ -79,7 +73,6 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
 
   const patchServer = useCallback(
     async (patch: SettingsChange, note?: string, refreshModels = false) => {
-      setError("");
       try {
         const next = await client.request("settings.update", patch);
         applySnapshot(next);
@@ -89,9 +82,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
         if (note) showToast(note);
         return true;
       } catch (reason) {
-        const message = errorText(reason);
-        setError(message);
-        toast.error(message);
+        toast.error(errorText(reason));
         return false;
       }
     },
@@ -106,7 +97,6 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
   const enqueuePatch = useCallback((task: () => Promise<boolean>) => runPatch(task).catch(() => false), [runPatch]);
 
   const retry = useCallback(() => {
-    setError("");
     void refetch();
   }, [refetch]);
 
@@ -115,8 +105,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
     snapshotRef,
     // Only the first answer shows a skeleton; later ones replace the page in place.
     loading: needsSnapshot && !snapshot && query.isFetching,
-    error: saveError || (query.isError && !snapshot ? errorText(query.error) : ""),
-    setError,
+    error: query.isError && !snapshot ? errorText(query.error) : "",
     retry,
     applySnapshot,
     updateDevices,

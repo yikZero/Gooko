@@ -39,7 +39,7 @@ function host() {
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const desk = pairingDesk({
     store,
-    port: 4801,
+    listeningPort: () => 4801,
     fingerprint: tls.fingerprint,
     listeningAddress: () => "127.0.0.1",
     publicUrls: () => [],

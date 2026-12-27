@@ -1,11 +1,9 @@
-// Settings → Profile & memory: About you (USER.md), default reply language, and background memory switches.
+// Settings → Profile: About you (USER.md) and the reply language.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/TextArea";
-import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
-import { MemorySettingsSection } from "./MemorySettingsSection.tsx";
 import { ReplyLanguageRow } from "./ReplyLanguageRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
@@ -13,12 +11,11 @@ import { settingsStyles } from "./settings.styles.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 export interface PersonalizationSettingsSectionProps {
-  client: GookoClient;
   controller: SettingsSnapshotController;
   loadError: ReactNode;
 }
 
-export function PersonalizationSettingsSection({ client, controller, loadError }: PersonalizationSettingsSectionProps) {
+export function PersonalizationSettingsSection({ controller, loadError }: PersonalizationSettingsSectionProps) {
   const t = useT();
   const { snapshot, snapshotRef, loading, enqueuePatch, patchServer } = controller;
 
@@ -104,8 +101,6 @@ export function PersonalizationSettingsSection({ client, controller, loadError }
         loadError
       )}
       {snapshot && <ReplyLanguageRow controller={controller} />}
-
-      <MemorySettingsSection client={client} controller={controller} />
     </>
   );
 }

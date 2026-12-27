@@ -66,6 +66,19 @@ struct ConfirmButton: View {
     }
 }
 
+extension View {
+    /// The button that puts a sheet away, at the start of its toolbar. While `busy`, neither it nor a swipe does: the
+    /// sheet is the one place that would say why its request failed.
+    func sheetClose(_ title: String, busy: Bool, action: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(title, action: action).disabled(busy)
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+}
+
 /// Unified section header style across all insetGrouped lists, forms, and home sections.
 /// Uses concrete `.secondaryLabel` so SwiftUI's plain `Section` header doesn't double-dim hierarchical `.secondary`.
 func gookoSectionHeader(_ title: String) -> some View {

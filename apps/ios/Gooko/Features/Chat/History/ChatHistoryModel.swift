@@ -32,6 +32,8 @@ final class ChatHistoryModel {
     private var cursor: String?
     private var loaded: ChatHistorySearch?
     private var isLoadingMore = false
+    /// The page before the ones shown did not come: it is asked for again by a tap, not by itself.
+    private(set) var moreFailed = false
     /// `records` is more than the first page.
     private var hasMorePages = false
 
@@ -41,6 +43,7 @@ final class ChatHistoryModel {
     func load(_ search: ChatHistorySearch, conversation: String, appState: AppState) async {
         if loaded?.kind != search.kind { records = [] }
         cursor = nil
+        moreFailed = false
         errorMessage = nil
         isLoading = true
         // Typing: one question for the word, not one for each letter.
@@ -61,7 +64,7 @@ final class ChatHistoryModel {
             records = []
             indexing = nil
             isOffline = appState.connectionStatus != .connected
-            errorMessage = isOffline ? nil : error.localizedDescription
+            errorMessage = isOffline ? nil : error.textUnlessCancelled
         }
         loaded = search
         isLoading = false
@@ -84,10 +87,16 @@ final class ChatHistoryModel {
     func loadMore(conversation: String, appState: AppState) async {
         guard let from = cursor, let search = loaded, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
+        moreFailed = false
         defer { isLoadingMore = false }
         let page = try? await Self.page(of: search, conversation: conversation, cursor: from, appState: appState)
         // Another list was asked for meanwhile: this page is not part of it.
-        guard let page, cursor == from, loaded == search, !isLoading else { return }
+        guard cursor == from, loaded == search, !isLoading else { return }
+        guard let page else {
+            // Scrolled out of sight, the row that asked for it is gone, and asks again when it is back.
+            moreFailed = !Task.isCancelled
+            return
+        }
         records += page.response.records
         hasMorePages = true
         cursor = page.response.cursor

@@ -16,6 +16,7 @@ import { mainOf, personBrowserDir, personGookoDir, personPiDir } from "../src/pe
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { refreshRoutineSecretNotices, routineSecretNotices } from "../src/routines/secrets.ts";
 import { saveSettings } from "../src/settings.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
@@ -401,8 +402,6 @@ test("when who uses this Gooko changes, every conversation's process is renewed 
     store.accounts.setUserStatus(bob.id, "disabled");
     assert.ok(recycled.includes(TEST_MAIN));
   } finally {
-    await gooko.stop();
-    await gooko.dispose();
-    store.close();
+    await shutDown({ host, gooko, store }, 20_000);
   }
 });

@@ -435,10 +435,9 @@ struct ConversationReducerTests {
             ))
         // The segments on screen follow the stream after a short throttle (longer on a busy simulator).
         var markdown: String?
-        for _ in 0..<40 {
+        await waitUntil {
             if case .text(_, let text) = vm.draftSegments.first { markdown = text }
-            if markdown == "Hello, world" { break }
-            try await Task.sleep(for: .milliseconds(50))
+            return markdown == "Hello, world"
         }
         #expect(markdown == "Hello, world")
     }

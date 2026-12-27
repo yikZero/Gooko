@@ -1,6 +1,13 @@
 import Foundation
 import UIKit
 
+extension UploadLimits {
+    /// How many more go with a message whose tray holds these.
+    func room(beside tray: [StagedAttachment]) -> Int {
+        max(0, maxFiles - tray.count { $0.takesPlace })
+    }
+}
+
 /// One staged attachment (photo or file) being uploaded or edited in the chat composer.
 public struct StagedAttachment: Identifiable, Equatable, Sendable {
     public let id: UUID
@@ -26,6 +33,10 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
     public var canRetry: Bool {
         error != nil && (retryData != nil || retryFile != nil) && retryMimeType != nil
     }
+
+    /// Whether it counts towards the message's limit: one that can never go up (too large, a folder, unreadable) only says
+    /// why until it is removed.
+    var takesPlace: Bool { error == nil || canRetry }
 
     public static func == (lhs: StagedAttachment, rhs: StagedAttachment) -> Bool {
         lhs.id == rhs.id

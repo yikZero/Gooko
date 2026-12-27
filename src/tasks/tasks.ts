@@ -9,6 +9,7 @@
 // them ends it. An assistant sets one only on their word.
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
+import { cutLine } from "../shared/message-format.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
 import { attentionOf, DONE_BY_SERVER, parkDue, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
@@ -21,11 +22,6 @@ const NOTE_MAX = 280;
 const RESOURCES_MAX = 5;
 /** Set aside with no time given (apps up to 0.3.5 offer that): this long. */
 export const PARK_DEFAULT_MS = 7 * 24 * 3600_000;
-
-const clip = (text: string, max: number) => {
-  const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? `${one.slice(0, max - 1)}…` : one;
-};
 
 /** A task as it is read: its row and where it stands. */
 export interface TaskView extends TaskRow {
@@ -135,8 +131,8 @@ export class Tasks {
   update(id: string, input: TaskFieldsInput, by: "assistant" | "session" | "session_person" = "assistant"): TaskView {
     const task = this.#need(id);
     const patch: { -readonly [K in keyof TaskPatch]: TaskPatch[K] } = {};
-    if (input.title !== undefined) patch.title = clip(input.title, TITLE_MAX);
-    if (input.summary !== undefined) patch.summary = clip(input.summary, SUMMARY_MAX);
+    if (input.title !== undefined) patch.title = cutLine(input.title, TITLE_MAX);
+    if (input.summary !== undefined) patch.summary = cutLine(input.summary, SUMMARY_MAX);
     if (input.resources !== undefined) patch.resources = input.resources.slice(0, RESOURCES_MAX);
     if (input.list !== undefined) patch.list = input.list;
     if (input.sourceKey !== undefined) patch.sourceKey = input.sourceKey;
@@ -153,14 +149,14 @@ export class Tasks {
    */
   #marks(task: TaskRow, input: TaskMarksInput, by: TaskRow["markedBy"] = "assistant"): TaskPatch {
     if (input.proposedDone === true)
-      return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, proposedDone: true, doneNote: input.doneNote ? clip(input.doneNote, NOTE_MAX) : null };
+      return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, proposedDone: true, doneNote: input.doneNote ? cutLine(input.doneNote, NOTE_MAX) : null };
     if (input.needsKind) {
-      const needsText = input.needsText ? clip(input.needsText, NOTE_MAX) : null;
+      const needsText = input.needsText ? cutLine(input.needsText, NOTE_MAX) : null;
       return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, needsKind: input.needsKind, needsText };
     }
     // Its own earlier to-do is out of date: what it waits on is what stands now. A park of its person's is
     // theirs; one whose time came is answered by this.
-    if (input.waitingOn) return { ...MARKS_OFF, ...(task.parkedAt ? {} : PARK_OFF), markedBy: by, waitingOn: clip(input.waitingOn, NOTE_MAX) };
+    if (input.waitingOn) return { ...MARKS_OFF, ...(task.parkedAt ? {} : PARK_OFF), markedBy: by, waitingOn: cutLine(input.waitingOn, NOTE_MAX) };
     // Nothing new said: only what was explicitly taken off, and who wrote it once nothing is left.
     const off = {
       ...(input.proposedDone === false ? { proposedDone: false, doneNote: null } : {}),
@@ -266,7 +262,7 @@ export class Tasks {
     const patch = {
       parkedAt: this.#now(),
       parkUntil: until,
-      parkNote: note?.trim() ? clip(note, NOTE_MAX) : null,
+      parkNote: note?.trim() ? cutLine(note, NOTE_MAX) : null,
       wokeAt: null,
     };
     return this.view(this.#store.update(id, patch, this.#now())!);

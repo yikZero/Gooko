@@ -59,7 +59,7 @@ export async function setupStatus({ home, store, providers, firstModel, language
     () => undefined,
   );
   const configured = (listed ?? []).filter((p) => p.configured).map((p) => p.id);
-  const main = mainUses(settings).model;
+  const main = mainUses(home, owner.id).model;
   const mainProvider = main.split("/")[0] ?? "";
   const lastTest = readModelTest(home);
   const answeredBefore = store.answeredBefore();

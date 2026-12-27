@@ -2,6 +2,7 @@
 // tools (`computer_list_tools` / `computer_call`), one conversation at a time, and what a call has to pass before the
 // driver (src/computer-driver.ts) gets it: no lock or log-out chords, no password fields, nobody else's windows, not
 // against a person who is using the Mac.
+
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -16,6 +17,7 @@ import { CuaClient, type McpCallResponse } from "./cua-client.ts";
 import { DRIVER_BROWSER_TOOLS } from "./cua-daemon.ts";
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const HUMAN_YIELD_MS = 3_000;
 /** How long an action waits for someone at the keyboard or mouse to stop, then for the computer to be free. */
@@ -86,7 +88,7 @@ export interface ComputerCallResult {
 export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): unknown {
   if (value === undefined) return undefined;
   if (typeof value === "string") {
-    return value.length > maxChars ? `${value.slice(0, maxChars)}\n… (truncated)` : value;
+    return value.length > maxChars ? `${safeSlice(value, 0, maxChars)}\n… (truncated)` : value;
   }
   let serialized: string;
   try {
@@ -98,7 +100,7 @@ export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): un
   return {
     truncated: true,
     total_chars: serialized.length,
-    preview: `${serialized.slice(0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
+    preview: `${safeSlice(serialized, 0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
   };
 }
 
@@ -128,7 +130,7 @@ function parseMcpContent(
     try {
       parsed = JSON.parse(joined);
     } catch {
-      parsed = joined.length > MAX_TEXT_CHARS ? `${joined.slice(0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
+      parsed = joined.length > MAX_TEXT_CHARS ? `${safeSlice(joined, 0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
     }
   }
   return { text: joined, parsed, imagePath, mimeType };

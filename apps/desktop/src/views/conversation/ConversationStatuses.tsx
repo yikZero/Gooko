@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { IconExclamationTriangle } from "@/icons/central";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import type { QueuedMessage, RetryStatus } from "../../../../../src/protocol.ts";
+import { cut } from "../../../../../src/shared/message-format.ts";
 import { type ProcessStep, TurnProcess } from "../../components/TurnProcess.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -110,7 +111,7 @@ export function ExtensionErrorNotice({
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find(Boolean);
-  const clipped = firstLine && firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
+  const clipped = firstLine && cut(firstLine, 52);
   const label = clipped ? `${t("chat.extensionFailed")} · ${clipped}` : t("chat.extensionFailed");
   const source = [extensionPath, event].filter(Boolean).join(" · ");
   const hasDetails = Boolean(source || body.trim());

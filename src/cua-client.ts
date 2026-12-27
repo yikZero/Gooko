@@ -1,7 +1,9 @@
 // The host's MCP connection to `cua-driver mcp`: one long-lived child, its tool list, calls with a timeout, a clean
 // close. The protocol is Pi's own MCP client (`@earendil-works/pi-mcp`, what Pi connects its MCP servers with): version
 // negotiation, framing, timeouts, and ending the driver's whole process group.
+
 import { McpClient, StdioTransport } from "@earendil-works/pi-mcp";
+import { safeSlice } from "./shared/message-format.ts";
 
 const MCP_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -72,7 +74,7 @@ export class CuaClient {
     } catch (error) {
       if (this.#client === client) this.#client = undefined;
       await client.close().catch(() => undefined);
-      const stderr = transport.stderr.trim().slice(0, 400);
+      const stderr = safeSlice(transport.stderr.trim(), 0, 400);
       throw new Error(`cua-driver mcp failed to start: ${error instanceof Error ? error.message : String(error)}${stderr ? `: ${stderr}` : ""}`);
     }
   }

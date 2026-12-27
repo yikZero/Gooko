@@ -1,10 +1,12 @@
 // The server's end of a conversation's agent: starts its process (start.ts), sends it commands, hears its events and
 // answers what its extensions ask. What the two say is in channel.ts.
+
 import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { signalGroup } from "../jobs/command.ts";
 import { jsonLines } from "../jsonl.ts";
+import { safeTail } from "../shared/message-format.ts";
+import { signalGroup } from "../signals.ts";
 import type { AgentEvent, AgentOptions, AgentState, AnswerOf, CommandOf, CommandType, Disposition, FromAgent, ToAgent } from "./channel.ts";
 import { compileCache } from "./compile-cache.ts";
 
@@ -94,14 +96,14 @@ export class AgentProcess {
     const child = spawn(command!, args, { cwd: this.#options.cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
     this.#child = child;
     child.stderr!.on("data", (chunk: Buffer) => {
-      this.#stderr = (this.#stderr + chunk.toString()).slice(-64_000);
+      this.#stderr = safeTail(this.#stderr + chunk.toString(), 64_000);
     });
     // Strict JSONL: lines end at LF only (src/jsonl.ts says why not readline).
     child.stdout!.on(
       "data",
       jsonLines((line) => this.#handle(line)),
     );
-    child.once("exit", (code, signal) => this.#fail(new Error(`The agent exited (code ${code}, signal ${signal}). ${this.#stderr.slice(-2000)}`)));
+    child.once("exit", (code, signal) => this.#fail(new Error(`The agent exited (code ${code}, signal ${signal}). ${safeTail(this.#stderr, 2000)}`)));
     child.once("error", (error) => this.#fail(error));
     child.stdin!.on("error", (error) => this.#fail(error));
     // Answered once it has loaded its session, extensions and models.

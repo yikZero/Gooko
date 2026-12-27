@@ -2,6 +2,7 @@
 // an earlier orchestrator's PR follow-up: a round is handed over once the head's checks finished and nobody wrote for QUIET_MS, or
 // at the latest MAX_WAIT_MS after its first new item, everything at once. What a project adds (checks that are process
 // gates, how its team wants feedback handled) comes from its project.json (`prFollow`), never from code.
+import { safeSlice } from "../shared/message-format.ts";
 import type { PrCheckRun, PrNote, PrSnapshot } from "./pr-snapshot.ts";
 
 /** Quiet after the checks finished before a round is handed over, so a reviewer's batch of comments is one round. */
@@ -24,6 +25,24 @@ export interface PrFollowRules {
   /** Whether this project's PRs are followed without asking; unset: as its person set for all projects. */
   readonly auto?: boolean;
 }
+
+/** The rules for one session's PRs. */
+export interface SessionPrRules extends PrFollowRules {
+  /** The account of the GitHub App its person's assistants write as (src/github-app), when there is one. */
+  readonly bot?: string;
+}
+
+const sameLogin = (a: string, b: string | undefined) => b !== undefined && a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Whether an account's words on a PR are its session's: the App's always are; its person's too, except on a PR the
+ * App opened, where the session writes as the App alone and what they write is feedback like anyone's.
+ */
+const isSessions = (pr: PrSnapshot, author: string, bot: string | undefined) =>
+  sameLogin(author, bot) || (sameLogin(author, pr.viewer) && !sameLogin(pr.author, bot));
+
+/** Whether a PR was opened by its session: as its person, or as their GitHub App. */
+export const openedBySession = (pr: PrSnapshot, bot: string | undefined): boolean => pr.author !== "" && isSessions(pr, pr.author, bot);
 
 /** What was already handed over (or there before following started), so nothing is handled twice. */
 export interface PrSeen {
@@ -127,10 +146,10 @@ export function pruneSeen(seen: PrSeen, pr: PrSnapshot): PrSeen {
 }
 
 /** Decides what is new on an open PR since the last hand-over. Drafts get no reviews: only checks and conflicts count. */
-export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFollowRules): PrAssessment {
+export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: SessionPrRules): PrAssessment {
   if (pr.state !== "OPEN" && pr.state !== "DRAFT") return { waiting: false };
   const known = new Set(seen.ids);
-  const mine = (note: PrNote) => note.author.toLowerCase() === pr.viewer.toLowerCase();
+  const mine = (note: PrNote) => isSessions(pr, note.author, rules.bot);
   const trusted = (note: PrNote) => note.bot || TRUSTED.has(note.association);
   const draft = pr.state === "DRAFT";
 
@@ -185,7 +204,7 @@ function stalledSince(from: number, now: number): boolean {
  * the session could settle, also what it was handed before. Once per head. Undefined when nothing does: it waits for
  * a review or a merge, which are other people's.
  */
-export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFollowRules): PrFeedback | undefined {
+export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules: SessionPrRules): PrFeedback | undefined {
   if (pr.state !== "OPEN" || seen.ids.includes(stallKey(pr.head))) return undefined;
   const words = [...pr.comments, ...pr.reviews, ...pr.threads.flatMap((thread) => thread.comments)].map((note) => note.at);
   if (!stalledSince(Math.max(pr.createdAt, seen.headAt ?? now, ...words), now)) return undefined;
@@ -206,11 +225,14 @@ export const botsOnly = (feedback: PrFeedback) =>
   !feedback.conflict;
 
 const quote = (text: string) =>
-  text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .slice(0, 600);
+  safeSlice(
+    text
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .trim()
+      .replace(/\s+/g, " "),
+    0,
+    600,
+  );
 
 /** One PR's round as part of the wake-up message: what happened, with the IDs the session needs to answer. */
 export function describeFeedback(pr: PrSnapshot, feedback: PrFeedback, folder?: string): string {

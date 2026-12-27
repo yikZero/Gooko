@@ -2,7 +2,7 @@
 
 import { Cron, CronPattern } from "croner";
 import { clientError } from "../client-errors.ts";
-import type { ScheduleInfo } from "../protocol.ts";
+import type { ScheduleAmiss, ScheduleInfo, ScheduleRunStatus } from "../protocol.ts";
 
 /** The host's time zone, for routines that do not name one. */
 export const DEFAULT_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -138,6 +138,13 @@ export function hasEnded(schedule: ScheduleInfo, now = Date.now()): boolean {
   if (schedule.kind === "once") return !schedule.runAt || schedule.runAt <= now;
   return schedule.kind === "watch" && (schedule.lastStatus === "notified" || (schedule.untilAt !== undefined && schedule.untilAt <= now));
 }
+
+/** How a run went wrong, if it did: the one place that says which outcomes count. */
+export const amissOf = (status: ScheduleRunStatus | undefined): ScheduleAmiss | undefined => (status === "error" || status === "blocked" ? status : undefined);
+
+/** How the last run of a routine that is on went wrong. One turned off has nothing to put right. */
+export const lastAmiss = (schedule: Pick<ScheduleInfo, "enabled" | "lastStatus">): ScheduleAmiss | undefined =>
+  schedule.enabled ? amissOf(schedule.lastStatus) : undefined;
 
 /** The next few run times: for a paused routine, when it would run once turned on. Manual routines have none. */
 export function upcomingRuns(schedule: ScheduleInfo, count = 3, now = Date.now()): number[] {

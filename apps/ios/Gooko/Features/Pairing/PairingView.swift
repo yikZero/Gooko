@@ -168,7 +168,7 @@ public struct PairingView: View {
             confirm(try PairingLinkParser.parse(raw))
             return true
         } catch {
-            localError = error.localizedDescription
+            localError = error.textUnlessCancelled
             return false
         }
     }

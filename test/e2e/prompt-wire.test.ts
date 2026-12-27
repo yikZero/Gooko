@@ -18,6 +18,7 @@ import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
 import { CAPTURE_BATCH_MESSAGES } from "../../src/memory/capture.ts";
 import { personGookoDir } from "../../src/people.ts";
 import { addedTools, conversationText, firstChange, systemText, toolNames, type WireRequest } from "../fixtures/mock-anthropic.ts";
+import { until } from "../helpers.ts";
 import { LAB_MCP, type PromptLab, promptLab } from "./prompt-lab.ts";
 
 const times = (haystack: string, needle: string) => haystack.split(needle).length - 1;
@@ -201,7 +202,7 @@ test("prompt wire: an assistant is given its own role and soul, and its person's
 
 test("prompt wire: a session is given the project, the repository and its person, and reads its cache after a restart", { timeout: 120_000 }, async () => {
   const id = lab.gooko.createSession({ userId: lab.owner, project: lab.project, title: "Lab session", origin: "owner" });
-  for (let i = 0; i < 150 && lab.store.conversation(id)?.status !== "ready"; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => lab.store.conversation(id)?.status === "ready", "the session to be ready");
   assert.equal(lab.store.conversation(id)?.status, "ready");
 
   const [first] = await lab.say(id, "hello session");

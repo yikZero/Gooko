@@ -5,6 +5,7 @@ import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
+import type { ListedExtras } from "./conversation-hooks.ts";
 import type { TrackedQueuedItem } from "./conversation-queue.ts";
 import { arrangeAs, fitPendingNotes, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import {
@@ -21,6 +22,7 @@ import {
   type Run,
   resumingRunOf,
   startingRunOf,
+  storingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
 import { fitProjectedAround } from "./entry-projection-fit.ts";
@@ -203,7 +205,7 @@ export function clearRuntimeForExit(runtime: Runtime, goesOn = false): boolean {
  * before it is of an earlier turn, hours old after a pause.
  */
 function turnStartedAt(runtime: Runtime, store: Pick<Store, "turnOpenedAt">): number | undefined {
-  const run = activeRunOf(runtime.runs);
+  const run = activeRunOf(runtime.runs) ?? storingRunOf(runtime.runs);
   return run && Math.max(run.startedAt, store.turnOpenedAt(runtime.id) ?? 0);
 }
 
@@ -213,8 +215,9 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
   const since = turnStartedAt(runtime, store);
   return {
     running: Boolean(runtime.agent?.running),
-    // One that waits for its next agent is still the same turn to a reader.
-    streaming: hasStreamingRun(runtime.runs) || resumingRunOf(runtime.runs) !== undefined,
+    // One that waits for its next agent is still the same turn to a reader, and so is one whose answer is still to be
+    // stored: an app drops what was streamed of it once this is false.
+    streaming: hasStreamingRun(runtime.runs) || Boolean(resumingRunOf(runtime.runs) ?? storingRunOf(runtime.runs)),
     ...(since === undefined ? {} : { turnStartedAt: since }),
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
@@ -223,11 +226,7 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
   };
 }
 
-export function buildConversationInfo(
-  row: ConversationRow,
-  runtime: Runtime | undefined,
-  extra?: Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs">>,
-): ConversationInfo {
+export function buildConversationInfo(row: ConversationRow, runtime: Runtime | undefined, extra?: ListedExtras): ConversationInfo {
   const active = activeRunOf(runtime?.runs);
   return {
     id: row.id,

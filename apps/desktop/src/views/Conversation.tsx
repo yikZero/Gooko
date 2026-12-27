@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
+  Fragment,
   memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -56,12 +57,19 @@ import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
-import { AskPreviewContent, answerTo, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { AskPreviewContent, answerTo, DecisionReceipt, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
 import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
 import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
-import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
+import {
+  getRememberedScrollPosition,
+  offerLatest,
+  RememberScrollPosition,
+  ROW_ID_ATTR,
+  restoreViewportAnchor,
+  rowSelector,
+} from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
 import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
@@ -113,6 +121,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   liveStartedAt,
   next,
   onQuickReply,
+  onRetry,
   onRevealDecision,
   client,
   onOpenSettings,
@@ -143,6 +152,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** The quick replies offered under the latest turn (`Dock.next`). */
   next?: DockNext;
   onQuickReply?: (label: string, callId: string) => Promise<boolean>;
+  /** Asks for a reply that failed again, as the owner's message. */
+  onRetry?: () => Promise<boolean>;
   onRevealDecision?: () => void;
   client: GookoClient;
   onOpenSettings?: (section: SettingsSection) => void;
@@ -219,7 +230,15 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const handleTurnProcessToggle = useCallback((open: boolean, key?: string) => writeOpen(key ?? "__turn", open), [writeOpen]);
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
-  const showLiveLoader = streaming && segments.length === 0;
+  // A card answered in the turn stands where it was asked: what the turn did with the answer comes under it.
+  const { answeredInTurn } = base;
+  const answeredLast = answeredInTurn.at(-1)?.at === segments.length;
+  const receiptBetween = (from: number, to: number) => {
+    const cards = answeredInTurn.filter((card) => card.at >= from && card.at <= to);
+    if (cards.length === 0) return null;
+    return <DecisionReceipt key={cards[0]!.callId} questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />;
+  };
+  const showLiveLoader = streaming && (segments.length === 0 || answeredLast);
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
   const waitingForAnswer = streaming && heldByAsk;
@@ -228,12 +247,17 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
-  /** The questions the receipt's answers are of: the turn may have asked others since, without waiting. */
+  /** The answers that came as a message once the turn was over: they stand at its end. */
+  const answersAfter = useMemo(
+    () => absorbedAnswerItems?.slice(answeredInTurn.reduce((count, card) => count + card.answers.length, 0)),
+    [absorbedAnswerItems, answeredInTurn],
+  );
+  /** The questions those answers are of: the turn may have asked others since, without waiting. */
   const receiptQuestions = useMemo(() => {
-    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, absorbedAnswerItems)));
+    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, answersAfter)));
     return (answered.length > 0 ? answered : askedBatches.slice(-1)).flatMap((batch) => batch.questions);
-  }, [askedBatches, absorbedAnswerItems]);
-  const showDecisionReceipt = Boolean(absorbedAnswerItems?.length) && receiptQuestions.length > 0 && !heldByAsk;
+  }, [askedBatches, answersAfter]);
+  const showAnswersAfter = Boolean(answersAfter?.length) && receiptQuestions.length > 0 && !heldByAsk;
   const isPendingAsk = (callId: string) => callId === pendingAskCallId || Boolean(askedMeanwhile?.has(callId));
   const visibleAskedBatches = askedBatches.filter((batch) => isPendingAsk(batch.callId) || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
@@ -248,7 +272,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     !showLiveLoader &&
     receipts.length === 0 &&
     visibleAskedBatches.length === 0 &&
-    !showDecisionReceipt &&
+    answeredInTurn.length === 0 &&
+    !showAnswersAfter &&
     !stopNote &&
     !(isLatest && (todo || next))
   ) {
@@ -285,60 +310,56 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               onManualOpenChange={handleTurnProcessToggle}
             />
           )}
+          {receiptBetween(0, segments.length - 1)}
           {folded.finalText && (
             <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} finalAnswer>
               {folded.finalText.text}
             </Markdown>
           )}
+          {receiptBetween(segments.length, segments.length)}
         </>
       ) : (
-        filteredSegments.map((seg, i) => {
-          if (seg.kind === "process") {
-            const isActiveTail = streaming && i === filteredSegments.length - 1;
+        <>
+          {filteredSegments.map((seg, i) => {
+            if (seg.kind === "process") {
+              const isActiveTail = streaming && i === filteredSegments.length - 1 && !answeredLast;
+              return (
+                <Fragment key={seg.key}>
+                  {receiptBetween(i, i)}
+                  <TurnProcess
+                    steps={seg.steps}
+                    active={isActiveTail}
+                    autoOpen={isActiveTail}
+                    startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
+                    activeLabel={isActiveTail && waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
+                    scopeKey={itemId}
+                    segmentKey={seg.key}
+                    manualOpen={readOpen(seg.key)}
+                    onManualOpenChange={handleTurnProcessToggle}
+                    client={client}
+                  />
+                </Fragment>
+              );
+            }
             return (
-              <TurnProcess
-                key={seg.key}
-                steps={seg.steps}
-                active={isActiveTail}
-                autoOpen={isActiveTail}
-                startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-                activeLabel={isActiveTail && waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
-                scopeKey={itemId}
-                segmentKey={seg.key}
-                manualOpen={readOpen(seg.key)}
-                onManualOpenChange={handleTurnProcessToggle}
-                client={client}
-              />
+              <Fragment key={seg.key}>
+                {receiptBetween(i, i)}
+                <Markdown
+                  client={client}
+                  streaming={streaming && i === lastTextIdx}
+                  files={seg.files}
+                  finalAnswer={i === lastTextIdx && i === filteredSegments.length - 1}
+                >
+                  {seg.text}
+                </Markdown>
+              </Fragment>
             );
-          }
-          return (
-            <Markdown
-              key={seg.key}
-              client={client}
-              streaming={streaming && i === lastTextIdx}
-              files={seg.files}
-              finalAnswer={i === lastTextIdx && i === filteredSegments.length - 1}
-            >
-              {seg.text}
-            </Markdown>
-          );
-        })
+          })}
+          {receiptBetween(segments.length, segments.length)}
+        </>
       )}
       {(retry || showLiveLoader || waitingAfterText) && <TurnStatus retry={retry} waitingForAnswer={waitingForAnswer} />}
-      {showDecisionReceipt && absorbedAnswerItems && (
-        <HoverCard
-          side="top"
-          align="start"
-          offset={8}
-          openDelay={220}
-          closeDelay={180}
-          width={344}
-          xstyle={styles.askPreviewCard}
-          content={<AskPreviewContent questions={receiptQuestions} answers={absorbedAnswerItems} />}
-        >
-          <DecisionReceiptCard answers={absorbedAnswerItems} hoverable />
-        </HoverCard>
-      )}
+      {showAnswersAfter && answersAfter && <DecisionReceipt questions={receiptQuestions} answers={answersAfter} />}
       {(receipts.length > 0 || visibleAskedBatches.length > 0) && (
         <div {...stylex.props(styles.receiptStrip)}>
           {visibleAskedBatches.map((batch) => {
@@ -436,11 +457,12 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           replies={next?.replies}
           repliesXstyle={styles.msgReplies}
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
+          onRetry={onRetry}
           hasProcess={folded.folded && foldedSteps.length > 0}
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
-      {(showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
+      {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
         <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
@@ -494,6 +516,7 @@ export function Conversation({
   jumpSeq,
   jumpNonce,
   onQuickReply,
+  onRetry,
   onRevealDecision,
   onOpenSettings,
   onSelectConversation,
@@ -521,6 +544,8 @@ export function Conversation({
   jumpNonce?: number;
   /** Sends a quick reply of the latest turn (`Dock.next`) as the owner's message naming its call. */
   onQuickReply?: (label: string, callId: string) => Promise<boolean>;
+  /** Asks for a reply that failed again, as the owner's message. */
+  onRetry?: () => Promise<boolean>;
   onRevealDecision?: () => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onSelectConversation?: (id: string) => void;
@@ -560,6 +585,18 @@ export function Conversation({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const firstSeq = view.entries[0]?.seq ?? 0;
   const lastSeq = view.entries[view.entries.length - 1]?.seq ?? 0;
+  // The newest entry the reader has seen: all of them while following the bottom, none of the later ones once they left it.
+  const seenSeq = useRef(lastSeq);
+  const lastSeqRef = useRef(lastSeq);
+  /** What the way down is told (`awaySince`) `dist` px above the bottom. */
+  const awaySince = useCallback((dist: number) => {
+    if (pinned.current) seenSeq.current = lastSeqRef.current;
+    return !pinned.current && dist > 140 ? seenSeq.current : undefined;
+  }, []);
+  useLayoutEffect(() => {
+    lastSeqRef.current = lastSeq;
+    if (pinned.current) seenSeq.current = lastSeq;
+  }, [lastSeq]);
   const hasMoreHistory = view.loaded && view.entries.length < view.total && firstSeq > 1;
   // What of the loaded history is rendered (renderWindow.ts): decided as it first shows loaded, before anything mounts.
   const [renderFrom, setRenderFrom] = useState<number | undefined>(undefined);
@@ -612,37 +649,40 @@ export function Conversation({
         el.scrollTop = el.scrollHeight;
       } else if (!pinned.current && !scrollingDown.current) {
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        chromeRef.current?.setAway(dist > 140);
+        chromeRef.current?.setAway(awaySince(dist));
       }
     });
     ro.observe(el);
     if (view.loaded && contentRef.current) ro.observe(contentRef.current);
     return () => ro.disconnect();
-  }, [view.loaded]);
+  }, [view.loaded, awaySince]);
   // Opening or closing something in the conversation (a long message, a turn's steps, a tool call) changes it below its
   // own top, as on iOS: the reader goes on from where they clicked instead of being carried to the bottom. Once it has
   // settled, height transitions included, the conversation follows the bottom again only if it still ends there.
   const toggleSeqRef = useRef(0);
-  const handleToggleClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
-    const el = box.current;
-    if (!el || !pinned.current || scrollingDown.current || !(e.target instanceof Element)) return;
-    const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
-    if (!toggle || !el.contains(toggle)) return;
-    pinned.current = false;
-    const seq = ++toggleSeqRef.current;
-    const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
-    const settle = () => {
-      if (seq !== toggleSeqRef.current) return;
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      if (dist < 80) pinned.current = true;
-      chromeRef.current?.setScrollState(!pinned.current && dist > 140, el.scrollTop < 48);
-    };
-    // A frame later React has committed the toggle and any height transition is running.
-    requestAnimationFrame(() => {
-      const transitions = scope.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
-      void Promise.allSettled(transitions.map((a) => a.finished)).then(() => requestAnimationFrame(settle));
-    });
-  }, []);
+  const handleToggleClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const el = box.current;
+      if (!el || !pinned.current || scrollingDown.current || !(e.target instanceof Element)) return;
+      const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
+      if (!toggle || !el.contains(toggle)) return;
+      pinned.current = false;
+      const seq = ++toggleSeqRef.current;
+      const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
+      const settle = () => {
+        if (seq !== toggleSeqRef.current) return;
+        const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (dist < 80) pinned.current = true;
+        chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
+      };
+      // A frame later React has committed the toggle and any height transition is running.
+      requestAnimationFrame(() => {
+        const transitions = scope.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
+        void Promise.allSettled(transitions.map((a) => a.finished)).then(() => requestAnimationFrame(settle));
+      });
+    },
+    [awaySince],
+  );
   // Reset transient scroll/glide state on conversation switch before restoring or following bottom.
   useLayoutEffect(() => {
     if (prevId.current === id) return;
@@ -695,7 +735,7 @@ export function Conversation({
       // or `scrollingDown.current` will block `useLayoutEffect` from snapping to the fresh tail.
       cancelScrollingDown();
       pinned.current = true;
-      chromeRef.current?.setAway(false);
+      chromeRef.current?.setAway(undefined);
       client.exitAnchorMode(id);
       return;
     }
@@ -703,7 +743,7 @@ export function Conversation({
     if (!el) return;
     giveUpJump();
     pinned.current = true;
-    chromeRef.current?.setAway(false);
+    chromeRef.current?.setAway(undefined);
     // Already on its way down (a send right after the jump button): the glide in flight follows the new tail too.
     if (scrollingDown.current) return;
     scrollingDown.current = true;
@@ -715,6 +755,7 @@ export function Conversation({
   }, [cancelScrollingDown, giveUpJump, client, id, view.anchorHasNewer]);
 
   useImperativeHandle(conversationRef, () => ({ scrollToBottom }), [scrollToBottom]);
+  useEffect(() => offerLatest(id, scrollToBottom), [id, scrollToBottom]);
 
   const renderFailedFallback = useMemo(() => <div {...stylex.props(sharedStyles.note)}>{t("chat.renderFailed")}</div>, [t]);
 
@@ -970,6 +1011,7 @@ export function Conversation({
             isLatest={item.id === latestAssistantId}
             next={item.id === latestAssistantId ? view.draft.dock?.next : undefined}
             onQuickReply={onQuickReply}
+            onRetry={onRetry}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
             pendingAskCallId={item.id === pendingAskTurnId ? pendingAskCallId : undefined}
             askedMeanwhile={asksHere ? askedMeanwhile : undefined}
@@ -1022,6 +1064,7 @@ export function Conversation({
     view.anchorHasNewer,
     view.draft.dock?.next,
     onQuickReply,
+    onRetry,
     client,
     renderFailedFallback,
     onSelectConversation,
@@ -1039,13 +1082,15 @@ export function Conversation({
     const mem = getRememberedScrollPosition(id);
     if (mem && !mem.pinned && restoreViewportAnchor(el, mem)) {
       pinned.current = false;
+      seenSeq.current = mem.seen ?? lastSeqRef.current;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      chromeRef.current?.setScrollState(dist > 140, el.scrollTop < 48);
+      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
       return;
     }
     pinned.current = true;
+    seenSeq.current = lastSeqRef.current;
     el.scrollTop = el.scrollHeight;
-  }, [id, view.loaded, scrollEl, isJumpPending]);
+  }, [id, view.loaded, scrollEl, isJumpPending, awaySince]);
 
   const galleryCatalog = useMemo(
     () => (client.hasFileProtocol ? extractGalleryCatalog(items, (fileId, opts) => fileResolver.fileUrl(fileId, opts), results) : undefined),
@@ -1102,7 +1147,8 @@ export function Conversation({
       handledJumpRef.current = jumpKey;
       restoredIdRef.current = id; // The jump placed the reading position: the restore waiting on it must not move it.
       placed.current = true;
-      chromeRef.current?.setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 140);
+      seenSeq.current = lastSeqRef.current;
+      chromeRef.current?.setAway(awaySince(el.scrollHeight - el.scrollTop - el.clientHeight));
       if (interrupted) return;
       setHighlightItemId(itemId);
       clearTimeout(highlightTimerRef.current);
@@ -1126,7 +1172,7 @@ export function Conversation({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed]);
+  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed, awaySince]);
 
   const scrollPrefetchRef = useRef({ isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder });
   useLayoutEffect(() => {
@@ -1150,11 +1196,11 @@ export function Conversation({
       // the observer follows on every frame, and would undo a scroll that has to get some way first.
       if (isReaderScroll() && (moved < 0 || dist >= 80)) pinned.current = dist <= 1;
       else if (dist <= 1 || (moved > 0 && dist < 80)) pinned.current = true;
-      chromeRef.current?.setScrollState(!pinned.current && dist > 140, el.scrollTop < 48);
+      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
       const s = scrollPrefetchRef.current;
       if (!s.isJumpPending && s.canShowOlder && !s.loadingHistory && el.scrollTop < prefetchMargin(el)) s.showOlder();
     });
-  }, [isReaderScroll]);
+  }, [isReaderScroll, awaySince]);
 
   return (
     <div {...stylex.props(styles.chatStage)}>
@@ -1188,7 +1234,7 @@ export function Conversation({
                   </div>
                 )}
                 {/* Before the rows: leaving, it reads them while they are still in the document. */}
-                <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} />
+                <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} seen={seenSeq} />
                 {(historyRows.length > 0 || renderLiveRow) && (
                   <div {...stylex.props(styles.messageList)}>{renderLiveRow ? [...historyRows, renderLiveRow(view.draft, liveStartedAt)] : historyRows}</div>
                 )}
@@ -1256,6 +1302,7 @@ export function Conversation({
         loadingHistory={view.loadingHistory}
         anchorHasNewer={view.anchorHasNewer}
         streaming={turnGoing}
+        lastSeq={lastSeq}
         onScrollToBottom={scrollToBottom}
       />
       <QuoteToolbar scrollEl={scrollEl} items={items} />

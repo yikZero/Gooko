@@ -18,6 +18,7 @@ import type { ConversationInfo, GookoClient, SessionDiffFile, SessionDiffRespons
 import { DiffViewer } from "../../components/DiffViewer.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useRetryOnReconnect } from "../../retryOnReconnect.ts";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { fileTone } from "./sessionInfo.ts";
@@ -223,6 +224,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
     if (loading) return;
     loadDiff(diffScope, selectedFileRef.current);
   }, [diffScope, setup, refreshTick, loading, loadDiff]);
+  useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
   const expandedDirs = useMemo(() => fileTree.folderIds.filter((id) => !closedDirs.includes(id)), [fileTree, closedDirs]);

@@ -8,6 +8,7 @@ import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { SecretVaults } from "../vault/vaults.ts";
 import { type NoticeSources, pushEvent } from "./notice.ts";
@@ -115,7 +116,7 @@ export function notifyPushForFailureStreak(
   target: string,
   summary: string,
 ): void {
-  const event = pushEvent(sources, schedule.userId, target, { title: schedule.name, body: summary.slice(0, 240), kind: "routine" });
+  const event = pushEvent(sources, schedule.userId, target, { title: schedule.name, body: safeSlice(summary, 0, 240), kind: "routine" });
   void push.notify(event).catch(() => undefined);
 }
 

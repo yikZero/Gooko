@@ -15,6 +15,7 @@ import {
   newResults,
   notesServer,
   processes,
+  sleepFor,
   subagentRequests,
   subagents,
   wordsOf,
@@ -340,7 +341,7 @@ scenario("subagent/context-limit", {}, async (lab) => {
   const before = lab.api.reply;
   lab.api.reply = (request) => {
     // Its first answer reports a context past any subagent's budget.
-    if (isSubagent(request) && !wordsOf(request).includes("two")) lab.api.inflateNext = 500_000;
+    if (isSubagent(request) && !wordsOf(request).includes("two")) lab.api.inflateNext(request.conversation!, 500_000);
     return before?.(request);
   };
   await ask(lab, id, "fill it more");
@@ -465,7 +466,7 @@ scenario("subagent/many-mcp-tools", {}, async (lab) => {
 scenario("subagent/stopped", {}, async (lab) => {
   const id = await lab.session();
   const never = gate();
-  const nap = "sleep 47.125";
+  const nap = sleepFor(47);
   lab.plan(id, [{ calls: [hand("Runs", "Run long"), hand("Thinks", "Think long")] }]);
   subagents(lab, { "Run long": [does("bash", { command: nap })], "Think long": [{ text: "Hm", hold: never.held }] });
   await lab.settles(id, async () => {
@@ -504,7 +505,7 @@ scenario("subagent/stopped-while-some-wait", {}, async (lab) => {
 scenario("subagent/its-process-dies", {}, async (lab) => {
   const id = await lab.session();
   const never = gate();
-  const nap = "sleep 48.125";
+  const nap = sleepFor(48);
   lab.plan(id, [{ calls: [hand("Runs", "Run long"), hand("Thinks", "Think long")] }]);
   subagents(lab, { "Run long": [does("bash", { command: nap })], "Think long": [{ text: "Hm", hold: never.held }] });
   await lab.send(id, { type: "prompt", message: "both at once" });

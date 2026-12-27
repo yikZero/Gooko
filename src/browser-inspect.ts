@@ -1,11 +1,13 @@
 // What a page did and keeps, for the agent: its requests, its console, its cookies and storage. Sign-in tokens in
 // requests and messages are left out unless asked for, so that looking at a request does not put them in a conversation.
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, Request, WebStorage } from "playwright-core";
 import { BrowserRefusal } from "./browser-page.ts";
 import { SENSITIVE_KEY } from "./mcp/agent.ts";
 import { SECRET_LIKE } from "./shared/memory-notes.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -40,7 +42,7 @@ export function textOrFile(dir: string, name: string, text: string): string | { 
   mkdirSync(dir, { recursive: true });
   const path = join(dir, name);
   writeFileSync(path, text);
-  return { start: text.slice(0, 2_000), path };
+  return { start: safeSlice(text, 0, 2_000), path };
 }
 
 const ids = new WeakMap<Request, string>();
@@ -77,7 +79,7 @@ export async function network(page: Page, args: Args, dir: string): Promise<obje
   return {
     requests: matching
       .slice(-LISTED)
-      .map((request) => `${idOf(request)} ${request.method()} ${statusOf(request)} ${request.resourceType()} ${shown(request.url(), args).slice(0, 300)}`),
+      .map((request) => `${idOf(request)} ${request.method()} ${statusOf(request)} ${request.resourceType()} ${safeSlice(shown(request.url(), args), 0, 300)}`),
     ...(matching.length > LISTED ? { earlier: matching.length - LISTED } : {}),
   };
 }
@@ -124,7 +126,7 @@ export async function consoleOf(page: Page, args: Args): Promise<object> {
   const errors = (await page.pageErrors()).map((error) => ({ type: "uncaught", text: error.stack || error.message, from: "" }));
   const lines = [...messages, ...errors]
     .filter(({ type }) => args.errors !== true || ["error", "warning", "assert", "uncaught"].includes(type))
-    .map(({ type, text, from }) => `${type}: ${shown(text, args).slice(0, 1_000)}${shown(from, args)}`)
+    .map(({ type, text, from }) => `${type}: ${safeSlice(shown(text, args), 0, 1_000)}${shown(from, args)}`)
     .filter((line) => line.toLowerCase().includes(query));
   return { messages: lines.slice(-LISTED), ...(lines.length > LISTED ? { earlier: lines.length - LISTED } : {}) };
 }

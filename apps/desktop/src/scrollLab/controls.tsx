@@ -2,6 +2,7 @@
 import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
 import type { GookoClient } from "../client.ts";
+import { DecisionCard } from "../components/DecisionCard.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { TurnProcess } from "../components/TurnProcess.tsx";
 import { Select } from "../components/ui/Select.tsx";
@@ -138,5 +139,44 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
     flushSync(() => root.render(menu(true)));
     esc();
     truthy("not with a menu open", stops === 1, `${stops}`);
+  },
+
+  /** Several questions answered from the keyboard: the number keys go on in the next one. */
+  async questionsByNumberKeys() {
+    const options = [
+      { id: "a", title: "Yes" },
+      { id: "b", title: "No" },
+    ];
+    const questions = ["q1", "q2", "q3"].map((id, index) => ({
+      kind: "decision" as const,
+      id,
+      callId: "c1",
+      index,
+      multiSelect: false,
+      question: `Question ${id}?`,
+      options,
+    }));
+    const given: string[] = [];
+    const card = (answers: Record<string, { option: string }>) =>
+      flushSync(() =>
+        root.render(
+          <DecisionCard
+            questions={questions}
+            answers={answers}
+            reveal={0}
+            onDecide={(id) => {
+              given.push(id);
+              card({ ...answers, [id]: { option: "b" } });
+            }}
+          />,
+        ),
+      );
+    card({});
+    document.querySelector<HTMLElement>("[data-choice]")!.focus();
+    for (let i = 0; i < questions.length; i++) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true }));
+      await sleep(50);
+    }
+    truthy("each was answered", given.join() === "q1,q2,q3", given.join());
   },
 });

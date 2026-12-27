@@ -1,0 +1,60 @@
+{
+  "about": "Which picked files (`sizes`, in bytes) join a message that has `held` already, by index: run by the desktop app (test/desktop-attachments.test.ts) and iOS (IncomingFilesTests.swift).",
+  "cases": [
+    {
+      "name": "one that is too large takes no place from the others",
+      "limits": {
+        "maxFileBytes": 100,
+        "maxFiles": 3
+      },
+      "held": 1,
+      "sizes": [101, 100, 500, 1],
+      "taken": [1, 3],
+      "tooMany": false
+    },
+    {
+      "name": "the last place goes to the one that fits, not to the too large one before it",
+      "limits": {
+        "maxFileBytes": 100,
+        "maxFiles": 12
+      },
+      "held": 11,
+      "sizes": [101, 5],
+      "taken": [1],
+      "tooMany": false
+    },
+    {
+      "name": "past the message's room they are left out, and that is said",
+      "limits": {
+        "maxFileBytes": 100,
+        "maxFiles": 2
+      },
+      "held": 1,
+      "sizes": [1, 1],
+      "taken": [0],
+      "tooMany": true
+    },
+    {
+      "name": "a full message takes none",
+      "limits": {
+        "maxFileBytes": 100,
+        "maxFiles": 2
+      },
+      "held": 3,
+      "sizes": [1],
+      "taken": [],
+      "tooMany": true
+    },
+    {
+      "name": "a full message still refuses a too large one for its size alone",
+      "limits": {
+        "maxFileBytes": 100,
+        "maxFiles": 2
+      },
+      "held": 2,
+      "sizes": [101],
+      "taken": [],
+      "tooMany": false
+    }
+  ]
+}

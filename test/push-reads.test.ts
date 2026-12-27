@@ -10,8 +10,9 @@ import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { createReadGate, KEPT_READ_WINDOW_MS, ReadGate } from "../src/push/reads.ts";
 import type { ClientPresenceSnapshot } from "../src/push/routing.ts";
 import { startServer } from "../src/server.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { PATIENCE_MS, scratch, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const mac = (state: ClientPresenceSnapshot["state"]): ClientPresenceSnapshot => ({
   deviceId: "d-mac",
@@ -143,8 +144,8 @@ test("conversations.markRead from a Mac nobody is at leaves the conversation unr
   };
   const macDevice = store.registerDevice("Mac");
   const phoneDevice = store.registerDevice("iPhone");
-  const port = 18000 + Math.floor(Math.random() * 20000);
-  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", gooko });
+  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port: 0, bind: "127.0.0.1", gooko });
+  const { port } = server;
   gooko.setOnlineDevicesProvider(() => server.onlineDevices(), undefined, undefined, { devicesForUser: (userId) => server.devicesForUser(userId) });
 
   /** A connected device: `ask` sends a request and resolves with its result. */
@@ -156,7 +157,7 @@ test("conversations.markRead from a Mac nobody is at leaves the conversation unr
       const ask = (method: string, params: Record<string, unknown>) =>
         new Promise<unknown>((res, rej) => {
           const key = `k${++n}`;
-          const timer = setTimeout(() => rej(new Error(`no answer to ${method}`)), 5000);
+          const timer = setTimeout(() => rej(new Error(`no answer to ${method}`)), PATIENCE_MS);
           waiting.set(key, (result) => {
             clearTimeout(timer);
             res(result);
@@ -214,7 +215,7 @@ test("conversations.markRead from a Mac nobody is at leaves the conversation unr
     const closed = new Promise((resolve) => desk.ws.once("close", resolve));
     desk.ws.close();
     await closed;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => server.devicesForUser(TEST_USER).length === 1);
     const back = await open(macDevice.token, "macos", "away");
     await back.ask("client.setState", { state: "focused", conversationId: conv, canNotify: true });
     assert.equal(unread(), true, "the dropped read was not applied");
@@ -222,10 +223,6 @@ test("conversations.markRead from a Mac nobody is at leaves the conversation unr
     back.ws.close();
     pocket.ws.close();
   } finally {
-    await server.close();
-    await gooko.dispose();
-    // The server's side of each socket closes a moment later, and says so to presence, which reads the store.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    store.close();
+    await shutDown({ host, gooko, server, store }, 20_000);
   }
 });

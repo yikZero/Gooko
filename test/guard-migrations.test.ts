@@ -108,6 +108,7 @@ test("in a real repository: a migration a tag has, edited afterwards, fails the 
   mkdirSync(join(repo, "src", "shared"), { recursive: true });
   copyFileSync(fileURLToPath(new URL("../scripts/guard-migrations.mjs", import.meta.url)), join(repo, "scripts", "guard-migrations.mjs"));
   copyFileSync(fileURLToPath(new URL("../src/shared/version.ts", import.meta.url)), join(repo, "src", "shared", "version.ts"));
+  copyFileSync(fileURLToPath(new URL("../src/git-output.ts", import.meta.url)), join(repo, "src", "git-output.ts"));
   const version = (v: string) => writeFileSync(join(repo, "package.json"), `${JSON.stringify({ version: v })}\n`);
   version("0.3.0");
   writeFileSync(join(repo, "src", "store-migrations.ts"), "const BASELINE = 14;\n");

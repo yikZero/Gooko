@@ -10,7 +10,7 @@
 // It keeps nothing else of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
 // default; "hold"; "crash"; "nothing left"; "late start": the first dies as it begins, and is read to begin after that).
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
 // The models it can use, read once at start like the real one's snapshot (FAKE_AGENT_MODELS_FILE: a JSON list; FAKE_AGENT_MODELS_MS: how long it takes to say them; FAKE_AGENT_SET_MODEL_MS: to take one).
@@ -31,7 +31,12 @@ const endCompaction = (aborted) => {
 let next = 0;
 const queueFile = process.env.FAKE_AGENT_QUEUE_FILE;
 const queue = queueFile && existsSync(queueFile) ? JSON.parse(readFileSync(queueFile, "utf8")) : [];
-const keepQueue = () => queueFile && writeFileSync(queueFile, JSON.stringify(queue));
+// Whole or not at all: this process is killed at any moment, and the next one reads the file.
+const keepQueue = () => {
+  if (!queueFile) return;
+  writeFileSync(`${queueFile}.tmp`, JSON.stringify(queue));
+  renameSync(`${queueFile}.tmp`, queueFile);
+};
 const waiting = () => queue.map(({ id, mode }) => ({ id, mode }));
 // Lines held back to leave in one write ("at once").
 let held;

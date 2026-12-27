@@ -16,8 +16,9 @@ import { settingsStyles } from "@/views/settings/settings.styles";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { errorText } from "../../requestError.ts";
 import { ago } from "../../time.ts";
-import { errorText, settingsKeys } from "../settings/queries.ts";
+import { settingsKeys } from "../settings/queries.ts";
 
 export function ProjectSecretsSection({ client, projectId }: { client: GookoClient; projectId: string }) {
   const t = useT();

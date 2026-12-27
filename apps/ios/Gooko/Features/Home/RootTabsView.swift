@@ -10,7 +10,7 @@ extension EnvironmentValues {
     @Entry var switchConversation: ((String) -> Void)? = nil
 }
 
-/// The app's tabs: Home (assistants, then projects, two levels: the map), "For you" (the list of tasks), and search.
+/// The app's tabs: Home (assistants, then projects, two levels: the map), the inbox (the list of tasks), and search.
 enum AppTab: String, Hashable {
     case home, inbox, search
 }

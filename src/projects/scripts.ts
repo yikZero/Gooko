@@ -3,7 +3,9 @@
 import { spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, type WriteStream } from "node:fs";
 import { dirname } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { clientError } from "../client-errors.ts";
+import { endCommand, killCommand } from "../signals.ts";
 import { canonicalPath, run } from "./common.ts";
 
 /** A setup script to run in a fresh worktree; jobs with the same `repo` run one at a time. */
@@ -30,7 +32,6 @@ export interface PrepareRunOptions {
 export class PrepareQueue {
   readonly #chains = new Map<string, Promise<unknown>>();
   readonly #active = new Map<string, ReturnType<typeof spawn>>();
-  readonly #killTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #queued = new Map<string, (err: Error) => void>();
   readonly #cancelled = new Set<string>();
   #closed = false;
@@ -83,19 +84,7 @@ export class PrepareQueue {
     const child = this.#active.get(jobId);
     if (child?.pid) {
       this.#cancelled.add(jobId);
-      try {
-        process.kill(-child.pid, "SIGTERM");
-      } catch {}
-      const existingTimer = this.#killTimers.get(jobId);
-      if (existingTimer) clearTimeout(existingTimer);
-      const timer = setTimeout(() => {
-        this.#killTimers.delete(jobId);
-        try {
-          process.kill(-child.pid!, "SIGKILL");
-        } catch {}
-      }, 3000);
-      timer.unref();
-      this.#killTimers.set(jobId, timer);
+      endCommand(child.pid, 3000);
       return true;
     }
     return false;
@@ -111,48 +100,14 @@ export class PrepareQueue {
     }
     const running = [...this.#active.values()].filter((child) => Boolean(child.pid));
     if (running.length === 0) return;
-    const alive = new Set(running);
     const exits = running.map(
       (child) =>
         new Promise<void>((resolve) => {
-          child.once("close", () => {
-            alive.delete(child);
-            resolve();
-          });
-          try {
-            process.kill(-child.pid!, "SIGTERM");
-          } catch {}
+          endCommand(child.pid!, 8000);
+          child.once("close", () => resolve());
         }),
     );
-    const killTimer = setTimeout(() => {
-      for (const child of alive) {
-        try {
-          process.kill(-child.pid!, "SIGKILL");
-        } catch {}
-      }
-    }, 8000);
-    killTimer.unref();
-    let waitTimer: NodeJS.Timeout | undefined;
-    try {
-      await Promise.race([
-        Promise.all(exits),
-        new Promise((resolve) => {
-          waitTimer = setTimeout(resolve, 10_000);
-          waitTimer.unref();
-        }),
-      ]);
-    } finally {
-      clearTimeout(killTimer);
-      if (waitTimer) clearTimeout(waitTimer);
-    }
-  }
-
-  #clearKillTimer(jobId: string): void {
-    const t = this.#killTimers.get(jobId);
-    if (t) {
-      clearTimeout(t);
-      this.#killTimers.delete(jobId);
-    }
+    await Promise.race([Promise.all(exits), sleep(10_000, undefined, { ref: false })]);
   }
 
   #run(jobId: string, job: ScriptJob, logFile: string, timeoutMs: number): Promise<void> {
@@ -171,15 +126,10 @@ export class PrepareQueue {
       this.#active.set(jobId, child);
       child.stdout.pipe(log, { end: false });
       child.stderr.pipe(log, { end: false });
-      const timer = setTimeout(() => {
-        try {
-          process.kill(-child.pid!, "SIGKILL");
-        } catch {}
-      }, timeoutMs);
+      const timer = setTimeout(() => child.pid && killCommand(child.pid), timeoutMs);
       timer.unref();
       child.on("close", (code, signal) => {
         clearTimeout(timer);
-        this.#clearKillTimer(jobId);
         if (this.#active.get(jobId) === child) this.#active.delete(jobId);
         const wasCancelled = this.#cancelled.delete(jobId);
         endLog(log, () => {
@@ -190,7 +140,6 @@ export class PrepareQueue {
       });
       child.on("error", (error) => {
         clearTimeout(timer);
-        this.#clearKillTimer(jobId);
         if (this.#active.get(jobId) === child) this.#active.delete(jobId);
         this.#cancelled.delete(jobId);
         endLog(log, () => reject(error));
@@ -221,26 +170,13 @@ export function runArchiveScript(script: string, worktree: string, logFile: stri
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
     let timedOut = false;
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-child.pid!, "SIGTERM");
-      } catch {}
-      killTimer = setTimeout(
-        () => {
-          try {
-            process.kill(-child.pid!, "SIGKILL");
-          } catch {}
-        },
-        Math.min(5000, Math.max(200, Math.floor(timeoutMs / 2))),
-      );
-      killTimer.unref();
+      if (child.pid) endCommand(child.pid, Math.min(5000, Math.max(200, Math.floor(timeoutMs / 2))));
     }, timeoutMs);
     timer.unref();
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      if (killTimer) clearTimeout(killTimer);
       endLog(log, () => {
         if (code === 0) resolvePromise();
         else if (timedOut) reject(new Error(`archive script timed out after ${Math.round(timeoutMs / 1000)}s; log: ${logFile}`));
@@ -249,7 +185,6 @@ export function runArchiveScript(script: string, worktree: string, logFile: stri
     });
     child.on("error", (error) => {
       clearTimeout(timer);
-      if (killTimer) clearTimeout(killTimer);
       endLog(log, () => reject(error));
     });
   });

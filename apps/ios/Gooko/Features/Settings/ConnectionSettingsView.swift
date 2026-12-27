@@ -93,6 +93,12 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("notify.title"), systemImage: "bell")
             }
+
+            NavigationLink {
+                AutomaticSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("automatic.title"), systemImage: "arrow.clockwise")
+            }
         }
     }
 
@@ -316,10 +322,8 @@ private struct AdvancedDiagnosticsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("settings.section.diagnostics"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: appState.connectionStatus == .connected) {
-            guard appState.connectionStatus == .connected,
-                let snapshot = try? await appState.request(method: .settingsGet)
-            else { return }
+        .loads(appState, isLoaded: proxyLoaded) {
+            guard let snapshot = try? await appState.request(method: .settingsGet) else { return }
             proxyURL = snapshot["httpProxy"]?.stringValue
             proxyLoaded = true
         }

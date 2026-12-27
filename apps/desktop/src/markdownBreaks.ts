@@ -3,7 +3,7 @@
 // (safety), so it showed as the literal text "<br>". Turn it into what it means instead: a line break inline, nothing
 // when it stands alone. Pure, no dependencies (the mdast tree is walked by hand).
 
-import { fenceReader } from "../../../src/shared/markdown-fences.ts";
+import { fenceReader, nextFence } from "../../../src/shared/markdown-fences.ts";
 
 const BREAK_TAG = /^<br\s*\/?>$/i;
 
@@ -81,7 +81,8 @@ export function copyableMarkdown(markdown: string): string {
 // the closing `**` (the URL only ends at a space), the CJK plugin then cuts it at the `，`, and the link keeps the `**`
 // while the bold never closes. An angle-bracket autolink ends at its `>`, so the emphasis around it closes as written.
 // Only a URL with the same mark on both sides (`**URL**`, `_URL_`): a lone `_` or `*` after a URL is left to the URL.
-const BARE_URL_BEFORE_MARK = /(^|[^\w*_~])(\*{1,3}|_{1,3}|~{1,2})(https?:\/\/[^\s<>`*_~（）]+)\2(?=[\s\p{P}\p{Script=Han}]|$)/gu;
+// iOS has the same rule (ChatMarkdownCJK.swift); both run test/fixtures/markdown-url-emphasis.json.
+const BARE_URL_BEFORE_MARK = /(^|[^\w*_~])(\*{1,3}|_{1,3}|~{1,2})(https?:\/\/[^\s<>`*_~（）]+)\2(?!\2)(?=[\s\p{P}\p{Script=Han}]|$)/gu;
 const CODE_SPAN = /(`+)[\s\S]*?\1/g;
 
 /** Text for the renderer: a bare URL directly followed by an emphasis mark becomes `<URL>`; code is left as written. */
@@ -118,9 +119,12 @@ export function separateNumberedLists(markdown: string): string {
   if (!/\n {0,3}\d{1,9}[.)][ \t]/.test(markdown)) return markdown;
   const lines = markdown.split("\n");
   const out: string[] = [];
-  const inFence = fenceReader();
+  let open: string | undefined;
   for (const [i, line] of lines.entries()) {
-    if (!inFence(line)) {
+    const inside = open;
+    open = nextFence(open, line);
+    // An item may begin with a fence on its own line (`5. ```sh`).
+    if (!inside) {
       const prev = lines[i - 1];
       const start = NUMBERED_ITEM.exec(line)?.[1];
       if (start && Number(start) !== 1 && prev?.trim() && !NOT_TEXT.test(prev)) out.push("");

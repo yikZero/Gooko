@@ -210,10 +210,10 @@ test("the host tells the desktop app on its own Mac which proxy its traffic take
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const device = store.registerDevice("Mac");
-  const port = 18000 + Math.floor(Math.random() * 20000);
   let proxy: string | undefined = "http://192.168.1.2:6152";
   const localSecret = "s".repeat(64);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", homeRoot: dir, hostProxy: () => proxy, localSecret });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", homeRoot: dir, hostProxy: () => proxy, localSecret });
+  const { port } = server;
   const open = async (hello: object) => {
     const socket = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
     await new Promise<void>((resolve, reject) => {

@@ -48,7 +48,7 @@ export function Loading({ label, className, xstyle, children, ...rest }: Loading
   );
 }
 
-const sweep = stylex.keyframes({ "60%": { translate: "100% 0" }, "100%": { translate: "100% 0" } });
+const sweep = stylex.keyframes({ "60%": { transform: "translateX(100%)" }, "100%": { transform: "translateX(100%)" } });
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
 
 const styles = stylex.create({
@@ -65,7 +65,7 @@ const styles = stylex.create({
       position: "absolute",
       inset: 0,
       backgroundImage: `linear-gradient(90deg, transparent, ${colors.skeletonSheen}, transparent)`,
-      translate: "-100% 0",
+      transform: "translateX(-100%)",
       animationName: sweep,
       animationDuration: "2.2s",
       animationTimingFunction: layout.ease,

@@ -17,6 +17,7 @@ import { handleMachineDialog } from "../machines/dialog.ts";
 import type { Machines } from "../machines/machines.ts";
 import { handleMcpDialog } from "../mcp/dialog.ts";
 import type { McpLive } from "../mcp/live.ts";
+import { capturePolicy } from "../memory/capture.ts";
 import type { DreamRunner } from "../memory/dream.ts";
 import { handleMemoryDialog } from "../memory/recall.ts";
 import { mainOf, personGookoDir } from "../people.ts";
@@ -30,7 +31,7 @@ import type { AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import { MAX_HANDED_MESSAGES, type PersonWords, personSaidThisTurn, personWords, takeNotes } from "../sessions/news.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { scopeToOwnProject, workspaceContext } from "../sessions/workspace-context.ts";
-import { loadPersonSettings, loadSettings } from "../settings.ts";
+import { loadPersonSettings, loadSettings, settingsFor } from "../settings.ts";
 import { type BridgeAudience, bridgeMethod, bridgeRefusal } from "../shared/bridge-methods.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import { disabledSkillFilePaths } from "../skills.ts";
@@ -192,6 +193,7 @@ export async function handleGookoDialog(
         {
           tasks: ctx.tasks,
           suggestions: ctx.store.suggestions,
+          takesSuggestions: (userId) => settingsFor(ctx.home, userId).suggestions.enabled,
           routineOf: (run) => ctx.activeRuns.get(run.id)?.schedule.id,
           // Their own message started the turn (`personSaidThisTurn` already excludes `handover` and system/peer intents structurally).
           isBusy: (id) => ctx.host.isRunning(id) || ctx.store.conversation(id)?.status === "preparing",
@@ -210,7 +212,9 @@ export async function handleGookoDialog(
   }
   if (method === "client_context") return clientContext(ctx, row);
   // Read here at each settle, so turning it on or off reaches sessions already running.
-  if (method === "settle_check") return loadSettings(ctx.home).settleCheck;
+  if (method === "settle_check") return settingsFor(ctx.home, row.userId).settleCheck;
+  // Read when a compaction is near, written or done: what was turned off meanwhile is not filed.
+  if (method === "memory_capture") return capturePolicy(ctx.home, ctx.store, row.userId);
   if (method === "mark_time_sensitive") {
     timeSensitiveReason(input);
     if (!ctx.push) return { marked: false, note: "Notifications are not available on this server: write your reply as usual." };
@@ -252,6 +256,7 @@ export async function handleGookoDialog(
     return {
       owner: readUserContext(ctx.home, row.userId).trim(),
       memory: memoryIndex(row.cwd),
+      memoryCapture: settingsFor(ctx.home, row.userId).memoryCapture.enabled,
       projects: buildProjectsSummary(ctx.home, projects),
       assistants: buildAssistantsSummary(ownAssistants(), row.id, row.kind === "main" ? undefined : readIdentity(ctx.home, row.userId).name),
       disabledSkillPaths,

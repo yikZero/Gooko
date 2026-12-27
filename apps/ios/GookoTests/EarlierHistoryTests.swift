@@ -38,7 +38,9 @@ struct EarlierHistoryTests {
                     if let first = entries.first?.seq { self.earliest = first }
                     self.loading = false
                 }
-            ))
+            ),
+            // Nothing here is about a host that does not answer: a busy simulator can stand still for the usual 15 s.
+            replyTimeout: .seconds(600))
     }
 
     private func page(_ range: ClosedRange<Int>) -> [ProjectedEntry] {

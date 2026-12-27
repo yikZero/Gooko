@@ -1,6 +1,7 @@
 // The real machine behind the update engine's ports: the release source (git and pnpm in the install's checkout, the
 // app's copy of the server, or the server's own package), the boot smoke test, the database backup, the live server's loopback control
 // endpoint and the service manager.
+
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { request } from "node:https";
@@ -8,9 +9,12 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { freePort } from "../free-port.ts";
+import { PLAIN_OUTPUT } from "../git-output.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
+import { safeTail } from "../shared/message-format.ts";
+import { isAlive, signalProcess } from "../signals.ts";
 import { appSource } from "./app-source.ts";
 import { INSTALL_DIR, readServiceInfo, type ServiceInfo } from "./control.ts";
 import { gitSource } from "./git-source.ts";
@@ -64,7 +68,7 @@ export function runner(logFile: string | undefined, baseEnv: NodeJS.ProcessEnv):
             const path = (options.env ?? baseEnv).PATH ?? "";
             return reject(new Error(`${command} was not found on PATH (${path}); the service's PATH must include it`));
           }
-          const tail = `${stdout}\n${stderr}`.trim().split("\n").slice(-25).join("\n").slice(-3000);
+          const tail = safeTail(`${stdout}\n${stderr}`.trim().split("\n").slice(-25).join("\n"), 3000);
           reject(new Error(`${command} ${args.slice(0, 3).join(" ")} failed${tail ? `:\n${tail}` : `: ${error.message}`}`));
         },
       );
@@ -72,7 +76,8 @@ export function runner(logFile: string | undefined, baseEnv: NodeJS.ProcessEnv):
 }
 
 export function gitPort(dir: string, run: Run): GitPort {
-  const git = (...args: string[]) => run("git", args, { cwd: dir });
+  // In plain lines, whatever the owner's git config says: two tags of one commit are not two columns.
+  const git = (...args: string[]) => run("git", [...PLAIN_OUTPUT, ...args], { cwd: dir });
   const quiet = (...args: string[]) =>
     git(...args).then(
       (out) => out,
@@ -175,8 +180,8 @@ function control<T>(credential: LocalCredential, op: string, body: Record<string
     req.on("socket", (socket) => {
       socket.once("secureConnect", () => {
         const peer = (socket as import("node:tls").TLSSocket).getPeerCertificate().fingerprint256;
-        if (peer === credential.fp) return req.end(payload);
-        req.destroy(new Error("the server's certificate does not match its local credential"));
+        if (peer === credential.fp) req.end(payload);
+        else req.destroy(new Error("the server's certificate does not match its local credential"));
       });
     });
   });
@@ -186,9 +191,7 @@ function control<T>(credential: LocalCredential, op: string, body: Record<string
 function serverPid(serverDir: string): number | undefined {
   try {
     const pid = Number(readFileSync(join(serverDir, "server.lock"), "utf8").trim());
-    if (!Number.isInteger(pid) || pid <= 0) return undefined;
-    process.kill(pid, 0);
-    return pid;
+    return Number.isInteger(pid) && pid > 0 && isAlive(pid) ? pid : undefined;
   } catch {
     return undefined;
   }
@@ -265,14 +268,14 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
     try {
       const deadline = Date.now() + SMOKE_TIMEOUT_MS;
       for (;;) {
-        if (exitCode !== undefined) throw new Error(`the candidate server exited (${exitCode}) before it was ready:\n${output.trim().slice(-2000)}`);
+        if (exitCode !== undefined) throw new Error(`the candidate server exited (${exitCode}) before it was ready:\n${safeTail(output.trim(), 2000)}`);
         const status = await liveStatus(join(temp, "server")).catch(() => undefined);
         if (status && status.pid === child.pid) {
           const reported = status.release ?? status.commit;
           if (reported !== release) throw new Error(`the candidate server reports ${reported ?? "no release"}, expected ${release}`);
           return;
         }
-        if (Date.now() >= deadline) throw new Error(`the candidate server was not ready in ${SMOKE_TIMEOUT_MS / 1000}s:\n${output.trim().slice(-2000)}`);
+        if (Date.now() >= deadline) throw new Error(`the candidate server was not ready in ${SMOKE_TIMEOUT_MS / 1000}s:\n${safeTail(output.trim(), 2000)}`);
         await sleep(250);
       }
     } finally {
@@ -358,7 +361,7 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
         if (info?.manager === "signal") {
           // The supervisor starts it again when it exits; a server that is not running is the supervisor's to start.
           const pid = serverPid(serverDir);
-          if (pid) process.kill(pid, "SIGTERM");
+          if (pid) signalProcess(pid, "SIGTERM");
           return;
         }
         throw new Error("no service manager to restart through");

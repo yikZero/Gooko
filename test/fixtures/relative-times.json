@@ -1,0 +1,19 @@
+{
+  "about": "How long ago a list says something happened. Each app works it out as time passes, so each holds itself to these cases: test/desktop-time.test.ts and apps/ios/GookoTests/RelativeTimeTests.swift. Times are the reader's own clock.",
+  "cases": [
+    { "why": "it just happened", "at": "2027-01-06T10:00:00", "now": "2027-01-06T10:00:00", "is": "now" },
+    { "why": "not a whole minute yet", "at": "2027-01-06T10:00:00", "now": "2027-01-06T10:00:50", "is": "now" },
+    { "why": "the other computer's clock is ahead", "at": "2027-01-06T10:03:00", "now": "2027-01-06T10:00:00", "is": "now" },
+    { "why": "whole minutes, as a clock counts", "at": "2027-01-06T10:00:00", "now": "2027-01-06T10:01:40", "is": "minute", "count": 1 },
+    { "why": "an hour less a few seconds", "at": "2027-01-06T10:00:00", "now": "2027-01-06T10:59:50", "is": "minute", "count": 59 },
+    { "why": "whole hours", "at": "2027-01-06T10:00:00", "now": "2027-01-06T11:50:00", "is": "hour", "count": 1 },
+    { "why": "last night, less than a day ago", "at": "2027-01-05T23:00:00", "now": "2027-01-06T10:00:00", "is": "hour", "count": 11 },
+    { "why": "a day less ten minutes", "at": "2027-01-05T10:10:00", "now": "2027-01-06T10:00:00", "is": "hour", "count": 23 },
+    { "why": "the day before", "at": "2027-01-05T09:00:00", "now": "2027-01-06T10:00:00", "is": "day", "count": 1 },
+    { "why": "37 hours, still the day before", "at": "2027-01-05T10:00:00", "now": "2027-01-06T23:00:00", "is": "day", "count": 1 },
+    { "why": "26 hours, already two days back", "at": "2027-01-04T23:00:00", "now": "2027-01-06T01:00:00", "is": "day", "count": 2 },
+    { "why": "six days back", "at": "2026-12-31T23:00:00", "now": "2027-01-06T01:00:00", "is": "day", "count": 6 },
+    { "why": "a week back, though not seven times 24 hours", "at": "2027-01-06T23:00:00", "now": "2027-01-13T01:00:00", "is": "date" },
+    { "why": "in another year", "at": "2026-12-29T10:00:00", "now": "2027-01-06T10:00:00", "is": "date", "withYear": true }
+  ]
+}

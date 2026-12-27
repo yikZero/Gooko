@@ -155,7 +155,7 @@ export const composerStyles = stylex.create({
     backgroundColor: colors.chip,
     color: colors.faint,
   },
-  sendBusyArrow: {
+  busyIcon: {
     gridArea: "1 / 1",
     display: "grid",
     animationName: busyOut,
@@ -163,10 +163,10 @@ export const composerStyles = stylex.create({
     animationDelay: "500ms",
     animationFillMode: "both",
   },
-  sendBusySpinner: {
+  sendBusySpinner: { color: colors.muted },
+  busySpinner: {
     gridArea: "1 / 1",
     display: "grid",
-    color: colors.muted,
     animationName: busyIn,
     animationDuration: motion.fast,
     animationDelay: "500ms",

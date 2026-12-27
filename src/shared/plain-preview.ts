@@ -8,7 +8,7 @@ import { cut } from "./message-format.ts";
 /** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
 const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/g;
 
-/** A table's cells with " · " between them, as the search index has them (src/search.ts). A `|` in a text without one stays. */
+/** A table's cells with " · " between them, as search has them (markdown-text.ts). A `|` in a text without one stays. */
 function cellsInline(text: string): string {
   const withoutRules = text.replace(TABLE_RULE, "\n");
   if (withoutRules === text) return text;

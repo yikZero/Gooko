@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { computeConversationStatus } from "../src/attention/status.ts";
 import { type AskOutcome, answeredCall, askUserDialog, goesOnFrom, InTurnAsks } from "../src/conversation-asks.ts";
+import { ConversationHost } from "../src/conversations.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
@@ -119,6 +120,26 @@ test("a waiting call is parked when the wait runs out, and pushed once after the
     asks.answer(TEST_MAIN, "ask-2", []);
     await answered;
     await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(due, ["ask-1"]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a server that ended tells nobody of a card any more: its store is closed by then", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { home, store, open, cleanup } = setup();
+  try {
+    const due: string[] = [];
+    const host = new ConversationHost(home, store, { model: "test/mock" });
+    host.setHooks({ askPushDue: (_id, callId) => due.push(callId) });
+    open("ask-1");
+    host.askedMeanwhile(TEST_MAIN, "ask-1");
+    t.mock.timers.tick(60_000);
+    assert.deepEqual(due, ["ask-1"], "while it runs, once the grace is over");
+    host.askedMeanwhile(TEST_MAIN, "ask-1");
+    await host.drainAll();
+    t.mock.timers.tick(60_000);
     assert.deepEqual(due, ["ask-1"]);
   } finally {
     cleanup();

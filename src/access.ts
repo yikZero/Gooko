@@ -7,7 +7,7 @@ import { clientError, invalidParams } from "./client-errors.ts";
 import { normalizeHostPath } from "./files/target.ts";
 import { loadProjects, type Project } from "./projects.ts";
 import type { RequestMethod, UserRole } from "./protocol.ts";
-import { PERSONAL_MODEL_KEYS } from "./settings.ts";
+import { DEFAULT_MODEL_KEYS, PERSONAL_SWITCHES } from "./settings.ts";
 import { type IdKind, methodSpec } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 
@@ -140,7 +140,7 @@ export function assertOwnExtraDirs(store: Store, homeRoot: string, userId: strin
 
 const onlyAdmin = () => clientError("Only the admin can change this setting", "只有管理员可以修改这项设置", "forbidden");
 
-/** What anyone may change with `settings.update`: their profile and their own model defaults. The rest is the admin's. */
+/** What anyone may change with `settings.update`: their profile, their own switches and model defaults. The rest is the admin's. */
 const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "userContext",
   "replyLanguage",
@@ -149,7 +149,11 @@ const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "aiTimeSensitive",
   "autoFollowPrs",
   "push",
-  ...PERSONAL_MODEL_KEYS,
+  ...PERSONAL_SWITCHES,
+  ...DEFAULT_MODEL_KEYS,
+  // What an app from before protocol 21's model rule also sends to go back to the defaults: let through, and not read.
+  "mainModel",
+  "mainThinkingLevel",
 ]);
 
 /**

@@ -9,6 +9,8 @@ import type { GookoRequestContext } from "../gooko/requests.ts";
 import { mainOf } from "../people.ts";
 import { loadProjects } from "../projects.ts";
 import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
+import { linkLabel } from "../shared/link-label.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { byPlace, taskCountsOf, taskView } from "../shared/task-view.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
@@ -58,7 +60,7 @@ export function suggestionInfoOf(s: SuggestionRow): SuggestionInfo {
     ...(s.asked ? { asked: true } : { expiresAt: s.expiresAt }),
     ...(s.projectId ? { project: s.projectId } : {}),
     ...(s.sourceApp ? { sourceApp: s.sourceApp } : {}),
-    ...(s.sourceLink ? { sourceLink: s.sourceLink } : {}),
+    ...(s.sourceLink ? { sourceLink: s.sourceLink, sourceLabel: linkLabel(s.sourceLink) } : {}),
     ...(s.sourceKind === "routine" ? { fromRoutine: true } : {}),
     createdAt: s.createdAt,
   };
@@ -121,7 +123,7 @@ export function suggestionBrief(s: SuggestionRow, now: number): string {
 export function takenFrom(s: SuggestionRow): TaskFieldsInput {
   const about = s.noticed || s.why;
   const kind = RESOURCE_KIND.get(s.sourceApp ?? "") ?? "other";
-  const name = (s.sourceKey?.replace(/^[a-z0-9._-]+:/, "") ?? s.title).slice(0, 60);
+  const name = safeSlice(s.sourceKey?.replace(/^[a-z0-9._-]+:/, "") ?? s.title, 0, 60);
   return {
     ...(about ? { summary: about } : {}),
     ...(s.sourceKey ? { sourceKey: s.sourceKey } : {}),

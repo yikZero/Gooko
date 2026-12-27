@@ -1,4 +1,4 @@
-// The "For you" page is a list: across projects, only what waits on
+// The inbox is a list: across projects, only what waits on
 // the person, then what is set aside, then what is done; and the times "Later" offers. The tasks come in their order
 // (the server's, src/shared/task-view.ts): picked here, never sorted. No React: tested from Node
 // (test/desktop-tasks.test.ts).

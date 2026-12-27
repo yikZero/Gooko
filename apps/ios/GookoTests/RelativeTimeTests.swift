@@ -2,24 +2,43 @@ import Foundation
 import Testing
 @testable import Gooko
 
+/// The rule every app shares, over the cases the desktop app runs too: test/fixtures/relative-times.json
+/// (test/desktop-time.test.ts).
 @Suite("Relative times")
 struct RelativeTimeTests {
+    private struct File: Decodable {
+        struct Case: Decodable {
+            let why: String
+            let at: String
+            let now: String
+            let `is`: String
+            let count: Int?
+            let withYear: Bool?
+        }
+        let cases: [Case]
+    }
+
     @Test("Yesterday is the day before, not anything 24 to 48 hours old, and an old date says which year")
     func daysGoByTheCalendar() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/relative-times.json")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-        // Wednesday 6 January 2027, 10:00.
-        let now = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 6, hour: 10)))
-        func ago(_ hours: Double) -> RelativeTime {
-            RelativeTime(millis: (now.timeIntervalSince1970 - hours * 3600) * 1000, now: now, calendar: calendar)
-        }
-        #expect(ago(11) == .hours(11))
-        #expect(ago(25) == .yesterday)
-        #expect(ago(35) == .days(2))
-        #expect(ago(24 * 5) == .days(5))
-        guard case .date(_, withYear: true) = ago(24 * 8) else {
-            Issue.record("29 December 2026 is shown without its year")
-            return
+        func moment(_ clock: String) throws -> Date { try Date(clock + "Z", strategy: .iso8601) }
+        for item in try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).cases {
+            let at = try moment(item.at)
+            let expected: RelativeTime =
+                switch item.is {
+                case "now": .justNow
+                case "minute": .minutes(try #require(item.count))
+                case "hour": .hours(try #require(item.count))
+                case "day" where item.count == 1: .yesterday
+                case "day": .days(try #require(item.count))
+                default: .date(at, withYear: item.withYear == true)
+                }
+            let said = RelativeTime(
+                millis: at.timeIntervalSince1970 * 1000, now: try moment(item.now), calendar: calendar)
+            #expect(said == expected, "\(item.why)")
         }
     }
 }

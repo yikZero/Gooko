@@ -18,7 +18,8 @@ import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { localServiceError, useLocalPaused } from "../../localService.ts";
+import { useLocalPaused } from "../../localService.ts";
+import { errorText } from "../../requestError.ts";
 import { ago, shortDate } from "../../time.ts";
 import { useResume } from "../LocalPausedCard.tsx";
 import { DisconnectDialog } from "./DisconnectDialog.tsx";
@@ -52,7 +53,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   const owner = selfInfo?.user.role !== "member";
   const onlineDevices = useClient(client, () => client.onlineDevices);
 
-  const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices } = controller;
+  const { snapshot, snapshotRef, loading, applySnapshot, updateDevices } = controller;
   const devices = snapshot?.devices ?? [];
   const machines = useMachines(client, status);
 
@@ -106,36 +107,24 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
 
   // This device is unpaired first, while the server can still forget it; then the service goes.
   const confirmRemoveLocal = async () => {
-    try {
-      // Not while it updates: this device would be unpaired and the server left.
-      if ((await client.localStatus())?.updating) throw new Error(t("devices.removeLocalUpdating"));
-      await client.unpair();
-      await client.localUninstall();
-    } catch (reason) {
-      throw localServiceError(reason);
-    }
+    // Not while it updates: this device would be unpaired and the server left.
+    if ((await client.localStatus())?.updating) throw new Error(t("devices.removeLocalUpdating"));
+    await client.unpair();
+    await client.localUninstall();
   };
 
   // Replies in progress finish first; nothing here is unpaired, so turning it on again brings everything back.
   const confirmPause = async () => {
-    try {
-      if ((await client.localStatus())?.updating) throw new Error(t("devices.pauseUpdating"));
-      await client.localPause(true);
-      await queryClient.invalidateQueries({ queryKey: ["local-server"] });
-    } catch (reason) {
-      throw localServiceError(reason);
-    }
+    if ((await client.localStatus())?.updating) throw new Error(t("devices.pauseUpdating"));
+    await client.localPause(true);
+    await queryClient.invalidateQueries({ queryKey: ["local-server"] });
   };
 
   // Installs the app's copy again: a broken service comes back, and its PATH picks up tools installed since.
   const confirmRepair = async () => {
-    try {
-      if ((await client.localStatus())?.updating) throw new Error(t("devices.repairUpdating"));
-      await client.localInstall();
-      toast.success(t("devices.repairDone"));
-    } catch (reason) {
-      throw localServiceError(reason);
-    }
+    if ((await client.localStatus())?.updating) throw new Error(t("devices.repairUpdating"));
+    await client.localInstall();
+    toast.success(t("devices.repairDone"));
   };
 
   const startRenameDevice = (device: DeviceInfo) => {
@@ -147,7 +136,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   const commitRenameDevice = async (device: DeviceInfo) => {
     const trimmed = renamingName.trim();
     if (!trimmed || renamingBusy) return;
-    setError("");
     setRenamingBusy(true);
     try {
       const res = await client.request("devices.rename", { id: device.id, name: trimmed });
@@ -157,10 +145,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       setRenamingName("");
     } catch (reason) {
       if (mountedRef.current) {
-        const msg = reason instanceof Error ? reason.message : String(reason);
-        setError(msg);
         // An inline row: nothing on it can say why.
-        toast.error(msg);
+        toast.error(errorText(reason));
       }
     } finally {
       if (mountedRef.current) setRenamingBusy(false);
@@ -169,7 +155,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
 
   const revokeDevice = async (device: DeviceInfo) => {
     if (revokingBusy) return;
-    setError("");
     setRevokingBusy(true);
     try {
       const res = await client.request("devices.revoke", { id: device.id });
@@ -178,10 +163,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       setRevokingId(null);
     } catch (reason) {
       if (mountedRef.current) {
-        const msg = reason instanceof Error ? reason.message : String(reason);
-        setError(msg);
         // An inline row: nothing on it can say why.
-        toast.error(msg);
+        toast.error(errorText(reason));
       }
     } finally {
       if (mountedRef.current) setRevokingBusy(false);

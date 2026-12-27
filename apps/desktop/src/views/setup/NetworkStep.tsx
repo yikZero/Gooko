@@ -14,10 +14,10 @@ import type { ProxyCheckResult } from "../../../../../src/shared/rpc-results.ts"
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { errorText } from "../../requestError.ts";
 import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead } from "../onboarding/OnboardingShell.tsx";
 import { proxyCheckText } from "../settings/proxyCheckText.ts";
-import { errorText } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 
 export function NetworkStep({

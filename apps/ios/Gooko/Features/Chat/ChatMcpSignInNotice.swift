@@ -57,7 +57,7 @@ struct ChatMcpSignInNotice: View {
         do {
             try await appState.dismissMcpSignIn(conversation: conversationId, server: notice.server)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

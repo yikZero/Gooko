@@ -11,7 +11,7 @@ import { CuaSetup, hasProtectionOverride, installCuaDriver } from "../src/cua-se
 import { LeaseManager } from "../src/lease.ts";
 import type { AutomationStatusResponse } from "../src/protocol.ts";
 import { CUA_DRIVER_INSTALL, CUA_DRIVER_VERSION } from "../src/shared/cua-driver.ts";
-import { scratch } from "./helpers.ts";
+import { scratch, until } from "./helpers.ts";
 
 type Status = Pick<AutomationStatusResponse, "browser" | "computer"> & { host: { platform: string } };
 const scopes = { main: true, session: true, run: true };
@@ -310,8 +310,7 @@ test("installed by Gooko: apps wait for the permissions, then the daemon starts 
   // Allowed in System Settings with no page open: the next call finds out.
   state.macos = ALLOWED;
   assert.deepEqual([await use(), await use(), state.restarts], ["ok", "ok", 1]);
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(running(bin), 1);
+  await until(() => running(bin) === 1);
   const now = await computer.status();
   assert.deepEqual([now.accessibility, now.screenRecording, now.connected], [true, true, true]);
 });
