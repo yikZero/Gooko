@@ -126,5 +126,6 @@ const styles = stylex.create({
     transitionProperty: "opacity",
     transitionDuration: motion.base,
   },
-  imgReady: { opacity: 1 },
+  // Drawn as one picture and then cut round: a drawing cut shape by shape shows its dark ground along the corners.
+  imgReady: { opacity: 1, filter: "opacity(1)" },
 });

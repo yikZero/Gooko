@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cron } from "croner";
 import { commitsSettled, saveAssistant, saveUserContext } from "../../src/assistant.ts";
-import { designAvatars } from "../../src/avatar.ts";
+import { ingestAvatarImage, syncAvatarRef } from "../../src/avatar-store.ts";
 import { memberMessage } from "../../src/gooko/dialog-access.ts";
 import { saveIdentity } from "../../src/gooko/identity.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
@@ -49,10 +49,11 @@ export const demoPlaces = (root: string) => ({
   window: join(root, "window"),
 });
 
-/** The picture that comes with Gooko, or a drawn one: the first design on that background. */
-function avatarOf(avatar: NonNullable<Story["assistants"][number]["avatar"]>): AvatarSpec {
-  if (avatar === "starlight") return { kind: "preset", id: avatar };
-  return { kind: "art", art: designAvatars("demo", 12).find((art) => art.bg === avatar.background)! };
+/** One of the pictures in avatars/ (Gooko's relatives; each PNG is made from the SVG beside it, 512 px). */
+async function avatarOf(home: ReturnType<typeof gookoHome>, store: Store, name: string): Promise<AvatarSpec> {
+  const { fileId, size, width, height } = await ingestAvatarImage(home, fileURLToPath(new URL(`avatars/${name}.png`, import.meta.url)));
+  store.files.upsertFile({ id: fileId, sniffedType: "image/png", size, width, height });
+  return { kind: "image", fileId };
 }
 
 type Entry = { readonly id: string } & Record<string, unknown>;
@@ -145,7 +146,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   // Create specialists first so routines can point at their real assistant IDs.
   const assistantsByKey = new Map<string, { readonly id: string; readonly conversationId: string; readonly dir: string }>();
   for (const spec of story.assistants) {
-    const look = { ...(spec.avatar ? { avatar: avatarOf(spec.avatar) } : {}), ...(spec.color ? { color: spec.color } : {}) };
+    const avatar = await avatarOf(home, store, spec.avatar);
+    const look = { avatar, ...(spec.color ? { color: spec.color } : {}) };
     const { assistant: made, dir } = saveAssistant(home, {
       userId: owner,
       name: spec.name,
@@ -165,6 +167,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
       ...(spec.model ? { model: spec.model } : {}),
       ...(spec.thinking ? { thinking: spec.thinking } : {}),
     });
+    syncAvatarRef(home, store, made.conversationId, avatar);
     assistantsByKey.set(spec.key, { id: made.id, conversationId: made.conversationId, dir });
   }
 
