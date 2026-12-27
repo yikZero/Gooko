@@ -110,8 +110,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
   filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
-  color out of a pull request's state, or writes a message to the model. Whether a routine has ended is said the same way
-  (`ended`, `hasEnded` in `src/routines/cron.ts`).
+  color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last
+  run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
 - **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the
   moment its message is taken, and counts from the message that began it once that is stored
   (`buildConversationState`). It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and

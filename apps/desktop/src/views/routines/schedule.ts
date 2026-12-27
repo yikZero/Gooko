@@ -2,6 +2,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { BadgeTone } from "@/components/ui/Badge";
 import { colors } from "@/theme/tokens.stylex";
+import type { ScheduleAmiss } from "../../../../../src/protocol.ts";
 
 export type RunOutcome = "done" | "needs" | "blocked" | "failed" | "skipped" | "running";
 
@@ -29,6 +30,8 @@ export type ScheduleItem = {
   /** A run is going now (or was just started here). */
   running: boolean;
   last?: RunEntry;
+  /** How its last run went wrong, as the server says it (`ScheduleInfo.lastAmiss`). */
+  amiss?: ScheduleAmiss;
 };
 
 export const outcomeTone: Record<RunOutcome, BadgeTone> = {

@@ -2,8 +2,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ScheduleHistoryRun, ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../protocol.ts";
 import { asRows, type ScheduleRunSql, toScheduleRun } from "../store-format.ts";
+import { amissOf } from "./cron.ts";
 
-export type ScheduleRow = Omit<ScheduleInfo, "createdAt" | "updatedAt" | "lastRunAt" | "lastStatus" | "lastSummary" | "upcoming" | "ended">;
+export type ScheduleRow = Omit<ScheduleInfo, "createdAt" | "updatedAt" | "lastRunAt" | "lastStatus" | "lastSummary" | "lastAmiss" | "upcoming" | "ended">;
 
 const MAX_SKIPPED_RUNS_PER_SCHEDULE = 20;
 
@@ -118,7 +119,7 @@ export function scheduleHistoryRows(db: DatabaseSync, userId: string, since: num
       )
       .all(since, userId),
   );
-  return rows.map(({ schedule, at, status }) => ({ schedule, at, ...(status === "error" || status === "blocked" ? { amiss: true as const } : {}) }));
+  return rows.map(({ schedule, at, status }) => ({ schedule, at, ...(amissOf(status) ? { amiss: true as const } : {}) }));
 }
 
 /**

@@ -32,6 +32,15 @@ private enum RoutineText {
     }
 }
 
+extension Routine {
+    /// What its row says at the end, of one that is on: that its last run went wrong, or when it runs next.
+    func state(allPaused: Bool) -> String? {
+        if isRunning { return L10n.t("routines.running") }
+        if let lastAmiss { return L10n.t(lastAmiss == "blocked" ? "routines.lastBlocked" : "routines.lastFailed") }
+        return enabled && !allPaused ? nextRunAt.map { RoutineText.when($0) } : nil
+    }
+}
+
 /// Settings → Scheduled tasks: what runs by itself and when next; a tap for its switch and its runs. Making and changing
 /// one is asked of an assistant.
 struct RoutinesView: View {
@@ -103,23 +112,15 @@ struct RoutinesView: View {
                 .foregroundStyle(routine.enabled ? .primary : .secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let state = state(routine) {
+            if let state = routine.state(allPaused: allPaused) {
                 Text(state)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(routine.enabled && routine.lastFailed ? AlertTone.waiting.ink : .secondary)
+                    .foregroundStyle(routine.lastAmiss != nil ? AlertTone.waiting.ink : .secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
         }
         .frame(minHeight: 24)
-    }
-
-    /// Of one that is on: that its last run failed, or when it runs next.
-    private func state(_ routine: Routine) -> String? {
-        if routine.isRunning { return L10n.t("routines.running") }
-        guard routine.enabled else { return nil }
-        if routine.lastFailed { return L10n.t("routines.lastFailed") }
-        return allPaused ? nil : routine.nextRunAt.map { RoutineText.when($0) }
     }
 
     private func load() async {

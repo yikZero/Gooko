@@ -147,6 +147,7 @@ export function useRoutineList({
             paused: !raw.enabled,
             running,
             last,
+            amiss: running ? undefined : raw.lastAmiss,
           };
           return { raw, ui, running };
         }),

@@ -922,6 +922,7 @@
 "routines.ended" = "已结束";
 "routines.allPaused" = "全部定时任务已暂停";
 "routines.lastFailed" = "上次失败";
+"routines.lastBlocked" = "上次受阻";
 "routines.running" = "运行中";
 "routines.runNow" = "立即运行";
 "routines.upcoming" = "接下来：%@";
