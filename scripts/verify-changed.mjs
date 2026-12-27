@@ -53,6 +53,7 @@ const IOS = [
   "test/fixtures/file-kinds.json",
   "test/fixtures/link-icons.json",
   "test/fixtures/gooko-uris.json",
+  "test/fixtures/incoming-files.json",
   "test/fixtures/tool-steps.json",
   "test/fixtures/tool-words.json",
   "test/fixtures/step-words.json",

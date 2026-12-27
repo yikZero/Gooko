@@ -3,23 +3,20 @@ import { test } from "node:test";
 import { NO_LIMITS, sortIncoming, splitFileName } from "../apps/desktop/src/attachments.ts";
 import { createDraftStore } from "../apps/desktop/src/drafts.ts";
 import { uploadFileViaBridge } from "../apps/desktop/src/files/resolver.ts";
+import incoming from "./fixtures/incoming-files.json" with { type: "json" };
 
 const file = (name: string, size: number) => ({ name, size });
 const names = (files: readonly { readonly name: string }[]) => files.map((f) => f.name);
 
-test("a file over the server's limit is refused by itself and takes no place from the others", () => {
-  const sorted = sortIncoming([file("huge.zip", 101), file("a.txt", 100), file("huge.mp4", 500), file("b.txt", 1)], 1, { maxFileBytes: 100, maxFiles: 3 });
-  assert.deepEqual(names(sorted.take), ["a.txt", "b.txt"]);
-  assert.deepEqual(names(sorted.tooLarge), ["huge.zip", "huge.mp4"]);
-  assert.equal(sorted.tooMany, false);
-});
-
-test("files past the message's room are left out and said, also when it is full already", () => {
-  const limits = { maxFileBytes: 100, maxFiles: 2 };
-  const over = sortIncoming([file("a", 1), file("b", 1)], 1, limits);
-  assert.deepEqual([names(over.take), over.tooMany], [["a"], true]);
-  const full = sortIncoming([file("a", 1)], 3, limits);
-  assert.deepEqual([names(full.take), full.tooMany], [[], true]);
+test("which of the added files go up, and whether some were left out for want of room, as on iOS", () => {
+  for (const { name, limits, held, sizes, taken, tooMany } of incoming.cases) {
+    const files = sizes.map((size, index) => ({ size, index }));
+    const sorted = sortIncoming(files, held, limits);
+    const indexes = (list: readonly { readonly index: number }[]) => list.map((it) => it.index);
+    assert.deepEqual(indexes(sorted.take), taken, name);
+    assert.deepEqual(indexes(sorted.tooLarge), indexes(files.filter((it) => it.size > limits.maxFileBytes)), name);
+    assert.equal(sorted.tooMany, tooMany, name);
+  }
 });
 
 test("nothing is refused while the server has not said what it takes", () => {
