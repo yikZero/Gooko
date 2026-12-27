@@ -819,7 +819,6 @@
   "settings.defaultsOwnHint": "只对你自己生效，没改的跟随管理员的设置",
   "settings.defaultsReset": "恢复默认",
   "settings.ownerManaged": "由管理员设置，对所有成员生效",
-  "settings.sharedByEveryone": "对所有成员生效",
   "settings.sessionDefault": "任务",
   "settings.sessionDefaultHint": "用于新任务，任务里可随时切换",
   "settings.assistantDefault": "助手",

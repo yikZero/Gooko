@@ -106,25 +106,9 @@ export function listenOnNetworkRow(
   return { checked: snapshot.settings.listenOnNetwork, disabled: !owner || fromEnv, fromEnv };
 }
 
-/** The memory work the owner turns on and off, in the order Settings lists it (`settings.json`'s keys). */
+/** The memory switches, in the order Settings lists them. */
 export const MEMORY_SWITCH_KEYS = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
-
-/** The memory switches: the owner's to change, everyone's to see. */
-export function memorySwitchRows(
-  owner: boolean,
-  settings: Record<MemorySwitchKey, { readonly enabled: boolean }>,
-): { readonly key: MemorySwitchKey; readonly checked: boolean; readonly disabled: boolean }[] {
-  return MEMORY_SWITCH_KEYS.map((key) => ({ key, checked: settings[key].enabled, disabled: !owner }));
-}
-
-/** The sessions' settle check (a second read of a task's run before it finishes): the owner's to change, everyone's to see. */
-export function settleCheckRow(
-  owner: boolean,
-  settings: { readonly settleCheck: { readonly enabled: boolean } },
-): { readonly checked: boolean; readonly disabled: boolean } {
-  return { checked: settings.settleCheck.enabled, disabled: !owner };
-}
 
 /**
  * The reply languages Settings offers, each stored by its English name (the name `replyLanguageOf` and the assistants'

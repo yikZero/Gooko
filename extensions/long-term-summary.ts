@@ -26,6 +26,8 @@ export interface SummaryOptions {
   readonly language?: string;
   /** What the person asked a manual `/compact` to keep in view. */
   readonly focus?: string;
+  /** Whether it also lists what to file in memory/ (default: yes); not for a person who turned capturing off. */
+  readonly remember?: boolean;
 }
 
 /** Sends one request to the model and returns its text; throws when there is no usable answer. */
@@ -158,7 +160,9 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions, asC
       turn
         ? "## Current turn\nThe messages kept after this checkpoint continue the turn in <current-turn>: what was asked in it, and what has been done and found in it so far."
         : undefined,
-      `## To remember\nOne line per durable fact worth keeping for months (a preference, decision, fact about someone, recurring arrangement), each starting with \`- \` and the date it was said (YYYY-MM-DD, from the messages or today; never guess a different date), at most ${REMEMBER_MAX_LINES} lines of at most ${NOTE_MAX_CHARS} characters${lines ? "" : "; write `- (none)` when there is none"}. ${MEMORY_WORTH} Also skip finished one-off tasks, temporary paths, and small talk. List only what the new messages say, nothing from the previous checkpoint or from \`[Gooko memory]\` messages: those are already in memory/. This section is filed in memory/ and taken out of the checkpoint, so what must stay in view also goes under Standing.`,
+      options.remember === false
+        ? undefined
+        : `## To remember\nOne line per durable fact worth keeping for months (a preference, decision, fact about someone, recurring arrangement), each starting with \`- \` and the date it was said (YYYY-MM-DD, from the messages or today; never guess a different date), at most ${REMEMBER_MAX_LINES} lines of at most ${NOTE_MAX_CHARS} characters${lines ? "" : "; write `- (none)` when there is none"}. ${MEMORY_WORTH} Also skip finished one-off tasks, temporary paths, and small talk. List only what the new messages say, nothing from the previous checkpoint or from \`[Gooko memory]\` messages: those are already in memory/. This section is filed in memory/ and taken out of the checkpoint, so what must stay in view also goes under Standing.`,
     ]
       .filter(Boolean)
       .join("\n\n"),
