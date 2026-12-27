@@ -234,7 +234,7 @@ private struct RoutineDetailView: View {
                         run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
-                Text(MarkdownPlainText.strip(summary))
+                Text(summary)
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
