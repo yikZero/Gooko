@@ -4,7 +4,7 @@
 // over it; the apps only word a step (apps/desktop/src/components/stepWords.ts, apps/ios/Gooko/Store/ToolStepLabel.swift).
 
 import { describeGookoTool, describeMcp, mcpTitle, readableTarget } from "./gooko-steps.ts";
-import { cut, safeSlice } from "./message-format.ts";
+import { cut, cutLine } from "./message-format.ts";
 import { describeShell, primaryShellCommand, type ShellRisk, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
@@ -56,9 +56,7 @@ function firstLine(text: string, maxLen = 120): string {
     .split(/\r?\n/)
     .map((part) => part.trim())
     .find(Boolean);
-  if (!line) return "";
-  const compact = line.replace(/\s+/g, " ");
-  return compact.length > maxLen ? `${safeSlice(compact, 0, maxLen - 1)}…` : compact;
+  return line ? cutLine(line, maxLen) : "";
 }
 
 function stringField(record: Record<string, unknown>, keys: readonly string[]): string | undefined {

@@ -5,8 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { ProjectedEntry } from "../../../src/protocol.ts";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import type { CachedHistorySlice, LocalCacheSearchResult } from "../src/clientTypes.ts";
-import { contiguousRuns, extractSearchIndexFields, type SeqRun, safeSlice } from "./history-search.ts";
+import { contiguousRuns, extractSearchIndexFields, type SeqRun } from "./history-search.ts";
 import { PROTOCOL_VERSION } from "./transport.ts";
 
 export { contiguousRuns };

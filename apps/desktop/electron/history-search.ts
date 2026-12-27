@@ -9,20 +9,6 @@ type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 type Loose = Readonly<Record<string, unknown>>;
 const loose = (value: unknown): Loose | undefined => (value !== null && typeof value === "object" ? (value as Loose) : undefined);
 
-export function safeSlice(str: string, start: number, end: number = str.length): string {
-  let s = Math.max(0, Math.min(str.length, start));
-  let e = Math.max(s, Math.min(str.length, end));
-  if (s > 0 && s < str.length) {
-    const c = str.charCodeAt(s);
-    if (c >= 0xdc00 && c <= 0xdfff) s += 1;
-  }
-  if (e > s && e < str.length) {
-    const p = str.charCodeAt(e - 1);
-    if (p >= 0xd800 && p <= 0xdbff) e -= 1;
-  }
-  return str.slice(s, e);
-}
-
 export function stripMarkdown(raw: string): string {
   return raw
     .replace(/<br\s*\/?>/gi, " ")

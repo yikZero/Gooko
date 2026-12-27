@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { type ExtensionAPI, type ExtensionToolContext, estimateTokens, truncateTail } from "@earendil-works/pi-coding-agent";
 import { THIS_MACHINE } from "../../src/shared/machine.ts";
+import { cutLine } from "../../src/shared/message-format.ts";
 import { ConcurrencySemaphore, createTimedSignal, raceWithAbort } from "./concurrency.ts";
 
 export { ConcurrencySemaphore };
@@ -182,8 +183,7 @@ function summarizeCallArg(args: Record<string, unknown>): string | undefined {
   for (const key of ["command", "query", "pattern", "path", "file_path", "session", "project", "assistant", "channel", "issue_key", "url"]) {
     const val = args[key];
     if (typeof val === "string" && val.trim()) {
-      const compact = val.trim().replace(/\s+/g, " ");
-      return compact.length > 60 ? `${compact.slice(0, 59)}…` : compact;
+      return cutLine(val, 60);
     }
   }
   return undefined;

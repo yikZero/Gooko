@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ExtensionToolContext, serializeConversation, truncateHead, truncateTail } from "@earendil-works/pi-coding-agent";
+import { cutLine } from "../../src/shared/message-format.ts";
 import type { ToolContentBlock } from "./tools.ts";
 
 /** The cap on a result from the conversation's own tools (`ctx.executeTool`); Pi's own tools bound theirs (tools.ts). */
@@ -137,6 +138,5 @@ export function unfinishedWhy(
 
 /** An error or reason as one short line, for a header. */
 export function oneLine(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > 240 ? `${flat.slice(0, 239)}…` : flat;
+  return cutLine(text, 240);
 }

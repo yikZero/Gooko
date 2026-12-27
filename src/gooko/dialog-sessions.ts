@@ -10,13 +10,14 @@ import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
-import { clip, formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
+import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
 /** The first sentence of a brief, as a task's first summary. */
-const firstSentence = (text: string) => clip(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
+const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
 
 const SESSION_METHODS = new Set([
   "add_own_worktree",
@@ -212,7 +213,7 @@ export async function handleSessionDialog(
                 "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_session carries it on with its folder set up again.",
             }
           : {}),
-        last_reply: last ? clip(last.text, 3000) : undefined,
+        last_reply: last ? cut(last.text, 3000) : undefined,
         last_error: last?.error,
         // An archived one waits for no answer.
         ...(pendingQuestions.length > 0 && found.status !== "archived" ? { pending_questions: pendingQuestions } : {}),

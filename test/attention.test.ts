@@ -100,6 +100,17 @@ test("SQLite attention table persists question and secret across restart while r
   }
 });
 
+test("a long question's title is cut without halving an emoji", () => {
+  for (const pad of ["", "x"]) {
+    const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
+    const [question] = SAMPLE_QUESTION_PAYLOAD.questions;
+    const payload = { callId: "ask-1", questions: [{ ...question!, question: pad + "🚀".repeat(100) }] };
+    attn.open({ id: "ask-1", conversationId: "c1", kind: "question", payload });
+    const [title] = attn.questionSummaries("c1");
+    assert.ok(title?.endsWith("🚀…"), JSON.stringify(title?.slice(-4)));
+  }
+});
+
 test("input to a conversation with open cards: the owner's resolves them, other assistants' is held, secrets stay apart, and resolving twice changes nothing", () => {
   const changes: string[] = [];
   const unblocked: string[] = [];

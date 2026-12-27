@@ -3,13 +3,14 @@
 
 import { clientError } from "../client-errors.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
-import { clip, type RoutineIssueCategory } from "../gooko/helpers.ts";
+import type { RoutineIssueCategory } from "../gooko/helpers.ts";
 import { mainOf } from "../people.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { TimeSensitiveSource } from "../push/routing.ts";
 import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../push/time-sensitive.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { hangSuggestion } from "../tasks/dialog.ts";
 import { holdNote } from "./held.ts";
@@ -32,7 +33,7 @@ function scheduleSummary(schedule: ScheduleInfo, task: string | undefined) {
     ...(task ? { task } : {}),
     promptChars: prompt.length,
     ...(precheckScript ? { precheckChars: precheckScript.length } : {}),
-    ...(lastSummary ? { lastSummary: clip(lastSummary, 300) } : {}),
+    ...(lastSummary ? { lastSummary: cut(lastSummary, 300) } : {}),
   };
 }
 
@@ -45,12 +46,12 @@ function describeSteps(entries: readonly { entry: unknown }[]): string[] {
     const parts = Array.isArray(message.content) ? (message.content as { type?: string; text?: string; name?: string; arguments?: unknown }[]) : [];
     if (message.role === "assistant") {
       for (const part of parts) {
-        if (part.type === "text" && part.text?.trim()) steps.push(`said: ${clip(part.text.trim(), 400)}`);
-        if (part.type === "toolCall") steps.push(`called ${part.name}: ${clip(JSON.stringify(part.arguments ?? {}), 200)}`);
+        if (part.type === "text" && part.text?.trim()) steps.push(`said: ${cut(part.text.trim(), 400)}`);
+        if (part.type === "toolCall") steps.push(`called ${part.name}: ${cut(JSON.stringify(part.arguments ?? {}), 200)}`);
       }
     } else if (message.role === "toolResult" && message.isError) {
       const text = parts.map((part) => part.text ?? "").join(" ");
-      steps.push(`${message.toolName ?? "tool"} failed: ${clip(text.trim(), 300)}`);
+      steps.push(`${message.toolName ?? "tool"} failed: ${cut(text.trim(), 300)}`);
     }
   }
   return steps;
@@ -101,8 +102,8 @@ export async function handleRoutineDialog(
       }
       // Everything the call can be refused for is checked before anything is written: a call sent again after a
       // refusal does not find its own suggestion already there.
-      const title = clip(text("title")!, 120);
-      const body = clip(text("body")!, 4000);
+      const title = cut(text("title")!, 120);
+      const body = cut(text("body")!, 4000);
       if (input.time_sensitive === true && !active?.schedule.timeSensitive) timeSensitiveReason(input);
       const carried = hang();
       const limit = active?.schedule.notifyLimit;
@@ -161,9 +162,9 @@ export async function handleRoutineDialog(
         throw new Error("category must be one of auth, env, upstream, ambiguous, budget");
       }
       const category = rawCategory as RoutineIssueCategory;
-      const summary = clip(text("summary")!, 500);
+      const summary = cut(text("summary")!, 500);
       const rawEvidence = text("evidence", false);
-      const evidence = rawEvidence ? clip(rawEvidence, 2000) : undefined;
+      const evidence = rawEvidence ? cut(rawEvidence, 2000) : undefined;
       const retryable = input.retryable !== false;
       const active = ctx.activeRuns.get(row.id);
       if (!active) return { recorded: false, reason: "this run has already ended" };

@@ -1,4 +1,5 @@
 // Links and days as the task views say them. No React: tested from Node (test/desktop-tasks.test.ts).
+import { cut } from "../../../../../src/shared/message-format.ts";
 
 /** Days from `now` to the next `weekStart` (Sunday 0), 1 to 7: a week ahead on that day itself. */
 export const daysToWeekStart = (now: Date, weekStart: number): number => (weekStart - now.getDay() + 7) % 7 || 7;
@@ -24,6 +25,6 @@ export function linkLabel(link: string): string {
     return `${host.endsWith(".atlassian.net") ? "Jira" : "Linear"} · ${ticket.toUpperCase()}`;
   if (host.endsWith(".slack.com")) return `Slack · ${host.replace(/\.slack\.com$/, "")}`;
   const tail = path.split("/").filter(Boolean).at(-1) ?? "";
-  const short = tail.length > 28 ? `${tail.slice(0, 27)}…` : tail;
+  const short = cut(tail, 28);
   return short ? `${host} · ${short}` : host;
 }

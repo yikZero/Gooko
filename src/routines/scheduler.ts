@@ -13,6 +13,7 @@ import { type ClientLanguage, clientError, localizer, pick } from "../client-err
 import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { Store } from "../store.ts";
 import { DEFAULT_ROUTINE_TIMEOUT_MINUTES } from "../store-format.ts";
 import { validateSecretName } from "../vault/secrets.ts";
@@ -605,7 +606,7 @@ export class RoutineScheduler {
         if (scriptOnly) {
           commitCursor(cursors);
           const output = check.output || say("The script finished", "脚本已完成");
-          const summary = output.length > 500 ? `${output.slice(0, 500)}…` : output;
+          const summary = cut(output, 500);
           const deliverTo = this.#deliveryTarget(schedule);
           this.#store.finishScheduleRun(runId, { finishedAt: Date.now(), status: "ok", summary, result: output, deliverTo });
           this.#store.updateScheduleAfterRun(schedule.id, { lastRunAt: startedAt, lastStatus: "ok", lastSummary: summary });

@@ -1,6 +1,7 @@
 // Pure formatting helpers for background command notifications, structured `commands.details`, and agent tool views.
 
 import type { JobOutcomeDetail } from "../protocol.ts";
+import { cutLine } from "../shared/message-format.ts";
 import { logTail } from "./command.ts";
 import type { JobRecord } from "./jobs.ts";
 
@@ -12,11 +13,6 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-export const clipJobLine = (text: string, max: number): string => {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > max ? `${line.slice(0, max)}…` : line;
-};
-
 /** Builds structured `JobOutcomeDetail` directly from a `JobRecord` (no client regex reverse-parsing). */
 export function jobOutcomeDetail(job: JobRecord, readTail: (logPath: string, lines: number, chars: number) => string): JobOutcomeDetail {
   const duration = formatDuration((job.endedAt ?? job.startedAt) - job.startedAt);
@@ -26,7 +22,7 @@ export function jobOutcomeDetail(job: JobRecord, readTail: (logPath: string, lin
   return {
     id: job.id,
     description: job.description || job.id,
-    command: clipJobLine(job.command, 200),
+    command: cutLine(job.command, 200),
     outcome,
     duration,
     ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),

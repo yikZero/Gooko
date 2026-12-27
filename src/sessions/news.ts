@@ -6,10 +6,10 @@
 
 import { type FileRefRow, toFileObject } from "../files/types.ts";
 import { projectUserText } from "../files/user-entry.ts";
-import { clip, coalesceNotes, formatNotes } from "../gooko/helpers.ts";
+import { coalesceNotes, formatNotes } from "../gooko/helpers.ts";
 import type { FileObject, ProjectedNotesHeadline, RunResultCard } from "../protocol.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
-import { ATTACHMENT_ONLY_LINES } from "../shared/message-format.ts";
+import { ATTACHMENT_ONLY_LINES, cut } from "../shared/message-format.ts";
 import type { ConversationRow, EntryRow, NoteDetails, NotePriority, NoteRow, Store } from "../store.ts";
 import { textOf } from "../store-format.ts";
 import { runResultCard } from "./result-cards.ts";
@@ -48,7 +48,7 @@ export function ownerMessages(rows: readonly EntryRow[], maxChars = 400, command
         stripCommandKey: Boolean(row.commandKey),
       }),
     ).trim();
-    out.push({ seq: row.seq, at: Date.parse(entry.timestamp ?? "") || 0, text: clip(text || "(attachments only)", maxChars) });
+    out.push({ seq: row.seq, at: Date.parse(entry.timestamp ?? "") || 0, text: cut(text || "(attachments only)", maxChars) });
   }
   return out;
 }
@@ -113,7 +113,7 @@ export function personWords(store: Store, conversation: string, count: number | 
     if (text && text !== "(attachments only)" && !ATTACHMENT_ONLY_LINES.has(text)) {
       const cost = text.length + (texts.length ? MESSAGE_BREAK.length : 0);
       if (!texts.length) {
-        const kept = clip(text, budget - 1);
+        const kept = cut(text, budget);
         texts.unshift(kept);
         used = kept.length;
       } else if (used + cost <= budget) {
@@ -270,7 +270,7 @@ export function refreshNotes<T extends NoteLike>(notes: readonly T[], now: (subj
         details: undefined, // its run is no longer what the person reads
         text:
           `Session "${session.title}" (${note.subject}): what it reported at ${when(note.createdAt)} is out of date. ` +
-          `Your person has talked to it directly since (${count} message${count === 1 ? "" : "s"}; the latest, at ${when(last.at)}: "${clip(last.text, 300)}"), ` +
+          `Your person has talked to it directly since (${count} message${count === 1 ? "" : "s"}; the latest, at ${when(last.at)}: "${cut(last.text, 300)}"), ` +
           `and it is ${session.running ? "running again" : "idle"} now. Do not act on the earlier report; get_session_digest shows where it stands.`,
       };
     }

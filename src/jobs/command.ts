@@ -3,6 +3,7 @@
 // Pi (extensions/bash-to-background.ts), so a command that takes long can go from one to the other as it runs.
 import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { safeSlice } from "../shared/message-format.ts";
 
 /** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. The wrapper's own
  * messages ("Killed: 9 /bin/bash -c ...") stay out of the output, and it outlives a command that signals its whole
@@ -51,7 +52,7 @@ export function logTail(logPath: string, lines: number, chars: number): string {
       .filter((line, index, all) => index < all.length - 1 || line)
       .slice(-lines)
       .join("\n");
-    return tail.length > chars ? `…${tail.slice(-chars)}` : tail;
+    return tail.length > chars ? `…${safeSlice(tail, tail.length - chars)}` : tail;
   } catch {
     return "";
   } finally {

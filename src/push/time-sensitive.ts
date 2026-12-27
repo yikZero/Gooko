@@ -1,9 +1,9 @@
 // Emergencies an agent marks. A routine its person asked to
 // hear from at once sends them as agreed (ScheduleInfo.timeSensitive); an agent's own judgment is capped per person per
 // day and can be turned off (PersonSettings.aiTimeSensitive). How one is delivered is src/push/routing.ts and service.ts.
-import { clip } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { Store } from "../store.ts";
 import { calendarDay, personTimeZone } from "../time-zone.ts";
 
@@ -16,7 +16,7 @@ export type JudgedGrant = { readonly granted: true; readonly left: number } | { 
 export function timeSensitiveReason(input: Readonly<Record<string, unknown>>): string {
   const reason = typeof input.reason === "string" ? input.reason.replace(/\s+/g, " ").trim() : "";
   if (!reason) throw new Error("reason is required: one sentence on what happens if this waits until your person next looks");
-  return clip(reason, 300);
+  return cut(reason, 300);
 }
 
 /** Takes one of today's judged emergencies for the person (kept in the database, so a restart does not reset it), or says why not. */
