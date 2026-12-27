@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
-import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick } from "./client-errors.ts";
+import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick, wireError } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
@@ -42,8 +42,7 @@ import { pairingDesk } from "./server-pairing.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import { type ListenAddress, onlyOnItsMachine } from "./settings.ts";
 import { parseQuote } from "./shared/message-quote.ts";
-import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
-import type { RpcResult } from "./shared/rpc-contracts.ts";
+import type { RequestMethod } from "./shared/methods.ts";
 import type { SettingsSnapshot } from "./shared/rpc-results.ts";
 import type { Store } from "./store.ts";
 import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
@@ -667,7 +666,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // The address the server listens on now (the setting says what it is to be).
             return reply({ ...(result as Omit<SettingsSnapshot, "listenAddress">), listenAddress: listeningAddress() } satisfies SettingsSnapshot);
           } catch (error) {
-            return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language, clientCtx.role === "owner") });
+            return send({ t: "response", key: message.key, error: wireError(error, clientCtx.language, clientCtx.role === "owner") });
           }
         default:
           return send({ t: "error", message: "unexpected message" });
@@ -682,7 +681,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           const raw = JSON.parse(String(data)) as { t?: unknown; key?: unknown };
           if (clientCtx && isString(raw.key, 100)) {
             if (raw.t === "command") return send({ t: "ack", key: raw.key, status: "failed", error: "message too long or malformed" });
-            if (raw.t === "request") return send({ t: "response", key: raw.key, error: "malformed or unsupported request" });
+            if (raw.t === "request")
+              return send({ t: "response", key: raw.key, error: { code: "invalid_params", message: "malformed or unsupported request" } });
           }
         } catch {}
         if (!clientCtx) return socket.close(4400, "bad message");

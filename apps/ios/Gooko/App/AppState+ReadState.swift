@@ -58,7 +58,7 @@ extension AppState {
                 guard let self else { return }
                 let failed: Bool
                 do {
-                    _ = try await self.request(method: "mark_read", params: ["conversation": .string(id)])
+                    _ = try await self.request(method: .conversationsMarkRead, params: ["id": .string(id)])
                     failed = false
                 } catch {
                     failed = true

@@ -12,7 +12,6 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconClock, IconDotGrid1x3Horizontal, IconPause, IconPlusLarge } from "@/icons/central";
-import type { ScheduleHistoryRun } from "../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";

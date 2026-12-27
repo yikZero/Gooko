@@ -21,7 +21,7 @@ export function revokeDeviceOnServer(conn: RequestConnection, deviceId: string):
     };
     const onMessage = (msg: ServerMessage) => {
       if (msg.t === "response" && msg.key === key) {
-        finish(msg.error ? { kind: "refused", error: String(msg.error) } : { kind: "revoked" });
+        finish(msg.error ? { kind: "refused", error: msg.error.message } : { kind: "revoked" });
       }
     };
     const onStatus = (next: TransportStatus) => {
@@ -48,7 +48,7 @@ export function requestUpdateProxy(conn: RequestConnection, takeAnswer: (answer:
     };
     const onMessage = (msg: ServerMessage) => {
       if (msg.t !== "response" || msg.key !== key) return;
-      finish(() => (msg.error ? reject(new Error(String(msg.error))) : resolve(takeAnswer(msg.result))));
+      finish(() => (msg.error ? reject(new Error(msg.error.message)) : resolve(takeAnswer(msg.result))));
     };
     const timer = setTimeout(() => finish(() => reject(new Error(say("checkTimeout")))), 8_000);
     conn.on("message", onMessage);

@@ -7,7 +7,6 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChainLink1, IconCrossMedium, IconPlusLarge } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";

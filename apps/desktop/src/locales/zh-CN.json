@@ -1618,6 +1618,7 @@
   "update.licensesFailed": "无法打开许可文件",
   "error.notConnected": "未连接到服务端",
   "error.noAnswer": "服务端没有回应，稍后重试",
+  "error.noAnswerChange": "服务端没有回应，请确认是否已生效",
   "error.disconnected": "连接断了，重连后确认是否已生效",
   "error.generic": "出错了，请重试",
   "common.close": "关闭",

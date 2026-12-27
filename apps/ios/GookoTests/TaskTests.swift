@@ -253,8 +253,8 @@ struct TaskTests {
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         // Not connected: a request that goes out is refused, and the refusal is said.
         for send in [
-            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, "task_reopen", "s-1") },
-            { $0.request(app, "task_park", ["id": .string("s-1")]) { _ in } },
+            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, .tasksReopen, "s-1") },
+            { $0.request(app, .tasksPark, ["id": .string("s-1")]) { _ in } },
         ] {
             let desk = TaskDesk()
             send(desk)

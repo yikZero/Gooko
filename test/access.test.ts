@@ -11,6 +11,7 @@ import { mainOf } from "../src/people.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { startServer } from "../src/server.ts";
+import type { WireError } from "../src/shared/error-codes.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore, zhError } from "./helpers.ts";
 
@@ -319,7 +320,7 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
   const save = async (params: Record<string, unknown>) => {
     const answer = next("response");
     ws.send(JSON.stringify({ t: "request", key: "d", method: "conversations.draft.save", params: { id: "s-bob", text: "hi", ...params } }));
-    return (await answer) as { result?: { applied: boolean }; error?: string };
+    return (await answer) as { result?: { applied: boolean }; error?: WireError };
   };
   const theirs = "b".repeat(64);
   store.files.upsertFile({ id: theirs, sniffedType: "image/png", size: 12 });
@@ -328,5 +329,5 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
   assert.equal((await save({ updatedAt: now })).result?.applied, true);
   // A device that was away sends what it wrote before; the file it had attached was cleaned up since.
   assert.equal((await save({ updatedAt: now - 60_000, fileIds: [{ id: "c".repeat(64) }] })).result?.applied, false);
-  assert.match((await save({ updatedAt: now + 1, fileIds: [{ id: theirs }] })).error ?? "", /File not found/);
+  assert.match((await save({ updatedAt: now + 1, fileIds: [{ id: theirs }] })).error?.message ?? "", /File not found/);
 });

@@ -3,7 +3,6 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ModelLoginView, ModelProvider } from "../../../../../src/model-auth/types.ts";
-import type { ModelSignIns } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type LoginMethod, type LoginStep, loginEnded, loginStep, mayBeBlank, ownWay } from "./loginFlow.ts";

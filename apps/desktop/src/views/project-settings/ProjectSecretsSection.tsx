@@ -13,7 +13,7 @@ import { IconKey1, IconTrashCan } from "@/icons/central";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
-import type { GookoClient, SecretsSnapshot } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago } from "../../time.ts";

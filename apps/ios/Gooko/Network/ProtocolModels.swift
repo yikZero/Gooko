@@ -452,7 +452,7 @@ public enum ClientMessage: Sendable, Encodable {
     case unsubscribe(conversation: String)
     case history(conversation: String, beforeSeq: Int, limit: Int? = nil)
     case command(key: String, conversation: String, command: Command)
-    case request(key: String, method: String, params: [String: JSONValue])
+    case request(key: String, method: RpcMethod, params: [String: JSONValue])
 
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
@@ -612,7 +612,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case tasks([TaskInfo], suggestions: [SuggestionInfo] = [], counts: TaskCounts? = nil)
     /// What the app icon counts on this device, whenever it changes.
     case badge(Int)
-    case response(key: String, result: JSONValue?, error: String?)
+    case response(key: String, result: JSONValue?, error: WireError?)
     case error(message: String)
     case paired(deviceId: String, token: String)
     case pairFailed(reason: String)
@@ -665,7 +665,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
             self = .response(
                 key: try c.decode(String.self, forKey: .key),
                 result: try c.decodeIfPresent(JSONValue.self, forKey: .result),
-                error: try c.decodeIfPresent(String.self, forKey: .error)
+                error: try c.decodeIfPresent(WireError.self, forKey: .error)
             )
         case "error":
             self = .error(message: try c.decode(String.self, forKey: .message))

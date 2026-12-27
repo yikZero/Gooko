@@ -154,7 +154,7 @@ test("server welcome carries host/self context and broadcasts live presence acro
     assert.equal(errMsg.t, "response");
     if (errMsg.t === "response") {
       assert.equal(errMsg.key, "bad-req-1");
-      assert.ok(errMsg.error);
+      assert.equal(errMsg.error?.code, "invalid_params");
     }
 
     // A member's device is welcomed as that person.

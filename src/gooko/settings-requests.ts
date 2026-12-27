@@ -290,7 +290,7 @@ async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: reado
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
 
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
-export function settingsAnswers(ctx: GookoRequestContext, { params, client }: RequestCall): Answers<"settings"> {
+export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"settings"> {
   return {
     "settings.get": () => ctx.settingsSnapshot(client.userId),
     "settings.update": async ({ params }) => {

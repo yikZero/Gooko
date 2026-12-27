@@ -2590,7 +2590,10 @@
     "message": {
       "t": "response",
       "key": "r2",
-      "error": "Not found"
+      "error": {
+        "code": "not_found",
+        "message": "Not found"
+      }
     }
   },
   {

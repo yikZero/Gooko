@@ -12,7 +12,6 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge, IconSettingsGear2, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";

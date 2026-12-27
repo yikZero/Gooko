@@ -11,7 +11,6 @@ import type {
   Command,
   ConversationInfo,
   DraftRecord,
-  FileInputSpec,
   FileObject,
   HistoryAroundResponse,
   HostInfo,
@@ -19,7 +18,6 @@ import type {
   MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
-  QueuedMessage,
   RequestMethod,
   SearchResponse,
   SecretScope,
@@ -33,7 +31,7 @@ import type {
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import { requestFrame } from "../../../src/shared/request-frame.ts";
-import type { RequestArgs, RpcParams, RpcResult } from "../../../src/shared/rpc-contracts.ts";
+import type { RequestArgs, RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
@@ -60,6 +58,7 @@ import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
 import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
+import { noAnswer, RequestError, unreachable } from "./requestError.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -478,7 +477,7 @@ export class GookoClient {
     this.#earlier.dispose();
     for (const timer of this.#draftClearTimers.values()) clearTimeout(timer);
     this.#draftClearTimers.clear();
-    for (const request of [...this.#requests.values()]) request.reject(new Error(t("error.disconnected")));
+    for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
     this.#requests.clear();
     for (const [key, resolve] of [...this.#pending]) {
       this.#pending.delete(key);
@@ -610,7 +609,7 @@ export class GookoClient {
    */
   request<M extends RequestMethod>(method: M, ...[params = {}, key = crypto.randomUUID(), timeoutMs = 60_000]: RequestArgs<M>): Promise<RpcResult<M>> {
     return new Promise<RpcResult<M>>((resolve, reject) => {
-      const timer = setTimeout(() => fail(new Error(t("error.noAnswer"))), timeoutMs);
+      const timer = setTimeout(() => fail(noAnswer(method)), timeoutMs);
       let entry!: { resolve: (result: unknown) => void; reject: (error: Error) => void };
       const done = () => {
         clearTimeout(timer);
@@ -626,11 +625,11 @@ export class GookoClient {
       };
       entry = { resolve: succeed, reject: fail };
       const existing = this.#requests.get(key);
-      if (existing) existing.reject(new Error(t("error.noAnswer")));
+      if (existing) existing.reject(noAnswer(method));
       this.#requests.set(key, entry);
       void this.#send(requestFrame(key, method, params, language()))
-        .then((sent) => !sent && fail(new Error(t("error.notConnected"))))
-        .catch(() => fail(new Error(t("error.notConnected"))));
+        .then((sent) => !sent && fail(unreachable(t("error.notConnected"))))
+        .catch(() => fail(unreachable(t("error.notConnected"))));
     });
   }
 
@@ -822,7 +821,7 @@ export class GookoClient {
       this.#awaitingSnapshot.clear();
       this.#prefetching.clear();
       this.#earlier.disconnected();
-      for (const request of [...this.#requests.values()]) request.reject(new Error(t("error.disconnected")));
+      for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
       // Sent but not acknowledged: Gooko may or may not have it.
       for (const [key, resolve] of [...this.#pending]) {
         this.#pending.delete(key);
@@ -922,7 +921,7 @@ export class GookoClient {
         return;
       case "response": {
         const request = this.#requests.get(message.key);
-        if (message.error) request?.reject(new Error(message.error));
+        if (message.error) request?.reject(new RequestError(message.error));
         else request?.resolve(message.result);
         return;
       }

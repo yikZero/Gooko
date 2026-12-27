@@ -3,6 +3,7 @@
 import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
+import type { WireError } from "./shared/error-codes.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
 import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
@@ -1932,7 +1933,7 @@ export type ServerMessage =
    * less the conversation this device has on screen.
    */
   | { readonly t: "badge"; readonly badge: number }
-  | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: string }
+  | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: WireError }
   | { readonly t: "error"; readonly message: string }
   | { readonly t: "paired"; readonly deviceId: string; readonly token: string }
   | { readonly t: "pair_failed"; readonly reason: string }

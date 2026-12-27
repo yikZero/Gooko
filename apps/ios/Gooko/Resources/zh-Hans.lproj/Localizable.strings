@@ -187,7 +187,8 @@
 "error.transport.handshakeTimeout" = "连接超时（%@）";
 "error.transport.closedBeforeOpen" = "建立连接前已断开（%@：%@）";
 "error.transport.pairingFailed" = "配对失败：%@";
-"error.transport.requestTimeout" = "请求超时（%@），稍后重试";
+"error.transport.requestTimeout" = "服务端没有回应，稍后重试";
+"error.transport.requestTimeoutChange" = "服务端没有回应，请确认是否已生效";
 "error.transport.revoked" = "这台设备已被移除，请重新扫码配对";
 "error.transport.unauthorized" = "设备凭证已失效，请重新扫码配对";
 "error.transport.disconnected" = "连接已断开";

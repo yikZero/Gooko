@@ -14,7 +14,7 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { IconPlugin1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { fontSize, lineHeight } from "@/theme/tokens.stylex";
-import type { DiscoveredMcpServer, GookoClient, McpServerConfig } from "../../client.ts";
+import type { DiscoveredMcpServer, GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { errorText } from "../settings/queries.ts";

@@ -6,7 +6,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import type { ContextMenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import { IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
-import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../../client.ts";
+import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { errorText, settingsKeys } from "../settings/queries.ts";

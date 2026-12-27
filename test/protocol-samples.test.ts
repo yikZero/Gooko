@@ -1161,7 +1161,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
   { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
-  { name: "response, failed", message: { t: "response", key: "r2", error: "Not found" } },
+  { name: "response, failed", message: { t: "response", key: "r2", error: { code: "not_found", message: "Not found" } } },
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },
   { name: "pair_failed", message: { t: "pair_failed", reason: "expired" } },

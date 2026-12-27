@@ -138,13 +138,14 @@ public final class AppState {
                 return .object(obj)
             }
             var params: [String: JSONValue] = [
-                "conversation": .string(conversation),
+                "id": .string(conversation),
                 "text": .string(draft.text),
                 "updatedAt": .number(draft.updatedAt),
                 "fileIds": .array(fileIds),
             ]
             if let quote = draft.quote { params["quote"] = quote.json }
-            return (try? await self.request(method: "save_draft", params: params, timeout: .seconds(8))) != nil
+            return (try? await self.request(method: .conversationsDraftSave, params: params, timeout: .seconds(8)))
+                != nil
         }
     }
 
@@ -313,7 +314,7 @@ public final class AppState {
             _ = await connection.send(
                 .request(
                     key: UUID().uuidString,
-                    method: "revoke_device",
+                    method: .devicesRevoke,
                     params: ["id": .string(deviceId)]
                 )
             )
@@ -416,10 +417,10 @@ public final class AppState {
                 params["kinds"] = .array(kinds.map { .string($0) })
             }
             if let project {
-                params["project"] = .string(project)
+                params["projectId"] = .string(project)
             }
             do {
-                let result = try await request(method: "search", params: params, timeout: .seconds(10))
+                let result = try await request(method: .conversationsSearch, params: params, timeout: .seconds(10))
                 if Task.isCancelled { return (.empty, false) }
                 let decoded = try? await result?.read(SearchResponse.self)
                 if Task.isCancelled { return (.empty, false) }
@@ -512,14 +513,15 @@ public final class AppState {
     ) async -> HistoryAroundResponse? {
         guard connectionStatus == .connected else { return nil }
         let params: [String: JSONValue] = [
-            "conversation": .string(id),
+            "id": .string(id),
             "seq": .number(Double(max(0, seq))),
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
         guard
             let decoded = try? await fetch(
-                HistoryAroundResponse.self, method: "history_around", params: params, timeout: .seconds(15)),
+                HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params,
+                timeout: .seconds(15)),
             !Task.isCancelled
         else { return nil }
         await showWindow(decoded, conversation: id)
@@ -600,7 +602,7 @@ public final class AppState {
     }
 
     public func request(
-        method: String,
+        method: RpcMethod,
         params: [String: JSONValue] = [:],
         timeout: Duration = .seconds(30)
     ) async throws -> JSONValue? {
@@ -647,8 +649,8 @@ public final class AppState {
         guard connectionStatus == .connected else { return }
         Task {
             _ = try? await request(
-                method: "dismiss_interrupted",
-                params: ["conversation": .string(id), "keys": .array(keys.map(JSONValue.string))])
+                method: .conversationsUnsentDismiss,
+                params: ["id": .string(id), "keys": .array(keys.map(JSONValue.string))])
         }
     }
 
@@ -794,7 +796,7 @@ public final class AppState {
             guard let pending = pendingRequests.removeValue(forKey: key) else { return }
             pending.timeoutTask.cancel()
             if let error {
-                pending.continuation.resume(throwing: TransportError.requestFailed(error))
+                pending.continuation.resume(throwing: TransportError.requestFailed(error.message))
             } else {
                 pending.continuation.resume(returning: result)
             }

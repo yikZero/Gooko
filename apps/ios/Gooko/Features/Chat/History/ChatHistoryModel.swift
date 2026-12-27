@@ -113,7 +113,7 @@ final class ChatHistoryModel {
             return (ConversationRecordsResponse(records: records, cursor: nil, indexing: nil), true)
         }
         var params: [String: JSONValue] = [
-            "conversation": .string(conversation),
+            "id": .string(conversation),
             "kind": .string(search.kind.rawValue),
         ]
         if !search.query.isEmpty { params["query"] = .string(search.query) }
@@ -123,7 +123,7 @@ final class ChatHistoryModel {
         }
         if let cursor { params["cursor"] = .string(cursor) }
         let response = try await appState.fetch(
-            ConversationRecordsResponse.self, method: "conversation_records", params: params)
+            ConversationRecordsResponse.self, method: .conversationsRecordsList, params: params)
         return (response, false)
     }
 

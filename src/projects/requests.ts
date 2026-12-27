@@ -3,7 +3,6 @@
 import { realpathSync } from "node:fs";
 import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
-import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import { serverEnv } from "../home.ts";
 import {

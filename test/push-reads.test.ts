@@ -167,7 +167,7 @@ test("mark_read from a Mac nobody is at leaves the conversation unread and the p
         const message = JSON.parse(String(raw)) as ServerMessage;
         if (message.t === "welcome") resolve({ ws, ask });
         if (message.t === "response") {
-          if (message.error) throw new Error(String(message.error));
+          if (message.error) throw new Error(message.error.message);
           waiting.get(message.key)?.(message.result);
         }
       });

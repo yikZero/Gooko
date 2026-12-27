@@ -1618,6 +1618,7 @@
   "update.licensesFailed": "Couldn’t open the licenses file",
   "error.notConnected": "Not connected to the server",
   "error.noAnswer": "The server didn’t respond. Try again later.",
+  "error.noAnswerChange": "The server didn’t respond. Check whether it took effect.",
   "error.disconnected": "Connection lost. Check whether it took effect once reconnected.",
   "error.generic": "Something went wrong. Try again.",
   "common.close": "Close",

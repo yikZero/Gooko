@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPhone, IconQrCode, IconTextEdit, IconTrashCan } from "@/icons/central";
-import type { DeviceInfo, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
+import type { DeviceInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";

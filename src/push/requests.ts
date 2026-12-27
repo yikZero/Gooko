@@ -2,7 +2,6 @@
 
 import { clientError } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
-import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 
 export function pushAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"push"> {

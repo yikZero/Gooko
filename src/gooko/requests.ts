@@ -60,7 +60,7 @@ import { assistantMemory, assistantMemoryFile, assistantProfile, keepAssistantMo
 import type { FirstModel } from "./first-model.ts";
 import type { CreateSession } from "./helpers.ts";
 import { avatarChoices } from "./identity.ts";
-import { saveSettingsRequest, settingsAnswers, type settingsSnapshot } from "./settings-requests.ts";
+import { settingsAnswers, type settingsSnapshot } from "./settings-requests.ts";
 import { skillAnswers } from "./skill-requests.ts";
 
 export interface GookoRequestContext {

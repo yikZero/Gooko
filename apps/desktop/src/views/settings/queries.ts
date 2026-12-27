@@ -3,9 +3,7 @@
 import { noop, type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { RequestMethod } from "../../../../../src/protocol.ts";
-import type { SetupStatus } from "../../../../../src/setup/types.ts";
-import type { ModelSignIns, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
-import type { AutomationStatusResponse, GookoClient } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 
 export const settingsKeys = {
   snapshot: ["settings", "snapshot"],

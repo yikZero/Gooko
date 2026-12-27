@@ -232,3 +232,7 @@ export type RequestMethod = keyof typeof METHODS;
 export type MethodsIn<A extends MethodArea> = { [M in RequestMethod]: (typeof METHODS)[M]["area"] extends A ? M : never }[RequestMethod];
 
 export const methodSpec = (method: RequestMethod): MethodSpec => METHODS[method];
+
+/** Whether a method only looks, so asking again does no harm: its verb says so (docs/api.md). */
+export const readsOnly = (method: RequestMethod): boolean =>
+  /\.(get|list|search|browse|preview|discover|parse|check|probe|diagnose|test|suggest)(?=[A-Z]|$)/.test(method);

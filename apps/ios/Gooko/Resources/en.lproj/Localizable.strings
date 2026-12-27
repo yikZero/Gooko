@@ -187,7 +187,8 @@
 "error.transport.handshakeTimeout" = "Connection timed out (%@)";
 "error.transport.closedBeforeOpen" = "Closed before handshake (%@: %@)";
 "error.transport.pairingFailed" = "Pairing failed: %@";
-"error.transport.requestTimeout" = "Request timed out (%@). Try again.";
+"error.transport.requestTimeout" = "The server didn’t respond. Try again later.";
+"error.transport.requestTimeoutChange" = "The server didn’t respond. Check whether it took effect.";
 "error.transport.revoked" = "This device was removed. Scan the QR code to pair again.";
 "error.transport.unauthorized" = "Device credentials no longer work. Scan the QR code to pair again.";
 "error.transport.disconnected" = "Disconnected";
