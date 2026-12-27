@@ -816,6 +816,31 @@ test("what else tells the person: an assistant's question on a task, a turn that
   store.close();
 });
 
+test("a session whose first message was not sent has stopped on its person, until a message reaches it", () => {
+  const { store, host, tasks, watch, sent, running } = setup("task-unsent");
+  const id = "session-unsent";
+  store.upsertConversation({ id, kind: "session", cwd: "/tmp", title: "发版", userId: TEST_USER, ownerConversation: TEST_MAIN, firstMessage: "发版" });
+  watch.sync();
+  // On its way, it is not lost.
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle" });
+  store.markFirstUnsent(id);
+  watch.sync();
+  const { attention, reason, line } = tasks.get(id)!.status;
+  assert.deepEqual({ attention, reason, line }, { attention: "blocked", reason: "failed", line: "The first message wasn’t sent" });
+  assert.deepEqual(
+    sent.map((event) => event.body),
+    ["Stopped on an error: The first message wasn’t sent"],
+  );
+  // Sent again: it runs, and nothing is left to mark.
+  store.clearFirstMessage(id);
+  running.add(id);
+  assert.equal(sessionFactsOf(store, host, id).phase, "running");
+  running.delete(id);
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle" });
+  watch.stop();
+  store.close();
+});
+
 test("what a person asked to note is told apart, only from a conversation, and about a project of theirs", async () => {
   const { store, call, main, home, watch } = setup("task-noted");
   const repo = scratch("task-noted-repo");
