@@ -44,7 +44,7 @@ struct DataExportView: View {
         Toggle(isOn: $withFiles) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.t("export.withFiles")).font(GookoFont.body)
-                Text(bytes.formatted(.byteCount(style: .file))).font(GookoFont.meta).foregroundStyle(.secondary)
+                Text(FileSize.text(bytes)).font(GookoFont.meta).foregroundStyle(.secondary)
             }
         }
     }
