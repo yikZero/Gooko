@@ -1030,7 +1030,7 @@ export class SearchIndex {
     // 1. Conversations (including archived sessions; excludes `kind = 'run'`).
     if (wantConversations && rawQuery.length > 0) {
       const convRows = this.#stmt(
-        `SELECT id, kind, title, project, branch, status, created_at, last_activity_at, last_preview
+        `SELECT id, kind, title, project, branch, status, created_at, last_activity_at, last_preview, done_at
          FROM conversations
          WHERE kind != 'run'
            AND (? = 1 OR status != 'archived')
@@ -1047,9 +1047,10 @@ export class SearchIndex {
         created_at: number;
         last_activity_at: number | null;
         last_preview: string | null;
+        done_at: number | null;
       }[];
 
-      const scored: { hit: SearchConversationHit; score: number }[] = [];
+      const scored: { hit: SearchConversationHit; finished: boolean; score: number }[] = [];
       for (const row of convRows) {
         const pr = prLookup?.(row.id);
         const fields = [row.title, row.branch ?? "", row.project ?? "", row.last_preview ?? "", pr ? `#${pr.number} ${pr.url}` : ""];
@@ -1060,10 +1061,10 @@ export class SearchIndex {
         if (titleLower === lowerQuery) score += 100;
         else if (titleLower.includes(lowerQuery)) score += 60;
         if (row.branch?.toLowerCase().includes(lowerQuery)) score += 45;
-        if (row.status !== "archived") score += 15;
         if (row.kind === "main" || row.kind === "assistant") score += 10;
         scored.push({
           score,
+          finished: row.status === "archived" || row.done_at !== null,
           hit: {
             id: row.id,
             kind: row.kind,
@@ -1077,7 +1078,8 @@ export class SearchIndex {
           },
         });
       }
-      scored.sort((a, b) => b.score - a.score || b.hit.updatedAt - a.hit.updatedAt);
+      // Open ones first, so they are not buried under the finished, nor cut off with them.
+      scored.sort((a, b) => Number(a.finished) - Number(b.finished) || b.score - a.score || b.hit.updatedAt - a.hit.updatedAt);
       for (const item of scored.slice(0, Math.min(limit, 12))) conversations.push(item.hit);
     }
 

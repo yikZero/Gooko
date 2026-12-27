@@ -1299,6 +1299,7 @@ export interface DiscoveredMcpServer extends McpImportPreview {
 export type SearchEntityKind = "link" | "pr" | "ticket" | "file";
 export type SearchResultKind = "conversation" | "message" | SearchEntityKind;
 
+/** In a search's answer the open ones come before the finished (put away, or done), whatever matches better. */
 export interface SearchConversationHit {
   readonly id: string;
   readonly kind: "main" | "assistant" | "session";

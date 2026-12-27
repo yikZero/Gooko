@@ -351,7 +351,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       );
     }
     if (tab === "all" || tab === "sessions") {
-      // Open ones first, so they are not buried under the finished.
+      // The server lists open ones first; what only matched here goes between them and the finished.
       const serverConvHits = (response?.conversations ?? []).filter((c) => c.kind === "session");
       const openRows = serverConvHits.filter((c) => !finished(c)).map(toConversationRow);
       const finishedRows = serverConvHits.filter(finished).map(toConversationRow);
