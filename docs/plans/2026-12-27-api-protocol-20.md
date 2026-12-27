@@ -1,6 +1,6 @@
 # One API for the apps: names, types and errors (protocol 20)
 
-> No issue · Status: discussing
+> No issue · Status: in progress (P1 done)
 
 ## Background
 
@@ -119,7 +119,7 @@ makes them true (P3). Before that they would describe an API that is not there.
 - Rules that hang on more than an ID stay in `src/access.ts` by method name: shared integrations, and which settings a
   member may change. Those names are typed `RequestMethod`, so the rename cannot miss one.
 
-### The contract (a new file beside it)
+### The contract (`src/shared/rpc-contracts.ts`)
 
 ```ts
 export interface RpcContracts {
@@ -131,7 +131,7 @@ export interface RpcContracts {
 - `client.request("schedules.runs.get", { runId })` knows its result, with no `<T>`.
 - The settings answer is put together in three places (`userContext` in `src/access.ts`, `listenAddress` in
   `src/server.ts`): its handler returns its part, and the contract types the whole that is sent.
-- Result types the desktop app keeps for itself move here (`apps/desktop/src/views/settings/types.ts` and others).
+- The result types the desktop app had for itself are in `src/shared/rpc-results.ts`, one of each.
 
 ### iOS
 
@@ -147,7 +147,7 @@ export interface RpcContracts {
 | Check | Holds |
 |---|---|
 | `tsc` | Table and contract have the same methods; every method has a handler with its result; every ID param has a kind |
-| Biome (a rule like `scripts/biome/typed-ipc.grit`) | No `client.request<…>`, no request frame built by hand outside the transport and one typed helper for the main process (`apps/desktop/electron/server-requests.ts`, used by `presence.ts` too) |
+| Biome (`scripts/biome/request-frame.grit`) | No request frame built by hand: `requestFrame` types its params, for the window and the main process |
 | `scripts/guard.mjs` | The form of a name; no param called `op` or `action`; the iOS enum; one protocol number in both apps |
 | Tests | Below |
 | Review (`REVIEW.md`) | The right domain and verb, the right code, a message that helps |
@@ -158,8 +158,10 @@ No lint rule against `throw new Error` in handlers: such an error arrives as `fa
 
 `main` can be released after each of them. P1 and P2 do not change what goes over the wire.
 
-- [ ] **P1 Types.** The contract for today's names, handler maps, typed `client.request`, the desktop app's own copies
-      gone. Mistakes it finds in today's types are fixed here.
+- [x] **P1 Types.** The contract for today's names, handler maps (`src/gooko/answers.ts`), typed `client.request`, the
+      desktop app's own copies gone. Request frames are built in one place (`src/shared/request-frame.ts`), which a
+      Biome rule holds. `VariedMethod` in the contract is only for the three methods whose answer depends on their
+      params: it goes with them in P3.
 - [ ] **P2 Safety.** `ids` and `whileRestarting` in the table for today's names, with today's behaviour; `authorize`
       fails closed; error codes inside the server (`src/client-errors.ts`), not sent yet. The six methods that carry a
       second one keep their own checks until P3 splits them. `toggle_skill` takes any ID today, another person's
