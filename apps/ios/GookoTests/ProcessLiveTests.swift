@@ -457,20 +457,19 @@ struct ProcessLiveTests {
         #expect(stoppedOlder.autoOpenProcessKey == nil)
     }
 
-    @Test("A failed step says so in a word after it, in the step's usual gray instead of red")
+    @Test("A failed step looks like any other step: no word after it, and the usual gray")
     func failedStepIsQuiet() {
         let label = ToolStepLabel(verb: .run, target: "./x.sh", activity: .script)
         let failed = ProcessStep.tool(
             id: "f", name: "bash", summary: "运行 x.sh", isError: true, output: "timeout", isRunning: false,
             detail: ToolStepDetail(label: label, input: ""))
         let drawn = layout([failed], streaming: false, expanded: ["proc:p"])
+        let words = label.text(running: false)
         let line = drawn.nodes.compactMap { node -> NSAttributedString? in
-            if case .text(_, let text) = node, text.attributed.string.hasSuffix(L10n.t("common.failed")) {
-                return text.attributed
-            }
+            if case .text(_, let text) = node, text.attributed.string.hasPrefix(words) { return text.attributed }
             return nil
         }.first
-        #expect(line != nil)
+        #expect(line?.string == words)
         if let line, let color = line.attribute(.ctForegroundColor, at: 0, effectiveRange: nil) {
             #expect((color as! CGColor) == palette.secondaryLabel)
         }
