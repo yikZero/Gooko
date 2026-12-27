@@ -43,6 +43,8 @@ export const colors = stylex.defineConsts({
   focus: "var(--gooko-focus)",
   composerBorder: "var(--gooko-composer-border)",
   imgHairline: "var(--gooko-img-hairline)",
+  /** Dark-mode-only hairline for avatars and icons (transparent in light mode). */
+  darkHairline: "var(--gooko-dark-hairline)",
   cmdBackdrop: "var(--gooko-cmd-backdrop)",
   navAssistantHover: "var(--gooko-nav-assistant-hover)",
   navAssistantSelect: "var(--gooko-nav-assistant-select)",

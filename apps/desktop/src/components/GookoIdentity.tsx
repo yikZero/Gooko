@@ -3,8 +3,8 @@
 import { createContext, useContext } from "react";
 import { avatarSvg } from "../../../../src/avatar.ts";
 import type { AvatarArt, AvatarSpec } from "../../../../src/protocol.ts";
-// Drawn for small sizes, which is every size an avatar has here; the full picture is GookoFace's.
-import gookoAvatarUrl from "../assets/gooko-avatar-small.svg";
+// The new shaded Gooko logo everywhere, matching GookoFace and the app icon.
+import gookoAvatarUrl from "../assets/gooko-avatar.svg";
 import starlightAvatarUrl from "../assets/starlight-avatar.svg";
 import { fileResolver } from "../files/resolver.ts";
 

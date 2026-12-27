@@ -2,7 +2,7 @@
 // health without auto-restarting, and always confirm addresses & fingerprint before redeeming a remote pairing link.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,11 +10,11 @@ import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Fold } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextButton } from "@/components/ui/TextButton";
-import { IconArrowRotateClockwise, IconChainLink1, IconExclamationTriangle, IconStorage } from "@/icons/central";
+import { IconArrowRotateClockwise, IconChainLink1, IconClock, IconExclamationTriangle, IconLock, IconProcessor, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, PairByCode as PairTarget, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
-import { Icon } from "../icon.tsx";
+import { Icon, type IconComponent } from "../icon.tsx";
 import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, pathBlocked, shortFingerprint } from "../pairing.ts";
 import { styles } from "./Onboarding.styles.ts";
 import { GookoFace } from "./onboarding/GookoFace.tsx";
@@ -234,7 +234,10 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       {step === "choose" ? (
         <OnboardingHead title={t("onboarding.title")} tagline={t("onboarding.tagline")} />
       ) : step === "local" ? (
-        <OnboardingHead title={t("onboarding.localStepTitle")} subtitle={local && !local.running && !local.launchdInstalled ? accessNote : undefined} />
+        <OnboardingHead
+          title={t("onboarding.localStepTitle")}
+          subtitle={local && !local.running && !local.launchdInstalled ? t("onboarding.localStepHint") : undefined}
+        />
       ) : (
         <OnboardingHead
           title={t(parsedLink ? "onboarding.confirmTitle" : "onboarding.remoteTitle")}
@@ -393,6 +396,17 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             </div>
           ) : local?.canInstall ? (
             <div {...stylex.props(styles.statusPanel)}>
+              <ul {...stylex.props(styles.factCard)}>
+                <LocalFact icon={IconClock} title={t("onboarding.localFactBackgroundTitle")}>
+                  {t("onboarding.localFactBackgroundDesc")}
+                </LocalFact>
+                <LocalFact icon={IconLock} title={t("onboarding.localFactLocalTitle")}>
+                  {t("onboarding.localFactLocalDesc")}
+                </LocalFact>
+                <LocalFact icon={IconProcessor} title={t("onboarding.localFactAccessTitle")}>
+                  {accessNote}
+                </LocalFact>
+              </ul>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button xstyle={styles.cta} loading={localBusy} onClick={() => void installLocal()}>
                   {installStep ? t(`onboarding.localStep.${installStep}`) : t("onboarding.localInstall")}
@@ -542,3 +556,16 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 }
 
 /** One thing installing means, in a word and a sentence. */
+function LocalFact({ icon, title, children }: { icon: IconComponent; title: string; children: ReactNode }) {
+  return (
+    <li {...stylex.props(styles.factRow)}>
+      <span aria-hidden="true" {...stylex.props(styles.factIcon)}>
+        <Icon icon={icon} />
+      </span>
+      <div {...stylex.props(styles.factText)}>
+        <span {...stylex.props(styles.factTitle)}>{title}</span>
+        <p {...stylex.props(styles.factDesc)}>{children}</p>
+      </div>
+    </li>
+  );
+}

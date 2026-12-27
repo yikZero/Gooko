@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, controlHeight, fontSize, layout, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, layout, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -115,8 +115,62 @@ export const styles = stylex.create({
     color: colors.text,
     textWrap: "pretty",
   },
-  // What installing means: a word in ink and a sentence each, so it can be read at a glance or in full.
-  // Quiet beside the button: the line is read first.
+  // Quiet 3-row card matching Step 2 (`SignInChoices`) so Step 1 feels just as calm and structured.
+  factCard: {
+    margin: 0,
+    padding: 0,
+    listStyleType: "none",
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+    borderRadius: radii.lg,
+    backgroundColor: colors.tray,
+  },
+  factRow: {
+    position: "relative",
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingBlock: 12,
+    paddingInline: 16,
+    "::before": {
+      content: { default: '""', ":first-child": "none" },
+      position: "absolute",
+      top: 0,
+      insetInlineStart: 48,
+      insetInlineEnd: 16,
+      height: "0.5px",
+      backgroundColor: colors.line,
+    },
+  },
+  factIcon: {
+    display: "grid",
+    flexShrink: 0,
+    placeItems: "center",
+    width: 20,
+    height: 20,
+    color: colors.muted,
+  },
+  factText: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    minWidth: 0,
+  },
+  factTitle: {
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    fontWeight: 500,
+    color: colors.strong,
+  },
+  factDesc: {
+    margin: 0,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    color: colors.muted,
+    textWrap: "pretty",
+  },
+  // Quiet beside the text: the sentence is read first.
   noteLink: {
     color: { default: "inherit", ":hover": colors.ink },
     whiteSpace: "nowrap",
@@ -232,8 +286,17 @@ export const styles = stylex.create({
   },
   // The main action first, then the others beside it as text; they wrap in a language that needs the room.
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  // First-run setup has one thing to press a page: its buttons are the largest, as high as its fields.
-  cta: { height: controlHeight.lg, minWidth: 88, paddingInlineStart: 16, paddingInlineEnd: 16 },
+  // Intentional exception to the app's button scale (`controlHeight.lg`, 6 px radius): first-run onboarding has one
+  // main action per page, so all onboarding buttons share a taller, rounder proportion by design.
+  cta: {
+    height: 36,
+    minWidth: 96,
+    paddingInlineStart: 16,
+    paddingInlineEnd: 16,
+    borderRadius: radii.md,
+    fontSize: fontSize.title,
+    lineHeight: lineHeight.title,
+  },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
   // Where the code is: a quiet disclosure under the form (the chevron trails).

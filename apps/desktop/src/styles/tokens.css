@@ -60,6 +60,8 @@
   --gooko-bubble-main-edge: light-dark(transparent, rgba(164, 200, 236, 0.14));
   --gooko-focus: light-dark(color-mix(in srgb, var(--gooko-accent) 48%, transparent), color-mix(in srgb, var(--gooko-accent) 55%, transparent));
   --gooko-img-hairline: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.09));
+  /* Dark-mode-only hairline for icons and avatars that need separation on dark surfaces without muddying bright edges in light mode. */
+  --gooko-dark-hairline: light-dark(transparent, rgba(255, 255, 255, 0.12));
   --gooko-cmd-backdrop: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.5));
   --gooko-nav-assistant-hover: light-dark(
     color-mix(in srgb, var(--gooko-tone) 3.5%, var(--gooko-page)),
