@@ -26,6 +26,7 @@ import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
 import type { UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
+import { useLocalPaused } from "../../localService.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
@@ -296,6 +297,7 @@ export function ConversationChatColumn({
   const handleCancelQueueEdit = useCallback(() => setEditingQueueItem(null), []);
   const handleOpenModels = useMemo(() => (onOpenSettings ? () => onOpenSettings("models") : undefined), [onOpenSettings]);
   const hasModels = !noModelAvailable(models);
+  const serverOff = useLocalPaused(client);
   // An account came: why the last message was not sent is over.
   const hadModels = useRef(hasModels);
   useEffect(() => {
@@ -593,6 +595,7 @@ export function ConversationChatColumn({
                   t("chat.empty")
                 )
               }
+              serverOff={serverOff}
               pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
               pendingSteers={pendingSteers}
               waitingIds={waitingIds}

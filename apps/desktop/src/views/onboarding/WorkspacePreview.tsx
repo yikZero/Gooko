@@ -10,6 +10,7 @@ import { DEFAULT_GOOKO, type GookoIdentityValue } from "../../components/GookoId
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { previewStyles as styles } from "./WorkspacePreview.styles.ts";
+import { onWholePixels } from "./wholePixels.ts";
 
 export type PreviewProgress = "pending" | "busy" | "done";
 
@@ -33,7 +34,7 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
   const awake = state.host === "done";
   return (
     <div inert aria-hidden="true" {...stylex.props(styles.stage)}>
-      <div {...stylex.props(styles.window)}>
+      <div ref={onWholePixels} {...stylex.props(styles.window)}>
         <div {...stylex.props(styles.sidebar)}>
           <span {...stylex.props(styles.lights)}>
             <span {...stylex.props(styles.light)} />

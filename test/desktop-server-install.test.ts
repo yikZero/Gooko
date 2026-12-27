@@ -181,6 +181,9 @@ case "$1" in
   print) [ -f "${root}/loaded" ] ;;
   print-disabled) cat "${root}/disabled" 2>/dev/null; exit 0 ;;
   bootstrap) touch "${root}/loaded" ;;
+  bootout) rm -f "${root}/loaded" ;;
+  disable) printf '"%s" => disabled' "\${2##*/}" > "${root}/disabled" ;;
+  enable) rm -f "${root}/disabled" ;;
 esac
 `,
   );
@@ -257,6 +260,55 @@ test("the app loads its server again after a bootout, unless it is disabled, a c
     await status();
     await status();
     assert.equal(bootstraps().length, 1);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("a paused server is stopped, said to be paused and stays off until its person turns it on", { skip: process.platform !== "darwin" }, async () => {
+  const root = scratch("server-install-pause");
+  const saved = { HOME: process.env.HOME, GOOKO_HOME: process.env.GOOKO_HOME, PATH: process.env.PATH };
+  const launchd = fakeLaunchd(root);
+  process.env.HOME = join(root, "user");
+  process.env.GOOKO_HOME = join(root, "user", ".gooko");
+  process.env.PATH = `${launchd.bin}:${saved.PATH}`;
+  try {
+    const { registerServerInstallIpc } = require("../apps/desktop/electron/server-install.ts");
+    const { launchdLabel } = require("../apps/desktop/electron/identity.json");
+    const handlers = new Map<string, (event: unknown) => Promise<{ paused?: boolean }>>();
+    let running = true;
+    registerServerInstallIpc({
+      ipcMain: { handle: (channel: string, listener: (event: unknown) => Promise<{ paused?: boolean }>) => handlers.set(channel, listener) },
+      app: { isPackaged: false, on: () => undefined },
+      trusted: () => true,
+      inspectLocal: async () => ({ running, launchdInstalled: true, hasCredential: true, port: 4801 }),
+      getWindow: () => undefined,
+    });
+    const call = (name: string) => handlers.get(`gooko:${name}`)!({});
+    const agents = join(root, "user", "Library", "LaunchAgents");
+    mkdirSync(agents, { recursive: true });
+    const installed = helper(join(root, "user", ".gooko", "server", "Gooko Server.app"), 117);
+    writeFileSync(join(agents, `${launchdLabel}.plist`), "");
+    const job = `gui/${process.getuid!()}/${launchdLabel}`;
+    const changes = () => launchd.calls().filter((line) => !line.startsWith("print"));
+
+    // Of a checkout's service it is not the app's to decide.
+    launchd.setLoaded(true);
+    launchd.setArgs(["/bin/bash", "-c", "exec node src/main.ts"]);
+    await assert.rejects(call("localPause"));
+    assert.deepEqual(changes(), []);
+
+    launchd.setArgs([`${installed}/Contents/MacOS/gooko-server`, `${installed}/Contents/Resources/server`]);
+    assert.equal((await call("localStatus")).paused, undefined);
+    await call("localPause");
+    running = false;
+    assert.deepEqual(changes(), [`disable ${job}`, `bootout ${job}`], "disabled first, so nothing loads it in between");
+    assert.equal((await call("localStatus")).paused, true);
+    assert.equal(changes().length, 2, "looking at it does not start it");
+    assert.ok(existsSync(installed), "nothing is removed");
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];

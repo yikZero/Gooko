@@ -104,7 +104,9 @@ export interface SidebarProps {
   onResizeStep: (delta: number) => void;
   /** The pointer (or focus) rests on a conversation: load it ahead of the click. */
   onPrefetch?: (id: string) => void;
-  /** The getting-started guide, at the foot above Settings. */
+  /** This computer's server is turned off. */
+  localPaused: boolean;
+  /** Notices and the getting-started guide, at the foot above Settings. */
   guide?: ReactNode;
 }
 
@@ -139,6 +141,7 @@ export const Sidebar = memo(function Sidebar({
   onResizeReset,
   onResizeStep,
   guide,
+  localPaused,
   onPrefetch,
 }: SidebarProps) {
   // Resting on a conversation for a moment loads it (passing over the list doesn't), so it opens with its messages.
@@ -274,9 +277,13 @@ export const Sidebar = memo(function Sidebar({
     .filter(Boolean)
     .join(" · ");
 
-  const connectionLabel = t(connectionStatusKey(status));
+  const connectionLabel = t(connectionStatusKey(status, localPaused));
   const connBadge =
-    status === "connected" ? null : (
+    status === "connected" ? null : localPaused ? (
+      <Badge size="sm" dot>
+        {connectionLabel}
+      </Badge>
+    ) : (
       <Badge
         size="sm"
         tone={connectionTone(status)}
@@ -488,7 +495,8 @@ export const Sidebar = memo(function Sidebar({
                   </span>
                   <span {...stylex.props(styles.navTitle)}>{t("nav.settings")}</span>
                 </button>
-                {connBadge && (
+                {/* The card over it says it, and has the button. */}
+                {connBadge && !localPaused && (
                   <Tooltip content={connectionLabel} side="top">
                     <button type="button" {...stylex.props(styles.footStatus)} onClick={() => onPage({ kind: "settings", section: "devices" })}>
                       {connBadge}

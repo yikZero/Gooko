@@ -25,7 +25,8 @@ export function StepBars({ stage: { at, of } }: { stage: SetupStage }) {
 }
 
 const styles = stylex.create({
-  bars: { display: "flex", alignItems: "center", gap: 4 },
+  // An even height over bars of 3 px: in the middle of the top bar they would be drawn between two pixels.
+  bars: { display: "flex", alignItems: "flex-end", gap: 4, height: 4 },
   bar: {
     width: 22,
     height: 3,

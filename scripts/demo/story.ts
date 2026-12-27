@@ -87,7 +87,8 @@ export interface DemoAssistant {
   readonly name: string;
   readonly description: string;
   readonly soul: string;
-  readonly avatar?: "starlight" | { readonly background: string };
+  /** A picture in avatars/. */
+  readonly avatar: "star" | "sprout" | "drop";
   readonly color?: string;
   readonly model?: string;
   readonly thinking?: string;
@@ -251,7 +252,7 @@ export function story(language: DemoLanguage): Story {
           "# Nova\n\nResearch and technical trade-offs.\n\n- Put the recommendation in the first sentence, then show the numbers behind it.\n- State assumptions clearly so Alice can re-run the math when scale changes.\n- Keep comparisons to three options at most.\n",
           "# 星野\n\n技术调研与方案对比。\n\n- 第一句先给建议，再列背后的数字和依据。\n- 把估算前提写清楚，方便小夏在规模变化时重算。\n- 方案对比最多列三个，不堆砌选项。\n",
         ),
-        avatar: "starlight",
+        avatar: "star",
         thinking: "high",
         unread: true,
         memoryFiles: {
@@ -392,8 +393,8 @@ $$
           "# Penny\n\nHome finances, meal planning, and everyday errands.\n\n- Keep shopping lists as checkboxes so Alice can tick them off at the store.\n- Always double-check ingredients against Mochi’s chicken allergy when buying pet food or treats.\n- Flag auto-renewals at least a week ahead.\n",
           "# 小账\n\n家庭账单、买菜做饭和日常琐事。\n\n- 采购清单用勾选框写，方便小夏在超市边买边勾。\n- 只要涉及猫粮或零食，一律先核对是否含鸡肉成分（年糕过敏）。\n- 自动续费至少提前一周提醒。\n",
         ),
-        avatar: { background: "#10302F" },
-        color: "teal",
+        avatar: "sprout",
+        color: "green",
         memoryFiles: {
           "household.md": l(
             "# Household notes\n\n- Dinners for two on weekdays, ideally under 30 minutes of active cooking.\n- Grandma prefers cakes that are light and not too sweet.\n- Shared grocery and errand reminders go into the Home list so Ben sees them too.\n",
@@ -497,8 +498,8 @@ $$
           "# Kai\n\nRelease writing and product copy for Paperboat.\n\n- Sound like one person writing to a friend, never a press release.\n- Lead with what changed for the traveler, not internal refactors.\n- Keep sentences short and cut adjectives like “seamless”, “powerful”, and “effortless”.\n",
           "# 墨白\n\n负责纸船的更新日志和产品文案。\n\n- 像一个人给朋友写信，不要写新闻通稿。\n- 先写旅行者能感受到的变化，不写内部重构术语。\n- 用短句，去掉「无缝」「强大」「颠覆」这类空词。\n",
         ),
-        avatar: { background: "#2B1A0F" },
-        color: "orange",
+        avatar: "drop",
+        color: "blue",
         thinking: "low",
         memoryFiles: {
           "voice.md": l(

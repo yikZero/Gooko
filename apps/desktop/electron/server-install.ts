@@ -6,6 +6,7 @@
 //         fd) and a fixed PATH (the server adds the login shell's when it starts, src/login-path.ts)
 //   start and wait until the server answers on its local port, so the window can pair with it at once
 //   load  it again when it finds the service unloaded (`launchctl bootout`, which KeepAlive does not undo)
+//   pause it: unloaded and `launchctl disable`d, so that neither this app nor a restart of the Mac starts it again
 // A service installed from a checkout (scripts/launchd.sh) is never touched: it is the developer's.
 // After the app updates itself, its copy of the server is newer than the installed one: `syncServer` starts the
 // server's own update (src/update/app-source.ts) from the new copy, which waits until nothing runs.
@@ -233,7 +234,8 @@ function startServerUpdate(app: PackagedApp): string | undefined {
   try {
     fs.writeFileSync(path.join(serverDir(), "app.json"), `${JSON.stringify({ helper: bundled.helper })}\n`);
   } catch {}
-  if (order === 0 || updateRunning() || failedBefore(bundled.release.id)) return undefined;
+  // A paused server is updated when it is turned on again: an update ends by starting it.
+  if (order === 0 || updateRunning() || disabled(LABEL) || failedBefore(bundled.release.id)) return undefined;
   const parts = helperParts(bundled.helper);
   const args = ["src/cli.ts", "update", "--app", bundled.helper, "--by", "03:00", "--requester", "app"];
   spawn("/bin/sh", ["-c", '"$@" </dev/null >/dev/null 2>&1 &', "sh", parts.node, ...args], {
@@ -245,15 +247,18 @@ function startServerUpdate(app: PackagedApp): string | undefined {
   return bundled.release.id;
 }
 
-/** Whether `launchctl disable` keeps the service from loading (unreadable: taken as yes, and left alone). */
-const disabled = (label: string): boolean => {
+/** Whether `launchctl disable` keeps the service from loading; undefined when launchd does not say. */
+const disabled = (label: string): boolean | undefined => {
   try {
     const out = execFileSync("launchctl", ["print-disabled", domain()], { encoding: "utf8", timeout: 5_000 });
     return out.includes(`"${label}" => disabled`) || out.includes(`"${label}" => true`);
   } catch {
-    return true;
+    return undefined;
   }
 };
+
+/** Whether launchd may load the service, kept over restarts of the Mac. */
+const allow = (on: boolean) => run("launchctl", [on ? "enable" : "disable", `${domain()}/${LABEL}`]);
 
 const RELOAD_EVERY_MS = 5 * 60_000;
 let reloadedAt = -Infinity;
@@ -266,7 +271,7 @@ let reloadedAt = -Infinity;
  */
 async function reloadService(): Promise<void> {
   if (busy || Date.now() - reloadedAt < RELOAD_EVERY_MS || !fs.existsSync(plistPath()) || loaded(LABEL)) return;
-  if (installedServer()?.mode !== "app" || disabled(LABEL) || updateRunning()) return;
+  if (installedServer()?.mode !== "app" || disabled(LABEL) !== false || updateRunning()) return;
   const cred = readLocalCredential();
   if (cred && (await probeLocalTls(cred.port, cred.fp))) return;
   reloadedAt = Date.now();
@@ -331,6 +336,8 @@ async function installServer(app: PackagedApp, onProgress?: InstallProgress): Pr
     fs.renameSync(tmp, plist);
     tmp = undefined;
     onProgress?.("starting");
+    // Installing or repairing a paused server is asking for it again.
+    await allow(true);
     await run("launchctl", ["bootstrap", domain(), plist]);
     stopping = false;
     await waitReady(onProgress);
@@ -358,6 +365,8 @@ async function uninstallServer(): Promise<void> {
   busy = true;
   try {
     await bootout();
+    // launchd would keep a pause for whatever is installed under this name next.
+    await allow(true).catch(() => undefined);
     removePlist();
     // The copy, and what updates keep beside it (src/update/app-source.ts).
     for (const suffix of ["", ".next", ".previous", ".failed"]) fs.rmSync(`${installedHelper()}${suffix}`, { recursive: true, force: true });
@@ -370,7 +379,39 @@ async function uninstallServer(): Promise<void> {
   }
 }
 
-/** The window's calls: the local status (with what can be installed here), install with progress, remove. */
+/** Stops the app's server and keeps it off, over restarts of this Mac too, until `resumeServer`; nothing is removed. */
+async function pauseServer(): Promise<void> {
+  if (busy) throw new Error(say("alreadyInstalling"));
+  if (installedServer()?.mode !== "app") throw new Error(say("pauseCheckout"));
+  const unlock = holdUpdateLock();
+  busy = true;
+  try {
+    await allow(false);
+    await bootout();
+  } finally {
+    busy = false;
+    unlock();
+  }
+}
+
+/** Starts a paused server again and waits until it answers; an update it missed meanwhile follows. */
+async function resumeServer(app: PackagedApp): Promise<void> {
+  if (busy) throw new Error(say("alreadyInstalling"));
+  if (installedServer()?.mode !== "app") throw new Error(say("pauseCheckout"));
+  const unlock = holdUpdateLock();
+  busy = true;
+  try {
+    await allow(true);
+    if (!loaded(LABEL)) await run("launchctl", ["bootstrap", domain(), plistPath()]);
+    await waitReady();
+  } finally {
+    busy = false;
+    unlock();
+  }
+  syncServer(app);
+}
+
+/** The window's calls: the local status (with what can be installed here), install with progress, pause, resume, remove. */
 export function registerServerInstallIpc({
   ipcMain,
   app,
@@ -389,12 +430,14 @@ export function registerServerInstallIpc({
       if (!trusted(event)) return undefined;
       await reloadService();
       const installed = installedServer();
+      const inspected = await inspectLocal();
       return {
-        ...(await inspectLocal()),
+        ...inspected,
         // The app can set up (or repair) its own server here; a checkout's service is the developer's.
         canInstall: Boolean(bundledServer(app)) && installed?.mode !== "source",
         ...(installed ? { install: installed.mode } : {}),
         ...(installed?.mode === "app" && (busy || updateRunning()) ? { updating: true } : {}),
+        ...(installed?.mode === "app" && !inspected.running && disabled(LABEL) ? { paused: true } : {}),
       };
     },
     "gooko:localInstall": async (event) => {
@@ -403,6 +446,14 @@ export function registerServerInstallIpc({
         const win = getWindow();
         if (win && !win.isDestroyed()) sendIpcEvent(win.webContents, "gooko:localInstallProgress", step);
       });
+    },
+    "gooko:localPause": async (event) => {
+      if (!trusted(event)) throw new Error("untrusted sender");
+      await pauseServer();
+    },
+    "gooko:localResume": async (event) => {
+      if (!trusted(event)) throw new Error("untrusted sender");
+      await resumeServer(app);
     },
     "gooko:localUninstall": async (event) => {
       if (!trusted(event)) throw new Error("untrusted sender");

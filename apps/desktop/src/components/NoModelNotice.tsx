@@ -27,7 +27,8 @@ export const noModelAvailable = (models: ModelChoices) => models.fallback !== un
 
 /** The way to an account for who can add one: back into setup where its model step was left for later, else Settings → Models. */
 export function useConnectAccount(client: GookoClient, onOpenModels?: () => void) {
-  const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
+  const role = useClient(client, () => client.selfInfo?.user?.role);
+  const owner = role === "owner";
   const { data: setup } = useQuery({ ...setupQuery(client), enabled: owner, retry: false });
   const skipped = Boolean(setup?.skipped.includes("model"));
   const [busy, setBusy] = useState(false);
@@ -42,12 +43,13 @@ export function useConnectAccount(client: GookoClient, onOpenModels?: () => void
       setBusy(false);
     }
   };
-  return { owner, skipped, busy, connect: !owner ? undefined : skipped ? () => void resume() : onOpenModels };
+  // Without a connection nobody knows whose window it is: only a known member is sent to the owner.
+  return { owner, member: role !== undefined && !owner, skipped, busy, connect: !owner ? undefined : skipped ? () => void resume() : onOpenModels };
 }
 
 export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: GookoClient; onOpenModels?: () => void; resumeSetup?: boolean }) {
   const t = useT();
-  const { owner, skipped, busy, connect } = useConnectAccount(client, onOpenModels);
+  const { owner, member, skipped, busy, connect } = useConnectAccount(client, onOpenModels);
   // Only a skipped model step has setup to go back to; a sign-in that stopped working later is fixed in Settings.
   const toSetup = Boolean(resumeSetup && skipped);
   const go = toSetup ? connect : owner ? onOpenModels : undefined;
@@ -55,7 +57,7 @@ export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: G
     <div role="status" {...stylex.props(styles.row)}>
       <span {...stylex.props(styles.text)}>
         <Dot tone="wait" />
-        {owner ? t("composer.noModel") : t("composer.noModelMember")}
+        {t(member ? "composer.noModelMember" : "composer.noModel")}
       </span>
       {go && (
         <Button size="sm" variant="ghost" loading={busy} onClick={go}>
@@ -70,13 +72,13 @@ export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: G
 export function ConnectToStart({ client, onOpenModels }: { client: GookoClient; onOpenModels?: () => void }) {
   const t = useT();
   const { name } = useGookoIdentity();
-  const { owner, busy, connect } = useConnectAccount(client, onOpenModels);
+  const { member, busy, connect } = useConnectAccount(client, onOpenModels);
   return (
     <EmptyState
       bare
       tall
       icon={IconBubble2}
-      title={owner ? t("chat.connectFirst", { name }) : t("composer.noModelMember")}
+      title={member ? t("composer.noModelMember") : t("chat.connectFirst", { name })}
       action={
         connect && (
           <Button loading={busy} onClick={connect}>

@@ -324,6 +324,11 @@ export class GookoClient {
     await this.#bridge.localUninstall();
   }
 
+  /** Turns this Mac's server off until it is turned on again, or on. */
+  async localPause(off: boolean): Promise<void> {
+    await (off ? this.#bridge?.localPause?.() : this.#bridge?.localResume?.());
+  }
+
   async unpair(): Promise<UnpairResult> {
     if (!this.#bridge?.unpair) throw new Error("not running in the Gooko desktop app");
     return this.#bridge.unpair();

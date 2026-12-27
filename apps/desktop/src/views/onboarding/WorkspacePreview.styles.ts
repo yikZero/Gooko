@@ -26,9 +26,11 @@ export const previewStyles = stylex.create({
   },
   // Wider than the stage: it runs off the right by 72 px, and `chat` keeps what it says inside.
   window: {
+    // For wholePixels.ts.
+    position: "relative",
     display: "flex",
     flexShrink: 0,
-    height: "60%",
+    height: "round(60%, 2px)",
     minHeight: 420,
     maxHeight: 600,
     marginInlineEnd: -72,
@@ -107,8 +109,8 @@ export const previewStyles = stylex.create({
   },
   ring: {
     flexShrink: 0,
-    width: 13,
-    height: 13,
+    width: 14,
+    height: 14,
     margin: 1,
     borderWidth: 1,
     borderStyle: "dashed",

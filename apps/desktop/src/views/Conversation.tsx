@@ -486,6 +486,7 @@ export function Conversation({
   client,
   assistantName,
   empty,
+  serverOff,
   pendingAskCallId,
   pendingSteers,
   waitingIds,
@@ -507,6 +508,8 @@ export function Conversation({
   assistantName?: string;
   /** What a conversation without a message shows. */
   empty?: ReactNode;
+  /** This computer's server is turned off: nothing is on its way, so no skeleton. */
+  serverOff?: boolean;
   pendingAskCallId?: string;
   /** Steer messages sent but not yet delivered to the model: shown at the tail right away so a send never looks lost. */
   pendingSteers?: readonly QueuedMessage[];
@@ -1156,7 +1159,11 @@ export function Conversation({
   return (
     <div {...stylex.props(styles.chatStage)}>
       <div {...stylex.props(styles.messages)} ref={setBoxRef} onScroll={handleScroll} onClickCapture={handleToggleClick} data-chat-scroll="">
-        {!view.loaded ? (
+        {!view.loaded && serverOff ? (
+          <div {...stylex.props(styles.chatEmptyState)}>
+            <EmptyState bare tall icon={IconBubble2} title={t("chat.paused")} />
+          </div>
+        ) : !view.loaded ? (
           <Loading label={t("chat.loading")} xstyle={styles.chatLoading}>
             {/* Two exchanges of different lengths, the way a conversation opens. */}
             <Skeleton width={220} height={36} radius={14} xstyle={styles.chatLoadingUser} />

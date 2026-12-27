@@ -39,6 +39,10 @@ const TEXT = {
     en: "This computer runs Gooko from a source checkout (scripts/launchd.sh), so it was left unchanged",
     "zh-CN": "这台电脑正通过源码目录运行 Gooko（scripts/launchd.sh），已跳过修改",
   },
+  pauseCheckout: {
+    en: "Gooko’s background service here wasn’t set up by this app",
+    "zh-CN": "这台电脑上的后台服务不是由这个 App 安装的",
+  },
   removeCheckout: {
     en: "This computer runs Gooko from a source checkout. Remove it with scripts/launchd.sh uninstall.",
     "zh-CN": "这台电脑正通过源码目录运行 Gooko，请运行 scripts/launchd.sh uninstall 移除",

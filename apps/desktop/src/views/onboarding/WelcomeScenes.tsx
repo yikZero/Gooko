@@ -16,6 +16,7 @@ import { DEFAULT_GOOKO } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
 import { sceneStyles as styles } from "./WelcomeScenes.styles.ts";
+import { onWholePixels } from "./wholePixels.ts";
 
 const SCENES = [TogetherScene, AwayScene, NightScene];
 
@@ -30,6 +31,7 @@ export function WelcomeScenes() {
     <div inert aria-hidden="true" {...stylex.props(styles.stage)}>
       <div
         key={index}
+        ref={onWholePixels}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setIndex((i) => (i + 1) % SCENES.length);
         }}

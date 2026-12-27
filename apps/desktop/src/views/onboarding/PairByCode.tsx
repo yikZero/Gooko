@@ -10,7 +10,7 @@ import { CodeInput } from "@/components/ui/CodeField";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextField } from "@/components/ui/TextField";
 import { IconCheckmark1 } from "@/icons/central";
-import { colors, focusRing, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
+import { colors, focusRing, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { FoundServer } from "../../../../../src/pairing-beacon.ts";
 import { addressUrl, SHORT_CODE_DIGITS } from "../../../../../src/shared/pairing-text.ts";
 import type { GookoClient, SafePairLink, PairByCode as Target } from "../../client.ts";
@@ -22,19 +22,27 @@ import { styles as onboarding } from "../Onboarding.styles.ts";
 /** Between two looks around the network. */
 const LOOK_AGAIN_MS = 1000;
 
-/** How long a computer nearby may take to be found before the screen says there is none. */
+/** How long a computer nearby may take to be found before a completed 6-digit code opens the address field. */
 const FOUND_WITHIN_MS = 2500;
+/** How long to stay quiet before gently noting that no computer was found nearby (progressive disclosure). */
+const REVEAL_NONE_MS = 8000;
 /** Only the Mac app looks around the network (src/pairing-beacon.ts `findServers`). */
 const LOOKS_AROUND = /mac/i.test(navigator.platform);
 
-/** The computers nearby waiting to be paired, asked for while the screen shows; `looking` until one had time to be found. */
-function useFoundServers(client: GookoClient): { found: readonly FoundServer[]; looking: boolean } {
+/**
+ * The computers nearby waiting to be paired, asked for while the screen shows. `looking` stays true briefly so a fast
+ * 6-digit entry waits for mDNS; `quietlyNone` only turns on after a longer pause so the screen doesn't flash negative
+ * status on arrival.
+ */
+function useFoundServers(client: GookoClient): { found: readonly FoundServer[]; looking: boolean; quietlyNone: boolean } {
   const [found, setFound] = useState<readonly FoundServer[]>([]);
   const [looking, setLooking] = useState(LOOKS_AROUND);
+  const [quietlyNone, setQuietlyNone] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
     const patience = setTimeout(() => setLooking(false), FOUND_WITHIN_MS);
+    const reveal = LOOKS_AROUND ? setTimeout(() => setQuietlyNone(true), REVEAL_NONE_MS) : undefined;
     const look = async () => {
       const next = await client.findServers().catch(() => []);
       if (gone) return;
@@ -46,9 +54,10 @@ function useFoundServers(client: GookoClient): { found: readonly FoundServer[]; 
       gone = true;
       clearTimeout(timer);
       clearTimeout(patience);
+      if (reveal) clearTimeout(reveal);
     };
   }, [client]);
-  return { found, looking: looking && found.length === 0 };
+  return { found, looking: looking && found.length === 0, quietlyNone: quietlyNone && found.length === 0 };
 }
 
 export function PairByCode({
@@ -66,11 +75,13 @@ export function PairByCode({
   onLink: (link: string) => void;
 }) {
   const t = useT();
-  const { found, looking } = useFoundServers(client);
+  const { found, looking, quietlyNone } = useFoundServers(client);
   const [digits, setDigits] = useState("");
   const [picked, setPicked] = useState<string>();
   /** What was typed for an address; undefined while a computer nearby is chosen instead. */
   const [typed, setTyped] = useState<string>();
+  /** True when completing 6 digits opened the address box because no nearby computer was discovered. */
+  const [autoAddress, setAutoAddress] = useState(false);
   const [codeError, setCodeError] = useState("");
   const [addressProblem, setAddressProblem] = useState<PlainMessageKey>();
   const codeInput = useRef<HTMLInputElement>(null);
@@ -120,10 +131,15 @@ export function PairByCode({
 
   // With the digits in before the computer is found or chosen, it connects as soon as it is; with none to find, the
   // address is what is left to say.
+  /** The code is in and waits for a computer to be found: said, or it looks as if nothing happened. */
+  const searching = looking && digits.length === SHORT_CODE_DIGITS && !codeError;
   const connectNow = useEffectEvent(() => {
     if (busy || typing || digits.length !== SHORT_CODE_DIGITS || tried.current === digits) return;
     if (nearby) void connect(digits);
-    else if (none) setTyped("");
+    else if (none) {
+      setAutoAddress(true);
+      setTyped("");
+    }
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: what it waits for
   useEffect(() => connectNow(), [digits, nearby?.url, none, typing]);
@@ -134,6 +150,11 @@ export function PairByCode({
   };
 
   const switchTo = (address: string | undefined) => {
+    if (address) {
+      const link = parseClientPairingLink(address);
+      if (link) return onLink(link.link);
+    }
+    if (address === undefined) setAutoAddress(false);
     setTyped(address);
     setAddressProblem(undefined);
   };
@@ -166,28 +187,30 @@ export function PairByCode({
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="192.168.1.20"
+          placeholder={t("onboarding.addressPlaceholder")}
           error={addressProblem && t(addressProblem)}
           hint={
-            found.length > 0 && (
+            found.length > 0 ? (
               <TextButton size="md" disabled={busy} onClick={() => switchTo(undefined)}>
                 {t("onboarding.addressNearby")}
               </TextButton>
+            ) : (
+              t(autoAddress ? "onboarding.addressNoneHint" : "onboarding.addressHint")
             )
           }
         />
       ) : (
         <div {...stylex.props(styles.where)}>
-          {busy || looking || none ? (
+          {busy || searching ? (
             <StatusText tone="muted" dot={false}>
-              {t(busy ? "pair.busy" : looking ? "onboarding.addressLooking" : "onboarding.addressNone")}
+              {t(busy ? "pair.busy" : "onboarding.addressLooking")}
             </StatusText>
           ) : found.length === 1 ? (
             <span {...stylex.props(styles.only)}>
               <Icon icon={IconCheckmark1} size={12} className={stylex.props(styles.tick).className} />
               <span {...stylex.props(styles.name)}>{t("onboarding.addressFound", { name: found[0]!.name })}</span>
             </span>
-          ) : (
+          ) : found.length > 1 ? (
             <div role="radiogroup" aria-label={t("onboarding.addressPick")} {...stylex.props(styles.several)}>
               {found.map((server) => (
                 <label key={server.url} {...stylex.props(styles.server, server === nearby && styles.serverOn)}>
@@ -207,10 +230,17 @@ export function PairByCode({
                 </label>
               ))}
             </div>
-          )}
+          ) : null}
           <TextButton size="md" disabled={busy} onClick={() => switchTo("")}>
             {t("onboarding.addressByHand")}
           </TextButton>
+          {!busy && quietlyNone && (
+            <span {...stylex.props(styles.quietNote)}>
+              <StatusText tone="muted" dot={false}>
+                {t("onboarding.addressNone")}
+              </StatusText>
+            </span>
+          )}
           {addressProblem && (
             <p role="alert" {...stylex.props(styles.problem)}>
               {t(addressProblem)}
@@ -239,6 +269,9 @@ export function PairByCode({
   );
 }
 
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+const fadeIn = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
 const styles = stylex.create({
   // All of it as wide as the code (ui/CodeField.tsx), so that there is one right edge.
   form: { display: "flex", flexDirection: "column", gap: 16, width: "100%", maxWidth: 340 },
@@ -255,6 +288,11 @@ const styles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
+  },
+  quietNote: {
+    animationName: { default: fadeIn, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.panel,
+    animationTimingFunction: layout.ease,
   },
   only: { display: "flex", alignItems: "center", gap: 6, minWidth: 0, color: colors.ink },
   tick: { flex: "none", color: colors.muted },

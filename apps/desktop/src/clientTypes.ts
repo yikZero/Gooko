@@ -74,6 +74,8 @@ export interface LocalServerStatus {
   readonly install?: "app" | "source";
   /** The app's server is being installed or updated: it cannot be removed meanwhile. */
   readonly updating?: boolean;
+  /** Its person turned it off: it stays off, over restarts too, until they turn it on. */
+  readonly paused?: boolean;
 }
 
 /** A step of setting up the app's server (electron/server-install.ts). */

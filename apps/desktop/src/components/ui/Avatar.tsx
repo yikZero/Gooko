@@ -40,7 +40,7 @@ export function Avatar({ name, src, size = 32, shape = "circle", seed, className
     >
       <span
         {...stylex.props(styles.face, ready && styles.faceReady)}
-        style={{ borderRadius: shape === "square" ? size / 4 : "50%", ...(key ? avatarTint(key) : null) }}
+        style={{ borderRadius: shape === "square" ? size / 4 : "50%", ...(!ready && key ? avatarTint(key) : null) }}
       >
         <span {...stylex.props(styles.initials, ready && styles.hidden)} style={{ fontSize: Math.round(size * 0.37 * 2) / 2 }} dir="auto" aria-hidden="true">
           {initials || <IconUser size={Math.max(14, size * 0.55)} />}
@@ -97,14 +97,20 @@ const styles = stylex.create({
     backgroundColor: colors.chip,
     color: colors.text,
   },
-  // A hairline over a picture, so a white edge doesn't melt into a white page.
+  // Drop the placeholder tint once the image is ready so it cannot bleed along rounded corners.
+  // Keep a dark-mode-only hairline so dark artwork separates from dark surfaces without muddying bright edges in light mode.
   faceReady: {
+    backgroundColor: "transparent",
+    // Once the picture has faded in over it, or the page would flash through.
+    transitionProperty: "background-color",
+    transitionDuration: "0s",
+    transitionDelay: motion.base,
     "::after": {
       content: '""',
       position: "absolute",
       inset: 0,
       borderRadius: "inherit",
-      boxShadow: `inset 0 0 0 0.5px ${colors.imgHairline}`,
+      boxShadow: `inset 0 0 0 1px ${colors.darkHairline}`,
       pointerEvents: "none",
     },
   },
@@ -120,5 +126,6 @@ const styles = stylex.create({
     transitionProperty: "opacity",
     transitionDuration: motion.base,
   },
-  imgReady: { opacity: 1 },
+  // Drawn as one picture and then cut round: a drawing cut shape by shape shows its dark ground along the corners.
+  imgReady: { opacity: 1, filter: "opacity(1)" },
 });
