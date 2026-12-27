@@ -193,6 +193,7 @@ export async function handleGookoDialog(
         {
           tasks: ctx.tasks,
           suggestions: ctx.store.suggestions,
+          takesSuggestions: (userId) => settingsFor(ctx.home, userId).suggestions.enabled,
           routineOf: (run) => ctx.activeRuns.get(run.id)?.schedule.id,
           // Their own message started the turn (`personSaidThisTurn` already excludes `handover` and system/peer intents structurally).
           isBusy: (id) => ctx.host.isRunning(id) || ctx.store.conversation(id)?.status === "preparing",

@@ -80,7 +80,7 @@ export interface Settings {
   readonly listenOn?: string;
   /** What a self-update tracks instead of the install checkout's upstream (src/update). */
   readonly update: { readonly remote?: string; readonly branch?: string };
-  // The four below: `enabled` is what holds for a person who has not chosen for themselves (`PersonSettings.switches`,
+  // The five below: `enabled` is what holds for a person who has not chosen for themselves (`PersonSettings.switches`,
   // laid over it by `settingsFor`); the model and thinking are the instance's.
   /**
    * The memory tidy-up (src/memory/dream.ts): on unless `enabled: false`; by default on the assistant's own model with
@@ -97,6 +97,8 @@ export interface Settings {
    * something, and the session may go back to work once.
    */
   readonly settleCheck: { readonly enabled: boolean; readonly model?: string; readonly thinking?: string };
+  /** Work worth doing that Gooko, the assistants and routines put forward unasked (src/tasks/dialog.ts): on unless `enabled: false`. */
+  readonly suggestions: { readonly enabled: boolean };
   /** Instance-level APNs direct push configuration (non-secret identifiers; .p8 key is sealed in server vault). */
   readonly push?: { readonly keyId: string; readonly teamId: string; readonly defaultTopic: string };
 }
@@ -297,6 +299,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     memoryRecall: parseMemoryRecall(raw.memoryRecall),
     memoryCapture: parseMemoryDream(raw.memoryCapture),
     settleCheck: parseModelSwitch(raw.settleCheck, false),
+    suggestions: { enabled: parseModelSwitch(raw.suggestions, true).enabled },
     ...(parseInstancePush(raw.push) ? { push: parseInstancePush(raw.push) } : {}),
   };
 }
@@ -321,9 +324,9 @@ function parseModelSwitch(raw: unknown, onByDefault: boolean): { readonly enable
 
 /**
  * What Gooko does without being asked and each person turns on or off for themselves, as `{ enabled }` in Settings: the
- * memory work (src/memory/) and the sessions' settle check.
+ * memory work (src/memory/), the sessions' settle check and the suggestions nobody asked for (src/tasks/dialog.ts).
  */
-export const PERSONAL_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream", "settleCheck"] as const;
+export const PERSONAL_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream", "settleCheck", "suggestions"] as const;
 export type PersonalSwitch = (typeof PERSONAL_SWITCHES)[number];
 
 function parseUpdateSettings(raw: unknown): Settings["update"] {

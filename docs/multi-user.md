@@ -128,7 +128,7 @@ with them (`followDefaults`). One given another model in its conversation keeps 
 default is chosen there again; its routines without a model of their own follow it.
 
 **What Gooko does without being asked is each person's own to turn off** (`PERSONAL_SWITCHES` in `src/settings.ts`:
-capturing, recalling and tidying up memory, the settle check). The choice, the owner's too, is stored as `switches` in
+capturing, recalling and tidying up memory, the settle check, and suggestions they did not ask for). The choice, the owner's too, is stored as `switches` in
 their own settings; `settingsFor` lays it over the install's `enabled`, which stands for who never chose. A check in the
 server or a bridge method therefore reads `settingsFor(home, row.userId)`, never `loadSettings(home)`: that is somebody
 else's choice. What costs or risks something for everyone (keeping awake, the proxy, browser and computer control) stays

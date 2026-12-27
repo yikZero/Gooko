@@ -56,16 +56,16 @@ test("each person's switches are their own; who never chose has the install's, w
   await saveSettingsRequest(ctx, { memoryCapture: { enabled: false }, settleCheck: { enabled: true } }, client(TEST_USER, "owner"));
   await saveSettingsRequest(ctx, { memoryDream: { enabled: true } }, client(bob.id, "member"));
   await saveSettingsRequest(ctx, { memoryRecall: { enabled: false } }, client(bob.id, "member"));
-  assert.deepEqual(seen(TEST_USER), ["memoryRecall", "settleCheck"]);
-  assert.deepEqual(seen(bob.id), ["memoryCapture", "memoryDream"], "one saved later leaves the one before");
-  assert.deepEqual(seen(carol.id), ["memoryCapture", "memoryRecall"]);
+  assert.deepEqual(seen(TEST_USER), ["memoryRecall", "settleCheck", "suggestions"]);
+  assert.deepEqual(seen(bob.id), ["memoryCapture", "memoryDream", "suggestions"], "one saved later leaves the one before");
+  assert.deepEqual(seen(carol.id), ["memoryCapture", "memoryRecall", "suggestions"]);
 
   assert.deepEqual(settingsFor(home, TEST_USER).memoryCapture, { enabled: false, model: "a/cheap", thinking: "low" });
   assert.deepEqual(settingsFor(home, bob.id).memoryDream, { enabled: true, model: "a/dream" });
   assert.equal(readFileSync(join(root, "settings.json"), "utf8"), written);
 
   await saveSettingsRequest(ctx, { memoryCapture: { enabled: true }, settleCheck: { enabled: false } }, client(TEST_USER, "owner"));
-  assert.deepEqual(seen(TEST_USER), ["memoryCapture", "memoryRecall"]);
+  assert.deepEqual(seen(TEST_USER), ["memoryCapture", "memoryRecall", "suggestions"]);
 });
 
 test("the settings snapshot carries each person's own reply language", async () => {
