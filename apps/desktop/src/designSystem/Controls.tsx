@@ -1,12 +1,16 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { CodeEditor } from "@/components/CodeEditor";
+import { DiffViewer } from "@/components/DiffViewer";
 import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardRow } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { CodeBlock } from "@/components/ui/CodeBlock";
+import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
 import { DateField } from "@/components/ui/DateField";
 import { AlertDialog, Dialog } from "@/components/ui/Dialog";
 import { Dot } from "@/components/ui/Dot";
@@ -259,6 +263,29 @@ function Cards() {
   );
 }
 
+const SCRIPT = "#!/bin/bash\nset -e\npnpm install --frozen-lockfile\n";
+
+const PATCH = "@@ -3,3 +3,3 @@\n const top = row.top;\n-box.scrollTop = top;\n+box.scrollTop += row.top - top;\n return top;\n";
+
+function Code() {
+  const [script, setScript] = useState(SCRIPT);
+  return (
+    <div {...stylex.props(styles.columns)}>
+      <CodeBlock code={"const shift = row.top - top;\nif (Math.abs(shift) >= 0.5) {\n  box.scrollTop += shift;\n}"} language="ts" showLineNumbers />
+      <CodeBlock code={'{\n  "name": "acme/app",\n  "private": true\n}'} filename="a-very-long-name-that-does-not-fit-its-line.package.json" language="json" />
+      <CodeBlock code={"Resolved 412 packages\nDone in 3.1s"} filename="prepare.log" />
+      <CodeBlock code={"alice  home\nbob    away"} />
+      <Card flush>
+        <CodeHead filename="follow.ts" folder="apps/desktop/src/views/conversation/scroll">
+          <CopyCodeButton code="follow.ts" label="Copy path" />
+        </CodeHead>
+        <DiffViewer file="follow.ts" patch={PATCH} />
+      </Card>
+      <CodeEditor value={script} onChange={setScript} minRows={4} ariaLabel="Script" />
+    </div>
+  );
+}
+
 function Floating() {
   const [dialog, setDialog] = useState(false);
   const [alert, setAlert] = useState(false);
@@ -309,6 +336,7 @@ export const CONTROL_SECTIONS: readonly Section[] = [
   { title: "Choices", note: "A switch acts at once, a checkbox with the form around it.", Body: Choices },
   { title: "Marks", note: "At most one badge in a row; a normal state is plain text.", Body: Marks },
   { title: "Cards", note: "White with an edge for what can be pressed, gray without one for what is only read.", Body: Cards },
+  { title: "Code", note: "One line over every piece of code: the language’s mark, its title, and copy at the right.", Body: Code },
   { title: "Floating", note: "Menus, dialogs and messages. They come quickly and leave at once.", Body: Floating },
 ];
 

@@ -1,8 +1,22 @@
 // Streamdown Markdown renderer with CJK emphasis fixes, Shiki syntax highlighting, lazy-loaded KaTeX math &
 // Mermaid diagrams (dark/light aware), unified `gooko://` file/fs URI rendering, and streaming local-target protection.
 import * as stylex from "@stylexjs/stylex";
-import { type ComponentPropsWithoutRef, createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type ComponentPropsWithoutRef,
+  cloneElement,
+  createContext,
+  isValidElement,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  CodeBlock,
   type DiagramPlugin,
   defaultRehypePlugins,
   type MathPlugin,
@@ -10,7 +24,9 @@ import {
   Streamdown,
   type StreamdownProps,
   type StreamdownTranslations,
+  useIsCodeFenceIncomplete,
 } from "streamdown";
+import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { IconArrowRotateClockwise, IconCheckmark1, IconMinusMedium, IconPlusMedium, IconPullRequest, IconSquareBehindSquare1 } from "@/icons/central";
 import { mergeStylexClass } from "@/theme/shared.styles";
@@ -472,7 +488,24 @@ function MarkdownCheckbox({ node: _node, ...props }: ComponentPropsWithoutRef<"i
 
 // Stable module-level component map so Streamdown never unmounts/remounts ChatImage/ChatVideo/LinkHoverPreview
 // when `files`, `t`, or `mentionTargets` updates across streaming frames or language changes.
+/** Code with the app's own line over it. Streamdown colors it, and draws a diagram itself. */
+function MarkdownPre({ children }: { children?: ReactNode }) {
+  const isIncomplete = useIsCodeFenceIncomplete();
+  if (!isValidElement<{ className?: string; children?: ReactNode; "data-block"?: string }>(children)) return children;
+  const { className, children: code } = children.props;
+  const language = /language-(\S+)/.exec(className ?? "")?.[1] ?? "";
+  if (language === "mermaid" || typeof code !== "string") return cloneElement(children, { "data-block": "true" });
+  return (
+    <CodeBlock code={code} language={language} isIncomplete={isIncomplete}>
+      <CodeHead language={language}>
+        <CopyCodeButton code={code} />
+      </CodeHead>
+    </CodeBlock>
+  );
+}
+
 const MARKDOWN_COMPONENTS = {
+  pre: MarkdownPre,
   input: MarkdownCheckbox,
   img: MarkdownImg,
   a: MarkdownLink,

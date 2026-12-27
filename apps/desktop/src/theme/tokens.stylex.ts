@@ -67,6 +67,7 @@ export const colors = stylex.defineConsts({
   /** The light band that sweeps across a loading label. */
   shine: "var(--gooko-shine)",
   /** Behind a code block or a log. */
+  blockHead: "var(--gooko-block-head)",
   codeBg: "var(--gooko-code-bg)",
   /** Behind the picture beside first-run setup only, with the cards on it and a background image over it. */
   stage: "var(--gooko-stage)",

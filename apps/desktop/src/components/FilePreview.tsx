@@ -57,7 +57,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
   } else if (text !== undefined) {
     const start = firstLines(text, MAX_TEXT_LINES);
     if (start.cut) cutNote = t("media.linesCut", { count: MAX_TEXT_LINES });
-    body = <CodeBlock code={start.text} filename={source.name} language={extensionLabel(source.name)?.toLowerCase()} showLineNumbers />;
+    body = <CodeBlock code={start.text} language={extensionLabel(source.name)?.toLowerCase()} showLineNumbers />;
   } else if (kind === "audio") {
     body = <AudioPreview source={source} />;
   } else {

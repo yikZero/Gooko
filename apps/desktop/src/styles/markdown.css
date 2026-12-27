@@ -90,93 +90,25 @@
   position: relative;
   margin: var(--gooko-prose-block) 0;
   border-radius: 10px;
-  background: var(--gooko-tray);
-  box-shadow: 0 0 0 0.5px var(--gooko-line);
+  background: var(--gooko-card);
+  box-shadow: 0 0 0 0.5px var(--gooko-line-strong);
   overflow: hidden;
   /* Override Streamdown's inline content-visibility:auto (200px intrinsic guess), which causes visible
      scroll-position jumps whenever offscreen code blocks above the viewport are revealed while scrolling up. */
   content-visibility: visible !important;
   contain-intrinsic-size: auto !important;
 }
+/* The line over it is the app's own (CodeHead), given where Streamdown has its buttons. */
 .gooko-prose [data-streamdown="code-block-header"] {
-  display: flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 var(--gooko-prose-inset);
-  font: 11px var(--gooko-mono);
-  color: var(--gooko-muted);
-  text-transform: lowercase;
-}
-.gooko-prose [data-streamdown="code-block-actions"] {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-  display: flex;
-}
-.gooko-prose [data-streamdown="code-block-actions"]:only-child {
-  position: static;
-}
-.gooko-prose [data-streamdown="code-block-copy-button"] {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--gooko-muted);
-  opacity: 0;
-  transition:
-    opacity 120ms ease,
-    background-color 120ms ease,
-    color 120ms ease;
-}
-.gooko-prose [data-streamdown="code-block"]:hover [data-streamdown="code-block-copy-button"],
-.gooko-prose [data-streamdown="code-block"]:focus-within [data-streamdown="code-block-copy-button"] {
-  opacity: 1;
-}
-@media (pointer: coarse) {
-  .gooko-prose [data-streamdown="code-block-copy-button"] {
-    opacity: 1;
-  }
-}
-.gooko-prose [data-streamdown="code-block-copy-button"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-tray));
-  color: var(--gooko-ink);
-}
-.gooko-prose [data-streamdown="code-block-copy-button"]:disabled {
-  opacity: 0.38;
-  pointer-events: none;
-}
-.gooko-prose [data-streamdown="code-block"] > div:has(> [data-streamdown="code-block-actions"]) {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-}
-.gooko-prose [data-streamdown="code-block"]:is([data-language=""], :not([data-language])) [data-streamdown="code-block-header"] {
   display: none;
-}
-.gooko-prose [data-streamdown="code-block"]:is([data-language=""], :not([data-language])) > div:has(> [data-streamdown="code-block-actions"]) {
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-}
-.gooko-prose [data-streamdown="code-block"]:is([data-language=""], :not([data-language])) [data-streamdown="code-block-copy-button"] {
-  background: var(--gooko-tray);
-}
-.gooko-prose [data-streamdown="code-block"]:is([data-language=""], :not([data-language])) [data-streamdown="code-block-copy-button"]:hover {
-  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-tray));
 }
 .gooko-prose [data-streamdown="code-block-body"] {
   overflow-x: auto;
   overflow-y: visible;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  padding: 2px var(--gooko-prose-inset) 12px;
+  padding: 10px var(--gooko-prose-inset);
   background: transparent;
-}
-.gooko-prose [data-streamdown="code-block"]:is([data-language=""], :not([data-language])) [data-streamdown="code-block-body"] {
-  padding: 12px var(--gooko-prose-inset);
 }
 .gooko-prose [data-streamdown="code-block-body"] pre {
   margin: 0;
@@ -218,22 +150,35 @@
   position: relative;
   margin: var(--gooko-prose-block) 0;
   border-radius: 10px;
-  background: var(--gooko-tray);
-  box-shadow: 0 0 0 0.5px var(--gooko-line);
+  background: var(--gooko-card);
+  box-shadow: 0 0 0 0.5px var(--gooko-line-strong);
   overflow: hidden;
 }
 .gooko-prose [data-streamdown="mermaid-block"] > div:first-child {
   display: flex;
   align-items: center;
-  height: 30px;
+  height: 36px;
   padding: 0 var(--gooko-prose-inset);
-  font: 11px var(--gooko-mono);
+  background: var(--gooko-block-head);
+  font: 500 12px / 16px var(--gooko-mono);
   color: var(--gooko-muted);
-  text-transform: lowercase;
+  text-transform: capitalize;
+}
+/* Mermaid's mark (Simple Icons, CC0). */
+.gooko-prose [data-streamdown="mermaid-block"] > div:first-child::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  background: currentColor;
+  mask:
+    url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M23.99 2.115A12.223 12.223 0 0 0 12 10.149 12.223 12.223 0 0 0 .01 2.115a12.23 12.23 0 0 0 5.32 10.604 6.562 6.562 0 0 1 2.845 5.423v3.754h7.65v-3.754a6.561 6.561 0 0 1 2.844-5.423 12.223 12.223 0 0 0 5.32-10.604Z"/></svg>')
+    center / contain;
 }
 .gooko-prose [data-streamdown="mermaid-block"] > div:has(> [data-streamdown="mermaid-block-actions"]) {
   position: absolute;
-  top: 3px;
+  top: 6px;
   right: 6px;
   z-index: 2;
 }
@@ -241,15 +186,10 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.gooko-prose [data-streamdown="mermaid-block"]:hover [data-streamdown="mermaid-block-actions"],
-.gooko-prose [data-streamdown="mermaid-block"]:focus-within [data-streamdown="mermaid-block-actions"] {
-  opacity: 1;
 }
 .gooko-prose [data-streamdown="mermaid-block-actions"] button {
   display: grid;
+  padding: 0;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -259,12 +199,12 @@
   color: var(--gooko-muted);
 }
 .gooko-prose [data-streamdown="mermaid-block-actions"] button:hover {
-  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-tray));
+  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-block-head));
   color: var(--gooko-ink);
 }
 .gooko-prose [data-streamdown="mermaid-block"] > div:last-child {
   background: var(--gooko-card);
-  border-top: 0.5px solid var(--gooko-line);
+  border-top: 0.5px solid var(--gooko-line-strong);
   overflow: hidden;
 }
 .gooko-prose [data-streamdown="mermaid"] {
@@ -304,6 +244,7 @@
 }
 .gooko-prose [data-streamdown="mermaid"] button {
   display: grid;
+  padding: 0;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -313,13 +254,13 @@
   color: var(--gooko-muted);
 }
 .gooko-prose [data-streamdown="mermaid"] button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-tray));
+  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-block-head));
   color: var(--gooko-ink);
 }
 .gooko-prose [data-streamdown="mermaid"] button:disabled {
   opacity: 0.35;
 }
-.gooko-prose :is([data-streamdown="code-block-copy-button"], [data-streamdown="mermaid-block-actions"], [data-streamdown="mermaid"] button) svg {
+.gooko-prose :is([data-streamdown="mermaid-block-actions"], [data-streamdown="mermaid"] button) svg {
   width: 16px;
   height: 16px;
 }
@@ -359,7 +300,7 @@
   height: 24px;
   border: 0;
   border-radius: 6px;
-  background: var(--gooko-tray);
+  background: var(--gooko-block-head);
   color: var(--gooko-muted);
   opacity: 0;
   transition:
@@ -372,7 +313,7 @@
   opacity: 1;
 }
 .gooko-prose [data-streamdown="table-copy-button"]:hover {
-  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-tray));
+  background: color-mix(in srgb, var(--gooko-ink) 5%, var(--gooko-block-head));
   color: var(--gooko-ink);
 }
 .gooko-prose [data-streamdown="table-wrapper"] > div {
@@ -391,13 +332,13 @@
   font-variant-numeric: tabular-nums;
 }
 .gooko-prose [data-streamdown="table-header"] {
-  background: var(--gooko-tray);
+  background: var(--gooko-block-head);
 }
 .gooko-prose [data-streamdown="table-header-cell"] {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--gooko-tray);
+  background: var(--gooko-block-head);
   padding: 6px var(--gooko-prose-inset);
   text-align: start;
   font-weight: 500;

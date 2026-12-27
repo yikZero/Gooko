@@ -1,6 +1,7 @@
-// Lightweight monospace code editor with synchronized line numbers, Tab indent, and Cmd+S / Cmd+Enter save.
+// Lightweight monospace editor for a script: the code blocks' head, synchronized line numbers, Tab indent, and Cmd+S / Cmd+Enter save.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useMemo, useRef } from "react";
+import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
 
@@ -73,62 +74,63 @@ export function CodeEditor({ value, onChange, onSave, placeholder, ariaLabel, mi
   };
 
   return (
-    <div {...mergeStylexClass(className, stylex.props(styles.root, styles.rootHeight(visibleRows * 20 + 20)))} data-disabled={disabled || undefined}>
-      <div ref={gutterRef} {...stylex.props(styles.gutter)} aria-hidden="true">
-        {Array.from({ length: lineCount }, (_, i) => (
-          <span key={i}>{i + 1}</span>
-        ))}
+    <div {...mergeStylexClass(className, stylex.props(styles.root))} data-disabled={disabled || undefined}>
+      <CodeHead language="bash">{value !== "" && <CopyCodeButton code={value} />}</CodeHead>
+      <div {...stylex.props(styles.body, styles.bodyHeight(visibleRows * 20 + 20))}>
+        <div ref={gutterRef} {...stylex.props(styles.gutter)} aria-hidden="true">
+          {Array.from({ length: lineCount }, (_, i) => (
+            <span key={i}>{i + 1}</span>
+          ))}
+        </div>
+        <textarea
+          ref={textareaRef}
+          {...stylex.props(styles.input)}
+          aria-label={ariaLabel}
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          onChange={(e) => onChange(e.target.value)}
+          onScroll={handleScroll}
+          onKeyDown={handleKeyDown}
+        />
       </div>
-      <textarea
-        ref={textareaRef}
-        {...stylex.props(styles.input)}
-        aria-label={ariaLabel}
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        spellCheck={false}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        onChange={(e) => onChange(e.target.value)}
-        onScroll={handleScroll}
-        onKeyDown={handleKeyDown}
-      />
     </div>
   );
 }
 
 const styles = stylex.create({
   root: {
+    position: "relative",
     display: "flex",
-    alignItems: "stretch",
-    minHeight: 100,
-    maxHeight: 360,
-    borderRadius: radii.sm,
-    backgroundColor: colors.tray,
+    flexDirection: "column",
+    borderRadius: radii.md,
+    backgroundColor: colors.card,
     boxShadow: {
-      default: shadows.hairlineInset,
-      ":focus-within": `inset 0 0 0 1px ${colors.accent}, 0 0 0 2px color-mix(in srgb, ${colors.accent} 16%, transparent)`,
+      default: shadows.hairline,
+      ":has(textarea:focus)": `0 0 0 1px ${colors.accent}, 0 0 0 3px color-mix(in srgb, ${colors.accent} 16%, transparent)`,
     },
     overflow: "hidden",
   },
-  rootHeight: (height: number) => ({
+  body: {
+    display: "flex",
+    alignItems: "stretch",
+    minHeight: 80,
+    maxHeight: 340,
+  },
+  bodyHeight: (height: number) => ({
     height,
   }),
   gutter: {
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
-    minWidth: 40,
-    paddingTop: 10,
-    paddingRight: 8,
-    paddingBottom: 10,
-    paddingLeft: 6,
-    backgroundColor: `color-mix(in srgb, ${colors.line} 28%, transparent)`,
-    borderRightWidth: 0.5,
-    borderRightStyle: "solid",
-    borderRightColor: colors.line,
-    color: colors.muted,
+    paddingBlock: 10,
+    paddingInline: 12,
+    color: colors.faint,
     fontFamily: typography.mono,
     fontSize: fontSize.code,
     lineHeight: lineHeight.code,
@@ -143,7 +145,8 @@ const styles = stylex.create({
     height: "100%",
     margin: 0,
     paddingBlock: 10,
-    paddingInline: 12,
+    paddingInlineStart: 0,
+    paddingInlineEnd: 12,
     borderWidth: 0,
     outline: "none",
     resize: "none",
