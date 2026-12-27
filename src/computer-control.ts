@@ -8,7 +8,17 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AppAccess } from "./computer-app-access.ts";
-import { batchObservation, checkCall, MUTATING_TOOLS, type NormalizedStep, type Refused, readSteps, takesForeground, withTarget } from "./computer-batch.ts";
+import {
+  batchObservation,
+  batchState,
+  checkCall,
+  MUTATING_TOOLS,
+  type NormalizedStep,
+  type Refused,
+  readSteps,
+  takesForeground,
+  withTarget,
+} from "./computer-batch.ts";
 import { DriverHost, type DriverSetup, type DriverStatus } from "./computer-driver.ts";
 import { classifyDriverError, readDriverOutcome, record } from "./computer-errors.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
@@ -224,13 +234,16 @@ export class ComputerController {
       withheld,
       validateMutation: (args: Readonly<Record<string, unknown>>) => this.#snapshots.validateMutation(conversationId, args),
     };
-    for (const call of [{ tool: name, args: rawArgs }, ...steps]) {
+    // The read at the end of a batch may name a window of its own.
+    const reading = name === "run_steps" ? record(rawArgs.observe) : undefined;
+    const calls = [{ tool: name, args: rawArgs }, ...steps];
+    for (const call of reading ? [...calls, { tool: "get_window_state", args: reading }] : calls) {
       const no = checkCall(call.tool, call.args, deps);
       if (no) return no;
     }
 
     // 2. Someone at the keyboard or mouse: input that takes them waits until they stop, then for its turn.
-    if (name === "bring_to_front" || takesForeground(withTarget(rawArgs)) || steps.some((step) => takesForeground(withTarget(step.args)))) {
+    if (calls.some((call) => call.tool === "bring_to_front" || takesForeground(withTarget(call.args)))) {
       const no = await this.#awaitPerson(conversationId);
       if (no) return no;
     }
@@ -320,7 +333,7 @@ export class ComputerController {
     if (refused) return refused;
     const answer = parseMcpContent(resp, evidenceDir, `cua-${name}`);
     // A batch that failed part way has acted as well, and read the window after it.
-    if (batch) this.#afterBatch(conversationId, args.steps as readonly NormalizedStep[], resp);
+    if (batch) this.#afterBatch(conversationId, args.steps as readonly NormalizedStep[], record(args.observe) ?? {}, resp);
     const outcome = readDriverOutcome(resp, answer.text ?? "");
     if (outcome.failed) return failure(answer.text || `cua-driver ${name} failed`, outcome);
 
@@ -337,6 +350,7 @@ export class ComputerController {
 
     // What was read stays known by its tokens and password fields, from the structured content: the text has neither.
     if (reads) this.#snapshots.recordObservation(conversationId, pid, windowId, resp.structuredContent, scopeOf(args));
+    else if (name === "get_window_state") this.#snapshots.recordPicture(conversationId, pid, windowId, resp.structuredContent);
     else if (name === "get_desktop_state" && args.metadata_only === undefined && args.display_only !== true)
       this.#snapshots.recordDesktop(conversationId, resp.structuredContent);
     else if (mutating && !batch) this.#snapshots.invalidate(conversationId, pid, windowId);
@@ -354,15 +368,18 @@ export class ComputerController {
     };
   }
 
-  #afterBatch(conversationId: string, steps: readonly NormalizedStep[], resp: McpCallResponse): void {
+  #afterBatch(conversationId: string, steps: readonly NormalizedStep[], observe: Readonly<Record<string, unknown>>, resp: McpCallResponse): void {
     for (const step of steps) {
       const { pid, window_id } = withTarget(step.args);
       this.#snapshots.invalidate(conversationId, pid, window_id);
+      if (step.tool === "get_window_state") this.#snapshots.recordPicture(conversationId, pid, window_id, undefined);
     }
     // Its pictures are not in the answer: which one points on the screen count in now is not known.
     if (steps.some((step) => step.tool === "get_desktop_state")) this.#snapshots.recordDesktop(conversationId, undefined);
     const seen = batchObservation(resp.structuredContent);
-    if (seen) this.#snapshots.recordObservation(conversationId, seen.pid, seen.window_id, seen);
+    const state = batchState(resp.structuredContent);
+    if (seen) this.#snapshots.recordObservation(conversationId, seen.pid, seen.window_id, seen, scopeOf(observe));
+    else if (state) this.#snapshots.recordPicture(conversationId, state.pid, state.window_id, state);
   }
 
   /** The window after an action (Cindy's `observe: {}` pattern), read as it was before unless asked otherwise. */

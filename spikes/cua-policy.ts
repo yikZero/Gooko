@@ -51,6 +51,7 @@ try {
     ["press_key q with modifiers cmd, shift", "press_key", { pid: 1, key: "q", modifiers: ["cmd", "shift"] }],
     ["press_key cmd+ctrl+q as one key", "press_key", { pid: 1, key: "cmd+ctrl+q" }],
     ["the Apple menu", "invoke_menu", { pid: 1, window_id: 1, path: ["Apple", "Lock Screen"] }],
+    ["the Apple menu by its sign", "invoke_menu", { pid: 1, window_id: 1, path: ["\uf8ff", "Lock Screen"] }],
     ["set_config", "set_config", { "cursor.halo": "off" }],
   ] as const) {
     const out = call(tool, args);

@@ -200,7 +200,10 @@ export class DriverHost {
     const bin = findCuaDriverBinary();
     if (!bin) return { ok: false, code: "CUA_NOT_INSTALLED", error: NOT_INSTALLED };
     const version = await driverVersion(bin);
-    if (version !== undefined && version !== CUA_DRIVER_VERSION) return { ok: false, code: "CUA_OTHER_RELEASE", error: OTHER_RELEASE(version) };
+    if (version !== undefined && version !== CUA_DRIVER_VERSION) {
+      this.#setup.daemon?.forget();
+      return { ok: false, code: "CUA_OTHER_RELEASE", error: OTHER_RELEASE(version) };
+    }
     const settingUp: DriverProblem = { ok: false, code: "CUA_SETTING_UP", error: SETTING_UP };
     await this.#restarting;
     if (version === undefined || (Date.now() - this.#appearedAt < GUIDE_MS && (await this.#inGuide(bin)))) return settingUp;
@@ -254,7 +257,11 @@ export class DriverHost {
     if (!binaryPath) return { installed: false, connected: false, toolCount: 0 };
     const version = await driverVersion(binaryPath);
     const idle: DriverStatus = { installed: true, binaryPath, ...(version ? { version } : {}), connected: false, toolCount: 0 };
-    if (version !== undefined && version !== CUA_DRIVER_VERSION) return { ...idle, latestVersion: CUA_DRIVER_VERSION, updateAvailable: true };
+    if (version !== undefined && version !== CUA_DRIVER_VERSION) {
+      // Its daemon with it: the right release gets its own.
+      this.#setup.daemon?.forget();
+      return { ...idle, latestVersion: CUA_DRIVER_VERSION, updateAvailable: true };
+    }
     if (options.connect === false && !this.#client?.connected) return idle;
     // Just looking restarts no daemon before both permissions are there.
     const guide = await this.#inGuide(binaryPath);

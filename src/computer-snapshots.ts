@@ -196,6 +196,16 @@ export class SnapshotTracker {
     return size;
   }
 
+  /**
+   * A picture of a window read without its tree, or (undefined) one whose size is not known: points on the window count in
+   * its pixels from now on, and its password fields are where they were.
+   */
+  recordPicture(conversationId: string, pid: unknown, windowId: unknown, payload: unknown): void {
+    const picture = this.#pictureOf(payload);
+    const state = this.#windows.get(this.#key(conversationId, pid, windowId));
+    if (state) state.picture = picture;
+  }
+
   /** A picture of the whole screen, or (undefined) one whose size is not known: points on the screen count in its pixels. */
   recordDesktop(conversationId: string, payload: unknown): void {
     const picture = this.#pictureOf(payload);

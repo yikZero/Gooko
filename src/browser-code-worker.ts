@@ -1,6 +1,7 @@
 // `node src/browser-code-worker.ts`: runs the Playwright code of one `run_code` call (src/browser-code.ts), which it is
 // sent as a message, on the browser that listens on a port, and sends back what the code returned.
 import { type BrowserContext, chromium, type Page } from "playwright-core";
+import { JOIN } from "./browser-join.ts";
 
 export interface CodeTask {
   readonly port: number;
@@ -43,7 +44,7 @@ async function pageOf(context: BrowserContext, target: string): Promise<Page> {
 async function run({ port, target, code }: CodeTask): Promise<CodeResult> {
   const work = compiled(code);
   // Gooko's own connection says where downloads go and how media is emulated.
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true, isLocal: true });
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { ...JOIN, noDefaults: true });
   const context = browser.contexts()[0]!;
   // With nobody listening Playwright dismisses a dialog: it is the code's to answer, or the agent's after it.
   context.on("dialog", () => undefined);

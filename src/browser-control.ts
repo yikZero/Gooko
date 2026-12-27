@@ -40,6 +40,13 @@ const IDLE_MS = 30 * 60_000;
 /** How soon after an action a tab it opens is there. */
 const NEW_TAB_MS = 300;
 const NEW_TAB_LOAD_MS = 5_000;
+/**
+ * The most a call takes, past the limits its steps have of their own: a page whose script never ends answers nothing,
+ * and Playwright waits for some answers without a limit.
+ */
+const CALL_MS = 90_000;
+/** Those that wait longer on purpose: for a file, or for the agent's code. */
+const LONG_CALL_MS: Readonly<Record<string, number>> = { open: 200_000, download: 200_000, run_code: 130_000 };
 const DOWNLOAD_START_MS = 30_000;
 const DOWNLOAD_MS = 120_000;
 
@@ -96,6 +103,7 @@ interface Tab {
   dialog?: Dialog;
   /** Told when the page shows a dialog, while an action waits: the page answers nothing until it is closed. */
   onDialog?: (dialog: Dialog) => void;
+  crashed?: boolean;
   /** The lines of the last snapshot, for its `continuation`. */
   outline?: readonly string[];
 }
@@ -103,6 +111,8 @@ interface Tab {
 export interface BrowserOptions extends OpenOptions {
   /** Tests: when an unused browser quits. */
   readonly idleMs?: number;
+  /** Tests: the most a call takes. */
+  readonly callMs?: number;
 }
 
 const dialogView = (dialog: Dialog): DialogView => ({
@@ -140,6 +150,7 @@ export class BrowserController {
   readonly #options: BrowserOptions;
   #chrome: ManagedChrome | undefined;
   #opening: Promise<ManagedChrome> | undefined;
+  #quitting: Promise<void> | undefined;
   readonly #tabs = new Map<string, Tab>();
   #tabCount = 0;
   /** The tab a call without `tab` acts on. */
@@ -267,11 +278,16 @@ export class BrowserController {
 
   async #quit(): Promise<void> {
     clearTimeout(this.#idle);
-    // One that is being started is not left behind.
-    await this.#opening?.catch(() => undefined);
-    this.#chrome = undefined;
-    this.#tabs.clear();
-    await quitChrome(this.profileDir);
+    this.#quitting ??= (async () => {
+      // One that is being started is not left behind.
+      await this.#opening?.catch(() => undefined);
+      this.#chrome = undefined;
+      this.#tabs.clear();
+      await quitChrome(this.profileDir);
+    })().finally(() => {
+      this.#quitting = undefined;
+    });
+    await this.#quitting;
   }
 
   #urls(): string[] {
@@ -280,6 +296,8 @@ export class BrowserController {
 
   /** The running browser, started first when there is none (once at a time). */
   async #ensure(): Promise<ManagedChrome> {
+    // One that is quitting still runs for a moment: joined, it would be gone during the call.
+    await this.#quitting?.catch(() => undefined);
     if (this.#chrome?.connected) return this.#chrome;
     this.#opening ??= this.#open().finally(() => {
       this.#opening = undefined;
@@ -325,6 +343,7 @@ export class BrowserController {
     page.on("download", (download) => this.#save(download));
     page.on("close", () => this.#forget(tab));
     page.on("crash", () => {
+      tab.crashed = true;
       this.#forget(tab);
       void page.close().catch(() => undefined);
     });
@@ -379,7 +398,7 @@ export class BrowserController {
           dialog: dialogView(tab.dialog),
         };
       }
-      return { ok: true, ...(await this.#perform(name, tab, args, dir)) };
+      return { ok: true, ...(await this.#inTime(name, tab, this.#perform(name, tab, args, dir))) };
     } catch (error) {
       if (!this.#chrome?.connected) {
         return {
@@ -391,6 +410,25 @@ export class BrowserController {
       const { code, message } = refusal(error);
       return { ok: false, code, error: message, ...(code === "TAB_NOT_FOUND" ? { data: { tabs: await this.#tabList() } } : {}) };
     }
+  }
+
+  /** `work`, or a refusal once it has taken too long. The tab is closed then: what hangs in it would go on during later calls. */
+  async #inTime(name: string, tab: Tab, work: Promise<Done>): Promise<Done> {
+    const ms = this.#options.callMs ?? LONG_CALL_MS[name] ?? CALL_MS;
+    const limit = new AbortController();
+    try {
+      const done = await Promise.race([work, sleep(ms, undefined, { signal: limit.signal }).catch(() => undefined)]);
+      if (done) return done;
+    } finally {
+      limit.abort();
+    }
+    work.catch(() => undefined);
+    this.#forget(tab);
+    void tab.page.close().catch(() => undefined);
+    throw new BrowserRefusal(
+      "PAGE_STUCK",
+      `The page did not answer for ${ms / 1_000} s, so its tab was closed. What was done until then stays done. Open the page again.`,
+    );
   }
 
   async #perform(name: string, tab: Tab, args: Args, dir: string): Promise<Done> {
@@ -459,6 +497,7 @@ export class BrowserController {
     const acted = await this.#untilDialog(
       tab,
       action().catch((error: unknown) => {
+        if (tab.crashed) throw new BrowserRefusal("PAGE_CRASHED", "The page crashed, so this may or may not have been done: open it again.");
         // A click that closed its own page did what it was for.
         if (this.#tabs.has(tab.id) || !this.#chrome?.connected) throw error;
       }),

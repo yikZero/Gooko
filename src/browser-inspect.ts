@@ -3,6 +3,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Page, Request, WebStorage } from "playwright-core";
 import { BrowserRefusal } from "./browser-page.ts";
 import { SENSITIVE_KEY } from "./mcp/agent.ts";
@@ -15,6 +16,8 @@ type Args = Readonly<Record<string, unknown>>;
 const LISTED = 50;
 /** A longer text goes into a file. */
 const INLINE_CHARS = 16_000;
+/** How long the rest of a response may take to come: a stream of events never ends. */
+const BODY_MS = 3_000;
 const HIDDEN = "(hidden)";
 
 /** The names Gooko knows for credentials, and those a site has for a sign-in. */
@@ -90,7 +93,10 @@ async function requestInFull(request: Request, args: Args, dir: string) {
   const sent = request.postData();
   const response = request.existingResponse();
   const type = response?.headers()["content-type"] ?? "";
-  const body = response && (await response.body().catch(() => undefined));
+  // Playwright waits for the end of a response, however long that takes.
+  const open = Symbol("open");
+  const got = response && (await Promise.race([response.body().catch(() => undefined), sleep(BODY_MS, open)]));
+  const body = typeof got === "symbol" ? undefined : got;
   const text = body && (/^text\/|json|xml|javascript|x-www-form-urlencoded/.test(type) || type === "");
   const file = () => {
     mkdirSync(dir, { recursive: true });
@@ -110,7 +116,14 @@ async function requestInFull(request: Request, args: Args, dir: string) {
           status: response.status(),
           headers: headers(await response.allHeaders()),
           // Chrome keeps the bodies of a page only as long as it is open, and not the largest.
-          body: !body ? "(no longer there)" : text ? textOrFile(dir, `response-${idOf(request)}.txt`, shown(body.toString("utf8"), args)) : file(),
+          body:
+            got === open
+              ? "(still coming in)"
+              : !body
+                ? "(no longer there)"
+                : text
+                  ? textOrFile(dir, `response-${idOf(request)}.txt`, shown(body.toString("utf8"), args))
+                  : file(),
         }
       : statusOf(request),
   };

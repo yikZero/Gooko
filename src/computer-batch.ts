@@ -97,6 +97,10 @@ export function checkCall(tool: string, rawArgs: Args, deps: GuardDeps): Refused
       };
     }
   }
+  // Lock Screen, Log Out and Shut Down. The driver's policy refuses it too, but not every daemon runs with Gooko's.
+  if (tool === "invoke_menu" && Array.isArray(args.path) && /^(apple|\uf8ff)?$/i.test(String(args.path[0] ?? "").trim())) {
+    return { ok: false, code: "MENU_BLOCKED", error: "The Apple menu is never used: it locks, logs out and shuts down this computer." };
+  }
   if (typeof args.pid === "number" && deps.foreignPids.has(args.pid)) {
     return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this computer. Leave it alone." };
   }
@@ -105,12 +109,17 @@ export function checkCall(tool: string, rawArgs: Args, deps: GuardDeps): Refused
   return check.ok ? undefined : check;
 }
 
+/** The window a `run_steps` answer read at its end (`observation: { ok, state }`), with its tree or only a picture. */
+export function batchState(answer: unknown): Record<string, unknown> | undefined {
+  const observation = record(record(answer)?.observation);
+  return observation?.ok === true ? record(observation.state) : undefined;
+}
+
 /**
- * The window a `run_steps` answer read at its end (`observation: { ok, state }`), and nothing for a failed read or one
- * without a tree: recorded, those would wipe the password fields known of the window (`SnapshotTracker.recordObservation`).
+ * That window, and nothing for a failed read or one without a tree: recorded, those would wipe the password fields known
+ * of the window (`SnapshotTracker.recordObservation`).
  */
 export function batchObservation(answer: unknown): Record<string, unknown> | undefined {
-  const observation = record(record(answer)?.observation);
-  const state = observation?.ok === true ? record(observation.state) : undefined;
+  const state = batchState(answer);
   return state && (Array.isArray(state.elements) || typeof state.tree_markdown === "string" || typeof state.tree_diff === "string") ? state : undefined;
 }

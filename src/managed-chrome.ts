@@ -6,9 +6,9 @@
 // user can use it, as it can read the profile folder (docs/multi-user.md §0.1).
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Browser, BrowserContext, Page } from "playwright-core";
+import { JOIN } from "./browser-join.ts";
 import { freePort } from "./free-port.ts";
 import { isRunning, signalProcess } from "./signals.ts";
 import { until } from "./until.ts";
@@ -136,10 +136,20 @@ export class ManagedChrome {
 
   /** Joins the browser on `profileDir`, started first when there is none. */
   static async open(profileDir: string, options: OpenOptions = {}): Promise<ManagedChrome> {
+    const app = options.app ?? findChrome();
+    if (!app) throw new Error("no Chrome, Edge or Brave on this computer");
+    try {
+      return await ManagedChrome.#join(profileDir, app, options);
+    } catch {
+      // One that cannot be joined (another program had its port, or it hangs) stays so, and holds the profile.
+      await quitChrome(profileDir);
+      return await ManagedChrome.#join(profileDir, app, options);
+    }
+  }
+
+  static async #join(profileDir: string, app: string, options: OpenOptions): Promise<ManagedChrome> {
     let running = await runningChrome(profileDir);
     if (!running) {
-      const app = options.app ?? findChrome();
-      if (!app) throw new Error("no Chrome, Edge or Brave on this computer");
       mkdirSync(profileDir, { recursive: true, mode: 0o700 });
       await start(app, [...chromeArgs(profileDir, await freePort()), ...(options.args ?? [])]);
       running = await until(() => runningChrome(profileDir), START_MS);
@@ -152,7 +162,7 @@ export class ManagedChrome {
     let refused: unknown;
     const browser = await until(
       () =>
-        chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: START_MS, isLocal: true }).catch((error: unknown) => {
+        chromium.connectOverCDP(`http://127.0.0.1:${port}`, { ...JOIN, timeout: START_MS }).catch((error: unknown) => {
           refused = error;
           return undefined;
         }),
@@ -160,7 +170,7 @@ export class ManagedChrome {
     );
     if (!browser) throw new Error(`the browser did not take the connection: ${String(refused)}`);
     const chrome = new ManagedChrome(pid, port, browser);
-    if ((await chrome.#answeringPid()) !== pid) {
+    if ((await chrome.#answeringPid().catch(() => undefined)) !== pid) {
       // Another program took the port first: whose browser that is nobody knows.
       await browser.close();
       throw new Error(`port ${port} belongs to another browser`);

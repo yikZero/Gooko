@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { controlSteps, missingElsewhere } from "../apps/desktop/src/views/settings/controlSetup.ts";
 import { ComputerController } from "../src/computer-control.ts";
-import { CuaDaemonKeeper, type DriverPermissions } from "../src/cua-daemon.ts";
+import { CuaDaemonKeeper, type DriverPermissions, ensureCuaDaemon } from "../src/cua-daemon.ts";
 import { CuaSetup, hasProtectionOverride, installCuaDriver } from "../src/cua-setup.ts";
 import { LeaseManager } from "../src/lease.ts";
 import type { AutomationStatusResponse } from "../src/protocol.ts";
@@ -127,6 +127,29 @@ test("a driver installed while Gooko runs: its permission guide is left alone, t
   assert.deepEqual(ensured, [bin, bin]);
   assert.equal(arrived, 1);
   rmSync(bin);
+});
+
+test("a driver of another release gets its daemon once the right one is in its place, without a restart of Gooko", async (t) => {
+  const bin = join(scratch("cua-release"), "CuaDriver.app/Contents/MacOS/cua-driver");
+  mkdirSync(dirname(bin), { recursive: true });
+  writeFileSync(bin, "#!/bin/sh\necho cua-driver 0.78.0\n");
+  chmodSync(bin, 0o755);
+  const errors = t.mock.method(console, "error", () => undefined);
+  let right = false;
+  const outcomes: string[] = [];
+  const keeper = new CuaDaemonKeeper(async (path) => {
+    const outcome = right ? "ok" : await ensureCuaDaemon(dirname(bin), path);
+    outcomes.push(outcome);
+    return outcome;
+  });
+  await keeper.ready(bin);
+  assert.equal(keeper.has(bin), false);
+  right = true;
+  await keeper.ready(bin);
+  await keeper.ready(bin);
+  assert.equal(outcomes.length, 2);
+  assert.equal(outcomes[1], "ok");
+  assert.equal(errors.mock.callCount(), 1);
 });
 
 test("the command to copy is a valid script, and a failed download ends it as one", () => {

@@ -482,6 +482,8 @@ test("a call and a step may not lock the Mac, reach someone else's window or a p
   assert.equal(code("press_key", { ...win, key: "q", modifiers: ["Command", "Control"] }), "HOTKEY_BLOCKED");
   assert.equal(code("press_key", { ...win, key: "cmd+ctrl+q" }), "HOTKEY_BLOCKED");
   assert.equal(code("press_key", { ...win, key: "c", modifiers: ["cmd"] }), undefined);
+  for (const apple of ["Apple", " apple ", "", "\uf8ff"]) assert.equal(code("invoke_menu", { ...win, path: [apple, "Lock Screen"] }), "MENU_BLOCKED", apple);
+  assert.equal(code("invoke_menu", { ...win, path: ["File", "New"] }), undefined);
   assert.equal(code("click", { pid: 999, x: 1, y: 1 }), "FOREIGN_WINDOW");
   assert.equal(code("get_window_state", { target: { kind: "window", pid: 999, window_id: 3 } }), "FOREIGN_WINDOW");
   assert.equal(code("type_text", { ...win, element_token: "s1:2", text: "s" }), "SECURE_FIELD_BLOCKED");

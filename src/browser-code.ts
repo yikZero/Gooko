@@ -7,12 +7,14 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "playwright-core";
 import type { CodeResult, CodeTask } from "./browser-code-worker.ts";
 import { BrowserRefusal } from "./browser-page.ts";
-import { signalGroup } from "./signals.ts";
+import { killCommand } from "./signals.ts";
 
 const WORKER = fileURLToPath(new URL("./browser-code-worker.ts", import.meta.url));
 const DEFAULT_SECONDS = 30;
 const MAX_SECONDS = 100;
 const OUTPUT_CHARS = 8_000;
+/** How long the output may take to end after the process: something it left running can hold it open for good. */
+const OUTPUT_END_MS = 1_000;
 
 export interface CodeOutcome {
   /** JSON, or nothing when the code returned nothing. */
@@ -50,7 +52,8 @@ export async function runCode(page: Page, port: number, args: Readonly<Record<st
     });
   }
   let late = false;
-  const end = () => signalGroup(child.pid!, "SIGKILL");
+  // With what it started in groups of their own.
+  const end = () => child.pid && killCommand(child.pid);
   const limit = setTimeout(() => {
     late = true;
     end();
@@ -62,8 +65,11 @@ export async function runCode(page: Page, port: number, args: Readonly<Record<st
         said = message as CodeResult;
       });
       child.on("error", reject);
+      const ended = (status: number | null, signal: NodeJS.Signals | null) =>
+        resolve(said ?? { error: `The code's process ended (${signal ?? `exit ${status}`}) before it was done.` });
       // Once its output is all here as well.
-      child.on("close", (status, signal) => resolve(said ?? { error: `The code's process ended (${signal ?? `exit ${status}`}) before it was done.` }));
+      child.on("close", ended);
+      child.on("exit", (status, signal) => setTimeout(ended, OUTPUT_END_MS, status, signal).unref());
       child.send(task, (error) => error && reject(error));
     });
     const printed = output.trim() ? { output: output.trim() } : {};
@@ -75,5 +81,7 @@ export async function runCode(page: Page, port: number, args: Readonly<Record<st
   } finally {
     clearTimeout(limit);
     end();
+    child.stdout?.destroy();
+    child.stderr?.destroy();
   }
 }

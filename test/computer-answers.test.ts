@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { ComputerController } from "../src/computer-control.ts";
+import { ComputerController, type ComputerPeople } from "../src/computer-control.ts";
 import { classifyDriverError, readDriverOutcome } from "../src/computer-errors.ts";
+import { HostActivity } from "../src/host-activity.ts";
 import { LeaseManager } from "../src/lease.ts";
 import { CUA_DRIVER_VERSION } from "../src/shared/cua-driver.ts";
 import { scratch } from "./helpers.ts";
@@ -56,10 +57,10 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }
 
 /** The computer on that program, for one test. */
-function computerOn(t: TestContext, bin: string): ComputerController {
+function computerOn(t: TestContext, bin: string, people?: ComputerPeople, host?: HostActivity): ComputerController {
   const before = process.env.GOOKO_CUA_DRIVER_BIN;
   process.env.GOOKO_CUA_DRIVER_BIN = bin;
-  const computer = new ComputerController(new LeaseManager());
+  const computer = new ComputerController(new LeaseManager(), people, host);
   t.after(async () => {
     await computer.stop();
     if (before === undefined) delete process.env.GOOKO_CUA_DRIVER_BIN;
@@ -150,6 +151,65 @@ test("a password field stays one through Markdown reads and diff reads: typing i
   const shot = await computer.callTool("c3", "run_steps", { ...steps, observe: { include_accessibility_tree: false } }, root);
   assert.equal(shot.ok, true);
   assert.equal((await typeIn("c3", "s99990001:3")).code, "STALE_ELEMENT_TOKEN");
+});
+
+test("the read at the end of a batch keeps a password field off limits, whatever little of the window it shows", async (t) => {
+  const root = scratch("cua-batch-read");
+  const field = '{ element_token: "s1:1", role: "AXTextField", subrole: "AXSecureTextField", screenshot_frame: { x: 100, y: 300, w: 200, h: 40 } }';
+  const computer = computerOn(
+    t,
+    driverBinary(
+      root,
+      `{
+        get_window_state: (a) => a.include_accessibility_tree === false
+          ? { structuredContent: { screenshot_width: 400, screenshot_height: 300 }, content: [] }
+          : { structuredContent: { snapshot_id: "s1", screenshot_width: 800, screenshot_height: 600, elements: [${field}] }, content: [] },
+        click: () => ({ content: [{ type: "text", text: "done" }] }),
+        run_steps: ({ observe }) => {
+          const seen = observe.include_accessibility_tree === false ? {} : { snapshot_id: "s2", elements: [{ element_token: "s2:1", role: "AXButton", label: "OK" }] };
+          return { structuredContent: { ok: true, observation: { ok: true, state: { pid: 42, window_id: 7, screenshot_width: 400, screenshot_height: 300, ...seen } } }, content: [] };
+        },
+      }`,
+    ),
+  );
+  const win = { pid: 42, window_id: 7 };
+  const call = (name: string, args: object) => computer.callTool("c1", name, { ...win, ...args }, root);
+  const clickAt = async (x: number, y: number) => (await call("click", { x, y })).code;
+  const steps = [{ tool: "click", args: { x: 1, y: 1 } }];
+
+  await call("get_window_state", {});
+  assert.equal(await clickAt(200, 320), "SECURE_FIELD_BLOCKED");
+  // Narrowed to a button: the field is still on screen, and the picture is half the size.
+  assert.equal((await call("run_steps", { steps, observe: { query: "OK" } })).ok, true);
+  assert.equal(await clickAt(100, 160), "SECURE_FIELD_BLOCKED");
+
+  // Only a picture, from a batch or by itself: points count in that one now.
+  await call("get_window_state", {});
+  await call("run_steps", { steps, observe: { include_accessibility_tree: false } });
+  assert.equal(await clickAt(100, 160), "SECURE_FIELD_BLOCKED");
+  await call("get_window_state", {});
+  await call("get_window_state", { include_accessibility_tree: false });
+  assert.equal(await clickAt(100, 160), "SECURE_FIELD_BLOCKED");
+});
+
+test("a batch cannot read another person's browser, nor come to the front while someone types", async (t) => {
+  const root = scratch("cua-batch-others");
+  const people: ComputerPeople = {
+    holderLabel: () => "someone",
+    beforeCapture: async () => undefined,
+    foreignPids: async () => new Set([99]),
+    // Stopped while it waits for the person at the keyboard.
+    running: () => false,
+    sessionLabel: (id) => id,
+  };
+  const typing = new HostActivity({ readIdleMs: async () => 0 });
+  const computer = computerOn(t, driverBinary(root, "{ run_steps: () => ({ content: [] }), bring_to_front: () => ({ content: [] }) }"), people, typing);
+  const batch = async (tool: string, more = {}) =>
+    (await computer.callTool("c1", "run_steps", { steps: [{ tool, args: { pid: 42, window_id: 7 } }], ...more }, root)).code;
+
+  assert.equal(await batch("hover", { observe: { pid: 99, window_id: 1 } }), "FOREIGN_WINDOW");
+  assert.equal(await batch("hover", { observe: { target: { kind: "window", pid: 99, window_id: 1 } } }), "FOREIGN_WINDOW");
+  assert.equal(await batch("bring_to_front"), "CANCELLED");
 });
 
 test("the computer counts a refusal without isError as a failure, and passes the driver's code and next step on", async (t) => {

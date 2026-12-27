@@ -74,7 +74,7 @@ blocked_chord if {
 
 apple_menu if {
 \tinput.tool == "invoke_menu"
-\tlower(trim_space(input.arguments.path[0])) == "apple"
+\tlower(trim_space(input.arguments.path[0])) in {"apple", "", "\uf8ff"}
 }
 `;
 }
@@ -206,6 +206,8 @@ export function writeDriverPolicy(serverDir: string): string {
   return path;
 }
 
+const OTHER_RELEASE = "waits for its release";
+
 /**
  * Makes the running daemon the one Gooko means: launchd's job with the current policy. Leaves alone a daemon that already is
  * one; otherwise checks the policy on a throwaway daemon, writes it and the LaunchAgent, and restarts the daemon (a
@@ -213,7 +215,7 @@ export function writeDriverPolicy(serverDir: string): string {
  */
 export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<string> {
   if (!bin.includes(".app/Contents/MacOS/")) return `skipped: ${bin} is not CuaDriver.app (its permissions belong to the app)`;
-  if (!(await isDriverRelease(bin))) return `skipped: ${bin} is not ${CUA_DRIVER_VERSION}`;
+  if (!(await isDriverRelease(bin))) return `${OTHER_RELEASE}: ${bin} is not ${CUA_DRIVER_VERSION}`;
   const policyPath = join(serverDir, "cua-driver-policy.rego");
   const plistPath = join(homedir(), "Library", "LaunchAgents", `${CUA_DAEMON_LABEL}.plist`);
   const policy = driverPolicy();
@@ -318,7 +320,9 @@ export class CuaDaemonKeeper {
         .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
         .then((outcome) => {
           if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
-          if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();
+          // Gooko connects to no other release: the next to ask has the right one.
+          if (outcome.startsWith(OTHER_RELEASE)) this.#done.delete(bin);
+          else if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();
         });
       this.#done.set(bin, done);
     }

@@ -1,12 +1,15 @@
 // The managed browser with a real Chrome (headless) and a site of its own: what the agent's browser tool answers.
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright-core";
 import { BrowserController } from "../../src/browser-control.ts";
+import { JOIN } from "../../src/browser-join.ts";
 import { LeaseManager } from "../../src/lease.ts";
 import { findChrome, runningChrome } from "../../src/managed-chrome.ts";
 import { scratch } from "../temp.ts";
@@ -31,6 +34,8 @@ const PAGES: Record<string, string> = {
     <button onclick="fetch('/api?token=abc123&amp;page=2', { method: 'POST', body: JSON.stringify({ password: 'hunter2', city: 'Rome' }) })">Load</button>
     <button onclick="console.log('step one'); console.error('no price for id_token=xyz'); setTimeout(() => { throw new Error('broken') })">Log</button>
     <p id="said" role="status">Waiting</p>`,
+  "/feed": `<title>Feed</title><p id="said" role="status">Quiet</p><script>new EventSource("/events").onmessage = () => { said.textContent = "Live" }</script>`,
+  "/stuck": `<title>Stuck</title><button onclick="setTimeout(() => { for (;;); })">Never end</button><button onclick="setTimeout(() => {}, 0)">Plain</button>`,
   "/long": `<title>Long</title><ul>${Array.from({ length: 900 }, (_, n) => `<li>Row number ${n} <button>Open ${n}</button></li>`).join("")}</ul>`,
 };
 
@@ -52,11 +57,13 @@ async function until<T>(check: () => T | undefined | Promise<T | undefined>): Pr
 }
 
 /** A browser as Gooko makes one, but headless (and without a sandbox, which a container does not allow). */
-function browserOf(person: string, leases = new LeaseManager(), idleMs?: number): BrowserController {
-  const browser = new BrowserController(person, join(root, person), leases, { app, args: ["--headless=new", "--no-sandbox"], idleMs });
+function browserOf(person: string, leases = new LeaseManager(), idleMs?: number, callMs?: number): BrowserController {
+  const browser = new BrowserController(person, join(root, person), leases, { app, args: ["--headless=new", "--no-sandbox"], idleMs, callMs });
   browsers.push(browser);
   return browser;
 }
+
+const executable = (path: string) => (path.endsWith(".app") ? join(path, "Contents", "MacOS", basename(path, ".app")) : path);
 
 /** Calls as one conversation makes them; `ref` finds an element of the current page by its line in a snapshot. */
 function use(browser: BrowserController, conversation = "c1") {
@@ -84,6 +91,11 @@ before(async () => {
       response.end("a,b\n1,2\n");
       return;
     }
+    if (request.url === "/events") {
+      response.setHeader("content-type", "text/event-stream");
+      response.write("data: 1\n\n");
+      return;
+    }
     if (request.url?.startsWith("/api")) {
       response.setHeader("content-type", "application/json");
       response.setHeader("set-cookie", "sid=s3cret; HttpOnly");
@@ -100,6 +112,7 @@ before(async () => {
 after(async () => {
   await Promise.all(browsers.map((browser) => browser.stop()));
   site.close();
+  site.closeAllConnections();
 });
 
 test("fields, choices, frames, covered buttons, dialogs and files work by the refs of a snapshot, and a password is never read out", async () => {
@@ -250,6 +263,55 @@ test("code runs on the tab, and neither an endless loop nor a crash in it stops 
   assert.deepEqual(saved.data, { file: { path: join(dir, "Q4 report.csv"), bytes: 8 } });
 });
 
+test("a response that never ends, a page that never answers and code that leaves a process behind each end their call", async () => {
+  const { call, ref, said } = use(browserOf("kim", undefined, undefined, 6_000));
+  await call("open", { url: `${address}/feed` });
+  assert.equal(await said(), "Live");
+  const { requests } = (await call("network", { query: "/events" })).data as { requests: string[] };
+  const feed = await call("network", { id: requests[0]!.split(" ")[0] });
+  assert.equal((feed.data as { response: { body: string } }).response.body, "(still coming in)");
+
+  // Its own group and the output held open: neither ends with the code's process.
+  const spawns = "process.getBuiltinModule('node:child_process').spawn('sleep', ['61.7'], { detached: true, stdio: 'inherit' });";
+  assert.equal((await call("run_code", { code: `${spawns} await new Promise(() => {})`, timeout_s: 2 })).code, "TIMEOUT");
+  assert.equal(spawnSync("pgrep", ["-f", "sleep 61.7"], { encoding: "utf8" }).stdout, "");
+
+  const { tab } = (await call("open", { url: `${address}/stuck` })).data as { tab: string };
+  const plain = await ref("Plain");
+  await call("click", { ref: await ref("Never end") });
+  // The other tabs go on while one hangs.
+  assert.equal((await call("click", { ref: plain, tab })).code, "PAGE_STUCK");
+  assert.equal((await call("open", { url: `${address}/links` })).ok, true);
+});
+
+test("a page that crashes during a call is not said to be done, and one that hangs keeps no other tab from the agent's code", async () => {
+  const browser = browserOf("lou");
+  const { call, ref } = use(browser);
+  await call("open", { url: `${address}/stuck` });
+  const plain = await ref("Plain");
+  await call("click", { ref: await ref("Never end") });
+  // The click waits for the page, which goes.
+  const clicking = call("click", { ref: plain });
+  await sleep(1_000);
+  const joined = await chromium.connectOverCDP(`http://127.0.0.1:${(await runningChrome(join(root, "lou")))!.port}`, { ...JOIN, noDefaults: true });
+  const { processInfo } = await (await joined.newBrowserCDPSession()).send("SystemInfo.getProcessInfo");
+  for (const { type, id } of processInfo) if (type === "renderer") process.kill(id, "SIGKILL");
+  await joined.close();
+  assert.equal((await clicking).code, "PAGE_CRASHED");
+
+  const first = (await call("open", { url: `${address}/stuck` })).data as { tab: string };
+  assert.equal((await call("run_code", { code: `const next = await context.newPage(); await next.goto("${address}/links")` })).new_tab?.title, "Links");
+  await call("click", { tab: first.tab, ref: await refIn(first.tab) });
+  const tabs = (await call("tabs")).data as { tabs: { tab: string; url: string }[] };
+  const links = tabs.tabs.find(({ url }) => url.endsWith("/links"))!;
+  assert.equal(((await call("run_code", { tab: links.tab, code: "page.title()" })).data as { result?: string }).result, "Links");
+
+  async function refIn(tab: string) {
+    const { snapshot } = (await call("snapshot", { tab })).data as { snapshot: string };
+    return /Never end[^\n]*\[ref=(\w+)\]/.exec(snapshot)![1];
+  }
+});
+
 test("a tab a link opens is used next, and a download keeps its name, also when it starts in another tab", async () => {
   const { dir, call, ref } = use(browserOf("bob"));
   await call("open", { url: `${address}/links` });
@@ -332,4 +394,24 @@ test("an unused browser quits, and so does one an earlier Gooko left running", a
   assert.ok(await runningChrome(profile));
   await browserOf("grace").stop();
   assert.equal(await runningChrome(profile), undefined);
+});
+
+test("a call that comes while the browser quits gets a new one, and a browser that cannot be joined is replaced", async () => {
+  const browser = browserOf("mia");
+  const { call } = use(browser);
+  await call("open", { url: `${address}/form` });
+  const before = await browser.pid();
+  const quitting = browser.stop();
+  assert.equal((await call("open", { url: `${address}/links` })).ok, true);
+  await quitting;
+  assert.notEqual(await browser.pid(), before);
+  await browser.stop();
+
+  // Started on the profile by someone else, without a port to join it at.
+  const other = spawn(executable(app!), [`--user-data-dir=${join(root, "mia")}`, "--headless=new", "--no-sandbox", "--no-first-run", "about:blank"], {
+    stdio: "ignore",
+  });
+  await until(() => runningChrome(join(root, "mia")));
+  assert.equal((await call("open", { url: `${address}/links` })).ok, true);
+  assert.notEqual(await browser.pid(), other.pid);
 });
