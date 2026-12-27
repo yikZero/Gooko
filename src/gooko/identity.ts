@@ -1,17 +1,15 @@
 // A person's own Gooko as they shaped it (docs/multi-user.md D12): its name, its avatar and its impression (SOUL.md),
 // kept in its home (`identity.json` beside SOUL.md). Without one it is the default Gooko.
 
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
-import { avatarSvg, designAvatars } from "../avatar.ts";
 import { storedAvatar } from "../avatar-spec.ts";
 import { resolveAvatarInput, syncAvatarRef } from "../avatar-store.ts";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import { mainOf, personAssistantsDir, personGookoDir } from "../people.ts";
-import type { AvatarArt, AvatarSpec } from "../protocol.ts";
+import type { AvatarSpec } from "../protocol.ts";
 import type { Store } from "../store.ts";
 
 export const DEFAULT_GOOKO_NAME = "Gooko";
@@ -122,23 +120,6 @@ export function renamedSoul(text: string, from: string, to: string): string {
  * SOUL.md) read with the current name.
  */
 export const soulForPrompt = (soul: string, name: string): string => (name === DEFAULT_GOOKO_NAME ? soul : renamedSoul(soul, DEFAULT_GOOKO_NAME, name));
-
-/** Avatars to choose from: a fresh seed unless one is given (the same seed gives the same six). */
-export function avatarChoices(seed = randomBytes(6).toString("hex")): { readonly seed: string; readonly options: readonly AvatarArt[] } {
-  return { seed, options: designAvatars(seed) };
-}
-
-/** Avatars to choose from written as SVG files (for an agent to show them in its reply), with their seed. */
-export function avatarChoiceFiles(dir: string, seed?: string): { readonly seed: string; readonly files: readonly string[] } {
-  const choices = avatarChoices(seed);
-  const files = choices.options.map((art, i) => {
-    // The seed comes from an agent: only letters, digits, `-` and `_` go into a file name.
-    const file = join(dir, `avatar-${choices.seed.replace(/[^\w-]/g, "_")}-${i + 1}.svg`);
-    writeFileSync(file, avatarSvg(art));
-    return file;
-  });
-  return { seed: choices.seed, files };
-}
 
 /** The avatar a person's Gooko shows in the apps' lists, when it has one of its own. */
 export function identityAvatar(home: Pick<GookoHome, "root">, userId: string): { readonly avatar?: AvatarSpec } {

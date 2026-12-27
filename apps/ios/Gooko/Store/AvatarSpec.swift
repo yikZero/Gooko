@@ -4,21 +4,18 @@ import UIKit
 
 /// How a person's Gooko or one of their assistants looks (the server's `AvatarSpec`, src/avatar-spec.ts).
 public enum AvatarSpec: Codable, Sendable, Equatable, Hashable {
-    /// A picture that comes with Gooko: "gooko" (a person's own Gooko only) or "starlight". An id this app does not
-    /// ship (one since dropped) shows the default (`AvatarFace.of`).
+    /// Gooko's own picture ("gooko"), which is what a person's own Gooko shows anyway (`AvatarFace.of`).
     case preset(String)
-    case art(AvatarArt)
-    /// A picture the person chose, kept in the server's file store (a square PNG, at most 512 px).
+    /// A picture, chosen or drawn, kept in the server's file store (a square PNG, at most 512 px).
     case image(fileId: String)
     case monogram
 
-    private enum CodingKeys: String, CodingKey { case kind, id, art, fileId }
+    private enum CodingKeys: String, CodingKey { case kind, id, fileId }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .kind) {
         case "preset": self = .preset(try c.decode(String.self, forKey: .id))
-        case "art": self = .art(try c.decode(AvatarArt.self, forKey: .art))
         case "image": self = .image(fileId: try c.decode(String.self, forKey: .fileId))
         // A kind from a newer server reads as the default rather than failing the whole list.
         default: self = .monogram
@@ -29,7 +26,6 @@ public enum AvatarSpec: Codable, Sendable, Equatable, Hashable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .preset(let id): try c.encode("preset", forKey: .kind); try c.encode(id, forKey: .id)
-        case .art(let art): try c.encode("art", forKey: .kind); try c.encode(art, forKey: .art)
         case .image(let fileId): try c.encode("image", forKey: .kind); try c.encode(fileId, forKey: .fileId)
         case .monogram: try c.encode("monogram", forKey: .kind)
         }
@@ -42,18 +38,15 @@ public enum AvatarSpec: Codable, Sendable, Equatable, Hashable {
     }
 }
 
-/// What an avatar shows here: a bundled picture, a drawn one, a chosen picture, or the initials.
+/// What an avatar shows here: a bundled picture, one from the server, or the initials.
 enum AvatarFace: Hashable {
     case asset(String)
-    case art(AvatarArt)
     case image(String)
     case initials
 
     /// Left out, a person's own Gooko (`isMain`) shows Gooko's picture and an assistant its initials.
     static func of(_ spec: AvatarSpec?, isMain: Bool) -> AvatarFace {
         switch spec {
-        case .preset("starlight"): return .asset("StarlightAvatar")
-        case .art(let art): return .art(art)
         case .image(let id): return .image(id)
         default: return isMain ? .asset("GookoAvatar") : .initials
         }
@@ -67,10 +60,9 @@ enum AvatarFace: Hashable {
 
     /// The face as an image now: a chosen picture only once it has loaded (`AvatarImages`).
     @MainActor
-    func uiImage(side: CGFloat = 96) -> UIImage? {
+    func uiImage() -> UIImage? {
         switch self {
         case .asset(let name): return UIImage(named: name)
-        case .art(let art): return AvatarArtRenderer.image(art, side: side)
         case .image(let id): return AvatarImages.shared.image(id)
         case .initials: return nil
         }

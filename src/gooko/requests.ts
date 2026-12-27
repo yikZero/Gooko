@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SaveAssistantInput } from "../assistant.ts";
+import { familyChoices } from "../avatar/family.ts";
 import { withTint } from "../avatar-hue.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
 import type { BrowserController } from "../browser-control.ts";
@@ -59,7 +60,6 @@ import { type Answers, type AreaAnswers, answer, type RequestCall } from "./answ
 import { assistantMemory, assistantMemoryFile, assistantProfile, keepAssistantModel, saveAssistantProfile } from "./assistant-profile.ts";
 import type { FirstModel } from "./first-model.ts";
 import type { CreateSession } from "./helpers.ts";
-import { avatarChoices } from "./identity.ts";
 import { settingsAnswers, type settingsSnapshot } from "./settings-requests.ts";
 import { skillAnswers } from "./skill-requests.ts";
 
@@ -167,7 +167,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
     "assistants.profile.save": ({ need, params }) => saveAssistantProfile(ctx, need("conversationId"), params),
     "assistants.memory.list": ({ need }) => assistantMemory(ctx, need("conversationId")),
     "assistants.memory.get": ({ need }) => assistantMemoryFile(ctx, need("conversationId"), need("file")),
-    "assistants.avatars.suggest": ({ str }) => avatarChoices(str("seed")?.slice(0, 40) || undefined),
+    "assistants.avatars.list": async () => ({ avatars: await familyChoices() }),
     "assistants.delete": async ({ need }) => {
       await ctx.deleteAssistant(client.userId, need("id"));
       return { ok: true };

@@ -622,7 +622,7 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
   for (const tool of assistantTools) pi.registerTool(tool);
   for (const tool of taskTools.assistant) pi.registerTool(tool);
   for (const tool of mcpTools) pi.registerTool(tool);
-  for (const tool of createAvatarTools(host, json, options.isMain)) pi.registerTool(tool);
+  for (const tool of createAvatarTools(host, json, mediaResult, options.isMain)) pi.registerTool(tool);
   if (options.isMain) {
     pi.registerTool(saveUserContextTool);
     pi.registerTool(saveAssistantTool);

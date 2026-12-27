@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 import { readAssistant, saveAssistant } from "../src/assistant.ts";
+import { familyPicture } from "../src/avatar/family.ts";
 import { decodePng, withTint } from "../src/avatar-hue.ts";
-import type { AvatarArt } from "../src/protocol.ts";
-import { ASSISTANT_COLORS, assistantTint, hueOfArt, hueOfPixels } from "../src/shared/assistant-color.ts";
+import { writeBlobBufferSync } from "../src/files/blobs.ts";
+import { ASSISTANT_COLORS, assistantTint, hueOfPixels } from "../src/shared/assistant-color.ts";
 import { scratch, TEST_USER, testHome } from "./helpers.ts";
 
 const luminance = (hex: string) => {
@@ -68,20 +69,11 @@ test("a picture's color is its strong one, not its larger dark ground, a pale bo
   );
 });
 
-test("a drawn avatar's color is its creature's, or for a gray one its cheeks'", () => {
+test("a member of the family gives its chat its own color, not its background's", () => {
   const near = (hue: number | undefined, wanted: number) => hue !== undefined && Math.abs(((hue - wanted + 540) % 360) - 180) < 25;
-  const art = (body: string, accent: string): AvatarArt => ({
-    v: 1,
-    bg: "#1E1B3D",
-    shapes: [
-      { kind: "path", d: "M0 0 Z", fill: accent },
-      { kind: "path", d: "M0 0 Z", fill: body },
-      { kind: "circle", cx: 1, cy: 1, r: 1, fill: accent },
-    ],
-  });
-  assert.ok(near(hueOfArt(art("#B9A7FF", "#FFD27A")), ASSISTANT_COLORS.violet));
-  assert.ok(near(hueOfArt(art("#F2F2F2", "#FF7A7A")), ASSISTANT_COLORS.red));
-  assert.equal(hueOfArt(art("#F2F2F2", "#202020")), undefined);
+  assert.ok(near(familyPicture("antenna").hue, ASSISTANT_COLORS.pink));
+  assert.ok(near(familyPicture("sprout").hue, ASSISTANT_COLORS.green));
+  assert.ok(near(familyPicture("drop").hue, ASSISTANT_COLORS.blue));
 });
 
 /** A PNG of `pixels` (each row's bytes) with every row under `filter`. */
@@ -121,7 +113,8 @@ test("a PNG is read back to its pixels under each of the five row filters", () =
 
 test("a chosen color stays through other changes and a new avatar, and goes back to the avatar's", () => {
   const home = testHome(join(scratch("assistant-color"), "home"));
-  const { assistant } = saveAssistant(home, { userId: TEST_USER, name: "Pip", avatar: { kind: "preset", id: "starlight" } });
+  const avatar = { kind: "image", fileId: writeBlobBufferSync(home, familyPicture("antenna").png).id } as const;
+  const { assistant } = saveAssistant(home, { userId: TEST_USER, name: "Pip", avatar });
   const id = assistant.id;
   const bubble = () => withTint(home, readAssistant(home, TEST_USER, id)!).tint!.dark.bubble;
   const pink = bubble();
@@ -130,7 +123,7 @@ test("a chosen color stays through other changes and a new avatar, and goes back
   assert.equal(green, assistantTint(ASSISTANT_COLORS.green).dark.bubble);
   saveAssistant(home, { userId: TEST_USER, id, name: "Pippa", avatar: null });
   assert.equal(bubble(), green);
-  saveAssistant(home, { userId: TEST_USER, id, name: "Pippa", avatar: { kind: "preset", id: "starlight" }, color: null });
+  saveAssistant(home, { userId: TEST_USER, id, name: "Pippa", avatar, color: null });
   assert.equal(bubble(), pink);
   assert.throws(() => saveAssistant(home, { userId: TEST_USER, id, name: "Pippa", color: "mauve" }), /No such color/);
 });

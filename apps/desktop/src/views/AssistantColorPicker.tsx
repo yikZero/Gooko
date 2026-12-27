@@ -11,11 +11,9 @@ import {
   ASSISTANT_COLORS,
   type AssistantColor,
   assistantTint,
-  hueOfArt,
   hueOfPixels,
   isAssistantColor,
   oklchHex,
-  STARLIGHT_HUE,
   seedHue,
 } from "../../../../src/shared/assistant-color.ts";
 import { parseAssistantConversationId } from "../../../../src/shared/conversation-ids.ts";
@@ -51,8 +49,7 @@ function useAvatarHue(avatar: AvatarDraft): number | undefined {
       live = false;
     };
   }, [src]);
-  if (avatar?.kind === "art") return hueOfArt(avatar.art);
-  if (avatar?.kind === "preset") return avatar.id === "starlight" ? STARLIGHT_HUE : undefined;
+  if (avatar?.kind === "family") return avatar.hue;
   return src && picture?.src === src ? picture.hue : undefined;
 }
 

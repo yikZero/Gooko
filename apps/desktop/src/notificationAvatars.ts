@@ -1,7 +1,5 @@
-// Rasterizes long-term assistant avatars that do not come with the app (drawn AvatarArt, chosen pictures and
-// specialist monograms) to 128px PNGs once per unique key and hands them to Electron main, so macOS notifications can
+// Rasterizes long-term assistant avatars that do not come with the app (pictures and specialist monograms) to 128px PNGs once per unique key and hands them to Electron main, so macOS notifications can
 // show each assistant's avatar. The keys match `avatarDescriptor` in `apps/desktop/electron/notifications.ts`.
-import { avatarSvg } from "../../../src/avatar.ts";
 import type { AssistantInfo, AvatarSpec, ConversationInfo } from "../../../src/protocol.ts";
 import { fileResolver } from "./files/resolver.ts";
 
@@ -61,22 +59,15 @@ function renderMonogramPng(seed: string, name: string): string | undefined {
   return canvas.toDataURL("image/png");
 }
 
-/**
- * Draws an image URL into a 128px PNG with an <img> (`createImageBitmap` cannot take an SVG, what a drawn avatar
- * is). A `gooko-file://` picture is fetched as a blob first so it does not taint the canvas; a `data:` URL is drawn
- * as it is (the page's CSP lets an <img> load one but not `fetch`).
- */
+/** Draws a `gooko-file://` picture into a 128px PNG; fetched as a blob first, so it does not taint the canvas. */
 async function renderUrlPng(url: string): Promise<string | undefined> {
   if (typeof document === "undefined") return undefined;
-  let local: string | undefined;
-  if (!url.startsWith("data:")) {
-    const res = await fetch(url);
-    if (!res.ok) return undefined;
-    local = URL.createObjectURL(await res.blob());
-  }
+  const res = await fetch(url);
+  if (!res.ok) return undefined;
+  const local = URL.createObjectURL(await res.blob());
   try {
     const img = new Image();
-    img.src = local ?? url;
+    img.src = local;
     await img.decode();
     const canvas = document.createElement("canvas");
     canvas.width = AVATAR_PX;
@@ -86,22 +77,19 @@ async function renderUrlPng(url: string): Promise<string | undefined> {
     ctx.drawImage(img, 0, 0, AVATAR_PX, AVATAR_PX);
     return canvas.toDataURL("image/png");
   } finally {
-    if (local) URL.revokeObjectURL(local);
+    URL.revokeObjectURL(local);
   }
 }
 
-/** The key Electron main looks a drawn or chosen avatar up by; none for a preset (main has those) or the initials. */
+/** The key Electron main looks a picture up by; none for Gooko's own (main has that) or the initials. */
 function avatarKey(spec: AvatarSpec | undefined): { readonly key: string; readonly url: string } | undefined {
-  if (spec?.kind === "art") {
-    return { key: `art:${fnv1aHex(JSON.stringify(spec.art))}`, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(avatarSvg(spec.art))}` };
-  }
   const url = spec?.kind === "image" ? fileResolver.fileUrl(spec.fileId) : undefined;
   return spec?.kind === "image" && url ? { key: `img:${fnv1aHex(spec.fileId)}`, url } : undefined;
 }
 
 /**
- * Ensures the avatars of the long-term assistants that Electron main cannot draw itself (a drawn or chosen one of
- * the person's Gooko or an assistant, a specialist's monogram) are rasterized and in its notification avatar cache.
+ * Ensures the avatars of the long-term assistants that Electron main cannot draw itself (a picture of the
+ * person's Gooko or an assistant, a specialist's monogram) are rasterized and in its notification avatar cache.
  */
 export function syncNotificationAvatars(main: ConversationInfo | undefined, assistants: readonly AssistantInfo[]): void {
   const send = window.gooko?.cacheNotificationAvatar;
@@ -126,7 +114,6 @@ export function syncNotificationAvatars(main: ConversationInfo | undefined, assi
       cache(drawn.key, () => renderUrlPng(drawn.url));
       continue;
     }
-    if (assistant.avatar?.kind === "preset") continue;
     const title = assistant.name.trim() || "Gooko";
     const seed = assistant.id || assistant.conversationId;
     cache(`mono:${fnv1aHex(`${seed}\n${title}`)}`, () => renderMonogramPng(seed, title));

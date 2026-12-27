@@ -102,7 +102,7 @@ enum SharedAvatar {
         format.scale = 1
         let bounds = CGRect(x: 0, y: 0, width: side, height: side)
         return UIGraphicsImageRenderer(size: bounds.size, format: format).pngData { context in
-            if let image = face.uiImage(side: side / 3) {
+            if let image = face.uiImage() {
                 image.draw(in: bounds)
                 return
             }

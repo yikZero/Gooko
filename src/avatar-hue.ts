@@ -6,7 +6,7 @@ import { storedBlobPath } from "./files/blobs.ts";
 import { AVATAR_MAX_PX } from "./files/types.ts";
 import type { GookoHome } from "./home.ts";
 import type { AssistantInfo, AvatarSpec } from "./protocol.ts";
-import { ASSISTANT_COLORS, assistantTint, hueOfArt, hueOfPixels, isAssistantColor, STARLIGHT_HUE, seedHue } from "./shared/assistant-color.ts";
+import { ASSISTANT_COLORS, assistantTint, hueOfPixels, isAssistantColor, seedHue } from "./shared/assistant-color.ts";
 
 interface Pixels {
   readonly rgba: Uint8Array;
@@ -70,8 +70,6 @@ export function decodePng(png: Buffer): Pixels | undefined {
 const pictureHues = new Map<string, number | undefined>();
 
 function hueOfAvatar(home: Pick<GookoHome, "root">, avatar: AvatarSpec | undefined): number | undefined {
-  if (avatar?.kind === "preset") return avatar.id === "starlight" ? STARLIGHT_HUE : undefined;
-  if (avatar?.kind === "art") return hueOfArt(avatar.art);
   if (avatar?.kind !== "image") return undefined;
   if (pictureHues.has(avatar.fileId)) return pictureHues.get(avatar.fileId);
   const file = storedBlobPath(home, avatar.fileId);

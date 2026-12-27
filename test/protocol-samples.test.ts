@@ -26,8 +26,6 @@ import { systemTriggerOf } from "../src/shared/system-trigger.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
 const FIXTURE = new URL("./fixtures/protocol-samples.json", import.meta.url);
-const art = { v: 1, bg: "#192532", mirror: false, shapes: [{ kind: "circle", cx: 160, cy: 160, r: 40, fill: "#FFFFFF" }] } as const;
-
 const sampleImageFile = {
   id: "a".repeat(64),
   name: "shot.png",
@@ -87,7 +85,7 @@ const conversationFull = {
   updatedAt: 1_765_000_100_000,
   preview: "Working on it",
   userId: "u1",
-  avatar: { kind: "art", art },
+  avatar: { kind: "image", fileId: "c".repeat(64) },
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
@@ -161,7 +159,7 @@ const assistantFull = {
   name: "Alice",
   description: "Keeps the release notes",
   soul: "Short and exact.",
-  avatar: { kind: "preset", id: "starlight" },
+  avatar: { kind: "image", fileId: "d".repeat(64) },
   color: "green",
   tint: {
     light: { bubble: "#1c5b35", bubbleHover: "#286a40", send: "#1c5b35", onSend: "#ffffff" },

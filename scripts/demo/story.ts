@@ -1,6 +1,7 @@
 // What the demo shows: a made-up person, their projects, conversations, assistants, tasks, routines, skills and usage,
 // in English and in Chinese from the same lines, so both README screenshots and local demos tell one connected story.
 // Nobody and nothing here is real.
+import type { FamilyId } from "../../src/avatar/family.ts";
 
 export type DemoLanguage = "en" | "zh-CN";
 
@@ -87,8 +88,7 @@ export interface DemoAssistant {
   readonly name: string;
   readonly description: string;
   readonly soul: string;
-  /** A picture in avatars/. */
-  readonly avatar: "star" | "sprout" | "drop";
+  readonly avatar: FamilyId;
   readonly color?: string;
   readonly model?: string;
   readonly thinking?: string;
@@ -252,7 +252,7 @@ export function story(language: DemoLanguage): Story {
           "# Nova\n\nResearch and technical trade-offs.\n\n- Put the recommendation in the first sentence, then show the numbers behind it.\n- State assumptions clearly so Alice can re-run the math when scale changes.\n- Keep comparisons to three options at most.\n",
           "# 星野\n\n技术调研与方案对比。\n\n- 第一句先给建议，再列背后的数字和依据。\n- 把估算前提写清楚，方便小夏在规模变化时重算。\n- 方案对比最多列三个，不堆砌选项。\n",
         ),
-        avatar: "star",
+        avatar: "antenna",
         thinking: "high",
         unread: true,
         memoryFiles: {

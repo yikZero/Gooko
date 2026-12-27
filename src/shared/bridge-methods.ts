@@ -124,6 +124,7 @@ export const BRIDGE_METHODS = {
   // `probe: true` connects every server and puts sign-in cards in front of the person.
   list_mcp_servers: { for: ASSISTANTS, area: "mcp", parentOnly: true },
   save_mcp_server: { for: ASSISTANTS, area: "mcp", parentOnly: true },
+  draw_avatar: { for: ASSISTANTS, area: "avatar", parentOnly: true },
   set_assistant_avatar: { for: ASSISTANTS, area: "avatar", parentOnly: true },
 
   // The managed browser and the computer (Settings decide per kind of conversation, on every call).

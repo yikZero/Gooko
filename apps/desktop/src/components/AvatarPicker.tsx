@@ -1,20 +1,22 @@
-// Choosing how a person's Gooko or one of their assistants looks (AvatarSpec, docs/multi-user.md D12): the default,
-// Starlight, six drawn in Gooko's style (a fresh set on demand), or a picture of their own, cut square first.
+// Choosing how a person's Gooko or one of their assistants looks (AvatarSpec, docs/multi-user.md D12): the default, one
+// of Gooko's family, or a picture of their own, cut square first.
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type DragEvent, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { IconArrowRotateClockwise, IconPlusMedium } from "@/icons/central";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { IconPlusMedium } from "@/icons/central";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
-import type { AvatarArt, AvatarSpec } from "../../../../src/protocol.ts";
+import type { AvatarChoice, AvatarOption, AvatarSpec } from "../../../../src/protocol.ts";
 import type { GookoClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { AvatarCropper } from "./AvatarCropper.tsx";
 import { avatarSrc } from "./GookoIdentity.tsx";
 
-/** What the picker holds: an avatar, a cut picture not uploaded yet, or undefined for the default. */
-export type AvatarDraft = AvatarSpec | { readonly kind: "upload"; readonly file: File; readonly url: string } | undefined;
+/** What the picker holds: an avatar, one of the family, a cut picture not uploaded yet, or undefined for the default. */
+export type AvatarDraft =
+  AvatarSpec | ({ readonly kind: "family" } & AvatarOption) | { readonly kind: "upload"; readonly file: File; readonly url: string } | undefined;
 
 type Owner = "main" | "assistant";
 
@@ -23,20 +25,27 @@ const TILE = 44;
 const RING = 4;
 
 const keyOf = (draft: AvatarDraft): string => {
-  if (!draft || draft.kind === "monogram" || (draft.kind === "preset" && draft.id === "gooko")) return "default";
-  if (draft.kind === "preset") return `preset:${draft.id}`;
-  if (draft.kind === "art") return `art:${JSON.stringify({ ...draft.art, mirror: draft.art.mirror === true })}`;
-  return draft.kind === "image" ? `image:${draft.fileId}` : `upload:${draft.url}`;
+  if (!draft || draft.kind === "monogram" || draft.kind === "preset") return "default";
+  // One of the family is kept as a picture: the same one before it is saved and after.
+  return draft.kind === "upload" ? `upload:${draft.url}` : `image:${draft.fileId}`;
 };
 
 export const sameAvatar = (a: AvatarDraft, b: AvatarDraft): boolean => keyOf(a) === keyOf(b);
+
+/** The picture a draft shows; none for the initials. */
+export const draftSrc = (draft: AvatarDraft, owner: Owner): string | undefined =>
+  draft?.kind === "upload" ? draft.url : draft?.kind === "family" ? draft.picture : avatarSrc(draft, owner);
+
+/** As many as the server has (src/avatar/family.ts), so the choices keep their place while they load. */
+const FAMILY_SIZE = 8;
 
 /**
  * The draft as `assistants.save` and `assistants.profile.save` take it: null for the default, a cut picture uploaded first into
  * `conversation`'s uploads (the server keeps it as the avatar and removes the upload).
  */
-export async function avatarForSave(client: GookoClient, conversation: string, draft: AvatarDraft): Promise<AvatarSpec | null> {
+export async function avatarForSave(client: GookoClient, conversation: string, draft: AvatarDraft): Promise<AvatarChoice | null> {
   if (!draft) return null;
+  if (draft.kind === "family") return { kind: "family", id: draft.id };
   if (draft.kind !== "upload") return draft;
   const uploaded = await client.uploadFile(conversation, draft.file, { purpose: "avatar" });
   return { kind: "image", fileId: uploaded.id };
@@ -63,17 +72,14 @@ export function AvatarPicker({
 }) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [options, setOptions] = useState<readonly AvatarArt[]>([]);
   const [cropping, setCropping] = useState<File | null>(null);
   const [upload, setUpload] = useState<Extract<AvatarDraft, { kind: "upload" }> | null>(null);
 
-  const design = useCallback(async () => {
-    const reply = await client.request("assistants.avatars.suggest");
-    setOptions(reply.options);
-  }, [client]);
-  useEffect(() => {
-    void design().catch(() => undefined);
-  }, [design]);
+  const family = useQuery({
+    queryKey: ["avatars"],
+    queryFn: async () => (await client.request("assistants.avatars.list")).avatars,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 
   const pick = (file: File | undefined) => {
     if (file?.type.startsWith("image/") && file.type !== "image/svg+xml") setCropping(file);
@@ -87,14 +93,12 @@ export function AvatarPicker({
 
   const choices: { readonly key: string; readonly draft: AvatarDraft; readonly label: string }[] = [
     { key: "default", draft: undefined, label: owner === "main" ? "Gooko" : t("avatar.initials") },
-    { key: "starlight", draft: { kind: "preset", id: "starlight" }, label: t("avatar.starlight") },
+    ...(family.data ?? []).map((option, i) => ({ key: option.id, draft: { kind: "family", ...option } as const, label: t("avatar.option", { n: i + 1 }) })),
   ];
-  const offered = (draft: AvatarDraft) => choices.some((c) => sameAvatar(c.draft, draft)) || options.some((art) => sameAvatar({ kind: "art", art }, draft));
-  if (current && !offered(current)) choices.push({ key: "current", draft: current, label: t("avatar.current") });
+  if (current && !family.isPending && !choices.some((c) => sameAvatar(c.draft, current))) {
+    choices.push({ key: "current", draft: current, label: t("avatar.current") });
+  }
   if (upload) choices.push({ key: "upload", draft: upload, label: t("avatar.yours") });
-  options.forEach((art, i) => {
-    choices.push({ key: `o${i}`, draft: { kind: "art", art }, label: t("avatar.option", { n: i + 1 }) });
-  });
 
   if (cropping) {
     return (
@@ -121,16 +125,10 @@ export function AvatarPicker({
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={onDrop}
     >
-      <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.label)}>{t("avatar.label")}</span>
-        <Button size="sm" variant="ghost" icon={<Icon icon={IconArrowRotateClockwise} />} onClick={() => void design()}>
-          {t("avatar.more")}
-        </Button>
-      </div>
+      <p {...stylex.props(styles.label)}>{t("avatar.label")}</p>
       <div {...stylex.props(styles.grid)}>
         {choices.map((choice) => {
           const picked = sameAvatar(value, choice.draft);
-          const src = choice.draft?.kind === "upload" ? choice.draft.url : avatarSrc(choice.draft, owner);
           return (
             <button
               key={choice.key}
@@ -141,10 +139,11 @@ export function AvatarPicker({
               {...stylex.props(styles.tile, picked && styles.tilePicked)}
               onClick={() => onChange(choice.draft)}
             >
-              <Avatar name={name || "A"} seed={seed} shape="square" size={TILE} src={src} aria-hidden="true" />
+              <Avatar name={name || "A"} seed={seed} shape="square" size={TILE} src={draftSrc(choice.draft, owner)} aria-hidden="true" />
             </button>
           );
         })}
+        {family.isPending && Array.from({ length: FAMILY_SIZE }, (_, i) => <Skeleton key={i} width={TILE} height={TILE} radius={TILE / 4} />)}
         <button
           type="button"
           aria-label={t("avatar.upload")}
@@ -171,8 +170,7 @@ export function AvatarPicker({
 
 const styles = stylex.create({
   root: { minWidth: 0, margin: 0, padding: 0, borderWidth: 0 },
-  head: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  label: { fontSize: fontSize.body, lineHeight: lineHeight.body, fontWeight: 500, color: colors.ink },
+  label: { margin: 0, marginBottom: 8, fontSize: fontSize.body, lineHeight: lineHeight.body, fontWeight: 500, color: colors.ink },
   grid: { display: "grid", gridTemplateColumns: `repeat(auto-fill, ${TILE}px)`, gap: 12 },
   tile: {
     position: "relative",

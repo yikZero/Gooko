@@ -48,11 +48,11 @@ public enum ChatBubbleTone: Sendable, Equatable {
 
     var fill: UIColor {
         switch self {
-        case .session: Self.dynamic(light: AvatarArtRenderer.color("#0A0A0C"), dark: AvatarArtRenderer.color("#2A2A2F"))
-        case .main: Self.dynamic(light: AvatarArtRenderer.color("#0D1620"), dark: AvatarArtRenderer.color("#213040"))
+        case .session: Self.dynamic(light: ChatPalette.hex("#0A0A0C"), dark: ChatPalette.hex("#2A2A2F"))
+        case .main: Self.dynamic(light: ChatPalette.hex("#0D1620"), dark: ChatPalette.hex("#213040"))
         case .assistant(let tint):
             Self.dynamic(
-                light: AvatarArtRenderer.color(tint.light.bubble), dark: AvatarArtRenderer.color(tint.dark.bubble))
+                light: ChatPalette.hex(tint.light.bubble), dark: ChatPalette.hex(tint.dark.bubble))
         }
     }
 
@@ -60,8 +60,8 @@ public enum ChatBubbleTone: Sendable, Equatable {
         let dark: UIColor =
             switch self {
             case .session: UIColor(white: 1, alpha: 0.08)
-            case .main: AvatarArtRenderer.color("#A4C8EC").withAlphaComponent(0.14)
-            case .assistant(let tint): AvatarArtRenderer.color(tint.dark.send).withAlphaComponent(0.14)
+            case .main: ChatPalette.hex("#A4C8EC").withAlphaComponent(0.14)
+            case .assistant(let tint): ChatPalette.hex(tint.dark.send).withAlphaComponent(0.14)
             }
         return Self.dynamic(light: .clear, dark: dark)
     }
@@ -70,13 +70,13 @@ public enum ChatBubbleTone: Sendable, Equatable {
     var send: UIColor {
         guard case .assistant(let tint) = self else { return ChatPalette.composerActionFill }
         return Self.dynamic(
-            light: AvatarArtRenderer.color(tint.light.send), dark: AvatarArtRenderer.color(tint.dark.send))
+            light: ChatPalette.hex(tint.light.send), dark: ChatPalette.hex(tint.dark.send))
     }
 
     var onSend: UIColor {
         guard case .assistant(let tint) = self else { return ChatPalette.composerActionIcon }
         return Self.dynamic(
-            light: AvatarArtRenderer.color(tint.light.onSend), dark: AvatarArtRenderer.color(tint.dark.onSend))
+            light: ChatPalette.hex(tint.light.onSend), dark: ChatPalette.hex(tint.dark.onSend))
     }
 
     private static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
@@ -86,6 +86,14 @@ public enum ChatBubbleTone: Sendable, Equatable {
 
 /// Colors resolved for one appearance, so layouts can be built and drawn off the main thread.
 struct ChatPalette: @unchecked Sendable, Equatable {
+    /// A color as the server writes it, `#RRGGBB`.
+    static func hex(_ hex: String) -> UIColor {
+        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        return UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
     /// Soft deep charcoal canvas in Dark Mode (easier on OLED than pure `#000000`), standard white in Light Mode.
     static let canvasBackground = UIColor { traits in
         traits.userInterfaceStyle == .dark

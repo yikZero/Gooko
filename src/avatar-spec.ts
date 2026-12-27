@@ -1,7 +1,5 @@
-// How a person's Gooko and their assistants look (AvatarSpec, docs/multi-user.md D12): a picture that comes with Gooko,
-// a drawn avatar (src/avatar.ts), a picture the person chose (src/avatar-store.ts) or the initials. Checked here before
-// anything is stored.
-import { parseAvatarArt } from "./avatar.ts";
+// How a person's Gooko and their assistants look (AvatarSpec, docs/multi-user.md D12): Gooko's own picture, a picture
+// chosen or drawn (src/avatar-store.ts) or the initials. Checked here before anything is stored.
 import { clientError } from "./client-errors.ts";
 import type { AvatarSpec } from "./protocol.ts";
 import { FILE_ID_RE } from "./shared/gooko-uri.ts";
@@ -15,17 +13,14 @@ export type AvatarOwner = "main" | "assistant";
  */
 export function parseAvatarSpec(raw: unknown, owner: AvatarOwner): AvatarSpec | undefined {
   if (raw === null || raw === undefined) return undefined;
-  const value = raw as { kind?: unknown; id?: unknown; art?: unknown; fileId?: unknown };
+  const value = raw as { kind?: unknown; id?: unknown; fileId?: unknown };
   switch (value.kind) {
     case "preset":
-      if (value.id === "starlight") return { kind: "preset", id: value.id };
       if (value.id === "gooko") {
         if (owner === "main") return undefined;
         throw clientError("Only Gooko can use the default Gooko avatar", "只有默认助手可以使用 Gooko 头像");
       }
       break;
-    case "art":
-      return { kind: "art", art: parseAvatarArt(value.art) };
     case "image":
       if (typeof value.fileId === "string" && FILE_ID_RE.test(value.fileId)) return { kind: "image", fileId: value.fileId };
       break;
@@ -53,5 +48,5 @@ export function storedAvatar(raw: { readonly avatar?: unknown }, owner: AvatarOw
 export function describeAvatar(spec: AvatarSpec | undefined, owner: AvatarOwner): string {
   if (!spec) return owner === "main" ? "gooko" : "initials";
   if (spec.kind === "preset") return spec.id;
-  return spec.kind === "art" ? "drawn" : spec.kind === "image" ? "picture" : "initials";
+  return spec.kind === "image" ? "picture" : "initials";
 }

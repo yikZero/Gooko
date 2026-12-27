@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cron } from "croner";
 import { commitsSettled, saveAssistant, saveUserContext } from "../../src/assistant.ts";
-import { ingestAvatarImage, syncAvatarRef } from "../../src/avatar-store.ts";
+import { resolveAvatarInput, syncAvatarRef } from "../../src/avatar-store.ts";
 import { memberMessage } from "../../src/gooko/dialog-access.ts";
 import { saveIdentity } from "../../src/gooko/identity.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
@@ -15,7 +15,6 @@ import { gookoHome, prepareHome } from "../../src/home.ts";
 import { pick } from "../../src/local-text.ts";
 import { mainOf } from "../../src/people.ts";
 import { projectCommitsSettled, saveProject } from "../../src/projects.ts";
-import type { AvatarSpec } from "../../src/protocol.ts";
 import { BUILTIN_SCHEDULES } from "../../src/routines/builtins.ts";
 import { DEFAULT_TIMEZONE } from "../../src/routines/cron.ts";
 import { validateScheduleInput } from "../../src/routines/scheduler.ts";
@@ -48,13 +47,6 @@ export const demoPlaces = (root: string) => ({
   /** The desktop app's profile. */
   window: join(root, "window"),
 });
-
-/** One of the pictures in avatars/ (Gooko's relatives; each PNG is made from the SVG beside it, 512 px). */
-async function avatarOf(home: ReturnType<typeof gookoHome>, store: Store, name: string): Promise<AvatarSpec> {
-  const { fileId, size, width, height } = await ingestAvatarImage(home, fileURLToPath(new URL(`avatars/${name}.png`, import.meta.url)));
-  store.files.upsertFile({ id: fileId, sniffedType: "image/png", size, width, height });
-  return { kind: "image", fileId };
-}
 
 type Entry = { readonly id: string } & Record<string, unknown>;
 
@@ -146,7 +138,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   // Create specialists first so routines can point at their real assistant IDs.
   const assistantsByKey = new Map<string, { readonly id: string; readonly conversationId: string; readonly dir: string }>();
   for (const spec of story.assistants) {
-    const avatar = await avatarOf(home, store, spec.avatar);
+    const avatar = (await resolveAvatarInput(home, store, owner, { kind: "family", id: spec.avatar }, "assistant"))!;
     const look = { avatar, ...(spec.color ? { color: spec.color } : {}) };
     const { assistant: made, dir } = saveAssistant(home, {
       userId: owner,

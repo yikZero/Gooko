@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 import { assistantConversationId, readAssistant, saveAssistant } from "../src/assistant.ts";
-import { designAvatars } from "../src/avatar.ts";
+import { FAMILY, familyChoices } from "../src/avatar/family.ts";
 import { ingestAvatarImage, resolveAvatarInput, syncAvatarRef } from "../src/avatar-store.ts";
 import { blobPath } from "../src/files/blobs.ts";
 import { ingestUploadedTempFile } from "../src/files/ingest.ts";
@@ -138,7 +138,7 @@ test("a chosen picture is its person's: an upload is kept and removed, the ref l
   );
   assert.deepEqual(await resolveAvatarInput(home, store, bob, { kind: "image", fileId: bobs.fileId }, "main"), { kind: "image", fileId: bobs.fileId });
   // Another avatar drops the avatar ref (keeping only staged if any, so delete temp refs too).
-  syncAvatarRef(home, store, TEST_MAIN, { kind: "preset", id: "starlight" });
+  syncAvatarRef(home, store, TEST_MAIN, undefined);
   store.files.deleteTemporaryConversationRefs(TEST_MAIN);
   assert.deepEqual(store.files.owners(fileId), []);
 });
@@ -167,28 +167,43 @@ test("set_assistant_avatar: Gooko changes its own and its assistants', an assist
   const main = store.conversation(TEST_MAIN)!;
   const asPip = store.conversation(assistantConversationId(TEST_USER, pip.id))!;
 
-  await handleGookoDialog(ctx, main, "set_assistant_avatar", { avatar_seed: "s1", avatar_choice: 2 });
-  assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "art");
-  await handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "starlight" });
-  assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, { kind: "preset", id: "starlight" });
-  await handleGookoDialog(ctx, asPip, "set_assistant_avatar", { avatar_seed: "s1", avatar_choice: 3 });
-  assert.deepEqual(readAssistant(home, TEST_USER, pip.id)?.avatar, {
-    kind: "art",
-    art: { ...designAvatars("s1")[2]!, mirror: designAvatars("s1")[2]!.mirror === true },
-  });
+  // Drawn, seen, then saved from the file it was drawn to.
+  const drawn = (await handleGookoDialog(ctx, asPip, "draw_avatar", { like: "cat", color: "#88C0D0" })) as { imagePath: string; design: { body: string } };
+  assert.deepEqual(imageSize(readFileSync(drawn.imagePath)), { width: 512, height: 512 });
+  assert.equal(drawn.design.body, FAMILY.cat.body);
+  assert.equal(readAssistant(home, TEST_USER, pip.id)?.avatar, undefined, "drawing changes nothing");
+  await handleGookoDialog(ctx, asPip, "set_assistant_avatar", { image_path: drawn.imagePath });
+  assert.equal(readAssistant(home, TEST_USER, pip.id)?.avatar?.kind, "image");
+  await handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "bear" });
+  assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "image");
+  await handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "drop" });
+  // The app finds the one an assistant has among its choices.
+  const drop = { kind: "image", fileId: (await familyChoices()).find((o) => o.id === "drop")!.fileId };
+  assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, drop);
+  assert.deepEqual(store.files.owners(drop.fileId), [TEST_USER]);
 
   await assert.rejects(() => handleGookoDialog(ctx, asPip, "set_assistant_avatar", { target: "Ivy", preset: "initials" }), zhError(/只能换自己的头像/));
   await assert.rejects(() => handleGookoDialog(ctx, asPip, "set_assistant_avatar", { preset: "gooko" }), zhError(/只有默认助手/));
-  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { avatar_seed: "s1" }), /together/);
-  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "starlight", avatar_seed: "s1", avatar_choice: 1 }), /one of/);
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", {}), /one of/);
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "drop", image_path: drawn.imagePath }), /one of/);
   await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "initials" }), /not initials/);
-  // Only the presets Gooko ships are offered: one no longer shipped is refused before anything is saved.
-  await assert.rejects(
-    () => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "retired" }),
-    /preset is gooko, starlight or initials/,
-  );
-  assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, { kind: "preset", id: "starlight" });
-  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "nobody", preset: "starlight" }), zhError(/没有这个助手/));
+  // A name nobody knows is refused before anything is saved.
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "retired" }), /preset is gooko, initials or one of/);
+  assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, drop);
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "nobody", preset: "drop" }), zhError(/没有这个助手/));
   assert.equal(saved.length, 2);
   assert.deepEqual(recycled, []);
+});
+
+test("a drawing an assistant got wrong is refused with what to change, not drawn half", async () => {
+  const { home, store } = setup("avatar-design");
+  const ctx = { home, store } as unknown as Parameters<typeof handleGookoDialog>[0];
+  const draw = (design: Record<string, unknown>) => handleGookoDialog(ctx, store.conversation(TEST_MAIN)!, "draw_avatar", design);
+  await assert.rejects(() => draw({ like: "frog" }), /like is plain or one of/);
+  await assert.rejects(() => draw({ color: "red" }), /#RRGGBB/);
+  await assert.rejects(() => draw({ body: "m0 0 l10 10" }), /only M, L, C, Q and Z/);
+  await assert.rejects(() => draw({ body: "M0 0 C10 10 20" }), /cut off/);
+  await assert.rejects(() => draw({ body: "M0 0 L99999 0 Z" }), /too large/);
+  await assert.rejects(() => draw({ parts: Array.from({ length: 4 }, () => ({ path: "M0 0 L10 0 L10 10 Z" })) }), /at most 3/);
+  await assert.rejects(() => draw({ tilt: 90 }), /tilt is a number/);
 });

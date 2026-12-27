@@ -172,15 +172,15 @@ describe("specialist assistants", () => {
 
   it("persists, clears, and validates assistant avatars and gates management tools to main", async () => {
     const home = makeHome();
-    const starlight = { kind: "preset", id: "starlight" } as const;
-    const pink = saveAssistant(home, { userId: TEST_USER, name: "Pip", description: "Site builder", avatar: starlight });
+    const picture = { kind: "image", fileId: "a".repeat(64) } as const;
+    const pink = saveAssistant(home, { userId: TEST_USER, name: "Pip", description: "Site builder", avatar: picture });
     const pip = pink.assistant.id;
-    assert.deepEqual(pink.assistant.avatar, starlight);
-    assert.deepEqual(readAssistant(home, TEST_USER, pip)?.avatar, starlight);
+    assert.deepEqual(pink.assistant.avatar, picture);
+    assert.deepEqual(readAssistant(home, TEST_USER, pip)?.avatar, picture);
 
-    // Partial update without avatar preserves existing preset.
+    // Partial update without avatar keeps it.
     const preserved = saveAssistant(home, { userId: TEST_USER, id: pip, name: "Pip", description: "Updated" });
-    assert.deepEqual(preserved.assistant.avatar, starlight);
+    assert.deepEqual(preserved.assistant.avatar, picture);
 
     // Null (or the initials) goes back to the monogram, which is not stored.
     const cleared = saveAssistant(home, { userId: TEST_USER, id: pip, name: "Pip", avatar: null });

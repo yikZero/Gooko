@@ -122,9 +122,12 @@ export interface WrittenBlob {
   readonly path: string;
 }
 
+/** The id a file is kept under: its hash. */
+export const blobId = (raw: Buffer): string => createHash("sha256").update(raw).digest("hex");
+
 /** Atomically writes `raw` into `~/.gooko/files/blobs/<aa>/<sha256>` as read-only `0400`. */
 export function writeBlobBufferSync(home: Pick<GookoHome, "root">, raw: Buffer): WrittenBlob {
-  const id = createHash("sha256").update(raw).digest("hex");
+  const id = blobId(raw);
   const target = blobPath(home, id);
   const head = raw.subarray(0, Math.min(raw.length, 65_536));
   if (existsSync(target) && touchSafeSync(target)) {

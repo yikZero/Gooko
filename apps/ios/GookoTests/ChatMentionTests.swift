@@ -8,10 +8,10 @@ struct ChatMentionTests {
     private let targets =
         [MentionTarget(id: "main", name: "Gooko", conversationId: "main_u")] + [
             MentionTarget(
-                id: "biscuit", name: "Biscuit", conversationId: "assistant_biscuit", avatar: .preset("starlight")),
+                id: "biscuit", name: "Biscuit", conversationId: "assistant_biscuit", avatar: .monogram),
             MentionTarget(
                 id: "a2", name: "Starlight", conversationId: "assistant_a2",
-                avatar: .art(AvatarArt(v: 1, bg: "#7A5CFF", shapes: []))),
+                avatar: .image(fileId: String(repeating: "b", count: 64))),
             MentionTarget(id: "star", name: "Star", conversationId: "assistant_star"),
             MentionTarget(id: "cookie", name: "饼干", conversationId: "assistant_cookie"),
             MentionTarget(id: "reviewer", name: "Code Reviewer", conversationId: "assistant_reviewer"),
@@ -59,15 +59,11 @@ struct ChatMentionTests {
             info.avatar = avatar
             return info
         }
-        let renamed = MentionTarget.targets([], home: home("小橘", avatar: .preset("starlight")))
+        let renamed = MentionTarget.targets([], home: home("小橘"))
         #expect(MentionMatcher.find("交给@小橘", targets: renamed).map(\.target.conversationId) == ["main_u"])
         // Only its name answers, as on the desktop: once renamed, "@Gooko" is nobody here.
         #expect(MentionMatcher.find("交给@Gooko 和 @main", targets: renamed).isEmpty)
-        #expect(ChatMentionAvatar(renamed[0]).asset == "StarlightAvatar")
-        // A drawn avatar is drawn into the chip's picture; a chosen picture shows Gooko's own until it has loaded.
-        let drawn = MentionTarget.targets(
-            [], home: home("小橘", avatar: .art(AvatarArt(v: 1, bg: "#7A5CFF", shapes: []))))
-        #expect(drawn[0].picture != nil && ChatMentionAvatar(drawn[0]).asset == nil)
+        // A picture shows Gooko's own until it has loaded.
         let chosen = MentionTarget.targets(
             [], home: home("小橘", avatar: .image(fileId: String(repeating: "a", count: 64))))
         #expect(chosen[0].picture == nil && ChatMentionAvatar(chosen[0]).asset == "GookoAvatar")
@@ -149,7 +145,7 @@ struct ChatMentionTests {
         }
         #expect(text.string == "交给 \u{FFFC}\u{2060}Biscuit 了")
         let avatar = try #require(text.attribute(.gookoMention, at: 3, effectiveRange: nil) as? ChatMentionAvatar)
-        #expect(avatar.asset == "StarlightAvatar")
+        #expect(avatar.asset == nil && avatar.monogram == "B")
         #expect(ChatMentionAvatar(targets[3]).asset == nil)
         #expect(ChatMentionAvatar(targets[3]).monogram == "S")
         #expect(ChatMentionAvatar(targets[0]).asset == "GookoAvatar")

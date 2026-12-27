@@ -36,20 +36,17 @@ describe("long-term assistant desktop notifications", () => {
   after(() => rmSync(tempRoot, { recursive: true, force: true }));
 
   const assistants = [
-    { id: "biscuit", name: "Biscuit", conversationId: "assistant_u1_biscuit", avatar: { kind: "preset", id: "starlight" } },
+    { id: "biscuit", name: "Biscuit", conversationId: "assistant_u1_biscuit", avatar: { kind: "image", fileId: "b".repeat(64) } },
     { id: "pip", name: "皮皮", conversationId: "assistant_u1_pip" },
     { id: "star", name: "Starlight", conversationId: "assistant_u1_star", avatar: { kind: "image", fileId: "a".repeat(64) } },
   ];
 
-  it("resolves preset, drawn, chosen and specialist monogram descriptors", () => {
-    const art = { v: 1, bg: "#192532", mirror: false, shapes: [] };
-    const mainArt = describeAssistant({ id: "main_u1", kind: "main", title: "My Gooko", avatar: { kind: "art", art } }, assistants);
-    assert.equal(mainArt.title, "My Gooko");
-    assert.equal(mainArt.avatar.preset, "gooko");
-    assert.equal(mainArt.avatar.cacheKey, `art:${fnv1aHex(JSON.stringify(art))}`);
+  it("resolves preset, chosen and specialist monogram descriptors", () => {
+    const own = describeAssistant({ id: "main_u1", kind: "main", title: "My Gooko", avatar: { kind: "image", fileId: "c".repeat(64) } }, assistants);
+    assert.equal(own.title, "My Gooko");
+    // Gooko's own picture stands in until the renderer has drawn the chosen one.
+    assert.deepEqual(own.avatar, { preset: "gooko", cacheKey: `img:${fnv1aHex("c".repeat(64))}` });
 
-    const mainPreset = describeAssistant({ id: "main_u1", kind: "main", title: "Star", avatar: { kind: "preset", id: "starlight" } }, assistants);
-    assert.deepEqual(mainPreset.avatar, { preset: "starlight" });
     // A chosen picture is the PNG the renderer drew of it, looked up by its key.
     const chosen = describeAssistant({ id: "assistant_u1_star", kind: "assistant", title: "Starlight" }, assistants);
     assert.deepEqual(chosen.avatar, { cacheKey: `img:${fnv1aHex("a".repeat(64))}` });
@@ -75,21 +72,19 @@ describe("long-term assistant desktop notifications", () => {
     const store = createAvatarStore({ presetDir, cacheDir, nativeImage: fakeNativeImage });
 
     // Bundled preset PNGs load cleanly.
-    for (const preset of ["gooko", "starlight"]) {
-      const img = store.resolve({ preset });
-      assert.ok(img && img.size > 100, `preset ${preset}.png should load`);
-    }
+    const own = store.resolve({ preset: "gooko" });
+    assert.ok(own && own.size > 100);
     // A preset with no PNG here resolves to nothing rather than a broken image.
     assert.equal(store.resolve({ preset: "retired" }), undefined);
 
     // Rejects invalid keys, non-PNG data URLs, and forged headers.
     assert.equal(store.saveDataUrl("../evil", "data:image/png;base64,iVBORw0KGgo="), false);
-    assert.equal(store.saveDataUrl("art:12345678", "data:image/svg+xml;base64,PHN2Zz4="), false);
-    assert.equal(store.saveDataUrl("art:12345678", `data:image/png;base64,${Buffer.from("not-a-png-at-all-1234567890").toString("base64")}`), false);
+    assert.equal(store.saveDataUrl("img:12345678", "data:image/svg+xml;base64,PHN2Zz4="), false);
+    assert.equal(store.saveDataUrl("img:12345678", `data:image/png;base64,${Buffer.from("not-a-png-at-all-1234567890").toString("base64")}`), false);
 
     // Valid PNG persists to disk and survives creating a fresh store instance.
     const realPng = readFileSync(join(presetDir, "gooko.png"));
-    const key = "art:deadbeef";
+    const key = "img:deadbeef";
     assert.equal(store.saveDataUrl(key, `data:image/png;base64,${realPng.toString("base64")}`), true);
 
     const reloadedStore = createAvatarStore({ presetDir, cacheDir, nativeImage: fakeNativeImage });

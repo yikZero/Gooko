@@ -1,7 +1,8 @@
-// Pictures chosen as avatars (AvatarSpec `image`): a square PNG of at most 512 px in `~/.gooko/files/blobs/`,
+// Pictures chosen or drawn as avatars (AvatarSpec `image`): a square PNG of at most 512 px in `~/.gooko/files/blobs/`,
 // referenced from the conversation of the Gooko or assistant that shows it (`store.files.replaceAvatarRef`).
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mayReadPath } from "./access.ts";
+import { familyPicture, isFamilyId } from "./avatar/family.ts";
 import { type AvatarOwner, parseAvatarSpec } from "./avatar-spec.ts";
 import { clientError } from "./client-errors.ts";
 import { storedBlobPath, writeBlobBufferSync } from "./files/blobs.ts";
@@ -48,7 +49,7 @@ export async function ingestAvatarImage(
 }
 
 /**
- * Resolves an avatar spec supplied by an app (`{ kind: "image", fileId }`) or by an agent (`{ kind: "image", path }`),
+ * Resolves an avatar supplied by an app (`{ kind: "image", fileId }`), one of the family (`{ kind: "family", id }`) or by an agent (`{ kind: "image", path }`),
  * enforcing strict ownership (`store.files.owners` or `mayReadPath`).
  */
 export async function resolveAvatarInput(
@@ -60,7 +61,13 @@ export async function resolveAvatarInput(
   options: { readonly allowHostPath?: boolean } = {},
 ): Promise<AvatarSpec | null | undefined> {
   if (raw === undefined) return undefined;
-  const value = raw as { kind?: unknown; path?: unknown; fileId?: unknown } | null;
+  const value = raw as { kind?: unknown; id?: unknown; path?: unknown; fileId?: unknown } | null;
+  if (value?.kind === "family") {
+    if (!isFamilyId(value.id)) throw clientError("Invalid avatar", "头像设置无效", "invalid_params");
+    const blob = writeBlobBufferSync(home, familyPicture(value.id).png);
+    store.files.upsertFile({ id: blob.id, sniffedType: "image/png", size: blob.size, width: AVATAR_MAX_PX, height: AVATAR_MAX_PX });
+    return { kind: "image", fileId: blob.id };
+  }
   if (value?.kind === "image" && typeof value.path === "string") {
     if (options.allowHostPath === false) throw clientError("Image not found", "找不到这张图片", "not_found");
     const path = normalizeHostPath(value.path);

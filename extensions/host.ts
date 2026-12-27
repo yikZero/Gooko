@@ -26,3 +26,9 @@ export const logToHost = (line: string): void => channel?.log(line);
 
 /** An answer of the server as a tool's result (`json` in gooko-bridge.ts). */
 export type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+
+/** An answer that names a picture, with the picture itself (`mediaResult` in gooko-bridge.ts). */
+export type MediaWrap = (value: unknown) => {
+  content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+  details: unknown;
+};

@@ -9,8 +9,8 @@ import type {
   AssistantMemoryFile,
   AssistantProfile,
   AutomationStatusResponse,
-  AvatarArt,
-  AvatarSpec,
+  AvatarChoice,
+  AvatarOption,
   BackgroundJobInfo,
   ClientPresenceState,
   ClientPushStatus,
@@ -84,7 +84,7 @@ type McpLayerParam = { readonly layer?: "personal" | "shared" };
 type InWorkspace = ById & { readonly workspace?: string };
 
 /** An assistant's look, as its editor sends it: null is the usual one again. */
-type LookChange = { readonly avatar?: AvatarSpec | null; readonly color?: string | null };
+type LookChange = { readonly avatar?: AvatarChoice | null; readonly color?: string | null };
 
 type QueueChange = {
   readonly ok: true;
@@ -232,8 +232,8 @@ export interface RpcContracts {
   "assistants.memory.list": { params: InConversation; result: AssistantMemory };
   /** The text of one of its files. */
   "assistants.memory.get": { params: InConversation & { readonly file: string }; result: AssistantMemoryFile };
-  /** Avatars to choose from, drawn in Gooko's style. */
-  "assistants.avatars.suggest": { params: { readonly seed?: string }; result: { readonly seed: string; readonly options: readonly AvatarArt[] } };
+  /** Avatars to choose from: Gooko's family. */
+  "assistants.avatars.list": { params: None; result: { readonly avatars: readonly AvatarOption[] } };
 
   // Projects
   "projects.browse": { params: { readonly path?: string }; result: { readonly path?: string; readonly folders: readonly HostFolder[] } };
