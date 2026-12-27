@@ -673,7 +673,7 @@ $$
       },
       {
         reply: l(
-          "Good morning. The 2.0 changelog was finished overnight, and I sorted 14 new beta messages: no crashes. Two things are yours to decide:\n\n1. How much map a trip keeps offline. I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. Which trip card to build. I’d go with B, because most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
+          "Good morning. The 2.0 changelog is done, and there are no crashes in the beta. Two things to decide:\n\n1. Offline maps: I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n2. The trip card: I’d build design B, as most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
           "早。昨晚 2.0 的更新日志写完了，14 条内测反馈也归好了类，没有崩溃。有两件事等你定：\n\n1. 离线地图保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. 行程卡片做哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
         ),
       },
@@ -705,8 +705,8 @@ $$
       },
       {
         reply: l(
-          "Ben is taking Mochi to the vet tonight, so there’s no need to rush. I’ve updated your calendar.\n\nGrandma would like Saturday’s cake less sweet, so I asked Clover to look around. She suggests the chestnut sponge from Mugi Bakery: light on sugar, and on your way home.",
-          "今晚阿川带年糕去打疫苗，你不用赶着收工，日历我已经改好了。\n\n奶奶希望周六的蛋糕别太甜，我让 Clover 去挑了。她推荐麦芽面包房的栗子海绵蛋糕，不太甜，下班顺路就能取。",
+          "Ben is taking Mochi to the vet tonight, so there’s no need to rush. I’ve updated your calendar.\n\nGrandma wants a less sweet cake on Saturday. Clover suggests Mugi Bakery’s chestnut sponge.",
+          "今晚阿川带年糕去打疫苗，你不用赶着收工，日历我已经改好了。\n\n奶奶希望周六的蛋糕别太甜，我让 Clover 去挑了。她推荐麦芽面包房的栗子海绵蛋糕，下班顺路就能取。",
         ),
       },
       { minutesAgo: 6, user: l("Lovely, thank him for me", "太好了，替我谢谢他") },
