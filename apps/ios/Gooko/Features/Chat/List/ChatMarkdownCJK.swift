@@ -6,21 +6,27 @@ import Foundation
 ///   Chinese letter and a book title mark) stays as written. A stand-in space goes beside such a mark before parsing
 ///   and comes out again after it: `*`, `**`, `***` and `~~`, only where the punctuation or the letter beside it is CJK.
 /// - A single `~` is text (`25~30，31~35`, `~/Code`): the parser would take two of them as one strike.
-/// - A bare URL wrapped in emphasis (`**https://a.com/**，然后`) runs on past the closing mark; `<URL>` ends it.
+/// - A bare URL wrapped in emphasis (`**https://a.com/**，然后`) runs on past the closing mark; `<URL>` ends it. Both apps
+///   run test/fixtures/markdown-url-emphasis.json.
 extension ChatMarkdown {
     /// U+2006 SIX-PER-EM SPACE: whitespace to CommonMark, and not something the models write.
     static let cjkSentinel: Character = "\u{2006}"
 
+    /// Words are ASCII, as in the desktop's pattern: `\w` here takes Chinese too, and `网址是**https://a.com/**` has no
+    /// space before its mark.
     private static let bareURLBeforeMark = try! NSRegularExpression(
-        pattern: #"(^|[^\w*_~])(\*{1,3}|_{1,3}|~{1,2})(https?://[^\s<>`*_~（）]+)\2(?=[\s\p{P}\p{Script=Han}]|$)"#
+        pattern:
+            #"(^|[^A-Za-z0-9_*~])(\*{1,3}|_{1,3}|~{1,2})(https?://[^\s<>`*_~（）]+)\2(?!\2)(?=[\s\p{P}\p{Script=Han}]|$)"#
     )
     private static let codeSpan = try! NSRegularExpression(pattern: #"(`+)[\s\S]*?\1"#)
 
+    private static let marks: Set<Character> = ["*", "_", "~"]
+
     static func cjkFriendlyEmphasis(_ markdown: String) -> String {
-        guard markdown.contains(where: { $0 == "*" || $0 == "~" }) else { return markdown }
+        guard markdown.contains(where: marks.contains) else { return markdown }
         var fences = MarkdownFences()
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
-            guard !fences.isCode(line), line.contains(where: { $0 == "*" || $0 == "~" }) else { return String(line) }
+            guard !fences.isCode(line), line.contains(where: marks.contains) else { return String(line) }
             return emphasisLine(Array(closeAutolinkEmphasis(String(line))))
         }
         return lines.joined(separator: "\n")

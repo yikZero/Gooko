@@ -226,6 +226,21 @@ struct ChatTextLayoutTests {
         }
     }
 
+    @Test("A bare URL in emphasis is closed off, over the cases the desktop app runs too")
+    func urlEmphasis() throws {
+        struct Case: Decodable {
+            let why: String
+            let markdown: String
+            let prepared: String
+        }
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/markdown-url-emphasis.json")
+        for item in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) {
+            let prepared = ChatMarkdown.cjkFriendlyEmphasis(item.markdown).filter { $0 != ChatMarkdown.cjkSentinel }
+            #expect(prepared == item.prepared, "\(item.why)")
+        }
+    }
+
     @Test("An image inside prose becomes an image block between its text")
     func inlineImage() {
         let kinds = ChatMarkdown.blocks("看这张 ![shot](/tmp/s.png) 截图", style: style).map { block -> String in
