@@ -162,6 +162,16 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
   const models = useModels(client, connected);
+  // The list names the default an assistant follows. When that is changed elsewhere (another device, the admin), this
+  // window sees only the assistants' models change.
+  const assistantModels = useClient(client, () =>
+    client.conversations
+      .filter((c) => c.kind !== "session")
+      .map((c) => `${c.id}:${c.model ?? ""}`)
+      .join("\n"),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the change is the trigger
+  useEffect(() => resetModels(), [assistantModels]);
   const [page, setPageState] = useState<Page>({ kind: "conversation", id: "" });
   const [keptConv, setKeptConv] = useState<Extract<Page, { kind: "conversation" }> | null>(null);
   const currentPageRef = useRef<Page>({ kind: "conversation", id: "" });
