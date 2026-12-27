@@ -73,7 +73,7 @@ struct HomeShellView: View {
                 HomeDestination(appState: appState, route: route, path: $path)
             }
             .toolbar {
-                // Like Telegram's title: nothing while things work; a quiet status only once a drop outlasts the grace period.
+                // Nothing while things work; a quiet status only once a drop lasts (`ShownConnection`).
                 // Tapping it reconnects at once (pull to refresh does too).
                 if appState.presentedStatus == .connecting || appState.presentedStatus == .offline {
                     ToolbarItem(placement: .largeSubtitle) {
