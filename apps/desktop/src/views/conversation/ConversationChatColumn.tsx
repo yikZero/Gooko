@@ -17,7 +17,6 @@ import {
   type MessageQuote,
   type QueuedMessage,
   type SetupProgress,
-  useClient,
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
@@ -29,7 +28,6 @@ import type { UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
-import { takesQuotes } from "../../olderServer.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
@@ -52,7 +50,7 @@ const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
 
 /** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
-const waitingItem = ({ key: _key, afterSeq: _afterSeq, mode, ...item }: HandoffMessage): QueuedMessage => ({
+const waitingItem = ({ key: _key, mode, ...item }: HandoffMessage): QueuedMessage => ({
   ...item,
   mode: mode === "steer" ? "steer" : "follow_up",
 });
@@ -535,9 +533,8 @@ export function ConversationChatColumn({
     },
   });
 
-  const serverTakesQuotes = useClient(client, () => takesQuotes(client.hostInfo));
   // Not while a queued message is edited: what it replies to stays as it was sent.
-  const canQuote = serverTakesQuotes && !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
+  const canQuote = !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
   const quoteActions = useMemo<QuoteActions>(
     () => ({ ...(canQuote ? { quote: (quote) => composerRef.current?.quote(quote) } : {}), ...(onJumpTo ? { jumpTo: onJumpTo } : {}) }),
     [canQuote, onJumpTo],

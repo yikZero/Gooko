@@ -9,7 +9,7 @@ import { test } from "node:test";
 import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, testStore } from "./helpers.ts";
@@ -218,7 +218,7 @@ test("the host tells the desktop app on its own Mac which proxy its traffic take
     const socket = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
     await new Promise<void>((resolve, reject) => {
       socket.once("message", () => resolve());
-      socket.on("open", () => socket.send(JSON.stringify({ t: "hello", platform: "macos", ...hello })));
+      socket.on("open", () => socket.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, platform: "macos", ...hello })));
       socket.on("error", reject);
     });
     return socket;

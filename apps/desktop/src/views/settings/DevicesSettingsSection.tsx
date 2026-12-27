@@ -19,6 +19,7 @@ import { friendlyDeviceName } from "../../deviceName.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
+import { DisconnectDialog } from "./DisconnectDialog.tsx";
 import { HostSection } from "./HostSection.tsx";
 import { MachineAccessRow } from "./MachineAccessRow.tsx";
 import { MenuRow } from "./MenuRow.tsx";
@@ -96,19 +97,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
   }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
-
-  const confirmDisconnect = async () => {
-    try {
-      const result = await client.unpair();
-      if (!mountedRef.current) return;
-      if (!result.revokedOnServer && result.deviceId) {
-        toast.info(t("devices.disconnectOfflineReminder"));
-      }
-    } catch (reason) {
-      const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:unpair': )?(Error: )?/, "");
-      throw new Error(raw || t("error.generic"));
-    }
-  };
 
   // This device is unpaired first, while the server can still forget it; then the service goes.
   const confirmRemoveLocal = async () => {
@@ -444,16 +432,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         knownDeviceIds={snapshot ? devices.map((d) => d.id) : undefined}
       />
 
-      <AlertDialog
-        open={disconnectOpen}
-        onOpenChange={setDisconnectOpen}
-        title={t("devices.disconnectConfirmTitle")}
-        description={status === "connected" ? t("devices.disconnectConfirmOnline") : t("devices.disconnectConfirmOffline")}
-        cancelLabel={t("common.cancel")}
-        confirmLabel={t("devices.disconnectAction")}
-        danger
-        onConfirm={confirmDisconnect}
-      />
+      <DisconnectDialog client={client} connected={status === "connected"} open={disconnectOpen} onOpenChange={setDisconnectOpen} />
       <AlertDialog
         open={removeLocalOpen}
         onOpenChange={setRemoveLocalOpen}

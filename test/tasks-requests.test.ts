@@ -9,7 +9,7 @@ import type { CreateSession } from "../src/gooko/helpers.ts";
 import { handleGookoRequest } from "../src/gooko/requests.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { removeProjectConfig, saveProject } from "../src/projects.ts";
-import type { ServerMessage, TaskInfo } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage, type TaskInfo } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { suggestionInfoOf, taskInfoOf } from "../src/tasks/requests.ts";
 import { DONE_BY_SERVER } from "../src/tasks/state.ts";
@@ -262,7 +262,7 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
           laterSuggested.push((message.suggestions ?? []).map((x) => x.title));
         }
       });
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform: "ios" })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" })));
       ws.on("error", reject);
     });
   const until = async (ready: () => boolean) => {

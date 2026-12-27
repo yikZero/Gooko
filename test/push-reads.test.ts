@@ -6,7 +6,7 @@ import { test } from "node:test";
 import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { Gooko } from "../src/gooko.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { createReadGate, KEPT_READ_WINDOW_MS, ReadGate } from "../src/push/reads.ts";
 import type { ClientPresenceSnapshot } from "../src/push/routing.ts";
 import { startServer } from "../src/server.ts";
@@ -172,7 +172,7 @@ test("mark_read from a Mac nobody is at leaves the conversation unread and the p
         }
       });
       ws.on("error", reject);
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform, state })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform, state })));
     });
   const unread = () => store.conversation(conv)?.unread;
 

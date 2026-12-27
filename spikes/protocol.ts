@@ -10,7 +10,7 @@ import { WebSocket } from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { ensurePersonPiDir } from "../src/gooko/person.ts";
 import { type GookoHome, gookoHome, prepareHome } from "../src/home.ts";
-import type { ClientMessage, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import { type ClientMessage, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { Store } from "../src/store.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -59,7 +59,7 @@ class Client {
     });
     const welcomed = this.next((m) => m.t === "welcome");
     this.socket.onmessage = (event) => this.#on(JSON.parse(String(event.data)) as ServerMessage);
-    this.send({ t: "hello", token });
+    this.send({ t: "hello", protocol: PROTOCOL_VERSION, token });
     await welcomed;
     const snap = this.next((m) => m.t === "snapshot");
     this.send({ t: "subscribe", conversation: conv });

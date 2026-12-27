@@ -8,7 +8,7 @@ import { authorize, mayReadPath, type Principal, pathOwner, scopeResult } from "
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { mainOf } from "../src/people.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { startServer } from "../src/server.ts";
 import type { WireError } from "../src/shared/error-codes.ts";
@@ -127,7 +127,7 @@ test("each device is sent only its person's conversations, drafts and presence",
     new Promise<{ ws: WebSocket; welcome: Extract<ServerMessage, { t: "welcome" }> }>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       ws.once("message", (raw) => resolve({ ws, welcome: JSON.parse(String(raw)) }));
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform: "ios" })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" })));
       ws.on("error", reject);
     });
   try {
@@ -315,7 +315,7 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
       ws.on("message", on);
     });
   const welcome = next("welcome");
-  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token: paired.token, platform: "ios" })));
+  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token: paired.token, platform: "ios" })));
   await welcome;
   const save = async (params: Record<string, unknown>) => {
     const answer = next("response");

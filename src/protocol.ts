@@ -457,11 +457,6 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
-  /**
-   * When that run opened (ms, the server's clock). For an app before protocol 19, which counts a live turn from it;
-   * later ones have `ConversationState.turnStartedAt`. Goes when MIN_CLIENT_PROTOCOL reaches 19.
-   */
-  readonly runStartedAt?: number;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -531,29 +526,24 @@ export type AvatarSpec =
   | { readonly kind: "monogram" };
 
 /**
- * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it when a
- * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
- * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
+ * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it with any
+ * change the other side has to know. The server and the apps talk only when it is the same on both (docs/api.md): with
+ * another one an app shows which side to update, and may ask for `ANY_VERSION` alone.
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 /**
- * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
- * app below it is welcomed and answered, but sent no conversation: it could not read one. Kept below PROTOCOL_VERSION
- * only while what the server sends still reads as every version from it: fields the apps always got still sent, with
- * the same JSON type, and no value of a closed set they do not know. `test/protocol-window.test.ts` holds the server
- * to each version's frozen samples and values (`test/fixtures/protocol-samples-p<N>.json`, `protocol-values-p<N>.json`).
- * Raise it, up to PROTOCOL_VERSION, for a change an older app cannot read.
+ * What an app of any version may ask, so it can update the server and be unpaired. Their names, params and answers never
+ * change.
  */
-export const MIN_CLIENT_PROTOCOL = 16;
-
-/**
- * Whether an app that says `protocol` in its `hello` is sent conversations (snapshots, updates, history). One that names
- * none predates the handshake (the desktop app before it, the iOS app before 0.2.1), and is sent them as before.
- */
-export function clientReadsConversations(protocol: number | undefined, min: number = MIN_CLIENT_PROTOCOL): boolean {
-  return protocol === undefined || protocol >= min;
-}
+export const ANY_VERSION: ReadonlySet<RequestMethod> = new Set<RequestMethod>([
+  "server.update.get",
+  "server.update.check",
+  "server.update.start",
+  "server.update.getPending",
+  "server.update.getProxy",
+  "devices.revoke",
+]);
 
 /** The person a connected device belongs to, sent in `welcome`. */
 export interface UserInfo {
@@ -588,8 +578,6 @@ export interface ClientContext {
   readonly deviceId: string;
   /** The language the client asked for, for errors it shows (src/client-errors.ts). */
   readonly language?: ClientLanguage;
-  /** The client's PROTOCOL_VERSION, from its `hello` (missing: an app from before the handshake). */
-  readonly protocol?: number;
   /** The person the device belongs to (src/accounts.ts). */
   readonly userId: string;
   readonly role: UserRole;
@@ -1559,13 +1547,11 @@ export interface QueuedMessage {
  * earlier message): every device shows it waiting until it is stored, queued, or dropped. `mode`: where it will be,
  * "prompt" when it starts a turn. `key` is the sending command's, so the device that sent it draws it only once.
  * Its entry carries the same key (`ProjectedEntry.key`), so a client can tell it is stored before the host says so.
- * `afterSeq`: the newest stored entry when it was taken, for an app before protocol 19 to tell it by.
  */
 export interface HandoffMessage {
   readonly id: string;
   readonly key: string;
   readonly mode: "prompt" | QueueMode;
-  readonly afterSeq: number;
   readonly text: string;
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
@@ -1958,8 +1944,6 @@ export type ServerMessage =
        * composer or dismisses it (`conversations.unsent.dismiss` with its id).
        */
       readonly unsent: readonly QueuedMessage[];
-      /** Always empty; an app before protocol 18 cannot read a snapshot without it. Goes when MIN_CLIENT_PROTOCOL reaches 18. */
-      readonly interrupted: readonly string[];
       /** When true, `entries` contains only entries strictly after `baseSeq` (client appends to its local tail). */
       readonly delta?: boolean;
       readonly baseSeq?: number;

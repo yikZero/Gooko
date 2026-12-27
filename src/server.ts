@@ -24,14 +24,13 @@ import type {
   DesktopNotification,
   DevicePlatform,
   DraftRecord,
-  HistoryAroundResponse,
   HostInfo,
   OnlineDeviceInfo,
   ServerMessage,
   SubscribeSpec,
   UserRole,
 } from "./protocol.ts";
-import { clientReadsConversations, PROTOCOL_VERSION } from "./protocol.ts";
+import { ANY_VERSION, PROTOCOL_VERSION } from "./protocol.ts";
 import type { ClientPresenceSnapshot } from "./push/service.ts";
 import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser } from "./push/triggers.ts";
 import { noteClientLanguage } from "./reply-language.ts";
@@ -126,13 +125,17 @@ function writable(socket: WebSocket): boolean {
 }
 
 /** The items of one person. */
+const OTHER_VERSION = clientError(
+  "This app and the server are on different versions. Update the older one.",
+  "App 与服务端版本不一致，请更新较旧的一方",
+  "conflict",
+);
+
 const ofUser = <T extends { readonly userId: string }>(items: readonly T[], userId: string): T[] => items.filter((item) => item.userId === userId);
 
 interface MutableClientContext {
   readonly deviceId: string;
   language?: ClientLanguage;
-  /** The protocol the app said in its `hello` (none: an app from before the handshake, or an iOS app before 0.2.1). */
-  readonly protocol?: number;
   readonly userId: string;
   readonly role: UserRole;
   deviceName: string;
@@ -423,12 +426,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     const forwarded = Boolean(request.headers["x-forwarded-for"] || request.headers.forwarded);
     let clientCtx: MutableClientContext | undefined;
     const subscriptions = new Map<string, () => void>();
-    // An app below MIN_CLIENT_PROTOCOL cannot read what a conversation sends now, and nothing translates it (an older
-    // desktop app broke on its first snapshot, before it could say that it needs updating). It gets no snapshot and no
-    // updates: its welcome says which side is behind, and the requests it updates with still answer. An app in the
-    // window, one that names no protocol, or a newer one, reads what it is sent as it can.
+    // An app of another version cannot read what is sent now, and nothing translates it: its welcome says which side is
+    // behind, it is in no list of the live ones, and only ANY_VERSION answers it.
+    let otherVersion = false;
     const subscribeTo = (conversation: string, since?: SubscribeSpec["since"]) => {
-      if (!clientReadsConversations(clientCtx?.protocol)) return;
       subscriptions.get(conversation)?.();
       send(options.host.snapshot(conversation, since));
       subscriptions.set(conversation, attachConversation(conversation, socket));
@@ -480,7 +481,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           isLocal: !forwarded && isLocalConnection(address, hello?.localSecret, currentLocalSecret()),
           platform: message.t === "hello" ? (message.platform ?? "unknown") : "unknown",
           ...(message.t === "hello" && message.language !== undefined ? { language: clientLanguage(message.language) } : {}),
-          ...(message.t === "hello" && message.protocol !== undefined ? { protocol: message.protocol } : {}),
           remoteAddress: address,
           connectedAt: now,
           lastActiveAt: now,
@@ -488,13 +488,23 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           activeConversationId: initialConvId,
           canNotify: !(message.t === "hello" && message.canNotify === false),
         };
-        live.set(socket, clientCtx);
         signedIn.set(socket, device);
         noteClientLanguage(options.store, user.id, clientCtx.language);
         // Kept for the pushes that go out while no device is connected (src/time-zone.ts).
         notePersonTimeZone(options.store, user.id, hello?.timeZone);
         if (clientCtx.platform !== "unknown") options.store.accounts.noteConnection(device.id, clientCtx.platform, clientCtx.isLocal);
         clearTimeout(authTimer);
+        const self = {
+          deviceId: clientCtx.deviceId,
+          user: { id: user.id, name: user.name, role: user.role },
+          deviceName: clientCtx.deviceName,
+          isLocal: clientCtx.isLocal,
+          platform: clientCtx.platform,
+          ...(options.gooko ? { push: options.gooko.push.clientPushStatus(clientCtx.deviceId) } : {}),
+        };
+        otherVersion = hello?.protocol !== PROTOCOL_VERSION;
+        if (otherVersion) return send({ t: "welcome", conversations: [], projects: [], host: buildHostInfo(), self });
+        live.set(socket, clientCtx);
         const onlineDevices = snapshotOnlineDevices(user.id);
         const conversations = ofUser(options.host.list(), user.id);
         lists.first(socket, conversations);
@@ -507,14 +517,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           ...(badges ? { badge: badges.first(socket, clientCtx) } : {}),
           drafts: options.store.listDrafts(Date.now(), (id) => ownsConversation(options.store, { userId: user.id, role: user.role }, id)),
           host: buildHostInfo(),
-          self: {
-            deviceId: clientCtx.deviceId,
-            user: { id: user.id, name: user.name, role: user.role },
-            deviceName: clientCtx.deviceName,
-            isLocal: clientCtx.isLocal,
-            platform: clientCtx.platform,
-            ...(options.gooko ? { push: options.gooko.push.clientPushStatus(clientCtx.deviceId) } : {}),
-          },
+          self,
           onlineDevices,
         });
         if (message.t === "hello" && message.subscribe) {
@@ -532,6 +535,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         clientCtx.language = clientLanguage(message.language);
         noteClientLanguage(options.store, clientCtx.userId, clientCtx.language);
       }
+      if (otherVersion && !(message.t === "request" && ANY_VERSION.has(message.method))) {
+        if (message.t === "request") send({ t: "response", key: message.key, error: wireError(OTHER_VERSION, clientCtx.language) });
+        if (message.t === "command") send({ t: "ack", key: message.key, status: "failed", error: errorText(OTHER_VERSION, clientCtx.language) });
+        return;
+      }
       switch (message.t) {
         case "subscribe":
           if (!options.host.exists(message.conversation) || !ownsConversation(options.store, clientCtx, message.conversation)) {
@@ -544,8 +552,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           subscriptions.delete(message.conversation);
           return;
         case "history":
-          // An app below the window reads no entries of today's (see subscribeTo); nor does one that is not the owner.
-          if (!clientReadsConversations(clientCtx.protocol) || !ownsConversation(options.store, clientCtx, message.conversation)) {
+          if (!ownsConversation(options.store, clientCtx, message.conversation)) {
             return send({ t: "history", conversation: message.conversation, entries: [] });
           }
           return send({
@@ -648,10 +655,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             );
             // Whoever asked shows it read already, and it is not: that may never come.
             if (message.method === "conversations.markRead" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.id as string);
-            // A page around an entry is a page of history: an app below the window is sent none of it.
-            if (message.method === "conversations.history.getAround" && !clientReadsConversations(clientCtx.protocol)) {
-              return reply({ ...(result as HistoryAroundResponse), entries: [] });
-            }
             if (message.method !== "settings.get" && message.method !== "settings.update") return reply(result);
             // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
             if (message.method === "settings.update" && typeof params.listenOnNetwork === "boolean" && options.listen) {

@@ -10,7 +10,7 @@ import { ConversationHost } from "../src/conversations.ts";
 import { saveSettingsRequest } from "../src/gooko/settings-requests.ts";
 import { type GookoHome, gookoHome, prepareHome } from "../src/home.ts";
 import { pairingUrls, reachableLanAddresses } from "../src/pairing.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { type RunningServer, startServer } from "../src/server.ts";
 import { startListeners } from "../src/server-listen.ts";
 import { type ListenHost, listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "../src/settings.ts";
@@ -175,7 +175,7 @@ function connect(address: string, port: number, token: string) {
     });
     ws.on("error", reject);
     ws.on("open", async () => {
-      ws.send(JSON.stringify({ t: "hello", token, platform: "ios" }));
+      ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" }));
       resolve({ ws, welcome: await next(), next });
     });
   });

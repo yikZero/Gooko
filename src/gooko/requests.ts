@@ -226,7 +226,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除", "not_found");
       ctx.renameDevice(id, updated.name);
       ctx.machines.renamed(updated);
-      return { device: updated, devices: ctx.devicesSnapshot() };
+      return { devices: ctx.devicesSnapshot() };
     },
     "devices.revoke": ({ need }) => {
       const id = need("id");

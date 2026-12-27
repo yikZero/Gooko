@@ -720,7 +720,19 @@ public final class AppState {
     }
 
     private func handleServerMessage(_ message: ServerMessage) async {
+        if serverCompat != .ok {
+            // A server of another version: only its next hello and the answers to what was asked.
+            switch message {
+            case .welcome, .response, .ack, .error: break
+            default: return
+            }
+        }
         switch message {
+        case .welcome(let payload) where ServerCompat.of(serverProtocol: payload.host?.protocol) != .ok:
+            // Of another version: who it is, for the page that says what to update. What this phone kept stays as it was.
+            hostInfo = payload.host
+            selfInfo = payload.selfInfo
+
         case .welcome(let payload):
             setConversations(payload.conversations)
             projects = payload.projects
@@ -731,9 +743,8 @@ public final class AppState {
             syncPushBadgeCount()
             hostInfo = payload.host
             selfInfo = payload.selfInfo
-            let protoOk = payload.host?.protocol == AppIdentity.protocolVersion
             let cacheGen = "\(payload.host?.historyGeneration ?? "")/p\(payload.host?.protocol ?? 0)"
-            let historyRewritten = protoOk && dropHistoryCacheIfRewritten(cacheGen)
+            let historyRewritten = dropHistoryCacheIfRewritten(cacheGen)
             onlineDevices = payload.onlineDevices ?? []
             draftStore.applyRemoteSnapshot(payload.drafts ?? [:])
             scheduleHomeCacheSave()
@@ -822,9 +833,7 @@ public final class AppState {
             awaitingSnapshot.remove(payload.conversation)
             cursors[payload.conversation] = ConversationCursor(epoch: payload.epoch, seq: payload.seq)
             let vm = viewModel(for: payload.conversation)
-            if hostInfo?.protocol == AppIdentity.protocolVersion,
-                payload.delta == true || !payload.entries.isEmpty || payload.mediaRev != nil
-            {
+            if payload.delta == true || !payload.entries.isEmpty || payload.mediaRev != nil {
                 let cache = historyCache
                 enqueueHistoryCacheIO {
                     if payload.delta == true {
@@ -846,7 +855,7 @@ public final class AppState {
         case .history(let conversation, let entries):
             guard let vm = viewModels[conversation] else { return }
             if ConversationReducer.historyJoins(entries, earliestSeq: vm.earliestSeq),
-                hostInfo?.protocol == AppIdentity.protocolVersion, !vm.isFromCache,
+                !vm.isFromCache,
                 let epoch = vm.epoch ?? cursors[conversation]?.epoch
             {
                 let cache = historyCache
@@ -859,7 +868,6 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
             vm.applyEntry(entry)
-            guard hostInfo?.protocol == AppIdentity.protocolVersion else { return }
             let total = vm.total
             let cache = historyCache
             enqueueHistoryCacheIO {
@@ -870,7 +878,6 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
             vm.applyEntryUpdate(entry, mediaRev: mediaRev)
-            guard hostInfo?.protocol == AppIdentity.protocolVersion else { return }
             let cache = historyCache
             enqueueHistoryCacheIO {
                 await cache.replaceEntries(

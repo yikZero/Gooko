@@ -43,7 +43,6 @@ import "./theme.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
-import { serverCompat } from "./protocolCompat.ts";
 import { queryClient } from "./queryClient.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
@@ -59,6 +58,7 @@ import { SetupGate } from "./views/setup/SetupGate.tsx";
 import { shellStyles } from "./views/shell.styles.ts";
 import type { NewTaskSeed } from "./views/tasks/NewTaskDialog.tsx";
 import { useTaskActions } from "./views/tasks/taskText.ts";
+import { VersionGate } from "./views/VersionGate.tsx";
 import { initWindowPauseSync } from "./visibility.ts";
 
 const AssistantDialog = lazy(() => import("./views/AssistantDialog.tsx").then((m) => ({ default: m.AssistantDialog })));
@@ -131,13 +131,13 @@ export function App() {
             <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
           </Suspense>
         ) : (
-          <>
+          <VersionGate client={client} connected={status === "connected"}>
             <ClientActiveReporter client={client} connected={status === "connected"} />
             <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} />
             </SetupGate>
             <FilePreviewHost client={client} />
-          </>
+          </VersionGate>
         )}
         <Toaster />
       </TooltipProvider>
@@ -155,8 +155,6 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
-  const compat = useClient(client, () => serverCompat(client.hostInfo));
-  const hasConnection = useClient(client, () => Boolean(client.connection));
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
   const models = useModels(client, connected);
@@ -434,7 +432,6 @@ function Workspace({ status }: { status: ConnectionStatus }) {
         status={status}
         isLocal={isLocal}
         showMembers={showMembers}
-        compat={compat}
         width={sidebar.width}
         resizing={resizing}
         collapsed={collapsed}

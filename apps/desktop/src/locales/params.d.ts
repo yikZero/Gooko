@@ -315,6 +315,7 @@ export interface MessageParams {
   "secrets.updatedAt": { readonly time: string | number };
   "secrets.lastUsedAt": { readonly time: string | number };
   "secrets.deleteConfirmTitle": { readonly name: string | number };
+  "compat.serverOlderHostDesc": { readonly host: string | number };
   "serverUpdate.behind": { readonly count: number };
   "serverUpdate.behindApp": { readonly from: string | number; readonly to: string | number };
   "serverUpdate.unavailable": { readonly reason: string | number };

@@ -57,7 +57,7 @@ import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
+import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
 import { noAnswer, RequestError, unreachable } from "./requestError.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
@@ -157,14 +157,13 @@ export class GookoClient {
       this.status = "no-bridge";
       return;
     }
-    const since = (id: string) => this.conversations.find((c) => c.id === id)?.runStartedAt ?? this.view(id).state.turnStartedAt;
     this.#unsubs.push(
       this.#bridge.onMessage((message) => {
-        this.#on(fromOlderServer(message, since));
+        this.#on(message);
       }),
     );
     const unsubMessages = this.#bridge.onMessages?.((messages) => {
-      for (const message of messages) this.#on(fromOlderServer(message, since));
+      for (const message of messages) this.#on(message);
     });
     if (unsubMessages) this.#unsubs.push(unsubMessages);
     this.#unsubs.push(
@@ -193,10 +192,10 @@ export class GookoClient {
         this.#receivedLiveStatus &&
         (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
       if (!terminal) {
-        if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
+        if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) this.#setTasks(taskBoardFromOlderServer(state));
+        if (!this.#liveFields.has("tasks")) this.#setTasks(state);
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -672,7 +671,7 @@ export class GookoClient {
       epoch: this.#cursor.get(id)?.epoch ?? res.epoch,
       fromCache: false,
       anchorHasNewer: res.hasNewer,
-      entries: [...entriesFromOlderServer(res.entries)],
+      entries: [...res.entries],
       total: res.total,
       loadingHistory: false,
     }));
@@ -857,7 +856,21 @@ export class GookoClient {
     }
   }
 
+  /** Whether this app reads the server; "ok" until one said hello, whatever the cache remembers of the last. */
+  get compat(): ServerCompat {
+    return this.#liveFields.has("host") ? serverCompat(this.hostInfo) : "ok";
+  }
+
   #on(message: ServerMessage): void {
+    if (message.t === "welcome" && serverCompat(message.host) !== "ok") {
+      // Of another version: who it is, for the page that says what to update. The rest cannot be read, and stays as it was.
+      this.hostInfo = message.host;
+      this.selfInfo = message.self;
+      this.#liveFields.add("host").add("self");
+      this.#emit();
+      return;
+    }
+    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response" && message.t !== "ack") return;
     switch (message.t) {
       case "welcome": {
         const prevGen = this.hostInfo?.historyGeneration;
