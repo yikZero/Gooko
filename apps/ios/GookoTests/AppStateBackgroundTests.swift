@@ -61,7 +61,7 @@ struct AppStateBackgroundTests {
     @Test(
         "A pairing link opened on a paired device is refused and forgotten; on one that is not, it waits to be confirmed"
     )
-    func pairLinkWhilePaired() throws {
+    func pairLinkWhilePaired() async throws {
         let fixture = try makeFixture()
         defer {
             fixture.defaults.removePersistentDomain(forName: fixture.suite)
@@ -74,6 +74,12 @@ struct AppStateBackgroundTests {
         // Kept, it would come up on its own the next time the device is unpaired.
         #expect(fixture.appState.pendingPairLink == nil)
         #expect(!fixture.appState.refusePairLink())
+
+        // Its computer took it off its devices: the link is what gets it back in, once it is paired again.
+        await fixture.appState.handleTransportEvent(.statusChanged(.revoked))
+        fixture.appState.pendingPairLink = link
+        #expect(!fixture.appState.refusePairLink())
+        #expect(fixture.appState.pendingPairLink == link)
 
         let unpaired = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         unpaired.pendingPairLink = link

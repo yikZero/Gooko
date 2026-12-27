@@ -17,7 +17,7 @@ struct NotificationSettingsView: View {
     @State private var testPushState: TestPushState = .idle
     @State private var testPushResetTask: Task<Void, Never>?
     @State private var testPushSuccessTick = 0
-    @State private var errorText: String?
+    @State private var problem = ScreenProblem()
 
     private static let clockSlots: [String] = (0..<48).map { String(format: "%02d:%02d", $0 / 2, ($0 % 2) * 30) }
     private var isConnected: Bool { appState.connectionStatus == .connected }
@@ -43,19 +43,19 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         List {
-            if let errorText {
+            if let errorText = problem.text {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(errorText)
                             .font(GookoFont.meta)
                             .foregroundStyle(.primary)
-                        Button(L10n.t("common.retry")) { Task { await reload() } }
+                        Button(L10n.t("common.retry")) { Task { await askAgain() } }
                             .font(GookoFont.metaMedium)
                     }
                 }
             }
 
-            if !loaded && loading && errorText == nil {
+            if !loaded && loading && problem.text == nil {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -67,8 +67,11 @@ struct NotificationSettingsView: View {
                 }
             } else {
                 pushSection
-                quietHoursSection
-                timeSensitiveSection
+                // Not before they are known: they would show as off what the person has on.
+                if loaded {
+                    quietHoursSection
+                    timeSensitiveSection
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -82,7 +85,7 @@ struct NotificationSettingsView: View {
             }
         }
         .sensoryFeedback(.success, trigger: testPushSuccessTick)
-        .refreshable { await reload() }
+        .refreshable { await askAgain() }
         .loads(appState, isLoaded: loaded) { await reload() }
         .onDisappear { testPushResetTask?.cancel() }
     }
@@ -263,9 +266,9 @@ struct NotificationSettingsView: View {
 
     private func save(_ change: NotificationSettings.Change) {
         let task = model.save(change, animate: animateTransition) { try await appState.request(method: $0, params: $1) }
-        errorText = nil
+        problem.startOver()
         // Stays until the next change: one saved right after must not hide why this one went back.
-        Task { if let text = await task.value?.textUnlessCancelled { errorText = text } }
+        Task { problem.changeFailed(await task.value?.textUnlessCancelled) }
     }
 
     private func requestPushPermission() async {
@@ -287,7 +290,7 @@ struct NotificationSettingsView: View {
             let sent = res?["sent"]?.intValue ?? 0
             let errors = (res?["errors"]?.arrayValue ?? []).compactMap(\.stringValue)
             if sent > 0 && errors.isEmpty {
-                errorText = nil
+                problem.startOver()
                 testPushState = .sent
                 testPushSuccessTick += 1
                 testPushResetTask = Task {
@@ -297,12 +300,17 @@ struct NotificationSettingsView: View {
                 }
             } else {
                 testPushState = .idle
-                errorText = errors.isEmpty ? L10n.t("push.testFailed") : errors.joined(separator: "\n")
+                problem.changeFailed(errors.isEmpty ? L10n.t("push.testFailed") : errors.joined(separator: "\n"))
             }
         } catch {
             testPushState = .idle
-            errorText = error.textUnlessCancelled
+            problem.changeFailed(error.textUnlessCancelled)
         }
+    }
+
+    private func askAgain() async {
+        problem.startOver()
+        await reload()
     }
 
     private func reload() async {
@@ -311,14 +319,14 @@ struct NotificationSettingsView: View {
         do {
             if let answer = try await model.load({ try await appState.request(method: $0, params: $1) }) {
                 loaded = true
-                errorText = nil
+                problem.loaded()
                 if let pushConfig = answer["pushConfig"] {
                     appState.pushManager.updateHostPushFromConfig(pushConfig)
                     await appState.reconcilePushRegistration()
                 }
             }
         } catch {
-            if let text = error.textUnlessCancelled { errorText = text }
+            problem.loadFailed(error)
         }
     }
 }

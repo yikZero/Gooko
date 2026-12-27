@@ -11,6 +11,24 @@ extension View {
     }
 }
 
+/// What a screen says went wrong. Why a change was not made stays until the person does something else: a load that
+/// works, as when the connection comes back by itself, takes away only that the one before it did not.
+struct ScreenProblem {
+    private var load: String?
+    private var change: String?
+
+    var text: String? { change ?? load }
+
+    mutating func loaded() { load = nil }
+    mutating func loadFailed(_ error: any Error) { if let text = error.textUnlessCancelled { load = text } }
+    mutating func changeFailed(_ text: String?) { if let text { change = text } }
+    /// The person changes something, or asks for the screen again.
+    mutating func startOver() {
+        load = nil
+        change = nil
+    }
+}
+
 private struct ScreenLoad: ViewModifier {
     let appState: AppState
     let key: String?

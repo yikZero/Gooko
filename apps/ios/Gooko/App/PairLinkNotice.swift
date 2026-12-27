@@ -3,14 +3,17 @@ import UIKit
 
 extension AppState {
     /// A pairing link opened while this device has its computer: it pairs nothing. Nor is it kept, or it would come up
-    /// on its own once the device is unpaired. Whether there was one.
+    /// on its own once the device is unpaired. Whether there was one. With a computer that does not take this device any
+    /// more the link is what it needs: kept, it comes up after "Pair again".
     func refusePairLink() -> Bool {
         guard hasRefusedPairLink else { return false }
         pendingPairLink = nil
         return true
     }
 
-    fileprivate var hasRefusedPairLink: Bool { pairing != nil && pendingPairLink != nil }
+    fileprivate var hasRefusedPairLink: Bool {
+        pairing != nil && pendingPairLink != nil && !connectionStatus.isTerminalError
+    }
 }
 
 extension View {

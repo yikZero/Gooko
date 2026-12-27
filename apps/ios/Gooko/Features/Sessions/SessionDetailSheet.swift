@@ -14,7 +14,7 @@ public struct SessionDetailSheet: View {
     @State private var loadingDiff = true
     /// The merge or the setup action under way.
     @State private var running: RpcMethod?
-    @State private var errorMessage: String?
+    @State private var problem = ScreenProblem()
     /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
     @State private var prFollow: Bool?
     @State private var prFollowBusy = false
@@ -51,7 +51,7 @@ public struct SessionDetailSheet: View {
 
                 pullRequestSection
 
-                if let errorMessage {
+                if let errorMessage = problem.text {
                     Section {
                         Text(errorMessage)
                             .font(GookoFont.meta)
@@ -448,7 +448,7 @@ public struct SessionDetailSheet: View {
     private func loadOverview() async {
         loadingInfo = true
         loadingDiff = conversation.setup == "ready"
-        errorMessage = nil
+        problem.loaded()
 
         async let infoLoad: Void = loadSessionInfo()
         async let diffLoad: Void = loadChanges()
@@ -469,7 +469,7 @@ public struct SessionDetailSheet: View {
             prFollow = res?["prFollow"]?.boolValue ?? enabled
         } catch {
             prFollow = nil
-            errorMessage = error.textUnlessCancelled
+            problem.changeFailed(error.textUnlessCancelled)
         }
     }
 
@@ -483,7 +483,7 @@ public struct SessionDetailSheet: View {
             )
             prFollow = nil
         } catch {
-            if let text = error.textUnlessCancelled { errorMessage = text }
+            problem.loadFailed(error)
         }
     }
 
@@ -502,14 +502,14 @@ public struct SessionDetailSheet: View {
                 params: ["id": .string(conversation.id), "scope": .string(scope.rawValue)],
                 timeout: .seconds(25))
         } catch {
-            if errorMessage == nil { errorMessage = error.textUnlessCancelled }
+            if problem.text == nil { problem.loadFailed(error) }
             return changes[scope]
         }
     }
 
     private func runSetupAction(_ method: RpcMethod) async {
         running = method
-        errorMessage = nil
+        problem.startOver()
         defer { running = nil }
         do {
             _ = try await appState.request(
@@ -517,7 +517,7 @@ public struct SessionDetailSheet: View {
             )
             await loadOverview()
         } catch {
-            errorMessage = error.textUnlessCancelled
+            problem.changeFailed(error.textUnlessCancelled)
         }
     }
 
@@ -533,7 +533,7 @@ public struct SessionDetailSheet: View {
 
     private func mergePR(method: String, deleteRemoteBranch: Bool) async {
         running = .sessionsPrMerge
-        errorMessage = nil
+        problem.startOver()
         defer { running = nil }
         do {
             _ = try await appState.request(
@@ -548,7 +548,7 @@ public struct SessionDetailSheet: View {
             successHapticTick += 1
             await loadOverview()
         } catch {
-            errorMessage = error.textUnlessCancelled
+            problem.changeFailed(error.textUnlessCancelled)
         }
     }
 

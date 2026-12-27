@@ -19,6 +19,20 @@ struct LoadFailureTests {
         #expect(failure.textUnlessCancelled == failure.localizedDescription)
     }
 
+    @Test("Why a change was not made outlasts the load that follows a reconnect, and goes with the next thing done")
+    func problemOfAChangeStays() {
+        var problem = ScreenProblem()
+        problem.loadFailed(TransportError.requestFailed("Offline"))
+        problem.loaded()
+        #expect(problem.text == nil)
+
+        problem.changeFailed("Not merged")
+        problem.loaded()
+        #expect(problem.text == "Not merged")
+        problem.startOver()
+        #expect(problem.text == nil)
+    }
+
     @Test("A full-size image (50 MiB, the server's limit) loads over a 1 Mbps link before its session gives up")
     func largeImageFitsTheTimeout() {
         let session = PinnedSessionPool.session(fingerprint: "AA:BB", profile: .media)
