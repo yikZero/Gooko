@@ -26,6 +26,6 @@ struct ConversationIdsTests {
         let tone = ChatBubbleTone.resolve(conversationId: "assistant_u5e6f7a8b_a9b8c7d6e", kind: "assistant")
         #expect(
             tone.fill.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
-                == AvatarArtRenderer.color("#5f3d6f"))
+                == ChatPalette.hex("#5f3d6f"))
     }
 }

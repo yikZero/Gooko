@@ -6,7 +6,7 @@ import { findMentions, findMentionsInSource, holdStreamingMention, mentionTarget
 const targets = mentionTargets(
   [
     { id: "biscuit", name: "Biscuit", conversationId: "assistant_biscuit", avatar: { kind: "monogram" } },
-    { id: "a2", name: "Starlight", conversationId: "assistant_a2", avatar: { kind: "preset", id: "starlight" } },
+    { id: "a2", name: "Starlight", conversationId: "assistant_a2", avatar: { kind: "image", fileId: "a".repeat(64) } },
     { id: "star", name: "Star", conversationId: "assistant_star" },
     { id: "cookie", name: "饼干", conversationId: "assistant_cookie" },
     { id: "reviewer", name: "Code Reviewer", conversationId: "assistant_reviewer" },

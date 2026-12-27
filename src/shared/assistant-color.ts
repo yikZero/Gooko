@@ -1,7 +1,7 @@
 // The colors of an assistant's chat: one hue, the person's choice or the avatar's, made into a deep bubble and a send
 // button for each theme. OKLCH keeps the lightness and the strength even across hues, so white text reads the same on
 // every bubble (over 7:1). Shared with the desktop app, which shows a choice before it is saved.
-import type { AssistantShades, AssistantTint, AvatarArt } from "../protocol.ts";
+import type { AssistantShades, AssistantTint } from "../protocol.ts";
 
 /** The colors a person may choose, as OKLCH hues. No yellow: made deep it is the same brown as orange. */
 export const ASSISTANT_COLORS = { red: 22, orange: 55, green: 150, teal: 192, blue: 252, violet: 295, pink: 350 } as const;
@@ -91,19 +91,22 @@ export function assistantTint(hue: number): AssistantTint {
   return { light, dark };
 }
 
-/** How strong a color is and its hue, or undefined for one that is gray, near black or see-through. */
-function colorOf(r: number, g: number, b: number): { readonly chroma: number; readonly hue: number } | undefined {
+/** An sRGB color (0–255 a channel) in OKLCH. */
+export function oklchOf(r: number, g: number, b: number): { readonly l: number; readonly c: number; readonly h: number } {
   const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
   const [R, G, B] = [lin(r), lin(g), lin(b)];
   const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
   const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
   const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
-  const lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
   const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
   const y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  const chroma = Math.hypot(x, y);
-  if (lightness < 0.3 || chroma < 0.05) return undefined;
-  return { chroma, hue: (Math.atan2(y, x) / RADIANS + 360) % 360 };
+  return { l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, c: Math.hypot(x, y), h: (Math.atan2(y, x) / RADIANS + 360) % 360 };
+}
+
+/** How strong a color is and its hue, or undefined for one that is gray, near black or see-through. */
+function colorOf(r: number, g: number, b: number): { readonly chroma: number; readonly hue: number } | undefined {
+  const { l, c, h } = oklchOf(r, g, b);
+  return l < 0.3 || c < 0.05 ? undefined : { chroma: c, hue: h };
 }
 
 const SAMPLES_PER_SIDE = 64;
@@ -140,16 +143,3 @@ export function hueOfPixels(rgba: Uint8Array | Uint8ClampedArray, width: number,
   if (best.count < seen * MIN_SHARE) return undefined;
   return (Math.atan2(best.y, best.x) / RADIANS + 360) % 360;
 }
-
-/** The hue of a drawn avatar: its creature's, else (a white or gray one) its strongest other color's. */
-export function hueOfArt(art: AvatarArt): number | undefined {
-  const color = (fill: string) => colorOf(...([1, 3, 5].map((at) => Number.parseInt(fill.slice(at, at + 2), 16)) as [number, number, number]));
-  // The creature is the last path drawn; a sparkle goes behind it (src/avatar.ts).
-  const body = art.shapes.findLast((s) => s.kind === "path");
-  const own = body && color(body.fill);
-  if (own) return own.hue;
-  return art.shapes.flatMap((s) => color(s.fill) ?? []).sort((a, b) => b.chroma - a.chroma)[0]?.hue;
-}
-
-/** The pink of the Starlight picture. */
-export const STARLIGHT_HUE = 352;

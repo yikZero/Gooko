@@ -487,43 +487,30 @@ export interface ConversationInfo {
 
 export type UserRole = "owner" | "member";
 
-/** One shape of an avatar, in a 320 × 320 square (src/avatar.ts). */
-export type AvatarShape =
-  | { readonly kind: "path"; readonly d: string; readonly fill: string }
-  | { readonly kind: "circle"; readonly cx: number; readonly cy: number; readonly r: number; readonly fill: string }
-  | {
-      readonly kind: "ellipse";
-      readonly cx: number;
-      readonly cy: number;
-      readonly rx: number;
-      readonly ry: number;
-      /** Degrees around its own center. */
-      readonly rotate?: number;
-      readonly fill: string;
-    };
-
-/** An avatar in Gooko's style: a background and a few flat shapes, drawn by every app (src/avatar.ts). */
-export interface AvatarArt {
-  readonly v: 1;
-  readonly bg: string;
-  /** Drawn mirrored left to right. */
-  readonly mirror?: boolean;
-  readonly shapes: readonly AvatarShape[];
-}
-
-/** The pictures that come with Gooko: `gooko` is only a person's own Gooko's. */
-export type AvatarPresetId = "gooko" | "starlight";
-
 /**
  * How Gooko or an assistant looks (src/avatar-spec.ts). Left out: the default, Gooko's picture for a person's own
  * Gooko and the initials for an assistant.
  */
 export type AvatarSpec =
-  | { readonly kind: "preset"; readonly id: AvatarPresetId }
-  | { readonly kind: "art"; readonly art: AvatarArt }
-  /** A picture the person chose, kept in the unified files store: a PNG, square, at most 512 px. */
+  /** Gooko's own picture: only a person's own Gooko's. */
+  | { readonly kind: "preset"; readonly id: "gooko" }
+  /** A picture, chosen or drawn, kept in the unified files store: a PNG, square, at most 512 px. */
   | { readonly kind: "image"; readonly fileId: string }
   | { readonly kind: "monogram" };
+
+/** One of the avatars to choose from (src/avatar/family.ts). Chosen, it is kept as a picture like any other. */
+export interface AvatarOption {
+  readonly id: string;
+  /** The picture's id once it is somebody's avatar: which one an assistant has now. */
+  readonly fileId: string;
+  /** A small PNG as a data: URL. */
+  readonly picture: string;
+  /** Its color, as an OKLCH hue. */
+  readonly hue?: number;
+}
+
+/** An avatar as an app or an agent asks for it. */
+export type AvatarChoice = AvatarSpec | { readonly kind: "family"; readonly id: string };
 
 /**
  * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it with any

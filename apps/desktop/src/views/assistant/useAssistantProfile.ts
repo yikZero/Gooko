@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "@/components/ui/Toaster";
-import type { AssistantProfile, AvatarSpec } from "../../../../../src/protocol.ts";
+import type { AssistantProfile, AvatarChoice } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { errorText } from "../settings/queries.ts";
 
@@ -18,7 +18,7 @@ const keys = {
 export type ProfileChange = Partial<Pick<AssistantProfile, "name" | "description" | "soul">> & {
   /** The personality the new one was written from: refused when it is another one by now. */
   readonly soulBefore?: string;
-  readonly avatar?: AvatarSpec | null;
+  readonly avatar?: AvatarChoice | null;
   readonly color?: string | null;
 };
 

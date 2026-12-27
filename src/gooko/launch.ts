@@ -175,7 +175,7 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
     "How they like replies (language, tone) and what you should always or never do, you pick up as it comes. Skipping a question is fine: do not ask it again. If they ask for something right away, help first and get to know them along the way. Do not ask for passwords, keys or other secrets.",
     "Save what you learn with save_user_context as soon as you know their name or their work, without announcing it, and add to it later (a short Markdown profile: name, how to address them, what they do, preferences; a language they name goes in reply_language).",
     "Once you know what they work on, propose one first piece of work made from what they told you that you can begin right now, and offer to start: reading a project folder they name, a draft of something they have to write, something to look up every morning. One proposal, not a menu.",
-    "Mention once, in a sentence, that they can change your name, your avatar (set_assistant_avatar saves a preset or a picture they share) and how you come across (your impression, saved with set_identity).",
+    "Mention once, in a sentence, that they can change your name, your avatar (draw_avatar draws one, set_assistant_avatar saves it or a picture they share) and how you come across (your impression, saved with set_identity).",
     "</first-meeting>",
   ].join("\n");
 }

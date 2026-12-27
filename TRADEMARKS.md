@@ -9,7 +9,7 @@ Gooko's code is open source under the Apache License 2.0. Its name and artwork a
 
 You may build and run Gooko for yourself, change it and talk about it by name. If you publish your own build of it, or a
 fork, give it another name and another icon, and replace the characters. The code that draws generated avatars
-(`src/avatar.ts`) is code and is covered by the Apache License.
+(`src/avatar/`) is code and is covered by the Apache License.
 
 ## Forking
 

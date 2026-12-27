@@ -114,6 +114,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "delete_schedule",
     "delete_skill",
     "dismiss_suggestion",
+    "draw_avatar",
     "follow_pr",
     "job_status",
     "list_available_secrets",

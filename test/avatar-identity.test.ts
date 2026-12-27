@@ -1,58 +1,33 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { avatarSvg, designAvatars, parseAvatarArt } from "../src/avatar.ts";
-import { avatarChoiceFiles, identityAvatar, readIdentity, readSoul, saveIdentity, saveIdentityFrom, soulForPrompt } from "../src/gooko/identity.ts";
+import { identityAvatar, readIdentity, readSoul, saveIdentity, saveIdentityFrom, soulForPrompt } from "../src/gooko/identity.ts";
 import { personGookoDir } from "../src/people.ts";
 import { scratch, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
-
-test("avatars in Gooko's style: the same seed gives the same six, each a dark square and a few flat shapes", () => {
-  const a = designAvatars("seed-1");
-  assert.equal(a.length, 6);
-  assert.deepEqual(designAvatars("seed-1"), a);
-  assert.notDeepEqual(designAvatars("seed-2"), a);
-  for (const art of a) {
-    assert.match(art.bg, /^#[0-9A-F]{6}$/i);
-    assert.ok(art.shapes.length >= 3 && art.shapes.length <= 12);
-    // What it makes is what it accepts back.
-    assert.deepEqual(parseAvatarArt(JSON.parse(JSON.stringify(art))), { ...art, mirror: art.mirror === true });
-    const svg = avatarSvg(art);
-    assert.match(svg, /^<svg [^>]*viewBox="0 0 320 320"/);
-    assert.doesNotMatch(svg, /script|href|on[a-z]+=/i);
-  }
-});
-
-test("an avatar from outside is only shapes and colors", () => {
-  const art = designAvatars("x")[0]!;
-  assert.throws(() => parseAvatarArt({ ...art, bg: "red" }), zhError(/头像格式不对/));
-  assert.throws(() => parseAvatarArt({ ...art, shapes: [{ kind: "path", d: "M0 0 <script>", fill: "#000000" }] }), zhError(/头像格式不对/));
-  assert.throws(() => parseAvatarArt({ ...art, shapes: [{ kind: "image", href: "x", fill: "#000000" }] }), zhError(/头像格式不对/));
-  assert.throws(() => parseAvatarArt({ ...art, v: 2 }), zhError(/头像格式不对/));
-});
 
 test("a person shapes their own Gooko: name, avatar and impression, each kept until changed", async () => {
   const dir = scratch("identity");
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));
   assert.deepEqual(readIdentity(home, TEST_USER), { name: "Gooko" });
-  const art = designAvatars("pick")[2]!;
-  saveIdentity(home, TEST_USER, { name: "  小蛙  ", avatar: { kind: "art", art }, soul: "# 小蛙\n\n说话简短。" });
+  const picture = { kind: "image", fileId: "a".repeat(64) } as const;
+  saveIdentity(home, TEST_USER, { name: "  小蛙  ", avatar: picture, soul: "# 小蛙\n\n说话简短。" });
   assert.equal(readIdentity(home, TEST_USER).name, "小蛙");
-  assert.deepEqual(readIdentity(home, TEST_USER).avatar, { kind: "art", art: { ...art, mirror: art.mirror === true } });
+  assert.deepEqual(readIdentity(home, TEST_USER).avatar, picture);
   assert.equal(readSoul(home, TEST_USER), "# 小蛙\n\n说话简短。\n");
   // Only what is given changes (a new name also reaches the impression's title); null goes back to the default avatar.
   saveIdentity(home, TEST_USER, { name: "Frog" });
   assert.equal(readSoul(home, TEST_USER), "# Frog\n\n说话简短。\n");
-  assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "art");
+  assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "image");
   saveIdentity(home, TEST_USER, { avatar: null });
   assert.equal(readIdentity(home, TEST_USER).avatar, undefined);
   assert.throws(() => saveIdentity(home, TEST_USER, { name: "   " }), zhError(/名字不能为空/));
 
   assert.deepEqual(await saveIdentityFrom(home, store, TEST_USER, { name: "Pip" }), { name: "Pip", relaunch: true, renamed: true });
-  // The app sends an AvatarSpec: Starlight is anyone's; Gooko's picture is the default, so it is not stored.
-  await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "preset", id: "starlight" } });
-  assert.deepEqual(identityAvatar(home, TEST_USER), { avatar: { kind: "preset", id: "starlight" } });
+  // One of the family is kept as a picture; Gooko's own is the default, so it is not stored.
+  await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "family", id: "cat" } });
+  assert.equal(identityAvatar(home, TEST_USER).avatar?.kind, "image");
   await saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "preset", id: "gooko" } });
   assert.deepEqual(identityAvatar(home, TEST_USER), {});
   await assert.rejects(() => saveIdentityFrom(home, store, TEST_USER, { avatar: { kind: "monogram" } }), zhError(/头像设置无效/));
@@ -63,12 +38,6 @@ test("a person shapes their own Gooko: name, avatar and impression, each kept un
   assert.deepEqual(identityAvatar(home, TEST_USER), {});
   await assert.rejects(() => saveIdentityFrom(home, store, TEST_USER, { avatar: retired }), zhError(/头像设置无效/));
   assert.equal(JSON.parse(readFileSync(join(personGookoDir(home, TEST_USER), "identity.json"), "utf8")).avatar.id, "retired");
-
-  const files = avatarChoiceFiles(personGookoDir(home, TEST_USER), "abc");
-  assert.equal(files.seed, "abc");
-  assert.equal(files.files.length, 6);
-  assert.ok(files.files.every((f) => existsSync(f) && readFileSync(f, "utf8").startsWith("<svg")));
-  assert.ok(files.files[0]?.startsWith(join(personGookoDir(home, TEST_USER), "avatar-abc-")));
   store.close();
 });
 

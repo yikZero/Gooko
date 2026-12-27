@@ -48,21 +48,8 @@
           "preview": "Working on it",
           "userId": "u1",
           "avatar": {
-            "kind": "art",
-            "art": {
-              "v": 1,
-              "bg": "#192532",
-              "mirror": false,
-              "shapes": [
-                {
-                  "kind": "circle",
-                  "cx": 160,
-                  "cy": 160,
-                  "r": 40,
-                  "fill": "#FFFFFF"
-                }
-              ]
-            }
+            "kind": "image",
+            "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
           "lastClientDeviceId": "dev-1",
           "pr": {
@@ -165,8 +152,8 @@
           "description": "Keeps the release notes",
           "soul": "Short and exact.",
           "avatar": {
-            "kind": "preset",
-            "id": "starlight"
+            "kind": "image",
+            "fileId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
           },
           "color": "green",
           "tint": {
@@ -403,21 +390,8 @@
           "preview": "Working on it",
           "userId": "u1",
           "avatar": {
-            "kind": "art",
-            "art": {
-              "v": 1,
-              "bg": "#192532",
-              "mirror": false,
-              "shapes": [
-                {
-                  "kind": "circle",
-                  "cx": 160,
-                  "cy": 160,
-                  "r": 40,
-                  "fill": "#FFFFFF"
-                }
-              ]
-            }
+            "kind": "image",
+            "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
           "lastClientDeviceId": "dev-1",
           "pr": {
@@ -554,8 +528,8 @@
           "description": "Keeps the release notes",
           "soul": "Short and exact.",
           "avatar": {
-            "kind": "preset",
-            "id": "starlight"
+            "kind": "image",
+            "fileId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
           },
           "color": "green",
           "tint": {

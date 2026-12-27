@@ -7,7 +7,7 @@ import type { App, Notification as ElectronNotification, NativeImage } from "ele
 import { handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import type { WindowState } from "./window-state.ts";
 
-const PRESETS: ReadonlySet<string> = new Set(["gooko", "starlight"]);
+const PRESETS: ReadonlySet<string> = new Set(["gooko"]);
 const MAX_AVATAR_BYTES = 128 * 1024;
 const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 
@@ -65,12 +65,11 @@ export function isLongTermAssistant(conversation: ConversationLike | null | unde
 
 /**
  * How a notification finds an avatar (AvatarSpec): a preset main has a PNG of, or the key of the PNG the renderer
- * drew (`notificationAvatars.ts`) for a drawn or chosen one; `fallback` when it has neither.
+ * drew (`notificationAvatars.ts`) for any other; `fallback` when it has neither.
  */
 function avatarDescriptor(input: unknown, fallback: AvatarDescriptor): AvatarDescriptor {
-  const spec: { kind?: unknown; id?: unknown; art?: unknown; fileId?: unknown } | null | undefined = input && typeof input === "object" ? input : undefined;
+  const spec: { kind?: unknown; id?: unknown; fileId?: unknown } | null | undefined = input && typeof input === "object" ? input : undefined;
   if (spec?.kind === "preset" && typeof spec.id === "string" && PRESETS.has(spec.id)) return { preset: spec.id };
-  if (spec?.kind === "art" && spec.art && typeof spec.art === "object") return { ...fallback, cacheKey: `art:${fnv1aHex(JSON.stringify(spec.art))}` };
   if (spec?.kind === "image" && typeof spec.fileId === "string") return { ...fallback, cacheKey: `img:${fnv1aHex(spec.fileId)}` };
   return fallback;
 }
@@ -92,7 +91,7 @@ export function describeAssistant(
 }
 
 /**
- * Loads built-in preset PNG avatars and caches renderer-rasterized custom `AvatarArt` / monogram PNGs on disk
+ * Loads built-in preset PNG avatars and caches the PNGs the renderer drew (pictures, monograms) on disk
  * so macOS notifications can display the exact assistant avatar even when the window is closed.
  */
 export function createAvatarStore<Image extends AvatarImage>({
@@ -122,7 +121,7 @@ export function createAvatarStore<Image extends AvatarImage>({
 
   /** Validates and persists a PNG data URL rasterized by the renderer for a dynamic avatar key. */
   const saveDataUrl = (key: unknown, dataUrl: unknown): boolean => {
-    if (typeof key !== "string" || !/^(?:art|img|mono):[0-9a-f]{8}$/.test(key)) return false;
+    if (typeof key !== "string" || !/^(?:img|mono):[0-9a-f]{8}$/.test(key)) return false;
     if (typeof dataUrl !== "string" || !dataUrl.startsWith(PNG_DATA_URL_PREFIX)) return false;
     const b64 = dataUrl.slice(PNG_DATA_URL_PREFIX.length);
     if (b64.length === 0 || b64.length > Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 8) return false;

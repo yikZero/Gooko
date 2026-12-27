@@ -110,7 +110,7 @@ export const METHODS = {
   "assistants.memory.list": { area: "core", access: "self", ids: { conversationId: "conversation" }, whileRestarting: "allow" },
   "assistants.memory.get": { area: "core", access: "self", ids: { conversationId: "conversation" }, whileRestarting: "allow" },
   /** Avatars to choose from, drawn in Gooko's style. */
-  "assistants.avatars.suggest": { area: "core", access: "self", whileRestarting: "allow" },
+  "assistants.avatars.list": { area: "core", access: "self", whileRestarting: "allow" },
 
   // Projects
   "projects.browse": { area: "projects", access: "self", whileRestarting: "allow" },

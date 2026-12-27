@@ -8,8 +8,7 @@ import { away, floatingStyles } from "@/components/ui/floating";
 import { sx } from "@/components/ui/sx";
 import { IconPencil } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
-import { AvatarPicker } from "../components/AvatarPicker.tsx";
-import { avatarSrc } from "../components/GookoIdentity.tsx";
+import { AvatarPicker, draftSrc } from "../components/AvatarPicker.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { AssistantColorPicker } from "./AssistantColorPicker.tsx";
@@ -32,7 +31,7 @@ export function AssistantLookPicker({
 }) {
   const t = useT();
   const { name, owner, seed, value } = avatar;
-  const src = value?.kind === "upload" ? value.url : avatarSrc(value, owner);
+  const src = draftSrc(value, owner);
   const label = t(onColorChange ? "assistants.look" : "avatar.label");
   return (
     // Modal, as in a drawer a press beside it would close the drawer too.

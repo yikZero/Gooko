@@ -168,7 +168,7 @@ test("set_identity recycles main when soul or name changes", async () => {
   } as unknown as Parameters<typeof handleGookoDialog>[0];
 
   // A look is no part of Pi's launch: a new avatar does not recycle it.
-  await handleGookoDialog(fakeCtx, row, "set_assistant_avatar", { avatar_seed: "seed-1", avatar_choice: 2 });
+  await handleGookoDialog(fakeCtx, row, "set_assistant_avatar", { preset: "bear" });
   assert.deepEqual(recycled, []);
 
   // Changing soul recycles the main conversation so the next turn loads the new SOUL.md.

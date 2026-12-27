@@ -17,7 +17,7 @@
   "recall_history": { "verb": "recall", "forms": [{ "keys": ["query"], "as": "named" }] },
   "read_history": { "verb": "recall" },
   "subagent": { "verb": "research", "forms": [{ "keys": ["label"], "as": "named" }] },
-  "design_avatars": { "verb": "designAvatars" },
+  "draw_avatar": { "verb": "designAvatars" },
   "set_identity": { "verb": "setIdentity", "forms": [{ "keys": ["name"], "as": "named" }] },
   "set_assistant_avatar": { "verb": "setAvatar", "forms": [{ "keys": ["target"], "as": "named" }] },
   "save_assistant": { "verb": "saveAssistant", "forms": [{ "keys": ["name"], "as": "named" }, { "keys": ["id"], "as": "known", "ref": "assistant" }] },
