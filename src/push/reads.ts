@@ -17,7 +17,7 @@ export interface ReadGateDeps {
   /** The person's devices as push routing sees them (the host's own app already `away` when only automation is at it). */
   readonly devicesForUser: (userId: string) => readonly ClientPresenceSnapshot[];
   /** Marks the conversation read for the person and withdraws its notifications, with this device as the reader. */
-  readonly apply: (userId: string, conversationId: string, readerDeviceId: string) => void;
+  readonly apply: (userId: string, conversationId: string, readerDeviceId?: string) => void;
   readonly now?: () => number;
 }
 
@@ -51,6 +51,11 @@ export class ReadGate {
     return "read";
   }
 
+  /** The person was told what is unread there somewhere else: read, on no device of theirs. */
+  told(userId: string, conversationId: string): void {
+    this.#read(userId, conversationId);
+  }
+
   /**
    * Presence changed for this person (or, with no person, for anyone: the host's own activity changed). A device now
    * `focused` has its kept reads from the last `KEPT_READ_WINDOW_MS` applied; older ones, and those of a device no
@@ -81,7 +86,7 @@ export class ReadGate {
     return [...(this.#kept.get(deviceId)?.conversations.keys() ?? [])];
   }
 
-  #read(userId: string, conversationId: string, readerDeviceId: string): void {
+  #read(userId: string, conversationId: string, readerDeviceId?: string): void {
     // Read now: a read another device kept for it has nothing left to do, and applying it later would mark read, and
     // withdraw from the phone, whatever arrived in between.
     for (const [deviceId, kept] of [...this.#kept]) {

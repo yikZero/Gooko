@@ -332,6 +332,55 @@ test("a session's settled turn writes the to-do line it ended on as its task's m
   assert.deepEqual([h.gooko.tasks.tasks.get("fix")?.status.attention, h.gooko.tasks.tasks.get("fix")?.needsKind], ["quiet", null]);
 });
 
+test("a session's result is no longer unread once its assistant, handed it, has answered; not while nothing told its person", async (t) => {
+  const root = scratch("session-news-told");
+  const h = harness(root);
+  t.after(async () => {
+    await shutDown(h, 20_000);
+    rmSync(root, { recursive: true, force: true });
+  });
+  const unread = (id: string) => h.store.conversation(id)?.unread;
+  const finish = (id: string) => {
+    h.store.appendEntries(id, [reply(`${id} done`)]);
+    h.store.setUnread(id, true);
+    h.settle(id, { actors: [GOOKO] });
+  };
+  /** A turn of Gooko's that is handed what waits for it, then ends on `entries`. */
+  const turn = async (entries: unknown[], run: Partial<SettledRun> = {}) => {
+    const fromSeq = h.store.lastSeq(TEST_MAIN);
+    const { ids } = (await h.dialog(TEST_MAIN, "notes", {})) as { ids?: number[] };
+    h.store.appendEntries(TEST_MAIN, [{ id: `n${fromSeq}`, type: "custom_message", customType: "gooko-notes", details: { noteIds: ids ?? [] } } as never]);
+    h.store.markNotesDelivered(ids ?? []);
+    assert.equal(unread("told"), true, "being handed it is not telling");
+    h.store.appendEntries(TEST_MAIN, entries as never[]);
+    h.settle(TEST_MAIN, { fromSeq, actors: [], ...run });
+  };
+  session(h.store, "own");
+  h.store.appendEntries("own", [reply("nobody's but its person's")]);
+  h.store.setUnread("own", true);
+  for (const id of ["told", "more"]) session(h.store, id, { followUp: true });
+
+  finish("told");
+  await turn([{ ...reply(""), message: { role: "assistant", content: [], stopReason: "error", errorMessage: "overloaded" } }]);
+  assert.equal(unread("told"), true, "the turn failed");
+  h.store.setFollowUp("told", true);
+  finish("told");
+  await turn([reply("Half a")], { aborted: true });
+  assert.equal(unread("told"), true, "the turn was stopped");
+
+  h.store.setFollowUp("told", true);
+  finish("told");
+  finish("more");
+  // One of them says more while Gooko answers.
+  const { appendEntries } = h.store;
+  h.store.appendEntries = function (id, entries) {
+    if (id === TEST_MAIN && JSON.stringify(entries).includes("Both are done")) appendEntries.call(this, "more", [reply("one more thing")]);
+    return appendEntries.call(this, id, entries);
+  };
+  await turn([reply("Both are done.")]);
+  assert.deepEqual([unread("told"), unread("more"), unread("own")], [false, true, true]);
+});
+
 test("a result waits for its batch at most the longest wait, and not once the assistant was woken", async () => {
   const batches = new DelegationBatches(30);
   batches.delegated("a", "g");

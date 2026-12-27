@@ -30,6 +30,12 @@ enum TaskText {
         }
     }
 
+    /// What its mark says: why it needs the person, or what keeps it busy, where the task says that itself.
+    static func markWord(_ task: TaskInfo, listName: String) -> String? {
+        task.attention == .blocked || task.attention == .running
+            ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
+    }
+
     /// The line under a task's title: its word, its line or both, then until when it is set aside.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
@@ -312,73 +318,52 @@ extension AppState {
     }
 }
 
-/// A task's mark on a project's page and in search: a dot for what asks for the person (`AlertTone`), a breathing one for
-/// work under way, nothing for the rest. Drawn only: the words beside it say the same.
-struct TaskMark: View {
-    let task: TaskInfo
-
-    var body: some View {
-        if let tone = task.alert {
-            AlertDot(tone: tone)
-        } else if task.attention == .running {
-            QuietActivityDot().accessibilityHidden(true)
-        } else {
-            Circle().fill(task.isDone ? Color(uiColor: .tertiaryLabel) : .clear)
-                .frame(width: AlertDot.size, height: AlertDot.size)
-                .accessibilityHidden(true)
+extension RowMark {
+    /// What it says, on a row that is no task of its own.
+    var word: String {
+        switch self {
+        case .needs: TaskText.word(.question, listName: "")
+        case .running: TaskText.word(.running, listName: "")
+        case .new: TaskText.word(.reply, listName: "")
+        case .unknown: ""
         }
     }
 }
 
-/// A task in a list, two lines: its title and time, then where it is filed and what there is to say of it.
+/// A task in a list, two lines: its title and time, then where it is filed, what there is to say of it and its mark.
 struct TaskRow: View {
-    /// Unified leading rail: 16pt outer inset + 12pt mark slot + 8pt gap = 36pt text rail (flush with project names).
-    nonisolated static let leadingInset: CGFloat = 16
-    nonisolated static let markSlotWidth: CGFloat = 12
-    nonisolated static let markGap: CGFloat = 8
-    nonisolated static let textLeadingOffset: CGFloat = markSlotWidth + markGap
-
     let task: TaskInfo
     var line = ""
     /// Its project or assistant, where the list has several.
     var who: String?
-    /// Whether it has its mark (`TaskMark`). Without one, words in the second line say that it has stopped on the person.
+    /// Whether it has its mark (`RowMarkView`). Without one, words in the second line say that it has stopped on the person.
     var marked = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let large = dynamicTypeSize.isAccessibilitySize
         let second = secondLine
-        HStack(alignment: .top, spacing: Self.markGap) {
-            if marked {
-                // Centered on the title's single line at every Dynamic Type size.
-                ZStack {
-                    Text(" ").font(GookoFont.bodyMedium).hidden()
-                    TaskMark(task: task)
-                }
-                .frame(width: Self.markSlotWidth)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                if large {
-                    title.lineLimit(2)
+        let mark = marked ? task.mark : nil
+        VStack(alignment: .leading, spacing: 3) {
+            if large {
+                title.lineLimit(2)
+                time
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    title.lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 4)
                     time
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        title.lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: 4)
-                        time
-                    }
-                }
-                if !second.characters.isEmpty {
-                    Text(second)
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(large ? 2 : 1)
                 }
             }
-            // Fills the row itself: a trailing spacer would add the stack's 8pt gap on the right edge.
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !second.characters.isEmpty || mark != nil {
+                Text(second)
+                    .font(GookoFont.secondary)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(large ? 2 : 1)
+                    .endingIn(mark)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -407,7 +392,7 @@ struct TaskRow: View {
             let word = TaskText.word(task, listName: "")
             if line == word { parts.removeLast() }
             var stopped = AttributedString(word)
-            stopped.foregroundColor = (task.alert ?? .waiting).ink
+            stopped.foregroundColor = AlertTone.waiting.ink
             parts.insert(stopped, at: who?.isEmpty == false ? 1 : 0)
         }
         return parts.dropFirst().reduce(parts.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }

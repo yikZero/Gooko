@@ -109,10 +109,11 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
   wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
-- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
+- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`) and
+  its one mark (`mark`: `rowMark`; a session's is on its task, an assistant's on its conversation; an app only says which of the marks of rows out of sight shows), the
   numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
-  filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
+  filters by `attention`, puts keys into words and writes times; it never sorts tasks, works out a mark, counts them for a badge, reads a
   color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last
   run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
 - **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the

@@ -2,16 +2,16 @@
 // the pointer two buttons (done and later, or what fits a task set aside or done) beside its "…" menu.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
-import { Dot, type DotTone } from "@/components/ui/Dot";
+import { Dot } from "@/components/ui/Dot";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowCornerUpLeft, IconCheckmark1, IconClock, IconDotGrid1x3Horizontal, IconInbox } from "@/icons/central";
-import type { TaskInfo } from "../../../../../src/protocol.ts";
+import { colors } from "@/theme/tokens.stylex";
+import type { RowMark, TaskInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { ParkMenu } from "./ParkMenu.tsx";
-import { markOf, type TaskMarkKind } from "./sidebarTasks.ts";
 import { rowStyles } from "./taskRow.styles.ts";
 
 export function TaskList({ label, children }: { label: string; children: ReactNode }) {
@@ -22,14 +22,17 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** The marks that ask for the person, each with its dot. The dot is all that sets such a row apart: its title stays as it is. */
-export const ALERT_TONE: Partial<Record<TaskMarkKind, DotTone>> = { waiting: "wait", news: "new" };
-
-/** The mark before a task's title: a dot in the color of what it says, or a spinner while it runs. */
-export function TaskMark({ mark }: { mark: TaskMarkKind }) {
-  if (mark === "running") return <Spinner size={12} />;
-  const tone = mark === "done" ? "idle" : ALERT_TONE[mark];
-  return tone ? <Dot tone={tone} /> : null;
+/**
+ * The one mark of a row (`RowMark`), in the 16 px every list keeps for it: a dot when it asks for the person, a spinner
+ * while it runs. The two dots differ in color alone, so `label` says it in words to a screen reader.
+ */
+export function RowMarkSlot({ mark, label }: { mark: RowMark | undefined; label?: string }) {
+  const said = mark && label ? { role: "img", "aria-label": label } : {};
+  return (
+    <span {...stylex.props(styles.mark)} {...said}>
+      {mark === "running" ? <Spinner size={12} /> : mark && <Dot tone={mark === "needs" ? "wait" : "new"} />}
+    </span>
+  );
 }
 
 export function TaskRow({
@@ -72,7 +75,7 @@ export function TaskRow({
     <li {...stylex.props(stylex.defaultMarker(), rowStyles.row)}>
       <button type="button" data-inbox-row="" onClick={onOpen} {...stylex.props(rowStyles.main, held && rowStyles.mainOn)}>
         <span {...stylex.props(rowStyles.markBox)}>
-          <TaskMark mark={markOf(task)} />
+          <RowMarkSlot mark={task.mark} />
         </span>
         <span {...stylex.props(rowStyles.text)}>
           <span dir="auto" title={task.title} {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
@@ -131,5 +134,6 @@ export function TaskRow({
 }
 
 const styles = stylex.create({
+  mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 16, height: 16, color: colors.muted },
   tipWrap: { display: "inline-flex" },
 });

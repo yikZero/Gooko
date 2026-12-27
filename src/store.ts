@@ -722,6 +722,9 @@ export class Store {
   markNotesDelivered(ids: readonly number[]): void {
     if (ids.length) this.#db.prepare(`UPDATE notes SET delivered_at = ? WHERE id IN (${ids.map(() => "?").join(",")})`).run(Date.now(), ...ids);
   }
+  handedSessionRuns(conversationId: string, afterSeq: number): noteStore.RunNoteDetails[] {
+    return noteStore.handedSessionRunRows(this.#db, conversationId, afterSeq);
+  }
   hasUnclaimedActionNotes(conversationId: string, expireMs = 10 * 60_000): boolean {
     return noteStore.hasUnclaimedActionNoteRows(this.#db, conversationId, expireMs);
   }

@@ -30,6 +30,8 @@ export interface TaskRow {
   readonly parkUntil: number | null;
   /** with this one line. */
   readonly parkNote: string | null;
+  /** What it was stopped on then (a question, a failure), if it was: `TaskMarks.parkOver`. */
+  readonly parkOver: string | null;
   /** Its park's time came with nothing else on it for its person: theirs to look at until they act on it. */
   readonly wokeAt: number | null;
   readonly needsKind: "input" | "review" | null;
@@ -65,6 +67,7 @@ export const TASK_COLUMNS = `
         parked_at INTEGER,
         park_until INTEGER,
         park_note TEXT,
+        park_over TEXT,
         woke_at INTEGER,
         needs_kind TEXT,
         needs_text TEXT,
@@ -87,6 +90,7 @@ const COLUMNS: Readonly<Record<keyof Omit<TaskRow, "id" | "userId" | "projectId"
   parkedAt: "parked_at",
   parkUntil: "park_until",
   parkNote: "park_note",
+  parkOver: "park_over",
   wokeAt: "woke_at",
   needsKind: "needs_kind",
   needsText: "needs_text",
@@ -125,6 +129,7 @@ const toRow = (r: Sql): TaskRow => ({
   parkedAt: (r.parked_at as number | null) ?? null,
   parkUntil: (r.park_until as number | null) ?? null,
   parkNote: (r.park_note as string | null) ?? null,
+  parkOver: (r.park_over as string | null) ?? null,
   wokeAt: (r.woke_at as number | null) ?? null,
   needsKind: r.needs_kind === "input" || r.needs_kind === "review" ? r.needs_kind : null,
   needsText: (r.needs_text as string | null) ?? null,

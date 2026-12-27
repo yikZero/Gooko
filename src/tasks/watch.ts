@@ -17,7 +17,7 @@ import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
-import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
+import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
@@ -422,7 +422,8 @@ export class TaskWatch {
 
   /**
    * Ends the parks of a person's open tasks that no longer hold, so
-   * that what ends one is not undone later: one whose task needs its person now (a question, a failure) ends for good;
+   * that what ends one is not undone later: one whose task needs its person now (a question, a failure it does not cover)
+   * ends for good;
    * one whose time came ends, once its session is not running (it is told then, not while the session is at work).
    * Returns the tasks whose park's time came, to be told once.
    */
@@ -433,7 +434,9 @@ export class TaskWatch {
       if (!row.parkedAt) continue;
       const task = this.tasks.view(row);
       if (task.status.attention === "blocked") {
-        this.tasks.needsPerson(task.id);
+        const back = this.tasks.needsPerson(task.id);
+        // Its time came, and it stands as it was set aside: that is told, not that it stopped.
+        if (back && parkDue(task, now) && parkCovers(task, task.status)) woke.push(back);
         continue;
       }
       if (!parkDue(task, now)) continue;

@@ -160,9 +160,9 @@ struct TaskRows: View {
             }
             .buttonStyle(.pressable)
             .dimmed(whileWaiting: task.id, on: desk)
-            // Where it stands is said: a mark is only drawn.
-            .accessibilityValue(TaskText.word(task, listName: appState.taskListName(task.list)))
-            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
+            // What its mark says, or where it stands, is said: a mark is only drawn.
+            .accessibilityValue(spoken(task))
+            .gookoListRow()
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected { finishButton(task, felt: true).tint(.gray) }
@@ -183,6 +183,11 @@ struct TaskRows: View {
                 }
             }
         }
+    }
+
+    private func spoken(_ task: TaskInfo) -> String {
+        let listName = appState.taskListName(task.list)
+        return (marked ? TaskText.markWord(task, listName: listName) : nil) ?? TaskText.word(task, listName: listName)
     }
 
     /// `felt`: a swipe answers with a tap of its own.

@@ -128,7 +128,6 @@
   "nav.empty": "No tasks yet",
   "nav.failed": "Setup failed",
   "nav.draft": "Draft",
-  "nav.unread": "Unread",
   "nav.inboxWaiting": "{count} stopped until you look",
   "nav.inboxNews": "{count} with new replies",
   "cmd.title": "Command menu",

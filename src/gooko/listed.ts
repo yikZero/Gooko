@@ -34,6 +34,6 @@ export function listedExtras(row: ConversationRow, { home, jobs, prCache, setupT
     ...jobsPart,
     ...(row.kind === "main" ? identityAvatar(home, row.userId) : undefined),
     ...(hasOwnModel(home, row) ? { ownModel: true as const } : {}),
-    ...(computeConversationStatus(statusInput(row.id)).phase === "waiting" ? { waiting: true as const } : {}),
+    waiting: computeConversationStatus(statusInput(row.id)).phase === "waiting",
   };
 }

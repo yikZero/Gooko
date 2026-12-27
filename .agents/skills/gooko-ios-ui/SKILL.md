@@ -53,10 +53,9 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   neighboring chips never jump sideways).
 - Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
   double-dimming).
-- Alignment axis: navigation large titles, headers, home avatars, and avatar-free session rows (`5 + 6 + 5 = 16pt`
-  leading status gutter in `apps/ios/Gooko/Features/Home/HomeShellView.swift`) align flush at `16pt` on both edges.
-  Center leading status dots vertically against a hidden single-line `Text(" ").font(GookoFont.bodySemibold)` spacer so
-  they stay centered across Dynamic Type sizes.
+- Alignment axis: navigation large titles, headers, home avatars, and avatar-free session rows align flush at `16pt` on both edges:
+  nothing stands left of a title. A row's mark ends its second line (`RowMarkView`), which is as tall as that line at every
+  Dynamic Type size.
 
 ## Contrast, Motion, and Copy
 
@@ -68,8 +67,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm colors:gen`). Never `.blue`, `.orange`, `.green`, `.red`,
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
-  and its dot from `AlertDot`: before a title, or `.alertDot(_:diameter:)` on the
-  picture a row starts with (`docs/design-system.md` §3). Running state uses `QuietActivityDot`. Keep PR status
+  and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`), or `.alertDot(_:diameter:)` on a
+  picture that is a button (`docs/design-system.md` §3). Running state uses `RunningSpinner`. Keep PR status
   calm via `PrStatusTag` (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state
   word (only `failed` tints it, amber).
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip

@@ -256,8 +256,6 @@
 "home.setupPreparing" = "Setting up workspace…";
 "home.running" = "Working…";
 "home.reconnectHint" = "Reconnects now";
-"home.runningA11y" = "Running";
-"home.unreadA11y" = "Unread";
 "home.unreadCountA11y.one" = "%lld unread";
 "home.unreadCountA11y.other" = "%lld unread";
 "home.time.justNow" = "Just now";
