@@ -9,6 +9,8 @@ import path from "node:path";
 import type WebSocket from "ws";
 import { loginShellPath } from "../../../src/login-path.ts";
 import { type FromMachine, pieces, type ToMachine } from "../../../src/machines/link.ts";
+import { safeTail } from "../../../src/shared/message-format.ts";
+import { commandGroups, signalGroup } from "../../../src/signals.ts";
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
 import { bundledServerTree } from "./server-install.ts";
 import { openAny } from "./transport.ts";
@@ -168,9 +170,14 @@ function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJ
   const stop = () => {
     const child = running?.child;
     running = undefined;
-    // The end of its input, or SIGTERM: either way it stops the commands it runs.
-    child?.stdin?.end();
-    child?.kill();
+    if (!child?.pid) return;
+    // The end of its input, or SIGTERM: either way it stops the commands it runs, but for one it is just starting, which
+    // pi-env 1.12.0 left running (4 of 1800 times). So they are ended here, while it is held and can start no more.
+    child.stdin?.end();
+    signalGroup(child.pid, "SIGSTOP");
+    for (const group of commandGroups([child.pid])) if (group !== child.pid) signalGroup(group, "SIGKILL");
+    child.kill();
+    signalGroup(child.pid, "SIGCONT");
   };
 
   async function start(token: string): Promise<void> {
@@ -179,7 +186,13 @@ function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJ
     running = mine;
     const environment = await env();
     if (running !== mine) return;
-    const child = spawn(daemon, ["serve", "--token", token], { cwd: os.homedir(), env: environment, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(daemon, ["serve", "--token", token], {
+      cwd: os.homedir(),
+      env: environment,
+      stdio: ["pipe", "pipe", "pipe"],
+      // A process group of its own, for `stop`.
+      detached: true,
+    });
     mine.child = child;
     child.stdin.on("error", () => undefined);
     for (const data of mine.early.splice(0)) child.stdin.write(data);
@@ -197,7 +210,7 @@ function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJ
       if (socket.bufferedAmount > HIGH_WATER) child.stdout.pause();
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      said = (said + chunk.toString()).slice(-400);
+      said = safeTail(said + chunk.toString(), 400);
     });
     child.on("error", (error) => ended(error.message));
     child.on("exit", (code, signal) => ended(`pi-env ended (${signal ?? code}) ${said}`.trim()));

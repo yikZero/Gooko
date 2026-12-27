@@ -128,6 +128,7 @@ export interface RpcContracts {
   };
   /** `pending`: this device is away, so it stays unread until someone is at one. */
   "conversations.markRead": { params: ById; result: { readonly pending?: true } };
+  /** `model` "": Gooko or an assistant follows its person's default again. */
   "conversations.setModel": { params: ById & { readonly model: string; readonly thinking?: string }; result: None };
   "conversations.draft.save": {
     params: ById & {

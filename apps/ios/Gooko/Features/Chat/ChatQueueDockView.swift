@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Auto-dismissing frosted top pill toast for queue state notices (e.g. item sent while editing).
-struct ChatQueueNoticeToast: View {
+/// Something said for a moment at the top of the chat, such as a queued message that was sent while being edited.
+struct ChatNoticeToast: View {
     let message: String
     let onDismiss: () -> Void
 

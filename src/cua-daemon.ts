@@ -2,6 +2,7 @@
 // own (cua.ai/docs/cua-driver/guides/permissions): the driver checks every call against it, also the calls a
 // `run_script` or `run_steps` makes inside the driver, which Gooko's own checks (src/computer-batch.ts) never see.
 // The policy refuses the lock/logout/sleep/shutdown chords and the tools that change the driver for everyone.
+
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -9,6 +10,8 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
+import { safeTail } from "./shared/message-format.ts";
+import { isRunning, signalProcess } from "./signals.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -183,8 +186,8 @@ export async function checkPolicy(bin: string, policy: string): Promise<string |
       const s = await status(bin, socket);
       return s.running && s.policyActive && s.policyValid;
     }, 10_000);
-    if (child.exitCode !== null) return `the daemon would not start: ${output.trim().slice(-400)}`;
-    return loaded ? undefined : `the daemon did not load it in 10 s: ${output.trim().slice(-400)}`;
+    if (child.exitCode !== null) return `the daemon would not start: ${safeTail(output.trim(), 400)}`;
+    return loaded ? undefined : `the daemon did not load it in 10 s: ${safeTail(output.trim(), 400)}`;
   } finally {
     await stopDaemon(bin, socket);
     if (child?.exitCode === null) child.kill("SIGKILL");
@@ -197,21 +200,8 @@ export async function stopDaemon(bin: string, socket: string): Promise<void> {
   const pid = (await status(bin, socket)).pid;
   await execFileAsync(bin, ["stop", "--socket", socket], { timeout: 5_000 }).catch(() => undefined);
   // It stops answering before its process is gone: wait for the process.
-  const gone = await until(async () => (pid ? !alive(pid) : !(await status(bin, socket)).running), 10_000);
-  if (!gone && pid) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {}
-  }
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  const gone = await until(async () => (pid ? !isRunning(pid) : !(await status(bin, socket)).running), 10_000);
+  if (!gone && pid) signalProcess(pid, "SIGKILL");
 }
 
 /**

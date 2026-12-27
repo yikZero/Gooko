@@ -32,6 +32,15 @@ private enum RoutineText {
     }
 }
 
+extension Routine {
+    /// What its row says at the end, of one that is on: that its last run went wrong, or when it runs next.
+    func state(allPaused: Bool) -> String? {
+        if isRunning { return L10n.t("routines.running") }
+        if let lastAmiss { return L10n.t(lastAmiss == "blocked" ? "routines.lastBlocked" : "routines.lastFailed") }
+        return enabled && !allPaused ? nextRunAt.map { RoutineText.when($0) } : nil
+    }
+}
+
 /// Settings → Scheduled tasks: what runs by itself and when next; a tap for its switch and its runs. Making and changing
 /// one is asked of an assistant.
 struct RoutinesView: View {
@@ -42,6 +51,7 @@ struct RoutinesView: View {
     @State private var errorMessage: String?
 
     var body: some View {
+        // What runs next comes first, as the server lists them.
         let all = routines ?? []
         let ended = all.filter { $0.hasEnded }
         List {
@@ -51,9 +61,7 @@ struct RoutinesView: View {
                     .foregroundStyle(.primary)
             }
             section(
-                all.filter { $0.enabled || $0.isRunning }.sorted {
-                    ($0.nextRunAt ?? .infinity) < ($1.nextRunAt ?? .infinity)
-                },
+                all.filter { $0.enabled || $0.isRunning },
                 footer: allPaused ? L10n.t("routines.allPaused") : nil)
             section(
                 all.filter { !$0.enabled && !$0.isRunning && !$0.hasEnded }, header: L10n.t("routines.paused")
@@ -73,7 +81,7 @@ struct RoutinesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         // Also on the way back from one (its switch may have moved there), and when the connection is back.
-        .task(id: appState.connectionStatus == .connected) { await load() }
+        .loads(appState, isLoaded: routines != nil) { await load() }
     }
 
     @ViewBuilder
@@ -104,23 +112,15 @@ struct RoutinesView: View {
                 .foregroundStyle(routine.enabled ? .primary : .secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let state = state(routine) {
+            if let state = routine.state(allPaused: allPaused) {
                 Text(state)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(routine.enabled && routine.lastFailed ? AlertTone.waiting.ink : .secondary)
+                    .foregroundStyle(routine.lastAmiss != nil ? AlertTone.waiting.ink : .secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
         }
         .frame(minHeight: 24)
-    }
-
-    /// Of one that is on: that its last run failed, or when it runs next.
-    private func state(_ routine: Routine) -> String? {
-        if routine.isRunning { return L10n.t("routines.running") }
-        guard routine.enabled else { return nil }
-        if routine.lastFailed { return L10n.t("routines.lastFailed") }
-        return allPaused ? nil : routine.nextRunAt.map { RoutineText.when($0) }
     }
 
     private func load() async {
@@ -131,7 +131,7 @@ struct RoutinesView: View {
             allPaused = (try? await settings)?["routinesPaused"]?.boolValue == true
             errorMessage = nil
         } catch {
-            if routines == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
+            if routines == nil && !Task.isCancelled { errorMessage = error.textUnlessCancelled }
         }
     }
 }
@@ -201,8 +201,13 @@ private struct RoutineDetailView: View {
                             }
                         }
                     }
-                } else {
+                } else if errorMessage == nil {
                     ProgressView().frame(maxWidth: .infinity)
+                } else {
+                    LoadRetryRow {
+                        errorMessage = nil
+                        Task { await load() }
+                    }
                 }
             } header: {
                 gookoSectionHeader(L10n.t("routines.recentRuns"))
@@ -235,7 +240,7 @@ private struct RoutineDetailView: View {
                         run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
-                Text(MarkdownPlainText.strip(summary))
+                Text(summary)
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -258,7 +263,7 @@ private struct RoutineDetailView: View {
             if runs == nil { errorMessage = nil }
             runs = recent
         } catch {
-            if runs == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
+            if runs == nil && !Task.isCancelled { errorMessage = error.textUnlessCancelled }
         }
     }
 
@@ -286,7 +291,7 @@ private struct RoutineDetailView: View {
                 method: method, params: params.merging(["id": .string(routine.id)]) { $1 })
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
             return false
         }
     }
@@ -297,6 +302,8 @@ private struct RoutineResultView: View {
     let appState: AppState
     let run: RoutineRun
     @State private var text: String?
+    /// The full result did not come: what shows is its summary.
+    @State private var failed = false
 
     var body: some View {
         ScrollView {
@@ -305,13 +312,21 @@ private struct RoutineResultView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
+            if failed && text == nil { LoadRetryRow { Task { await load() } } }
         }
         .navigationTitle(RoutineText.when(run.startedAt))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            let answer = try? await appState.fetch(
-                RoutineRunAnswer.self, method: .schedulesRunsGet, params: ["runId": .number(Double(run.id))])
-            text = answer?.run.result
+        .loads(appState, isLoaded: text != nil) { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        do {
+            text = try await appState.fetch(
+                RoutineRunAnswer.self, method: .schedulesRunsGet, params: ["runId": .number(Double(run.id))]
+            ).run.result
+        } catch {
+            failed = !error.isCancellation && !Task.isCancelled
         }
     }
 

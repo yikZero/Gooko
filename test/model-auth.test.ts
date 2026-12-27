@@ -7,31 +7,31 @@ import { jsonLines } from "../src/jsonl.ts";
 import { failingSignIns, ModelAuthLive } from "../src/model-auth/live.ts";
 import { ModelAuthManager } from "../src/model-auth/manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "../src/model-auth/pi-link.ts";
+import { readModelTest, testModel } from "../src/model-auth/test.ts";
 import { loadSettings, saveSettings } from "../src/settings.ts";
-import { scratch, TEST_MAIN, testHome, testStore, zhError } from "./helpers.ts";
+import { scratch, TEST_MAIN, testHome, testStore, until, zhError } from "./helpers.ts";
 
 const authFile = (piDir: string) => join(piDir, "auth.json");
 const readAuth = (piDir: string) => JSON.parse(readFileSync(authFile(piDir), "utf8")) as Record<string, { type: string; key?: string }>;
 
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 20_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+/** The sign-in once it asks: `start` answers without a question when the worker takes long to begin. */
+async function asked(auth: ModelAuthManager, provider: string, method = "api_key") {
+  const { loginId } = await auth.start(provider, method);
+  await until(() => auth.status(loginId).prompt !== undefined, "its question");
+  return auth.status(loginId);
 }
 
 test("an API key login asks for the key, stores it in Gooko's Pi directory and can be signed out", async () => {
   const home = testHome(scratch("model-auth-key"));
   const changes: (string | undefined)[] = [];
   const auth = new ModelAuthManager(home, (change) => changes.push(change.provider));
-  const started = await auth.start("deepseek", "api_key");
+  const started = await asked(auth, "deepseek");
   assert.equal(started.state, "waiting");
   assert.equal(started.prompt?.type, "secret");
   await assert.rejects(auth.answer(started.loginId, started.prompt!.id + 1, "sk-x"), zhError(/已经回答过/));
-  const done = await auth.answer(started.loginId, started.prompt!.id, "sk-test-key");
+  await auth.answer(started.loginId, started.prompt!.id, "sk-test-key");
   // Done once the key is saved; the model list is fetched after (through the test home's closed proxy port: a warning).
-  assert.equal(done.state, "done");
+  await until(() => auth.status(started.loginId).state === "done");
   assert.deepEqual(changes, ["deepseek"]);
   assert.equal(readAuth(home.piDir).deepseek?.key, "sk-test-key");
   await until(() => !auth.status(started.loginId).refreshing, "the model list fetch");
@@ -51,7 +51,7 @@ test("signing in to a provider with nothing on the owner's model list puts its m
   const home = testHome(scratch("model-auth-offer"));
   const auth = new ModelAuthManager(home, () => undefined);
   const signIn = async () => {
-    const { loginId, prompt } = await auth.start("deepseek", "api_key");
+    const { loginId, prompt } = await asked(auth, "deepseek");
     await auth.answer(loginId, prompt!.id, "sk-test-key");
     await until(() => !auth.status(loginId).refreshing, "the model list fetch");
     return auth.status(loginId).turnedOn;
@@ -74,23 +74,24 @@ test("signing in to a provider with nothing on the owner's model list puts its m
 
 test("what a sign-in asks the person to do is told apart from its progress lines", async () => {
   const auth = new ModelAuthManager(testHome(scratch("model-auth-notice")), () => undefined);
-  const vertex = await auth.start("google-vertex", "api_key");
+  const vertex = await asked(auth, "google-vertex");
   assert.equal(vertex.prompt?.type, "select");
   assert.equal(vertex.notice, undefined);
-  const next = await auth.answer(vertex.loginId, vertex.prompt!.id, "adc");
-  assert.match(next.notice ?? "", /gcloud auth application-default login/);
+  await auth.answer(vertex.loginId, vertex.prompt!.id, "adc");
+  await until(() => auth.status(vertex.loginId).notice !== undefined);
+  assert.match(auth.status(vertex.loginId).notice!, /gcloud auth application-default login/);
   auth.stop();
 });
 
 test("a question that may be left blank takes a blank answer (Copilot: github.com); a key may not be blank", async () => {
   const home = testHome(scratch("model-auth-blank"));
   const auth = new ModelAuthManager(home, () => undefined);
-  const copilot = await auth.start("github-copilot", "oauth");
+  const copilot = await asked(auth, "github-copilot", "oauth");
   assert.equal(copilot.prompt?.type, "text");
   // Past the question, it goes to GitHub, through the test home's closed proxy port.
   await auth.answer(copilot.loginId, copilot.prompt!.id, "");
   await until(() => auth.status(copilot.loginId).state === "error", "the sign-in to reach the network");
-  const key = await auth.start("deepseek", "api_key");
+  const key = await asked(auth, "deepseek");
   await assert.rejects(auth.answer(key.loginId, key.prompt!.id, " "), zhError(/请输入内容/));
   auth.stop();
 });
@@ -99,10 +100,10 @@ test("an answer holding U+2028 reaches the sign-in whole, and a line of the work
   // readline ends a line at U+2028 too, which JSON.stringify leaves raw: the key arrived as two lines that do not parse.
   const home = testHome(scratch("model-auth-u2028"));
   const auth = new ModelAuthManager(home, () => undefined);
-  const started = await auth.start("deepseek", "api_key");
+  const started = await asked(auth, "deepseek");
   const key = "sk-test\u2028key\u2029end";
-  const done = await auth.answer(started.loginId, started.prompt!.id, key);
-  assert.equal(done.state, "done");
+  await auth.answer(started.loginId, started.prompt!.id, key);
+  await until(() => auth.status(started.loginId).state === "done");
   assert.equal(readAuth(home.piDir).deepseek?.key, key);
   await until(() => !auth.status(started.loginId).refreshing, "the model list fetch");
 
@@ -138,21 +139,32 @@ test("what is listed as signed in is what a conversation's Pi would see: not the
 test("the sign-ins read once are there at once, also later and on a new install, and read again after a change", async (t) => {
   const home = testHome(scratch("model-auth-list"));
   const auth = new ModelAuthManager(home, () => undefined);
-  const quick = async () => {
-    const started = performance.now();
-    const list = await auth.providers();
-    return { list, ms: performance.now() - started };
-  };
   // Reading writes the empty sign-in file a new install lacks; that is no change.
-  assert.ok((await quick()).list.length > 0);
-  // A worker takes longer to start than this.
-  assert.ok((await quick()).ms < 150);
+  const first = await auth.providers();
+  assert.ok(first.length > 0);
+  // The very list read before: another worker would have made a new one.
+  assert.equal(await auth.providers(), first);
   const now = Date.now();
   t.mock.method(Date, "now", () => now + 10 * 60_000);
-  assert.ok((await quick()).ms < 150, "an old list is answered while it is read again");
+  assert.equal(await auth.providers(), first, "an old list is answered while it is read again");
   t.mock.restoreAll();
   writeFileSync(authFile(home.piDir), JSON.stringify({ deepseek: { type: "api_key", key: "sk-test-key" } }));
-  assert.equal((await quick()).list.find((p) => p.id === "deepseek")?.configured, true);
+  assert.equal((await auth.providers()).find((p) => p.id === "deepseek")?.configured, true);
+});
+
+test("a server that ended leaves no reading of the sign-ins behind, which would write in its directory", async () => {
+  const home = testHome(scratch("model-auth-close"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  let reading = true;
+  const ended = () => {
+    reading = false;
+  };
+  void auth.ask(["list"]).then(ended, ended);
+  await auth.close();
+  assert.equal(reading, false);
+  await assert.rejects(auth.providers(), "none begins after it");
+  await assert.rejects(testModel(home, "deepseek/deepseek-chat", auth.ask));
+  assert.equal(readModelTest(home), undefined, "a test the end cut off says nothing of the model");
 });
 
 test("a login can be cancelled, and a new one ends the one before", async () => {
@@ -172,7 +184,7 @@ test("a cancel that comes while the key is being saved says signed in, not cance
   for (const delay of [0, 1, 2, 3, 4, 5]) {
     const home = testHome(scratch(`model-auth-late-cancel-${delay}`));
     const auth = new ModelAuthManager(home, () => undefined);
-    const login = await auth.start("deepseek", "api_key");
+    const login = await asked(auth, "deepseek");
     const answered = auth.answer(login.loginId, login.prompt!.id, "sk-test-key");
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     const { state } = await auth.cancel(login.loginId);

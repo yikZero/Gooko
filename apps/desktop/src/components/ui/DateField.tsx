@@ -7,6 +7,7 @@ import { fullDate } from "@/time";
 import { useUi } from "@/uiText";
 import { DatePicker, type DatePickerProps } from "./DatePicker.tsx";
 import { fieldSizes, fieldStyles, fieldTrigger } from "./field.styles.ts";
+import { Tooltip } from "./Tooltip.tsx";
 
 export type DateFieldProps = Pick<DatePickerProps, "value" | "min" | "max" | "onChange" | "aria-label"> & {
   size?: "sm" | "md" | "lg";
@@ -21,18 +22,19 @@ export function DateField({ size = "md", title, ...picker }: DateFieldProps) {
     <DatePicker
       {...picker}
       trigger={({ open, triggerProps }) => (
-        <button
-          {...triggerProps}
-          type="button"
-          title={title}
-          aria-label={day ? `${picker["aria-label"]}: ${fullDate(day.getTime())}` : picker["aria-label"]}
-          {...stylex.props(fieldStyles.box, fieldSizes[size], fieldTrigger.box, open && fieldTrigger.open)}
-        >
-          <span {...stylex.props(fieldTrigger.value, !day && fieldTrigger.placeholder)}>{day ? fullDate(day.getTime()) : labels.choose}</span>
-          <span {...stylex.props(styles.icon)}>
-            <Icon icon={IconCalendar1} />
-          </span>
-        </button>
+        <Tooltip content={title}>
+          <button
+            {...triggerProps}
+            type="button"
+            aria-label={day ? `${picker["aria-label"]}: ${fullDate(day.getTime())}` : picker["aria-label"]}
+            {...stylex.props(fieldStyles.box, fieldSizes[size], fieldTrigger.box, open && fieldTrigger.open)}
+          >
+            <span {...stylex.props(fieldTrigger.value, !day && fieldTrigger.placeholder)}>{day ? fullDate(day.getTime()) : labels.choose}</span>
+            <span {...stylex.props(styles.icon)}>
+              <Icon icon={IconCalendar1} />
+            </span>
+          </button>
+        </Tooltip>
       )}
     />
   );

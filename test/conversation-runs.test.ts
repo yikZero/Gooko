@@ -23,7 +23,7 @@ import {
 import { ConversationHost } from "../src/conversations.ts";
 import { type GookoDialogContext, handleGookoDialog } from "../src/gooko/dialog.ts";
 import type { ClientContext } from "../src/protocol.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const TEST_CLIENT: ClientContext = {
   deviceId: "d1",
@@ -38,16 +38,11 @@ const TEST_CLIENT: ClientContext = {
   lastActiveAt: 0,
 };
 
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!pred() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 15));
-  assert.equal(pred(), true, "timed out waiting for condition");
-}
-
 function writeScriptedPi(scriptPath: string, sessionFile: string): void {
   writeFileSync(
     scriptPath,
     [
+      'import { existsSync } from "node:fs";',
       'import { createInterface } from "node:readline";',
       `const SESSION_FILE = ${JSON.stringify(sessionFile)};`,
       "let streaming = false;",
@@ -149,10 +144,6 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "      streaming = true;",
       '      out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '      out({ type: "agent_start" });',
-      "      setTimeout(() => {",
-      "        streaming = false;",
-      '        out({ type: "agent_settled", aborted: false });',
-      "      }, 25);",
       "    }, 25);",
       "    return;",
       "  }",
@@ -175,23 +166,21 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       '    out({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Run 2 live draft" } });',
       "    // Release Run 1's held get_entries WHILE Run 2 is actively streaming!",
       "    setTimeout(() => flushHeldEntries(), 20);",
-      "    setTimeout(() => {",
-      "      streaming = false;",
-      '      out({ type: "agent_settled", aborted: false });',
-      "    }, 80);",
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("SETTLE_THEN_START")) {',
-      "    // Sent during a run: that run settles (its sync held) and only later does Pi answer that this one started a new run.",
+      "    // Sent during a run: that run settles (its sync held) and only once the test says so (a file) does Pi answer that this one started a new run.",
       "    streaming = false;",
       "    holdNextGetEntries = true;",
       '    out({ type: "agent_settled", aborted: false });',
-      "    setTimeout(() => {",
+      "    const late = setInterval(() => {",
+      '      if (!existsSync(new URL("start-late", import.meta.url))) return;',
+      "      clearInterval(late);",
       "      streaming = true;",
       '      out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '      out({ type: "agent_start" });',
       "      flushHeldEntries();",
-      "    }, 1000);",
+      "    }, 10);",
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("HOLD_STREAMING")) {',
@@ -379,7 +368,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       const direct = await host.command("k-direct", "s-runs", { type: "prompt", message: "DIRECT_SETTLE" }, undefined, { kind: "owner" });
       assert.equal(direct.t, "ack");
       assert.equal(direct.status, "accepted");
-      await waitFor(() => settledRuns.length >= 1 && !host.isBusy("s-runs"));
+      await until(() => settledRuns.length >= 1 && !host.isBusy("s-runs"), "the first run to end");
       assert.equal(host.isRunning("s-runs"), false);
       assert.equal(host.isBusy("s-runs"), false, "same-chunk response(started)+agent_settled must not leak handoff");
       assert.deepEqual(settledRuns[0]?.actors, ["owner"]);
@@ -400,7 +389,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(r1Ack.t, "ack");
       assert.equal(r1Ack.status, "accepted");
       // Wait until Run 1 has left `streaming` (`isRunning` false) while STILL `settling` (`isBusy` true, `settledRuns.length === 1`).
-      await waitFor(() => !host.isRunning("s-runs") && host.isBusy("s-runs"));
+      await until(() => !host.isRunning("s-runs") && host.isBusy("s-runs"), "run 1 to be settling");
       assert.equal(settledRuns.length, 1, "Run 1 must still be in settling (held at get_entries)");
 
       runningTransitions.length = 0;
@@ -408,7 +397,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(r2Ack.t, "ack");
       assert.equal(r2Ack.status, "accepted");
       // Wait for Run 1's held sync to finish WHILE Run 2 is still actively streaming!
-      await waitFor(() => settledRuns.length >= 2);
+      await until(() => settledRuns.length >= 2, "run 1 to be reported");
       assert.equal(host.isRunning("s-runs"), true, "Run 2 must still be streaming when Run 1 finishes settling");
       const midSnap = host.snapshot("s-runs");
       assert.equal(midSnap.t, "snapshot");
@@ -421,7 +410,8 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
         true,
         `Run 2 must never flash idle during Run 1 settle: ${JSON.stringify(runningTransitions)}`,
       );
-      await waitFor(() => settledRuns.length >= 3 && !host.isBusy("s-runs"));
+      assert.equal(await host.internal("s-runs", "/finish-run"), true);
+      await until(() => settledRuns.length >= 3 && !host.isBusy("s-runs"), "run 2 to end");
       assert.deepEqual(settledRuns[1]?.actors, [`assistant:${TEST_MAIN}`]);
       assert.deepEqual(settledRuns[2]?.actors, ["owner"]);
       assert.equal(host.lastTurnActor("s-runs")?.kind, "owner");
@@ -439,23 +429,24 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
         true,
         "send_message_error during in-flight prompt must promote bg run instead of flashing idle",
       );
-      await waitFor(() => settledRuns.length >= 4 && !host.isBusy("s-runs"));
+      assert.equal(await host.internal("s-runs", "/finish-run"), true);
+      await until(() => settledRuns.length >= 4 && !host.isBusy("s-runs"), "the claimed run to end");
       assert.deepEqual(settledRuns[3]?.actors, ["owner"]);
 
       // 5. Stop during `starting` (before prompt response arrives) -> exits `starting` cleanly!
       const holdPromise = host.command("k-hold-abort", "s-runs", { type: "prompt", message: "HOLD_UNTIL_ABORT" }, undefined, { kind: "owner" });
-      await waitFor(() => host.isRunning("s-runs"));
+      await until(() => host.isRunning("s-runs"), "the run to start");
       const abortAck = await host.command("k-abort-starting", "s-runs", { type: "abort" }, undefined, { kind: "owner" });
       assert.equal(abortAck.t, "ack");
       assert.equal(abortAck.status, "accepted");
       const holdRes = await holdPromise;
       assert.equal(holdRes.t, "ack");
       assert.equal(holdRes.status, "failed");
-      await waitFor(() => !host.isRunning("s-runs") && !host.isBusy("s-runs"));
+      await until(() => !host.isRunning("s-runs") && !host.isBusy("s-runs"), "the stopped run to end");
 
       // 6. ProcessPhase compacting -> ready cycle does not stick busy.
       assert.equal(await host.internal("s-runs", "/compact-cycle"), true);
-      await waitFor(() => !host.isBusy("s-runs"));
+      await until(() => !host.isBusy("s-runs"), "the compaction to end");
     } finally {
       await host.drainAll();
       store.close();
@@ -527,7 +518,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(host.isOwnerDriving("s-q"), false, "deleted owner follow-up must no longer count as owner driving");
 
       assert.equal(await host.internal("s-q", "/finish-run"), true);
-      await waitFor(() => settledRuns.length >= 1 && !host.isBusy("s-q"));
+      await until(() => settledRuns.length >= 1 && !host.isBusy("s-q"), "the first run to end");
       assert.deepEqual(settledRuns[0]?.actors, [`assistant:${TEST_MAIN}`]);
 
       // 3. Answer continuation run -> isOwnerDriving is false (owner only answered a card, not taking over).
@@ -551,7 +542,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(ansRun.status, "accepted");
       assert.equal(host.isOwnerDriving("s-q"), false, "answer continuation must NOT mark isOwnerDriving");
       assert.equal(await host.internal("s-q", "/finish-run"), true);
-      await waitFor(() => settledRuns.length >= 2 && !host.isBusy("s-q"));
+      await until(() => settledRuns.length >= 2 && !host.isBusy("s-q"), "the second run to end");
       assert.equal(settledRuns[1]?.continuation, true);
 
       // 4. One message is deleted at the moment the model gets the other: the run it joined is that one's, not the other's.
@@ -573,7 +564,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       const mutRes = await host.updateQueue("s-q", { action: "delete", itemId: dropItem.id });
       assert.equal(mutRes.ok, true);
       assert.equal(await host.internal("s-q", "/finish-run"), true);
-      await waitFor(() => settledRuns.length >= 3 && !host.isBusy("s-q"));
+      await until(() => settledRuns.length >= 3 && !host.isBusy("s-q"), "the third run to end");
       assert.deepEqual(settledRuns[2]?.actors, [`assistant:${TEST_MAIN}`, "owner"]);
       assert.equal(store.commandState("k-q-drop")?.state, "cancelled");
     } finally {
@@ -769,29 +760,30 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       const ack = await host.command("k-at", "s-at", { type: "prompt", message: "HOLD_STREAMING" }, undefined, { kind: "owner" });
       assert.equal(ack.t, "ack");
       assert.equal(ack.status, "accepted");
-      await waitFor(() => host.isRunning("s-at"));
+      await until(() => host.isRunning("s-at"), "the run to start");
       const startedAt = since();
       assert.equal(typeof startedAt, "number");
       assert.ok(startedAt! >= before && startedAt! <= Date.now(), `turnStartedAt ${startedAt} outside the send`);
       assert.equal(store.lastSeq("s-at"), 0, "nothing of the run is stored yet: the apps' only start is the run's");
 
       assert.equal(await host.internal("s-at", "/finish-run"), true);
-      await waitFor(() => !host.isRunning("s-at"));
+      await until(() => !host.isBusy("s-at"), "the run to end and be stored");
       assert.equal(since(), undefined);
 
       // A message sent during a run whose Pi answer comes after that run settled: Run N+1 opens at once,
-      // and the apps hear its time then, not once Run N's sync is through or at Run N+1's agent_start a second later.
+      // and the apps hear its time then, not once Run N's sync is through or at Run N+1's agent_start (held back here until they heard).
       await host.command("k-at-n", "s-at", { type: "prompt", message: "HOLD_STREAMING" }, undefined, { kind: "owner" });
-      await waitFor(() => host.isRunning("s-at"));
+      await until(() => host.isRunning("s-at"), "the run to start");
       const runN = host.runStartedAt("s-at");
       assert.equal(typeof runN, "number");
       heard.length = 0;
       await new Promise((r) => setTimeout(r, 5));
       const next = host.command("k-at-n1", "s-at", { type: "prompt", message: "SETTLE_THEN_START" }, undefined, { kind: "owner" });
-      await waitFor(() => heard.some((at) => at !== undefined && at !== runN), 700);
+      await until(() => heard.some((at) => at !== undefined && at !== runN), "the apps to hear of the next run");
+      writeFileSync(join(dir, "start-late"), "");
       assert.equal((await next).t, "ack");
       assert.equal(await host.internal("s-at", "/finish-run"), true);
-      await waitFor(() => !host.isBusy("s-at"));
+      await until(() => !host.isBusy("s-at"), "nothing left running");
     } finally {
       await host.drainAll(2_000);
       store.close();

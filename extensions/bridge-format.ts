@@ -1,4 +1,5 @@
 // Serialization, size guarding, and error-status tracking for Gooko bridge tool results.
+import { safeSlice } from "../src/shared/message-format.ts";
 
 export const MAX_BRIDGE_JSON_CHARS = 32_000;
 
@@ -28,7 +29,7 @@ export function serializeBridgeJson(value: unknown, maxChars = MAX_BRIDGE_JSON_C
   }
   if (text.length <= maxChars) return text;
   const omitted = text.length - maxChars;
-  return `${text.slice(0, maxChars)}\n… (truncated ${omitted} chars; narrow your query or pass specific tool names/filters)`;
+  return `${safeSlice(text, 0, maxChars)}\n… (truncated ${omitted} chars; narrow your query or pass specific tool names/filters)`;
 }
 
 /** Builds a standard text tool result and marks failed bridge payloads so `tool_result` sets `isError: true`. */

@@ -26,16 +26,37 @@ const getDtf = (key: string, locale: string, options: Intl.DateTimeFormatOptions
   return fmt;
 };
 
+/** Whole days on the calendar from one moment to a later one, whatever their times and a clock change between them. */
+const calendarDays = (from: Date, to: Date): number =>
+  Math.round(
+    (new Date(to.getFullYear(), to.getMonth(), to.getDate()).getTime() - new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime()) / 86_400_000,
+  );
+
+type Ago = { readonly is: "now" } | { readonly is: "minute" | "hour" | "day"; readonly count: number } | { readonly is: "date"; readonly withYear?: true };
+
+/**
+ * How long ago something happened, before it is put into words. iOS has the same rule (`RelativeTime`), as time passes
+ * without the server: test/fixtures/relative-times.json holds both to it.
+ */
+export function agoOf(at: number, now: number): Ago {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return { is: "now" };
+  if (minutes < 60) return { is: "minute", count: minutes };
+  if (minutes < 24 * 60) return { is: "hour", count: Math.floor(minutes / 60) };
+  // By the calendar: 26 hours ago can be the day before yesterday.
+  const [then, today] = [new Date(at), new Date(now)];
+  const days = Math.max(1, calendarDays(then, today));
+  if (days < 7) return { is: "day", count: days };
+  return { is: "date", ...(then.getFullYear() === today.getFullYear() ? {} : { withYear: true }) };
+}
+
 export function ago(at: number, now = Date.now()): string {
-  const seconds = Math.round((at - now) / 1000);
+  const since = agoOf(at, now);
+  if (since.is === "date") return since.withYear ? fullDate(at) : shortDate(at);
   const format = getRtf(regionLocale());
-  const abs = Math.abs(seconds);
   // Intl's "现在" reads oddly after "last active".
-  if (abs < 45) return regionLocale().startsWith("zh") ? "刚刚" : format.format(0, "second");
-  if (abs < 3600) return format.format(Math.round(seconds / 60), "minute");
-  if (abs < 86_400) return format.format(Math.round(seconds / 3600), "hour");
-  if (abs < 7 * 86_400) return format.format(Math.round(seconds / 86_400), "day");
-  return shortDate(at);
+  if (since.is === "now") return regionLocale().startsWith("zh") ? "刚刚" : format.format(0, "second");
+  return format.format(-since.count, since.is);
 }
 
 /** Short calendar date ("11月26日" / "Nov 26") for absolute timestamps. */
@@ -76,9 +97,7 @@ export function formatMessageTime(at: number, now = Date.now(), locale = regionL
   const ref = new Date(now);
   const hhmm = formatClock(d, locale, hourCycle);
   if (sameCalendarDay(d, ref)) return hhmm;
-  const startOfRef = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime();
-  const startOfDate = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diffDays = Math.round((startOfRef - startOfDate) / 86_400_000);
+  const diffDays = calendarDays(d, ref);
   if (diffDays > 0 && diffDays < 7) {
     const weekday = getDtf("weekday", locale, { weekday: locale.startsWith("zh") ? "short" : "long" }).format(d);
     return `${weekday} ${hhmm}`;

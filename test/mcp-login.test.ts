@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
@@ -12,7 +13,7 @@ import { secretCommand } from "../src/mcp/agent.ts";
 import { configValue } from "../src/mcp/config-value.ts";
 import { signInStore } from "../src/mcp/oauth-store.ts";
 import { McpLoginManager, probeMcpServers } from "../src/mcp/runtime.ts";
-import { scratch, testHome, within } from "./helpers.ts";
+import { PATIENCE_MS, scratch, testHome, until, within } from "./helpers.ts";
 
 const env = { PATH: process.env.PATH, HOME: process.env.HOME };
 
@@ -91,7 +92,7 @@ async function lockedServer(t: TestContext, { documents = false, open = false, c
         result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "locked", version: "1" } },
       });
     if (method === "tools/list") return json(200, { jsonrpc: "2.0", id, result: { tools: [{ name: "look", inputSchema: { type: "object" } }] } });
-    json(200, { jsonrpc: "2.0", id, error: { code: -32601, message: "no such method" } });
+    return json(200, { jsonrpc: "2.0", id, error: { code: -32601, message: "no such method" } });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => {
@@ -114,18 +115,12 @@ function personWith(t: TestContext, name: string, mcpServers: Record<string, unk
   t.after(() => manager.stop());
   const signedIn: string[] = [];
   manager.onSignedIn = (_dir, server) => signedIn.push(server);
-  const ended = (loginId: string) =>
-    within(
-      (async () => {
-        for (;;) {
-          const { state, message } = manager.status(home.piDir, loginId, "en");
-          if (state === "done" || state === "error") return { state, message };
-          await new Promise((r) => setTimeout(r, 20));
-        }
-      })(),
-      20_000,
-      "the sign-in to end",
-    );
+  const ended = async (loginId: string) => {
+    const now = () => manager.status(home.piDir, loginId, "en");
+    await until(() => ["done", "error"].includes(now().state), "the sign-in to end");
+    const { state, message } = now();
+    return { state, message };
+  };
   return { home, manager, signedIn, ended, start: (server: string) => manager.start(home, server, env, { language: "en" }) };
 }
 
@@ -187,6 +182,8 @@ test("closing a sign-in that hasn't finished cancels it, and it stays cancelled"
   const started = await start("linear");
   const redirect = await agreed(started.authUrl);
 
+  // Nobody kills it: it has to stop by itself.
+  t.mock.method(ChildProcess.prototype, "kill", () => true);
   assert.equal(manager.cancel(join(home.root, "someone-else"), started.loginId), false, "only the person who started it");
   assert.equal(manager.cancel(home.piDir, started.loginId), true);
   // The browser comes back after all: nothing listens any more.
@@ -200,7 +197,7 @@ test("closing a sign-in that hasn't finished cancels it, and it stays cancelled"
       )
         await new Promise((r) => setTimeout(r, 20));
     })(),
-    2_500,
+    PATIENCE_MS,
     "the worker to stop by itself",
   );
   assert.deepEqual(manager.status(home.piDir, started.loginId), { state: "error", authUrl: started.authUrl, message: "Sign-in cancelled" });
@@ -218,13 +215,7 @@ test("a sign-in cancelled while its stored one is refreshed keeps the new tokens
   server.expire();
   server.seen.tokenDelayMs = 3_500;
   const starting = start("linear");
-  await within(
-    (async () => {
-      while (server.seen.grants.length < 2) await new Promise((r) => setTimeout(r, 10));
-    })(),
-    10_000,
-    "the refresh",
-  );
+  await until(() => server.seen.grants.length === 2, "the refresh");
   // Settings closes it before it has a page to show; a newer sign-in takes its place and reads what was saved.
   const second = await start("linear");
   await starting;
@@ -233,12 +224,21 @@ test("a sign-in cancelled while its stored one is refreshed keeps the new tokens
   assert.equal(manager.status(home.piDir, second.loginId).authUrl, undefined);
 });
 
+/** A free port below those a system hands out by itself: one it gave and got back it may give to another process next. */
+async function portNobodyIsGiven(): Promise<number> {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    const spare = createServer();
+    const free = await new Promise<boolean>((resolve) => spare.once("error", () => resolve(false)).listen(port, "127.0.0.1", () => resolve(true)));
+    if (!free) continue;
+    await new Promise((resolve) => spare.close(resolve));
+    return port;
+  }
+}
+
 test("a sign-in started again listens on the port its server is registered with", async (t) => {
   const server = await lockedServer(t);
-  const spare = createServer();
-  await new Promise<void>((resolve) => spare.listen(0, "127.0.0.1", resolve));
-  const { port } = spare.address() as AddressInfo;
-  await new Promise((resolve) => spare.close(resolve));
+  const port = await portNobodyIsGiven();
   const { start, ended } = personWith(t, "mcp-login-port", { slack: { url: server.url, oauth: { callbackPort: port } } });
   assert.equal((await start("slack")).state, "waiting");
   const again = await start("slack");
@@ -328,7 +328,7 @@ test("a sign-in is saved beside the others: it waits for Pi's lock, takes one le
   // It died holding it.
   const old = new Date(Date.now() - 11_000);
   utimesSync(`${file}.lock`, old, old);
-  await within(saving, 2_000, "the lock left behind");
+  await within(saving, PATIENCE_MS, "the lock left behind");
   assert.ok(read()[`mcp__late|${url}`]);
   assert.equal(existsSync(`${file}.lock`), false);
 
@@ -397,13 +397,12 @@ test("two processes never hold the lock of the sign-ins at once", async (t) => {
     await store.save({ serverUrl: url, oauthState: "late" });
     saved = true;
   })();
-  await new Promise((r) => setTimeout(r, 200));
-  assert.ok(looks > 1);
+  await until(() => looks > 1);
   assert.equal(saved, false, "the other one holds it");
   assert.ok(existsSync(lock));
   restore();
   rmdirSync(lock);
-  await within(saving, 2_000, "the lock let go");
+  await within(saving, PATIENCE_MS, "the lock let go");
   assert.deepEqual(
     readdirSync(home.piDir).filter((name) => name.includes(".lock")),
     [],

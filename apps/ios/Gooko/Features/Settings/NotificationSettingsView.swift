@@ -11,30 +11,21 @@ struct NotificationSettingsView: View {
     @Bindable var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loaded = false
-    @State private var quietEnabled = false
-    @State private var quietStart = "22:00"
-    @State private var quietEnd = "09:00"
-    @State private var aiTimeSensitive = true
-    @State private var timeSensitiveSaveGeneration = 0
-    @State private var pushSettingsLoaded = false
-    @State private var pushEnabled = true
-    @State private var pushAlwaysToPhone = false
-    @State private var pushSessionAskUser = true
+    @State private var model = HostSettingsModel<NotificationSettings>()
     @State private var loading = true
     @State private var requestingPermission = false
-    @State private var pushSaveGeneration = 0
-    @State private var quietSaveGeneration = 0
     @State private var testPushState: TestPushState = .idle
     @State private var testPushResetTask: Task<Void, Never>?
     @State private var testPushSuccessTick = 0
-    @State private var errorText: String?
+    @State private var problem = ScreenProblem()
 
     private static let clockSlots: [String] = (0..<48).map { String(format: "%02d:%02d", $0 / 2, ($0 % 2) * 30) }
     private var isConnected: Bool { appState.connectionStatus == .connected }
+    private var settings: NotificationSettings { model.shown }
     private var canInteract: Bool { loaded && isConnected }
     private var canSendTestPush: Bool {
         let pm = appState.pushManager
-        return canInteract && pushSettingsLoaded && pushEnabled
+        return canInteract && settings.push?.enabled == true
             && pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized && pm.isActiveOnHost
     }
 
@@ -52,19 +43,19 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         List {
-            if let errorText {
+            if let errorText = problem.text {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(errorText)
                             .font(GookoFont.meta)
                             .foregroundStyle(.primary)
-                        Button(L10n.t("common.retry")) { Task { await reload() } }
+                        Button(L10n.t("common.retry")) { Task { await askAgain() } }
                             .font(GookoFont.metaMedium)
                     }
                 }
             }
 
-            if !loaded && loading && errorText == nil {
+            if !loaded && loading && problem.text == nil {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -75,9 +66,13 @@ struct NotificationSettingsView: View {
                     .frame(minHeight: 24)
                 }
             } else {
-                pushSection
-                quietHoursSection
-                timeSensitiveSection
+                // Before the computer has said what it can send, it would read as not set up.
+                if loaded || appState.pushManager.hostPush != nil { pushSection }
+                // Not before they are known: they would show as off what the person has on.
+                if loaded {
+                    quietHoursSection
+                    timeSensitiveSection
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -91,8 +86,8 @@ struct NotificationSettingsView: View {
             }
         }
         .sensoryFeedback(.success, trigger: testPushSuccessTick)
-        .refreshable { await reload() }
-        .task { await reload() }
+        .refreshable { await askAgain() }
+        .loads(appState, isLoaded: loaded) { await reload() }
         .onDisappear { testPushResetTask?.cancel() }
     }
 
@@ -161,60 +156,19 @@ struct NotificationSettingsView: View {
                             .accessibilityHidden(true)
                     }
                 }
-            } else if pushSettingsLoaded {
-                Toggle(
-                    isOn: Binding(
-                        get: { pushEnabled },
-                        set: { next in
-                            let prev = pushEnabled
-                            animateTransition { pushEnabled = next }
-                            Task {
-                                await savePushSettings(
-                                    enabled: next, alwaysPushToPhone: pushAlwaysToPhone,
-                                    sessionAskUser: pushSessionAskUser,
-                                    rollback: (prev, pushAlwaysToPhone, pushSessionAskUser))
-                            }
-                        }
-                    )
-                ) {
+            } else if let push = settings.push {
+                Toggle(isOn: control({ $0.push?.enabled == true }, { .pushEnabled($0) })) {
                     SettingsRowLabel(title: L10n.t("push.enable"), systemImage: "bell")
                 }
                 .disabled(!canInteract)
 
-                if pushEnabled {
-                    Toggle(
-                        isOn: Binding(
-                            get: { pushAlwaysToPhone },
-                            set: { next in
-                                let prev = pushAlwaysToPhone
-                                animateTransition { pushAlwaysToPhone = next }
-                                Task {
-                                    await savePushSettings(
-                                        enabled: pushEnabled, alwaysPushToPhone: next,
-                                        sessionAskUser: pushSessionAskUser,
-                                        rollback: (pushEnabled, prev, pushSessionAskUser))
-                                }
-                            }
-                        )
-                    ) {
+                if push.enabled {
+                    Toggle(isOn: control({ $0.push?.alwaysPushToPhone == true }, { .alwaysPushToPhone($0) })) {
                         SettingsRowLabel(title: L10n.t("push.alwaysPushToPhone"), systemImage: "macbook.and.iphone")
                     }
                     .disabled(!canInteract)
 
-                    Toggle(
-                        isOn: Binding(
-                            get: { pushSessionAskUser },
-                            set: { next in
-                                let prev = pushSessionAskUser
-                                pushSessionAskUser = next
-                                Task {
-                                    await savePushSettings(
-                                        enabled: pushEnabled, alwaysPushToPhone: pushAlwaysToPhone,
-                                        sessionAskUser: next, rollback: (pushEnabled, pushAlwaysToPhone, prev))
-                                }
-                            }
-                        )
-                    ) {
+                    Toggle(isOn: control({ $0.push?.sessionAskUser == true }, { .sessionAskUser($0) })) {
                         SettingsRowLabel(title: L10n.t("push.sessionAskUser"), systemImage: "questionmark.bubble")
                     }
                     .disabled(!canInteract)
@@ -225,12 +179,12 @@ struct NotificationSettingsView: View {
                 Text(pushError)
                     .font(GookoFont.meta)
                     .foregroundStyle(.primary)
-            } else if pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized && pushSettingsLoaded
-                && pushEnabled
+            } else if pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized,
+                let push = settings.push, push.enabled
             {
                 if pm.isActiveOnHost {
                     Text(
-                        "\(Image(systemName: "lock.fill")) \(L10n.t(pushAlwaysToPhone ? "push.footerAlways" : "push.footerSmart"))"
+                        "\(Image(systemName: "lock.fill")) \(L10n.t(push.alwaysPushToPhone ? "push.footerAlways" : "push.footerSmart"))"
                     )
                     .font(GookoFont.meta)
                 } else {
@@ -258,39 +212,14 @@ struct NotificationSettingsView: View {
 
     private var quietHoursSection: some View {
         Section {
-            Toggle(
-                isOn: Binding(
-                    get: { quietEnabled },
-                    set: { next in
-                        let prev = quietEnabled
-                        animateTransition { quietEnabled = next }
-                        Task {
-                            await saveQuietHours(
-                                enabled: next, start: quietStart, end: quietEnd, rollback: (prev, quietStart, quietEnd))
-                        }
-                    }
-                )
-            ) {
+            Toggle(isOn: control({ $0.quietEnabled }, { .quietEnabled($0) })) {
                 SettingsRowLabel(title: L10n.t("notify.quietHours"), systemImage: "moon")
             }
             .disabled(!canInteract)
 
-            if quietEnabled {
-                Picker(
-                    selection: Binding(
-                        get: { quietStart },
-                        set: { next in
-                            let prev = quietStart
-                            quietStart = next
-                            Task {
-                                await saveQuietHours(
-                                    enabled: quietEnabled, start: next, end: quietEnd,
-                                    rollback: (quietEnabled, prev, quietEnd))
-                            }
-                        }
-                    )
-                ) {
-                    ForEach(clockOptions(including: quietStart), id: \.self) {
+            if settings.quietEnabled {
+                Picker(selection: control({ $0.quietStart }, { .quietStart($0) })) {
+                    ForEach(clockOptions(including: settings.quietStart), id: \.self) {
                         Text($0).font(GookoFont.bodyDigits).tag($0)
                     }
                 } label: {
@@ -300,21 +229,8 @@ struct NotificationSettingsView: View {
                 }
                 .disabled(!canInteract)
 
-                Picker(
-                    selection: Binding(
-                        get: { quietEnd },
-                        set: { next in
-                            let prev = quietEnd
-                            quietEnd = next
-                            Task {
-                                await saveQuietHours(
-                                    enabled: quietEnabled, start: quietStart, end: next,
-                                    rollback: (quietEnabled, quietStart, prev))
-                            }
-                        }
-                    )
-                ) {
-                    ForEach(clockOptions(including: quietEnd), id: \.self) {
+                Picker(selection: control({ $0.quietEnd }, { .quietEnd($0) })) {
+                    ForEach(clockOptions(including: settings.quietEnd), id: \.self) {
                         Text($0).font(GookoFont.bodyDigits).tag($0)
                     }
                 } label: {
@@ -329,16 +245,7 @@ struct NotificationSettingsView: View {
 
     private var timeSensitiveSection: some View {
         Section {
-            Toggle(
-                isOn: Binding(
-                    get: { aiTimeSensitive },
-                    set: { next in
-                        let prev = aiTimeSensitive
-                        aiTimeSensitive = next
-                        Task { await saveTimeSensitive(next, rollback: prev) }
-                    }
-                )
-            ) {
+            Toggle(isOn: control({ $0.aiTimeSensitive }, { .aiTimeSensitive($0) })) {
                 SettingsRowLabel(title: L10n.t("notify.timeSensitive"), systemImage: "exclamationmark.bubble")
             }
             .disabled(!canInteract)
@@ -350,91 +257,26 @@ struct NotificationSettingsView: View {
 
     // MARK: - Actions
 
-    private func saveTimeSensitive(_ next: Bool, rollback: Bool) async {
-        timeSensitiveSaveGeneration += 1
-        let gen = timeSensitiveSaveGeneration
-        do {
-            _ = try await appState.request(method: .settingsUpdate, params: ["aiTimeSensitive": .bool(next)])
-            if gen == timeSensitiveSaveGeneration { errorText = nil }
-        } catch {
-            if gen == timeSensitiveSaveGeneration {
-                aiTimeSensitive = rollback
-                errorText = error.localizedDescription
-            }
-        }
+    /// Shows a setting as it is, and saves what the person makes of it.
+    private func control<Value: Sendable>(
+        _ value: @escaping @MainActor (NotificationSettings) -> Value,
+        _ change: @escaping @MainActor (Value) -> NotificationSettings.Change
+    ) -> Binding<Value> {
+        Binding(get: { value(model.shown) }, set: { save(change($0)) })
+    }
+
+    private func save(_ change: NotificationSettings.Change) {
+        let task = model.save(change, animate: animateTransition) { try await appState.request(method: $0, params: $1) }
+        problem.startOver()
+        // Stays until the next change: one saved right after must not hide why this one went back.
+        Task { problem.changeFailed(await task.value?.textUnlessCancelled) }
     }
 
     private func requestPushPermission() async {
         requestingPermission = true
         defer { requestingPermission = false }
         let granted = await appState.enablePushNotifications()
-        if granted && pushSettingsLoaded && !pushEnabled {
-            let prev = pushEnabled
-            animateTransition { pushEnabled = true }
-            await savePushSettings(
-                enabled: true, alwaysPushToPhone: pushAlwaysToPhone, sessionAskUser: pushSessionAskUser,
-                rollback: (prev, pushAlwaysToPhone, pushSessionAskUser))
-        }
-    }
-
-    private func saveQuietHours(
-        enabled nextEnabled: Bool,
-        start nextStart: String,
-        end nextEnd: String,
-        rollback: (Bool, String, String)
-    ) async {
-        quietSaveGeneration += 1
-        let gen = quietSaveGeneration
-        do {
-            _ = try await appState.request(
-                method: .settingsUpdate,
-                params: [
-                    "quietHours": .object([
-                        "enabled": .bool(nextEnabled), "start": .string(nextStart), "end": .string(nextEnd),
-                    ])
-                ])
-            if gen == quietSaveGeneration { errorText = nil }
-        } catch {
-            if gen == quietSaveGeneration {
-                animateTransition {
-                    quietEnabled = rollback.0
-                    quietStart = rollback.1
-                    quietEnd = rollback.2
-                }
-                errorText = error.localizedDescription
-            }
-        }
-    }
-
-    private func savePushSettings(
-        enabled nextEnabled: Bool,
-        alwaysPushToPhone nextAlways: Bool,
-        sessionAskUser nextAsk: Bool,
-        rollback: (Bool, Bool, Bool)
-    ) async {
-        pushSaveGeneration += 1
-        let gen = pushSaveGeneration
-        do {
-            _ = try await appState.request(
-                method: .settingsUpdate,
-                params: [
-                    "push": .object([
-                        "enabled": .bool(nextEnabled),
-                        "alwaysPushToPhone": .bool(nextAlways),
-                        "sessionAskUser": .bool(nextAsk),
-                    ])
-                ])
-            if gen == pushSaveGeneration { errorText = nil }
-        } catch {
-            if gen == pushSaveGeneration {
-                animateTransition {
-                    pushEnabled = rollback.0
-                    pushAlwaysToPhone = rollback.1
-                    pushSessionAskUser = rollback.2
-                }
-                errorText = error.localizedDescription
-            }
-        }
+        if granted, settings.push?.enabled == false { save(.pushEnabled(true)) }
     }
 
     private func sendTestPush() async {
@@ -449,7 +291,7 @@ struct NotificationSettingsView: View {
             let sent = res?["sent"]?.intValue ?? 0
             let errors = (res?["errors"]?.arrayValue ?? []).compactMap(\.stringValue)
             if sent > 0 && errors.isEmpty {
-                errorText = nil
+                problem.startOver()
                 testPushState = .sent
                 testPushSuccessTick += 1
                 testPushResetTask = Task {
@@ -459,42 +301,33 @@ struct NotificationSettingsView: View {
                 }
             } else {
                 testPushState = .idle
-                errorText = errors.isEmpty ? L10n.t("push.testFailed") : errors.joined(separator: "\n")
+                problem.changeFailed(errors.isEmpty ? L10n.t("push.testFailed") : errors.joined(separator: "\n"))
             }
         } catch {
             testPushState = .idle
-            errorText = error.localizedDescription
+            problem.changeFailed(error.textUnlessCancelled)
         }
+    }
+
+    private func askAgain() async {
+        problem.startOver()
+        await reload()
     }
 
     private func reload() async {
         defer { loading = false }
         await appState.pushManager.refreshAuthorizationStatus()
         do {
-            if let settingsRes = try await appState.request(method: .settingsGet, params: [:]) {
+            if let answer = try await model.load({ try await appState.request(method: $0, params: $1) }) {
                 loaded = true
-                errorText = nil
-                if let qh = settingsRes["quietHours"] {
-                    quietEnabled = qh["enabled"]?.boolValue ?? quietEnabled
-                    if let s = qh["start"]?.stringValue { quietStart = s }
-                    if let e = qh["end"]?.stringValue { quietEnd = e }
-                }
-                if let value = settingsRes["aiTimeSensitive"]?.boolValue {
-                    aiTimeSensitive = value
-                }
-                if let push = settingsRes["push"] {
-                    pushEnabled = push["enabled"]?.boolValue ?? pushEnabled
-                    pushAlwaysToPhone = push["alwaysPushToPhone"]?.boolValue ?? pushAlwaysToPhone
-                    pushSessionAskUser = push["sessionAskUser"]?.boolValue ?? pushSessionAskUser
-                    pushSettingsLoaded = true
-                }
-                if let pushConfig = settingsRes["pushConfig"] {
+                problem.loaded()
+                if let pushConfig = answer["pushConfig"] {
                     appState.pushManager.updateHostPushFromConfig(pushConfig)
                     await appState.reconcilePushRegistration()
                 }
             }
         } catch {
-            if let text = error.textUnlessCancelled { errorText = text }
+            problem.loadFailed(error)
         }
     }
 }

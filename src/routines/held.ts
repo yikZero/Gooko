@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import type { GookoHome } from "../home.ts";
 import { personDataDir } from "../people.ts";
+import { cutLine } from "../shared/message-format.ts";
 
 /** A held note that no brief picked up is dropped after this long. */
 const KEEP_MS = 48 * 3600_000;
@@ -55,10 +56,6 @@ export function takeHeldNotes(home: Pick<GookoHome, "root">, userId: string, dir
 export function holdNote(home: Pick<GookoHome, "root">, userId: string, note: { routine: string; title: string; body: string }, now = Date.now()): void {
   const path = heldNotesPath(home, userId);
   mkdirSync(dirname(path), { recursive: true });
-  const oneLine = (text: string, max: number) => {
-    const flat = text.replace(/\s+/g, " ").trim();
-    return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-  };
-  const line = `- ${stamp(now)} [${oneLine(note.routine, 80)}] ${oneLine(note.title, 120)}: ${oneLine(note.body, MAX_BODY_CHARS)}`;
+  const line = `- ${stamp(now)} [${cutLine(note.routine, 80)}] ${cutLine(note.title, 120)}: ${cutLine(note.body, MAX_BODY_CHARS)}`;
   writeFileSync(path, `${[...fresh(path, now), line].slice(-MAX_NOTES).join("\n")}\n`);
 }

@@ -61,7 +61,8 @@ extension ChatView {
     }
 
     func handlePastedImages(_ images: [Data]) async {
-        let accepted = images.filter { !$0.isEmpty }.prefix(roomFor(images.count))
+        let readable = images.filter { !$0.isEmpty }
+        let accepted = readable.prefix(roomFor(readable.count))
         let ids = accepted.map { _ in stagePlaceholder(StagedAttachment(name: L10n.t("attach.photo"), isPicture: true))
         }
         for (idx, (rawData, id)) in zip(accepted, ids).enumerated() {
@@ -79,8 +80,13 @@ extension ChatView {
     }
 
     func handlePickedFiles(_ urls: [URL]) async {
-        // Reserve the whole batch before the first file read yields to another picker or paste.
-        let files = urls.prefix(roomFor(urls.count)).enumerated().map { idx, url in
+        let maxBytes = appState.uploadLimits.maxFileBytes
+        let incoming = await PickedFile.look(urls, maxBytes: maxBytes)
+        // The whole batch takes its places at once, before reading a file yields to another picker or paste.
+        let room = roomFor(incoming.count { $0.refusal == nil })
+        var files: [(url: URL, item: StagedAttachment, mimeType: String)] = []
+        for (idx, picked) in PickedFile.joining(incoming, room: room).enumerated() {
+            let url = picked.url
             let fileName = url.lastPathComponent.isEmpty ? "file-\(idx + 1)" : url.lastPathComponent
             let ext = url.pathExtension
             let utType = ext.isEmpty ? nil : UTType(filenameExtension: ext)
@@ -88,9 +94,12 @@ extension ChatView {
             let isPicture = mimeType.hasPrefix("image/") && mimeType != "image/svg+xml"
             let item = StagedAttachment(name: fileName, isVideo: VideoAttachment.isVideo(url), isPicture: isPicture)
             _ = stagePlaceholder(item)
-            return (url, item, mimeType)
+            if let refusal = picked.refusal {
+                fail(item.id, refusal.localizedDescription)
+            } else {
+                files.append((url, item, mimeType))
+            }
         }
-        let maxBytes = appState.uploadLimits.maxFileBytes
         for (idx, file) in files.enumerated() {
             let (url, item, mimeType) = file
             let id = item.id
@@ -128,10 +137,10 @@ extension ChatView {
 
     /// How many more fit; when fewer than `wanted`, the person is told the rest were left out.
     private func roomFor(_ wanted: Int) -> Int {
-        let limit = appState.uploadLimits.maxFiles
-        let room = max(0, limit - appState.draftStore.attachments(for: composerKey).count)
+        let limits = appState.uploadLimits
+        let room = limits.room(beside: appState.draftStore.attachments(for: composerKey))
         if wanted > room {
-            attachNotice = L10n.t("composer.attachLimit", limit)
+            attachNotice = L10n.t("composer.attachLimit", limits.maxFiles)
             errorHapticTick += 1
         }
         return min(wanted, room)

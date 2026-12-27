@@ -604,6 +604,31 @@ test("a session on a project: one an assistant opened reports to it, one its per
   store.close();
 });
 
+test("a person who turned suggestions off gets the ones they asked for, and a routine's finding without one", async () => {
+  const { store, home, call, main, noted } = setup("task-suggestions-off");
+  savePersonSettings(home, TEST_USER, { switches: { suggestions: false } });
+  store.upsertConversation({ id: "run-1", kind: "run", cwd: home.root, title: "Chat watch", userId: TEST_USER, ownerConversation: main.id });
+  const run = store.conversation("run-1")!;
+
+  for (const row of [main, run]) {
+    const refused = await call<{ suggested: boolean; reason: string }>(row, "suggest_task", { title: "Tidy the release notes" });
+    assert.equal(refused.suggested, false);
+    assert.match(refused.reason, /turned off suggestions/);
+  }
+  const told = await call<{ notified: boolean; suggestion: { suggested: boolean } }>(run, "notify_owner", {
+    title: "The site is down",
+    body: "Since 9:10.",
+    suggestion: { title: "Bring the site back" },
+  });
+  assert.deepEqual([told.notified, told.suggestion.suggested, noted.length], [true, false, 1]);
+
+  await call(main, "suggest_task", { title: "Renew the domain", asked_by_person: true });
+  assert.deepEqual(
+    store.suggestions.waiting(TEST_USER).map((s) => s.title),
+    ["Renew the domain"],
+  );
+});
+
 test("suggestions through the tools: hung out by a routine or an assistant, taken back by the one that hung them, answered by a task", async () => {
   const { store, call, main, biscuit, tasks, noted } = setup("task-suggest-tools");
   const run = (id: string, owner: string) => {
@@ -812,6 +837,31 @@ test("what else tells the person: an assistant's question on a task, a turn that
   restarted.sync();
   assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, told.map((e) => e.body)], ["question", ["等你回答：发哪个渠道？"]]);
   restarted.stop();
+  watch.stop();
+  store.close();
+});
+
+test("a session whose first message was not sent has stopped on its person, until a message reaches it", () => {
+  const { store, host, tasks, watch, sent, running } = setup("task-unsent");
+  const id = "session-unsent";
+  store.upsertConversation({ id, kind: "session", cwd: "/tmp", title: "发版", userId: TEST_USER, ownerConversation: TEST_MAIN, firstMessage: "发版" });
+  watch.sync();
+  // On its way, it is not lost.
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle" });
+  store.markFirstUnsent(id);
+  watch.sync();
+  const { attention, reason, line } = tasks.get(id)!.status;
+  assert.deepEqual({ attention, reason, line }, { attention: "blocked", reason: "failed", line: "The first message wasn’t sent" });
+  assert.deepEqual(
+    sent.map((event) => event.body),
+    ["Stopped on an error: The first message wasn’t sent"],
+  );
+  // Sent again: it runs, and nothing is left to mark.
+  store.clearFirstMessage(id);
+  running.add(id);
+  assert.equal(sessionFactsOf(store, host, id).phase, "running");
+  running.delete(id);
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle" });
   watch.stop();
   store.close();
 });

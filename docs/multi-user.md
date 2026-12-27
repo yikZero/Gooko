@@ -18,7 +18,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
   ~/.gooko/
     users/<id>/
       USER.md            about this person
-      settings.json      personal settings: their default model, skills turned on or off, MCP scopes, shared servers turned off
+      settings.json      personal settings: their default model, what Gooko does unasked (`switches`), skills turned on or off, MCP scopes, shared servers turned off
       secrets.json       the list of permanent secrets (name, label, when used; no values)
       secrets.vault.json the values of the permanent secrets, each sealed with AES-256-GCM (0600)
       gooko/             this person's Gooko (SOUL.md, AGENTS.md, identity.json, memory/, skills/)
@@ -28,7 +28,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
       pi/                Pi agent directory: mcp.json (written by Gooko), mcp-auth.json; auth.json links to ~/.gooko/pi/auth.json
     pi/auth.json         model subscription sign-ins: one for the whole install
     server/bin/secret-get the command MCP servers run to read a secret (rewritten at every server start)
-    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list, memory switches, settle check)
+    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list; the models of the memory work and the settle check, and whether they are on for who never chose)
     shared/skills/       shared skills
     shared/mcp/mcp.json  shared MCP servers
     projects/<id>/       projects (whose: the `user` in project.json)
@@ -73,8 +73,9 @@ read checks or path blocklists at the request or path level: the ownership check
 
 **Shared identities:** the `gh` sign-in, the git commit identity, ssh keys and the sign-ins of other command line tools
 on the host come from the Mac's global configuration and are everyone's: a member's commits, pushes and PRs from Gooko
-use the owner's GitHub account. A service that needs separate identities goes through each person's own MCP sign-in or
-their own browser.
+use the owner's GitHub account. A person's own GitHub App ([github-app.md](github-app.md)) is the exception: it acts for
+their conversations alone, and only in the repositories it is installed on. A service that needs separate identities
+goes through each person's own MCP sign-in or their own browser.
 
 **Between people there are only messages** (D15 `send_to_member`); there is no shared family space. Things to keep up
 together are noted by each person, or passed on as messages.
@@ -120,11 +121,25 @@ new work or routines; enabling them again makes their devices work again. CLI: `
 ### 4.2 Settings
 
 Install settings are in `~/.gooko/settings.json`, changed by the owner; personal settings are in
-`users/<id>/settings.json`. `settingsFor(home, userId)` lays the person's own default model and thinking level over the
-install settings; when the owner changes the model list and a person's choice is no longer on it, they fall back to the
-global default (with the thinking level chosen for it). A Gooko or assistant that follows the defaults changes model
-with them (`followDefaults`). One given another model in its conversation keeps it (`keepAssistantModel`), until the
-default is chosen there again; its routines without a model of their own follow it.
+`users/<id>/settings.json`. Which model runs follows one rule (`src/settings.ts`), and Settings → Models & providers
+says it beside the default models:
+
+1. The model chosen for the assistant (in its conversation) or for the routine. A routine without one uses its assistant's.
+2. The person's own default: one for assistants, one for tasks. A member sets each, model and thinking level, on its own
+   and follows the admin in the rest; the owner's own defaults are the install's.
+3. The install's default. Nothing comes after it, so it is used even when it cannot answer, and the failure says why.
+
+The first that can be used now counts (`usableModel`: the owner's list offers it and its provider is signed in). One that
+cannot is passed over with the thinking level chosen for it, never deleted, and counts again once it is back; it cannot
+be newly chosen meanwhile (`assertUsable`). Assistants move with whatever changes this (`settleModels`); a task keeps the
+model it began with. Only the owner signs in to providers and chooses the list.
+
+**What Gooko does without being asked is each person's own to turn off** (`PERSONAL_SWITCHES` in `src/settings.ts`:
+capturing, recalling and tidying up memory, the settle check, and suggestions they did not ask for). The choice, the owner's too, is stored as `switches` in
+their own settings; `settingsFor` lays it over the install's `enabled`, which stands for who never chose. A check in the
+server or a bridge method therefore reads `settingsFor(home, row.userId)`, never `loadSettings(home)`: that is somebody
+else's choice. What costs or risks something for everyone (keeping awake, the proxy, browser and computer control) stays
+the owner's.
 
 ### 4.3 Access control: one place
 

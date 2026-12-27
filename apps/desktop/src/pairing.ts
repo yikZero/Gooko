@@ -1,5 +1,6 @@
 // Pure renderer-side pairing helpers: safe link parsing, fingerprint formatting, loopback detection, error mapping.
 import type { PlainMessageKey } from "./i18n.ts";
+import { errorText } from "./requestError.ts";
 
 export interface ParsedPairingLink {
   readonly link: string;
@@ -90,9 +91,7 @@ export const codeRefused = (reason: unknown): boolean => /pairing failed: (?:unk
 /** Maps raw IPC/transport errors into localized user-facing pairing errors. */
 export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) => string, local = false): string {
   const unreachable = local ? "pair.localUnreachable" : "pair.unreachable";
-  const raw = String(reason)
-    .replace(/^Error: (Error invoking remote method 'gooko:(?:pair|localConnect)': )?(Error: )?/, "")
-    .replace(ATTEMPTS, "");
+  const raw = errorText(reason).replace(ATTEMPTS, "");
   if (/server_outdated|bad message|unknown request/i.test(raw)) return t("pair.serverOutdated");
   if (/local_unavailable/i.test(raw)) return t("pair.localUnavailable");
   const why = /pairing failed: (\w+)/.exec(raw)?.[1];

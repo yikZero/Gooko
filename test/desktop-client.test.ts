@@ -143,6 +143,62 @@ for (const works of [true, false])
     assert.equal(client.pendingPairLink, link);
   });
 
+test("Stop says that it is on its way until the turn has ended, however soon the server answers, and no longer once it could not", async (ctx) => {
+  const { isStopping } = await import("../apps/desktop/src/clientTypes.ts");
+  let answer: "accepted" | "failed" = "accepted";
+  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
+    if (message.t === "command") reply({ t: "ack", key: message.key, status: answer });
+  });
+  const snapshot = (turnStartedAt?: number) =>
+    bridge.onMessage({
+      t: "snapshot",
+      conversation: "s1",
+      epoch: 1,
+      seq: 0,
+      entries: [],
+      total: 0,
+      state: { running: turnStartedAt !== undefined, streaming: false, ...(turnStartedAt ? { turnStartedAt } : {}) },
+      draft: { parts: [] },
+      unsent: [],
+    });
+  bridge.onStatus("connected");
+  ctx.after(client.subscribe("s1"));
+  snapshot(5);
+  await client.stop("s1");
+  assert.equal(isStopping(client.view("s1")), true);
+  snapshot();
+  assert.equal(isStopping(client.view("s1")), false);
+  answer = "failed";
+  snapshot(9);
+  await client.stop("s1");
+  assert.equal(isStopping(client.view("s1")), false);
+});
+
+test("the banner of something tried without a connection goes when that is back, and any other stays", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const { failureOf, notConnected } = await import("../apps/desktop/src/requestError.ts");
+  bridge.onStatus("offline");
+  client.showError(failureOf(notConnected()));
+  bridge.onStatus("connected");
+  assert.equal(client.error, "");
+  client.showError({ error: "No space left" });
+  bridge.onStatus("offline");
+  bridge.onStatus("connected");
+  assert.equal(client.error, "No space left");
+});
+
+test("who the person is here stays through a lost connection, so an owner's page does not change under them, and goes with the pairing", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const host = { name: "host.local", protocol: PROTOCOL_VERSION } as HostInfo;
+  const self = { deviceId: "d1", deviceName: "Mac", user: { id: "u1", name: "Alice", role: "owner" } } as never;
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host, self });
+  bridge.onStatus("offline");
+  assert.equal(client.selfInfo?.user.role, "owner");
+  bridge.onStatus("unpaired");
+  assert.equal(client.selfInfo, undefined);
+});
+
 test("a server of another version is only named: what the app holds stays, and its messages come again after the update", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, () => undefined);
   const rows = [{ id: "s1", kind: "session", title: "Kept" }] as never;
@@ -242,6 +298,36 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   assert.equal(await left, undefined);
   assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
   stopLast();
+});
+
+test("a notification opens its conversation at the latest, also one left at an old search hit", async (ctx) => {
+  let select: (id: string) => void = () => undefined;
+  const { client, bridge } = await fakeClient(
+    ctx,
+    (message, reply) => {
+      if (message.t !== "request" || message.method !== "conversations.history.getAround") return;
+      const seq = Number(message.params.seq);
+      const entries = seq === 0 ? page(241, 60) : page(seq - 5, 11);
+      const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: seq !== 0, archived: false };
+      reply({ t: "response", key: message.key, result });
+    },
+    {
+      onSelect: (listener: typeof select) => {
+        select = listener;
+        return () => undefined;
+      },
+    },
+  );
+  bridge.onStatus("connected");
+  const shown = client.onViewChange("s1", () => undefined);
+  await client.loadHistoryAround("s1", 50);
+  assert.equal(client.view("s1").anchorHasNewer, true);
+  select("s1");
+  client.consumeSelect();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.view("s1").entries.at(-1)?.seq, 300);
+  assert.equal(client.view("s1").anchorHasNewer, false);
+  shown();
 });
 
 test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {

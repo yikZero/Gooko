@@ -374,7 +374,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       } else if (next !== "connected") {
         initialSubscribe.resetPiggyback();
         presenceTracker.reset();
-        selfInfo = undefined;
         onlineDevices = [];
       }
       setStatus(next);

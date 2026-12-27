@@ -43,7 +43,7 @@ function setup(name: string, { skipped = true, passes = true } = {}) {
       pokes += 1;
     },
     stopped: () => false,
-    test: async (_home, model) => {
+    test: async (model) => {
       tested.push(model);
       const result = { at: Date.now(), model, ok: passes };
       mkdirSync(join(home.root, "server"), { recursive: true });

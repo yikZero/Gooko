@@ -1,50 +1,135 @@
 import Foundation
 
-/// Markdown as plain text for what this app makes a line of itself: offline local search (`HistoryCacheStore`) and a
-/// routine's summary. The one-line previews of messages come from the server (src/shared/plain-preview.ts).
+/// Markdown as the words a reader sees, for what this app makes a text of itself: its offline search
+/// (`HistoryCacheStore`) and a quoted reply. The same rule as `src/shared/markdown-text.ts`, which makes the server's
+/// index and the desktop's; both run test/fixtures/markdown-text.json. Only prose loses its marks: fenced code, code
+/// spans, escaped characters and addresses stay as written. The one-line previews of messages come from the server
+/// (src/shared/plain-preview.ts).
 public enum MarkdownPlainText {
-    private static let regexes: [(regex: NSRegularExpression, template: String)] = {
-        let specs: [(String, NSRegularExpression.Options, String)] = [
-            (#"<!--gooko:[\s\S]*?(?:-->|$)"#, [], ""),
-            (#"<br\s*/?>"#, [.caseInsensitive], " "),
-            (#"!\[([^\[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)"#, [], "$1"),
-            (#"\[([^\[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)"#, [], "$1"),
-            // Truncated link/image at the end of a preview string
-            (#"!\[([^\[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$"#, [], "$1"),
-            (#"\[([^\[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$"#, [], "$1"),
-            (#"(?:^|\n)[ \t]*(?:`{3,}|~{3,})[^\n]*(?=\n|$)"#, [], "\n"),
-            (#"(?:^|\n)[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*(?=\n|$)"#, [], "\n"),
-            (#"(?:^|\n)[ \t]*(?:>[ \t]*)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|>[ \t]*)"#, [], "\n"),
-            (#"(^|\s)#{1,6}[ \t]+"#, [], "$1"),
-            (#"(\*\*|~~)([^\n]*?)\1"#, [], "$2"),
-            (#"(^|[^\w`])__([^\n`]+?)__(?=[^\w`]|$)"#, [], "$1$2"),
-            (#"`([^`\n]+)`"#, [], "$1"),
-        ]
-        return specs.compactMap { pattern, options, template in
-            (try? NSRegularExpression(pattern: pattern, options: options)).map { ($0, template) }
-        }
-    }()
-
-    /// Strips hidden Gooko HTML comments and Markdown syntax into single-line plain text.
-    public static func strip(_ raw: String, maxChars: Int = 16_384) -> String {
-        var cleaned = raw.count > maxChars ? String(raw.prefix(maxChars)) : raw
-        for (regex, template) in regexes {
-            let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
-            cleaned = regex.stringByReplacingMatches(in: cleaned, options: [], range: range, withTemplate: template)
-        }
-        return cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    private static func regex(_ pattern: String, _ options: NSRegularExpression.Options = []) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: pattern, options: options)
     }
 
-    /// The same, with the line breaks kept and code blocks as written.
+    /// One of Gooko's comments; one cut short is on the last line, and one that text only writes about hides nothing below it.
+    private static let comment = regex(#"<!--gooko:(?:[\s\S]*?-->|[^\n]*\z)"#)
+    /// A line across, or the row under a table's head.
+    private static let rule = regex(
+        #"^(?:\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?|(?:[-*_][ \t]*){3,})$"#)
+    /// An escaped character, or a code span: a run of backticks up to the next run of as many.
+    private static let escapeOrCode = regex(
+        #"\\([\\`*_{}\[\]()#+\-.!|>~])|(?<!`)(`+)(?!`)(.*?[^`])\2(?!`)"#)
+    private static let lineBreakOrTag = regex(
+        #"<br\s*/?>|</?(?:details|summary|sup|sub|kbd|mark|span|div|p|strong|em|b|i|code|pre|del|ins)\b[^<>]*>"#,
+        [.caseInsensitive])
+    private static let image = regex(#"!\[([^\[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)"#)
+    private static let link = regex(#"\[([^\[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)"#)
+    /// In `<…>`, or bare up to a mark that closes emphasis around it.
+    private static let address = regex(
+        #"<(https?://[^\s<>]+)>|https?://[^\s<>*~|]*[^\s<>*~|_]"#, [.caseInsensitive])
+    private static let blockMark = regex(
+        #"^(?:>[ \t]*)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|>[ \t]*)"#)
+    private static let tableRow = regex(#"^\|(.+)\|$"#)
+    /// A mark looks 1,000 characters ahead for the one that closes it: a long line of code nobody fenced has many that
+    /// nothing closes. `*` and `_` inside a word are part of it (`2*3*4`, `snake_case_name`). Letters are ASCII, as in JavaScript: a mark
+    /// beside a Chinese character stands beside no word.
+    private static let emphasis: [(regex: NSRegularExpression, template: String)] = [
+        (regex(#"(\*\*\*|\*\*|~~)(?=\S)(.{0,1000}?\S)\1"#), "$2"),
+        (regex(#"(^|[^A-Za-z0-9_*])\*(?=[^\s*])([^*]*[^\s*])\*(?=[^A-Za-z0-9_*]|$)"#), "$1$2"),
+        // `__init__` typed without backticks is a name: the bubble shows it as typed, and a model writes bold with `**`.
+        (
+            regex(
+                #"(^|[^A-Za-z0-9_])(?!__[A-Za-z][A-Za-z0-9_]*__(?:[^A-Za-z0-9_]|$))(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=[^A-Za-z0-9_]|$)"#
+            ), "$1$3"
+        ),
+    ]
+    private static let marks: Set<Character> = ["\\", "`", "<", "[", "|", "*", "_", "~", "#", ">", "-", "+"]
+
+    /// Its words on one line.
+    public static func strip(_ raw: String) -> String {
+        lines(raw).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Its words, with the line breaks kept and fenced code without its fences.
     public static func lines(_ raw: String) -> String {
+        var text = raw.prefix(16_384).replacingOccurrences(of: "\r\n", with: "\n")
+        if text.contains("<!--gooko:") { text = replacing(comment, in: text) { _, _ in "" } }
         var open: String?
         var out: [String] = []
-        for line in raw.prefix(16_384).components(separatedBy: "\n") {
+        for line in text.components(separatedBy: "\n") {
             let inside = open != nil
-            open = GookoURI.nextFence(open, line)
+            open = MarkdownFences.next(open, line)
             if inside != (open != nil) { continue }
-            out.append(inside ? line : strip(line))
+            if inside {
+                out.append(line)
+                continue
+            }
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if rule.firstMatch(in: trimmed, range: trimmed.whole) == nil { out.append(proseLine(trimmed)) }
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    private static func proseLine(_ line: String) -> String {
+        guard line.contains(where: marks.contains) else { return line }
+        // What is not Markdown is taken out while the marks go: a private-use character, its number, the same again.
+        var held: [String] = []
+        func restore(_ text: String) -> String {
+            guard !held.isEmpty else { return text }
+            return replacing(heldMark, in: text) { match, ns in
+                // The text may hold such marks of its own.
+                guard let index = Int(ns.substring(with: match.range(at: 1))), held.indices.contains(index) else {
+                    return ""
+                }
+                return held[index]
+            }
+        }
+        func hold(_ text: String) -> String {
+            held.append(restore(text))
+            return "\u{F0000}\(held.count - 1)\u{F0000}"
+        }
+        var text = replacing(escapeOrCode, in: line) { match, ns in
+            match.range(at: 1).location != NSNotFound
+                ? hold(ns.substring(with: match.range(at: 1)))
+                : hold(ns.substring(with: match.range(at: 3)).trimmingCharacters(in: .whitespaces))
+        }
+        text = replacing(lineBreakOrTag, in: text) { _, _ in " " }
+        text = replacing(image, in: text) { match, ns in ns.substring(with: match.range(at: 1)) }
+        text = replacing(link, in: text) { match, ns in
+            let label = ns.substring(with: match.range(at: 1))
+            return label.allSatisfy(\.isWhitespace) ? ns.substring(with: match.range(at: 2)) : label
+        }
+        text = replacing(address, in: text) { match, ns in
+            hold(ns.substring(with: match.range(at: match.range(at: 1).location == NSNotFound ? 0 : 1)))
+        }
+        text = replacing(blockMark, in: text) { _, _ in "" }
+        text = replacing(tableRow, in: text) { match, ns in
+            ns.substring(with: match.range(at: 1)).split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " · ")
+        }
+        for (regex, template) in emphasis {
+            text = regex.stringByReplacingMatches(in: text, range: text.whole, withTemplate: template)
+        }
+        return restore(text).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let heldMark = regex(#"\x{F0000}([0-9]+)\x{F0000}"#)
+
+    private static func replacing(
+        _ regex: NSRegularExpression, in text: String, with word: (NSTextCheckingResult, NSString) -> String
+    ) -> String {
+        let matches = regex.matches(in: text, range: text.whole)
+        guard !matches.isEmpty else { return text }
+        let ns = text as NSString
+        var out = ""
+        var last = 0
+        for match in matches {
+            out += ns.substring(with: NSRange(location: last, length: match.range.location - last)) + word(match, ns)
+            last = match.range.location + match.range.length
+        }
+        return out + ns.substring(from: last)
+    }
+}
+
+extension String {
+    fileprivate var whole: NSRange { NSRange(location: 0, length: utf16.count) }
 }

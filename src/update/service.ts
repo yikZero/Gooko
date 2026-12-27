@@ -11,6 +11,7 @@ import type { GookoHome } from "../home.ts";
 import type { PendingUpdateCard } from "../protocol.ts";
 import type { Release } from "../release.ts";
 import { loadSettings } from "../settings.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ServerUpdateState, UpdateCheck, UpdateRequestView, UpdateRunView } from "../shared/rpc-results.ts";
 import { newerApp } from "./app-source.ts";
 import { describeReport, nextClockTime } from "./cli.ts";
@@ -237,7 +238,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
       const sliced = commits.slice(0, 10);
       const requestId = randomUUID();
       const request: UpdateRequestView = { request: requestId, from, to, source, behind, commits: sliced };
-      const subject = sliced[0]?.subject?.trim().slice(0, 120) || undefined;
+      const subject = safeSlice(sliced[0]?.subject?.trim() ?? "", 0, 120) || undefined;
       const card: PendingUpdateCard = { request: requestId, from, to, source, behind, ...(subject ? { subject } : {}) };
       commitsByRequest.set(requestId, sliced);
       attention.open({

@@ -5,15 +5,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { ProjectedEntry } from "../../../src/protocol.ts";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 import type { CachedHistorySlice, LocalCacheSearchResult } from "../src/clientTypes.ts";
-import { contiguousRuns, extractSearchIndexFields, type SeqRun, safeSlice } from "./history-search.ts";
+import { contiguousRuns, extractSearchIndexFields, type SeqRun } from "./history-search.ts";
 import { PROTOCOL_VERSION } from "./transport.ts";
 
 export { contiguousRuns };
 
 export const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 /** Raise it when the tables or what `extractSearchIndexFields` writes change: every device's cache is then rebuilt from the server. */
-const CACHE_SCHEMA_VERSION = 6;
+const CACHE_SCHEMA_VERSION = 7;
 const KEEP_ACTIVE_TAIL = 200;
 
 /** SQLITE_CORRUPT (11) and SQLITE_NOTADB (26), including their extended codes. */
@@ -450,9 +451,7 @@ export class HistoryCache {
   /** Local offline substring search across cached entries, or those of `conversationIds` (falls back seamlessly when server is unreachable). */
   searchLocal(rawQuery: unknown, options: { readonly conversationIds?: readonly string[]; readonly limit?: number } = {}): LocalCacheSearchResult {
     const started = performance.now();
-    const query = String(rawQuery ?? "")
-      .trim()
-      .slice(0, 120);
+    const query = typeof rawQuery === "string" ? safeSlice(rawQuery.trim(), 0, 120) : "";
     if (!query) return { query: "", tookMs: 0, messages: [] };
     const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? Math.max(1, Math.min(200, Math.floor(options.limit))) : 25;
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -480,7 +479,7 @@ export class HistoryCache {
     const termRegexes = [...new Set(terms)].sort((a, b) => b.length - a.length).map((t) => new RegExp(escapeRegExp(t), "gi"));
     const messages: LocalCacheSearchResult["messages"][number][] = [];
     for (const row of rows) {
-      const flat = String(row.search_text ?? "");
+      const flat = typeof row.search_text === "string" ? row.search_text : "";
       if (!flat) continue;
       const lower = flat.toLowerCase();
       if (!terms.every((t) => lower.includes(t))) continue;

@@ -59,6 +59,14 @@ export function DecisionCard({
     if (q && q.id in answers) setIndex(firstOpen());
   }, [answers]);
 
+  // The choice pressed went with its question: the keys go on in the next one. The pager keeps the focus it has.
+  const lastIndex = useRef(index);
+  useEffect(() => {
+    if (index === lastIndex.current) return;
+    lastIndex.current = index;
+    if (document.activeElement === document.body) firstChoice(card.current)?.focus();
+  }, [index]);
+
   const lastReveal = useRef(reveal);
   useEffect(() => {
     if (reveal === lastReveal.current) return;

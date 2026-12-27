@@ -1,0 +1,50 @@
+# What a person may have in ~/.gitconfig that changes what git prints or does. Every test runs with it
+# (test/person-git.mjs): what Gooko reads from git has to read the same here.
+[color]
+	ui = always
+[column]
+	ui = always
+[core]
+	quotePath = true
+	abbrev = 7
+[diff]
+	external = false
+	noprefix = true
+	mnemonicPrefix = true
+	renames = copies
+	wordRegex = .
+	algorithm = histogram
+	submodule = log
+	colorMoved = zebra
+	relative = true
+	statGraphWidth = 1
+[status]
+	short = true
+	branch = true
+	showStash = true
+	relativePaths = true
+	showUntrackedFiles = no
+[log]
+	decorate = full
+	date = relative
+	abbrevCommit = true
+	showSignature = true
+[branch]
+	sort = -committerdate
+	autoSetupMerge = always
+	autoSetupRebase = always
+[push]
+	default = nothing
+[pull]
+	rebase = true
+[fetch]
+	prune = true
+[init]
+	defaultBranch = trunk
+[advice]
+	detachedHead = true
+[help]
+	autocorrect = prompt
+[user]
+	name = Alice
+	email = alice@example.com

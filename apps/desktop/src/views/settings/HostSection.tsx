@@ -21,8 +21,9 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { useLocalPaused } from "../../localService.ts";
+import { failureOf } from "../../requestError.ts";
 import { ProxySettingRow } from "./ProxySettingRow.tsx";
-import { automationQuery, errorText, useAutomationAction } from "./queries.ts";
+import { automationQuery, useAutomationAction } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { listenOnNetworkRow } from "./settingsRules.ts";
@@ -72,7 +73,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
       : t("automation.hostRemoteShort");
 
   const keepAwake = automation?.host?.keepAwake;
-  const updateKeepAwake = (mode: KeepAwakeMode) => save.mutate({ keepAwake: mode }, { onError: (err) => client.showError(errorText(err)) });
+  const updateKeepAwake = (mode: KeepAwakeMode) => save.mutate({ keepAwake: mode }, { onError: (err) => client.showError(failureOf(err)) });
   const keepAwakeLive = keepAwake?.mode === "running" && keepAwake.active;
   const pendingListenAndProxy = !snapshot && settingsLoading;
   const pendingKeepAwake = !keepAwake && hostLoading;

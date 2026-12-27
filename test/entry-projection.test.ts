@@ -270,6 +270,13 @@ describe("v11 entry projection guardrails", () => {
     );
   });
 
+  it("a command's output reaches the apps without its colors and link codes", () => {
+    const text = "\u001b[32m✓ passed\u001b[0m\nsee \u001b]8;;https://example.com/run/1\u0007run 1\u001b]8;;\u0007";
+    const entry = { id: "tr-c", type: "message", message: { role: "toolResult", toolCallId: "c-c", toolName: "bash", content: [{ type: "text", text }] } };
+    const projected = projectEntry({ seq: 1, entryId: "tr-c", entry }, { longTerm: false });
+    assert.equal(projected.kind === "tool_result" && projected.output, "✓ passed\nsee run 1");
+  });
+
   it("detects tool_result ok:false before truncation, preserves 0 ms duration, and skips omitted inline images", () => {
     const raw = {
       id: "tr-1",

@@ -44,7 +44,7 @@ public struct TaskRowText: Codable, Sendable, Equatable {
     public var until: Double? = nil
 }
 
-/// The numbers beside "For you" (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
+/// The numbers beside the inbox (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
 /// they have not read.
 public struct TaskCounts: Codable, Sendable, Equatable {
     public var waiting = 0
@@ -113,6 +113,8 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
     public var project: String? = nil
     public var sourceApp: String? = nil
     public var sourceLink: String? = nil
+    /// What `sourceLink` points at, as a card shows it.
+    public var sourceLabel: String? = nil
     public var fromRoutine: Bool? = nil
     public let createdAt: Double
     public var expiresAt: Double? = nil
@@ -124,7 +126,7 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
 public final class TaskBoard {
     public private(set) var tasks: [TaskInfo] = []
     public private(set) var suggestions: [SuggestionInfo] = []
-    /// The numbers beside "For you", as the server counts them.
+    /// The numbers beside the inbox, as the server counts them.
     public private(set) var counts = TaskCounts()
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.
     public private(set) var known = false
@@ -173,6 +175,25 @@ public final class TaskBoard {
         known = true
     }
 
+    /// What is listed under an id: the task, or the suggestion that waits.
+    public struct Row: Equatable, Sendable {
+        let task: TaskInfo?
+        let suggestion: SuggestionInfo?
+    }
+
+    public func row(_ id: String) -> Row {
+        Row(task: tasks.first { $0.id == id }, suggestion: suggestions.first { $0.id == id })
+    }
+
+    /// Waits until the list says something else of `id` than `row`: the server sends it a moment after it answered the
+    /// request that changed it. Not for longer than `limit`, should there be nothing to send.
+    public func moved(_ id: String, from row: Row, within limit: Duration = .seconds(2)) async {
+        let deadline = ContinuousClock.now + limit
+        while self.row(id) == row, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// The write under way, for whoever has to wait for it (going to the background).
     public var pendingWrite: Task<Void, Never>? { io }
 
@@ -200,11 +221,11 @@ extension AppState {
     public var suggestions: [SuggestionInfo] { board.suggestions }
 }
 
-/// The list (the "For you" tab, the desktop's page): what needs the person
+/// The list (the inbox tab, the desktop's page): what needs the person
 /// now, what is set aside, what is done. The tasks come in the order they are listed (src/shared/task-view.ts), and where
 /// each goes is their `attention`: a list here is a filter, never a sort.
 public enum TaskInbox {
-    /// What needs nothing from the person, a page each behind "For you".
+    /// What needs nothing from the person, a page each behind the inbox.
     public enum Shelf: String, CaseIterable, Sendable {
         case running, parked, done
     }
@@ -257,23 +278,25 @@ public struct TaskParkTimes: Equatable, Sendable {
     public let laterToday: Date?
     /// 9:00 the next day.
     public let tomorrowMorning: Date
-    /// 9:00 next Monday (a week on when today is Monday).
-    public let nextMonday: Date
+    /// 9:00 on the day the next working week starts: the first after the region's weekend, Monday in most (a week on
+    /// when that is today).
+    public let nextWeek: Date
 
-    public static func at(_ now: Date, timeZone: TimeZone = .current) -> TaskParkTimes {
-        let cal = TaskDate.gregorianCalendar(timeZone: timeZone)
+    public static func at(_ now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> TaskParkTimes {
+        var cal = TaskDate.gregorianCalendar(timeZone: timeZone)
+        cal.locale = locale
         let today = cal.startOfDay(for: now)
         func day(_ offset: Int, hour: Int) -> Date {
             let start = cal.date(byAdding: .day, value: offset, to: today) ?? today
             return cal.date(bySettingHour: hour, minute: 0, second: 0, of: start) ?? start
         }
         let evening = day(0, hour: 18)
-        let weekday = cal.component(.weekday, from: now)
-        let toMonday = (9 - weekday) % 7
+        func isOff(_ offset: Int) -> Bool { cal.isDateInWeekend(day(offset, hour: 12)) }
+        let toWeekStart = (1...7).first { !isOff($0) && isOff($0 - 1) } ?? 7
         return TaskParkTimes(
             laterToday: now < evening.addingTimeInterval(-3600) ? evening : nil,
             tomorrowMorning: day(1, hour: 9),
-            nextMonday: day(toMonday == 0 ? 7 : toMonday, hour: 9)
+            nextWeek: day(toWeekStart, hour: 9)
         )
     }
 

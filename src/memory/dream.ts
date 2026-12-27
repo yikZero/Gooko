@@ -25,13 +25,12 @@ import { commitHomePaths, commitsSettled, memoryFiles, memoryIndex, readUserCont
 import { type ClientLanguage, clientError, errorText, isLocalText, type LocalText, localizer, pick } from "../client-errors.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
 import { runHeadlessPi } from "../gooko/headless-run.ts";
-import { clip } from "../gooko/helpers.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import { conversationSessionDir, type GookoHome } from "../home.ts";
 import { personLanguage } from "../reply-language.ts";
-import { loadSettings } from "../settings.ts";
+import { loadSettings, settingsFor } from "../settings.ts";
 import { MAX_SOURCE_MARKS, MEMORY_WORTH, NOTES_FILE, noteKey, noteLines, notesPath, readSeen, seenPath, sourceSeqs } from "../shared/memory-notes.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cut, safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { checkDream, removeNotes, takenNotes } from "./dream-check.ts";
 import { cleanMessageForRecall } from "./related.ts";
@@ -424,7 +423,7 @@ export class DreamRunner {
   #due(row: ConversationRow, now: number): boolean {
     const { store, host, home } = this.#deps;
     if ((row.kind !== "main" && row.kind !== "assistant") || row.status === "archived") return false;
-    if (!loadSettings(home).memoryDream.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
+    if (!settingsFor(home, row.userId).memoryDream.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
     if (host.isBusy(row.id) || now - (row.lastActivityAt ?? 0) < IDLE_MS) return false;
     const last = Number(store.kvGet(`dream:at:${row.id}`)) || undefined;
     return dreamDue(
@@ -534,9 +533,9 @@ export class DreamRunner {
     if (manual) this.#wanted.add(id);
     // One pass at a time: they are background work, never in a hurry.
     this.#chain = this.#chain
-      .then(() => {
-        if (!this.#stopped && !this.#held) return this.#dream(id, manual, Math.max(at, Date.now()));
-        if (this.#wanted.has(id) && !this.#stopped) {
+      .then(async () => {
+        if (!this.#stopped && !this.#held) await this.#dream(id, manual, Math.max(at, Date.now()));
+        else if (this.#wanted.has(id) && !this.#stopped) {
           this.#tell(
             id,
             "Gooko is updating, so memory wasn’t organized this time. Your notes are still safe.",
@@ -638,14 +637,14 @@ export class DreamRunner {
           ?.split("\n")
           .map((line) => line.trim())
           .find(Boolean);
-        const message = `dream: ${taken.size} notes, ${topics.length} files${summaryLine ? ` — ${clip(summaryLine.replace(/\s+/g, " "), 160)}` : ""}`;
+        const message = `dream: ${taken.size} notes, ${topics.length} files${summaryLine ? ` — ${cut(summaryLine.replace(/\s+/g, " "), 160)}` : ""}`;
         try {
           await commitHomePaths(home, [...files.keys()], message);
         } catch (error) {
           undo();
           throw clientError(
-            `Couldn’t save memory changes (${clip(error instanceof Error ? error.message : String(error), 120)})`,
-            `保存记忆更改失败（${clip(error instanceof Error ? error.message : String(error), 120)}）`,
+            `Couldn’t save memory changes (${cut(error instanceof Error ? error.message : String(error), 120)})`,
+            `保存记忆更改失败（${cut(error instanceof Error ? error.message : String(error), 120)}）`,
           );
         }
       }
@@ -663,7 +662,7 @@ export class DreamRunner {
     } catch (error) {
       const failures = (Number(store.kvGet(`dream:failures:${id}`)) || 0) + 1;
       store.kvSet(`dream:failures:${id}`, String(failures));
-      const reason = (language: ClientLanguage) => clip(errorText(error, language), 300);
+      const reason = (language: ClientLanguage) => cut(errorText(error, language), 300);
       // An automatic pass says nothing to the person until the third failure; the log has every one.
       console.error(`memory tidy-up of ${id} (${runId}) failed (${failures} in a row): ${reason("en")}`);
       // Another file over its budget comes first next time: what went wrong may be this one (cut too far, written to

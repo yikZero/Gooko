@@ -17,8 +17,9 @@ import { friendlyDeviceName } from "../../deviceName.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
+import { failureOf } from "../../requestError.ts";
 import { DrawerRow, DrawerSetting } from "./DrawerRow.tsx";
-import { errorText, settingsKeys } from "./queries.ts";
+import { settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -100,7 +101,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
       await queryClient.cancelQueries({ queryKey: settingsKeys.macApps });
       queryClient.setQueryData(settingsKeys.macApps, next);
     },
-    onError: (error) => client.showError(errorText(error)),
+    onError: (error) => client.showError(failureOf(error)),
   });
   if (only.length === 0) return null;
   if (isPending) {

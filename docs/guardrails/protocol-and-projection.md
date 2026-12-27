@@ -66,8 +66,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
-- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 6`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 7`, `defaultMaxBytes` 50 MiB. A cache whose
+- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 7`, `DEFAULT_MAX_BYTES` 100 MiB,
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 8`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.
@@ -84,9 +84,12 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   The app shows only which side to update (`apps/desktop/src/views/VersionGate.tsx`,
   `apps/ios/Gooko/Features/Home/OtherVersionView.swift`), keeps what it had cached, and takes nothing but answers from
   that server.
-- **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
+- **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`, `safeTail` or `cut`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
-  a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
+  a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame. Biome refuses the plain
+  slices that are surely on text (`scripts/biome/whole-characters.grit`); it cannot see the others.
+- **I9a What a command printed is text to read.** Its output, live or stored, and any log go to the apps through
+  `terminalText` (`src/shared/terminal-text.ts`), which takes out colors, link and cursor codes. The apps strip nothing.
 - **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back
   to the newest entry that begins a turn (`alignedEntries` in `src/conversation-runtime.ts`; `turnStartBetween` in
   `src/store-windows.ts` matches `opensTurn` in `src/shared/turn-start.ts`: an owner's user message, or a trigger stored
@@ -107,14 +110,15 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
   wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
 - **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
-  numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
+  numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
   filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
-  color out of a pull request's state, or writes a message to the model. Whether a routine has ended is said the same way
-  (`ended`, `hasEnded` in `src/routines/cron.ts`).
+  color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last
+  run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
 - **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the
-  moment its message is taken, and counts from the message that began it once that is stored
-  (`buildConversationState`). It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
+  moment its message is taken until its last entry is stored, and counts from the message that began it once that is
+  stored (`buildConversationState`). `streaming` stays on as long: an app drops what was streamed of the answer once it is
+  off, so any state sent before the answer is stored, whatever it is sent for, still says it. It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
   when such a message is stored. An app shows a turn as working by this field alone; `streaming` only says that the
   written answer is over, and `ConversationInfo.running` is for lists.
 - **I15 The list of conversations is sent as its changes.** `src/server-conversations.ts` keeps what each app was last

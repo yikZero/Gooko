@@ -6,6 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { type ClientLanguage, clientError, pick } from "../client-errors.ts";
 import type { PrInfo, SessionCommitInfo, SessionDiffFile, SessionDiffResponse } from "../protocol.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { git, run, validateGitRef } from "./common.ts";
 import { fetchPrInfo } from "./github.ts";
 import { changedFiles } from "./worktrees.ts";
@@ -694,7 +695,7 @@ export async function syncSessionBase(
       );
     const inProgress =
       Boolean(resolvedGitDir) && (mode === "merge" ? await there("MERGE_HEAD") : (await there("rebase-merge")) || (await there("rebase-apply")));
-    const msg = error instanceof Error ? error.message : String(error);
+    const msg = safeSlice(error instanceof Error ? error.message : String(error), 0, 240);
     if (inProgress) {
       const aborted = await run("git", ["-C", cwd, mode === "merge" ? "merge" : "rebase", "--abort"], { timeout: 30_000, env }).then(
         () => true,
@@ -702,16 +703,16 @@ export async function syncSessionBase(
       );
       if (aborted) {
         throw clientError(
-          `Syncing with ${safeBase} hit conflicts and was cancelled. Ask the assistant in chat to resolve them: ${msg.slice(0, 240)}`,
-          `同步 ${safeBase} 时发生冲突，已自动取消并恢复原状，可在对话中让助手协助解决：${msg.slice(0, 240)}`,
+          `Syncing with ${safeBase} hit conflicts and was cancelled. Ask the assistant in chat to resolve them: ${msg}`,
+          `同步 ${safeBase} 时发生冲突，已自动取消并恢复原状，可在对话中让助手协助解决：${msg}`,
           "conflict",
         );
       }
       throw clientError(
-        `Syncing with ${safeBase} failed and couldn’t be rolled back. Check git status in the working folder: ${msg.slice(0, 240)}`,
-        `同步 ${safeBase} 失败且未能自动恢复，请在工作目录检查 Git 状态：${msg.slice(0, 240)}`,
+        `Syncing with ${safeBase} failed and couldn’t be rolled back. Check git status in the working folder: ${msg}`,
+        `同步 ${safeBase} 失败且未能自动恢复，请在工作目录检查 Git 状态：${msg}`,
       );
     }
-    throw clientError(`Syncing with ${safeBase} failed: ${msg.slice(0, 240)}`, `同步 ${safeBase} 失败：${msg.slice(0, 240)}`);
+    throw clientError(`Syncing with ${safeBase} failed: ${msg}`, `同步 ${safeBase} 失败：${msg}`);
   }
 }

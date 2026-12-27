@@ -5,12 +5,12 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { clientError, errorText, type LocalText } from "../client-errors.ts";
 import { REFUSALS } from "../command-refusals.ts";
-import { clip } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { branchExists, git } from "../projects/common.ts";
 import { fetchPrInfo, loadProjects, mergedPrCoversBranch, PORT_SPAN, type Project, sessionSlug, worktreeBranches } from "../projects.ts";
 import type { SessionWorkspace } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { sessionClosing, sessionFoldersBusy, withSessionFolders } from "./folders.ts";
 import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree } from "./layout.ts";
@@ -146,7 +146,7 @@ export function reviveSession(ctx: SessionLifecycleContext, id: string, setupDon
   ctx.trackJob(
     withSessionFolders(id, () => prepareAgain(ctx, id, project, setupDone)).catch((error: unknown) => {
       if (ctx.store.conversation(id)?.status !== "preparing") return;
-      ctx.store.setStatus(id, "failed", clip(errorText(error, personLanguage(ctx.home, ctx.store, row.userId)), 600));
+      ctx.store.setStatus(id, "failed", cut(errorText(error, personLanguage(ctx.home, ctx.store, row.userId)), 600));
       ctx.host.listChanged();
     }),
   );

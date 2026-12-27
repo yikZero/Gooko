@@ -3,6 +3,7 @@
 import { ClientError, clientError } from "../client-errors.ts";
 import { MCP_VALUE_KEPT, type McpServerConfig, type McpSignIn } from "../protocol.ts";
 import { SECRET_LIKE } from "../shared/memory-notes.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { secretReference } from "../shared/secret-reference.ts";
 import type { SecretVault } from "../vault/secrets.ts";
 import { endpoint, SENSITIVE_KEY, secretCommand, signsIn } from "./agent.ts";
@@ -93,7 +94,7 @@ export function sealCredentials(
     for (let n = 2; !replaces && (used.has(name) || vault.hasPermanent(name)); n += 1) name = `${base}_${n}`;
     used.add(name);
     const scheme = AUTH_SCHEME.exec(value.trim());
-    vault.savePermanent({ name, value: scheme ? scheme[2]! : value, label: `MCP ${entry.name}: ${key}`.slice(0, 80) });
+    vault.savePermanent({ name, value: scheme ? scheme[2]! : value, label: safeSlice(`MCP ${entry.name}: ${key}`, 0, 80) });
     return secretCommand(userId, { secret: name, ...(scheme ? { prefix: `${scheme[1]} ` } : {}) });
   };
   const sealed = (field: "headers" | "env", record: Readonly<Record<string, string>> | undefined) =>

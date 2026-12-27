@@ -11,9 +11,9 @@ import { fileURLToPath } from "node:url";
 import { ConversationHost } from "../../src/conversations.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
-import type { ServerMessage } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
-import { tmpRoot, within } from "../helpers.ts";
+import { tmpRoot } from "../helpers.ts";
+import { idle } from "./harness.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
 
@@ -50,25 +50,10 @@ test("real Pi E2E subagent: reads real files in its own context, runs in paralle
   ensurePersonPiDir(home, owner);
   host.create(conv, "session", repo, "E2E Subagent", owner);
 
-  let settledTurns = 0;
-  let onSettled: (() => void) | undefined;
-  const unwatch = host.watchConversation(conv, (msg: ServerMessage) => {
-    if (msg.t === "live" && (msg.event as { type?: unknown }).type === "agent_settled") {
-      settledTurns += 1;
-      onSettled?.();
-    }
-  });
   const turn = async (key: string, message: string) => {
-    const before = settledTurns;
-    const settled = new Promise<void>((resolve) => {
-      onSettled = () => {
-        if (settledTurns > before) resolve();
-      };
-    });
     const ack = await host.command(key, conv, { type: "prompt", message });
     assert.deepEqual(ack, { t: "ack", key, status: "accepted", disposition: "started" });
-    await within(settled, 30_000, key);
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await idle(host, conv);
   };
   const subagentResults = (): ToolResultEntry[] =>
     store
@@ -130,7 +115,6 @@ test("real Pi E2E subagent: reads real files in its own context, runs in paralle
       await host.sessionEntryIds(conv),
     );
   } finally {
-    unwatch();
     await host.drainAll(5_000);
     store.close();
     rmSync(root, { recursive: true, force: true });

@@ -13,6 +13,9 @@ import { type ClientLanguage, clientError, localizer, pick } from "../client-err
 import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
+import { cut, safeSlice } from "../shared/message-format.ts";
+import { terminalText } from "../shared/terminal-text.ts";
+import { killCommand } from "../signals.ts";
 import type { Store } from "../store.ts";
 import { DEFAULT_ROUTINE_TIMEOUT_MINUTES } from "../store-format.ts";
 import { validateSecretName } from "../vault/secrets.ts";
@@ -21,7 +24,7 @@ import { computeNextRun, DEFAULT_TIMEZONE, nextWatchCheck, parseCron, validateTi
 import type { ScheduleRow } from "./store.ts";
 import { failureStreakAlert } from "./streak.ts";
 
-export { computeNextRun, hasEnded, nextCronTime, nextWatchCheck, parseCron, upcomingRuns, WATCH_DEFAULT_DAYS } from "./cron.ts";
+export { computeNextRun, hasEnded, lastAmiss, nextCronTime, nextWatchCheck, parseCron, upcomingRuns, WATCH_DEFAULT_DAYS } from "./cron.ts";
 export { clearRoutineFailureStreak } from "./streak.ts";
 
 const MAX_PRECHECK_BYTES = 64 * 1024;
@@ -133,7 +136,7 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
     id,
     userId: input.userId,
     name,
-    description: (input.description ?? "").trim().slice(0, 240),
+    description: safeSlice((input.description ?? "").trim(), 0, 240),
     enabled,
     kind: input.kind,
     ...(cronExpr ? { cronExpr } : {}),
@@ -207,10 +210,7 @@ export function runPrecheckScript(
     let timedOut = false;
     let aborted = false;
     const killGroup = () => {
-      try {
-        if (child.pid) process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
-      } catch {}
+      if (child.pid) killCommand(child.pid);
     };
     const onAbort = () => {
       aborted = true;
@@ -230,7 +230,7 @@ export function runPrecheckScript(
       cleanup();
       const tail = outDec.end() + errDec.end();
       if (tail && bytes < 8192) chunks.push(tail);
-      const output = chunks.join("").trim().slice(0, 8000);
+      const output = safeSlice(terminalText(chunks.join("")).trim(), 0, 8000);
       if (aborted) resolve({ status: "error", exitCode: code, output: say("Gooko is stopping", "Gooko 正在停止") });
       else if (timedOut) {
         const seconds = Math.round(timeoutMs / 1000);
@@ -605,7 +605,7 @@ export class RoutineScheduler {
         if (scriptOnly) {
           commitCursor(cursors);
           const output = check.output || say("The script finished", "脚本已完成");
-          const summary = output.length > 500 ? `${output.slice(0, 500)}…` : output;
+          const summary = cut(output, 500);
           const deliverTo = this.#deliveryTarget(schedule);
           this.#store.finishScheduleRun(runId, { finishedAt: Date.now(), status: "ok", summary, result: output, deliverTo });
           this.#store.updateScheduleAfterRun(schedule.id, { lastRunAt: startedAt, lastStatus: "ok", lastSummary: summary });

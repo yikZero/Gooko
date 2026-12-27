@@ -1,5 +1,5 @@
 // Settings → General: local preferences on this computer — Appearance and Interaction. About you, reply language, and
-// Memory live under Profile & memory; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
+// Memory live under Profile and Memory & tasks; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
 
 import * as stylex from "@stylexjs/stylex";
 import { useId, useState } from "react";

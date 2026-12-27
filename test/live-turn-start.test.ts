@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { assembleTurnBase, mergeTurnDraft } from "../apps/desktop/src/turnAssembly.ts";
-import { beginStartingRun, takeActiveRunForExit } from "../src/conversation-runs.ts";
+import { beginStartingRun, finishSettlingRun, onRunAgentSettled, onRunAgentStart, takeActiveRunForExit } from "../src/conversation-runs.ts";
 import { buildConversationState, createRuntime } from "../src/conversation-runtime.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
@@ -48,6 +48,30 @@ test("a turn is going from the moment its run opens, and counts from its own mes
 
   takeActiveRunForExit(runtime.runs);
   assert.equal(since(), undefined);
+  store.close();
+});
+
+// The bug: a compaction that began right after the answer said "no turn" before the answer was stored, and the apps, which
+// drop what was streamed at that word, showed the conversation without its newest answer for a moment.
+test("a turn that ended goes on for the apps until its answer is stored, whatever else changes the state meanwhile", () => {
+  const dir = scratch("turn-being-stored");
+  const store = testStore(join(dir, "app.sqlite"));
+  const runtime = createRuntime("s1", false);
+  const state = () => buildConversationState(runtime, store);
+  beginStartingRun(runtime.runs, "prompt", 0, "r1", RUN);
+  onRunAgentStart(runtime.runs, 0);
+  const run = onRunAgentSettled(runtime.runs)!;
+
+  runtime.process = "compacting";
+  assert.deepEqual([state().compacting, state().streaming, state().turnStartedAt], [true, true, RUN]);
+  // The next message opens its run while the answer before it is still to be stored: that answer stays on the screen.
+  const next = beginStartingRun(runtime.runs, "prompt", 1, "r2", RUN + 1_000)!;
+  assert.deepEqual([state().streaming, state().turnStartedAt], [true, next.startedAt]);
+  run.synced = true;
+  assert.deepEqual([state().streaming, state().turnStartedAt], [false, next.startedAt]);
+  finishSettlingRun(runtime.runs, "r1");
+  takeActiveRunForExit(runtime.runs);
+  assert.deepEqual([state().streaming, state().turnStartedAt], [false, undefined]);
   store.close();
 });
 

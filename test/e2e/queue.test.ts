@@ -5,9 +5,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { ClientContext, QueuedMessage } from "../../src/protocol.ts";
-import { tmpRoot } from "../helpers.ts";
+import { tmpRoot, until } from "../helpers.ts";
 import { realPi } from "./harness.ts";
 import { promptLab } from "./prompt-lab.ts";
 
@@ -164,9 +163,6 @@ test("real Pi E2E queue: messages still show as waiting, and are answered, after
 }, async () => {
   const lab = await promptLab("queue-leak", { mcp: false });
   const { host, store } = lab;
-  const until = async (what: () => boolean) => {
-    while (!what()) await sleep(5);
-  };
   const id = lab.gooko.createSession({ userId: lab.owner, project: lab.project, title: "leak", origin: "owner" });
   await until(() => store.conversation(id)?.status === "ready");
   lab.api.reply = (request) =>

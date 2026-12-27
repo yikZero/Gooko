@@ -2,7 +2,7 @@
 // plus extracted provider message and bounded raw details, shared by server projection and tests.
 
 import type { ModelErrorKind } from "../protocol.ts";
-import { safeSlice } from "./message-format.ts";
+import { cut } from "./message-format.ts";
 
 export interface ClassifiedModelError {
   readonly kind?: ModelErrorKind;
@@ -60,10 +60,6 @@ const RULES: readonly [ModelErrorKind, (status: number | undefined, text: string
   ["rejected", (status, text) => status === 400 || status === 404 || status === 422 || /invalid_request_error/i.test(text)],
 ];
 
-function capText(text: string, max: number): string {
-  return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
-}
-
 export function readModelError(raw: string): ClassifiedModelError {
   const text = raw.trim();
   const statusMatch = /^(\d{3})\b/.exec(text);
@@ -74,7 +70,7 @@ export function readModelError(raw: string): ClassifiedModelError {
   const kind = RULES.find(([, matches]) => matches(status, haystack))?.[0];
   return {
     ...(kind ? { kind } : {}),
-    message: capText(rawMessage, MAX_ERROR_MESSAGE_CHARS),
-    raw: capText(text, MAX_ERROR_RAW_CHARS),
+    message: cut(rawMessage, MAX_ERROR_MESSAGE_CHARS),
+    raw: cut(text, MAX_ERROR_RAW_CHARS),
   };
 }

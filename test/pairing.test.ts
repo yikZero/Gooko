@@ -24,7 +24,7 @@ import type { HostInfo, ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { normalizeServerUrl } from "../src/shared/pairing-text.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, testStore } from "./helpers.ts";
+import { PATIENCE_MS, scratch, testStore } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 interface TestConnection {
@@ -306,9 +306,9 @@ test("the desktop app is local to its own host by showing the local secret in he
   const store = testStore(join(dir, "app.sqlite"));
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
-  const port = 18000 + Math.floor(Math.random() * 20000);
   const secret = "s".repeat(64);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", localSecret: () => secret });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", localSecret: () => secret });
+  const { port } = server;
   const isLocal = (getLocalSecret?: () => string | undefined) =>
     new Promise<boolean | undefined>((resolve, reject) => {
       const { token } = store.registerDevice("Mac");
@@ -316,7 +316,7 @@ test("the desktop app is local to its own host by showing the local secret in he
       const timer = setTimeout(() => {
         conn.close();
         reject(new Error("no welcome"));
-      }, 5000);
+      }, PATIENCE_MS);
       conn.on("message", (message) => {
         if (message.t !== "welcome") return;
         clearTimeout(timer);
@@ -334,33 +334,23 @@ test("the desktop app is local to its own host by showing the local secret in he
   }
 });
 
-test("the desktop keeps at most 16 addresses: the working one, those the host announces, then names before old IPs", () => {
-  const old = Array.from({ length: 15 }, (_, i) => `wss://192.168.1.${i + 10}:4801`);
-  const conn = new transport.Connection({ urls: ["wss://192.168.1.3:4801", ...old, "wss://host.local:4801"], fp: "AA", token: "t" });
-  conn.close();
-  conn.mergeHostUrls({ lanAddresses: ["192.168.1.3", "100.64.0.3"], publicUrls: ["wss://gooko.example.com", "ws://ignored:4801"] });
-  assert.deepEqual(conn.candidateUrls, [
-    "wss://192.168.1.3:4801",
-    "wss://gooko.example.com",
-    "wss://100.64.0.3:4801",
-    "wss://host.local:4801",
-    ...old.slice(0, 12),
-  ]);
+test("the addresses kept of a host: at most 16, and what goes first is what it had longest ago, as on iOS", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("./fixtures/host-addresses.json", import.meta.url), "utf8")) as {
+    cases: { name: string; known: string[]; host: Partial<HostInfo>; kept: string[] }[];
+  };
+  for (const { name, known, host, kept } of cases) {
+    const conn = new transport.Connection({ urls: known, fp: "AA", token: "t" });
+    conn.close();
+    conn.mergeHostUrls(host);
+    assert.deepEqual(conn.candidateUrls, kept, name);
+  }
 });
 
-test("the host's LAN addresses are reached at the port it listens on, not the port of a public name", () => {
-  const viaPublicName = () => {
-    const conn = new transport.Connection({ urls: ["wss://gooko.example.com:8443"], fp: "AA", token: "t" });
-    conn.close();
-    return conn;
-  };
-  const conn = viaPublicName();
-  conn.mergeHostUrls({ port: 4801, lanAddresses: ["192.168.1.3", "100.64.0.3"], publicUrls: [] });
-  assert.deepEqual(conn.candidateUrls, ["wss://gooko.example.com:8443", "wss://192.168.1.3:4801", "wss://100.64.0.3:4801"]);
-  // A host from before the field: the working address's port stands in, as it did.
-  const legacy = viaPublicName();
-  legacy.mergeHostUrls({ lanAddresses: ["192.168.1.3"], publicUrls: [] });
-  assert.deepEqual(legacy.candidateUrls, ["wss://gooko.example.com:8443", "wss://192.168.1.3:8443"]);
+test("a host that does not say its port is reached at the port of the working address", () => {
+  const conn = new transport.Connection({ urls: ["wss://gooko.example.com:8443"], fp: "AA", token: "t" });
+  conn.close();
+  conn.mergeHostUrls({ lanAddresses: ["192.168.1.3"], publicUrls: [] });
+  assert.deepEqual(conn.candidateUrls, ["wss://gooko.example.com:8443", "wss://192.168.1.3:8443"]);
 });
 
 test("the pairing store keeps the last call: a save overtaken by a newer save or by clear writes nothing", async () => {

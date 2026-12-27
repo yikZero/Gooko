@@ -29,6 +29,7 @@ struct GookoApp: App {
             .onOpenURL { url in
                 appState.handleDeepLink(url)
             }
+            .saysAlreadyPaired(appState)
             .onContinueUserActivity(HandoffActivity.type) { open($0) }
             .onContinueUserActivity("INSendMessageIntent") { open($0) }
             .onChange(of: SystemEntry.shared.route, initial: true) { _, route in

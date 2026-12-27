@@ -51,6 +51,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "waiting": true,
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,
@@ -248,6 +249,7 @@
           "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
+          "sourceLabel": "example.com · 12",
           "fromRoutine": true,
           "createdAt": 1765000000000,
           "expiresAt": 1765432000000
@@ -393,6 +395,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "waiting": true,
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,
@@ -646,6 +649,7 @@
           "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
+          "sourceLabel": "example.com · 12",
           "fromRoutine": true,
           "createdAt": 1765000000000,
           "expiresAt": 1765432000000
@@ -2547,6 +2551,33 @@
         "indexing": {
           "done": 3,
           "total": 10
+        }
+      }
+    }
+  },
+  {
+    "name": "response, automatic features",
+    "message": {
+      "t": "response",
+      "key": "r4",
+      "result": {
+        "autoFollowPrs": true,
+        "settings": {
+          "memoryCapture": {
+            "enabled": false
+          },
+          "memoryRecall": {
+            "enabled": true
+          },
+          "memoryDream": {
+            "enabled": false
+          },
+          "settleCheck": {
+            "enabled": true
+          },
+          "suggestions": {
+            "enabled": false
+          }
         }
       }
     }

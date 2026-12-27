@@ -6,7 +6,7 @@ import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
 
 /**
  * The mark before a task's title: a dot (it has stopped on the person; there is something to look at; done), a spinner,
- * or none. `waiting` is the one in color, so it is kept for the tasks the number beside "For you" counts (`taskCountsOf`).
+ * or none. `waiting` is the one in color, so it is kept for the tasks the number beside the inbox counts (`taskCountsOf`).
  */
 export type TaskMarkKind = "waiting" | "running" | "news" | "none" | "done";
 
@@ -22,16 +22,13 @@ const MARK: Record<TaskInfo["attention"], TaskMarkKind> = {
 
 export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind => MARK[task.attention];
 
-/** The mark of a session in search: its task's, as in the sidebar, and what only the session knows (its setup, a message not sent). */
+/** The mark of a session in search: what its task waits on, as in the sidebar, then that it runs or has a reply nobody read. */
 export function sessionMark(
-  info: Pick<ConversationInfo, "running" | "setup" | "unsentMessage" | "unsentFiles" | "unread"> | undefined,
+  info: Pick<ConversationInfo, "running" | "setup" | "unread"> | undefined,
   task: Pick<TaskInfo, "attention"> | undefined,
 ): TaskMarkKind {
   if (task && waitsOnPerson(task)) return markOf(task);
   if (info?.running || info?.setup === "preparing") return "running";
-  if (info?.setup === "failed") return "waiting";
-  // The first message was not delivered after setup; the composer waits for a resend.
-  if (info?.setup === "ready" && (info.unsentMessage || info.unsentFiles?.length)) return "waiting";
   return info?.unread ? "news" : "none";
 }
 

@@ -35,7 +35,7 @@ struct TaskParkSheet: View {
                         choice(L10n.t("tasks.park.laterToday"), at: later)
                     }
                     choice(L10n.t("tasks.park.tomorrow"), at: times.tomorrowMorning)
-                    choice(L10n.t("tasks.park.nextMonday"), at: times.nextMonday)
+                    choice(L10n.t("tasks.park.nextWeek"), at: times.nextWeek)
                     Button {
                         if reduceMotion {
                             picking.toggle()

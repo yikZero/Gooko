@@ -58,6 +58,35 @@ private final class MockBackgroundTaskController: BackgroundTaskController {
 @MainActor
 @Suite("AppState background sync")
 struct AppStateBackgroundTests {
+    @Test(
+        "A pairing link opened on a paired device is refused and forgotten; on one that is not, it waits to be confirmed"
+    )
+    func pairLinkWhilePaired() async throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+            try? FileManager.default.removeItem(at: fixture.cacheURL)
+        }
+        let link = SafePairingLink(
+            link: "gooko://pair#x", urls: ["wss://host.local:7777"], fp: "sha256:00", code: "code")
+        fixture.appState.pendingPairLink = link
+        #expect(fixture.appState.refusePairLink())
+        // Kept, it would come up on its own the next time the device is unpaired.
+        #expect(fixture.appState.pendingPairLink == nil)
+        #expect(!fixture.appState.refusePairLink())
+
+        // Its computer took it off its devices: the link is what gets it back in, once it is paired again.
+        await fixture.appState.handleTransportEvent(.statusChanged(.revoked))
+        fixture.appState.pendingPairLink = link
+        #expect(!fixture.appState.refusePairLink())
+        #expect(fixture.appState.pendingPairLink == link)
+
+        let unpaired = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        unpaired.pendingPairLink = link
+        #expect(!unpaired.refusePairLink())
+        #expect(unpaired.pendingPairLink == link)
+    }
+
     private func makeFixture() throws -> (
         appState: AppState,
         connection: GookoConnection,
@@ -163,7 +192,7 @@ struct AppStateBackgroundTests {
             pushStarted?.resume()
             pushStarted = nil
             do {
-                try await Task.sleep(for: .seconds(30))
+                try await Task.sleep(for: .seconds(600))
                 return true
             } catch {
                 pushCancelled = true
@@ -187,7 +216,7 @@ struct AppStateBackgroundTests {
         fixture.backgroundTasks.expire(taskId)
         #expect(fixture.backgroundTasks.endedIds == [taskId])
 
-        try? await Task.sleep(for: .milliseconds(50))
+        await waitUntil { pushCancelled }
         #expect(pushCancelled)
         #expect(fixture.backgroundTasks.endedIds == [taskId])
 
@@ -219,17 +248,11 @@ struct AppStateBackgroundTests {
         fixture.appState.homeCacheIO = Task { await gate.value }
 
         fixture.appState.handleSceneBackground()
-        let deadline = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < deadline, await fixture.connection.isBackgrounded == false {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await waitUntil { await fixture.connection.isBackgrounded }
         #expect(await fixture.connection.isBackgrounded)
 
         fixture.appState.handleSceneActive()
-        let back = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < back, await fixture.connection.isBackgrounded {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await waitUntil { await !fixture.connection.isBackgrounded }
         #expect(await fixture.connection.isBackgrounded == false, "the connection waited for the cache writes")
 
         release?.resume()
@@ -273,10 +296,7 @@ struct AppStateBackgroundTests {
         await gate.value
         // Both goings away are done, then the return that waited for them (its connection part: see above).
         await fixture.appState.backgroundAwayTask?.value
-        let back = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < back, await fixture.connection.isBackgrounded {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await waitUntil { await !fixture.connection.isBackgrounded }
         try? await Task.sleep(for: .milliseconds(200))
         #expect(await fixture.connection.isBackgrounded == false, "a late going away backgrounded the connection again")
 
@@ -298,7 +318,7 @@ struct AppStateBackgroundTests {
             pushStarted?.resume()
             pushStarted = nil
             do {
-                try await Task.sleep(for: .seconds(30))
+                try await Task.sleep(for: .seconds(600))
                 return true
             } catch {
                 pushCancelled = true
@@ -319,11 +339,10 @@ struct AppStateBackgroundTests {
         fixture.appState.handleSceneActive()
         #expect(fixture.backgroundTasks.endedIds == [taskId])
 
-        // Both happen on a task of their own: give a slow machine time, but not forever.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < deadline {
-            if pushCancelled, await fixture.connection.isBackgrounded == false { break }
-            try? await Task.sleep(for: .milliseconds(20))
+        // Both happen on a task of their own.
+        await waitUntil {
+            let away = await fixture.connection.isBackgrounded
+            return pushCancelled && !away
         }
         #expect(pushCancelled)
         // What the app saw, for a failure that only a CI simulator has shown so far.

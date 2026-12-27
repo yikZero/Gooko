@@ -46,12 +46,13 @@ import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
 import { queryClient } from "./queryClient.ts";
+import { failureOf } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
 import { soulDrafts } from "./views/assistant/soulDrafts.ts";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
-import { clearScrollMemory } from "./views/conversation/scrollMemory.ts";
+import { clearScrollMemory, showLatest } from "./views/conversation/scrollMemory.ts";
 import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
@@ -161,6 +162,16 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
   const models = useModels(client, connected);
+  // The list names the default an assistant follows. When that is changed elsewhere (another device, the admin), this
+  // window sees only the assistants' models change.
+  const assistantModels = useClient(client, () =>
+    client.conversations
+      .filter((c) => c.kind !== "session")
+      .map((c) => `${c.id}:${c.model ?? ""}`)
+      .join("\n"),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the change is the trigger
+  useEffect(() => resetModels(), [assistantModels]);
   const [page, setPageState] = useState<Page>({ kind: "conversation", id: "" });
   const [keptConv, setKeptConv] = useState<Extract<Page, { kind: "conversation" }> | null>(null);
   const currentPageRef = useRef<Page>({ kind: "conversation", id: "" });
@@ -278,6 +289,9 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const pendingSelect = useClient(client, () => client.pendingSelect);
   useEffect(() => {
     if (!pendingSelect) return;
+    // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
+    showLatest(pendingSelect);
+    setCommandOpen(false);
     setPage({ kind: "conversation", id: pendingSelect });
     client.consumeSelect();
   }, [pendingSelect, setPage]);
@@ -327,7 +341,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     const conv = client.conversations.find((c) => c.id === id);
     if (conv?.setup === "preparing") {
       void client.request("sessions.setup.cancel", { id: id }).catch((reason) => {
-        client.showError(reason instanceof Error ? reason.message : String(reason));
+        client.showError(failureOf(reason));
       });
       return;
     }
@@ -403,6 +417,8 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   }, [mainConversation, assistants]);
   useEffect(() => {
     if (!connected) return;
+    // A page that asked while the connection was gone shows why it failed: ask again for what is on screen.
+    void queryClient.refetchQueries({ type: "active", predicate: (query) => query.state.status === "error" }, { cancelRefetch: false });
     // Also the settings snapshot, so Settings opens on it.
     void queryClient.query(snapshotQuery(client)).catch(() => {});
   }, [connected]);

@@ -5,6 +5,7 @@ public struct SecretsSettingsView: View {
 
     @State private var snapshot = SecretsSnapshot.empty
     @State private var loading = true
+    @State private var loaded = false
     @State private var errorMessage: String?
     @State private var showAddSheet = false
     @State private var updatingSecret: PermanentSecretInfo?
@@ -48,9 +49,7 @@ public struct SecretsSettingsView: View {
         .refreshable {
             await reload()
         }
-        .task {
-            await reload()
-        }
+        .loads(appState, isLoaded: loaded) { await reload() }
         .sheet(isPresented: $showAddSheet) {
             ChatSecretInjectSheet(appState: appState, conversationId: nil) { updated in
                 snapshot = updated
@@ -263,6 +262,7 @@ public struct SecretsSettingsView: View {
         defer { loading = false }
         do {
             snapshot = try await appState.listSecrets()
+            loaded = true
         } catch {
             if let text = error.textUnlessCancelled { errorMessage = text }
         }
@@ -276,7 +276,7 @@ public struct SecretsSettingsView: View {
             snapshot = try await appState.deleteSecret(
                 name: item.name, scope: "temporary", conversation: item.conversationId)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -287,7 +287,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.revokeConversationSecrets(scope: "temporary")
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -298,7 +298,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.deleteSecret(name: item.name, scope: "permanent")
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

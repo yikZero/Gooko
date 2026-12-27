@@ -8,11 +8,14 @@ struct ReplySenderTests {
     private static let welcome = #"{"t":"welcome","conversations":[],"projects":[],"badge":2}"#
     private let pairing = StoredPairing(urls: [url], fp: "fp", token: "token", deviceId: "phone", lastGoodURL: url)
 
-    private func send(answers: [String], welcome: String = welcome) async -> (ReplySender.Outcome, [[String: Any]]) {
+    /// `giveUpAfter`: long where an answer comes, so that a busy simulator does not turn it into "not sent".
+    private func send(answers: [String], welcome: String = welcome, giveUpAfter: Duration = .seconds(600)) async -> (
+        ReplySender.Outcome, [[String: Any]]
+    ) {
         let dialer = MockDialer(behaviors: [Self.url: .succeedAfter(.zero, incoming: [welcome] + answers)])
         let sender = ReplySender(
             connection: GookoConnection(dialer: dialer), askAgainAfter: .milliseconds(50),
-            giveUpAfter: .milliseconds(400))
+            giveUpAfter: giveUpAfter)
         let outcome = await sender.send("On it", to: "main_a", over: pairing, key: "k1")
         let sent = dialer.createdSockets.flatMap(\.sentTexts).compactMap {
             try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
@@ -40,7 +43,7 @@ struct ReplySenderTests {
     }
 
     @Test func withoutAnAnswerItAsksAgainUnderTheSameKeyThenSaysNotSent() async {
-        let (outcome, sent) = await send(answers: [])
+        let (outcome, sent) = await send(answers: [], giveUpAfter: .seconds(2))
         #expect(outcome == .notSent)
         let commands = sent.filter { $0["t"] as? String == "command" }
         #expect(commands.count > 1)

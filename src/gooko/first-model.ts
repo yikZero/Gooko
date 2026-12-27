@@ -6,6 +6,7 @@
 import { type ClientLanguage, clientError, errorText } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import type { ModelAuthManager } from "../model-auth/manager.ts";
 import { readModelTest, testModel } from "../model-auth/test.ts";
 import type { ModelProvider, ModelTest } from "../model-auth/types.ts";
 import type { AssistantInfo } from "../protocol.ts";
@@ -31,7 +32,7 @@ export interface FirstModelOptions {
   /** The conversations that wait for a model try again. */
   readonly poke: () => void;
   readonly stopped: () => boolean;
-  readonly test?: (home: GookoHome, model: string) => Promise<ModelTest>;
+  readonly test: (model: string) => Promise<ModelTest>;
 }
 
 export class FirstModel {
@@ -95,8 +96,9 @@ export class FirstModel {
 
   /** The defaults: for the main conversation, assistants and tasks. */
   #chosen(): string[] {
-    const settings = settingsFor(this.#o.home, this.#o.store.accounts.owner().id);
-    return [mainUses(settings).model, assistantUses(settings).model, settings.model];
+    const { home, store } = this.#o;
+    const owner = store.accounts.owner().id;
+    return [mainUses(home, owner).model, assistantUses(home, owner).model, settingsFor(home, owner).model];
   }
 
   /** No account, or a choice only the person can make. */
@@ -105,7 +107,7 @@ export class FirstModel {
   }
 
   async #settle(looked: () => void): Promise<void> {
-    const { home, store, signedIn, modelsFetched, available, use, poke, test = testModel } = this.#o;
+    const { home, store, signedIn, modelsFetched, available, use, poke, test } = this.#o;
     const reaches = (providers: readonly string[]) => (model: string) => providers.includes(model.split("/")[0] ?? "");
     let providers = await signedIn();
     if (providers.length === 0) return this.#nothing();
@@ -142,7 +144,7 @@ export class FirstModel {
     // Asked for while this one was being saved: over this one, then.
     if (this.#asked && this.#asked !== asked) this.#asked.over = this.#chosen().join();
     if (this.#again || !this.#due()) return;
-    if ((await test(home, model)).ok) poke();
+    if ((await test(model)).ok) poke();
   }
 }
 
@@ -153,6 +155,7 @@ export function createGreeting({
   host,
   providers,
   modelsFetched,
+  ask,
   assistants,
   stopped,
 }: {
@@ -161,6 +164,7 @@ export function createGreeting({
   readonly host: ConversationHost;
   readonly providers: () => Promise<readonly ModelProvider[]>;
   readonly modelsFetched: () => Promise<void>;
+  readonly ask: ModelAuthManager["ask"];
   readonly assistants: () => AssistantInfo[];
   readonly stopped: () => boolean;
 }): { greeter: Greeter; firstModel: FirstModel } {
@@ -185,6 +189,7 @@ export function createGreeting({
     available: () => host.availableModels(),
     use: (model) => saveDefaultModel({ home, store, host, assistants }, model),
     poke: () => greeter.poke(),
+    test: (model) => testModel(home, model, ask),
     stopped,
   });
   return { greeter, firstModel };

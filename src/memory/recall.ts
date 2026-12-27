@@ -7,7 +7,8 @@ import { projectUserText } from "../files/user-entry.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { parseCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
-import { loadSettings } from "../settings.ts";
+import { settingsFor } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { cleanMessageForRecall, formatAutoRecall } from "./related.ts";
 import type { MemoryScope } from "./search-index.ts";
@@ -74,8 +75,6 @@ const textOf = (content: unknown): string =>
           .join("\n")
       : "";
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
-
 /** Total character budget returned by one `read_history` call so a single span cannot flood context. */
 export const MAX_READ_HISTORY_CHARS = 24_000;
 
@@ -127,20 +126,20 @@ function entryLine(seq: number, raw: unknown, commandMessage?: string, meta?: { 
   const formatted = formatLocalTimestamp(e?.timestamp);
   const when = formatted ? `${formatted} ` : "";
   if (e?.type === "compaction") return `#${seq} ${when}(compacted here)`;
-  if (e?.type === "custom_message" && e.display) return `#${seq} ${when}note: ${clip(textOf(e.content), 1500)}`;
+  if (e?.type === "custom_message" && e.display) return `#${seq} ${when}note: ${cut(textOf(e.content), 1500)}`;
   const m = e?.type === "message" ? e.message : undefined;
   if (!m) return undefined;
   if (m.role === "user") {
     const clean = projectUserText(textOf(m.content), commandMessage, {
       stripCommandKey: Boolean(meta?.commandKey),
     });
-    return `#${seq} ${when}person: ${clip(clean, 4000)}`;
+    return `#${seq} ${when}person: ${cut(clean, 4000)}`;
   }
   if (m.role === "assistant") {
     const text = textOf(m.content);
-    return text ? `#${seq} ${when}you: ${clip(text, 4000)}` : undefined;
+    return text ? `#${seq} ${when}you: ${cut(text, 4000)}` : undefined;
   }
-  if (m.role === "toolResult") return `#${seq} ${when}${m.toolName ?? "tool"} result: ${clip(textOf(m.content), 600)}`;
+  if (m.role === "toolResult") return `#${seq} ${when}${m.toolName ?? "tool"} result: ${cut(textOf(m.content), 600)}`;
   return undefined;
 }
 
@@ -247,13 +246,13 @@ export function readHistory(
 
 /** Automatic per-turn recall from the conversation's own memory/ (main & assistants only). */
 export function autoRecall(
-  home: Pick<GookoHome, "root">,
+  home: Pick<GookoHome, "root" | "piDir">,
   store: Store,
   row: ConversationRow,
   input: { text?: unknown; exclude?: unknown },
 ): { readonly text?: string; readonly keys: string[] } {
   if (row.kind !== "main" && row.kind !== "assistant") return { keys: [] };
-  if (!loadSettings(home).memoryRecall.enabled || store.accounts.user(row.userId)?.status !== "active") return { keys: [] };
+  if (!settingsFor(home, row.userId).memoryRecall.enabled || store.accounts.user(row.userId)?.status !== "active") return { keys: [] };
   const text = typeof input.text === "string" ? input.text : "";
   if (!text.trim()) return { keys: [] };
   const cmdKey = parseCommandKeyMarker(text);

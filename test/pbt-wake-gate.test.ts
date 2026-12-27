@@ -13,7 +13,7 @@ import type { WakeClaimMessage } from "../src/background/source.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import { Jobs } from "../src/jobs/jobs.ts";
 import { PrFollower } from "../src/sessions/pr-follow.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 propTest(
   "WakeGate.check strictly enforces archived > awaiting > running > no_slot > transient_busy > ok",
@@ -149,10 +149,7 @@ test("BackgroundPump delivers a deferred job wake on unblock without polling", a
   try {
     jobs.start();
     const started = jobs.run(row, { command: "echo hi-from-wg", description: "wg-job" });
-    for (let i = 0; i < 40; i += 1) {
-      if (jobs.list(row).find((j) => j.id === started.id)?.state !== "running") break;
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    await until(() => jobs.list(row).find((j) => j.id === started.id)?.state !== "running");
     // Blocked while awaiting owner input: zero wakes sent, job still pending.
     assert.equal(delivered.length, 0);
     assert.equal(jobs.pendingCount(row), 1);
@@ -161,9 +158,7 @@ test("BackgroundPump delivers a deferred job wake on unblock without polling", a
     awaiting = false;
     now += 2_000;
     pump.poke("s1");
-    for (let i = 0; i < 30 && delivered.length === 0; i += 1) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(() => delivered.length > 0);
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0]?.customType, "gooko-job");
     assert.match(delivered[0]!.content, /wg-job/);
@@ -270,9 +265,7 @@ test("BackgroundPump delivers a deferred PrFollower wake once unblocked", async 
     // Unblocked -> pump.poke claims pendingRound without re-querying GitHub -> wakes once!
     awaiting = false;
     pump.poke("s-pr");
-    for (let i = 0; i < 60 && woken.length === 0; i += 1) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(() => woken.length > 0);
     assert.equal(woken.length, 1);
     assert.equal(woken[0]?.customType, "gooko-pr-follow");
     assert.match(woken[0]!.content, /ci \/ test/i);

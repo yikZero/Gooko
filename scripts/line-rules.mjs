@@ -1,0 +1,41 @@
+// Rules of scripts/guard.mjs that one line of Swift shows, each from a bug that shipped: nothing here lints Swift by our
+// own rules (TypeScript's are in scripts/biome). Every rule carries a line it must refuse and one it must let through: guard checks
+// both on every run, so an edit cannot leave a rule that never fires.
+export const LINE_RULES = [
+  {
+    // An optional call evaluates no argument when it is nil: the request itself was never sent.
+    files: /^apps\/ios\/.*\.swift$/,
+    line: /\b\w+\?\(\s*(?:try[?!]?\s+)?await\b/,
+    say: "an optional call skips its argument when it is nil, so what is awaited in it is not sent; await on a line of its own first",
+    refuses: "then?(try await appState.request(method: method))",
+    allows: "then?(answer)",
+  },
+  {
+    // 14:05 read 02:05 on a phone with a 12-hour clock.
+    files: /^apps\/ios\/(?!.*\/ClockTime\.swift$).*\.swift$/,
+    line: /amPM:\s*\.omitted|"%0?2?d:%02d",\s*(?:h|hour|comps\.hour)/,
+    say: "an hour without AM or PM; use Date.clockTime (ClockTime.swift)",
+    refuses: ".formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))",
+    allows: ".formatted(.dateTime.hour().minute())",
+  },
+  {
+    // Leaving a screen showed "cancelled" as an error on it. An attachment's error also says that it failed: it keeps one.
+    files: /^apps\/ios\/Gooko\/.*\.swift$/,
+    line: /(?<!let )(?<!\$0\.)\b\w+ = (?:\w+ \? nil : )?error\.localizedDescription\b/,
+    say: "a load that was stopped is not a failure to show; use error.textUnlessCancelled (LoadFailure.swift)",
+    refuses: "errorMessage = error.localizedDescription",
+    allows: "errorMessage = error.textUnlessCancelled",
+  },
+];
+
+/** The lines of a file that are code, with their numbers. */
+export const codeLines = (text) => text.split("\n").flatMap((line, i) => (/^\s*(?:\/\/|\*|\/\*)/.test(line) ? [] : [[i + 1, line]]));
+
+/** What is wrong with `text` at `path`, by these rules. */
+export function lineProblems(path, text) {
+  const rules = LINE_RULES.filter((rule) => rule.files.test(path));
+  return rules.length ? codeLines(text).flatMap(([n, line]) => rules.filter((r) => r.line.test(line)).map((r) => `${path}:${n}: ${r.say}`)) : [];
+}
+
+/** The rules that no longer do what they are for. */
+export const brokenRules = () => LINE_RULES.filter((rule) => !rule.line.test(rule.refuses) || rule.line.test(rule.allows)).map((rule) => rule.say);

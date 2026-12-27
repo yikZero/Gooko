@@ -61,6 +61,7 @@ export interface ServerOptions {
   /** A member's own Gooko, made the first time they connect (src/gooko/person.ts). */
   readonly ensurePerson?: (userId: string) => void;
   readonly tls: TlsIdentity;
+  /** 0: a free one (`RunningServer.port` says which). */
   readonly port: number;
   /** The address it listens on first. */
   readonly bind: string;
@@ -94,6 +95,7 @@ export interface ServerOptions {
 
 export interface RunningServer {
   close(): Promise<void>;
+  readonly port: number;
   /** The address it listens on now. */
   listenAddress(): string;
   /**
@@ -173,10 +175,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   let listeners: Listeners | undefined;
   /** The address listened on now (src/server-listen.ts). */
   const listeningAddress = () => listeners?.address() ?? options.bind;
+  const listeningPort = () => listeners?.port ?? options.port;
   const currentLocalSecret = () => (typeof options.localSecret === "function" ? options.localSecret() : options.localSecret);
   const desk = pairingDesk({
     store: options.store,
-    port: options.port,
+    listeningPort,
     fingerprint: options.tls.fingerprint,
     listeningAddress,
     publicUrls: () => options.publicUrls?.() ?? [],
@@ -351,7 +354,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
     if (
       !isLoopbackBind(listeningAddress()) ||
-      pairingUrls(options.port, options.publicUrls?.() ?? [], process.env, undefined, undefined, listeningAddress()).length > 0
+      pairingUrls(listeningPort(), options.publicUrls?.() ?? [], process.env, undefined, undefined, listeningAddress()).length > 0
     )
       return;
     if (options.listen.wanted().source === "env")
@@ -387,7 +390,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     name: hostDisplayName(),
     platform: process.platform,
     lanAddresses: reachableLanAddresses(listeningAddress()),
-    port: options.port,
+    port: listeningPort(),
     publicUrls: [...(options.publicUrls?.() ?? [])],
     historyGeneration: options.store.kvGet("history_generation") ?? "",
     protocol: PROTOCOL_VERSION,
@@ -738,6 +741,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     (started): RunningServer => {
       listeners = started;
       return {
+        port: started.port,
         listenAddress: () => started.address(),
         applyListen,
         onlineDevices: snapshotOnlineDevices,
@@ -748,11 +752,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         },
         disconnectDevice,
         renameDevice,
-        close: () => {
+        close: async () => {
           teardown();
           for (const socket of wss.clients) socket.close(1001, "server stopping");
-          wss.close();
-          return started.close();
+          // Back once every socket's own close handler ran: it reads the store, which the caller closes next.
+          const gone = new Promise((resolve) => wss.close(resolve));
+          await Promise.all([started.close(), gone]);
         },
       };
     },

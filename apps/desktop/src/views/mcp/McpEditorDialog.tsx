@@ -16,7 +16,7 @@ import { colors, controlHeight, focusRing, fontSize, lineHeight, radii, shadows 
 import type { McpOAuthConfig } from "../../../../../src/protocol.ts";
 import type { GookoClient, McpExposure, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
-import { errorText } from "../settings/queries.ts";
+import { errorText } from "../../requestError.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
 import { McpValueRows } from "./McpValueRows.tsx";
 import { mcpStyles } from "./mcp.styles.ts";

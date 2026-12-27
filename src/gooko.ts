@@ -26,7 +26,7 @@ import {
   saveAssistant,
   VALID_ASSISTANT_ID,
 } from "./assistant.ts";
-import { ConversationStatusTracker } from "./attention/status.ts";
+import { ConversationStatusTracker, type StatusInput } from "./attention/status.ts";
 import { withTint } from "./avatar-hue.ts";
 import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
@@ -43,7 +43,6 @@ import type { Greeter } from "./gooko/greeter.ts";
 import {
   type ActiveRoutineRun,
   type CreateSession,
-  clip,
   isAutomationAllowed,
   loadPrSummaries,
   MAIN,
@@ -54,12 +53,12 @@ import {
   summarizeSessionList,
   updatePrSummary,
 } from "./gooko/helpers.ts";
-import { identityAvatar } from "./gooko/identity.ts";
 import { buildLaunch } from "./gooko/launch.ts";
+import { listedExtras } from "./gooko/listed.ts";
 import { ensureEveryonesGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
-import { settingsSnapshot } from "./gooko/settings-requests.ts";
+import { settingsSnapshot, settleModels } from "./gooko/settings-requests.ts";
 import { hasOtherActiveFollowUp, reportAssistantSettlement, reportSessionSettlement, type SettlementReportDeps, stopJobFor } from "./gooko/settled.ts";
 import { ConversationTeardown } from "./gooko/teardown.ts";
 import { UpkeepCoordinator } from "./gooko/upkeep.ts";
@@ -133,7 +132,8 @@ import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
 import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
-import { assistantUses, loadPersonSettings, loadSettings, mainUses, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { assertUsable, assistantUses, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { cut, safeSlice } from "./shared/message-format.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -267,7 +267,10 @@ export class Gooko {
     this.#modelAuth = new ModelAuthLive(
       { home, store, host, push: this.push },
       (id, subject, text, details) => this.#noteTo(id, subject, text, { details }),
-      () => this.#firstModel.changed(),
+      () => {
+        this.#settleModels();
+        this.#firstModel.changed();
+      },
     );
     const greeting = createGreeting({
       home,
@@ -275,6 +278,7 @@ export class Gooko {
       host,
       providers: () => this.#modelAuth.manager.providers(),
       modelsFetched: () => this.#modelAuth.manager.modelsFetched(),
+      ask: (args, timeoutMs) => this.#modelAuth.manager.ask(args, timeoutMs),
       assistants: () => this.assistants(),
       stopped: () => this.#stopController.signal.aborted || this.#draining,
     });
@@ -345,14 +349,9 @@ export class Gooko {
       if (activePeople() === active) return;
       active = activePeople();
       for (const row of store.listConversations()) void host.recycle(row.id).catch(() => undefined);
+      // Someone who was disabled missed what changed meanwhile.
+      this.#settleModels();
     });
-    // Each on what it names, else its person's defaults (settingsFor: the instance's, with their own on top).
-    for (const userId of people) {
-      const id = mainOf(userId);
-      const desired = mainUses(settingsFor(home, userId));
-      const row = store.conversation(id);
-      if (row && row.model !== desired.model) store.setModel(id, desired.model, row.thinking ?? desired.thinking);
-    }
     // Sync specialist assistant directories on disk into active conversations.
     const specialistList = listAssistants(home);
     const activeSpecialistConvIds = new Set<string>();
@@ -360,7 +359,7 @@ export class Gooko {
       const convId = assistant.conversationId;
       activeSpecialistConvIds.add(convId);
       const dir = assistantDir(home, assistant.userId, assistant.id);
-      const desired = assistantUses(settingsFor(home, assistant.userId), assistant);
+      const desired = assistantUses(home, assistant.userId, assistant);
       const existing = store.conversation(convId);
       if (!existing) {
         store.upsertConversation({
@@ -377,7 +376,7 @@ export class Gooko {
       } else {
         if (existing.title !== assistant.name) store.setTitle(convId, assistant.name);
         if (existing.status === "archived") store.setStatus(convId, "ready");
-        if (existing.model !== desired.model) store.setModel(convId, desired.model, existing.thinking ?? desired.thinking);
+        store.setModel(convId, desired.model, desired.thinking);
       }
       store.reconcileNotes(convId);
       store.releaseClaims(convId);
@@ -414,7 +413,11 @@ export class Gooko {
       dialog: (...call) => this.#dialog(...call),
       settled: (row, run) => this.#settled(row, run),
       stored: (row, entries) => this.#stored(row, entries),
-      enrich: (row) => this.#enrichConversation(row),
+      enrich: (row) =>
+        listedExtras(row, {
+          ...{ home, jobs: this.#background, prCache: this.#prCache, setupTrackers: this.#setupTrackers },
+          statusInput: (id) => this.#statusInput(id),
+        }),
       dockNotices: (id) => [
         ...routineSecretNotices({ store: this.#store, secrets: this.#secrets.ofConversation(id) }, id).map((n) => ({ kind: "routine_secret" as const, ...n })),
         ...this.#mcp.notices(id).map((n) => ({ kind: "mcp_signin" as const, ...n })),
@@ -531,26 +534,18 @@ export class Gooko {
   #recomputeStatus(id: string): void {
     const row = this.#store.conversation(id);
     if (!row || row.kind === "run" || row.status === "archived") return;
-    const runStartedAt = this.#host.runStartedAt(id);
-    const askingInTurn = runStartedAt !== undefined && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
-    const input = { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
-    this.#status.recompute(id, input, () => this.#host.listChanged());
+    this.#status.recompute(id, this.#statusInput(id), () => this.#host.listChanged());
   }
 
-  #enrichConversation(row: ConversationRow) {
-    const runningJobs = this.#background.runningCount(row);
-    const pendingJobs = this.#background.pendingCount(row);
-    const jobsPart =
-      runningJobs > 0 || pendingJobs > 0 ? { ...(runningJobs > 0 ? { runningJobs } : {}), ...(pendingJobs > 0 ? { pendingJobs } : {}) } : undefined;
-    if (row.kind === "main") {
-      const avatar = identityAvatar(this.#home, row.userId);
-      return avatar || jobsPart ? { ...(avatar ?? {}), ...(jobsPart ?? {}) } : undefined;
-    }
-    if (row.kind !== "session") return jobsPart;
-    const pr = prBadgeIn(this.#prCache, row.id);
-    const setupStage =
-      row.status === "preparing" ? [...(this.#setupTrackers.get(row.id)?.steps.values() ?? [])].find((s) => s.state === "running")?.id : undefined;
-    return pr || setupStage || jobsPart ? { ...(pr ? { pr } : {}), ...(setupStage ? { setupStage } : {}), ...(jobsPart ?? {}) } : undefined;
+  #statusInput(id: string): StatusInput {
+    const runStartedAt = this.#host.runStartedAt(id);
+    const askingInTurn = runStartedAt !== undefined && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
+    return { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
+  }
+
+  #settleModels(): void {
+    if (this.#draining) return;
+    this.#trackJob(settleModels({ home: this.#home, store: this.#store, host: this.#host, assistants: () => this.assistants() }));
   }
 
   #updatePrCache(id: string, pr?: PrInfo): void {
@@ -706,11 +701,13 @@ export class Gooko {
         ?.split("\n")
         .find((line) => line.trim())
         ?.trim() ?? "";
-    const title = (
+    const title = safeSlice(
       request.title?.trim() ||
-      clip(firstLine, 60) ||
-      pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId))
-    ).slice(0, 120);
+        cut(firstLine, 60) ||
+        pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId)),
+      0,
+      120,
+    );
     const ascii = slugify(request.slug || title);
     const slug = ascii === "session" ? `task-${new Date().toISOString().slice(5, 10).replace("-", "")}` : ascii;
 
@@ -845,7 +842,9 @@ export class Gooko {
     this.#upkeep.setHold(on);
     if (on) return;
     this.#pump.pokeAllPending();
-    if (this.#autoGreet) this.#firstModel.changed(); // a sign-in made meanwhile
+    // A sign-in made meanwhile.
+    this.#settleModels();
+    if (this.#autoGreet) this.#firstModel.changed();
   }
 
   /** Setups, first messages and routine runs in progress. */
@@ -865,12 +864,12 @@ export class Gooko {
     this.#pump.dispose();
     this.#clearWakeTimers();
     this.#mcp.login.stop();
-    this.#modelAuth.stop();
     this.#keepAwake.stop();
     this.machines.close();
     this.push.close();
     this.hostActivity.stop();
     await Promise.allSettled([
+      this.#modelAuth.close(),
       this.#runner.stopAll(),
       this.#browsers.stop(),
       this.#computer.stop(),
@@ -930,9 +929,10 @@ export class Gooko {
     if (input.thinking && !(THINKING_LEVELS as readonly string[]).includes(input.thinking)) {
       throw clientError(`Invalid thinking level: ${input.thinking}`, `无效的思考深度：${input.thinking}`, "invalid_params");
     }
+    assertUsable(this.#home, input.model?.trim(), input.id && readAssistant(this.#home, input.userId, input.id.trim().toLowerCase())?.model);
     const { assistant, created, dir } = saveAssistant(this.#home, input);
     const convId = assistant.conversationId;
-    const uses = assistantUses(settingsFor(this.#home, assistant.userId), assistant);
+    const uses = assistantUses(this.#home, assistant.userId, assistant);
     this.#store.upsertConversation({
       id: convId,
       kind: "assistant",

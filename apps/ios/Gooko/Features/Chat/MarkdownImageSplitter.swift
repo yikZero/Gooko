@@ -27,8 +27,7 @@ public enum MarkdownImageSplitter {
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
         var parts: [MarkdownContentPart] = []
         var buffer: [Substring] = []
-        var fenceChar: Character?
-        var fenceLen = 0
+        var fences = MarkdownFences()
         var nextId = 0
 
         func flushBuffer() {
@@ -41,27 +40,12 @@ public enum MarkdownImageSplitter {
         }
 
         for line in lines {
+            if fences.isCode(line) {
+                buffer.append(line)
+                continue
+            }
+
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let activeFence = fenceChar {
-                buffer.append(line)
-                if trimmed.allSatisfy({ $0 == activeFence }) && trimmed.count >= fenceLen {
-                    fenceChar = nil
-                    fenceLen = 0
-                }
-                continue
-            }
-
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                let ch = trimmed.first!
-                let count = trimmed.prefix(while: { $0 == ch }).count
-                if count >= 3 {
-                    fenceChar = ch
-                    fenceLen = count
-                }
-                buffer.append(line)
-                continue
-            }
-
             if trimmed.hasPrefix("!["), trimmed.hasSuffix(")"),
                 let match = trimmed.firstMatch(of: standaloneImageRegex),
                 let source = parseTarget(String(match.output.2))

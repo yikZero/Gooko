@@ -8,6 +8,9 @@ export type ClientLiveEvent = LiveEvent;
 
 let nextCompactionErrorId = 0;
 
+/** Whether the running turn stands still until the card is answered: a message goes to it at once, in place of the answer. */
+export const turnWaitsOn = (decision: PendingDecision | undefined): boolean => Boolean(decision?.inTurn && !decision.keepsWorking);
+
 /** Extracts the active question/update card from `Dock.attention`, if any. */
 export function dockDecisionOf(dock: Dock | undefined): PendingDecision | undefined {
   const item = dock?.attention.find((entry) => entry.kind === "question" || entry.kind === "update");

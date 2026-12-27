@@ -21,6 +21,7 @@
 "common.later" = "Later";
 "common.dismiss" = "Dismiss";
 "common.failed" = "Failed";
+"common.loadFailed" = "Couldn’t load";
 "common.offline" = "Offline";
 "common.search" = "Search";
 "common.all" = "All";
@@ -117,6 +118,20 @@
 "notify.timeSensitive" = "Time-sensitive notifications";
 "notify.timeSensitiveFooter" = "Let assistants alert you even during quiet hours, up to 3 a day";
 
+"automatic.title" = "Memory & tasks";
+"automatic.memory" = "Memory";
+"automatic.tasks" = "Tasks";
+"automatic.memoryCapture" = "Remember from conversations";
+"automatic.memoryCaptureHint" = "When off, only what you ask to remember is saved";
+"automatic.memoryRecall" = "Recall related memories";
+"automatic.memoryDream" = "Tidy memories nightly";
+"automatic.suggestions" = "Suggest tasks";
+"automatic.suggestionsHint" = "When off, only tasks you ask to note are kept";
+"automatic.settleCheck" = "Review before finishing";
+"automatic.settleCheckHint" = "Sends unfinished work back once, using one extra model request";
+"automatic.autoFollowPrs" = "Follow PRs automatically";
+"automatic.autoFollowPrsHint" = "Handles failed checks, reviews, and conflicts, pushing and replying on its own";
+
 /* Push notifications */
 "push.fallback.body" = "Couldn’t show a new message. Tap to read it.";
 "push.reply" = "Reply";
@@ -162,6 +177,8 @@
 "pairing.fingerprintSection" = "Security code";
 "pairing.urlsSection" = "Addresses";
 "pairing.confirmConnect" = "Connect";
+"pairing.already" = "Already paired with a computer";
+"pairing.alreadyHint" = "To pair with another one, first choose “Pair again” in Settings";
 "pairing.qr.hint" = "Point at the pairing QR code";
 "pairing.qr.unavailableTitle" = "Camera unavailable";
 "pairing.qr.unavailableDesc" = "Use a pairing code instead";
@@ -208,7 +225,7 @@
 "error.media.uploadFailedHttp" = "Upload failed (HTTP %lld)";
 "error.media.uploadInvalidResponse" = "Upload failed: invalid server response";
 "error.file.folderUnsupported" = "Folders can’t be uploaded directly";
-"error.file.tooLarge" = "File exceeds the %lld MB limit";
+"error.file.tooLarge" = "File exceeds the %@ limit";
 "error.file.empty" = "Empty files can’t be uploaded";
 "error.video.unreadable" = "Unable to read this video";
 "error.photo.unreadable" = "Unable to read this photo";
@@ -516,7 +533,7 @@
 "modelError.contextLength" = "Conversation reached the context limit";
 "modelError.rateLimit" = "Model rate limit reached. Try again shortly.";
 "modelError.overloaded" = "Model service is busy. Try again shortly.";
-"modelError.auth" = "Model sign-in expired. Sign in again on your computer.";
+"modelError.auth" = "Model sign-in expired. It has to be renewed on the computer.";
 "modelError.timeout" = "Model request timed out";
 "modelError.network" = "Unable to reach model service";
 "modelError.server" = "Model service error";
@@ -844,7 +861,7 @@
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.requestFailed" = "That didn’t go through";
 "tool.live.task" = "Updating tasks…";
-"home.inbox" = "For you";
+"home.inbox" = "Inbox";
 "home.section.projects" = "Projects";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.inboxEmptyHint" = "Nothing waiting on you";
@@ -886,7 +903,7 @@
 "tasks.parkNote" = "Note (optional)";
 "tasks.park.laterToday" = "Later today";
 "tasks.park.tomorrow" = "Tomorrow morning";
-"tasks.park.nextMonday" = "Next Monday";
+"tasks.park.nextWeek" = "Next week";
 "tasks.park.pick" = "Pick a time…";
 "tasks.park.confirm" = "Set aside until then";
 "home.project.parked.one" = "%lld set aside";
@@ -922,6 +939,7 @@
 "routines.ended" = "Ended";
 "routines.allPaused" = "All scheduled tasks are paused";
 "routines.lastFailed" = "Last run failed";
+"routines.lastBlocked" = "Last run blocked";
 "routines.running" = "Running";
 "routines.runNow" = "Run now";
 "routines.upcoming" = "Next: %@";

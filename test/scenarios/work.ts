@@ -85,7 +85,13 @@ export function subagentRequests(lab: Stage, conversation: string): Record<strin
 /** What the conversation's own model was sent, without its subagents'. */
 export const callerRequests = (lab: Stage, conversation: string) => lab.requests(conversation).filter((request) => !isSubagent(request));
 
-/** How many processes run now with exactly this command line (`sleep 47.125`: a shell that was told to start it is none). */
+/**
+ * A command to look for with `processes`, which sees the whole computer: this run of the tests has its own, so a second
+ * run beside it does not find it.
+ */
+export const sleepFor = (seconds: number) => `sleep ${seconds}.${String(process.pid).padStart(8, "0")}`;
+
+/** How many processes run now with exactly this command line (`sleepFor`: a shell that was told to start it is none). */
 export function processes(words: string): number {
   try {
     return execFileSync("pgrep", ["-f", "--", `^${words}$`], { encoding: "utf8" })

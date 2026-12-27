@@ -4,6 +4,7 @@
 // the server there.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer, type Server as HttpsServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { isAnyBind, isLoopbackBind } from "./pairing.ts";
 import { LOOPBACK_BIND } from "./settings.ts";
@@ -18,6 +19,8 @@ const REQUEST_TIMEOUT_MS = 60 * 60_000;
 export interface Listeners {
   /** The address listened on now. */
   address(): string;
+  /** The port: the one asked for, or the free one the system chose for 0. */
+  readonly port: number;
   /** Listens on `address` instead (nothing when it already does). Rejects, still on the old address, when it can't. */
   switchTo(address: string): Promise<void>;
   /** Stops every listener, also the ones still holding connections, once they are closed. */
@@ -34,6 +37,7 @@ const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
  */
 export async function startListeners(options: {
   readonly tls: TlsIdentity;
+  /** 0: a free one, the same for every address. */
   readonly port: number;
   readonly first: string;
   readonly onRequest: (request: IncomingMessage, response: ServerResponse) => void;
@@ -43,6 +47,7 @@ export async function startListeners(options: {
   /** For tests: the address a listener really binds. */
   readonly bindTo?: (address: string) => string;
 }): Promise<Listeners> {
+  let port = options.port;
   const listenOn = (address: string) =>
     new Promise<HttpsServer>((resolve, reject) => {
       const server = createServer(
@@ -51,8 +56,9 @@ export async function startListeners(options: {
       );
       server.on("upgrade", options.onUpgrade);
       server.once("error", reject);
-      server.listen(options.port, options.bindTo?.(address) ?? address, () => {
+      server.listen(port, options.bindTo?.(address) ?? address, () => {
         server.off("error", reject);
+        port = (server.address() as AddressInfo).port;
         server.on("error", (error) => console.error(`${new Date().toISOString()} listener ${address}:`, error));
         resolve(server);
       });
@@ -92,7 +98,7 @@ export async function startListeners(options: {
       throw error;
     }
     current = address;
-    console.log(`${new Date().toISOString()} now listening on ${address}:${options.port}`);
+    console.log(`${new Date().toISOString()} now listening on ${address}:${port}`);
   };
 
   let retry: NodeJS.Timeout | undefined;
@@ -124,6 +130,7 @@ export async function startListeners(options: {
 
   return {
     address: () => current,
+    port,
     switchTo,
     close: () =>
       new Promise<void>((done) => {

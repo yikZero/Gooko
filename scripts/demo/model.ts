@@ -2,6 +2,7 @@
 // sends nothing anywhere. It plays one session at work (two real read-only steps, then a reply that never ends) and has
 // one answer for everything else.
 import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Story } from "./story.ts";
 
 /** The header Pi sends with the conversation it runs (seed.ts, models.json). */
@@ -74,5 +75,5 @@ export async function startModel(story: Story, running: string | undefined, port
     server.listen(port, "127.0.0.1", resolve);
   });
   server.unref();
-  return `http://127.0.0.1:${port}`;
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }

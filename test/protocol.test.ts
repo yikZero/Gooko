@@ -9,7 +9,7 @@ import { type LiveDraft, PROTOCOL_VERSION, type ServerMessage } from "../src/pro
 import { parseMessage, startServer } from "../src/server.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { PATIENCE_MS, scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const parse = (value: unknown) => parseMessage(JSON.stringify(value));
 
@@ -82,9 +82,9 @@ test("server welcome carries host/self context and broadcasts live presence acro
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const devA = store.registerDevice("Mac mini (Local)");
   const devB = store.registerDevice("iPhone");
-  const port = 18000 + Math.floor(Math.random() * 20000);
   const localSecret = "s".repeat(64);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", localSecret });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", localSecret });
+  const { port } = server;
 
   const openClient = (token: string, platform: "macos" | "ios", secret?: string) =>
     new Promise<{ ws: WebSocket; welcome: Extract<ServerMessage, { t: "welcome" }>; next: () => Promise<ServerMessage> }>((resolve, reject) => {
@@ -95,7 +95,7 @@ test("server welcome carries host/self context and broadcasts live presence acro
         queue.length > 0
           ? Promise.resolve(queue.shift()!)
           : new Promise<ServerMessage>((res, rej) => {
-              const timer = setTimeout(() => rej(new Error("timeout waiting for message")), 5000);
+              const timer = setTimeout(() => rej(new Error("timeout waiting for message")), PATIENCE_MS);
               waiters.push((msg) => {
                 clearTimeout(timer);
                 res(msg);
@@ -186,7 +186,6 @@ test("an app of another version is told so and may update the server, and is sen
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const device = store.registerDevice("Mac");
-  const port = 18000 + Math.floor(Math.random() * 20000);
   // A page around an entry, as the server's requests answer it.
   const around = {
     conversation: TEST_MAIN,
@@ -210,13 +209,14 @@ test("an app of another version is told so and may update the server, and is sen
     push: { badgeOf: () => 0, hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
     reads: { presenceChanged: none },
   };
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko: gooko as never });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", gooko: gooko as never });
+  const { port } = server;
   // Everything a client is sent after its hello, until `until` has come.
   const session = (hello: Record<string, unknown>, then: readonly unknown[], until: (got: readonly ServerMessage[]) => boolean) =>
     new Promise<ServerMessage[]>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       const got: ServerMessage[] = [];
-      const timer = setTimeout(() => reject(new Error(`timeout after ${got.map((m) => m.t).join(", ")}`)), 5000);
+      const timer = setTimeout(() => reject(new Error(`timeout after ${got.map((m) => m.t).join(", ")}`)), PATIENCE_MS);
       ws.on("message", (raw) => {
         const message = JSON.parse(String(raw)) as ServerMessage;
         got.push(message);

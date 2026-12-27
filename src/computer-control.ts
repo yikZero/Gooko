@@ -31,6 +31,7 @@ import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
 import { type CuaInstallState, olderThanTested, TESTED_CUA_DRIVER, whereToSetUpCuaDriver } from "./shared/cua-driver.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -189,7 +190,7 @@ export interface ComputerCallResult {
 export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): unknown {
   if (value === undefined) return undefined;
   if (typeof value === "string") {
-    return value.length > maxChars ? `${value.slice(0, maxChars)}\n… (truncated)` : value;
+    return value.length > maxChars ? `${safeSlice(value, 0, maxChars)}\n… (truncated)` : value;
   }
   let serialized: string;
   try {
@@ -201,7 +202,7 @@ export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): un
   return {
     truncated: true,
     total_chars: serialized.length,
-    preview: `${serialized.slice(0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
+    preview: `${safeSlice(serialized, 0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
   };
 }
 
@@ -231,7 +232,7 @@ function parseMcpContent(
     try {
       parsed = JSON.parse(joined);
     } catch {
-      parsed = joined.length > MAX_TEXT_CHARS ? `${joined.slice(0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
+      parsed = joined.length > MAX_TEXT_CHARS ? `${safeSlice(joined, 0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
     }
   }
   return { text: joined, parsed, imagePath, mimeType };
@@ -544,7 +545,7 @@ export class ComputerController {
               accessibility = parsed.accessibility;
               screenRecording = parsed.screenRecording;
               if (parsed.hints.length > 0) healthHints = parsed.hints;
-              permissionsDetail = text.slice(0, 400);
+              permissionsDetail = safeSlice(text, 0, 400);
             }
           }
         } catch {}
@@ -558,7 +559,7 @@ export class ComputerController {
               .map((b) => b.text ?? "")
               .join("\n")
               .trim();
-            permissionsDetail ??= text.slice(0, 400);
+            permissionsDetail ??= safeSlice(text, 0, 400);
             try {
               const obj = JSON.parse(text) as Record<string, unknown>;
               if (accessibility === undefined && typeof obj.accessibility === "boolean") accessibility = obj.accessibility;

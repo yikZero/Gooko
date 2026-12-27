@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import type { ConversationHost } from "../conversations.ts";
+import { botLogin, readApp } from "../github-app/saved.ts";
 import { prSummaryFromInfo } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { fetchPrSnapshot, fetchPrSnapshotsBatch, type PrSnapshot } from "../projects/pr-snapshot.ts";
@@ -29,16 +30,18 @@ import {
   currentKeys,
   describeFeedback,
   MAX_BOT_ROUNDS,
+  openedBySession,
   type PrFeedback,
-  type PrFollowRules,
   type PrSeen,
   pruneSeen,
   rememberKeys,
+  type SessionPrRules,
   stalledFeedback,
   wakeMessage,
 } from "../projects/pr-watch.ts";
 import { fetchPrByUrl, fetchPrInfo, loadProjects, type Project, worktreeBranches } from "../projects.ts";
 import type { ConversationPrSummary, PrInfo } from "../protocol.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders, samePr, sessionPrFolders } from "./pr-folders.ts";
 import {
@@ -57,11 +60,11 @@ import {
 /** Why a check failed, for the log: what `gh` said, not its command line (the GraphQL query fills the first lines). */
 const why = (error: unknown) => {
   const failed = error as { stderr?: unknown; killed?: boolean; signal?: string | null; code?: unknown; cmd?: unknown } | null;
-  if (typeof failed?.stderr === "string" && failed.stderr.trim()) return failed.stderr.trim().slice(0, 300);
+  if (typeof failed?.stderr === "string" && failed.stderr.trim()) return safeSlice(failed.stderr.trim(), 0, 300);
   // Killed (the timeout) or silent: how it ended, still without the command line.
   if (typeof failed?.cmd === "string")
     return `${failed.cmd.split(" ").slice(0, 3).join(" ")} ${failed.killed ? "timed out" : "failed"} (${failed.signal ?? `exit ${String(failed.code)}`})`;
-  return String(error).slice(0, 300);
+  return safeSlice(String(error), 0, 300);
 };
 
 export const TICK_MS = 3 * 60_000;
@@ -435,9 +438,9 @@ export class PrFollower implements BackgroundSource {
    * not turned down. Of a PR a day old at most everything on it counts as new: what came while the turn that opened it
    * was still running is handed over too. An older one starts from a first look, like one chosen by hand.
    */
-  #takeUp(id: string, pr: PrSnapshot, rules: PrFollowRules): void {
+  #takeUp(id: string, pr: PrSnapshot, rules: SessionPrRules): void {
     const state = loadFollowState(this.#deps.store, id);
-    if (pr.state !== "OPEN" || !pr.author || pr.author.toLowerCase() !== pr.viewer.toLowerCase()) return;
+    if (pr.state !== "OPEN" || !openedBySession(pr, rules.bot)) return;
     if (followsPr(state, pr.url) || declinedPr(state, pr.url)) return;
     const now = this.#now();
     const seen: PrSeen = { ids: now - pr.createdAt < DAY_MS ? [] : currentKeys(pr, rules), head: pr.head, headAt: now };
@@ -457,6 +460,11 @@ export class PrFollower implements BackgroundSource {
     return row.project ? loadProjects(this.#deps.home).find((p) => p.id === row.project) : undefined;
   }
 
+  #rules(row: ConversationRow, project: Project | undefined): SessionPrRules {
+    const app = readApp(this.#deps.home.root, row.userId);
+    return { ...(project?.prFollow ?? { ignoredChecks: [] }), ...(app ? { bot: botLogin(app.slug) } : {}) };
+  }
+
   /** After a turn, where PRs are followed by themselves: the open PRs of the session's branches not followed yet. */
   async #followNew(row: ConversationRow, project: Project | undefined): Promise<void> {
     const env = serverEnv(this.#deps.home);
@@ -468,7 +476,7 @@ export class PrFollower implements BackgroundSource {
       const pr = await (this.#deps.snapshot ?? fetchPrSnapshot)(found.url, env).catch(() => undefined);
       // Switched off, or archived, while GitHub answered.
       const still = this.#deps.store.conversation(row.id)?.status === "ready" && autoFollows(this.#deps.home, row, this.#projectOf(row));
-      if (pr && still) this.#takeUp(row.id, pr, project?.prFollow ?? { ignoredChecks: [] });
+      if (pr && still) this.#takeUp(row.id, pr, this.#rules(row, project));
     }
   }
 
@@ -579,7 +587,7 @@ export class PrFollower implements BackgroundSource {
       if (!pr || this.enabled(id) || row?.status !== "ready" || this.#deps.prSummary(id)?.url !== url) continue;
       this.#deps.setPrSummary(id, prSummary(pr));
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
-      if (autoFollows(this.#deps.home, row, project)) this.#takeUp(id, pr, project?.prFollow ?? { ignoredChecks: [] });
+      if (autoFollows(this.#deps.home, row, project)) this.#takeUp(id, pr, this.#rules(row, project));
     }
   }
 
@@ -590,7 +598,7 @@ export class PrFollower implements BackgroundSource {
     this.#checking.add(row.id);
     try {
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
-      const rules: PrFollowRules = project?.prFollow ?? { ignoredChecks: [] };
+      const rules = this.#rules(row, project);
       const env = serverEnv(this.#deps.home);
       const folders = prFolders(row, project, loadFollowState(store, row.id));
       // Perform all async GitHub fetches first; assess and persist against fresh state synchronously after all awaits

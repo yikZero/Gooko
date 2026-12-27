@@ -15,7 +15,7 @@ import { type RunningServer, startServer } from "../src/server.ts";
 import { startListeners } from "../src/server-listen.ts";
 import { type ListenHost, listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "../src/settings.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { freePort, scratch, TEST_USER, testStore, zhError } from "./helpers.ts";
+import { scratch, TEST_USER, testStore, until, zhError } from "./helpers.ts";
 
 const raw = (home: GookoHome) => JSON.parse(readFileSync(join(home.root, "settings.json"), "utf8")) as Record<string, unknown>;
 const NO_BIND: NodeJS.ProcessEnv = {};
@@ -209,12 +209,11 @@ async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
   const store = testStore(join(dir, "server", "app.sqlite"));
   const conversations = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
-  const port = await freePort();
   const server: RunningServer = await startServer({
     host: conversations,
     store,
     tls,
-    port,
+    port: 0,
     bind: listenAddress(home, env).address,
     listen: {
       wanted: () => listenAddress(home, env),
@@ -224,7 +223,7 @@ async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
     publicUrls: () => loadSettings(home).publicUrls,
     localSecret: "s".repeat(64),
   });
-  return { home, store, port, server };
+  return { home, store, port: server.port, server };
 }
 
 test("switching where it listens keeps open connections and accepts on the new address", async () => {
@@ -301,12 +300,11 @@ test("listening on one address keeps loopback beside it, for the updater and the
 });
 
 test("a server whose one address is not there yet at boot starts on loopback and takes it when it comes", { skip: !otherAddress }, async () => {
-  const port = await freePort();
   const dir = scratch("listen-late");
   let there = false;
   const listeners = await startListeners({
     tls: ensureTlsIdentity(join(dir, "tls")),
-    port,
+    port: 0,
     first: "192.0.2.254",
     // The address comes up later: until then the machine does not have it.
     bindTo: (address) => (address === "192.0.2.254" && there ? otherAddress! : address),
@@ -317,7 +315,7 @@ test("a server whose one address is not there yet at boot starts on loopback and
   try {
     assert.equal(listeners.address(), "127.0.0.1");
     there = true;
-    while (listeners.address() !== "192.0.2.254") await new Promise((resolve) => setTimeout(resolve, 10));
+    await until(() => listeners.address() === "192.0.2.254");
   } finally {
     await listeners.close();
   }

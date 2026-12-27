@@ -6,6 +6,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import { type GookoHome, piEnv, proxyFor } from "../home.ts";
@@ -40,16 +41,24 @@ export const workerEnv = (home: GookoHome): NodeJS.ProcessEnv => ({
   NODE_USE_ENV_PROXY: "1",
 });
 
-/** Runs one worker command to its single answer. */
-export function runWorker(home: GookoHome, args: readonly string[], timeoutMs = 30_000): Promise<WorkerOutput> {
+/**
+ * Runs one worker command to its single answer. Aborted, it rejects with the signal's reason once the worker has ended,
+ * not before (`execFile`'s own `signal` does not wait). SIGTERM lets the worker give back its lock on the sign-ins.
+ */
+export function runWorker(home: GookoHome, args: readonly string[], timeoutMs = 30_000, signal?: AbortSignal): Promise<WorkerOutput> {
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, [WORKER, ...args], { env: workerEnv(home), timeout: timeoutMs, maxBuffer: 4 * 2 ** 20 }, (error, stdout) => {
+    signal?.throwIfAborted();
+    const child = execFile(process.execPath, [WORKER, ...args], { env: workerEnv(home), timeout: timeoutMs, maxBuffer: 4 * 2 ** 20 }, (error, stdout) => {
+      signal?.removeEventListener("abort", end);
+      if (signal?.aborted) return reject(signal.reason);
       const last = stdout.trim().split("\n").at(-1);
       try {
         if (last) return resolve(JSON.parse(last) as WorkerOutput);
       } catch {}
       reject(error ?? clientError("The sign-in service didn’t respond", "登录服务没有响应", "unavailable"));
     });
+    const end = () => void child.kill("SIGTERM");
+    signal?.addEventListener("abort", end, { once: true });
   });
 }
 
@@ -85,6 +94,9 @@ interface Login {
 /** What changed: a login or logout of one provider, or the Pi link (turned on or off, or put back because its file went). */
 export type SignInChange = { provider: string; link?: undefined } | { provider?: undefined; link: "changed" | "repaired" };
 
+/** A server that ends waits this long for the workers it does not cut off; they finish by themselves after it. */
+const CLOSE_WAIT_MS = 5_000;
+
 const terminal = (state: ModelLoginView["state"]) => state === "done" || state === "error" || state === "cancelled";
 
 export class ModelAuthManager {
@@ -94,10 +106,14 @@ export class ModelAuthManager {
   #login?: Login;
   #providersCache?: { readonly sig: string; readonly at: number; readonly list: readonly ModelProvider[] };
   #providersInFlight?: { readonly sig: string; readonly promise: Promise<readonly ModelProvider[]> };
+  readonly #closed = new AbortController();
+  /** The workers at work, each until it has ended. */
+  readonly #workers = new Set<Promise<unknown>>();
 
   constructor(home: GookoHome, changed: (change: SignInChange) => void) {
     this.#home = home;
     this.#changed = (change) => {
+      if (this.#closed.signal.aborted) return; // the store is closed by now
       this.#providersCache = undefined;
       changed(change);
     };
@@ -128,9 +144,25 @@ export class ModelAuthManager {
     return known.list;
   }
 
+  #track<T>(worker: Promise<T>): Promise<T> {
+    this.#workers.add(worker);
+    const ended = () => void this.#workers.delete(worker);
+    worker.then(ended, ended);
+    return worker;
+  }
+
+  /** A worker that only reads or asks: cut off when the server ends. */
+  readonly ask = (args: readonly string[], timeoutMs?: number): Promise<WorkerOutput> =>
+    this.#track(runWorker(this.#home, args, timeoutMs, this.#closed.signal));
+
+  /** A worker that may store a sign-in: it always finishes, for a token it refreshed has spent the old one. */
+  #change(args: readonly string[], timeoutMs?: number): Promise<WorkerOutput> {
+    return this.#track(runWorker(this.#home, args, timeoutMs));
+  }
+
   #readProviders(sig: string): Promise<readonly ModelProvider[]> {
     if (this.#providersInFlight?.sig === sig) return this.#providersInFlight.promise;
-    const promise = runWorker(this.#home, ["list"])
+    const promise = this.ask(["list"])
       .then((output) => {
         const list = output.t === "providers" ? output.providers : failed(output);
         if (this.#providersSignature() === sig) this.#providersCache = { sig, at: Date.now(), list };
@@ -186,6 +218,7 @@ export class ModelAuthManager {
         );
     });
     child.on("error", (error) => this.#fail(login, error.message));
+    void this.#track(new Promise((resolve) => child.once("close", resolve).once("error", resolve)));
     await this.#next(login, 8_000);
     return this.#view(login, language);
   }
@@ -238,14 +271,14 @@ export class ModelAuthManager {
 
   async logout(provider: string): Promise<void> {
     knownProvider(provider);
-    const output = await runWorker(this.#home, ["logout", provider]);
+    const output = await this.#change(["logout", provider]);
     if (output.t !== "done") failed(output);
     this.#changed({ provider });
   }
 
   /** Subscription logins that no longer work (a refresh token revoked or expired), and those not reached this time. */
   async check(): Promise<{ failing: string[]; skipped: string[] }> {
-    const output = await runWorker(this.#home, ["check"], 120_000);
+    const output = await this.#change(["check"], 120_000);
     if (output.t !== "checked") return failed(output);
     return { failing: output.results.filter((r) => !r.ok).map((r) => r.provider), skipped: output.results.filter((r) => r.skipped).map((r) => r.provider) };
   }
@@ -270,6 +303,13 @@ export class ModelAuthManager {
 
   stop(): void {
     this.#end();
+  }
+
+  /** For good: no worker begins any more, and those at work have ended (`CLOSE_WAIT_MS`), which write in Pi's directory. */
+  async close(): Promise<void> {
+    this.stop();
+    this.#closed.abort();
+    await Promise.race([Promise.allSettled(this.#workers), sleep(CLOSE_WAIT_MS, undefined, { ref: false })]);
   }
 
   #end(): void {

@@ -5,7 +5,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type ClientLanguage, clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
-import { runWorker } from "./manager.ts";
+import { safeSlice } from "../shared/message-format.ts";
+import type { ModelAuthManager } from "./manager.ts";
 import type { ModelTest } from "./types.ts";
 
 const file = (home: GookoHome) => join(home.root, "server", "model-test.json");
@@ -63,21 +64,22 @@ function localizeModelTestError(message: string): string {
   return message;
 }
 
-/** Sends `model` (provider/id) one small request and keeps the result. */
-export async function testModel(home: GookoHome, model: string, run = runWorker): Promise<ModelTest> {
+/** Sends `model` (provider/id) one small request and keeps the result; rejects when the server ends meanwhile. */
+export async function testModel(home: GookoHome, model: string, ask: ModelAuthManager["ask"]): Promise<ModelTest> {
   const ref = MODEL_REF.exec(model);
   if (!ref) throw clientError(`Invalid model format (use provider/model): ${model}`, `模型格式无效（应为 provider/model）：${model}`, "invalid_params");
   let result: ModelTest;
   try {
-    const output = await run(home, ["test", ref[1]!, ref[2]!], 90_000);
+    const output = await ask(["test", ref[1]!, ref[2]!], 90_000);
     const error = output.t === "tested" ? output.error : output.t === "error" ? output.message : `unexpected answer: ${output.t}`;
     result =
       output.t === "tested" && output.ok
         ? { at: Date.now(), model, ok: true }
-        : { at: Date.now(), model, ok: false, kind: classifyModelError(error ?? ""), error: (error ?? "").slice(0, 500) };
+        : { at: Date.now(), model, ok: false, kind: classifyModelError(error ?? ""), error: safeSlice(error ?? "", 0, 500) };
   } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
     const message = error instanceof Error ? error.message : String(error);
-    result = { at: Date.now(), model, ok: false, kind: /timed? ?out|killed|SIGTERM/i.test(message) ? "network" : "other", error: message.slice(0, 500) };
+    result = { at: Date.now(), model, ok: false, kind: /timed? ?out|killed|SIGTERM/i.test(message) ? "network" : "other", error: safeSlice(message, 0, 500) };
   }
   mkdirSync(dirname(file(home)), { recursive: true, mode: 0o700 });
   writeFileSync(file(home), `${JSON.stringify(result)}\n`, { mode: 0o600 });

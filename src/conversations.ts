@@ -132,7 +132,7 @@ export class ConversationHost {
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
   /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
-  readonly askedMeanwhile = (id: string, callId: string): void => void this.#asks.pushLater(id, callId);
+  readonly askedMeanwhile = (id: string, callId: string): void => this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;
   /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
@@ -732,6 +732,7 @@ export class ConversationHost {
     );
     await this.#fileScanner.close(Math.min(2_000, Math.max(200, left())));
     this.#liveCoalescer.clearAll();
+    this.#asks.close();
   }
 
   async #deliver(
@@ -955,12 +956,7 @@ export class ConversationHost {
   /** A turn is going now, or none is: the lists hear it, and who has the conversation open. */
   #turnChanged(runtime: Runtime): void {
     this.#hooks.runningChanged?.(runtime.id);
-    this.#sayTurn(runtime);
-  }
-
-  /** Not while an answer is still to be stored: its settle says the state after it, and the app would drop the draft too early. */
-  #sayTurn(runtime: Runtime): void {
-    if (!runtime.runs.some((run) => run.phase === "settling" && !run.synced)) this.#sayState(runtime);
+    this.#sayState(runtime);
   }
 
   #broadcast(id: string, build: (epoch: number, seq: number) => ServerMessage): void {
@@ -1388,7 +1384,7 @@ export class ConversationHost {
           this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
         }
         // The turn that is going on counts from the message that began it.
-        if (projected.some(opensTurn)) this.#sayTurn(runtime);
+        if (projected.some(opensTurn)) this.#sayState(runtime);
         const landed = added.flatMap(({ commandKey }) => commandKey ?? []);
         if (runtime.agent === agent && runtime.handoff.landed(landed)) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;

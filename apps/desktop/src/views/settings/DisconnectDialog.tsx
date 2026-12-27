@@ -17,13 +17,8 @@ export function DisconnectDialog({
 }) {
   const t = useT();
   const disconnect = async () => {
-    try {
-      const result = await client.unpair();
-      if (!result.revokedOnServer && result.deviceId) toast.info(t("devices.disconnectOfflineReminder"));
-    } catch (reason) {
-      const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:unpair': )?(Error: )?/, "");
-      throw new Error(raw || t("error.generic"));
-    }
+    const result = await client.unpair();
+    if (!result.revokedOnServer && result.deviceId) toast.info(t("devices.disconnectOfflineReminder"));
   };
   return (
     <AlertDialog

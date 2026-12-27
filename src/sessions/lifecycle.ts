@@ -9,7 +9,7 @@ import { clientError, errorText, pick } from "../client-errors.ts";
 import { restartingError } from "../command-refusals.ts";
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
-import { type CreateSession, clip, reportsToOwner, shouldWakeMainForSession } from "../gooko/helpers.ts";
+import { type CreateSession, reportsToOwner, shouldWakeMainForSession } from "../gooko/helpers.ts";
 import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { LeaseManager } from "../lease.ts";
@@ -40,6 +40,7 @@ import type { ConversationPrSummary, PrInfo, SessionWorkspace, SetupProgress, Se
 import { personLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
+import { cut } from "../shared/message-format.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { withSessionFolders } from "./folders.ts";
@@ -466,8 +467,8 @@ export async function runSessionSetup(
     if (!isCurrent()) return;
     const shuttingDown = ctx.stopSignal.aborted;
     // Shown on the session in every app (in its person's language); the note to the owner conversation is in English.
-    const message = clip(shuttingDown ? pick(SETUP_CUT_OFF, language) : errorText(error, language), 600);
-    const englishMessage = clip(shuttingDown ? SETUP_CUT_OFF.en : errorText(error, "en"), 600);
+    const message = cut(shuttingDown ? pick(SETUP_CUT_OFF, language) : errorText(error, language), 600);
+    const englishMessage = cut(shuttingDown ? SETUP_CUT_OFF.en : errorText(error, "en"), 600);
     let marked = false;
     for (const [key, step] of steps) {
       if (step.state === "running") {
@@ -554,7 +555,7 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
   ctx.noteTo(
     ownerId,
     id,
-    `Session "${request.title}" (${id}): its first message was not sent (${error || "waited too long"}); send it again:\n${clip(message, 1500)}`,
+    `Session "${request.title}" (${id}): its first message was not sent (${error || "waited too long"}); send it again:\n${cut(message, 1500)}`,
     {
       wake,
       urgent: true,
@@ -729,7 +730,7 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
   let copyError: string | undefined;
   if (folder && patterns.length) {
     await copyIgnoredFiles(folder.path, created.path, patterns, log).catch((error: unknown) => {
-      copyError = clip(error instanceof Error ? error.message : String(error), 400);
+      copyError = cut(error instanceof Error ? error.message : String(error), 400);
     });
   }
   const added = { workspace, workspaces: nextWorkspaces, extraDirs: nextExtraDirs, ...(copyError ? { copyError } : {}) };
@@ -741,7 +742,7 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
       await ctx.prepare.run({ script, cwd: created.path, repo: repoReal, env: scriptEnv }, log);
     })().catch((error: unknown) => {
       if (ctx.stopSignal.aborted) return;
-      const message = clip(error instanceof Error ? error.message : String(error), 400);
+      const message = cut(error instanceof Error ? error.message : String(error), 400);
       if (!reportsToOwner(row)) return;
       ctx.noteTo(row.ownerConversation, id, `Session "${row.title}": the setup script of its new ${repoName} worktree failed: ${message}`, {
         wake: false,

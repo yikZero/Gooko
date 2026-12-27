@@ -7,7 +7,7 @@ import { extractEntryFileTargets, FileScanQueue } from "../src/files/scan-queue.
 import { getConversationMediaRev, queryEntryFileRefs } from "../src/files/store.ts";
 import type { FileObject } from "../src/files/types.ts";
 import { humanizeGookoUris, parseGookoUri } from "../src/shared/gooko-uri.ts";
-import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testStore, until } from "./helpers.ts";
 
 const ID_A = "a".repeat(64);
 const ID_B = "b".repeat(64);
@@ -215,10 +215,8 @@ test("FileScanQueue prescanEntry timeout finishes in background, bumps media_rev
 
   // Use timeoutMs = 0 to force the timeout branch and confirm background completion still fires onEntryUpdated
   await queue.prescanEntry(TEST_MAIN, "e-1", entry, 0);
-  // Wait briefly for the background async scan to finish
-  for (let i = 0; i < 40 && updates.length === 0; i += 1) {
-    await new Promise((r) => setTimeout(r, 25));
-  }
+  // The scan goes on in the background.
+  await until(() => updates.length > 0);
 
   assert.equal(updates.length, 1);
   assert.equal(updates[0]!.convId, TEST_MAIN);

@@ -51,7 +51,7 @@ worktrees), or for every PR, which the person chooses once.
   printed; without one, the session's open PRs), the switch the PR shown beside it (a client that does not say: the
   session's own PR). Turned on before a PR was opened, the open PRs the next look finds are the ones chosen. Switched
   off beside one of several PRs followed, only that one stops; a PR followed again starts from a first look.
-- **Every PR, without asking**: a switch in Settings → Projects (each person's own, `autoFollowPrs`, off by default), and
+- **Every PR, without asking**: a switch in Settings → Memory & tasks (each person's own, `autoFollowPrs`, off by default), and
   in a project's settings "Default / On / Off" (`prFollow.auto` in `project.json`, which wins). Then, after each turn,
   Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
   open is taken up when the badge is read: so also the PRs open when it was switched on, and a draft once it is ready
@@ -116,7 +116,7 @@ and turned on in Settings → Schedules (`BUILTIN_SCHEDULES`, `src/routines/buil
 | Routine | When | What it does | Limit |
 |---|---|---|---|
 | Morning brief | daily at 09:30 | What needs you today: who waits on your reply, what is due soon, which tasks wait on you. Sends nothing when there is nothing | 1 a day |
-| Daytime check | daily at 11:10, 15:10 and 19:10 | Whether a connected app has something waiting on you; it goes into **Suggestions** on the Tasks page. It notifies only for what cannot wait until tomorrow | 2 a day |
+| Daytime check | daily at 11:10, 15:10 and 19:10 | Whether a connected app has something waiting on you; it goes into **Suggestions** in the inbox. It notifies only for what cannot wait until tomorrow | 2 a day |
 
 Both only read: integrations, `gh` and the task list. They send no messages, post no comments and change nothing; a
 step they could take becomes a suggestion (`suggest_task`), not part of a notification. They see only the apps that
@@ -126,7 +126,9 @@ session of that assistant; only Gooko and its routines may name another.
 The daytime check keeps no record of what it has said. The server allows one suggestion per source and refuses, with
 the reason, a suggestion for a source that is already a task, for one the person dismissed (for a quiet period), and
 for one whose earlier suggestion went unanswered, until that source moves again (`src/tasks/suggestions.ts`); the check notifies only for the suggestions it newly
-made. A suggestion that no longer holds (they replied, the ticket closed) is withdrawn by its next run.
+made. A suggestion that no longer holds (they replied, the ticket closed) is withdrawn by its next run. A person who turned
+suggestions off (Settings → Memory & tasks) gets only the ones they asked for: the rest are refused with that reason
+(`hangSuggestion` in `src/tasks/dialog.ts`), and notifications go on.
 
 When a built-in's prompt changes, a copy nobody edited takes the new prompt at the next start (recognized by the hash
 of its old prompt, `refreshBuiltinPrompts`); a copy the person edited is left alone.

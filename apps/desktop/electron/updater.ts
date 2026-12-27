@@ -54,7 +54,7 @@ export function isNewerDesktopRelease(
  * Refuses ad-hoc signatures (`cdhash` or missing certificate/anchor trust).
  */
 export function parseDesignatedRequirement(output: string): string {
-  const match = /designated\s*=>\s*(.+)/.exec(String(output ?? ""));
+  const match = /designated\s*=>\s*(.+)/.exec(output);
   const dr = match?.[1]?.trim();
   if (!dr || /\bcdhash\b/i.test(dr) || (!/\bcertificate\s+leaf\b/i.test(dr) && !/\banchor\s+apple\s+generic\b/i.test(dr))) {
     throw new Error(say("adHocSigned"));

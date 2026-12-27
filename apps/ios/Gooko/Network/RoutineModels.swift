@@ -11,11 +11,12 @@ struct Routine: Decodable, Equatable, Identifiable {
     /// Its next few runs; for a paused one, when it would run once turned on.
     let upcoming: [Double]?
     let lastStatus: String?
+    /// It is on and its last run went wrong: `error` or `blocked`, worked out by the server.
+    let lastAmiss: String?
     /// It will not run again by itself: a one-time task whose time has passed, a follow-up that told its person.
     let ended: Bool?
 
     var isRunning: Bool { lastStatus == "running" }
-    var lastFailed: Bool { lastStatus == "error" }
     var hasEnded: Bool { ended == true }
 }
 

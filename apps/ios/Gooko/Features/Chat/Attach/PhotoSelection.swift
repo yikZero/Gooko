@@ -13,6 +13,8 @@ struct PhotoSelection {
     struct Entry {
         let assetId: String?
         let source: Source
+        /// Not one that failed for good (`StagedAttachment.takesPlace`): the message has room beside it.
+        var takesPlace = true
 
         var isVideo: Bool {
             switch source {
@@ -33,7 +35,7 @@ struct PhotoSelection {
     let limit: Int
 
     init(staged: [StagedAttachment], limit: Int) {
-        original = staged.map { Entry(assetId: $0.assetId, source: .staged($0.id)) }
+        original = staged.map { Entry(assetId: $0.assetId, source: .staged($0.id), takesPlace: $0.takesPlace) }
         entries = original
         self.limit = limit
     }
@@ -52,9 +54,13 @@ struct PhotoSelection {
         return L10n.t("attach.addItems", additions.count)
     }
 
-    var full: Bool { entries.count >= limit }
+    var full: Bool { entries.count { $0.takesPlace } >= limit }
 
-    var pickerLimit: Int { max(0, limit - entries.count { $0.assetId == nil }) }
+    /// The picker counts what it shows as selected, also a photo that failed for good.
+    var pickerLimit: Int {
+        let elsewhere = entries.count { $0.assetId == nil && $0.takesPlace }
+        return max(0, limit - elsewhere + entries.count { $0.assetId != nil && !$0.takesPlace })
+    }
 
     func number(for assetId: String) -> Int? {
         entries.firstIndex { $0.assetId == assetId }.map { $0 + 1 }

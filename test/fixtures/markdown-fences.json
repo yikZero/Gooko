@@ -1,0 +1,52 @@
+[
+  {
+    "why": "only a bare line of the same character, at least as long, closes it",
+    "lines": ["````", "```", "~~~~", "```` js", "````", "after"],
+    "code": [true, true, true, true, true, false]
+  },
+  {
+    "why": "tildes hold backticks, and more of them close it",
+    "lines": ["~~~", "```", "~~~~~", "after"],
+    "code": [true, true, true, false]
+  },
+  {
+    "why": "a Markdown example with a code block of its own",
+    "lines": ["````md", "```bash", "cd ~/Code", "```", "text", "````", "after"],
+    "code": [true, true, true, true, true, true, false]
+  },
+  {
+    "why": "in a list item, however far in",
+    "lines": ["  1. step", "     ```bash", "     ls", "     ```", "  2. next"],
+    "code": [false, true, true, true, false]
+  },
+  {
+    "why": "in a list item, by a tab",
+    "lines": ["- step", "\t```", "\tls", "\t```", "- next"],
+    "code": [false, true, true, true, false]
+  },
+  {
+    "why": "a list item that begins with one, on its mark's line",
+    "lines": ["- ```bash", "  ls", "  ```", "- 1. ~~~", "     ls", "     ~~~", "3) ```", "   ls", "   ```", "next"],
+    "code": [true, true, true, true, true, true, true, true, true, false]
+  },
+  {
+    "why": "a list mark needs a space after it, and closes nothing",
+    "lines": ["-```", "1.5 ```", "```", "- ```", "```", "after"],
+    "code": [false, false, true, true, true, false]
+  },
+  {
+    "why": "lines that end in CRLF",
+    "lines": ["```js\r", "code\r", "```\r", "after\r"],
+    "code": [true, true, true, false]
+  },
+  {
+    "why": "three backticks closed on their own line are inline code",
+    "lines": ["```a``` b", "c"],
+    "code": [false, false]
+  },
+  {
+    "why": "a backtick after tildes is part of the fence's words; an open fence runs to the end",
+    "lines": ["~~~ a`b", "c"],
+    "code": [true, true]
+  }
+]

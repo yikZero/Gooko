@@ -763,6 +763,17 @@ export const IconMoon: IconComponent = (props) => (
   </Svg>
 );
 
+export const IconNoteCheck: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M6.75 3.75H17.25C18.3546 3.75 19.25 4.64543 19.25 5.75V18.25C19.25 19.3546 18.3546 20.25 17.25 20.25H6.75C5.64543 20.25 4.75 19.3546 4.75 18.25V5.75C4.75 4.64543 5.64543 3.75 6.75 3.75ZM8.75 8.25H15.25M8.75 14.25L10.75 16.25L15.25 11.75"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconPaperclip1: IconComponent = (props) => (
   <Svg {...props}>
     <path

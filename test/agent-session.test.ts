@@ -10,7 +10,8 @@ import { crc32, deflateSync } from "node:zlib";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { readRetryAfter } from "../src/agent/requests.ts";
 import type { SentEntry } from "../src/agent/transcript.ts";
-import { agentLab, until } from "./fixtures/agent-lab.ts";
+import { agentLab } from "./fixtures/agent-lab.ts";
+import { until, WAITS_FOR_GO } from "./helpers.ts";
 
 const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
 /** A request so long that the next one needs a compaction first. */
@@ -40,17 +41,28 @@ function largePicture(width = 3000, height = 2000) {
 }
 
 test("a message stopped while it is prepared stays in the conversation", async () => {
-  const lab = await agentLab({ replies: [], extension: (pi) => pi.on("before_agent_start", () => sleep(100)) });
+  const preparing = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<void>();
+  const lab = await agentLab({
+    replies: [],
+    extension: (pi) =>
+      pi.on("before_agent_start", () => {
+        preparing.resolve();
+        return prepared.promise;
+      }),
+  });
   const sent = lab.send("hello");
-  await sleep(20);
-  await lab.session.abort();
+  await preparing.promise;
+  const stopped = lab.session.abort();
+  prepared.resolve();
+  await stopped;
   await sent.over;
   assert.equal(await sent.became, "started");
   assert.deepEqual(lab.said(), ["user: hello", "assistant: Request was aborted"]);
 });
 
 test("each message is stored with the id it was sent under, so two with the same words are told apart", async () => {
-  const lab = await agentLab({ replies: [{ calls: [bash("sleep 0.2")] }] });
+  const lab = await agentLab({ replies: [{ calls: [bash(WAITS_FOR_GO)] }] });
   const ids = (one: typeof lab) =>
     one.session.transcript
       .getEntries()
@@ -59,17 +71,19 @@ test("each message is stored with the id it was sent under, so two with the same
   await until(() => lab.said().includes("assistant: [toolCall]"));
   await lab.send("ok", { queue: { id: "k2", mode: "steer" } }).became;
   await lab.send("ok", { queue: { id: "k3", mode: "followUp" } }).became;
+  lab.go();
   await over;
   assert.deepEqual(ids(lab), ["k1", "k2", "k3"]);
   assert.deepEqual(ids(await agentLab({ replies: [], after: lab })), ["k1", "k2", "k3"], "the next agent of the conversation says the same");
 });
 
 test("a queued message the model was about to get stays in the conversation when the run is stopped", async () => {
-  const lab = await agentLab({ replies: [{ calls: [bash("sleep 0.2")] }] });
+  const lab = await agentLab({ replies: [{ calls: [bash(WAITS_FOR_GO)] }] });
   const { over } = lab.send("go");
   await until(() => lab.said().includes("assistant: [toolCall]"));
   const look = lab.send("look", { images: [largePicture()], queue: { id: "look", mode: "steer" } });
   assert.equal(await look.became, "queued");
+  lab.go();
   // Taken from the queue, and its picture is being made to fit.
   await until(() => lab.session.pendingCount === 0);
   assert.deepEqual(await lab.session.clearQueue(), []);
@@ -84,7 +98,7 @@ test("a queued message is answered when an extension stops the run during the co
   let ctx: ExtensionContext | undefined;
   const lab = await agentLab({
     settings: COMPACTS,
-    replies: [{ text: "one ".repeat(300) }, { calls: [bash("sleep 0.2")], tokens: FULL }, { hangs: true }],
+    replies: [{ text: "one ".repeat(300) }, { calls: [bash(WAITS_FOR_GO)], tokens: FULL }, { hangs: true }],
     extension: (pi) =>
       pi.on("agent_start", (_event, given) => {
         ctx = given;
@@ -94,6 +108,7 @@ test("a queued message is answered when an extension stops the run during the co
   const { over } = lab.send("second");
   await until(() => lab.said().includes("assistant: [toolCall]"));
   await lab.send("steer", { queue: { id: "steer", mode: "steer" } }).became;
+  lab.go();
   await until(() => lab.session.isCompacting);
   ctx!.abort();
   await over;
@@ -120,17 +135,21 @@ test("a Stop after an extension ended the run keeps what waited from being answe
 });
 
 test("a Stop while an extension still looks at the message ends it before it begins", async () => {
+  const looking = Promise.withResolvers<void>();
+  const looked = Promise.withResolvers<undefined>();
   const lab = await agentLab({
     replies: [],
     extension: (pi) =>
-      pi.on("input", async () => {
-        await sleep(100);
-        return undefined;
+      pi.on("input", () => {
+        looking.resolve();
+        return looked.promise;
       }),
   });
   const sent = lab.send("first");
-  await sleep(20);
-  await lab.session.stop();
+  await looking.promise;
+  const stopped = lab.session.stop();
+  looked.resolve(undefined);
+  await stopped;
   assert.equal(await sent.became, "stopped");
   await sent.over;
   assert.deepEqual(lab.said(), []);
@@ -140,7 +159,7 @@ test("a Stop while an extension still looks at the message ends it before it beg
 test("a message an extension queued stays when the person changes theirs", async () => {
   let api: ExtensionAPI | undefined;
   const lab = await agentLab({
-    replies: [{ calls: [bash("sleep 0.2")] }],
+    replies: [{ calls: [bash(WAITS_FOR_GO)] }],
     extension: (pi) => {
       api = pi;
     },
@@ -150,6 +169,7 @@ test("a message an extension queued stays when the person changes theirs", async
   api!.sendUserMessage("from the extension", { deliverAs: "followUp" });
   await lab.send("mine").became;
   assert.deepEqual((await lab.session.arrangeQueue([{ id: "mine", mode: "steer" }])).withdrawn, []);
+  lab.go();
   await over;
   assert.deepEqual(
     lab.said().filter((line) => line.startsWith("user")),
@@ -172,10 +192,12 @@ test("an extension's own system prompt is the one the model gets, for that run",
 });
 
 test("a message that comes while the extensions hear of the end of a run is answered in it", async () => {
-  const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_end", () => sleep(100)) });
+  const heard = Promise.withResolvers<void>();
+  const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_end", () => heard.promise) });
   const { over } = lab.send("first");
   await until(() => lab.events.some(({ type }) => type === "agent_end"));
   assert.equal(await lab.send("second").became, "queued");
+  heard.resolve();
   await over;
   assert.deepEqual(lab.said(), ["user: first", "assistant: one", "user: second", "assistant: two"]);
   assert.equal(lab.session.pendingCount, 0);
@@ -194,13 +216,14 @@ test("a store that cannot be written any more is reported, not talked past", asy
 test("a /compact sent while the agent works is done between two of its steps, and the model reads nothing of it", async () => {
   const lab = await agentLab({
     settings: COMPACTS,
-    replies: [{ text: "one ".repeat(300) }, { calls: [bash("sleep 0.2")] }, { text: "summary" }, { text: "done" }],
+    replies: [{ text: "one ".repeat(300) }, { calls: [bash(WAITS_FOR_GO)] }, { text: "summary" }, { text: "done" }],
   });
   await lab.send("first").over;
   const { over } = lab.send("second");
   await until(() => lab.said().includes("assistant: [toolCall]"));
   const sent = lab.send("/compact the numbers", { queue: { id: "c", mode: "steer" } });
   assert.equal(await sent.became, "queued");
+  lab.go();
   await over;
   assert.equal(lab.requests.length, 4);
   assert.match(JSON.stringify(lab.requests[2]), /the numbers/, "what to keep in view goes with the request for a summary");
@@ -362,12 +385,12 @@ test("an answer that failed is asked for again once the extensions are done with
 });
 
 test("an agent that died while it waited to ask again does not ask when it is started", async () => {
-  const lab = await agentLab({ settings: RETRIES(200), replies: [BUSY] });
+  const lab = await agentLab({ settings: RETRIES(60_000), replies: [BUSY] });
   const { over } = lab.send("hello");
   await until(() => lab.events.some(({ type }) => type === "auto_retry_start"));
   await sleep(20);
   const next = await agentLab({ settings: RETRIES(1), replies: [], after: lab });
-  await over;
+  await Promise.all([lab.session.stop(), over]);
   await sleep(300);
   assert.equal(next.requests.length, 0, "nobody is there who would see the answer");
   await next.send("still there?").over;

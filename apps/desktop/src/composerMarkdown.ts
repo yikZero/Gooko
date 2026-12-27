@@ -2,6 +2,8 @@
 // `1. `) as list nodes, the way Codex's composer shows them. Everything else is kept as typed, so a draft reads back
 // the same; lists come back with `-` bullets and numbers counted from the first.
 
+import { fenceReader } from "../../../src/shared/markdown-fences.ts";
+
 export interface DocNode {
   readonly type: string;
   readonly attrs?: Readonly<Record<string, unknown>>;
@@ -10,7 +12,6 @@ export interface DocNode {
 }
 
 const ITEM = /^( *)(?:([-*+])|(\d{1,9})[.)]) (.*)$/;
-const FENCE = /^ {0,3}(```|~~~)/;
 
 const paragraph = (text: string): DocNode => (text ? { type: "paragraph", content: [{ type: "text", text }] } : { type: "paragraph" });
 
@@ -26,11 +27,10 @@ interface OpenList {
 export function textToDoc(text: string): DocNode {
   const top: DocNode[] = [];
   const open: OpenList[] = [];
-  let fenced = false;
+  const inFence = fenceReader();
   const lastItem = (list: OpenList) => list.node.content.at(-1)!;
   for (const line of text.split("\n")) {
-    if (FENCE.test(line)) fenced = !fenced;
-    const item = fenced || FENCE.test(line) ? null : ITEM.exec(line);
+    const item = inFence(line) ? null : ITEM.exec(line);
     if (!item) {
       // A line indented to an open item's text continues it; anything else ends the lists.
       while (open.length && !(line.trim() && line.length - line.trimStart().length >= open.at(-1)!.content)) open.pop();

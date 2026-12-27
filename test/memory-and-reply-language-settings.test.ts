@@ -1,4 +1,4 @@
-// Settings for the memory switches (the owner's, host-wide) and the reply language (each person's own), through
+// What each person sets for themselves, the switches of what Gooko does unasked and the reply language, through
 // `settings.update` and back in the snapshot `settings.get` returns.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { authorize } from "../src/access.ts";
 import { saveSettingsRequest, settingsSnapshot } from "../src/gooko/settings-requests.ts";
 import { mainOf } from "../src/people.ts";
 import { replyLanguageOf } from "../src/reply-language.ts";
-import { loadPersonSettings, loadSettings } from "../src/settings.ts";
+import { loadPersonSettings, loadSettings, PERSONAL_SWITCHES, settingsFor } from "../src/settings.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -31,60 +31,46 @@ function setup() {
 const client = (userId: string, role: "owner" | "member") =>
   ({ userId, role, deviceId: "d", deviceName: "Mac", isLocal: true, platform: "mac", remoteAddress: "" }) as never;
 
-test("the memory switches are the owner's: a member may not save them, the owner may", () => {
-  const { home, store, bob } = setup();
-  const member = { userId: bob.id, role: "member" as const };
-  const owner = { userId: TEST_USER, role: "owner" as const };
-  for (const key of ["memoryCapture", "memoryRecall", "memoryDream"]) {
-    assert.throws(() => authorize(store, home.root, member, "settings.update", { [key]: { enabled: false } }), zhError(/只有管理员可以修改这项设置/));
-    authorize(store, home.root, owner, "settings.update", { [key]: { enabled: false } });
+test("anyone may save the switches of what Gooko does unasked, and not the model it runs on", async () => {
+  const { home, store, bob, ctx } = setup();
+  for (const key of PERSONAL_SWITCHES) {
+    authorize(store, home.root, { userId: bob.id, role: "member" }, "settings.update", { [key]: { enabled: false } });
+    const refused = zhError(/只能设置 \{ enabled: true 或 false \}/);
+    for (const value of [{ enabled: "no" }, {}, { enabled: true, model: "b/other" }])
+      await assert.rejects(() => saveSettingsRequest(ctx, { [key]: value }, client(bob.id, "member")), refused);
+    await assert.rejects(() => saveSettingsRequest(ctx, { [key]: true }, client(bob.id, "member")), /must be a object/);
   }
+  assert.deepEqual(loadPersonSettings(home, bob.id).switches, {}, "a refused save changes nothing");
 });
 
-test("the owner turns each memory switch on and off; its model, thinking and other keys stay as written", async () => {
-  const { root, home, ctx, bob } = setup();
-  writeFileSync(
-    join(root, "settings.json"),
-    JSON.stringify({ memoryCapture: { model: "a/cheap", thinking: "low", note: "kept" }, memoryDream: { model: "a/dream", thinking: "minimal" } }),
-  );
-  assert.deepEqual(loadSettings(home).memoryCapture, { enabled: true, model: "a/cheap", thinking: "low" }, "on unless it says otherwise");
+test("each person's switches are their own; who never chose has the install's, whose file and models stay as written", async () => {
+  const { root, home, store, ctx, bob } = setup();
+  const written = JSON.stringify({ memoryCapture: { model: "a/cheap", thinking: "low", note: "kept" }, memoryDream: { enabled: false, model: "a/dream" } });
+  writeFileSync(join(root, "settings.json"), written);
+  const carol = store.accounts.createMember("Carol");
+  const seen = (id: string) => {
+    const { settings } = settingsSnapshot(home, store, id, { devices: [] });
+    return PERSONAL_SWITCHES.filter((key) => settings[key].enabled);
+  };
 
-  await saveSettingsRequest(ctx, { memoryCapture: { enabled: false } }, client(TEST_USER, "owner"));
-  assert.deepEqual(loadSettings(home).memoryCapture, { enabled: false, model: "a/cheap", thinking: "low" });
-  const raw = JSON.parse(readFileSync(join(root, "settings.json"), "utf8")) as Record<string, Record<string, unknown>>;
-  assert.equal(raw.memoryCapture!.note, "kept", "keys Settings does not know stay in the file");
-  assert.deepEqual(loadSettings(home).memoryDream, { enabled: true, model: "a/dream", thinking: "minimal" }, "the others are untouched");
+  await saveSettingsRequest(ctx, { memoryCapture: { enabled: false }, settleCheck: { enabled: true } }, client(TEST_USER, "owner"));
+  await saveSettingsRequest(ctx, { memoryDream: { enabled: true } }, client(bob.id, "member"));
+  await saveSettingsRequest(ctx, { memoryRecall: { enabled: false } }, client(bob.id, "member"));
+  assert.deepEqual(seen(TEST_USER), ["memoryRecall", "settleCheck", "suggestions"]);
+  assert.deepEqual(seen(bob.id), ["memoryCapture", "memoryDream", "suggestions"], "one saved later leaves the one before");
+  assert.deepEqual(seen(carol.id), ["memoryCapture", "memoryRecall", "suggestions"]);
 
-  await saveSettingsRequest(ctx, { memoryRecall: { enabled: false }, memoryDream: { enabled: false } }, client(TEST_USER, "owner"));
-  assert.deepEqual(loadSettings(home).memoryRecall, { enabled: false });
-  assert.deepEqual(loadSettings(home).memoryDream, { enabled: false, model: "a/dream", thinking: "minimal" });
-  await saveSettingsRequest(ctx, { memoryCapture: { enabled: true } }, client(TEST_USER, "owner"));
-  assert.deepEqual(loadSettings(home).memoryCapture, { enabled: true, model: "a/cheap", thinking: "low" });
+  assert.deepEqual(settingsFor(home, TEST_USER).memoryCapture, { enabled: false, model: "a/cheap", thinking: "low" });
+  assert.deepEqual(settingsFor(home, bob.id).memoryDream, { enabled: true, model: "a/dream" });
+  assert.equal(readFileSync(join(root, "settings.json"), "utf8"), written);
 
-  // Only `enabled`, and only a boolean: the background model is not chosen here.
-  const refused = zhError(/只能设置 \{ enabled: true 或 false \}/);
-  await assert.rejects(() => saveSettingsRequest(ctx, { memoryRecall: { enabled: "no" } }, client(TEST_USER, "owner")), refused);
-  await assert.rejects(() => saveSettingsRequest(ctx, { memoryRecall: {} }, client(TEST_USER, "owner")), refused);
-  await assert.rejects(() => saveSettingsRequest(ctx, { memoryCapture: { enabled: true, model: "b/other" } }, client(TEST_USER, "owner")), refused);
-  await assert.rejects(() => saveSettingsRequest(ctx, { memoryDream: true }, client(TEST_USER, "owner")), /memoryDream must be a object/);
-  assert.deepEqual(loadSettings(home).memoryCapture, { enabled: true, model: "a/cheap", thinking: "low" }, "a refused save changes nothing");
-  assert.deepEqual(loadSettings(home).memoryRecall, { enabled: false });
-
-  // Should a member's save get past access.ts, the request itself still refuses it.
-  await assert.rejects(() => saveSettingsRequest(ctx, { memoryRecall: { enabled: true } }, client(bob.id, "member")), zhError(/只有管理员/));
-  assert.equal(loadSettings(home).memoryRecall.enabled, false);
+  await saveSettingsRequest(ctx, { memoryCapture: { enabled: true }, settleCheck: { enabled: false } }, client(TEST_USER, "owner"));
+  assert.deepEqual(seen(TEST_USER), ["memoryCapture", "memoryRecall", "suggestions"]);
 });
 
-test("the settings snapshot carries the memory switches for everyone, and each person's own reply language", async () => {
+test("the settings snapshot carries each person's own reply language", async () => {
   const { home, store, ctx, bob } = setup();
-  await saveSettingsRequest(ctx, { memoryDream: { enabled: false } }, client(TEST_USER, "owner"));
-  for (const id of [TEST_USER, bob.id]) {
-    const snap = settingsSnapshot(home, store, id, { devices: [] });
-    assert.deepEqual(snap.settings.memoryDream, { enabled: false });
-    assert.deepEqual(snap.settings.memoryCapture, { enabled: true });
-    assert.deepEqual(snap.settings.memoryRecall, { enabled: true });
-    assert.equal("replyLanguage" in snap, false, "automatic: nothing stored, nothing sent");
-  }
+  assert.equal("replyLanguage" in settingsSnapshot(home, store, bob.id, { devices: [] }), false, "automatic: nothing stored, nothing sent");
   await saveSettingsRequest(ctx, { replyLanguage: "Simplified Chinese" }, client(bob.id, "member"));
   assert.equal(settingsSnapshot(home, store, bob.id, { devices: [] }).replyLanguage, "Simplified Chinese");
   assert.equal("replyLanguage" in settingsSnapshot(home, store, TEST_USER, { devices: [] }), false);

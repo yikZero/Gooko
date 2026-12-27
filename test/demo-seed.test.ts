@@ -122,8 +122,7 @@ describe("demo seed", () => {
 
   it("answers follow-up messages from the stand-in model in the demo's chosen language", async () => {
     const enStory = story("en");
-    const port = 48_900 + Math.floor(Math.random() * 500);
-    const url = await startModel(enStory, undefined, port);
+    const url = await startModel(enStory, undefined, 0);
     const response = await fetch(`${url}/v1/messages`, {
       method: "POST",
       headers: { "content-type": "application/json" },

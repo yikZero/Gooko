@@ -20,17 +20,9 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import type { AnswerItem, InputDetails, ServerMessage } from "../src/protocol.ts";
 import { parseMessage } from "../src/server-parse.ts";
 import { isTriggerIntent } from "../src/shared/timeline-events.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
-
-async function until(check: () => boolean, what: string, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 15));
-  }
-}
 
 test("projection strips legacy pre-v8 tags without mutating stored JSON and degrades cleanly without details", (t) => {
   const root = scratch("origin-legacy-projection");

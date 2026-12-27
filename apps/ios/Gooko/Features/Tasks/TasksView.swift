@@ -40,13 +40,15 @@ enum TaskText {
         return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// A moment (ms) as a row says it: the time alone today, else the day and the time.
+    /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another
+    /// one.
     static func time(_ ms: Double, now: Date = Date()) -> String {
         let date = Date(timeIntervalSince1970: ms / 1000)
-        if TaskDate.gregorianCalendar().isDate(date, inSameDayAs: now) {
-            return date.formatted(.dateTime.hour().minute().locale(L10n.currentLocale))
-        }
-        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(L10n.currentLocale))
+        let calendar = TaskDate.gregorianCalendar()
+        let clock = Date.FormatStyle.dateTime.hour().minute().locale(L10n.currentLocale)
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(clock) }
+        let day = clock.month(.abbreviated).day()
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? day : day.year())
     }
 
     static func shelfTitle(_ shelf: TaskInbox.Shelf) -> String {
@@ -67,23 +69,6 @@ enum TaskText {
         }
     }
 
-    /// A link as a card shows it: what it points at, not its whole address (apps/desktop/src/views/tasks/taskGroups.ts).
-    static func linkLabel(_ link: String) -> String {
-        guard let url = URL(string: link), let rawHost = url.host() else { return link }
-        let host = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
-        let parts = url.path().split(separator: "/").map(String.init)
-        if host == "github.com", parts.count >= 4, ["pull", "issues"].contains(parts[2]), Int(parts[3]) != nil {
-            return "GitHub · \(parts[0])/\(parts[1])#\(parts[3])"
-        }
-        if let at = parts.firstIndex(where: { $0 == "browse" || $0 == "issue" }), parts.count > at + 1 {
-            if host.hasSuffix(".atlassian.net") { return "Jira · \(parts[at + 1].uppercased())" }
-            if host == "linear.app" { return "Linear · \(parts[at + 1].uppercased())" }
-        }
-        if host.hasSuffix(".slack.com") { return "Slack · \(host.dropLast(".slack.com".count))" }
-        guard let tail = parts.last else { return host }
-        return "\(host) · \(tail.count > 28 ? String(tail.prefix(27)) + "…" : tail)"
-    }
-
     /// Whether a link is one to open: a web address, nothing else a model could have written there.
     static func webLink(_ link: String?) -> URL? {
         guard let link, let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
@@ -93,7 +78,7 @@ enum TaskText {
     }
 }
 
-/// "For you": what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
+/// The inbox: what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
 /// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
 /// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in
 /// the color of its `AlertTone` when the task has stopped on them.
@@ -177,7 +162,7 @@ struct TasksView: View {
     }
 }
 
-/// What is running, set aside or done, a page each behind "For you".
+/// What is running, set aside or done, a page each behind the inbox.
 struct TaskShelfView: View {
     @Bindable var appState: AppState
     let shelf: TaskInbox.Shelf
@@ -249,18 +234,7 @@ private struct DoneTasksList: View {
             if more && isConnected && (answers > 0 || (failed && !groups.isEmpty)) {
                 Group {
                     if failed {
-                        Button {
-                            Task { await load() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(L10n.t("tasks.done.failed")).foregroundStyle(.secondary)
-                                Text(L10n.t("common.retry"))
-                            }
-                            .font(GookoFont.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.pressable)
+                        LoadRetryRow { Task { await load() } }
                     } else {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -330,7 +304,7 @@ private struct DoneTasksList: View {
 }
 
 extension AppState {
-    /// Where a row on "For you" is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
+    /// Where a row in the inbox is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
     func filedUnder(_ task: TaskInfo) -> String? { filedUnder(project: task.project, list: task.list) }
 
     func filedUnder(project: String?, list: String) -> String? {

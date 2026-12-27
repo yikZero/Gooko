@@ -22,7 +22,7 @@ export const MEMORY_WORTH =
 export const SECRET_LIKE = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\b(sk|rk)-[A-Za-z0-9_-]{20,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
+  /\bgh[pousr]_[A-Za-z0-9._-]{30,}/,
   /\bgithub_pat_[A-Za-z0-9_]{40,}/,
   /\bAKIA[0-9A-Z]{16}\b/,
   /\bxox[abpr]-[A-Za-z0-9-]{10,}/,

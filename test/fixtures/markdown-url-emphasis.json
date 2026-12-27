@@ -1,0 +1,57 @@
+[
+  {
+    "why": "a bold URL right before Chinese text",
+    "markdown": "网址还是 **http://192.168.1.3:4401/**，刷新一下",
+    "prepared": "网址还是 **<http://192.168.1.3:4401/>**，刷新一下"
+  },
+  {
+    "why": "Chinese text on both sides, no space",
+    "markdown": "网址是**https://a.dev/**，刷新",
+    "prepared": "网址是**<https://a.dev/>**，刷新"
+  },
+  {
+    "why": "italic with underscores, on a line without other marks",
+    "markdown": "见 _https://a.dev/x_，然后",
+    "prepared": "见 _<https://a.dev/x>_，然后"
+  },
+  {
+    "why": "before a space",
+    "markdown": "see *https://a.dev/x* now",
+    "prepared": "see *<https://a.dev/x>* now"
+  },
+  {
+    "why": "in a code span",
+    "markdown": "`**http://a.dev/**，`",
+    "prepared": "`**http://a.dev/**，`"
+  },
+  {
+    "why": "in a code block",
+    "markdown": "```\n**http://a.dev/**，\n```",
+    "prepared": "```\n**http://a.dev/**，\n```"
+  },
+  {
+    "why": "a link with words",
+    "markdown": "[a](http://a.dev/)**x**",
+    "prepared": "[a](http://a.dev/)**x**"
+  },
+  {
+    "why": "an underscore in the URL",
+    "markdown": "http://a.dev/path_name",
+    "prepared": "http://a.dev/path_name"
+  },
+  {
+    "why": "an underscore before a slash",
+    "markdown": "see https://example.com/foo_/bar",
+    "prepared": "see https://example.com/foo_/bar"
+  },
+  {
+    "why": "a lone mark before a URL that holds the same one",
+    "markdown": "_https://a.dev/__tests__/x",
+    "prepared": "_https://a.dev/__tests__/x"
+  },
+  {
+    "why": "a mark inside a word",
+    "markdown": "a**https://a.dev/**, b",
+    "prepared": "a**https://a.dev/**, b"
+  }
+]

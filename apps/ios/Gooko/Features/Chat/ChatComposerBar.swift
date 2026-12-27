@@ -237,8 +237,9 @@ public struct ChatComposerBar: View {
             allowedContentTypes: [.item],
             allowsMultipleSelection: true
         ) { result in
-            if case .success(let urls) = result, !urls.isEmpty {
-                onPickFiles(urls)
+            switch result {
+            case .success(let urls): if !urls.isEmpty { onPickFiles(urls) }
+            case .failure(let error): attachNotice = error.textUnlessCancelled
             }
         }
     }
@@ -494,7 +495,7 @@ public struct ChatComposerBar: View {
             if let err = item.error { return err }
             if isUploading { return L10n.t("composer.uploading") }
             if let size = item.byteSize {
-                return Int64(size).formatted(.byteCount(style: .file))
+                return FileSize.text(size)
             }
             return L10n.t("common.file")
         }()

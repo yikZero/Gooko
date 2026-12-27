@@ -2,8 +2,6 @@
 // of the request's area. Each area answers its own requests next to the rest of its code; the few that belong to no
 // area are answered here.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { SaveAssistantInput } from "../assistant.ts";
 import { familyChoices } from "../avatar/family.ts";
 import { withTint } from "../avatar-hue.ts";
@@ -26,6 +24,7 @@ import type { McpLive } from "../mcp/live.ts";
 import { mcpAnswers } from "../mcp/requests.ts";
 import type { McpLoginManager } from "../mcp.ts";
 import type { ModelAuthManager } from "../model-auth/manager.ts";
+import { reachedProviders } from "../model-auth/reach.ts";
 import { projectAnswers } from "../projects/requests.ts";
 import type { Project } from "../projects.ts";
 import type {
@@ -48,7 +47,7 @@ import type { AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { sessionAnswers } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
-import { assistantUses, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { assertUsable, assistantUses, loadSettings, offeredModels, settingsFor, supportedThinkingLevels } from "../settings.ts";
 import { type MethodArea, type MethodsIn, methodSpec } from "../shared/methods.ts";
 import type { AddedSessionWorktree, DeviceInfo } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -183,30 +182,31 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       return outcome === "kept" ? { pending: true } : {};
     },
     "conversations.setModel": async ({ str, need }) => {
-      const [conversation, model, thinking] = [need("id"), need("model"), str("thinking") || undefined];
-      await ctx.host.setModel(conversation, model, thinking);
-      if (keepAssistantModel(ctx, conversation, model, thinking)) ctx.assistantsChanged();
+      const [conversation, thinking] = [need("id"), str("thinking") || undefined];
+      const row = ctx.store.conversation(conversation);
+      const longTerm = row?.kind === "main" || row?.kind === "assistant";
+      // An assistant follows its person's default again.
+      const followed = longTerm && str("model") === "" ? assistantUses(ctx.home, row.userId) : undefined;
+      const model = followed?.model ?? need("model");
+      assertUsable(ctx.home, model, followed?.model ?? row?.model);
+      await ctx.host.setModel(conversation, model, thinking ?? followed?.thinking);
+      if (longTerm) {
+        keepAssistantModel(ctx, conversation, followed ? "" : model, thinking);
+        ctx.assistantsChanged();
+        ctx.host.listChanged();
+      }
       return {};
     },
     "models.list": async ({ bool }) => {
       const settings = settingsFor(ctx.home, client.userId);
-      // Only providers Gooko's Pi is logged in to (auth.json's keys; nothing else is read from it) or that its
-      // models.json sets up (a local or custom provider).
-      const keysOf = (file: string, pick: (json: Record<string, unknown>) => unknown = (json) => json) => {
-        try {
-          return Object.keys(pick(JSON.parse(readFileSync(join(ctx.home.piDir, file), "utf8"))) ?? {});
-        } catch {
-          return [];
-        }
-      };
-      const providers = new Set([...keysOf("auth.json"), ...keysOf("models.json", (json) => json.providers)]);
+      const providers = reachedProviders(ctx.home);
       const all = await ctx.host.availableModels();
-      const usable = (providers?.size ? all.filter((m) => providers.has(m.provider)) : all).map((m) => ({
+      const usable = (providers ? all.filter((m) => providers.has(m.provider)) : all).map((m) => ({
         ...m,
         thinkingLevels: supportedThinkingLevels(m),
       }));
       // `assistantDefault`, `assistantThinking`: what an assistant that names none of its own uses (Models → Assistants).
-      const forAssistants = assistantUses(settings);
+      const forAssistants = assistantUses(ctx.home, client.userId);
       const defaults = {
         default: settings.model,
         assistantDefault: forAssistants.model,
@@ -214,9 +214,9 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
         thinking: settings.thinkingLevel,
       };
       if (bool("all")) return { models: usable, ...defaults };
-      // The owner's list, in its order (and the default models even if they are not on it).
-      const pinned = [...new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])])];
-      const models = settings.models.length ? pinned.map((ref) => usable.find((m) => `${m.provider}/${m.id}` === ref)).filter((m) => m !== undefined) : usable;
+      // The owner's list, in its order.
+      const offered = offeredModels(loadSettings(ctx.home));
+      const models = offered ? [...offered].map((ref) => usable.find((m) => `${m.provider}/${m.id}` === ref)).filter((m) => m !== undefined) : usable;
       return { models, ...defaults };
     },
     "devices.rename": ({ need }) => {

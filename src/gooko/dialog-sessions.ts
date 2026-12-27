@@ -10,13 +10,14 @@ import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
-import { clip, formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
+import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
 /** The first sentence of a brief, as a task's first summary. */
-const firstSentence = (text: string) => clip(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
+const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
 
 const SESSION_METHODS = new Set([
   "add_own_worktree",
@@ -212,7 +213,7 @@ export async function handleSessionDialog(
                 "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_session carries it on with its folder set up again.",
             }
           : {}),
-        last_reply: last ? clip(last.text, 3000) : undefined,
+        last_reply: last ? cut(last.text, 3000) : undefined,
         last_error: last?.error,
         // An archived one waits for no answer.
         ...(pendingQuestions.length > 0 && found.status !== "archived" ? { pending_questions: pendingQuestions } : {}),
@@ -286,8 +287,8 @@ export async function handleSessionDialog(
       if (found.status === "preparing") {
         return { stopped: false, preparing: true, error: "Session is still setting up; wait for setup to finish or cancel setup in the app." };
       }
-      const busy = ctx.host.isBusy ? ctx.host.isBusy(found.id) : ctx.host.isRunning(found.id);
-      if (!busy) return { stopped: false, already_idle: true, note: "Session is not running." };
+      const busy = () => (ctx.host.isBusy ? ctx.host.isBusy(found.id) : ctx.host.isRunning(found.id));
+      if (!busy()) return { stopped: false, already_idle: true, note: "Session is not running." };
       if (input.force !== true) {
         const held = holdStopForOwner(
           ctx.store,
@@ -304,8 +305,9 @@ export async function handleSessionDialog(
       });
       if (ack.t === "ack" && ack.status === "failed") return { stopped: false, error: ack.error ?? "failed to stop session" };
       const deadline = Date.now() + 3_000;
-      while (ctx.host.isRunning(found.id) && Date.now() < deadline) await sleep(100);
-      const stillRunning = ctx.host.isRunning(found.id);
+      // Stopped is what the next call finds idle: a turn that ended is still being stored for a moment.
+      while (busy() && Date.now() < deadline) await sleep(100);
+      const stillRunning = busy();
       return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Session stopped." };
     }
     default:

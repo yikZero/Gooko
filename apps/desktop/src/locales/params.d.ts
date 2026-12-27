@@ -135,7 +135,6 @@ export interface MessageParams {
   "chat.step.calls": { readonly count: number };
   "chat.step.argsOmitted": { readonly size: string | number };
   "chat.runningTool": { readonly name: string | number };
-  "chat.resumeAfterError": { readonly message: string | number };
   "chat.modelErrorLine": { readonly hint: string | number; readonly title: string | number };
   "chat.ownerTodo": { readonly todo: string | number };
   "chat.interrupted": { readonly count: number };
@@ -425,4 +424,6 @@ export interface MessageParams {
   "routines.unfinished": { readonly count: string | number };
   "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
   "project.primaryNamed": { readonly name: string | number };
+  "settings.followAdmin": { readonly name: string | number };
+  "picker.followDefault": { readonly name: string | number };
 }

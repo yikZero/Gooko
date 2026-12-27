@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,14 +18,19 @@ process.env.GOOKO_VAULT_KEY ??= randomBytes(32).toString("hex");
 /** Where throwaway folders go: the test file's own (temp.ts). */
 export const tmpRoot = () => tmpdir();
 
-/** A port of this computer nobody listens on. */
-export async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as { port: number };
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  return port;
+/** How long a test waits for something that must happen. It only decides how long a broken one hangs: under load a step that takes 20 ms can take seconds. */
+export const PATIENCE_MS = 30_000;
+
+/** Waits until `holds`: for what must happen, in place of a sleep that guesses how long it takes. */
+export async function until(holds: () => boolean, what = String(holds), ms = PATIENCE_MS): Promise<void> {
+  // Not Date, which a test may have stopped.
+  for (const end = performance.now() + ms; !holds(); await new Promise((resolve) => setTimeout(resolve, 5)))
+    if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
 }
+
+/** A shell command that runs until the test calls `letGo` on its folder: what a test does meanwhile cannot come too late. */
+export const WAITS_FOR_GO = "until [ -e go ]; do sleep 0.02; done";
+export const letGo = (folder: string) => writeFileSync(join(folder, "go"), "");
 
 /** `promise`, or a rejection after `ms`; the timer never outlives it (a pending one would hold the test file open). */
 export async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -38,9 +42,11 @@ export async function within<T>(promise: Promise<T>, ms: number, what: string): 
   }
 }
 
+/** The test's own git, without the person's settings the code under test runs with (test/person-git.mjs). */
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
     cwd,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();

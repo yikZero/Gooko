@@ -139,7 +139,7 @@ struct SearchTests {
         app.subscribe(conversation: "main")
         // There is no socket: what is asked for is given up at once.
         func givenUp() async throws {
-            for _ in 0..<100 where !app.awaitingSnapshot.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            await waitUntil { app.awaitingSnapshot.isEmpty }
             #expect(app.awaitingSnapshot.isEmpty)
         }
         func window(hasNewer: Bool) -> HistoryAroundResponse {
@@ -153,6 +153,19 @@ struct SearchTests {
         #expect(app.awaitingSnapshot.isEmpty)
         await app.showWindow(window(hasNewer: false), conversation: "main")
         #expect(app.awaitingSnapshot == ["main"])
+    }
+
+    @Test("Offline, going to a message kept in memory works, and to one that is not says why")
+    @MainActor
+    func reachingAMessageOffline() async {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        app.viewModel(for: "main").applySnapshot(
+            SnapshotPayload(
+                conversation: "main", epoch: 1, seq: 20,
+                entries: (10...20).map { .user(ProjectedUserEntry(seq: $0, id: "u\($0)", text: "message \($0)")) },
+                total: 20, state: .idle, draft: .empty, unsent: []))
+        #expect(await app.reach(seq: 15, conversation: "main") == nil)
+        #expect(await app.reach(seq: 3, conversation: "main") == L10n.t("error.transport.disconnected"))
     }
 
     @Test("Back from an older part, a message sent live before the snapshot is not put behind it; offline it stays")

@@ -125,12 +125,12 @@ test("saveSettings validates browseRoots and clears empty thinkingLevel", () => 
   assert.equal(cleared.thinkingLevel, undefined);
   assert.equal(loadSettings(home).thinkingLevel, undefined);
 
-  const withMainModel = saveSettings(home, { mainModel: "openai/gpt-5" });
-  assert.equal(withMainModel.mainModel, "openai/gpt-5");
-  assert.equal(loadSettings(home).mainModel, "openai/gpt-5");
-  const clearedMainModel = saveSettings(home, { mainModel: "" });
-  assert.equal(clearedMainModel.mainModel, undefined);
-  assert.equal(loadSettings(home).mainModel, undefined);
+  const withAssistants = saveSettings(home, { assistantModel: "openai/gpt-5" });
+  assert.equal(withAssistants.assistantModel, "openai/gpt-5");
+  assert.equal(loadSettings(home).assistantModel, "openai/gpt-5");
+  const clearedAssistants = saveSettings(home, { assistantModel: "" });
+  assert.equal(clearedAssistants.assistantModel, undefined);
+  assert.equal(loadSettings(home).assistantModel, undefined);
 
   assert.throws(() => saveSettings(home, { browseRoots: ["relative/path"] }), zhError(/完整路径/));
 

@@ -17,7 +17,7 @@ import { LiveDeltaCoalescer } from "../src/live-coalesce.ts";
 import { PROTOCOL_VERSION } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 const { openAny, orderCandidateUrls } = require("../apps/desktop/electron/transport.ts") as {
@@ -28,6 +28,7 @@ const { openAny, orderCandidateUrls } = require("../apps/desktop/electron/transp
     signal?: AbortSignal,
     rtt?: Map<string, number>,
     staggerMs?: number,
+    timeoutMs?: number,
   ) => Promise<{ socket: WebSocket; url: string; rttMs: number }>;
   orderCandidateUrls: (urls: string[], rtt?: Map<string, number>) => string[];
 };
@@ -211,14 +212,10 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     sourcePath: "/tmp/demo.mp4",
   });
 
-  const probe = createNetServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const port = (probe.address() as { port: number }).port;
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-5" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", homeRoot: home.root });
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", homeRoot: home.root });
+  const { port } = server;
 
   try {
     const baseUrl = `https://127.0.0.1:${port}`;
@@ -358,8 +355,7 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
       { name: "AbortError" },
     );
     const partsLeft = () => readdirSync(filesTmpDir, { recursive: true }).filter((f) => String(f).endsWith(".part"));
-    for (let i = 0; i < 100 && partsLeft().length > 0; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.deepEqual(partsLeft(), []);
+    await until(() => partsLeft().length === 0, "the part of it to be gone");
 
     // The largest attachment has the time to arrive over a 2 Mbit/s uplink (Node's own limit is 5 minutes a request).
     const listener = await new Promise<{ requestTimeout: number }>((resolve) => {
@@ -412,19 +408,16 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     assert.equal(weakNotMod.response.statusCode, 304);
     weakNotMod.response.resume();
 
-    // 6. Desktop Happy Eyeballs openAny beats a blackholed/stalled primary in ~60ms instead of 8000ms.
+    // 6. Desktop Happy Eyeballs openAny beats a blackholed/stalled primary, whose own time is not up during this test.
     const silentServer = createNetServer(() => {
       // Accept TCP and intentionally never reply to simulate a blackholed LAN IP.
     });
     await new Promise<void>((resolve) => silentServer.listen(0, "127.0.0.1", resolve));
     const silentPort = (silentServer.address() as { port: number }).port;
     try {
-      const started = Date.now();
-      const raced = await openAny([`wss://127.0.0.1:${silentPort}`, `wss://127.0.0.1:${port}`], tls.fingerprint, undefined, undefined, undefined, 60);
-      const elapsed = Date.now() - started;
+      const raced = await openAny([`wss://127.0.0.1:${silentPort}`, `wss://127.0.0.1:${port}`], tls.fingerprint, undefined, undefined, undefined, 60, 600_000);
       raced.socket.terminate();
       assert.equal(raced.url, `wss://127.0.0.1:${port}`);
-      assert.ok(elapsed < 2000, `Happy Eyeballs should bypass stalled primary quickly (took ${elapsed}ms)`);
     } finally {
       silentServer.close();
     }
@@ -520,14 +513,8 @@ test("orderCandidateUrls, FileDiskCache generation guard, and createInitialSubsc
 });
 
 test("openAny says why each address failed", async () => {
-  const closedPort = async () => {
-    const server = createNetServer();
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address() as { port: number };
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    return port;
-  };
-  const urls = [`wss://127.0.0.1:${await closedPort()}`, `wss://127.0.0.1:${await closedPort()}`];
+  // Two ports the system never gives out, so no other test can be listening there.
+  const urls = ["wss://127.0.0.1:1", "wss://127.0.0.1:2"];
   const error = (await openAny(urls, "AA:BB", undefined, undefined, undefined, 10).catch((e: unknown) => e)) as {
     attempts?: { url: string; reason: string }[];
   };

@@ -375,12 +375,11 @@ extension ChatRowLayoutEngine.Builder {
             tool.output == nil && !tool.isRunning && tool.detail?.durationMs != nil && hasOtherDetail
         let expandable = hasOtherDetail
         var words = tool.words.isEmpty ? tool.name : tool.words
-        // A failed or cut step says so in a quiet word after it (Desktop `rowTag`), not in red.
+        // A step broken off by a stop says so in a quiet word after it (Desktop `rowTag`). One that failed does not: the
+        // agent deals with it, and its details show the error.
         let isInterrupted = tool.detail?.interrupted == true || tool.detail?.unanswered == true
         if isInterrupted {
             words += "  \(L10n.t("process.stepInterrupted"))"
-        } else if tool.isError {
-            words += "  \(L10n.t("common.failed"))"
         }
         let style: ChatLabelStyle =
             isInterrupted

@@ -28,18 +28,23 @@ export interface SettingsSectionHeaderProps {
   title: ReactNode;
   description?: ReactNode;
   descriptionXstyle?: XStyle;
+  /** How the settings of this section work (`InfoTip`), beside the title. */
+  info?: ReactNode;
   /** First section directly below a page header (24 px top gap instead of 32 px). */
   first?: boolean;
   action?: ReactNode;
 }
 
 /** Section heading inside Settings (`<h2>`), with optional subtitle and right-aligned action slot. */
-export function SettingsSectionHeader({ title, description, descriptionXstyle, first, action }: SettingsSectionHeaderProps) {
+export function SettingsSectionHeader({ title, description, descriptionXstyle, info, first, action }: SettingsSectionHeaderProps) {
   const hasAction = action != null && action !== false && action !== "";
   return (
     <header {...stylex.props(settingsStyles.head, first && settingsStyles.headFirst, hasAction && styles.row)}>
       <div {...stylex.props(hasAction && styles.text)}>
-        <h2 {...stylex.props(settingsStyles.headTitle)}>{title}</h2>
+        <div {...stylex.props(info != null && styles.titled)}>
+          <h2 {...stylex.props(settingsStyles.headTitle)}>{title}</h2>
+          {info}
+        </div>
         {description != null && description !== false && <p {...stylex.props(settingsStyles.headDesc, descriptionXstyle)}>{description}</p>}
       </div>
       {hasAction && <div {...stylex.props(styles.action)}>{action}</div>}
@@ -57,6 +62,12 @@ const styles = stylex.create({
   text: {
     minWidth: 0,
     flex: 1,
+  },
+  titled: {
+    display: "flex",
+    alignItems: "center",
+    // The focus ring of what follows the title needs the room.
+    gap: 4,
   },
   action: {
     display: "flex",

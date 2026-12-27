@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { Avatar, type AvatarSize } from "@/components/ui/Avatar";
-import { WithDot } from "@/components/ui/Dot";
+import { type DotTone, WithDot } from "@/components/ui/Dot";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconConsole } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
@@ -43,11 +43,11 @@ export function SessionGlyph({ info, task }: { info?: ConversationInfo; task?: T
 
 const DEFAULT_AVATAR_SIZE: AvatarSize = 32;
 
-/** Avatar for Gooko: the Peep Lime mascot by default, in the Avatar frame with an unread badge. */
-export function AssistantAvatar({ src, unread, size = DEFAULT_AVATAR_SIZE }: { src?: string; unread?: boolean; size?: AvatarSize }) {
+/** Avatar for Gooko: the Peep Lime mascot by default, in the Avatar frame, with what its row says as a dot. */
+export function AssistantAvatar({ src, tone, size = DEFAULT_AVATAR_SIZE }: { src?: string; tone?: DotTone; size?: AvatarSize }) {
   const own = useGookoIdentity();
   return (
-    <WithDot tone={unread ? "new" : undefined}>
+    <WithDot tone={tone}>
       <Avatar name={own.name} seed="gooko" shape="square" size={size} src={src ?? own.src} aria-hidden="true" />
     </WithDot>
   );
@@ -63,18 +63,18 @@ export function SpecialistAvatar({
   id,
   name,
   avatar,
-  unread,
+  tone,
   size = DEFAULT_AVATAR_SIZE,
 }: {
   id: string;
   name: string;
   avatar?: AvatarSpec;
-  unread?: boolean;
+  tone?: DotTone;
   size?: AvatarSize;
 }) {
   const src = assistantAvatarSrc({ avatar });
   return (
-    <WithDot tone={unread ? "new" : undefined}>
+    <WithDot tone={tone}>
       <Avatar name={name} seed={id} shape="square" size={size} src={src} aria-hidden="true" />
     </WithDot>
   );

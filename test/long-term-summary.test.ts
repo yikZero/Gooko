@@ -1,7 +1,7 @@
 // The checkpoint a long-term conversation keeps when it is compacted (extensions/long-term-summary.ts) and how
 // Gooko's bridge asks for it (extensions/long-term-memory.ts).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -227,7 +227,10 @@ test("an offer nobody took up leaves the checkpoint after five days, and nothing
 });
 
 /** Gooko's long-term hooks on a stand-in for Pi, with the model's replies given. */
-function bridge(replies: (() => { stopReason: string; text?: string; errorMessage?: string; fromProvider?: boolean })[]) {
+function bridge(
+  replies: (() => { stopReason: string; text?: string; errorMessage?: string; fromProvider?: boolean })[],
+  captures = { enabled: true, since: 0 },
+) {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
   const usages: Record<string, unknown>[] = [];
   setupLongTermMemory(
@@ -238,7 +241,8 @@ function bridge(replies: (() => { stopReason: string; text?: string; errorMessag
       sendMessage() {},
       appendUsage: (record: Record<string, unknown>) => usages.push(record),
     } as unknown as ExtensionAPI,
-    async <T>(method: string) => (method === "client_context" ? ({ replyLanguage: "Korean" } as T) : undefined),
+    async <T>(method: string) =>
+      (({ client_context: { replyLanguage: "Korean" }, memory_capture: captures }) as Record<string, unknown>)[method] as T | undefined,
     (value) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: value }),
   );
   const requests: { model: unknown; context: { systemPrompt?: string; messages: { content: { text: string }[] }[] }; options: Record<string, unknown> }[] = [];
@@ -302,14 +306,45 @@ test("every compaction of a long-term conversation gets the checkpoint, asked fo
 
   // Once compacted, they are in memory/; a summary of Pi's own is read for them instead.
   const notes = () => readFileSync(join(pi.home, "memory", "conversation-notes.md"), "utf8");
-  pi.handlers.get("session_compact")!({ compactionEntry: { summary: result.compaction.summary, details: result.compaction.details } }, pi.ctx);
+  await pi.handlers.get("session_compact")!({ compactionEntry: { summary: result.compaction.summary, details: result.compaction.details } }, pi.ctx);
   assert.match(notes(), /- 2026-12-03 the dentist is Dr\. Lee/);
-  pi.handlers.get("session_compact")!({ compactionEntry: { summary: PI_SUMMARY, details: { readFiles: [], modifiedFiles: [] } } }, pi.ctx);
+  await pi.handlers.get("session_compact")!({ compactionEntry: { summary: PI_SUMMARY, details: { readFiles: [], modifiedFiles: [] } } }, pi.ctx);
   assert.match(notes(), /Bob likes warm colours[\s\S]*the plumber comes on Fridays/);
   // One of Pi's own written after ours has no such lines: nothing is added.
   const before = notes();
-  pi.handlers.get("session_compact")!({ compactionEntry: { summary: "## Goal\nkeep the house running", details: { readFiles: ["/Users/me/a.md"] } } }, pi.ctx);
+  await pi.handlers.get("session_compact")!(
+    { compactionEntry: { summary: "## Goal\nkeep the house running", details: { readFiles: ["/Users/me/a.md"] } } },
+    pi.ctx,
+  );
   assert.equal(notes(), before);
+});
+
+test("for a person who turned capturing off, a compaction asks for nothing to remember and files nothing", async () => {
+  const pi = bridge([() => ({ stopReason: "stop", text: checkpoint("- 2026-12-03 dentist booked", "- 2026-12-03 the dentist is Dr. Lee") })], {
+    enabled: false,
+    since: 0,
+  });
+  const { compaction } = (await pi.handlers.get("session_before_compact")!(compactEvent(), pi.ctx)) as {
+    compaction: { summary: string; details: Record<string, unknown> };
+  };
+  assert.doesNotMatch(pi.requests[0]?.context.messages[0]?.content[0]?.text ?? "", /To remember/);
+  assert.doesNotMatch(compaction.summary, /Dr\. Lee/);
+  // Not what a model wrote all the same, nor the lines in a summary of Pi's own.
+  await pi.handlers.get("session_compact")!({ compactionEntry: compaction }, pi.ctx);
+  await pi.handlers.get("session_compact")!({ compactionEntry: { summary: PI_SUMMARY, details: {} } }, pi.ctx);
+  assert.equal(existsSync(join(pi.home, "memory", "conversation-notes.md")), false);
+});
+
+test("a compaction that reaches back to before capturing was turned on again files nothing", async () => {
+  const reply = () => ({ stopReason: "stop", text: checkpoint("- 2026-12-03 dentist booked", "- 2026-12-03 the dentist is Dr. Lee") });
+  for (const [since, filed] of [
+    [1, []],
+    [0, ["- 2026-12-03 the dentist is Dr. Lee"]],
+  ] as const) {
+    const pi = bridge([reply], { enabled: true, since });
+    const { compaction } = (await pi.handlers.get("session_before_compact")!(compactEvent(), pi.ctx)) as { compaction: { details: { remember: string[] } } };
+    assert.deepEqual(compaction.details.remember, filed);
+  }
 });
 
 test("the usage of a rewrite is counted, and a summary that fails falls back to Pi's own", async () => {
@@ -432,7 +467,7 @@ test("a long tool result reaches the checkpoint request with its end, where the 
   assert.match(request, /\[… \d+ characters left out …\]/);
 });
 
-test("a compaction's notes are checked as the capture's are before they reach memory/", () => {
+test("a compaction's notes are checked as the capture's are before they reach memory/", async () => {
   const pi = bridge([]);
   const token = `ghp_${"a1".repeat(20)}`;
   const remember = [
@@ -441,7 +476,7 @@ test("a compaction's notes are checked as the capture's are before they reach me
     "- 2999-01-01 a date not yet come",
     ...Array.from({ length: 40 }, (_, i) => `- 2026-12-02 fact ${i} ${"detail ".repeat(85)}`),
   ];
-  pi.handlers.get("session_compact")!({ compactionEntry: { summary: "## Open\n(none)", details: { remember } } }, pi.ctx);
+  await pi.handlers.get("session_compact")!({ compactionEntry: { summary: "## Open\n(none)", details: { remember } } }, pi.ctx);
   const notes = readFileSync(join(pi.home, "memory", "conversation-notes.md"), "utf8")
     .split("\n")
     .filter((line) => line.startsWith("- "));

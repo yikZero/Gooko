@@ -16,6 +16,7 @@ import type { GookoClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { language, useT } from "../../i18n.ts";
 import { formatSeconds, formatTurnDuration } from "../../turnFolding.ts";
+import { HeaderButton } from "./HeaderButton.tsx";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 const POLL_MS = 2000;
@@ -26,44 +27,6 @@ const dotPulse = stylex.keyframes({
 });
 
 const styles = stylex.create({
-  pill: {
-    flexShrink: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    height: controlHeight.sm,
-    paddingBlock: 0,
-    paddingInline: 8,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: {
-      default: colors.line,
-      ":hover": colors.lineStrong,
-    },
-    backgroundColor: {
-      default: colors.panel,
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.text,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 400,
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-    WebkitAppRegion: "no-drag",
-    transitionProperty: "background-color, border-color, color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
-  },
-  pillOpen: {
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.hover,
-    color: colors.ink,
-  },
   liveDot: {
     backgroundColor: colors.ink,
     animationName: { default: dotPulse, [REDUCED_MOTION]: "none" },
@@ -333,9 +296,9 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
-        <Popover.Trigger className={(s) => sx(styles.pill, s.open && styles.pillOpen)}>
+        <Popover.Trigger render={<HeaderButton pressed={open} />}>
           <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
-          <span>{pillLabel}</span>
+          {pillLabel}
         </Popover.Trigger>
       </Tooltip>
       <Popover.Portal>

@@ -1,5 +1,6 @@
 // Line breaks in model Markdown (apps/desktop/src/markdownBreaks.ts): `<br>` and a single newline, never literal text or a space.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { closeAutolinkEmphasis, copyableMarkdown, remarkBreakTags, remarkLineBreaks, separateNumberedLists } from "../apps/desktop/src/markdownBreaks.ts";
 
@@ -63,20 +64,18 @@ test("copied text gets newlines for <br>, but code keeps it", () => {
 });
 
 test("a bare URL in bold right before Chinese text keeps its bold and drops the marks from the link", () => {
-  assert.equal(closeAutolinkEmphasis("网址还是 **http://192.168.1.3:4401/**，刷新一下"), "网址还是 **<http://192.168.1.3:4401/>**，刷新一下");
-  assert.equal(closeAutolinkEmphasis("see *https://a.dev/x* now"), "see *<https://a.dev/x>* now");
-  // Code, links with words, and URLs without marks stay as written.
-  assert.equal(closeAutolinkEmphasis("`**http://a.dev/**，`"), "`**http://a.dev/**，`");
-  assert.equal(closeAutolinkEmphasis("```\n**http://a.dev/**，\n```"), "```\n**http://a.dev/**，\n```");
-  assert.equal(closeAutolinkEmphasis("[a](http://a.dev/)**x**"), "[a](http://a.dev/)**x**");
-  assert.equal(closeAutolinkEmphasis("http://a.dev/path_name"), "http://a.dev/path_name");
-  assert.equal(closeAutolinkEmphasis("see https://example.com/foo_/bar"), "see https://example.com/foo_/bar");
+  // iOS runs the same cases (apps/ios/GookoTests/ChatTextLayoutTests.swift).
+  const cases: readonly { readonly why: string; readonly markdown: string; readonly prepared: string }[] = JSON.parse(
+    readFileSync(new URL("fixtures/markdown-url-emphasis.json", import.meta.url), "utf8"),
+  );
+  for (const { why, markdown, prepared } of cases) assert.equal(closeAutolinkEmphasis(markdown), prepared, why);
 });
 
 test("a numbered list that doesn't start at 1 right under a line of text still becomes a list", () => {
   // CommonMark lets only `1.` interrupt a paragraph, so `5.` joined the bold line above it as plain text.
   assert.equal(separateNumberedLists("**第二档**\n5. **补项目指令**：\n   - a\n6. b"), "**第二档**\n\n5. **补项目指令**：\n   - a\n6. b");
   assert.equal(separateNumberedLists("intro\n3) x"), "intro\n\n3) x");
+  assert.equal(separateNumberedLists("intro\n5. ```sh\n   ls\n   ```"), "intro\n\n5. ```sh\n   ls\n   ```");
   assert.equal(separateNumberedLists("intro\n   2. x"), "intro\n\n   2. x");
   // `1.`, list items, indented lines, tables, quotes and code are left as written.
   for (const md of ["intro\n1. x", "4. a\n5. b", "- a\n2. b", "- a\n  x\n2. b", "| a |\n2. b", "> a\n2. b", "```\na\n2. b\n```", "a\n\n2. b", "a\n2.5 版本"]) {

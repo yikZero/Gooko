@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { agentLab, until } from "./fixtures/agent-lab.ts";
+import { agentLab } from "./fixtures/agent-lab.ts";
+import { until } from "./helpers.ts";
 
 const script = (input: string) => ({ id: "script", name: "codemode", arguments: { code: input } });
 const withScripts = (pi: ExtensionAPI) => pi.on("session_start", () => pi.setActiveTools([...pi.getActiveTools(), "codemode"]));

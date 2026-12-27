@@ -2,7 +2,7 @@
 // socket before a request is sent or a response is read.
 import type { ClientRequest, IncomingMessage } from "node:http";
 import https from "node:https";
-import { textLanguage } from "./main-text.ts";
+import { say, textLanguage } from "./main-text.ts";
 
 /** Where the paired server answers HTTPS, the certificate it must present, and this device's token. */
 export interface HttpTarget {
@@ -66,6 +66,25 @@ export function attachPinCheck(socket: PinnableSocket, expectedFp: string, onVer
   };
   if (socket?.authorized || !socket?.connecting || peerFingerprint(socket)) verify();
   else socket.once("secureConnect", verify);
+}
+
+/** What the network failed with, in words for a person; its code stays on it. Anything else is left as it is. */
+export function transferError(error: unknown): unknown {
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  switch (code) {
+    case "ECONNREFUSED":
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+      return Object.assign(new Error(say("notConnected")), { code });
+    case "ECONNRESET":
+    case "EPIPE":
+    case "ETIMEDOUT":
+      return Object.assign(new Error(say("transferCut")), { code });
+    default:
+      return error;
+  }
 }
 
 /**
@@ -144,6 +163,6 @@ export function openPinnedHttps(
         () => req.destroy(Object.assign(new Error("certificate fingerprint mismatch"), { code: "FINGERPRINT" })),
       );
     });
-    req.on("error", (error) => finish(() => reject(error)));
+    req.on("error", (error) => finish(() => reject(transferError(error))));
   });
 }

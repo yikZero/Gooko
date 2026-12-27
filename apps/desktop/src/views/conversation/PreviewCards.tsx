@@ -1,6 +1,7 @@
 // Hover preview cards for conversation receipts (memory/profile diffs) and historical `ask_user` decisions.
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef } from "react";
+import { HoverCard } from "@/components/ui/HoverCard";
 import { withClass } from "@/components/ui/sx";
 import { IconCheckmark2, IconClock, IconCmd, IconFolder1, IconPencil, IconQuestionmark, IconSettingsSliderHor } from "@/icons/central";
 import { mergeStylexClass, sharedStyles } from "@/theme/shared.styles";
@@ -166,8 +167,26 @@ export function AskPreviewContent({ questions, answers }: { questions: readonly 
   );
 }
 
+/** What a card's questions got, in a line or a list; the whole questions are in its preview. */
+export function DecisionReceipt({ questions, answers }: { questions: readonly AskQuestion[]; answers: readonly AnsweredItem[] }) {
+  return (
+    <HoverCard
+      side="top"
+      align="start"
+      offset={8}
+      openDelay={220}
+      closeDelay={180}
+      width={344}
+      xstyle={styles.askPreviewCard}
+      content={<AskPreviewContent questions={questions} answers={answers} />}
+    >
+      <DecisionReceiptCard answers={answers} hoverable />
+    </HoverCard>
+  );
+}
+
 /** Quiet inline receipt card shown inside an assistant turn once the person answered its `ask_user` card. */
-export function DecisionReceiptCard({
+function DecisionReceiptCard({
   answers,
   hoverable,
   className,

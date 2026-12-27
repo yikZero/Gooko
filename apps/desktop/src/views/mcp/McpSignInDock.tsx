@@ -12,10 +12,20 @@ import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
 import type { GookoClient, McpSignInNotice } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { conversationStyles } from "../conversation/conversation.styles.ts";
+import { DockedCard } from "../conversation/DockedCard.tsx";
 import { type LoginSession, McpLoginDialog } from "./McpLoginDialog.tsx";
 
-export function McpSignInDock({ client, conversationId, notices }: { client: GookoClient; conversationId: string; notices: readonly McpSignInNotice[] }) {
+export function McpSignInDock({
+  client,
+  conversationId,
+  notices,
+  onFocusLeft,
+}: {
+  client: GookoClient;
+  conversationId: string;
+  notices: readonly McpSignInNotice[];
+  onFocusLeft: () => void;
+}) {
   const t = useT();
   const [starting, setStarting] = useState<string>();
   const [session, setSession] = useState<LoginSession>();
@@ -45,7 +55,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
   return (
     <>
       {notices.map((notice) => (
-        <div key={notice.server} {...stylex.props(conversationStyles.decisionDock)}>
+        <DockedCard key={notice.server} onFocusLeft={onFocusLeft}>
           <div {...stylex.props(styles.line)} role="status">
             <span {...stylex.props(styles.icon)}>
               <Icon icon={IconKey1} />
@@ -58,7 +68,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
               <IconButton icon={IconCrossMedium} size="sm" label={t("mcp.signInLater")} title="" onClick={() => void dismiss(notice.server)} />
             </Tooltip>
           </div>
-        </div>
+        </DockedCard>
       ))}
       {session && <McpLoginDialog key={session.loginId} client={client} initial={session} onClose={() => setSession(undefined)} onSignedIn={() => undefined} />}
     </>

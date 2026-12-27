@@ -22,6 +22,28 @@ struct QueueAndSenderTests {
         #expect(retry.key(for: "commit") == nil)
     }
 
+    @Test("A command whose answer never came is told to the person, as one refused or not sent is")
+    func lostAnswerIsAFailure() {
+        #expect(CommandAckResult.unknown("no answer").failure == "no answer")
+        #expect(CommandAckResult.failed("refused").failure == "refused")
+        #expect(CommandAckResult.notSent("offline").failure == "offline")
+        #expect(CommandAckResult.accepted.failure == nil)
+        #expect(CommandAckResult.duplicate.failure == nil)
+    }
+
+    @Test("A message the host holds for the next turn can be stopped, so a Stop that fails then is told too")
+    @MainActor
+    func stoppingWhatOnlyWaits() {
+        let conversation = ConversationViewModel(id: "main")
+        #expect(!conversation.canStop)
+        conversation.handoff = [
+            HandoffMessage(
+                id: "h1", key: "k1", mode: "prompt", text: "hello", files: nil, sender: nil, intent: nil, details: nil,
+                answers: nil, trigger: nil, quote: nil, createdAt: 0)
+        ]
+        #expect(conversation.canStop)
+    }
+
     @Test("The same words sent once the conversation has moved on are a new message, not the lost one again")
     func retryKeyOfWordsSentAgainAndAgain() {
         var retry = RetryKey()

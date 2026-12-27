@@ -49,6 +49,23 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     );
   });
 
+  it("lists open sessions before finished ones, however well those match, and does not cut them off for these", () => {
+    const store = testStore(":memory:");
+    const add = (id: string, title: string) =>
+      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: "/tmp/repo", title });
+    for (let n = 1; n <= 13; n += 1) {
+      add(`done-${n}`, "Login");
+      store.tasks.update(`done-${n}`, { doneAt: n }, n);
+    }
+    add("put-away", "Login");
+    store.archiveConversation("put-away");
+    add("open", "Fix the login page");
+    const ids = store.search({ query: "login", kinds: ["conversation"] }).conversations.map((hit) => hit.id);
+    assert.equal(ids[0], "open");
+    assert.equal(ids.length, 12);
+    store.close();
+  });
+
   it("indexes 1/2/3+ char Chinese, English prefixes, PRs, JIRA, archived sessions, and skips background runs", () => {
     const store = testStore(":memory:");
     store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
@@ -209,6 +226,15 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     assert.equal(highlights.length, 1);
     const [s, e] = highlights[0]!;
     assert.equal(snippet.slice(s, e), "季度路线图");
+  });
+
+  it("finds code as it is written, not as Markdown would read its underscores", () => {
+    const store = testStore(":memory:");
+    store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
+    store.appendEntries("main", [
+      makeMessage("code1", "assistant", "It fails here:\n```python\ndef __init__(self):\n```\nand in `src/__tests__/a.ts`, after ls | grep a."),
+    ]);
+    for (const query of ["__init__", "src/__tests__/a.ts", "ls | grep"]) assert.equal(store.search({ query }).messages.length, 1, query);
   });
 
   it("handles CJK-adjacent ASCII/numbers, emoji, Markdown cleaning, surrogate-safe snippets, and İ case-folding", () => {

@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 import { promisify } from "node:util";
 import { McpClient, StdioTransport } from "@earendil-works/pi-mcp";
+import { safeSlice } from "./shared/message-format.ts";
 
 const execFileAsync = promisify(execFile);
 const MCP_REQUEST_TIMEOUT_MS = 30_000;
@@ -115,7 +116,7 @@ export class StdioMcpClient {
     } catch (error) {
       if (this.#client === client) this.#client = undefined;
       await client.close().catch(() => undefined);
-      const stderr = transport.stderr.trim().slice(0, 400);
+      const stderr = safeSlice(transport.stderr.trim(), 0, 400);
       throw new Error(`cua-driver ${args.join(" ")} failed to start: ${error instanceof Error ? error.message : String(error)}${stderr ? `: ${stderr}` : ""}`);
     }
   }

@@ -507,6 +507,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await unmount();
     await mount([...LAB.history, ...LAB.turn], { settle: 800 });
     atMost("back on the same row after more arrived", driftOf(was), HOLD);
+    truthy("the way down says that something came meanwhile", Boolean(document.querySelector("button[data-news]:not([inert])")));
   },
 
   /** Resizes the window while reading (the text wraps again): the row read stays at the top. */
@@ -717,11 +718,13 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       await sleep(1000);
     },
     replay: (at) => replay(LAB.turn, at),
+    land: () => apply((v) => ({ ...v, entries: [...v.entries, ...LAB.turn], total: v.total + LAB.turn.length }), 10),
     readerScroll,
     sleep,
     dist,
     firstVisible,
     driftOf,
+    truthy,
     atLeast,
     atMost,
     limits: { bottom: BOTTOM, hold: HOLD },

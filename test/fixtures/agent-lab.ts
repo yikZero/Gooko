@@ -14,7 +14,7 @@ import {
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
 import { durableTools } from "../../src/agent/durable-tools.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
-import { scratch } from "../temp.ts";
+import { letGo, scratch } from "../helpers.ts";
 
 export interface Reply {
   readonly text?: string;
@@ -170,6 +170,8 @@ export async function agentLab(options: {
     requests,
     limits,
     broken,
+    /** Ends a command that is `WAITS_FOR_GO`. */
+    go: () => letGo(cwd),
     /** Sends as the server does; `became`: what the server is told of it. */
     send(text: string, how: Omit<PromptOptionsIn, "source" | "taken"> = { queue: { id: text, mode: "followUp" } }) {
       const became = Promise.withResolvers<Disposition>();
@@ -201,12 +203,3 @@ export const askTool = (execute: ToolDefinition["execute"]) => (pi: ExtensionAPI
     parameters: { type: "object", properties: {} } as never,
     execute,
   });
-
-/** Until `what` holds. */
-export async function until(what: () => boolean): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (!what()) {
-    if (Date.now() > deadline) throw new Error(`never happened: ${what}`);
-    await new Promise((next) => setTimeout(next, 1));
-  }
-}
