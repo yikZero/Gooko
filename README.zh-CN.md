@@ -4,22 +4,22 @@
 
 # Gooko
 
-**住在你自己电脑上的 AI 助手，你不在的时候也在干活。**
+**你来交代，AI 动手。**
 
 [下载](https://github.com/yikZero/gooko/releases/latest) · [安装说明](docs/install.md) · [安全](SECURITY.md) · [English](README.md) · 简体中文
 
 </div>
 
-<!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/chat-dark.png">
-    <img src=".github/readme/zh-CN/chat-light.png" alt="Mac 上的 Gooko：左边是助手和任务，右边的对话里有修好的 bug，也有家人捎来的话" width="960">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/home-dark.webp">
+    <img src=".github/readme/zh-CN/home-light.webp" alt="Mac 上的 Gooko：左边是助手和项目，右边的对话里，Gooko 早上主动汇报进展，白天把家里的变化也安排好了" width="960">
   </picture>
 </p>
--->
 
-Gooko 把私人助手和编程智能体放在一台常开的电脑上，你在一个地方和它们对话。它们有记忆，会在后台做事，需要你的时候再来找你。Gooko 基于 [Pi](https://github.com/earendil-works/pi)，用的是你已有的模型服务。
+Gooko 是住在你自己电脑上的 AI 助手。早上，它告诉你昨晚做完了什么；白天，它盯着该跟进的事；要你拿主意时，它才来找你。
+
+它能写代码、提 PR，也管生活里的琐事。只要电脑开着，关掉应用它也照样干活。Gooko 基于 [Pi](https://github.com/earendil-works/pi)，用你已有的模型账号。
 
 ## 能做什么
 
@@ -31,21 +31,16 @@ Gooko 把私人助手和编程智能体放在一台常开的电脑上，你在�
 
 把 bug 或者想法交给它，它会在单独的 Git worktree 里动手。你可以看改动、回答它的问题，再让它跟进 PR：检查没过、有人提了意见，它都会接着处理，直到合并。PR 功能目前支持 GitHub。
 
-<!-- Waiting for its picture, see .github/readme/README.md
-<p align="center">
-  <img src=".github/readme/zh-CN/session.png" alt="一次编程任务：左边说明原因和改法，右边是检查全部通过的 PR" width="800">
-</p>
--->
-
 ### 要你处理的，都在一处
 
 等你回答的问题、等你合并的 PR、等你看的草稿，都在同一个列表里。正在进行的不会打扰你，暂时不想管的可以放到指定的那天再说。
 
-<!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
-  <img src=".github/readme/zh-CN/tasks.png" alt="任务列表：三件事等你回答或审阅，一条新回复，两条建议，一个任务正在进行" width="800">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/tasks-dark.webp">
+    <img src=".github/readme/zh-CN/tasks-light.webp" alt="待处理页面：三件事等你，两条新回复，两条建议，一个任务正在进行" width="880">
+  </picture>
 </p>
--->
 
 ### 还有这些
 
@@ -56,14 +51,6 @@ Gooko 把私人助手和编程智能体放在一台常开的电脑上，你在�
 - **操作电脑和浏览器。** 在你允许之后，它可以操作主机上的应用和网页。
 - **在 iPhone 上。** 从系统分享菜单发给任意助手，在通知里直接回复，用接力继续 Mac 上的对话。iOS 应用还没有上架，需要[自己构建](apps/ios/README.md)。
 
-<!-- Waiting for its picture, see .github/readme/README.md
-<p align="center">
-  <img src=".github/readme/zh-CN/ios-chat.png" alt="在 iPhone 上和 Gooko 对话" width="280">
-  &nbsp;&nbsp;
-  <img src=".github/readme/zh-CN/ios-tasks.png" alt="iPhone 上的任务列表" width="280">
-</p>
--->
-
 ## 安装
 
 **在 Mac 上**，需要 Apple 芯片和 macOS 15 或更高版本：
@@ -73,6 +60,13 @@ Gooko 把私人助手和编程智能体放在一台常开的电脑上，你在�
 3. 登录一家模型服务：Anthropic、OpenAI、Google，或者 Pi 支持的其他服务。
 
 应用会自动更新。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/welcome-dark.webp">
+    <img src=".github/readme/zh-CN/welcome-light.webp" alt="第一次打开 Gooko 的欢迎页，点「开始使用」就能设置" width="880">
+  </picture>
+</p>
 
 **在常开的 Linux 机器或 Mac 上**，可以只装服务，再用 Mac 和 iPhone 连接它：
 

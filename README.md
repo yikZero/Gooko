@@ -4,24 +4,25 @@
 
 # Gooko
 
-**AI agents that live on your own computer, and keep working while you’re away.**
+**Put your AI to work.**
 
 [Download](https://github.com/yikZero/gooko/releases/latest) · [Install guide](docs/install.md) · [Security](SECURITY.md) · English · [简体中文](README.zh-CN.md)
 
 </div>
 
-<!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/chat-dark.png">
-    <img src=".github/readme/en/chat-light.png" alt="Gooko on the Mac: the assistants and tasks on the left, a conversation with a fixed bug and a message from home on the right" width="960">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/home-dark.webp">
+    <img src=".github/readme/en/home-light.webp" alt="Gooko on the Mac: assistants and projects on the left; on the right, Gooko reports in the morning and takes care of a change at home during the day" width="960">
   </picture>
 </p>
--->
 
-Gooko puts a personal assistant and your coding agents on a computer you keep on, and gives you one place to talk to
-them. They remember, work in the background, and tell you when something needs you. It is built on
-[Pi](https://github.com/earendil-works/pi) and uses the model providers you already have.
+Gooko is an AI assistant that lives on your own computer. In the morning it tells you what got done overnight. During the
+day it follows up on what is still open, and comes to you when a decision is yours.
+
+It writes code and opens pull requests, and looks after everyday errands too. As long as the computer is on,
+the work goes on with the app closed. Gooko is built on [Pi](https://github.com/earendil-works/pi) and uses the model
+accounts you already have.
 
 ## What you get
 
@@ -36,22 +37,17 @@ Hand over a bug or an idea, and a session works on it in its own Git worktree. R
 and let it follow the pull request until it is merged, through failing checks and review comments. Pull requests work
 with GitHub.
 
-<!-- Waiting for its picture, see .github/readme/README.md
-<p align="center">
-  <img src=".github/readme/en/session.png" alt="A coding session: what was wrong and how it was fixed, beside its pull request with all checks passing" width="800">
-</p>
--->
-
 ### One list of what needs you
 
 A question to answer, a pull request to merge, a draft to read: everything that waits for you is in one place. What is
 still running stays out of the way, and the rest can wait until the day you choose.
 
-<!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
-  <img src=".github/readme/en/tasks.png" alt="The task list: three things waiting for an answer or a review, one new reply, two suggestions, one session running" width="800">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/tasks-dark.webp">
+    <img src=".github/readme/en/tasks-light.webp" alt="The For you page: three things waiting for you, two new replies, two suggestions, one session running" width="880">
+  </picture>
 </p>
--->
 
 ### And also
 
@@ -64,14 +60,6 @@ still running stays out of the way, and the rest can wait until the day you choo
 - **On the iPhone.** Share to any assistant, reply from a notification, and pick up a chat from your Mac with Handoff.
   The iOS app is not distributed yet: you [build it yourself](apps/ios/README.md).
 
-<!-- Waiting for its picture, see .github/readme/README.md
-<p align="center">
-  <img src=".github/readme/en/ios-chat.png" alt="A conversation with Gooko on the iPhone" width="280">
-  &nbsp;&nbsp;
-  <img src=".github/readme/en/ios-tasks.png" alt="The task list on the iPhone" width="280">
-</p>
--->
-
 ## Install
 
 **On a Mac** with Apple silicon and macOS 15 or later:
@@ -81,6 +69,13 @@ still running stays out of the way, and the rest can wait until the day you choo
 3. Sign in to a model provider: Anthropic, OpenAI, Google or another that Pi supports.
 
 The app keeps itself up to date.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/welcome-dark.webp">
+    <img src=".github/readme/en/welcome-light.webp" alt="Gooko’s welcome page, with a Get started button" width="880">
+  </picture>
+</p>
 
 **On a machine that stays on**, Linux or a Mac, the server runs without the app, and your Mac and iPhone
 connect to it:

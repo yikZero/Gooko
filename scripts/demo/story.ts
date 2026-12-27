@@ -237,7 +237,7 @@ export function story(language: DemoLanguage): Story {
   return {
     person: l("Alice", "小夏"),
     mobileDevice: l("Alice’s iPhone", "小夏的 iPhone"),
-    partner: { name: l("Ben", "阿川"), gooko: l("Biscuit", "团子"), device: l("Ben’s iPhone", "阿川的 iPhone") },
+    partner: { name: l("Ben", "阿川"), gooko: "Biscuit", device: l("Ben’s iPhone", "阿川的 iPhone") },
     about: l(
       "# Alice\n\n- Makes Paperboat, a small trip planner. Works alone, ships on Fridays.\n- Lives with Ben and their cat, Mochi.\n- Likes short answers with the decision first.\n",
       "# 小夏\n\n- 独立开发旅行规划应用「纸船」，习惯周五发版。\n- 和阿川一起住，养了一只猫，叫年糕。\n- 喜欢简短的回答，先说结论。\n",
@@ -245,14 +245,14 @@ export function story(language: DemoLanguage): Story {
     replyLanguage: l("English", "中文"),
     assistants: [
       {
-        key: "nova",
-        name: l("Nova", "星野"),
+        key: "scout",
+        name: "Scout",
         description: l("Research: compares options, checks sources, writes it up", "调研：比较方案、核对来源、整理成文"),
         soul: l(
-          "# Nova\n\nResearch and technical trade-offs.\n\n- Put the recommendation in the first sentence, then show the numbers behind it.\n- State assumptions clearly so Alice can re-run the math when scale changes.\n- Keep comparisons to three options at most.\n",
-          "# 星野\n\n技术调研与方案对比。\n\n- 第一句先给建议，再列背后的数字和依据。\n- 把估算前提写清楚，方便小夏在规模变化时重算。\n- 方案对比最多列三个，不堆砌选项。\n",
+          "# Scout\n\nResearch and technical trade-offs.\n\n- Put the recommendation in the first sentence, then show the numbers behind it.\n- State assumptions clearly so Alice can re-run the math when scale changes.\n- Keep comparisons to three options at most.\n",
+          "# Scout\n\n技术调研与方案对比。\n\n- 第一句先给建议，再列背后的数字和依据。\n- 把估算前提写清楚，方便小夏在规模变化时重算。\n- 方案对比最多列三个，不堆砌选项。\n",
         ),
-        avatar: "antenna",
+        avatar: "drop",
         thinking: "high",
         unread: true,
         memoryFiles: {
@@ -272,7 +272,7 @@ export function story(language: DemoLanguage): Story {
               "Paperboat will use self-hosted vector tiles (~$20/mo at 5,000 people) instead of pay-per-tile hosting.",
               "纸船决定采用自托管矢量瓦片（5,000 人约 140 元/月），不用按量计费的托管服务。",
             ),
-            sourceTag: "nova-tiles",
+            sourceTag: "scout-tiles",
           },
           {
             daysAgo: 1,
@@ -280,7 +280,7 @@ export function story(language: DemoLanguage): Story {
               "Offline map default is 1 km around each stop (~41 MB for a 5-day city trip at 0.65 MB/km²).",
               "离线地图默认保存每个地点周边 1 公里（按 0.65 MB/平方公里算，五天行程约 41 MB）。",
             ),
-            sourceTag: "nova-math",
+            sourceTag: "scout-math",
           },
           {
             daysAgo: 0,
@@ -288,7 +288,7 @@ export function story(language: DemoLanguage): Story {
               "Keep local trip search dependency-free: precomputed normalized text + sorted list runs in under 1 ms at 500 trips.",
               "本地行程搜索不引入新依赖：预计算规范化文本加有序列表，500 个行程耗时不到 1 毫秒。",
             ),
-            sourceTag: "nova-search",
+            sourceTag: "scout-search",
           },
         ],
         lines: [
@@ -308,7 +308,7 @@ export function story(language: DemoLanguage): Story {
             seconds: 4,
           },
           {
-            tag: "nova-tiles",
+            tag: "scout-tiles",
             reply: l(
               `**Go with self-hosted vector tiles.** At 5,000 people a month it is the only option whose price does not grow with every download.\n\n| Option | Offline | Cost at 5,000 people |\n|---|---|---|\n| Self-hosted tiles | Yes | about $20 a month |\n| Hosted, pay per tile | Yes, capped | about $140 a month |\n| Hosted, free tier | No | $0 |\n\nThe full comparison is in [map-providers.csv](${FILES}/map-providers.csv).`,
               `**建议自己托管矢量瓦片。** 按每月 5,000 人算，只有它的费用不会随下载量增长。\n\n| 方案 | 支持离线 | 5,000 人时的费用 |\n|---|---|---|\n| 自己托管 | 支持 | 每月约 140 元 |\n| 托管服务，按量计费 | 支持，有上限 | 每月约 1,000 元 |\n| 托管服务，免费档 | 不支持 | 0 元 |\n\n完整对比在 [地图服务对比.csv](${FILES}/地图服务对比.csv)。`,
@@ -316,7 +316,7 @@ export function story(language: DemoLanguage): Story {
           },
           { minutesAgo: 1_190, user: l("Where does the 40 MB for a trip’s map come from?", "一个行程的地图 40 MB，这个数是怎么来的？") },
           {
-            tag: "nova-math",
+            tag: "scout-math",
             reply: l(
               String.raw`Each stop keeps a circle of map around it, so the size grows with the number of stops and with the square of the radius:
 
@@ -377,7 +377,7 @@ $$
             seconds: 12,
           },
           {
-            tag: "nova-search",
+            tag: "scout-search",
             reply: l(
               '**Stick to plain TypeScript with a precomputed search string.** At 500 trips it finishes in 0.3 ms and adds zero dependencies.\n\n| Approach | p95 (500 trips) | Extra bundle | Typo tolerance |\n|---|---:|---:|---|\n| Current (`JSON.stringify` + sort) | 118.4 ms | 0 KB | No |\n| **Pre-indexed plain TS** | **0.34 ms** | **0 KB** | No |\n| Fuse.js | 14.2 ms | +24 KB | Yes |\n\nBuild the searchable string once when a trip is saved:\n\n```ts\nconst haystack = [trip.name, ...trip.stops].join(" ").toLowerCase();\n```\n\nSave FTS5 for when people store tens of thousands of notes. I’ll leave the fix to the search task already running.',
               '**直接用纯 TypeScript 加预计算搜索串。** 500 个行程下只要 0.3 毫秒，而且零新增依赖。\n\n| 方案 | p95（500 行程） | 新增体积 | 拼写容错 |\n|---|---:|---:|---|\n| 现状（每次 `JSON.stringify` + 排序） | 118.4 ms | 0 KB | 无 |\n| **纯 TS 预建索引** | **0.34 ms** | **0 KB** | 无 |\n| Fuse.js | 14.2 ms | +24 KB | 有 |\n\n行程保存时把搜索文本拼好一次就行：\n\n```ts\nconst haystack = [trip.name, ...trip.stops].join(" ").toLowerCase();\n```\n\n等以后单人笔记涨到几万条再考虑 FTS5。具体改动交给已经在跑的搜索任务就行。',
@@ -386,12 +386,12 @@ $$
         ],
       },
       {
-        key: "penny",
-        name: l("Penny", "小账"),
+        key: "clover",
+        name: "Clover",
         description: l("Home: bills, renewals, dinner and errands", "家里：账单、续费、晚饭和日常琐事"),
         soul: l(
-          "# Penny\n\nHome finances, meal planning, and everyday errands.\n\n- Keep shopping lists as checkboxes so Alice can tick them off at the store.\n- Always double-check ingredients against Mochi’s chicken allergy when buying pet food or treats.\n- Flag auto-renewals at least a week ahead.\n",
-          "# 小账\n\n家庭账单、买菜做饭和日常琐事。\n\n- 采购清单用勾选框写，方便小夏在超市边买边勾。\n- 只要涉及猫粮或零食，一律先核对是否含鸡肉成分（年糕过敏）。\n- 自动续费至少提前一周提醒。\n",
+          "# Clover\n\nHome finances, meal planning, and everyday errands.\n\n- Keep shopping lists as checkboxes so Alice can tick them off at the store.\n- Always double-check ingredients against Mochi’s chicken allergy when buying pet food or treats.\n- Flag auto-renewals at least a week ahead.\n",
+          "# Clover\n\n家庭账单、买菜做饭和日常琐事。\n\n- 采购清单用勾选框写，方便小夏在超市边买边勾。\n- 只要涉及猫粮或零食，一律先核对是否含鸡肉成分（年糕过敏）。\n- 自动续费至少提前一周提醒。\n",
         ),
         avatar: "sprout",
         color: "green",
@@ -412,7 +412,7 @@ $$
               "Stock photo plan ($29) and second cloud backup ($6) haven’t been opened in three months — candidates to cancel.",
               "图库会员（198 元）和多出的一份云备份（40 元）三个月没用过，准备取消。",
             ),
-            sourceTag: "penny-subs",
+            sourceTag: "clover-subs",
           },
           {
             daysAgo: 1,
@@ -420,7 +420,7 @@ $$
               "Keep current car insurer: $24 savings from Offer A loses roadside help and raises the deductible.",
               "车险继续续原公司：报价 A 只省 160 元，但少了道路救援且三者险额度更低。",
             ),
-            sourceTag: "penny-insurance",
+            sourceTag: "clover-insurance",
           },
           {
             daysAgo: 0,
@@ -428,13 +428,13 @@ $$
               "Mugi Bakery near the station makes a 6-inch low-sugar chestnut sponge cake with 2-day notice.",
               "地铁站旁边的麦芽面包房有 6 寸低糖栗子海绵蛋糕，提前两天就能订。",
             ),
-            sourceTag: "penny-cake",
+            sourceTag: "clover-cake",
           },
         ],
         lines: [
           { minutesAgo: 5_900, user: l("Anything renewing this month that I don’t use?", "这个月有没有要续费但我没在用的订阅？") },
           {
-            tag: "penny-subs",
+            tag: "clover-subs",
             reply: l(
               "Two: the stock photo plan ($29, renews on the 28th) and a second cloud backup ($6). You have not opened either in three months. Shall I write the cancellation emails?",
               "有两个：图库会员（198 元，28 号续费）和多出来的一份云备份（40 元）。你已经三个月没用过了。要我把取消的邮件写好吗？",
@@ -442,7 +442,7 @@ $$
           },
           { minutesAgo: 1_750, user: l("The car insurance runs out tomorrow. Is it worth switching?", "车险明天到期，值得换一家吗？") },
           {
-            tag: "penny-insurance",
+            tag: "clover-insurance",
             reply: l(
               "**No, renew the one you have.** The cheapest offer saves $24 a year, but with a higher deductible and no roadside help.\n\n| | Your insurer | Offer A | Offer B |\n|---|---:|---:|---:|\n| A year | $612 | $588 | $655 |\n| Deductible | $300 | $500 | $300 |\n| Roadside help | Yes | No | Yes |\n\nRenew by midnight tomorrow; it takes five minutes in their app.",
               "**不用换，续现在这家。** 最便宜的一家一年只省 160 元，三者险保额低了，还没有道路救援。\n\n| | 现在这家 | 报价 A | 报价 B |\n|---|---:|---:|---:|\n| 一年 | 3,280 元 | 3,120 元 | 3,460 元 |\n| 三者险 | 300 万 | 200 万 | 300 万 |\n| 道路救援 | 有 | 没有 | 有 |\n\n明天 24 点前续就行，在他们的 App 里五分钟能办完。",
@@ -481,82 +481,12 @@ $$
             seconds: 5,
           },
           {
-            tag: "penny-cake",
+            tag: "clover-cake",
             reply: l(
               "Both are five minutes from the station and open past 6 pm on Friday:\n\n| Bakery | Cake (6-inch, serves 5–6) | Order by | Price |\n|---|---|---|---:|\n| **Mugi Bakery** | Roasted chestnut sponge, light cream | Thursday noon | $38 |\n| Apricot Patisserie | Fresh fruit chiffon, reduced sugar | Friday morning | $42 |\n\n**I’d pick Mugi Bakery** — Grandma likes chestnut, and their sponge is the lighter of the two.",
               "两家离地铁站都只要走五分钟，周五 18:00 后都还开门：\n\n| 店名 | 6 寸款（5–6 人份） | 最晚预订 | 价格 |\n|---|---|---|---:|\n| **麦芽面包房** | 栗子海绵蛋糕，动物奶油不腻 | 周四中午前 | 188 元 |\n| 杏子甜品 | 时令水果戚风，减糖版 | 周五上午 | 218 元 |\n\n**推荐麦芽面包房**——奶奶喜欢栗子味，海绵胚也更清爽。",
             ),
             next: [l("Order Mugi Bakery", "订麦芽面包房"), l("Pick Apricot instead", "改选杏子甜品")],
-          },
-        ],
-      },
-      {
-        key: "kai",
-        name: l("Kai", "墨白"),
-        description: l("Writing: release notes, store copy, Friday devlogs", "写作：更新日志、商店文案、周五开发周记"),
-        soul: l(
-          "# Kai\n\nRelease writing and product copy for Paperboat.\n\n- Sound like one person writing to a friend, never a press release.\n- Lead with what changed for the traveler, not internal refactors.\n- Keep sentences short and cut adjectives like “seamless”, “powerful”, and “effortless”.\n",
-          "# 墨白\n\n负责纸船的更新日志和产品文案。\n\n- 像一个人给朋友写信，不要写新闻通稿。\n- 先写旅行者能感受到的变化，不写内部重构术语。\n- 用短句，去掉「无缝」「强大」「颠覆」这类空词。\n",
-        ),
-        avatar: "drop",
-        color: "blue",
-        thinking: "low",
-        memoryFiles: {
-          "voice.md": l(
-            "# Paperboat writing voice\n\n- First sentence answers “what can I do now that I couldn’t before?”\n- Use plain verbs (open, save, share, search) instead of abstract nouns.\n- Keep App Store release notes under 60 words so nothing hides behind “more”.\n",
-            "# 纸船文案口吻\n\n- 第一句直接回答「现在能做哪件以前做不到的事」。\n- 用朴素的动词（打开、保存、分享、搜索），少用抽象名词。\n- App Store 更新说明控制在 120 字内，不折叠也能一眼看完。\n",
-          ),
-        },
-        memoryNotes: [
-          {
-            daysAgo: 3,
-            text: l("App Store release notes stay under 60 words and open with offline maps.", "App Store 更新说明控制在 120 字以内，开头直接讲离线地图。"),
-            sourceTag: "kai-store-copy",
-          },
-          {
-            daysAgo: 0,
-            text: l(
-              "2.0 launch post uses the Kyoto demo trip and quotes the beta tester who planned a week in one evening.",
-              "2.0 发布帖配京都演示行程图，引用那位一晚上排完一周行程的内测用户评价。",
-            ),
-            sourceTag: "kai-launch-post",
-          },
-        ],
-        lines: [
-          {
-            minutesAgo: 4_100,
-            user: l(
-              "Tighten our App Store “What’s New” text for 2.0. My draft sounds stiff.",
-              "帮我把 2.0 的 App Store「更新说明」改顺一点，我自己写得有点生硬。",
-            ),
-          },
-          {
-            tag: "kai-store-copy",
-            reply: l(
-              "Here is a 48-word cut that fits without tapping “more”:\n\n> **Paperboat 2.0 works without a signal.**\n> Save a trip before you leave and open your notes, tickets and maps on the plane or in the subway.\n> Also new: share a trip with a link (no account needed), instant search across hundreds of trips, and dark mode on shared links.\n\nCut “revolutionized” and moved the Safari PDF fix into the full changelog so the store text stays about the trip.",
-              "压缩到 100 字以内，不用点「展开」就能看完：\n\n> **纸船 2.0，没有信号也能用。**\n> 出门前保存一次，飞机上、地铁里照样能看行程、票据和地图。\n> 这次还带来了：发链接免注册分享行程、几百个行程也能随打随搜，以及分享页深色模式。\n\n删掉了「全面革新」这类词，Safari 导出修复放进完整更新日志里，商店页只说和旅行相关的事。",
-            ),
-          },
-          {
-            minutesAgo: 180,
-            user: l(
-              "Draft a short Friday launch post for 2.0 and check it against our launch checklist.",
-              "帮我草拟一条周五发 2.0 的短帖，顺便对照一下发布清单还差什么。",
-            ),
-          },
-          {
-            tool: "read",
-            args: { path: `${FILES}/${l("launch-checklist.md", "2.0-发布清单.md")}` },
-            result: l("Read launch-checklist.md (4 of 9 done)", "已读取 2.0-发布清单.md（已完成 4/9）"),
-            seconds: 2,
-          },
-          {
-            tag: "kai-launch-post",
-            reply: l(
-              `### Friday launch post (draft)\n\nPaperboat 2.0 is out today.\n\nMost people open a trip planner on a train with one bar of signal, so this release is built around **offline maps**: save a trip before you leave, and your notes, tickets and walking maps stay on your phone.\n\nYou can also share a trip with a plain link — no account for the person you’re traveling with.\n\n### Still open before Friday\n\nFrom [${l("launch-checklist.md", "2.0-发布清单.md")}](${FILES}/${l("launch-checklist.md", "2.0-发布清单.md")}):\n\n- [ ] Lock the offline map radius (1 km recommended)\n- [ ] Land faster search and dark-mode shared links (PR #131)\n- [ ] Take the six Kyoto light/dark store screenshots`,
-              `### 周五发布短帖（初稿）\n\n纸船 2.0 今天上线了。\n\n大家最常打开行程软件的时候，往往是在信号只有一格的地铁或火车上，所以这一版重点做了**离线地图**：出门前存一次，笔记、票据和步行地图都会留在手机里。\n\n另外，现在发一个链接就能把行程分享给同行的人，对方不用注册账号。\n\n### 周五前还剩三件事\n\n对照 [2.0-发布清单.md](${FILES}/2.0-发布清单.md)：\n\n- [ ] 敲定离线地图默认范围（推荐 1 公里）\n- [ ] 合入搜索提速和分享页深色模式（PR #131）\n- [ ] 补拍六张京都演示行程的深浅色商店截图`,
-            ),
-            next: [l("Shorten the post", "再精简一点"), l("Keep this draft", "就用这版")],
           },
         ],
       },
@@ -578,6 +508,11 @@ $$
         id: "website",
         title: l("Website", "官网"),
         files: { "README.md": "# Website\n", "pages/pricing.md": "# Pricing\n\nFree while in beta.\n" },
+      },
+      {
+        id: "reading-notes",
+        title: l("Reading notes", "读书笔记"),
+        files: { "README.md": "# Reading notes\n\nHighlights from every book, searchable.\n" },
       },
     ],
     main: [
@@ -697,47 +632,19 @@ $$
           "已经转告阿川的 Gooko，也加进了「家庭」日历：周六 12:00。\n\n- **阿川**：接奶奶\n- **你**：带蛋糕，还没订",
         ),
       },
-      { routine: MORNING_BRIEF, says: l("A clear morning, the vet at six", "上午没有安排，傍晚六点打疫苗") },
       {
-        reply: l(
-          "**A clear morning, good for moving 2.0 along.** Mochi’s shots are at 6 pm, so leave by 5:40.\n\n**Waiting for you**\n\n1. **How much map a trip keeps offline.** I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. **Which trip card to build.** Two designs are ready. I lean towards B, because most people open the app on the road.\n\n**Due today**\n\n- Car insurance, by midnight. Penny compared three offers: renew the one you have.\n\n**Taken care of**\n\n- PR #121, the new date picker, is merged, and nothing has broken since.",
-          "**上午没有安排，适合把 2.0 往前推。** 年糕傍晚 6 点打疫苗，5:40 前要出门。\n\n**等你决定**\n\n1. **离线地图保存多大范围。** 我倾向每个地点周边 1 公里：约 40 MB，走路够用。\n2. **行程卡片做哪一版。** 两版设计都画好了。大家多半在路上打开，我倾向 B。\n\n**今天到期**\n\n- 车险，24 点前续保。小账比过三家，续现在这家就好。\n\n**已经处理好**\n\n- PR #121 更换日期选择器已合并，到现在没出问题。",
-        ),
-      },
-      {
-        minutesAgo: 62,
-        user: l(
-          "Fix the Safari export first. And give me a launch plan for 2.0, three weeks, keep it short.",
-          "先修 Safari 导出。另外给我一份 2.0 的发布计划，三周，简短一点。",
-        ),
-      },
-      {
-        tool: "create_session",
-        thinking: l(
-          "Start an isolated coding session in Paperboat for the Safari export bug, then outline a three-week ship plan based on the open checklist items.",
-          "在纸船项目里开一个独立任务修 Safari 导出，再按清单里剩下的事项排一份三周发布计划。",
-        ),
-        thinkSeconds: 4,
-        args: { project: "paperboat", title: safari, message: l("The export button does nothing in Safari.", "Safari 里点导出没有反应。") },
-        result: '{"id":"fix-safari-export-3f9a1c"}',
-        seconds: 3,
+        minutesAgo: 1_560,
+        user: l("Give me a launch plan for 2.0: three weeks, keep it short.", "给我一份 2.0 的发布计划，三周，简短一点。"),
       },
       {
         tag: "main-launch-plan",
         reply: l(
-          "The Safari fix is under way in its own worktree. The plan:\n\n| Week | Goal | Done when |\n|---|---|---|\n| 1 | Finish offline maps | A saved trip opens in airplane mode |\n| 2 | Beta with 50 people | No crash for three days |\n| 3 | Launch | Site, changelog and store page are live |\n\nI left shared editing out of 2.0. It needs accounts, and nobody in the beta asked for it.",
-          "Safari 的问题已经在单独的 worktree 里开始修了。计划如下：\n\n| 周 | 目标 | 完成标准 |\n|---|---|---|\n| 1 | 做完离线地图 | 飞行模式下能打开已保存的行程 |\n| 2 | 50 人内测 | 连续三天没有崩溃 |\n| 3 | 发布 | 官网、更新日志和商店页面都已上线 |\n\n多人编辑没有放进 2.0：它需要账号体系，内测里也没有人提。",
-        ),
-      },
-      { minutesAgo: 24, card: "fix-safari-export-3f9a1c" },
-      {
-        reply: l(
-          "The export works in Safari again, and all checks on PR #128 pass. It is a small change; I would merge it before the beta build.",
-          "Safari 里又能导出了，PR #128 的检查全部通过。改动很小，建议在打内测包之前合并。",
+          "Three weeks, one goal each:\n\n| Week | Goal | Done when |\n|---|---|---|\n| 1 | Finish offline maps | A saved trip opens in airplane mode |\n| 2 | Beta with 50 people | No crash for three days |\n| 3 | Launch | Site, changelog and store page are live |\n\nI left shared editing out of 2.0. It needs accounts, and nobody in the beta asked for it.",
+          "三周，每周一个目标：\n\n| 周 | 目标 | 完成标准 |\n|---|---|---|\n| 1 | 做完离线地图 | 飞行模式下能打开已保存的行程 |\n| 2 | 50 人内测 | 连续三天没有崩溃 |\n| 3 | 发布 | 官网、更新日志和商店页面都已上线 |\n\n多人编辑没有放进 2.0：它需要账号体系，内测里也没有人提。",
         ),
       },
       {
-        minutesAgo: 20,
+        minutesAgo: 1_540,
         quote: {
           target: "main-launch-plan",
           text: l(
@@ -753,12 +660,29 @@ $$
           "已经记进纸船的记忆里：多人编辑不进 2.0，等以后真的要做账号体系再考虑。",
         ),
       },
+      // Today, and the README's first picture: Gooko comes with the news, does what it can and asks for little. A
+      // whole morning brief and one exchange, in plain sentences.
+      { routine: MORNING_BRIEF, says: l("The changelog is done, two things to decide", "更新日志写完了，有两件事等你定") },
+      {
+        tool: "list_tasks",
+        thinking: l("Look at what finished overnight and what waits for Alice.", "看看夜里做完了什么，还有什么在等小夏决定。"),
+        thinkSeconds: 3,
+        args: {},
+        result: '{"tasks":8}',
+        seconds: 2,
+      },
+      {
+        reply: l(
+          "Good morning. The 2.0 changelog is done, and there are no crashes in the beta. Two things to decide:\n\n1. Offline maps: I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n2. The trip card: I’d build design B, as most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
+          "早。昨晚 2.0 的更新日志写完了，14 条内测反馈也归好了类，没有崩溃。有两件事等你定：\n\n1. 离线地图保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. 行程卡片做哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
+        ),
+      },
       {
         minutesAgo: 14,
         tag: "main-ben-reply",
         fromPartner: l(
-          "Ben takes Mochi to the vet tonight, so Alice can stay at her desk. Grandma can leave at 11:15 on Saturday. She asks for a cake that is not too sweet.",
-          "今晚年糕的疫苗阿川带去，小夏不用赶。周六奶奶 11:15 能出门。她说蛋糕别太甜。",
+          "Ben takes Mochi to the vet tonight, so Alice can stay at her desk. Grandma would like a cake on Saturday that is not too sweet.",
+          "今晚年糕的疫苗阿川带去，小夏不用赶。奶奶说周六的蛋糕别太甜。",
         ),
       },
       {
@@ -768,40 +692,12 @@ $$
         seconds: 2,
       },
       {
-        reply: l(
-          "Ben wrote back:\n\n- **He takes Mochi to the vet tonight.** You can stay at your desk; I changed your calendar.\n- **Grandma can leave at 11:15 on Saturday.** He picks her up.\n- **She’d like a cake that isn’t too sweet.** That one is yours.",
-          "阿川回话了：\n\n- **今晚他带年糕去打疫苗**，你不用赶着收工，日历已经改好。\n- **周六奶奶 11:15 能出门**，他去接。\n- **蛋糕别太甜**，奶奶特意说的，这件归你。",
-        ),
-      },
-      {
-        minutesAgo: 9,
-        user: l(
-          "Thank him for me. I’ll pick up the cake on Friday after work, remind me — and ask Penny to shortlist two bakeries.",
-          "替我谢谢他。蛋糕我周五下班去取，提醒我，顺便让小账帮我挑两家顺路的蛋糕店。",
-        ),
-      },
-      {
-        tool: "send_to_member",
-        args: {
-          member: l("Ben", "阿川"),
-          message: l("Alice says thank you for taking Mochi. She picks up the cake on Friday.", "小夏说谢谢你带年糕去。蛋糕她周五去取。"),
-        },
-        result: '{"sent":true}',
-        seconds: 2,
-      },
-      {
-        tool: "save_reminder",
-        args: { title: l("Pick up the cake, not too sweet", "取蛋糕，别太甜的"), list: l("Home", "家里") },
-        result: '{"ok":true}',
-        seconds: 2,
-      },
-      {
         tool: "send_to_assistant",
         args: {
-          assistant: l("Penny", "小账"),
+          assistant: "Clover",
           message: l(
-            "Find two bakeries on Alice’s way home for a 5-person low-sugar cake for Saturday lunch.",
-            "帮小夏在下班顺路找两家能订五人份低糖蛋糕的店，周六中午用。",
+            "Find a bakery on Alice’s way home for a 5-person low-sugar cake for Saturday lunch.",
+            "帮小夏在下班顺路找一家能订五人份低糖蛋糕的店，周六中午用。",
           ),
         },
         result: '{"sent":true}',
@@ -809,9 +705,23 @@ $$
       },
       {
         reply: l(
-          "All three done:\n\n- **Ben** knows you’re grateful and picking up the cake Friday.\n- **Reminder** set for Friday at 6 pm in the shared Home list.\n- **Penny** already shortlisted two bakeries near the station — Mugi Bakery’s chestnut sponge looks like the best fit.",
-          "三件事都安排好了：\n\n- **阿川**那边已经转达谢意，也说了蛋糕你周五去取。\n- **提醒事项**定在周五 18:00，放在你们共用的「家里」清单。\n- **小账**已经挑好两家地铁站旁边的店，麦芽面包房的栗子海绵蛋糕最合适。",
+          "Ben is taking Mochi to the vet tonight, so there’s no need to rush. I’ve updated your calendar.\n\nGrandma wants a less sweet cake on Saturday. Clover suggests Mugi Bakery’s chestnut sponge.",
+          "今晚阿川带年糕去打疫苗，你不用赶着收工，日历我已经改好了。\n\n奶奶希望周六的蛋糕别太甜，我让 Clover 去挑了。她推荐麦芽面包房的栗子海绵蛋糕，下班顺路就能取。",
         ),
+      },
+      { minutesAgo: 6, user: l("Lovely, thank him for me", "太好了，替我谢谢他") },
+      {
+        tool: "send_to_member",
+        args: { member: l("Ben", "阿川"), message: l("Alice says thank you for taking Mochi.", "小夏说谢谢你带年糕去。") },
+        result: '{"sent":true}',
+        seconds: 2,
+      },
+      {
+        reply: l(
+          "Done, he says it’s no trouble. The cake has to be ordered by Thursday noon. Shall I order it now?",
+          "已经谢过了，他说不麻烦。蛋糕周四中午前要订，现在就帮你订吗？",
+        ),
+        next: [l("Yes, order it", "订吧"), l("Show me the other one", "看看另一家")],
       },
     ],
     mainNotes: [
@@ -840,7 +750,7 @@ $$
         sourceTag: "main-saturday-lunch",
       },
       {
-        daysAgo: 0,
+        daysAgo: 1,
         text: l("Shared editing stays out of Paperboat 2.0 until accounts are worth building.", "多人编辑不放进纸船 2.0，等以后需要账号体系时再做。"),
         sourceTag: "main-launch-plan",
       },
@@ -849,7 +759,7 @@ $$
       l("Clear morning; Mochi’s vet at 6 pm; car insurance due tonight.", "上午没有安排；傍晚 6 点年糕打疫苗；车险今晚到期。"),
       l("PR #121 merged cleanly; 14 new beta messages waiting for Friday’s digest.", "PR #121 已顺利合并；14 条新内测反馈等周五汇总。"),
       l("Two open questions in Paperboat; dentist moved to next Tuesday.", "纸船有两个待拍板的问题；牙医改到下周二。"),
-      l("Quiet day on the calendar; offline map notes from Nova ready to review.", "今天日历很空；星野整理好了离线地图对比。"),
+      l("Quiet day on the calendar; offline map notes from Scout ready to review.", "今天日历很空；Scout 整理好了离线地图对比。"),
       l("Beta build 2.0-b3 ran 48 hours with zero crashes.", "内测包 2.0-b3 稳定运行 48 小时，零崩溃。"),
     ],
     sessions: [
@@ -906,7 +816,7 @@ $$
             minutesAgo: 25,
             reply: l(
               "The export works in Safari again: [PR #128](https://github.com/acme/paperboat/pull/128).\n\n**Cause.** The PDF is built first and the window opened after it. Safari only lets a page open a window right on the click, so it blocked this one without saying so.\n\n**Fix.** The file is now downloaded under the trip’s name:\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\nAll 41 tests pass, one of them new. Chrome and Firefox behave as before.",
-              "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因。** 代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法。** 现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
+              "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因**：代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法**：现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
             ),
             todo: l("Review and merge PR #128", "审阅并合并 PR #128"),
             next: [l("Merge it", "合并"), l("Show me the diff", "看看改动")],
@@ -1050,6 +960,22 @@ $$
         task: { needsText: l("Read the changelog draft", "看一下更新日志初稿") },
       },
       {
+        id: "home-page-2-0-c70d15",
+        title: l("New home page for 2.0", "首页换成 2.0 介绍"),
+        project: "website",
+        createdMinutesAgo: 230,
+        lines: [
+          { minutesAgo: 230, user: l("Rebuild the home page around offline maps, keep it to one screen.", "首页改成以离线地图为主，控制在一屏内。") },
+          {
+            minutesAgo: 150,
+            reply: l(
+              "The page is ready to preview. It opens with a trip on a phone in airplane mode; the store screenshots can go in once they are taken.",
+              "页面可以预览了，开头是一台飞行模式的手机打开行程。商店截图拍好后直接放进去就行。",
+            ),
+          },
+        ],
+      },
+      {
         id: "pricing-page-14fa77",
         title: l("Refresh the pricing page", "更新价格页"),
         project: "website",
@@ -1059,6 +985,36 @@ $$
           { minutesAgo: 1_900, reply: l("The layout is ready. It only needs the new prices.", "版面已经做好，就差新价格。") },
         ],
         task: { laterDays: 4, laterNote: l("Waiting for the final prices", "等最终价格") },
+      },
+      {
+        id: "tag-old-notes-3be82a",
+        title: l("Tag the old notes", "给旧笔记打标签"),
+        project: "reading-notes",
+        createdMinutesAgo: 1_500,
+        lines: [
+          {
+            minutesAgo: 1_500,
+            user: l("Tag my old reading notes by topic. Use the tags I already have.", "把以前的读书笔记按主题打上标签，用我已有的那些标签。"),
+          },
+          {
+            minutesAgo: 1_470,
+            reply: l(
+              "All 1,284 notes have tags now, from the 26 you already use. I left 17 without one, because none of yours fits: they are in `untagged.md`.",
+              "1,284 条笔记都过了一遍，只用了你已有的 26 个标签。有 17 条哪个都不合适，没有硬打，列在 `untagged.md` 里。",
+            ),
+          },
+        ],
+        unread: true,
+      },
+      {
+        id: "notes-as-e-book-81c6f4",
+        title: l("Export as an e-book", "导出成电子书"),
+        project: "reading-notes",
+        createdMinutesAgo: 1_400,
+        lines: [
+          { minutesAgo: 1_400, user: l("Let me export a year of notes as one e-book.", "把一整年的笔记导出成一本电子书。") },
+          { minutesAgo: 1_350, reply: l("Done: one chapter for each book, with a table of contents.", "做好了：每本书一章，带目录。") },
+        ],
       },
     ],
     suggestions: [
@@ -1076,8 +1032,8 @@ $$
         title: l("Order the cake from Mugi Bakery", "向麦芽面包房订周六的蛋糕"),
         why: l("They need two days’ notice (Thursday noon)", "需要提前两天预订（周四中午前）"),
         noticed: l(
-          "Saturday’s lunch is in the calendar and Penny shortlisted Mugi Bakery’s 6-inch chestnut sponge.",
-          "周六午饭在日历里，小账已经筛好麦芽面包房的 6 寸栗子海绵蛋糕。",
+          "Saturday’s lunch is in the calendar and Clover shortlisted Mugi Bakery’s 6-inch chestnut sponge.",
+          "周六午饭在日历里，Clover 已经筛好麦芽面包房的 6 寸栗子海绵蛋糕。",
         ),
         plan: l(
           "Confirm the 6-inch chestnut sponge for Friday 6 pm pickup, then mark the reminder ready.",
@@ -1095,7 +1051,6 @@ $$
           "读取最近 7 天的纸船内测反馈，合并同类问题，列出影响人数最多的前三个修复项并附上原话。",
         ),
         cronExpr: "0 10 * * 5",
-        assistant: "kai",
         project: "paperboat",
         runSummaries: [
           l("14 messages: Safari export (6), slow search (4), bright shared links (3).", "14 条反馈：Safari 导出（6）、搜索卡顿（4）、分享页太亮（3）。"),
@@ -1113,7 +1068,7 @@ $$
           "检查纸船和官网的依赖是否有安全公告或值得升级的小版本修复，跳过大版本破坏性改动。",
         ),
         cronExpr: "0 9 * * 1",
-        assistant: "nova",
+        assistant: "scout",
         project: "paperboat",
         runSummaries: [
           l("No security issues; Vitest 3.1.2 patch available.", "无安全告警；Vitest 有 3.1.2 补丁可升。"),
@@ -1131,7 +1086,7 @@ $$
           "探测自托管矢量瓦片镜像的响应速度，确认 p95 低于 150 毫秒且磁盘占用低于 80%。",
         ),
         cronExpr: "30 8 * * *",
-        assistant: "nova",
+        assistant: "scout",
         project: "paperboat",
         delivery: "findings",
         runSummaries: [
@@ -1151,7 +1106,7 @@ $$
           "检查未来 10 天内即将扣款的周期账单，标出超过 60 天未使用的订阅。",
         ),
         cronExpr: "0 9 1 * *",
-        assistant: "penny",
+        assistant: "clover",
         runSummaries: [l("Flagged stock photo plan ($29) and duplicate cloud backup ($6).", "标出闲置图库会员（198 元）和多余云备份（40 元）。")],
       },
       {
@@ -1163,7 +1118,7 @@ $$
           "按家里常备食材拟一份两人份周末采购清单，猫零食避开鸡肉。",
         ),
         cronExpr: "0 10 * * 6",
-        assistant: "penny",
+        assistant: "clover",
         enabled: false,
         runSummaries: [l("Drafted weekend grocery list (paused while planning Kyoto trip).", "已生成周末采购清单（筹备京都行程期间暂歇）。")],
       },
@@ -1187,7 +1142,6 @@ $$
         kind: "once",
         ranDaysAgo: 5,
         enabled: false,
-        assistant: "kai",
         project: "paperboat",
         runSummaries: [l("Sent reminder to 50 beta testers; 38 updated within 24 hours.", "已通知 50 位内测用户，24 小时内 38 人完成更新。")],
       },
