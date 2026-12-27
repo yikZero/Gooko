@@ -73,6 +73,8 @@ public enum RpcMethod: String, Codable, Sendable {
     /// Whether it only looks, so asking again does no harm (`readsOnly` in `src/shared/methods.ts`).
     var readsOnly: Bool {
         let verb = rawValue.split(separator: ".").last ?? ""
-        return ["get", "list", "search", "test"].contains { verb.hasPrefix($0) }
+        return ["get", "list", "search", "test"].contains {
+            verb == $0 || verb.hasPrefix($0) && verb.dropFirst($0.count).first!.isUppercase
+        }
     }
 }

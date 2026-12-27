@@ -193,7 +193,9 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         // Applied to the latest again: an earlier save's refetch may have put this one back.
         const latest = switched(serversRef.current?.find((s) => s.name === item.name) ?? item);
         try {
-          await client.request("mcp.save", { ...latest });
+          // What the server only tells of one is not part of what is saved.
+          const { hasOAuthToken: _token, replacesShared: _replaces, secretNames: _secrets, signIn: _signIn, summary: _summary, ...config } = latest;
+          await client.request("mcp.save", config);
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }

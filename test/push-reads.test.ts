@@ -1,4 +1,4 @@
-// A read needs a person (docs/plans/2026-12-20-push-notices.md, D9; src/push/reads.ts): `mark_read` from a device
+// A read needs a person (docs/plans/2026-12-20-push-notices.md, D9; src/push/reads.ts): `conversations.markRead` from a device
 // nobody is at marks nothing and leaves the phone's notification, until that device is in use again.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -127,7 +127,7 @@ test("the host's own activity is a presence change: kept reads go before the pus
   assert.deepEqual(log, ["marked:c1", "withdrawn:c1:d-mac", "routing"]);
 });
 
-test("mark_read from a Mac nobody is at leaves the conversation unread and the phone's notification; the person's return reads it", async () => {
+test("conversations.markRead from a Mac nobody is at leaves the conversation unread and the phone's notification; the person's return reads it", async () => {
   const dir = scratch("push-reads");
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));
@@ -198,7 +198,7 @@ test("mark_read from a Mac nobody is at leaves the conversation unread and the p
     assert.equal(unread(), false);
     assert.equal(reads.length, 2);
 
-    // A phone whose `mark_read` overtakes its own state frame: kept, then read once it says it is in front.
+    // A phone whose `conversations.markRead` overtakes its own state frame: kept, then read once it says it is in front.
     store.setUnread(conv, true);
     const pocket = await open(phoneDevice.token, "ios", "away");
     assert.deepEqual(await pocket.ask("conversations.markRead", { id: conv }), { pending: true });

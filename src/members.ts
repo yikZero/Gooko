@@ -1,5 +1,5 @@
-// The owner's `members` request: the people on this server, inviting one with a pairing link of their own, renaming,
-// disabling and enabling (docs/multi-user.md §4.1). Only the owner may call it; nobody can read a member's content here.
+// The owner's `members.*` requests: the people on this server, inviting one with a pairing link of their own, renaming,
+// disabling and enabling (docs/multi-user.md §4.1). Only the owner may make them; nobody can read a member's content here.
 import { clientError, invalidParams } from "./client-errors.ts";
 import type { Fields } from "./gooko/answers.ts";
 import { buildPairingLink } from "./pairing.ts";

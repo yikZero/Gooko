@@ -524,6 +524,12 @@ export type IdParams<P, Kind> = [IdNames<P>] extends [never]
   ? { readonly ids?: never }
   : { readonly ids: { readonly [K in IdNames<P> as true extends MayBeLeftOut<P, K> ? `${K}?` : K]: Kind } };
 
+/**
+ * Params `P` without a name the contract does not have. The compiler refuses such a name only in a plain literal, not in
+ * a variable or a spread, and the server would leave it unread: a task without its project.
+ */
+export type Exactly<M extends RequestMethod, P> = P & { readonly [K in Exclude<KeysOfEach<P>, ParamName<M>>]: never };
+
 /** What follows the method in a request: its params (left out when it needs none), its key and how long to wait. */
-export type RequestArgs<M extends RequestMethod> =
-  None extends RpcParams<M> ? [params?: RpcParams<M>, key?: string, timeoutMs?: number] : [params: RpcParams<M>, key?: string, timeoutMs?: number];
+export type RequestArgs<M extends RequestMethod, P> =
+  None extends RpcParams<M> ? [params?: Exactly<M, P>, key?: string, timeoutMs?: number] : [params: Exactly<M, P>, key?: string, timeoutMs?: number];

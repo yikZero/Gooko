@@ -24,7 +24,7 @@ import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./setting
 /** A release by its version (its build too, beside another build of it), a commit shortened. */
 const short = (release: string | undefined, beside?: string) => versionLabel(release, beside) ?? release?.slice(0, 9) ?? "";
 /** Waits for idle until this time of the server's day at the latest, then restarts anyway (`update --by`). */
-const DEFAULT_BY = "03:00";
+export const DEFAULT_BY = "03:00";
 /** Before the hold nothing has changed yet: a newer update can take the waiting one's place. */
 const BEFORE_HOLD = new Set(["preflight", "worktree", "install", "check", "verify", "copy", "smoke", "wait_idle"]);
 

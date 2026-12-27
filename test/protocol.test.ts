@@ -32,7 +32,7 @@ test("client messages are validated before use", () => {
     command: { type: "abort" },
   });
   assert.equal(parse({ t: "request", key: "k", method: "drop_database", params: {} }), undefined);
-  assert.equal(parse({ t: "request", key: "k", method: "browse", params: [] }), undefined);
+  assert.equal(parse({ t: "request", key: "k", method: "projects.browse", params: [] }), undefined);
   assert.deepEqual(parse({ t: "request", key: "k", method: "devices.revoke", params: { id: "d1" } }), {
     t: "request",
     key: "k",
@@ -239,9 +239,10 @@ test("an app of another version is told so and may update the server, and is sen
     ...asked,
     { t: "command", key: "c1", conversation: TEST_MAIN, command: { type: "prompt", message: "hi" } },
     { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 },
+    { t: "request", key: "k3", method: "devices.revoke", params: { id: device.device.id } },
     { t: "request", key: "k2", method: "conversations.history.getAround", params: { id: TEST_MAIN, seq: 0 } },
   ];
-  const answered = (got: readonly ServerMessage[]) => got.some((m) => m.t === "response" && m.key === "k2");
+  const answered = (got: readonly ServerMessage[]) => ["k2", "k3"].every((key) => got.some((m) => m.t === "response" && m.key === key));
   try {
     for (const protocol of [PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1, undefined]) {
       const other = await session({ protocol, subscribe: { conversation: TEST_MAIN } }, paged, answered);
@@ -249,12 +250,8 @@ test("an app of another version is told so and may update the server, and is sen
       assert.ok(welcome?.t === "welcome" && welcome.host?.protocol === PROTOCOL_VERSION && welcome.self, `protocol ${protocol}`);
       assert.deepEqual([welcome.conversations, welcome.drafts, welcome.onlineDevices], [[], undefined, undefined]);
       assert.deepEqual(
-        rest.map((m) => (m.t === "response" ? [m.key, m.error?.code] : m.t === "ack" ? [m.key, m.status] : m.t)),
-        [
-          ["k1", undefined],
-          ["c1", "failed"],
-          ["k2", "conflict"],
-        ],
+        rest.map((m) => (m.t === "response" ? `${m.key} ${m.error?.code ?? "ok"}` : m.t === "ack" ? `${m.key} ${m.status}` : m.t)).sort(),
+        ["c1 failed", "k1 ok", "k2 conflict", "k3 ok"],
         `protocol ${protocol}`,
       );
     }

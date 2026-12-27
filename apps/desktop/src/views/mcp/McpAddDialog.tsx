@@ -79,12 +79,12 @@ export function McpAddDialog({
     };
   }, [json, layer]);
 
-  const run = async (what: string, method: "mcp.save" | "mcp.import", params: Record<string, unknown>, done: () => void) => {
+  const run = async (what: string, ask: () => Promise<unknown>, done: () => void) => {
     if (busy) return;
     setBusy(what);
     setError("");
     try {
-      await client.request(method, params);
+      await ask();
       if (mounted.current) done();
     } catch (reason) {
       if (mounted.current) setError(errorText(reason));
@@ -95,24 +95,24 @@ export function McpAddDialog({
   const connect = (preset: RemotePreset) =>
     run(
       preset.name,
-      "mcp.save",
-      {
-        name: preset.name,
-        layer,
-        create: true,
-        transport: "http",
-        enabled: true,
-        exposure: "codemode",
-        // In the person's language: the model reads it either way.
-        description: t(`mcp.preset.${preset.name}`),
-        scopes: DEFAULT_SCOPES,
-        url: preset.url,
-        ...(preset.headers ? { headers: preset.headers } : {}),
-      },
+      () =>
+        client.request("mcp.save", {
+          name: preset.name,
+          layer,
+          create: true,
+          transport: "http",
+          enabled: true,
+          exposure: "codemode",
+          // In the person's language: the model reads it either way.
+          description: t(`mcp.preset.${preset.name}`),
+          scopes: DEFAULT_SCOPES,
+          url: preset.url,
+          ...(preset.headers ? { headers: preset.headers } : {}),
+        }),
       () => onConnected(preset),
     );
   // The server reads the text again and seals its credentials: the preview carries none of them.
-  const importFound = () => found.length > 0 && void run("import", "mcp.import", { text: json, layer }, onImported);
+  const importFound = () => found.length > 0 && void run("import", () => client.request("mcp.import", { text: json, layer }), onImported);
 
   const query = pasted.kind === "search" ? pasted.query.toLowerCase() : "";
   const services = REMOTE_PRESETS.filter((preset) =>

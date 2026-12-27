@@ -86,7 +86,7 @@ extension AppState {
     }
 
     func reconcilePushRegistration() async {
-        guard connectionStatus == .connected,
+        guard connectionStatus == .connected, serverCompat == .ok,
             let deviceId = selfInfo?.deviceId ?? pairing?.deviceId
         else {
             return
@@ -110,7 +110,7 @@ extension AppState {
         pushManager.syncBadge(unreadCount: iconBadge)
     }
 
-    /// Serializes `set_client_state` RPCs so rapid subscribe/unsubscribe/background transitions never arrive out of order.
+    /// Serializes `client.setState` RPCs so rapid subscribe/unsubscribe/background transitions never arrive out of order.
     func scheduleClientStateSync() {
         let prev = clientStateTask
         clientStateTask = Task { [weak self] in

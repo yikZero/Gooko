@@ -20,7 +20,7 @@ An app sends `{ t: "request", key, method, params }` and gets `{ t: "response", 
 | `test/fixtures/protocol-samples.json` | A sample of the answer, when the iPhone app reads it |
 
 The compiler asks for each of these but the last two: a method without a row, a row without a type, an ID without a kind
-and a method without an answer do not compile. The desktop app sends with `client.request`, elsewhere with
+and a method without an answer do not compile, nor does a call with a param the contract does not have. The desktop app sends with `client.request`, elsewhere with
 `requestFrame`, never a frame built by hand.
 
 Types say nothing about what arrives. A handler reads its params with the helpers it is given (`text`, `need` …), which
@@ -29,8 +29,8 @@ refuse a wrong field with `invalid_params`.
 ## Names
 
 - `<domain>.<verb>` or `<domain>.<resource>.<verb>`: lower case, `camelCase` inside a part, the verb last.
-- Reading: `list` a collection, `get` one thing or a state; `search`, `check`, `probe`, `preview` for what they say.
-  `readsOnly` goes by these verbs, and with it whether an app offers "Try again" after no answer came: a request that
+- Reading: `list` a collection, `get` one thing or a state; `search`, `check`, `probe`, `preview`, `test` … for what they
+  say. `readsOnly` (`src/shared/methods.ts`) has them all and goes by them, and with it whether an app offers "Try again" after no answer came: a request that
   changes something never starts its last part with one of them.
 - Writing: `create`, `save` (new or changed, whole), `update` (only the fields given), `delete` (gone), `remove` (taken
   off a list, the thing stays), `set<Field>`, `start` / `stop` / `cancel`. On and off is one method, `setEnabled`.

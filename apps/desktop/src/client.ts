@@ -31,7 +31,7 @@ import type {
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import { requestFrame } from "../../../src/shared/request-frame.ts";
-import type { RequestArgs, RpcResult } from "../../../src/shared/rpc-contracts.ts";
+import type { Exactly, RequestArgs, RpcParams, RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
@@ -606,7 +606,8 @@ export class GookoClient {
    * A non-streaming request (src/protocol.ts RequestMethod). Fails on the server's error, a disconnect or after
    * `timeoutMs` (default 60 s; then the outcome is unknown).
    */
-  request<M extends RequestMethod>(method: M, ...[params = {}, key = crypto.randomUUID(), timeoutMs = 60_000]: RequestArgs<M>): Promise<RpcResult<M>> {
+  request<M extends RequestMethod, P extends RpcParams<M>>(method: M, ...args: RequestArgs<M, P>): Promise<RpcResult<M>> {
+    const [params = {} as Exactly<M, P>, key = crypto.randomUUID(), timeoutMs = 60_000] = args;
     return new Promise<RpcResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => fail(noAnswer(method)), timeoutMs);
       let entry!: { resolve: (result: unknown) => void; reject: (error: Error) => void };
@@ -642,12 +643,12 @@ export class GookoClient {
       }
     }
     // The cache knows no projects, only conversations.
-    const known = params.project ? this.conversations.filter((c) => c.project === params.project) : this.conversations;
+    const known = params.projectId ? this.conversations.filter((c) => c.project === params.projectId) : this.conversations;
     const oneConversation = params.scope === "conversation" && params.conversationId ? [params.conversationId] : undefined;
     const wantMessages = !params.kinds || params.kinds.includes("message");
     const local = wantMessages
       ? await this.#bridge?.cacheSearch?.(params.query, {
-          conversationIds: oneConversation ?? (params.project ? known.map((c) => c.id) : undefined),
+          conversationIds: oneConversation ?? (params.projectId ? known.map((c) => c.id) : undefined),
           limit: params.limit,
         })
       : undefined;
@@ -856,9 +857,9 @@ export class GookoClient {
     }
   }
 
-  /** Whether this app reads the server; "ok" until one said hello, whatever the cache remembers of the last. */
+  /** Whether this app reads the server; "ok" until one said hello. */
   get compat(): ServerCompat {
-    return this.#liveFields.has("host") ? serverCompat(this.hostInfo) : "ok";
+    return serverCompat(this.hostInfo);
   }
 
   #on(message: ServerMessage): void {

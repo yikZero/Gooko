@@ -6,7 +6,7 @@ import { handleGookoRequest } from "../src/gooko/requests.ts";
 import { saveSettings } from "../src/settings.ts";
 import { scratch, TEST_USER, testHome } from "./helpers.ts";
 
-test("list_models names the default model, and the model and thinking an assistant without its own uses", async () => {
+test("models.list names the default model, and the model and thinking an assistant without its own uses", async () => {
   const home = testHome(scratch("list-models"));
   mkdirSync(home.piDir, { recursive: true });
   writeFileSync(join(home.piDir, "auth.json"), JSON.stringify({ acme: {} }));

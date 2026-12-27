@@ -121,11 +121,10 @@ export function ProjectDialog({
     setBusy(true);
     setError("");
     try {
-      const params: Record<string, unknown> = {
+      const answer = await client.request("projects.save", {
         folders: selected.map((f) => ({ path: f.path })),
-      };
-      if (title.trim()) params.title = title.trim();
-      const answer = await client.request("projects.save", params);
+        ...(title.trim() ? { title: title.trim() } : {}),
+      });
       if (mountedRef.current) onAdded(answer.id);
     } catch (reason) {
       if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));

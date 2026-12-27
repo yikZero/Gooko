@@ -603,6 +603,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               "server.update.check": () => updates().check(client.language),
               "server.update.start": ({ params: { requestId, to, by, force } }) => {
                 const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
+                if (by !== undefined && !isString(by, 5)) throw invalidParams("by must be HH:MM");
                 const started = updates().start({ request: text(requestId, 100), to: text(to, 100), by: text(by, 5), force: force === true });
                 return { ...updates().state(client.language), started: started.run };
               },

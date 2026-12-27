@@ -172,10 +172,9 @@ if (touchesAny((p) => p === METHODS_FILE || p === CONTRACTS_FILE || p === IOS_ME
   const methods = new Set([...readFileSync(METHODS_FILE, "utf8").matchAll(/^ {2}(?:"([^"]+)"|(\w+)): \{/gm)].map((m) => m[1] ?? m[2]));
   if (!methods.size) fail(`requests: could not read METHODS in ${METHODS_FILE}`);
   for (const name of methods) {
-    if (!/^[a-z][a-zA-Z]*(\.[a-z][a-zA-Z]*){1,3}$/.test(name)) fail(`${METHODS_FILE}: "${name}" is not <domain>.<verb> or <domain>.<resource>.<verb>`);
+    if (!/^[a-z][a-zA-Z]*(\.[a-z][a-zA-Z]*){1,2}$/.test(name)) fail(`${METHODS_FILE}: "${name}" is not <domain>.<verb> or <domain>.<resource>.<verb>`);
   }
-  if (/readonly (?:op|action)\??:/.test(readFileSync(CONTRACTS_FILE, "utf8")))
-    fail(`${CONTRACTS_FILE}: a param called op or action; make each a method of its own`);
+  if (/\b(?:op|action)\??:/.test(readFileSync(CONTRACTS_FILE, "utf8"))) fail(`${CONTRACTS_FILE}: a param called op or action; make each a method of its own`);
   const ios = [...readFileSync(IOS_METHODS_FILE, "utf8").matchAll(/^ +case \w+ = "([^"]+)"/gm)].map((m) => m[1]);
   if (!ios.length) fail(`requests: could not read RpcMethod in ${IOS_METHODS_FILE}`);
   for (const name of ios) if (!methods.has(name)) fail(`${IOS_METHODS_FILE}: "${name}" is not a request of ${METHODS_FILE}`);

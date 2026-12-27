@@ -84,7 +84,7 @@ public final class AppState {
     @ObservationIgnored private var presentStatusTask: Task<Void, Never>?
     /// Bumped on every transition to `.connected`, so a waiter can tell a new connection from the one it doubted.
     @ObservationIgnored private var connectedGeneration: UInt64 = 0
-    /// Set while this device unpairs itself: the server answers its own `revoke_device` by closing with "revoked",
+    /// Set while this device unpairs itself: the server answers its own `devices.revoke` by closing with "revoked",
     /// which is not an error to show. A new pairing clears it.
     @ObservationIgnored private var unpairing = false
     @ObservationIgnored var backgroundedAt: Date?
@@ -107,7 +107,7 @@ public final class AppState {
     var recentAssistantIds = UserDefaults.standard.stringArray(forKey: RecentAssistants.defaultsKey) ?? []
     /// What the chat a bar just switched to shows until it has its messages (`ChatSwitchFade`).
     @ObservationIgnored var switchCover: ChatSwitchCover?
-    /// Per-conversation in-flight `mark_read` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
+    /// Per-conversation in-flight `conversations.markRead` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
     @ObservationIgnored let handoff = HandoffActivity()

@@ -302,7 +302,7 @@ public struct OnlineDeviceInfo: Codable, Sendable, Equatable, Identifiable {
 public struct ConversationState: Codable, Sendable, Equatable {
     public let running: Bool
     public let streaming: Bool
-    /// When the turn going on began (ms, the server's clock); nil when none is, or from a server before protocol 19.
+    /// When the turn going on began (ms, the server's clock); nil when none is.
     public let turnStartedAt: Double?
     public let compacting: Bool?
     public let compactionReason: String?
@@ -561,7 +561,7 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     public let state: ConversationState
     public let draft: LiveDraft
     /// The person's own messages no agent got, until a device takes them back or dismisses them (`id`: the sending
-    /// command's key). Missing from a host before protocol 18.
+    /// command's key).
     public let unsent: [QueuedMessage]?
     public let delta: Bool?
     public let baseSeq: Int?

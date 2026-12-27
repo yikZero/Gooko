@@ -161,6 +161,13 @@ test("a server of another version is only named: what the app holds stays, and i
   assert.deepEqual([client.compat, client.conversations], ["ok", []]);
 });
 
+test("a window opened after a server of another version said hello shows that page too, not an empty workspace", async (ctx) => {
+  const host = { name: "host.local", protocol: PROTOCOL_VERSION + 1 } as HostInfo;
+  const { client } = await fakeClient(ctx, () => undefined, { state: async () => ({ status: "connected", conversations: [], host }) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.compat, "appOlder");
+});
+
 test("a changed conversation takes the place of its row, and the others stay as they are", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, () => undefined);
   const row = (id: string, title: string) => ({ id, kind: "session", title }) as never;
@@ -566,6 +573,6 @@ test("without the server, a search within a project finds only that project's co
   } as unknown as ServerMessage);
   bridge.onStatus("offline");
 
-  const found = await client.search({ query: "maps", project: "app", limit: 2 });
+  const found = await client.search({ query: "maps", projectId: "app", limit: 2 });
   assert.deepEqual([found.conversations.map((c) => c.id), found.messages.map((m) => m.conversationId)], [["s1"], ["s1"]]);
 });

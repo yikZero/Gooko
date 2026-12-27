@@ -1,5 +1,5 @@
 // Settings for the memory switches (the owner's, host-wide) and the reply language (each person's own), through
-// `save_settings` and back in the snapshot `get_settings` returns.
+// `settings.update` and back in the snapshot `settings.get` returns.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

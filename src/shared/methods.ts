@@ -235,4 +235,4 @@ export const methodSpec = (method: RequestMethod): MethodSpec => METHODS[method]
 
 /** Whether a method only looks, so asking again does no harm: its verb says so (docs/api.md). */
 export const readsOnly = (method: RequestMethod): boolean =>
-  /\.(get|list|search|browse|preview|discover|parse|check|probe|diagnose|test|suggest)(?=[A-Z]|$)/.test(method);
+  /\.(get|list|search|browse|preview|discover|parse|check|probe|diagnose|test|suggest)([A-Z][a-zA-Z]*)?$/.test(method);

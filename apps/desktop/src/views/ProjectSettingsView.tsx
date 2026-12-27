@@ -105,7 +105,7 @@ export function ProjectSettingsView({
   const branchRepo = detail?.path ?? knownProject?.path;
   const branchIsGit = detail ? detail.git : knownProject?.git;
 
-  // Reload primary branch options in parallel with get_project when the project's primary repo is already known.
+  // Reload primary branch options in parallel with projects.get when the project's primary repo is already known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
   useEffect(() => {
     setBranches([]);

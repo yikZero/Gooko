@@ -198,7 +198,7 @@ struct TaskRows: View {
 }
 
 extension AppState {
-    /// A finished task that is not in the lists any more has its name from the snapshot or from `task_history`, which do
+    /// A finished task that is not in the lists any more has its name from the snapshot or from `tasks.history.list`, which do
     /// not come again for a new one.
     func renamed(conversation id: String, to title: String) {
         board.lastRename = TaskBoard.Rename(id: id, title: title)

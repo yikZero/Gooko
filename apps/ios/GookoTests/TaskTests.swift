@@ -192,7 +192,7 @@ struct TaskTests {
         let sunday = TaskParkTimes.at(at(20, 23), timeZone: utc)
         #expect(sunday.tomorrowMorning == at(21, 9))
         #expect(sunday.nextMonday == at(21, 9))
-        // Sent as `task_park` takes it: milliseconds.
+        // Sent as `tasks.park` takes it: milliseconds.
         #expect(TaskParkTimes.millis(Date(timeIntervalSince1970: 1_765_000_000.5)) == 1_765_000_000_500)
     }
 

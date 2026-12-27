@@ -13,9 +13,10 @@ public enum ServerCompat: Sendable, Equatable {
 }
 
 extension AppState {
-    /// `.ok` until a host has said hello: nothing to compare with yet. It stays while that host restarts.
+    /// `.ok` until a host has said hello: nothing to compare with yet. It stays while that host restarts,
+    /// but one that turned this phone away is not asked again: the app says that instead.
     public var serverCompat: ServerCompat {
-        guard let hostInfo else { return .ok }
+        guard !connectionStatus.isTerminalError, let hostInfo else { return .ok }
         return ServerCompat.of(serverProtocol: hostInfo.protocol)
     }
 

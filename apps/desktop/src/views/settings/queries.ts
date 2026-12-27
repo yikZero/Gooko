@@ -2,7 +2,7 @@
 // places share (the settings snapshot, the host's automation status) are defined here whole.
 import { noop, type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { RequestMethod } from "../../../../../src/protocol.ts";
+import type { AutomationStatusResponse } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 
 export const settingsKeys = {
@@ -64,14 +64,11 @@ export const automationQuery = (client: GookoClient) =>
     queryFn: () => client.request("automation.get"),
   });
 
-/** An automation request that answers with the whole status (saving a switch, opening or stopping the browser). */
-export function useAutomationAction<P extends Record<string, unknown>>(
-  client: GookoClient,
-  method: Extract<RequestMethod, "automation.update" | "browser.openLogin" | "browser.stop" | "computer.install" | "computer.grant">,
-) {
+/** An automation request (`ask`) that answers with the whole status: saving a switch, opening the browser, setting up the driver. */
+export function useAutomationAction<P = void>(ask: (params: P) => Promise<AutomationStatusResponse>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (params: P) => client.request(method, params),
+    mutationFn: ask,
     scope: { id: "automation" },
     onSuccess: (status) => {
       queryClient.setQueryData(settingsKeys.automation, status);

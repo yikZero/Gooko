@@ -2,7 +2,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-/// One of the person's paired devices, from the settings snapshot (`get_settings` → devices, the caller's own).
+/// One of the person's paired devices, from the settings snapshot (`settings.get` → devices, the caller's own).
 struct PairedDevice: Identifiable, Equatable {
     let id: String
     let name: String

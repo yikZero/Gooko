@@ -216,7 +216,7 @@ check(
 );
 check("the turn after the restart is stored", roles(a).at(-1) === "assistant" && /omega/i.test(JSON.stringify([...a.entries.values()].at(-1))));
 
-// 5. pair_local (valid vs wrong secret) and create_pairing (issue and redeem).
+// 5. pair_local (valid vs wrong secret) and devices.createPairing (issue and redeem).
 const pairReply = (message: ClientMessage) =>
   new Promise<ServerMessage>((resolve, reject) => {
     const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
@@ -236,9 +236,9 @@ const created = a.next((m) => m.t === "response" && m.key === "pair-req");
 a.send({ t: "request", key: "pair-req", method: "devices.createPairing", params: {} });
 const createdReply = (await created) as Extract<ServerMessage, { t: "response" }>;
 const offer = createdReply.result as { code?: string; link?: string } | undefined;
-check("create_pairing returns a pairing link and code", Boolean(offer?.code && offer?.link?.startsWith("gooko://pair#")));
+check("devices.createPairing returns a pairing link and code", Boolean(offer?.code && offer?.link?.startsWith("gooko://pair#")));
 const redeemed = offer?.code ? await pairReply({ t: "pair", code: offer.code, name: "Remote" }) : undefined;
-check("code from create_pairing can be redeemed by a new client", redeemed?.t === "paired" && Boolean(store.deviceByToken(redeemed.token)));
+check("code from devices.createPairing can be redeemed by a new client", redeemed?.t === "paired" && Boolean(store.deviceByToken(redeemed.token)));
 
 for (const client of [a, b2, b3]) client.socket.close();
 await host.drainAll();

@@ -3,17 +3,21 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { TextButton } from "@/components/ui/TextButton";
 import { type GookoClient, useClient } from "../client.ts";
+import { useClock } from "../clock.ts";
 import { checkForDesktopUpdate, useDesktopUpdate } from "../desktopUpdate.ts";
 import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
 import { AppUpdateRows } from "./settings/AppUpdateRows.tsx";
 import { DisconnectDialog } from "./settings/DisconnectDialog.tsx";
-import { ServerUpdateRow, useServerUpdate } from "./settings/ServerUpdateRow.tsx";
+import { DEFAULT_BY, ServerUpdateRow, useServerUpdate } from "./settings/ServerUpdateRow.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
+
+/** The app starts its own server's update 5 s after it opened (electron/server-install.ts). */
+const OWN_SERVER_STARTS_MS = 15_000;
 
 export function VersionGate({ client, connected, children }: { client: GookoClient; connected: boolean; children: ReactNode }) {
   const compat = useClient(client, () => client.compat);
@@ -26,7 +30,7 @@ function OtherVersion({ client, connected, appOlder }: { client: GookoClient; co
   const [disconnecting, setDisconnecting] = useState(false);
   return (
     <OnboardingShell offline={!connected}>
-      {appOlder ? <AppOlder /> : <ServerOlder client={client} connected={connected} />}
+      {appOlder ? <AppOlder /> : <ServerOlder client={client} />}
       <div>
         <TextButton size="md" onClick={() => setDisconnecting(true)}>
           {t("devices.disconnectTitle")}
@@ -53,26 +57,38 @@ function AppOlder() {
   );
 }
 
-function ServerOlder({ client, connected }: { client: GookoClient; connected: boolean }) {
+function ServerOlder({ client }: { client: GookoClient }) {
   const t = useT();
   const { isLocal, host } = useHostPlace(client);
-  const admin = useClient(client, () => client.selfInfo?.user?.role === "owner");
+  const clock = useClock();
+  // The role goes with the connection, which drops while the server restarts for the update started here.
+  const role = useClient(client, () => client.selfInfo?.user?.role);
+  const lastRole = useRef(role);
+  if (role) lastRole.current = role;
+  const admin = lastRole.current === "owner";
   // The app brings the server it installed here along by itself, soon after it starts.
+  const [soon, setSoon] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setSoon(false), OWN_SERVER_STARTS_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const local = useQuery({
-    queryKey: ["local-server-updating"],
-    queryFn: async () => (await client.localStatus())?.updating === true,
+    queryKey: ["local-server"],
+    queryFn: async () => (await client.localStatus()) ?? null,
     enabled: isLocal,
     refetchInterval: 2_000,
   });
-  const update = useServerUpdate(client, admin && connected);
-  if (local.data) return <OnboardingHead title={t("compat.serverUpdating")} subtitle={t("compat.serverUpdatingDesc")} />;
-  // Not answered: a server from before this could be asked by an app of another version.
-  const fromHere = update.state !== undefined || update.shown;
-  const what = !admin ? t("compat.serverOlderMemberDesc") : fromHere ? t("compat.serverOlderOwnerDesc") : t("compat.serverOlderHostDesc", { host });
+  const byItself = isLocal && (local.isPending || local.data?.updating === true || (soon && local.data?.install === "app"));
+  const update = useServerUpdate(client, admin);
+  // Its own row, once it answers, says how far the update is; a server from before protocol 20 cannot.
+  if (byItself && !(update.state && update.shown))
+    return <OnboardingHead title={t("compat.serverUpdating")} subtitle={t("compat.serverUpdatingDesc", { time: clock.value(DEFAULT_BY) })} />;
+  const byHand = isLocal ? t("compat.serverOlderHereDesc") : t("compat.serverOlderHereDescRemote", { host });
+  const what = !admin ? t("compat.serverOlderMemberDesc") : update.shown ? t("compat.serverOlderOwnerDesc") : byHand;
   return (
     <>
       <OnboardingHead title={t("compat.serverOlder")} subtitle={what} />
-      {admin && fromHere && (
+      {admin && update.shown && (
         <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
           <ServerUpdateRow client={client} update={update} divided={false} />
         </section>

@@ -204,7 +204,7 @@ test("a request cannot pair an id of the caller's with someone else's: every id 
   routine("hers", bob.userId);
   const ownerRun = store.insertScheduleRun("mine", Date.now());
 
-  // get/save/remove_project name a project by `id`; a `project` of hers next to it does not let it through.
+  // projects.get, .save and .remove name a project by `id`; a `project` of hers next to it does not let it through.
   for (const method of ["projects.get", "projects.save", "projects.remove"] as const) {
     assert.throws(() => authorize(store, dir, bob, method, { project: "garden", id: "site" }), zhError(/找不到这个项目/), method);
   }

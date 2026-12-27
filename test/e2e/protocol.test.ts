@@ -252,7 +252,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.equal(roles(a).at(-1), "assistant");
     assert.match(JSON.stringify([...a.entries.values()].at(-1)), /OMEGA/i);
 
-    // 5. pair_local (bad vs good secret) and create_pairing redemption.
+    // 5. pair_local (bad vs good secret) and devices.createPairing redemption.
     const pairReply = (message: ClientMessage) =>
       new Promise<ServerMessage>((resolve, reject) => {
         const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });

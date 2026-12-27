@@ -150,8 +150,8 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
         ok: true,
         name,
         scope: useExisting ? "permanent" : scope,
-        ...(routine ? { routine: routine.id } : {}),
-        ...(grantedProject ? { project: grantedProject.id } : {}),
+        ...(routine ? { scheduleId: routine.id } : {}),
+        ...(grantedProject ? { projectId: grantedProject.id } : {}),
         snapshot: snapshot(conversation),
       };
     },

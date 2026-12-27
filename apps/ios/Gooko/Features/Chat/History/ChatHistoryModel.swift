@@ -18,7 +18,7 @@ struct ChatHistorySearch: Equatable {
     }
 }
 
-/// The history's lists: pages the host answers `conversation_records` with. Offline, only a search for words has an
+/// The history's lists: pages the host answers `conversations.records.list` with. Offline, only a search for words has an
 /// answer: the messages kept on this phone.
 @MainActor
 @Observable

@@ -243,9 +243,9 @@ export function NewTaskDialog({
       const fileIds = readyFiles.map((f) => ({ id: f.id, name: f.name }));
       const wt = project ? buildCreateSessionWorktreeParams(project, runOptions) : {};
       const params = {
-        ...(project ? { project: project.id } : {}),
+        ...(project ? { projectId: project.id } : {}),
         message: typed,
-        list: follower,
+        assistantConversationId: follower,
         ...wt,
         ...(fileIds.length ? { fileIds } : {}),
         ...(model ? { model } : {}),

@@ -15,7 +15,7 @@ extension AppState {
         markAllRead(conversations: [id])
     }
 
-    /// Marks one or more conversations read immediately in local state (when connected) and syncs each `mark_read` RPC
+    /// Marks one or more conversations read immediately in local state (when connected) and syncs each `conversations.markRead` RPC
     /// to the host without flickering intermediate broadcasts or swallowing newer replies that arrive in flight.
     public func markAllRead(conversations ids: [String]) {
         guard backgroundedAt == nil else { return }
