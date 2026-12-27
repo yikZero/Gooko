@@ -842,7 +842,9 @@ export class Gooko {
     this.#upkeep.setHold(on);
     if (on) return;
     this.#pump.pokeAllPending();
-    if (this.#autoGreet) this.#firstModel.changed(); // a sign-in made meanwhile
+    // A sign-in made meanwhile.
+    this.#settleModels();
+    if (this.#autoGreet) this.#firstModel.changed();
   }
 
   /** Setups, first messages and routine runs in progress. */

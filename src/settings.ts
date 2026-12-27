@@ -666,17 +666,17 @@ export function mainUses(home: Pick<GookoHome, "root" | "piDir">, userId: string
 
 /**
  * A model named for Gooko in the instance's settings, from before each person chose their own, held everyone's Gooko and
- * showed nowhere. It becomes the owner's choice, unless they made one.
+ * showed nowhere. Each of the two becomes the owner's choice, unless they made one.
  */
 export function moveMainModel(home: GookoHome, ownerId: string): void {
   const file = join(home.root, "settings.json");
   const { mainModel, mainThinkingLevel, ...rest } = readRawSettings(file);
   if (mainModel === undefined && mainThinkingLevel === undefined) return;
   const { defaults } = loadPersonSettings(home, ownerId);
-  if (!defaults.mainModel && !defaults.mainThinkingLevel) {
-    const moved = Object.fromEntries(Object.entries({ mainModel, mainThinkingLevel }).filter(([, value]) => typeof value === "string" && value));
-    savePersonSettings(home, ownerId, { defaults: { ...defaults, ...moved } });
-  }
+  const moved = Object.fromEntries(Object.entries({ mainModel, mainThinkingLevel }).filter(([, value]) => typeof value === "string" && value));
+  savePersonSettings(home, ownerId, { defaults: { ...moved, ...defaults } });
+  // Named here it was offered without being on the list, and would be passed over now.
+  if (moved.mainModel && Array.isArray(rest.models) && rest.models.length > 0) rest.models = [...new Set([...rest.models, moved.mainModel])];
   writeFileAtomic(file, `${JSON.stringify(rest, null, 2)}\n`, 0o600);
   rawSettingsCache.delete(file);
 }

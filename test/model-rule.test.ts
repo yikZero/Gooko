@@ -10,10 +10,10 @@ import { Gooko } from "../src/gooko.ts";
 import { mainOf } from "../src/people.ts";
 import type { AssistantInfo, ClientContext, RequestMethod } from "../src/protocol.ts";
 import { routineModel } from "../src/routines/run.ts";
-import { loadPersonSettings, mainUses } from "../src/settings.ts";
+import { loadPersonSettings, mainUses, savePersonSettings } from "../src/settings.ts";
 import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
 import { shutDown } from "../src/shut-down.ts";
-import { scratch, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { scratch, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 
 type Home = ReturnType<typeof testHome>;
 const signInTo = (home: Home, ...providers: string[]) => {
@@ -22,9 +22,10 @@ const signInTo = (home: Home, ...providers: string[]) => {
 };
 
 /** An install with models of two providers on, one more off, and Bob, a member; `settings`: what its file says besides. */
-function install(t: TestContext, settings: Record<string, unknown> = {}) {
+function install(t: TestContext, settings: Record<string, unknown> = {}, ownersDefaults?: Record<string, string>) {
   const root = scratch("model-rule");
   const home = testHome(root);
+  if (ownersDefaults) savePersonSettings(home, TEST_USER, { defaults: ownersDefaults });
   const file = join(root, "settings.json");
   const written = { model: "a/one", assistantModel: "a/one", models: ["a/one", "a/two", "b/two"], ...settings };
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...written }));
@@ -46,7 +47,7 @@ function install(t: TestContext, settings: Record<string, unknown> = {}) {
   const settingsOfBob = async () => (await asBob<SettingsSnapshot>("settings.get", {})).settings;
   const runsOn = (id: string) => store.conversation(id)?.model;
   const ownModel = (id: string) => host.conversationInfo(id)?.ownModel;
-  return { home, store, bob, asBob, asOwner: as(TEST_USER, "owner"), settingsOfBob, runsOn, ownModel };
+  return { home, store, gooko, bob, asBob, asOwner: as(TEST_USER, "owner"), settingsOfBob, runsOn, ownModel };
 }
 
 test("a member who changes one default goes on following the admin in the others", async (t) => {
@@ -137,4 +138,29 @@ test("a model named for everyone's Gooko in old settings becomes the owner's own
   assert.deepEqual(mainUses(home, TEST_USER), { model: "b/two", thinking: "high" });
   assert.deepEqual(mainUses(home, bob), { model: "a/one", thinking: "medium" });
   assert.equal("mainModel" in JSON.parse(readFileSync(join(home.root, "settings.json"), "utf8")), false);
+});
+
+test("the model of old settings stays the owner's where they had chosen only a level, or where the list does not name it", (t) => {
+  const { home } = install(t, { mainModel: "c/off", mainThinkingLevel: "high" }, { mainThinkingLevel: "low" });
+  assert.deepEqual(mainUses(home, TEST_USER), { model: "c/off", thinking: "low" });
+  const chosen = install(t, { mainModel: "b/two", mainThinkingLevel: "high" }, { mainModel: "a/two" });
+  assert.equal(mainUses(chosen.home, TEST_USER).model, "a/two", "what they chose themselves goes first");
+});
+
+test("a provider signed out while an update holds the server back is passed over once it lets go", async (t) => {
+  const { home, bob, gooko, asBob, runsOn } = install(t);
+  await asBob("settings.update", { assistantModel: "b/two" });
+  assert.equal(runsOn(mainOf(bob)), "b/two");
+  gooko.setHold(true);
+  signInTo(home, "a");
+  gooko.setHold(false);
+  await until(() => runsOn(mainOf(bob)) === "a/one", "Bob's Gooko on the admin's model");
+});
+
+test("an app from before this rule can still take a member back to the defaults", async (t) => {
+  const { home, bob, asBob } = install(t);
+  await asBob("settings.update", { model: "b/two", assistantModel: "a/two" });
+  // As its "Reset to defaults" sends it: six keys at once.
+  await asBob("settings.update", { model: "", mainModel: "", mainThinkingLevel: "", thinkingLevel: "", assistantModel: "", assistantThinkingLevel: "" });
+  assert.deepEqual(loadPersonSettings(home, bob).defaults, {});
 });
