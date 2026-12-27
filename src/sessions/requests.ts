@@ -12,6 +12,7 @@ import { mainOf } from "../people.ts";
 import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, sessionEnv, syncSessionBase, toolPath } from "../projects.ts";
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
+import { assertUsable } from "../settings.ts";
 import { prToneOf } from "../shared/pr-tone.ts";
 import { sessionPrs } from "../tasks/cleanup.ts";
 import { withAutomation } from "../tools.ts";
@@ -37,6 +38,7 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       const list = str("assistantConversationId");
       if (list && !isLiveUserList(client.userId, mainOf(client.userId), list, ctx.assistants()))
         throw clientError("This assistant no longer exists", "这个助手已不存在", "not_found");
+      assertUsable(ctx.home, str("model"));
       const conversation = ctx.createSession({
         key,
         project: str("projectId") || undefined,

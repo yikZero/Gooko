@@ -7,7 +7,7 @@ import { assistantMemory, assistantMemoryFile, assistantProfile, keepAssistantMo
 import { saveIdentity } from "../src/gooko/identity.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { routineModel } from "../src/routines/run.ts";
-import { assistantUses, mainUses, saveSettings, settingsFor } from "../src/settings.ts";
+import { assistantUses, mainUses, saveSettings } from "../src/settings.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -53,11 +53,11 @@ test("a field saved alone leaves an assistant's others as they were, whichever a
   assert.deepEqual(assistantProfile(ctx, TEST_MAIN), main);
 });
 
-test("a model chosen in an assistant's conversation stays its own, until the default is chosen again", () => {
+test("a model chosen in an assistant's conversation stays its own, until it is told to follow the default again", () => {
   const { home, ctx, pixel, made } = setup();
   saveSettings(home, { model: "acme/usual", thinkingLevel: "medium" });
-  const specialist = () => assistantUses(settingsFor(home, TEST_USER), readAssistant(home, TEST_USER, made.id));
-  const main = () => mainUses(settingsFor(home, TEST_USER));
+  const specialist = () => assistantUses(home, TEST_USER, readAssistant(home, TEST_USER, made.id));
+  const main = () => mainUses(home, TEST_USER);
   for (const [id, uses] of [
     [pixel, specialist],
     [TEST_MAIN, main],
@@ -67,12 +67,16 @@ test("a model chosen in an assistant's conversation stays its own, until the def
     assert.deepEqual(uses(), { model: "acme/three", thinking: "high" }, "the level stays when only the model changes");
     saveSettings(home, { model: "acme/other" });
     assert.equal(uses().model, "acme/three");
-    keepAssistantModel(ctx, id, "acme/other", "medium");
+    keepAssistantModel(ctx, id, "acme/other");
     saveSettings(home, { model: "acme/usual" });
+    assert.equal(uses().model, "acme/other", "chosen by name, it stays, also where the default was that one");
+    keepAssistantModel(ctx, id, "", "low");
+    assert.deepEqual(uses(), { model: "acme/usual", thinking: "low" }, "it follows the model, on a level of its own");
+    keepAssistantModel(ctx, id, "");
     assert.deepEqual(uses(), { model: "acme/usual", thinking: "medium" }, "it follows the default again");
   }
   keepAssistantModel(ctx, TEST_MAIN, "acme/two");
-  assert.equal(mainUses(settingsFor(home, "someone-else")).model, "acme/usual", "one person's choice is not the others'");
+  assert.equal(mainUses(home, "someone-else").model, "acme/usual", "one person's choice is not the others'");
 });
 
 test("what an assistant remembers: notes by day with the message they came from, then its files", () => {

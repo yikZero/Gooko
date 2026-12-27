@@ -7,7 +7,7 @@ import { clientError, invalidParams } from "./client-errors.ts";
 import { normalizeHostPath } from "./files/target.ts";
 import { loadProjects, type Project } from "./projects.ts";
 import type { RequestMethod, UserRole } from "./protocol.ts";
-import { PERSONAL_MODEL_KEYS } from "./settings.ts";
+import { DEFAULT_MODEL_KEYS } from "./settings.ts";
 import { type IdKind, methodSpec } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 
@@ -149,7 +149,7 @@ const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "aiTimeSensitive",
   "autoFollowPrs",
   "push",
-  ...PERSONAL_MODEL_KEYS,
+  ...DEFAULT_MODEL_KEYS,
 ]);
 
 /**

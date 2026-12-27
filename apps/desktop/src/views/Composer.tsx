@@ -76,7 +76,9 @@ export interface ComposerProps {
   models: ModelChoices;
   model?: string;
   thinking?: string;
-  /** Without `thinking`, the level chosen before stays the chosen one, whatever this model can. */
+  /** An assistant's model: whether it follows the default; left out where there is nothing to follow (a task). */
+  followsDefault?: boolean;
+  /** `model` "": the default again. Without `thinking`, the level chosen before stays the chosen one, whatever this model can. */
   onModel?: (model: string, thinking?: string) => void;
   /** Optional upload handler; when provided, enables + file picker, paste screenshots, and attachment chips. */
   onUploadFile?: (file: File, options: UploadOptions) => Promise<FileObject>;
@@ -121,6 +123,7 @@ export const Composer = memo(function Composer({
   models,
   model,
   thinking,
+  followsDefault,
   onModel,
   onUploadFile,
   onSend,
@@ -432,6 +435,7 @@ export const Composer = memo(function Composer({
   const current = model ?? models.fallback;
   const currentModel = models.models.find((m) => m.id === current);
   const picker = toPicker(thinking, currentModel);
+  const defaultModel = followsDefault === undefined ? undefined : models.models.find((m) => m.id === models.assistantFallback);
   useUnsentFirstMessage(draftKey, initialText, initialFiles, busy || isEditingQueue, updateText);
   // Focus on open when asked (new-session page / conversation switch) or restoring a draft (placing caret at the end).
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on mount
@@ -677,16 +681,18 @@ export const Composer = memo(function Composer({
               <div {...stylex.props(composerStyles.meta)}>
                 <ModelPicker
                   models={models.models}
+                  defaultModel={defaultModel}
+                  followsDefault={followsDefault}
                   value={current}
                   returnFocus={() => focusInput()}
                   onChange={(id) => onModel(id)}
                   thinking={picker.thinking}
                   onThinkingChange={(on) => {
-                    onModel(current, toLevel(on, picker.effort, currentModel));
+                    onModel(followsDefault ? "" : current, toLevel(on, picker.effort, currentModel));
                   }}
                   effort={picker.effort}
                   onEffortChange={(effort) => {
-                    onModel(current, toLevel(true, effort, currentModel));
+                    onModel(followsDefault ? "" : current, toLevel(true, effort, currentModel));
                   }}
                   side={pickerSide}
                 />

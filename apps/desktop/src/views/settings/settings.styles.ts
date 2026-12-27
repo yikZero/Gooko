@@ -193,10 +193,10 @@ export const settingsStyles = stylex.create({
     flexShrink: 0,
     width: 112,
   },
-  // Its first option names the level it follows ("Default (Extra high)").
+  // Its first option names the level it follows ("Follow admin (Extra high)").
   selectThinkingNamed: {
     flexShrink: { default: 0, [MOBILE]: 1 },
-    width: 156,
+    width: 184,
     minWidth: 0,
   },
   // In a narrow window the model select takes what the thinking select leaves. Elsewhere it keeps its width (a `null`
@@ -206,6 +206,10 @@ export const settingsStyles = stylex.create({
     flexShrink: { default: 0, [MOBILE]: 1 },
     width: { default: 248, [MOBILE]: "auto" },
     minWidth: { default: "auto", [MOBILE]: 0 },
+  },
+  // Its first option names the admin's model ("Follow admin (Claude Sonnet 5.6)").
+  selectModelFollowing: {
+    width: { default: 288, [MOBILE]: "auto" },
   },
   standaloneField: {
     marginTop: 12,

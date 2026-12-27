@@ -22,6 +22,7 @@ import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { contextSize, resolveThinkingLevels } from "../../models.ts";
+import { ModelRule } from "./ModelRule.tsx";
 import { ModelSignIns } from "./ModelSignIns.tsx";
 import { modelsOn, providerOpen, refOf, shownModels, stoodOn, switchedModels, toggledProvider } from "./modelGroups.ts";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -45,7 +46,9 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   // A member's defaults are their own; the model list is the owner's (docs/multi-user.md §0).
   const member = useClient(client, () => client.selfInfo?.user.role === "member");
   const hasOthers = useHasOtherPeople(client);
-  const ownDefaults = Object.keys(snapshot?.ownDefaults ?? {}).length > 0;
+  // What a member chose for themselves, and what they follow in the rest. The admin's own are the shared ones.
+  const own = member ? (snapshot?.ownDefaults ?? {}) : {};
+  const shared = member ? snapshot?.sharedDefaults : undefined;
 
   // The full provider model catalog, asked for when this page opens; a list from the last visit stays on screen meanwhile.
   const modelsQuery = useQuery({
@@ -90,7 +93,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const allRefs = useMemo(() => (allModels ?? []).map(refOf), [allModels]);
   // A default the current sign-ins cannot reach (none yet, or its provider signed out): choose another.
   const modelGone = (ref: string | undefined) => Boolean(ref && allModels && !allRefs.includes(ref));
-  const enabledSet = useMemo(() => (settings ? modelsOn(settings, allRefs) : new Set<string>()), [settings, allRefs]);
+  const enabledSet = useMemo(() => (settings ? modelsOn({ ...settings, ...shared }, allRefs) : new Set<string>()), [settings, shared, allRefs]);
 
   const toggleModel = (ref: string) =>
     enqueuePatch(async () => {
@@ -105,40 +108,29 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       return patchServer({ models: switchedModels(cur, allRefs, ref) }, undefined, true);
     });
 
-  const defaultModelOptions = useMemo(() => {
-    const enabled = (allModels ?? []).filter((m) => enabledSet.has(refOf(m)));
-    const opts = enabled.map((m) => ({
-      value: refOf(m),
-      label: m.name ?? m.id,
-      description: m.contextWindow
-        ? t("picker.providerContext", { provider: providerLabel(m.provider), size: contextSize(m.contextWindow) })
-        : providerLabel(m.provider),
+  const byRef = useMemo(() => new Map((allModels ?? []).map((m) => [refOf(m), m])), [allModels]);
+  const modelOption = (ref: string) => {
+    const [provider = "", id = ref] = ref.split("/");
+    const known = byRef.get(ref);
+    return {
+      value: ref,
+      label: known?.name ?? id,
+      description: known?.contextWindow
+        ? t("picker.providerContext", { provider: providerLabel(provider), size: contextSize(known.contextWindow) })
+        : providerLabel(provider),
       icon: (
         <span {...stylex.props(settingsStyles.mark)}>
-          <ProviderMark provider={m.provider} />
+          <ProviderMark provider={provider} />
         </span>
       ),
-    }));
-    // A default the sign-ins no longer reach still says which one it is.
-    for (const ref of [settings?.assistantModel, settings?.model]) {
-      if (!ref || opts.some((o) => o.value === ref)) continue;
-      const [provider = "", id = ref] = ref.split("/");
-      opts.unshift({
-        value: ref,
-        label: id,
-        description: providerLabel(provider),
-        icon: (
-          <span {...stylex.props(settingsStyles.mark)}>
-            <ProviderMark provider={provider} />
-          </span>
-        ),
-      });
-    }
-    return opts;
-  }, [allModels, enabledSet, settings?.model, settings?.assistantModel, t]);
+    };
+  };
+  // A default that cannot be used now still says which one it is.
+  const defaultRefs = [own.model, own.assistantModel, settings?.model, settings?.assistantModel].filter((ref): ref is string => Boolean(ref));
+  const modelOptions = [...new Set([...defaultRefs.filter((ref) => !enabledSet.has(ref)), ...allRefs.filter((ref) => enabledSet.has(ref))])].map(modelOption);
 
   // The thinking levels a model takes, as options; empty when it does not think at all.
-  const thinkingOptionsFor = (ref: string | undefined, inherit?: string) => {
+  const thinkingOptionsFor = (ref: string) => {
     const labelMap: Record<string, string> = {
       off: t("settings.thinkingOff"),
       minimal: t("settings.thinkingMinimal"),
@@ -148,51 +140,73 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       xhigh: t("settings.thinkingXhigh"),
       max: t("settings.thinkingMax"),
     };
-    const chosen = (allModels ?? []).find((m) => refOf(m) === ref);
+    const chosen = byRef.get(ref);
     const levels = chosen ? resolveThinkingLevels(chosen) : ["off", "low", "medium", "high", "xhigh", "max"];
     const supported = levels.filter((lvl) => lvl in labelMap);
     if (supported.length <= 1 && supported[0] === "off") return [];
-    const levels_ = supported.map((lvl) => ({ value: lvl, label: labelMap[lvl]! }));
-    return inherit ? [{ value: "", label: inherit }, ...levels_] : levels_;
+    return supported.map((lvl) => ({ value: lvl, label: labelMap[lvl]! }));
   };
-  // Two independent defaults; the assistants' shows what it is (settings from before the split: the sessions').
-  const assistantModelRef = settings?.assistantModel ?? settings?.model;
-  const sessionThinkingOptions = thinkingOptionsFor(settings?.model, t("settings.thinkingDefault"));
-  // Explicit levels only: a running assistant cannot be put back on "the model's default" (Pi takes a level, not a reset).
-  const assistantThinkingOptions = thinkingOptionsFor(assistantModelRef);
-  // Where nobody chose, the level they run on (`assistantUses`, src/settings.ts), as this model makes of it.
-  const assistantLevel = settings?.assistantThinkingLevel ?? settings?.thinkingLevel;
-  const assistantThinking = nearestThinkingLevel(
-    assistantThinkingOptions.map((o) => o.value),
-    assistantLevel && assistantLevel !== "default" ? assistantLevel : USUAL_THINKING_LEVEL,
-  );
 
-  // A model change drops a thinking level the new model does not take.
-  const saveModel = (key: "model" | "assistantModel", value: string, thinkingKey: "thinkingLevel" | "assistantThinkingLevel") =>
-    void enqueuePatch(async () => {
-      const cur = snapshotRef.current?.settings;
-      const target = (allModels ?? []).find((m) => refOf(m) === value);
-      const supported = target ? resolveThinkingLevels(target) : undefined;
-      const level = thinkingKey === "assistantThinkingLevel" ? (cur?.assistantThinkingLevel ?? cur?.thinkingLevel) : cur?.thinkingLevel;
-      const clear = Boolean(level && level !== "default" && supported && !supported.includes(level));
-      const reset = thinkingKey === "assistantThinkingLevel" ? "default" : "";
-      return patchServer(clear ? { [key]: value, [thinkingKey]: reset } : { [key]: value }, undefined, true);
-    });
-  const thinkingSelect = (options: { value: string; label: string }[], value: string, save: (value: string) => Record<string, string>, label: string) =>
-    allModels === undefined && !modelsError ? (
-      <Loading label={t("chat.loading")}>
-        <Skeleton width={112} height={28} radius={6} />
-      </Loading>
-    ) : options.length > 0 ? (
-      <Select
-        xstyle={settingsStyles.selectThinking}
-        aria-label={label}
-        value={options.some((o) => o.value === value) ? value : ""}
-        placeholder={t("settings.thinkingDefault")}
-        options={options}
-        onChange={(next) => void enqueuePatch(() => patchServer(save(next), undefined, true))}
-      />
-    ) : null;
+  const saveDefault = (key: "assistantModel" | "assistantThinkingLevel" | "model" | "thinkingLevel", value: string) =>
+    void enqueuePatch(() => patchServer({ [key]: value }, undefined, true));
+
+  /** One default: its model and its thinking level, two choices that a member makes or leaves to the admin one by one. */
+  const defaultRow = (key: "assistantModel" | "model", levelKey: "assistantThinkingLevel" | "thinkingLevel", title: string, hint: string) => {
+    if (!settings) return null;
+    const forAssistants = key === "assistantModel";
+    const uses = settings[key] ?? settings.model;
+    // Their own choice, off or signed out for now: the admin's stands in until it is back.
+    const passedOver = own[key] !== undefined && own[key] !== uses;
+    const levels = thinkingOptionsFor(uses);
+    // As this model makes of the level. Assistants always have one (a running Pi keeps the last it was told).
+    const levelOn = (level: string | undefined) => {
+      const set = level && level !== "default" ? level : forAssistants ? USUAL_THINKING_LEVEL : "";
+      return (
+        set &&
+        nearestThinkingLevel(
+          levels.map((o) => o.value),
+          set,
+        )
+      );
+    };
+    const sharedLevel = levels.find((o) => o.value === levelOn(shared?.[levelKey]))?.label ?? t("settings.thinkingDefault");
+    const noLevel = member ? t("settings.followAdmin", { name: sharedLevel }) : forAssistants ? undefined : t("settings.thinkingDefault");
+    const followed = shared && modelOption(shared[key]);
+    return (
+      <div {...stylex.props(settingsStyles.row, !forAssistants && settingsStyles.rowDivider)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
+          <small {...stylex.props(settingsStyles.labelDesc, modelGone(uses) && settingsStyles.errorText)}>
+            {modelGone(uses) ? t("settings.modelUnavailable") : passedOver ? t("settings.modelPassedOver") : hint}
+          </small>
+        </span>
+        <span {...stylex.props(settingsStyles.modelControls)}>
+          <Select
+            xstyle={[settingsStyles.field, settingsStyles.selectModelBeside, member && settingsStyles.selectModelFollowing]}
+            aria-label={title}
+            value={member ? (own[key] ?? "") : uses}
+            placeholder={t("picker.choose")}
+            disabled={modelOptions.length === 0}
+            options={followed ? [{ ...followed, value: "", label: t("settings.followAdmin", { name: followed.label }) }, ...modelOptions] : modelOptions}
+            onChange={(value) => saveDefault(key, value)}
+          />
+          {allModels === undefined && !modelsError ? (
+            <Loading label={t("chat.loading")}>
+              <Skeleton width={member ? 184 : 112} height={28} radius={6} />
+            </Loading>
+          ) : levels.length > 0 ? (
+            <Select
+              xstyle={member ? settingsStyles.selectThinkingNamed : settingsStyles.selectThinking}
+              aria-label={`${title}, ${t("settings.defaultThinking")}`}
+              value={member && (own[levelKey] === undefined || passedOver) ? "" : levelOn(settings[levelKey])}
+              options={noLevel ? [{ value: "", label: noLevel }, ...levels] : levels}
+              onChange={(value) => saveDefault(levelKey, value)}
+            />
+          ) : null}
+        </span>
+      </div>
+    );
+  };
 
   const query = modelQuery.trim().toLowerCase();
   const visibleGroups = useMemo(() => {
@@ -241,83 +255,17 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
 
       <SettingsSectionHeader
         title={t("settings.defaultsSection")}
+        info={<ModelRule member={member} hasOthers={hasOthers} />}
         description={member ? t("settings.defaultsOwnHint") : hasOthers ? t("settings.defaultsFollowedHint") : undefined}
         first={member}
-        action={
-          member && ownDefaults ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                void enqueuePatch(() =>
-                  patchServer(
-                    { model: "", mainModel: "", mainThinkingLevel: "", thinkingLevel: "", assistantModel: "", assistantThinkingLevel: "" },
-                    undefined,
-                    true,
-                  ),
-                )
-              }
-            >
-              {t("settings.defaultsReset")}
-            </Button>
-          ) : undefined
-        }
       />
       {loading ? (
         <ModelDefaultsSkeleton label={t("chat.loading")} />
       ) : settings ? (
         <>
           <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.defaultsSection")}>
-            <div {...stylex.props(settingsStyles.row)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.assistantDefault")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc, modelGone(assistantModelRef) && settingsStyles.errorText)}>
-                  {modelGone(assistantModelRef) ? t("settings.modelUnavailable") : t("settings.assistantDefaultHint")}
-                </small>
-              </span>
-              <span {...stylex.props(settingsStyles.modelControls)}>
-                <Select
-                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
-                  aria-label={t("settings.assistantDefault")}
-                  value={assistantModelRef ?? ""}
-                  placeholder={t("picker.choose")}
-                  disabled={defaultModelOptions.length === 0}
-                  options={defaultModelOptions}
-                  onChange={(value) => saveModel("assistantModel", value, "assistantThinkingLevel")}
-                />
-                {thinkingSelect(
-                  assistantThinkingOptions,
-                  assistantThinking,
-                  (next) => ({ assistantThinkingLevel: next }),
-                  `${t("settings.assistantDefault")}, ${t("settings.defaultThinking")}`,
-                )}
-              </span>
-            </div>
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.sessionDefault")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc, modelGone(settings.model) && settingsStyles.errorText)}>
-                  {modelGone(settings.model) ? t("settings.modelUnavailable") : t("settings.sessionDefaultHint")}
-                </small>
-              </span>
-              <span {...stylex.props(settingsStyles.modelControls)}>
-                <Select
-                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
-                  aria-label={t("settings.sessionDefault")}
-                  value={settings.model}
-                  placeholder={t("picker.choose")}
-                  disabled={defaultModelOptions.length === 0}
-                  options={defaultModelOptions}
-                  onChange={(value) => saveModel("model", value, "thinkingLevel")}
-                />
-                {thinkingSelect(
-                  sessionThinkingOptions,
-                  settings.thinkingLevel ?? "",
-                  (next) => ({ thinkingLevel: next }),
-                  `${t("settings.sessionDefault")}, ${t("settings.defaultThinking")}`,
-                )}
-              </span>
-            </div>
+            {defaultRow("assistantModel", "assistantThinkingLevel", t("settings.assistantDefault"), t("settings.assistantDefaultHint"))}
+            {defaultRow("model", "thinkingLevel", t("settings.sessionDefault"), t("settings.sessionDefaultHint"))}
           </section>
 
           <SettingsSectionHeader

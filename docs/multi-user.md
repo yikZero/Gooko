@@ -120,11 +120,18 @@ new work or routines; enabling them again makes their devices work again. CLI: `
 ### 4.2 Settings
 
 Install settings are in `~/.gooko/settings.json`, changed by the owner; personal settings are in
-`users/<id>/settings.json`. `settingsFor(home, userId)` lays the person's own default model and thinking level over the
-install settings; when the owner changes the model list and a person's choice is no longer on it, they fall back to the
-global default (with the thinking level chosen for it). A Gooko or assistant that follows the defaults changes model
-with them (`followDefaults`). One given another model in its conversation keeps it (`keepAssistantModel`), until the
-default is chosen there again; its routines without a model of their own follow it.
+`users/<id>/settings.json`. Which model runs follows one rule (`src/settings.ts`), and Settings → Models & providers
+says it beside the default models:
+
+1. The model chosen for the assistant (in its conversation) or for the routine. A routine without one uses its assistant's.
+2. The person's own default: one for assistants, one for tasks. A member sets each, model and thinking level, on its own
+   and follows the admin in the rest; the owner's own defaults are the install's.
+3. The install's default. Nothing comes after it, so it is used even when it cannot answer, and the failure says why.
+
+The first that can be used now counts (`usableModel`: the owner's list offers it and its provider is signed in). One that
+cannot is passed over with the thinking level chosen for it, never deleted, and counts again once it is back; it cannot
+be newly chosen meanwhile (`assertUsable`). Assistants move with whatever changes this (`settleModels`); a task keeps the
+model it began with. Only the owner signs in to providers and chooses the list.
 
 ### 4.3 Access control: one place
 

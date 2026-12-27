@@ -685,6 +685,7 @@ export function ConversationChatColumn({
               onSaveQueueEdit={handleSaveQueueEdit}
               onCancelQueueEdit={handleCancelQueueEdit}
               onEditLastQueued={followUps.some((item) => !item.sender) ? handleEditLastQueued : undefined}
+              followsDefault={longTerm && info ? !info.ownModel : undefined}
               onModel={onModel}
               onUploadFile={uploadFile}
               onSend={send}

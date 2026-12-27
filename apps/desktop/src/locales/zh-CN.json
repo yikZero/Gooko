@@ -816,8 +816,7 @@
   "settings.settleCheck": "完成前复查",
   "settings.settleCheckHint": "任务有改动时会再检查一遍，没做完就返工一次，每次多用一次模型请求",
   "settings.defaultsSection": "默认模型",
-  "settings.defaultsOwnHint": "只对你自己生效，没改的跟随管理员的设置",
-  "settings.defaultsReset": "恢复默认",
+  "settings.defaultsOwnHint": "只对你自己生效",
   "settings.ownerManaged": "由管理员设置，对所有成员生效",
   "settings.sharedByEveryone": "对所有成员生效",
   "settings.sessionDefault": "任务",
@@ -2085,5 +2084,17 @@
   "settings.usageMetricTokens": "Token",
   "settings.usageMetricCost": "费用",
   "settings.usageDailyAvg": "日均",
-  "settings.usageEstimateHint": "费用按 Token 用量估算，实际以各模型服务商的账单为准"
+  "settings.usageEstimateHint": "费用按 Token 用量估算，实际以各模型服务商的账单为准",
+  "settings.followAdmin": "跟随管理员（{name}）",
+  "settings.modelPassedOver": "这个模型现在用不了，先跟随管理员",
+  "settings.modelRule": "实际用哪个模型",
+  "settings.modelRuleOrder": "按顺序，用第一个能用的：",
+  "settings.modelRuleOwn": "给助手或定时任务单独选的模型",
+  "settings.modelRuleYours": "你的默认模型",
+  "settings.modelRuleMember": "成员自己的默认模型",
+  "settings.modelRuleAdmin": "管理员的默认模型",
+  "settings.modelRuleHere": "这里的默认模型",
+  "settings.modelRuleSkipped": "已关闭或已退出登录的模型会跳过，恢复后自动用回来。已经开始的任务不会换模型。",
+  "picker.followDefault": "默认（{name}）",
+  "chat.modelErrorHint.authMember": "请管理员重新登录服务商后，再发消息重试"
 }

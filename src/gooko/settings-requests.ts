@@ -14,21 +14,21 @@ import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import {
+  assertUsable,
   assistantUses,
+  DEFAULT_MODEL_KEYS,
   HOST_SWITCHES,
   hostSwitchPatch,
+  installDefaults,
   listenAddress,
   loadPersonSettings,
   loadSettings,
   mainUses,
   networkOpening,
   normalizeClockHHMM,
-  offeredModel,
   onlyOnItsMachine,
-  PERSONAL_MODEL_KEYS,
   parseAutomationControl,
   proxyUrl,
-  type Settings,
   savePersonSettings,
   saveSettings,
   settingsFor,
@@ -70,6 +70,7 @@ export function settingsSnapshot(
     // `settings.listenOnNetwork` comes from GOOKO_BIND (env, and Settings cannot change it) or the owner's setting.
     listenOnNetworkSource: listenAddress(home).source,
     ownDefaults: own.defaults,
+    sharedDefaults: installDefaults(loadSettings(home)),
     routinesPaused: own.routinesPaused,
     quietHours: own.quietHours,
     aiTimeSensitive: own.aiTimeSensitive,
@@ -106,25 +107,25 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   const { typed, str, strings } = makeParamHelpers(params);
   const owner = client.role === "owner";
   const patch: Record<string, unknown> = {};
-  for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS] as const) if (str(name) !== undefined) patch[name] = str(name);
+  for (const name of ["branchPrefix", "worktreeRoot", ...DEFAULT_MODEL_KEYS] as const) if (str(name) !== undefined) patch[name] = str(name);
   if (typeof patch.branchPrefix === "string") patch.branchPrefix = validateBranchPrefix(patch.branchPrefix);
-  for (const key of ["thinkingLevel", "mainThinkingLevel", "assistantThinkingLevel"] as const) {
+  for (const key of ["thinkingLevel", "assistantThinkingLevel"] as const) {
     const thinking = str(key);
     if (thinking === undefined || thinking === "" || (key === "assistantThinkingLevel" && thinking === "default")) continue;
     if (!(THINKING_LEVELS as readonly string[]).includes(thinking))
       throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`, "invalid_params");
   }
-  // The two defaults are independent: changing the sessions' one first pins the assistants' to what they used.
-  const current = settingsFor(ctx.home, client.userId);
-  if (patch.model && current.assistantModel === undefined && patch.assistantModel === undefined) patch.assistantModel = current.model;
-  if (patch.thinkingLevel !== undefined && current.assistantThinkingLevel === undefined && patch.assistantThinkingLevel === undefined) {
-    patch.assistantThinkingLevel = current.thinkingLevel ?? "default";
+  // The install's two defaults are independent: where the assistants' one still stands on the sessions', it is written
+  // down as it is before that changes. A person's own say nothing about each other.
+  if (owner) {
+    const current = loadSettings(ctx.home);
+    if (patch.model && current.assistantModel === undefined) patch.assistantModel ??= current.model;
+    if (patch.thinkingLevel !== undefined && current.assistantThinkingLevel === undefined) patch.assistantThinkingLevel ??= current.thinkingLevel ?? "default";
   }
-  const chosen = [str("model"), str("mainModel"), str("assistantModel")].filter((m): m is string => Boolean(m));
+  const chosen = [str("model"), str("assistantModel")].filter((m): m is string => Boolean(m));
   for (const m of chosen) if (!/^[^/\s]+\/\S+$/.test(m)) throw clientError(`Use the format provider/model: ${m}`, `模型格式应为 provider/model：${m}`);
   // A member picks from the owner's list.
-  for (const m of owner ? [] : chosen)
-    if (!offeredModel(loadSettings(ctx.home), m)) throw clientError(`This model is not in the list: ${m}`, `这个模型不在可选列表里：${m}`);
+  for (const m of owner ? [] : chosen) assertUsable(ctx.home, m);
   if (chosen.length) await knownModels(ctx, chosen);
   const models = strings("models");
   if (models) {
@@ -226,8 +227,6 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   }
   if (Object.keys(patch).length === 0) return;
 
-  const people = ctx.store.accounts.listUsers().filter((u) => u.status !== "disabled");
-  const before = new Map(people.map((u) => [u.id, settingsFor(ctx.home, u.id)]));
   if (owner) {
     const proxyBefore = proxyFor(ctx.home).url;
     saveSettings(ctx.home, patch);
@@ -237,45 +236,42 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   } else {
     // A member's own defaults; an empty one follows the instance's again.
     const defaults: Record<string, string> = { ...loadPersonSettings(ctx.home, client.userId).defaults };
-    for (const key of PERSONAL_MODEL_KEYS) {
+    for (const key of DEFAULT_MODEL_KEYS) {
       const value = patch[key];
       if (value === "") delete defaults[key];
       else if (typeof value === "string") defaults[key] = value;
     }
     savePersonSettings(ctx.home, client.userId, { defaults });
   }
-  await followDefaults(
-    ctx,
-    people.map((u) => [u.id, before.get(u.id)!, settingsFor(ctx.home, u.id)] as const),
-  );
+  if ([...DEFAULT_MODEL_KEYS, "models"].some((key) => key in patch)) await settleModels(ctx);
   // Only what can bring a model within reach: each time may cost a test.
-  if ([...PERSONAL_MODEL_KEYS, "httpProxy", "httpProxyScope"].some((key) => key in patch)) ctx.modelsReady();
+  if ([...DEFAULT_MODEL_KEYS, "httpProxy", "httpProxyScope"].some((key) => key in patch)) ctx.modelsReady();
 }
 
-/** One model for tasks and assistants on the whole install, the conversations that follow the default included. */
-export async function saveDefaultModel(ctx: DefaultsContext & Pick<GookoRequestContext, "home">, model: string): Promise<void> {
-  const people = ctx.store.accounts.listUsers().filter((u) => u.status !== "disabled");
-  const before = people.map((u) => [u.id, settingsFor(ctx.home, u.id)] as const);
-  saveSettings(ctx.home, { model, assistantModel: model, mainModel: "" });
-  await followDefaults(
-    ctx,
-    before.map(([id, was]) => [id, was, settingsFor(ctx.home, id)] as const),
-  );
+/** One model for tasks and assistants on the whole install, the owner's Gooko included. */
+export async function saveDefaultModel(ctx: ModelsContext, model: string): Promise<void> {
+  const owner = ctx.store.accounts.owner().id;
+  const { mainModel: _, ...defaults } = loadPersonSettings(ctx.home, owner).defaults;
+  savePersonSettings(ctx.home, owner, { defaults });
+  saveSettings(ctx.home, { model, assistantModel: model });
+  await settleModels(ctx);
 }
 
-type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants">;
+type ModelsContext = Pick<GookoRequestContext, "home" | "host" | "store" | "assistants">;
 
-/** Moves Gooko and the assistants to their person's new defaults, where what they run on changed with them. */
-async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
-  const follow = async (id: string, was: ReturnType<typeof assistantUses>, now: ReturnType<typeof assistantUses>) => {
-    const thinking = now.thinking === was.thinking ? undefined : now.thinking;
-    // Only the model is another one: it keeps the level it has, which may have been picked in the conversation.
-    if (now.model !== was.model || thinking) await ctx.host.setModel(id, now.model, thinking).catch(() => undefined);
+/**
+ * Puts every Gooko and assistant on what it is to run on (`assistantUses`), once something that decides it changed: a
+ * default, the list of models, a sign-in, who takes part.
+ */
+export async function settleModels(ctx: ModelsContext): Promise<void> {
+  const settle = async (id: string, uses: ReturnType<typeof assistantUses>) => {
+    const row = ctx.store.conversation(id);
+    if (!row || (row.model === uses.model && row.thinking === uses.thinking)) return;
+    await ctx.host.setModel(id, uses.model, uses.thinking).catch(() => undefined);
   };
-  for (const [userId, was, now] of changes) {
-    await follow(mainOf(userId), mainUses(was), mainUses(now));
-    for (const a of ctx.assistants().filter((a) => a.userId === userId)) await follow(a.conversationId, assistantUses(was, a), assistantUses(now, a));
-  }
+  const people = new Set(ctx.store.accounts.listUsers().flatMap((user) => (user.status === "disabled" ? [] : [user.id])));
+  for (const userId of people) await settle(mainOf(userId), mainUses(ctx.home, userId));
+  for (const a of ctx.assistants()) if (people.has(a.userId)) await settle(a.conversationId, assistantUses(ctx.home, a.userId, a));
 }
 
 const setupState = (ctx: GookoRequestContext, language?: ClientLanguage) =>

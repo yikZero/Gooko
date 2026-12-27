@@ -816,8 +816,7 @@
   "settings.settleCheck": "Review before finishing",
   "settings.settleCheckHint": "Rechecks a task’s changes and sends unfinished work back once, using one extra model request",
   "settings.defaultsSection": "Default models",
-  "settings.defaultsOwnHint": "Applies only to you. What you don’t change follows the admin’s choice.",
-  "settings.defaultsReset": "Reset to defaults",
+  "settings.defaultsOwnHint": "Applies only to you",
   "settings.ownerManaged": "Set by the admin for everyone",
   "settings.sharedByEveryone": "Applies to everyone",
   "settings.sessionDefault": "Tasks",
@@ -2085,5 +2084,17 @@
   "settings.usageMetricTokens": "Tokens",
   "settings.usageMetricCost": "Cost",
   "settings.usageDailyAvg": "Daily average",
-  "settings.usageEstimateHint": "Costs are estimated from tokens, and your model providers’ bills are what counts"
+  "settings.usageEstimateHint": "Costs are estimated from tokens, and your model providers’ bills are what counts",
+  "settings.followAdmin": "Follow admin ({name})",
+  "settings.modelPassedOver": "This model can’t be used right now, so the admin’s is used",
+  "settings.modelRule": "Which model is used",
+  "settings.modelRuleOrder": "The first one that can be used:",
+  "settings.modelRuleOwn": "The model chosen for the assistant or scheduled task",
+  "settings.modelRuleYours": "Your default",
+  "settings.modelRuleMember": "The member’s own default",
+  "settings.modelRuleAdmin": "The admin’s default",
+  "settings.modelRuleHere": "The default chosen here",
+  "settings.modelRuleSkipped": "A model that is turned off or signed out is skipped, and used again once it’s back. Tasks that have started keep their model.",
+  "picker.followDefault": "Default ({name})",
+  "chat.modelErrorHint.authMember": "ask the admin to sign in to the provider again, then resend"
 }

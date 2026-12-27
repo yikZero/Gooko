@@ -15,7 +15,7 @@ import { type Project, toolPath } from "../projects.ts";
 import type { ScheduleInfo, ScheduleRunStatus } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
-import { assistantUses, mainUses, settingsFor } from "../settings.ts";
+import { assertUsable, assistantUses, mainUses, usableChoice } from "../settings.ts";
 import type { Store } from "../store.ts";
 import { withAutomation } from "../tools.ts";
 import { redactSecrets, type SecretVault } from "../vault/secrets.ts";
@@ -118,6 +118,7 @@ export function saveRoutineSchedule(ctx: Pick<RoutineContext, "home" | "store" |
   const model = input.model?.trim() || undefined;
   if (model && !/^[^/\s]+\/\S+$/.test(model)) throw clientError(`Use the format provider/model: ${model}`, `模型格式应为 provider/model：${model}`);
   const existing = input.id?.trim() ? ctx.store.getSchedule(input.id.trim()) : undefined;
+  assertUsable(ctx.home, model, existing?.model);
   // Left out (an older app, an agent): the routine keeps what it had.
   const validated = validateScheduleInput({
     ...input,
@@ -177,12 +178,12 @@ export async function routinePrecheckEnv(
   };
 }
 
-/** What a run of this routine uses: its own model and thinking, else its assistant's. */
+/** What a run of this routine uses: its own model and thinking, else its assistant's (the rule: src/settings.ts). */
 function routineUses({ home }: Pick<RoutineContext, "home">, schedule: ScheduleInfo): { readonly model: string; readonly thinking: string } {
-  const settings = settingsFor(home, schedule.userId);
-  const specialist = schedule.assistant ? readAssistant(home, schedule.userId, schedule.assistant) : undefined;
-  const uses = specialist ? assistantUses(settings, specialist) : mainUses(settings);
-  return { model: schedule.model ?? uses.model, thinking: schedule.thinking ?? uses.thinking };
+  const { userId, assistant, model, thinking } = schedule;
+  const specialist = assistant ? readAssistant(home, userId, assistant) : undefined;
+  const uses = specialist ? assistantUses(home, userId, specialist) : mainUses(home, userId);
+  return { ...uses, ...usableChoice(home, { ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) }) };
 }
 
 export const routineModel = (ctx: Pick<RoutineContext, "home">, schedule: ScheduleInfo): string => routineUses(ctx, schedule).model;
@@ -203,7 +204,6 @@ export async function executeRoutineRun(
   const project = schedule.project ? ctx.project(schedule.project) : undefined;
   const specialist = schedule.assistant ? readAssistant(ctx.home, schedule.userId, schedule.assistant) : undefined;
   const cwd = project?.repo ?? (specialist ? assistantDir(ctx.home, schedule.userId, specialist.id) : personGookoDir(ctx.home, schedule.userId));
-  const settings = settingsFor(ctx.home, schedule.userId);
   const runId = `run-${schedule.id.slice(0, 20)}-${randomBytes(3).toString("hex")}`;
   ctx.store.upsertConversation({
     id: runId,

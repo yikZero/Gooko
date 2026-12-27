@@ -12,7 +12,7 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { chunkMarkdown } from "../memory/search-index.ts";
 import type { AssistantInfo, AssistantMemory, AssistantMemoryFile, AssistantProfile, MemoryNote } from "../protocol.ts";
-import { assistantUses, loadPersonSettings, mainUses, savePersonSettings, settingsFor } from "../settings.ts";
+import { assistantUses, loadPersonSettings, savePersonSettings, usableModel } from "../settings.ts";
 import { noteBlocks, notesPath, sourceSeqs, withoutSourceMarks } from "../shared/memory-notes.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { RawParams } from "./answers.ts";
@@ -96,34 +96,31 @@ export async function saveAssistantProfile(ctx: ProfileContext, conversation: st
 }
 
 /**
- * Keeps the model chosen in an assistant's conversation as the assistant's own, so that a restart or a change to its
- * profile does not undo it. The one it would use anyway is not kept: it follows the person's default again.
+ * Keeps what was chosen in an assistant's conversation as the assistant's own, so that a restart or a change to its
+ * profile does not undo it. `model` "": it follows its person's default again, and so does its thinking unless a level
+ * is given; the level it would use anyway is not kept either.
  */
-export function keepAssistantModel({ home, store }: Pick<ProfileContext, "home" | "store">, conversation: string, model: string, thinking?: string): boolean {
-  const row = store.conversation(conversation);
-  if (row?.kind !== "main" && row?.kind !== "assistant") return false;
+export function keepAssistantModel({ home, store }: Pick<ProfileContext, "home" | "store">, conversation: string, model: string, thinking?: string): void {
+  const row = longTermRow(store, conversation);
   const { userId } = row;
-  const chosen = (usual: { readonly model: string; readonly thinking: string }) => ({
-    model: model === usual.model ? "" : model,
-    ...(thinking === undefined ? {} : { thinking: thinking === usual.thinking ? "" : thinking }),
-  });
+  let level = thinking ?? (model ? undefined : "");
+  if (level === assistantUses(home, userId).thinking) level = "";
   if (row.kind === "assistant") {
     const { id, name } = specialistOf(home, row);
-    saveAssistant(home, { userId, id, name, ...chosen(assistantUses(settingsFor(home, userId))) });
-    return true;
+    saveAssistant(home, { userId, id, name, model, ...(level === undefined ? {} : { thinking: level }) });
+    return;
   }
-  // Among the person's own settings, the owner's too: what the install names for Gooko is for everyone here.
-  const { mainModel, mainThinkingLevel, ...others } = loadPersonSettings(home, userId).defaults;
-  savePersonSettings(home, userId, { defaults: thinking === undefined && mainThinkingLevel ? { ...others, mainThinkingLevel } : others });
-  const next = chosen(mainUses(settingsFor(home, userId)));
-  savePersonSettings(home, userId, {
-    defaults: {
-      ...loadPersonSettings(home, userId).defaults,
-      ...(next.model ? { mainModel: next.model } : {}),
-      ...(next.thinking ? { mainThinkingLevel: next.thinking } : {}),
-    },
-  });
-  return true;
+  const { mainModel: _, mainThinkingLevel, ...others } = loadPersonSettings(home, userId).defaults;
+  const kept = level ?? mainThinkingLevel;
+  savePersonSettings(home, userId, { defaults: { ...others, ...(model ? { mainModel: model } : {}), ...(kept ? { mainThinkingLevel: kept } : {}) } });
+}
+
+/** Whether a long-term conversation runs on a model chosen for it, not on its person's default. */
+export function hasOwnModel(home: GookoHome, row: Pick<ConversationRow, "id" | "kind" | "userId">): boolean {
+  let own: string | undefined;
+  if (row.kind === "main") own = loadPersonSettings(home, row.userId).defaults.mainModel;
+  else if (row.kind === "assistant") own = readAssistant(home, row.userId, assistantSlugFromId(row.id) ?? "")?.model;
+  return own !== undefined && usableModel(home, own);
 }
 
 /** The notes taken from conversations and not yet sorted into a file, newest first. */

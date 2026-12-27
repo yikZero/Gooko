@@ -544,8 +544,6 @@ function redactAll<T>(value: T, home?: string): T {
 /** The settings that help and say nothing about whose Mac this is (no folders, addresses, branch prefix or remotes). */
 const SHARED_SETTINGS = [
   "model",
-  "mainModel",
-  "mainThinkingLevel",
   "assistantModel",
   "thinkingLevel",
   "assistantThinkingLevel",
