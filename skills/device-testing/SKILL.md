@@ -7,8 +7,8 @@ description: Check a change in the running app before calling it done, and keep 
 
 Gooko runs on the host Mac. Each kind of target has one tool: it drives the target, takes its screenshots and records
 it. Prefer it to building another way around it. None of them comes with Gooko: your person installs `agent-browser`,
-`agent-device`, Xcode (for `xcrun simctl` and iOS simulators), the Android SDK (`adb`, emulators) and cua-driver (for
-`computer_call` and `browser_call`). When the one a check needs is missing (`command -v`, `xcrun simctl list`), say so
+`agent-device`, Xcode (for `xcrun simctl` and iOS simulators), the Android SDK (`adb`, emulators) Google Chrome (for
+`browser_call`) and cua-driver (for `computer_call`). When the one a check needs is missing (`command -v`, `xcrun simctl list`), say so
 in your summary, with what you could not check, and do not install it yourself.
 
 | Target | Tool | Notes |

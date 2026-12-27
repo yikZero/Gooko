@@ -25,6 +25,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
       assistants/<id>/   the assistants this person created (the id is Gooko's: `a` and 8 hex digits, kept when the name changes)
       mcp/mcp.json       their own MCP servers
       data/              data their assistants share
+      browser/           their Chrome's profile, with its sign-ins
       pi/                Pi agent directory: mcp.json (written by Gooko), mcp-auth.json; auth.json links to ~/.gooko/pi/auth.json
     pi/auth.json         model subscription sign-ins: one for the whole install
     server/bin/secret-get the command MCP servers run to read a secret (rewritten at every server start)
@@ -223,22 +224,25 @@ the owner's.
     stopped and must run in the Mac's desktop session (Terminal): an SSH session cannot read values in the login
     Keychain, and over SSH the error points to System status in Settings → Updates & about, where the server's
     result shows.
-- **Browser:** each person has an isolated Chrome managed by cua-driver (`src/browser-control.ts`), with a profile
-  named after the person's id (`~/Library/Application Support/CuaDriver/BrowserProfiles/<id>`), one driver session per
-  person (`browser:<id>`) and one lease. It works in the background, closes after five idle minutes and keeps its
-  sign-ins.
+- **Browser:** each person has a Chrome of their own, on the profile in `users/<id>/browser`, which keeps its sign-ins,
+  and one lease. Gooko starts it in the background (`src/managed-chrome.ts`), drives it with Playwright
+  (`src/browser-control.ts`) and quits it after half an hour without a call. Playwright joins it on a debugging port that
+  Chrome opens on 127.0.0.1 without a password, so any program on this computer can use the browsers that are running.
+  That is accepted: the boundary between people is one of privacy in the product (§0.1), and an agent with a shell can
+  read the profile folders as well. Code an agent has run on a page (`run_code`) runs in a process of its own with a
+  time limit and none of the server's environment (`src/browser-code.ts`), so that it cannot stop the server.
 - **Computer:** one, taken in turn (`src/computer-control.ts`). Each conversation has its own cua-driver session (the
   cursor is labelled "who · which conversation"), and leases queue (at most 90 seconds, and no wait once the turn has
   ended). While someone is using the keyboard or mouse, foreground actions wait at most 20 seconds. Other people's
   browsers are hidden before an action, and their windows are never touched; browser tools go only through the
-  browser path. `run_script` runs inside the driver, so Gooko first reads the script text for what a direct call would
-  be refused: blocked key chords, other people's browser windows and secure fields (`inspectRunScript`,
-  `src/computer-batch.ts`). The lock, log-out, sleep and shut-down key chords and the tools that
-  change the driver's settings are refused by the driver's own policy as well, also when a script builds them: at
-  start the server hands the cua-driver daemon to launchd (`com.trycua.cua-driver`) with
-  `~/.gooko/server/cua-driver-policy.rego` in its environment (`src/cua-daemon.ts`; only for the default Gooko folder
-  and outside smoke tests, and left alone when the policy has not changed). After upgrading cua-driver, run
-  `node spikes/cua-policy.ts` on the host.
+  browser path. Each step of a batch is checked like a call of its own (`src/computer-batch.ts`). Gooko works with one
+  release of the driver (`src/shared/cua-driver.ts`) and uses no other.
+  The lock, log-out, sleep and shut-down key chords, the Apple menu, which has the same, and the tools that change the
+  driver's settings are refused by the driver's own policy as well: at start the server hands the cua-driver daemon to
+  launchd (`com.trycua.cua-driver`) with `~/.gooko/server/cua-driver-policy.rego` in its environment
+  (`src/cua-daemon.ts`; only for the default Gooko folder and outside smoke tests, and left alone when the policy has not
+  changed). On Linux there is no daemon, and `cua-driver mcp` is started with the same policy. After raising the
+  release, run `node spikes/cua-policy.ts` on a Mac.
 
 ### 4.6 Usage and running at once
 

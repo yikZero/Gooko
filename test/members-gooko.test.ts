@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { saveAssistant, saveUserContext } from "../src/assistant.ts";
-import { cuaProfileDir } from "../src/browser-control.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { Browsers } from "../src/gooko/browsers.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
@@ -14,9 +12,7 @@ import { buildLaunch } from "../src/gooko/launch.ts";
 import { ensurePersonGooko } from "../src/gooko/person.ts";
 import { Gooko } from "../src/gooko.ts";
 import { LeaseManager } from "../src/lease.ts";
-import { mainOf, personGookoDir, personPiDir } from "../src/people.ts";
-import type { PushNotifyEvent } from "../src/push/routing.ts";
-import { noteClientLanguage } from "../src/reply-language.ts";
+import { mainOf, personBrowserDir, personGookoDir, personPiDir } from "../src/people.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { refreshRoutineSecretNotices, routineSecretNotices } from "../src/routines/secrets.ts";
 import { saveSettings } from "../src/settings.ts";
@@ -24,7 +20,7 @@ import { shutDown } from "../src/shut-down.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
   const root = scratch("members-gooko");
@@ -89,12 +85,12 @@ test("a member's Gooko launches in their own Pi directory, with the browser and 
   assert.equal(launch.env?.GOOKO_COMPUTER_ENABLED, own.env?.GOOKO_COMPUTER_ENABLED);
 });
 
-test("the browser and computer tools are offered only when cua-driver is installed, then by the role's scopes", async () => {
+test("the browser and computer tools are each offered when what they need is installed, then by the role's scopes", async () => {
   const { home, store } = setup();
   const row = store.conversation(TEST_MAIN)!;
-  const launch = (installed: boolean) =>
-    buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, cuaDriverInstalled: () => installed }, row);
-  const missing = await launch(false);
+  const launch = (browser: boolean, computer: boolean) =>
+    buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, automation: () => ({ browser, computer }) }, row);
+  const missing = await launch(false, false);
   assert.equal(missing.env?.GOOKO_BROWSER_ENABLED, "0");
   assert.equal(missing.env?.GOOKO_COMPUTER_ENABLED, "0");
   // Without the driver the prompt says where it is set up, so a request for it is pointed there: a Mac's Settings
@@ -102,12 +98,18 @@ test("the browser and computer tools are offered only when cua-driver is install
   const where =
     process.platform === "darwin" ? /cua-driver is not installed[^\n]*Settings → Browser & computer use/ : /cua-driver is not installed[^\n]*cua\.ai\/docs/;
   assert.match(missing.appendSystemPrompt ?? "", where);
-  const present = await launch(true);
+  assert.match(missing.appendSystemPrompt ?? "", /no Google Chrome/);
+  // The browser does not need the driver.
+  const browserOnly = await launch(true, false);
+  assert.deepEqual([browserOnly.env?.GOOKO_BROWSER_ENABLED, browserOnly.env?.GOOKO_COMPUTER_ENABLED], ["1", "0"]);
+  assert.doesNotMatch(browserOnly.appendSystemPrompt ?? "", /no Google Chrome/);
+  assert.match(browserOnly.appendSystemPrompt ?? "", where);
+  const present = await launch(true, true);
   assert.doesNotMatch(present.appendSystemPrompt ?? "", /cua-driver is not installed/);
   assert.equal(present.env?.GOOKO_BROWSER_ENABLED, "1");
   assert.equal(present.env?.GOOKO_COMPUTER_ENABLED, "1");
   saveSettings(home, { computerControl: { enabled: false, scopes: { main: true, session: true, run: false } } });
-  const noComputer = await launch(true);
+  const noComputer = await launch(true, true);
   assert.equal(noComputer.env?.GOOKO_BROWSER_ENABLED, "1");
   assert.equal(noComputer.env?.GOOKO_COMPUTER_ENABLED, "0");
 });
@@ -365,76 +367,14 @@ test("a disabled person's routines do not come due, and notices of one person's 
   assert.deepEqual(told, [[mainOf(bob.id), ["BOB_TOKEN"]]]);
 });
 
-test("everyone has their own managed browser: their cua-driver profile and lease", () => {
+test("everyone has their own managed browser: their own folder and lease", () => {
   const { home, store, bob } = setup();
-  const driver = { installed: () => false, call: async () => ({ ok: true, text: "" }), end: async () => undefined };
-  const browsers = new Browsers(home, store, new LeaseManager(), driver);
-  assert.equal(browsers.for(bob.id).status().profileDir, cuaProfileDir(bob.id));
+  const browsers = new Browsers(home, store, new LeaseManager());
+  assert.equal(browsers.for(bob.id).status().profileDir, personBrowserDir(home, bob.id));
   assert.notEqual(browsers.for(TEST_USER).profileDir, browsers.for(bob.id).profileDir);
   assert.equal(browsers.for(bob.id), browsers.for(bob.id));
   assert.throws(() => browsers.for("nobody"), zhError(/找不到这个成员/));
-  const people = browsers.computerPeople(() => true);
-  assert.equal(people.sessionLabel(`browser:${bob.id}`), "Bob · Browser");
-});
-
-// macOS's own password dialog, found by its process name.
-test("a password dialog holding a person's browser is told to them, once in a while", { skip: process.platform !== "darwin" }, async (t) => {
-  const { home, store, bob } = setup();
-  saveIdentity(home, bob.id, { name: "Sprout" });
-  // A stand-in for macOS's password dialog: a process of that name, its window on screen as the driver lists it.
-  const bin = join(home.root, "bin");
-  mkdirSync(bin, { recursive: true });
-  // Node under that name (a copy of a system binary would be killed by macOS for its signature).
-  symlinkSync(process.execPath, join(bin, "SecurityAgent"));
-  const agent = spawn(join(bin, "SecurityAgent"), ["-e", "setTimeout(() => {}, 30_000)"], { stdio: "ignore" });
-  t.after(() => agent.kill("SIGKILL"));
-  const seen = () => spawnSync("pgrep", ["-x", "SecurityAgent"], { encoding: "utf8" }).stdout.split("\n").includes(String(agent.pid));
-  await until(seen, "the stand-in to be found by its name");
-  const driver = {
-    installed: () => true,
-    call: async (_key: string, tool: string, args: Record<string, unknown>) => {
-      if (tool === "browser_prepare") return { ok: false, text: "Chrome did not open a window in time" };
-      if (tool === "list_windows" && args.pid === agent.pid) return { ok: true, text: "", data: { windows: [{ window_id: 1, is_on_screen: true }] } };
-      return { ok: true, text: "" };
-    },
-    end: async () => undefined,
-  };
-  const pushed: PushNotifyEvent[] = [];
-  const browsers = new Browsers(home, store, new LeaseManager(), driver, () => ({ notify: async (event: PushNotifyEvent) => pushed.push(event) }));
-  noteClientLanguage(store, bob.id, "zh-CN");
-  const tried = await browsers.for(bob.id).callTool(mainOf(bob.id), "open", { url: "https://example.com" }, home.root);
-  assert.equal(tried.code, "SYSTEM_DIALOG_WAITING");
-  assert.match(tried.error ?? "", /Keychain.*Do not try to type the password/);
-  assert.equal(pushed.length, 1);
-  assert.deepEqual(
-    { ...pushed[0]!, body: undefined },
-    { userId: bob.id, conversationId: mainOf(bob.id), conversationKind: "main", senderId: "main", title: "Sprout", body: undefined, kind: "reply" },
-  );
-  assert.match(pushed[0]!.body, /钥匙串/);
-  // Asked again soon: the same answer, nobody told twice.
-  assert.equal((await browsers.for(bob.id).callTool(mainOf(bob.id), "open", { url: "https://example.com" }, home.root)).code, "SYSTEM_DIALOG_WAITING");
-  assert.equal(pushed.length, 1);
-  // From a session: told as the session's own notices are.
-  store.upsertConversation({ id: "s-bob-web", kind: "session", cwd: home.root, title: "Fix the login", userId: bob.id, ownerConversation: mainOf(bob.id) });
-  const again = new Browsers(home, store, new LeaseManager(), driver, () => ({ notify: async (event: PushNotifyEvent) => pushed.push(event) }));
-  await again.for(bob.id).callTool("s-bob-web", "open", { url: "https://example.com" }, home.root);
-  assert.deepEqual(
-    { ...pushed[1]!, body: undefined },
-    { userId: bob.id, conversationId: "s-bob-web", conversationKind: "session", senderId: "session", title: "Fix the login", body: undefined, kind: "reply" },
-  );
-  // A driver that cannot list windows (it is what fails): its own error, nobody told.
-  const failing = {
-    ...driver,
-    call: async (key: string, tool: string, args: Record<string, unknown>) =>
-      tool === "list_windows" ? { ok: false, text: "driver down" } : driver.call(key, tool, args),
-  };
-  const down = new Browsers(home, store, new LeaseManager(), failing, () => ({ notify: async (event: PushNotifyEvent) => pushed.push(event) }));
-  assert.equal((await down.for(bob.id).callTool(mainOf(bob.id), "open", { url: "https://example.com" }, home.root)).code, "BROWSER_UNAVAILABLE");
-  assert.equal(pushed.length, 2);
-  // Without the dialog, the browser is just unavailable.
-  agent.kill("SIGKILL");
-  await new Promise((resolve) => agent.once("exit", resolve));
-  assert.equal((await browsers.for(bob.id).callTool(mainOf(bob.id), "open", { url: "https://example.com" }, home.root)).code, "BROWSER_UNAVAILABLE");
+  assert.match(browsers.computerPeople(() => true).sessionLabel(mainOf(bob.id)), /^Bob · /);
 });
 
 test("when who uses this Gooko changes, every conversation's process is renewed (send_to_member, <privacy>)", async () => {

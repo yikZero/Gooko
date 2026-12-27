@@ -1,31 +1,36 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BrowserController, type DriverResult, markProfileExitedCleanly, pickBrowserWindow } from "../src/browser-control.ts";
 import { validateBrowserUrl } from "../src/browser-urls.ts";
-import {
-  extractBatchObservation,
-  extractHotkeyKeys,
-  extractRunSteps,
-  inspectRunScript,
-  inspectRunSteps,
-  parseHealthReport,
-  parseUpdateCheck,
-  scanScript,
-  scriptWaitMs,
-} from "../src/computer-batch.ts";
-import { MUTATING_COMPUTER_TOOLS, parsePermissionText } from "../src/computer-control.ts";
+import { batchObservation, checkCall, type GuardDeps, readSteps, takesForeground, withTarget } from "../src/computer-batch.ts";
+import { readHealth } from "../src/computer-driver.ts";
 import { classifyDriverError } from "../src/computer-errors.ts";
 import { BLOCKED_CHORDS, isBlockedHotkey, normalizeHotkeyChord } from "../src/computer-hotkeys.ts";
-import { SESSION_TOOLS } from "../src/computer-sessions.ts";
 import { SnapshotTracker } from "../src/computer-snapshots.ts";
 import { CUA_DAEMON_LABEL, daemonPlist, driverPolicy, parseDaemonStatus } from "../src/cua-daemon.ts";
 import { isAutomationAllowed } from "../src/gooko.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { LeaseManager } from "../src/lease.ts";
 import { loadSettings, saveSettings } from "../src/settings.ts";
+import { CUA_DRIVER_VERSION } from "../src/shared/cua-driver.ts";
+
+test("a call that takes longer than a lease keeps it, unless it was given back meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const leases = new LeaseManager();
+  const long = () => {
+    leases.acquire("browser:u-test", "a");
+    return leases.during("browser:u-test", "a", async () => {
+      t.mock.timers.tick(150_000);
+      return leases.acquire("browser:u-test", "b").ok;
+    });
+  };
+  assert.equal(await long(), false);
+  leases.release("browser:u-test", "a");
+  await leases.during("browser:u-test", "a", async () => undefined);
+  assert.equal(leases.inspect("browser:u-test"), undefined);
+});
 
 test("LeaseManager enforces exclusive ownership, renewal, expiry, and releaseAll", () => {
   const leases = new LeaseManager();
@@ -87,25 +92,35 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
     42,
     99,
     {
+      snapshot_id: "s1",
+      screenshot_width: 400,
+      screenshot_height: 300,
       elements: [
-        { element_token: "tok-btn", role: "AXButton", frame: { x: 10, y: 10, width: 80, height: 30 } },
-        { element_token: "tok-pwd", role: "AXSecureTextField", frame: { x: 10, y: 60, width: 200, height: 30 } },
+        { element_token: "s1:1", role: "AXButton", frame: { x: 510, y: 410, w: 80, h: 30 } },
+        { element_token: "s1:2", role: "AXSecureTextField", frame: { x: 510, y: 460, w: 200, h: 30 }, screenshot_frame: { x: 10, y: 60, w: 200, h: 30 } },
       ],
     },
     { query: "Submit", max_elements: 40, max_depth: 6 },
   );
 
   // Fresh non-secure token passes.
-  assert.equal(tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "tok-btn" }).ok, true);
+  assert.equal(tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "s1:1" }).ok, true);
 
   // Secure field blocked by token and by coordinates.
-  const byTok = tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "tok-pwd" });
+  const byTok = tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "s1:2" });
   assert.equal(byTok.ok, false);
   if (!byTok.ok) assert.equal(byTok.code, "SECURE_FIELD_BLOCKED");
 
   const byCoord = tracker.validateMutation("main", { pid: 42, window_id: 99, x: 50, y: 75 });
   assert.equal(byCoord.ok, false);
   if (!byCoord.ok) assert.equal(byCoord.code, "SECURE_FIELD_BLOCKED");
+  // A point on a window counts in its picture, one on the desktop in the screen: the field is not at the other's place.
+  assert.equal(tracker.validateMutation("main", { pid: 42, window_id: 99, x: 550, y: 475 }).ok, true);
+  // No picture of the screen yet, so nobody knows what a point on it counts in.
+  assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 50, y: 75 }).ok, false);
+  tracker.recordDesktop("main", { screenshot_width: 1440, screenshot_height: 900, screen_width: 1440, screen_height: 900 });
+  assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 550, y: 475 }).ok, false);
+  assert.equal(tracker.validateMutation("main", { scope: "desktop", x: 50, y: 75 }).ok, true);
 
   // Windowless coordinate mutation still blocks secure frames tracked for this conversation.
   const windowlessCoord = tracker.validateMutation("main", { x: 50, y: 75 });
@@ -119,26 +134,21 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
   const windowOnlyCoord = tracker.validateMutation("main", { window_id: 99, x: 50, y: 75 });
   assert.equal(windowOnlyCoord.ok, false);
   if (!windowOnlyCoord.ok) assert.equal(windowOnlyCoord.code, "SECURE_FIELD_BLOCKED");
-  const pidOnlyTok = tracker.validateMutation("main", { pid: 42, element_token: "tok-pwd" });
+  const pidOnlyTok = tracker.validateMutation("main", { pid: 42, element_token: "s1:2" });
   assert.equal(pidOnlyTok.ok, false);
   if (!pidOnlyTok.ok) assert.equal(pidOnlyTok.code, "SECURE_FIELD_BLOCKED");
 
   // Windowless invalidation invalidates tracked tokens for this conversation.
   tracker.invalidate("main", undefined, undefined);
-  const staleAfterWindowless = tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "tok-btn" });
+  const staleAfterWindowless = tracker.validateMutation("main", { pid: 42, window_id: 99, element_token: "s1:1" });
   assert.equal(staleAfterWindowless.ok, false);
   if (!staleAfterWindowless.ok) assert.equal(staleAfterWindowless.code, "STALE_ELEMENT_TOKEN");
   assert.deepEqual(tracker.getScope("main", 42, 99), { query: "Submit", max_elements: 40, max_depth: 6 });
-
-  // Line-by-line permission text parsing does not poison granted permissions when another is not granted.
-  const mixed = parsePermissionText("Accessibility: granted\nScreen Recording: not granted");
-  assert.equal(mixed.accessibility, true);
-  assert.equal(mixed.screenRecording, false);
 });
 
 // What cua-driver 0.73 returns (recorded from a real `get_window_state` / `run_steps` on a password dialog): tokens are
 // `<snapshot_id>:<row>` and appear in no field of the default Markdown read, which every token click was refused against.
-test("SnapshotTracker: a narrowed read keeps a password field off limits, and a target named like one is refused", () => {
+test("SnapshotTracker: a narrowed read keeps a password field off limits", () => {
   const tracker = new SnapshotTracker();
   const pin = {
     element_index: 2,
@@ -147,9 +157,11 @@ test("SnapshotTracker: a narrowed read keeps a password field off limits, and a 
     subrole: "AXSecureTextField",
     label: "PIN",
     frame: { x: 10, y: 10, w: 100, h: 20 },
+    screenshot_frame: { x: 10, y: 10, w: 100, h: 20 },
   };
+  const picture = { screenshot_width: 400, screenshot_height: 400 };
   const ok = (snap: string) => ({ element_index: 3, element_token: `${snap}:3`, role: "AXButton", label: "OK", frame: { x: 10, y: 50, w: 40, h: 20 } });
-  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", elements: [pin, ok("s1")] });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", ...picture, elements: [pin, ok("s1")] });
 
   // A read narrowed by `query` lists the button only: the field's row is not taken unseen, nor its point.
   tracker.recordObservation("c", 1, 2, { snapshot_id: "s2", elements: [ok("s2")] }, { query: "OK" });
@@ -159,15 +171,46 @@ test("SnapshotTracker: a narrowed read keeps a password field off limits, and a 
   const point = tracker.validateMutation("c", { pid: 1, window_id: 2, x: 20, y: 15 });
   assert.equal(!point.ok && point.code, "SECURE_FIELD_BLOCKED");
 
-  // Named instead of given by token: by its role, by the label it was seen with, or by a name that says password on a
-  // text field. A button named "Forgot password" is not one.
-  const named = (args: Record<string, unknown>) => tracker.validateMutation("c", { pid: 1, window_id: 2, ...args });
-  for (const args of [{ role: "AXSecureTextField" }, { role: "textfield", name: "PIN" }, { name: "Password" }, { role: "textfield", name: "密码" }]) {
-    const r = named(args);
-    assert.equal(!r.ok && r.code, "SECURE_FIELD_BLOCKED", JSON.stringify(args));
-  }
-  assert.equal(named({ role: "button", name: "Forgot password" }).ok, true);
-  assert.equal(named({ role: "textfield", name: "Email" }).ok, true);
+  // Read without a picture, the field has no place on it: no point is taken until a read says where it is.
+  const { screenshot_frame: _gone, ...unplaced } = pin;
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s3", elements: [{ ...unplaced, element_token: "s3:2" }, ok("s3")] });
+  assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, x: 300, y: 300 }).ok, false);
+  assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s3:3" }).ok, true);
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s4", ...picture, elements: [{ ...pin, element_token: "s4:2" }, ok("s4")] }, { max_elements: 9 });
+  assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, x: 300, y: 300 }).ok, true);
+});
+
+// Recorded from cua-driver 0.87.0 on a Retina screen: a point counts in the pixels of the picture it was read from, and
+// `coordinate_space` names the size of a smaller copy. A click at half the numbers landed in the field.
+test("SnapshotTracker finds a password field from a scaled copy of the window's picture, and from a picture of the screen", () => {
+  const tracker = new SnapshotTracker();
+  const field = {
+    element_token: "s2:1",
+    role: "AXTextField",
+    subrole: "AXSecureTextField",
+    frame: { x: 319, y: 491, w: 302, h: 30 },
+    screenshot_frame: { x: 38, y: 326, w: 604, h: 60 },
+  };
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", capture_id: "small", screenshot_width: 400, screenshot_height: 272, elements: [] });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s2", capture_id: "whole", screenshot_width: 800, screenshot_height: 544, elements: [field] });
+  const click = (args: object) => tracker.validateMutation("c", { pid: 1, window_id: 2, ...args }).ok;
+  const half = { coordinate_space: { width: 400, height: 272 } };
+  assert.equal(click({ x: 340, y: 356 }), false);
+  assert.equal(click({ x: 170, y: 178, ...half }), false);
+  assert.equal(click({ x: 170, y: 178 }), true);
+  assert.equal(click({ x: 340, y: 250, ...half }), true);
+  // An earlier picture is still one to click on, by its id; of one never seen here no point is known.
+  assert.equal(click({ x: 170, y: 178, capture_id: "small" }), false);
+  assert.equal(click({ x: 340, y: 250, capture_id: "small" }), true);
+  assert.equal(click({ x: 340, y: 250, capture_id: "unseen" }), false);
+
+  // The screen has 1440x900 points and its picture 1366x854 pixels: (320, 492) in points is (304, 467) there, and
+  // (600, 500) of it, in the field if taken for points, is below it.
+  tracker.recordDesktop("c", { screenshot_width: 1366, screenshot_height: 854, screen_width: 1440, screen_height: 900 });
+  const onScreen = (args: object) => tracker.validateMutation("c", { scope: "desktop", ...args }).ok;
+  assert.equal(onScreen({ x: 304, y: 467 }), false);
+  assert.equal(onScreen({ x: 600, y: 500 }), true);
+  assert.equal(onScreen({ x: 152, y: 234, coordinate_space: { width: 683, height: 427 } }), false);
 });
 
 test("SnapshotTracker keeps a password field through diff reads, unless the diff lists that row as something else", () => {
@@ -187,7 +230,7 @@ test("SnapshotTracker keeps a password field through diff reads, unless the diff
   tracker.recordObservation("c", 1, 2, diff("s3", "s2", [field("s3", false)]));
   assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s3:2" }).ok, true, "the diff says the row is a plain field now");
 
-  // A diff against a read not recorded here (a run_script read in between), or with nothing recorded: its rows cannot
+  // A diff against a read not recorded here, or with nothing recorded: its rows cannot
   // be told apart, so no token is taken until a full read, and the next read is sent without `since`.
   tracker.recordObservation("c", 1, 2, { snapshot_id: "s4", elements: [field("s4", true)] });
   assert.equal(tracker.sinceFor("c", 1, 2, "latest"), "s4");
@@ -207,7 +250,6 @@ test("SnapshotTracker keeps a password field through diff reads, unless the diff
 });
 
 test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff and elements reads", () => {
-  const header = "window_id=186318 pid=29362 elements=5 snapshot_id=s00000002 ui_tree_revision=1797558080689562";
   const tree = '- [0] AXWindow [actions=[raise]]\n  - [2] AXTextField [actions=[confirm]]\n  - [3] AXButton "OK" [actions=[press]]\n';
   const markdown = { pid: 29362, window_id: 186318, snapshot_id: "s00000002", tree_format: "markdown", tree_markdown: tree };
 
@@ -219,11 +261,6 @@ test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff a
   assert.equal(!other.ok && other.code, "STALE_ELEMENT_TOKEN", "an older snapshot's token");
   assert.equal(tracker.validateMutation("c", { element_token: "s00000002:x" }).ok, false);
   assert.equal(tracker.validateMutation("elsewhere", { element_token: "s00000002:3" }).ok, false, "another conversation's read");
-
-  // The text form alone (header + tree) is enough as well.
-  const fromText = new SnapshotTracker();
-  fromText.recordObservation("c", 29362, 186318, `${header}\nelement_token for row [N] = s00000002:N (row [1] is "s00000002:1")\n\n${tree}`);
-  assert.equal(fromText.validateMutation("c", { element_token: "s00000002:3" }).ok, true);
 
   // A diff read gives a new snapshot for the same rows; the one before is stale.
   tracker.recordObservation("c", 29362, 186318, {
@@ -248,7 +285,13 @@ test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff a
     window_id: 186318,
     snapshot_id: "s00000005",
     elements: [
-      { element_index: 2, element_token: "s00000005:2", role: "AXTextField", subrole: "AXSecureTextField", frame: { x: 769, y: 336, w: 382, h: 26 } },
+      {
+        element_index: 2,
+        element_token: "s00000005:2",
+        role: "AXTextField",
+        subrole: "AXSecureTextField",
+        screenshot_frame: { x: 769, y: 336, w: 382, h: 26 },
+      },
       { element_index: 3, element_token: "s00000005:3", role: "AXButton", label: "OK", frame: { x: 1069, y: 380, w: 82, h: 26 } },
     ],
   });
@@ -259,18 +302,13 @@ test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff a
   assert.equal(tracker.validateMutation("c", { element_token: "s00000005:3" }).ok, true);
 
   // `run_steps` with `observe`: the read is under `observation.state`.
-  const batch = extractBatchObservation(
-    {
-      ok: true,
-      steps: [{ index: 0, ok: true, tool: "move_cursor" }],
-      observation: { ok: true, tool: "get_window_state", state: { ...markdown, snapshot_id: "s00000004" } },
-    },
-    { pid: 29362, window_id: 186318, observe: { include_screenshot: false } },
-    [],
-  );
-  assert.equal(batch?.pid, 29362);
-  assert.equal(batch?.windowId, 186318);
-  tracker.recordObservation("c", batch?.pid, batch?.windowId, batch?.payload);
+  const seen = batchObservation({
+    ok: true,
+    steps: [{ index: 0, ok: true, tool: "hover" }],
+    observation: { ok: true, tool: "get_window_state", state: { ...markdown, snapshot_id: "s00000004" } },
+  });
+  assert.deepEqual([seen?.pid, seen?.window_id], [29362, 186318]);
+  tracker.recordObservation("c", seen?.pid, seen?.window_id, seen);
   assert.equal(tracker.validateMutation("c", { element_token: "s00000004:3" }).ok, true);
 });
 
@@ -284,23 +322,29 @@ test("classifyDriverError recognizes macOS per-app AXError -25211, screen lock, 
   assert.equal(locked.code, "CUA_UNAVAILABLE");
   assert.equal(locked.reason, "screen_locked");
 
-  const gone = classifyDriverError("Window not found for pid 123");
+  const gone = classifyDriverError("window_id 7 does not exist", "window_id_not_found");
   assert.equal(gone.code, "CUA_UNAVAILABLE");
   assert.equal(gone.reason, "window_gone");
 
-  const asleep = classifyDriverError("refused (display_asleep): the display is off");
+  const asleep = classifyDriverError("the display is off", "display_asleep");
   assert.deepEqual([asleep.code, asleep.reason, asleep.nextStep], ["CUA_UNAVAILABLE", "display_asleep", "retry"]);
-  const prompt = classifyDriverError("refused (security_prompt_protected): input would land on a macOS security prompt");
+  const prompt = classifyDriverError("input would land on a macOS security prompt", "security_prompt_protected");
   assert.deepEqual([prompt.code, prompt.reason, prompt.nextStep], ["REFUSED", "security_prompt", "ask_person"]);
-  const policy = classifyDriverError("hotkey failed: Permission denied: user policy: tool 'hotkey' is not allowed by the Rego policy");
+  const policy = classifyDriverError("Permission denied: user policy: tool 'press_key' is not allowed by the Rego policy");
   assert.deepEqual([policy.code, policy.reason], ["REFUSED", "policy"]);
+  // A failed write to a web page says this, and has nothing to do with the Mac's permissions.
+  assert.equal(classifyDriverError("AXValue read-back is not trusted for web content").code, "DRIVER_ERROR");
 });
 
 test("the cua-driver daemon runs under launchd with a policy that refuses every blocked chord and the driver's settings", () => {
   const policy = driverPolicy();
   assert.match(policy, /^package cua\.policy$/m);
   for (const chord of BLOCKED_CHORDS) assert.ok(policy.includes(JSON.stringify(chord)), chord);
-  assert.match(policy, /denied_tools := \{"install_extension", "install_ffmpeg", "set_config"\}/);
+  assert.match(policy, /denied_tools := \{"set_config", "browser_prepare", "browser_cdp", "get_browser_state"\}/);
+  // The Apple menu locks, logs out and shuts down as well.
+  assert.match(policy, /input\.tool == "invoke_menu"/);
+  // Another release starts the daemon again, on what is then in the app.
+  assert.ok(policy.includes(CUA_DRIVER_VERSION));
   assert.match(policy, /"command": "cmd"/);
   assert.match(policy, /input\.arguments\.modifiers/);
 
@@ -308,7 +352,7 @@ test("the cua-driver daemon runs under launchd with a policy that refuses every 
   assert.ok(plist.includes(`<string>${CUA_DAEMON_LABEL}</string>`));
   assert.ok(plist.includes("<key>CUA_DRIVER_POLICY_FILE</key>\n    <string>/Users/a&amp;b/.gooko/server/cua-driver-policy.rego</string>"));
   assert.ok(plist.includes("<string>serve</string>"));
-  // With its gate the driver refuses the browser too until both permissions are there, and opens a guide of its own.
+  // With its gate the driver opens a guide of its own.
   assert.ok(plist.includes("<string>--no-permissions-gate</string>"));
 
   const sha = "4070e61169b4f0495a74116aabcf4c002a4967381c54a7e69cfa251f7af50aba";
@@ -390,435 +434,86 @@ test("the holder renews wherever it stands, and a stopped turn never takes the c
   assert.equal(leases.inspect("computer"), undefined);
 });
 
-test("a person's browser starts on their cua-driver profile in their own session, and binds again (no restart) when the binding went stale", async () => {
-  const calls: [string, string, Record<string, unknown>][] = [];
-  const pid = process.pid;
-  let staleOnce = false;
-  let unboundOnce = false;
-  const driver = {
-    installed: () => true,
-    end: async (key: string) => void calls.push([key, "end", {}]),
-    call: async (key: string, tool: string, args: Record<string, unknown>): Promise<DriverResult> => {
-      calls.push([key, tool, args]);
-      if (tool === "browser_prepare") return { ok: true, text: "", data: { prepared_pid: pid } };
-      if (tool === "list_windows") return { ok: true, text: "", data: { windows: [{ window_id: 7 }] } };
-      if (tool === "get_browser_state" && args.pid) {
-        return { ok: true, text: "", data: { target_id: `bt-${pid}`, tabs: [{ tab_id: "t1", active: true }, { tab_id: "t2" }] } };
-      }
-      if (tool === "browser_click" && staleOnce) {
-        staleOnce = false;
-        return { ok: false, code: "browser_binding_stale", text: "refused (browser_binding_stale)" };
-      }
-      if (tool === "browser_click" && unboundOnce) {
-        unboundOnce = false;
-        // As the driver says it once its session idled out and ended the binding (no code of its own).
-        return {
-          ok: false,
-          text: `target bt-${pid} is not a live binding in this session — re-run get_browser_state with pid + window_id\nNext: The browser window or process changed since you bound it.`,
-        };
-      }
-      return { ok: true, text: "done" };
-    },
-  };
-  const browser = new BrowserController("u-bob", driver, new LeaseManager());
-  assert.equal((await browser.callTool("c1", "open", { url: "https://example.com" }, "/tmp")).ok, true);
-  assert.deepEqual(
-    calls.map(([key, tool]) => `${key} ${tool}`),
-    [
-      "browser:u-bob browser_prepare",
-      "browser:u-bob list_windows",
-      "browser:u-bob get_browser_state",
-      "browser:u-bob browser_motion_policy",
-      "browser:u-bob browser_navigate",
+test("a step is checked and sent as the same thing in every form the driver takes, on the window of the step before it", () => {
+  const win = { pid: 100, window_id: 1 };
+  const steps = readSteps({
+    ...win,
+    delivery_mode: "foreground",
+    steps: [
+      { tool: "click", args: { element_token: "s1:3" } },
+      { tool: "type_text", text: "hi" },
+      { press_key: { key: "q" } },
+      { click: { target: { kind: "window", pid: 7, window_id: 8 }, x: 1, y: 1 } },
+      { scroll: { direction: "down" } },
     ],
-  );
-  assert.deepEqual(calls[0]?.[2].profile, { mode: "isolated_named", name: "u-bob" });
-  assert.deepEqual(calls[3]?.[2], { target_id: `bt-${process.pid}`, tab_id: "t1", mode: "reduce" });
-  assert.deepEqual(calls[4]?.[2], { target_id: `bt-${process.pid}`, tab_id: "t1", url: "https://example.com/" });
-  assert.equal((await browser.callTool("c2", "click", { ref: "p1:3" }, "/tmp")).code, "RESOURCE_BUSY");
-  assert.equal((await browser.callTool("c1", "open", { url: "http://169.254.169.254/" }, "/tmp")).code, "URL_BLOCKED");
-
-  // Agent can explicitly restore default animations on a tab via `motion`, and invalid modes fail before lease.
-  assert.equal((await browser.callTool("c2", "motion", { mode: "bogus" }, "/tmp")).code, "INVALID_ARGS");
-  assert.equal((await browser.callTool("c1", "motion", { mode: "default" }, "/tmp")).ok, true);
-  assert.deepEqual(calls.at(-1), ["browser:u-bob", "browser_motion_policy", { mode: "default", target_id: `bt-${process.pid}`, tab_id: "t1" }]);
-
-  // Repeated calls on the same tab do not resend `browser_motion_policy`, while a different tab applies it once lazily.
-  // After an action that may open a tab, one bind looks at the tabs.
-  calls.length = 0;
-  assert.equal((await browser.callTool("c1", "click", { ref: "p1:1" }, "/tmp")).ok, true);
-  assert.deepEqual(
-    calls.map(([, tool]) => tool),
-    ["browser_click", "get_browser_state"],
-  );
-  calls.length = 0;
-  assert.equal((await browser.callTool("c1", "click", { ref: "p2:1", tab: "t2" }, "/tmp")).ok, true);
-  assert.deepEqual(
-    calls.map(([, tool]) => tool),
-    ["browser_motion_policy", "browser_click", "get_browser_state"],
-  );
-  assert.deepEqual(calls[0]?.[2], { target_id: `bt-${process.pid}`, tab_id: "t2", mode: "reduce" });
-
-  // The binding went stale while the browser runs: bound again and the click made once more, in the same browser.
-  // No session ended, nothing started again; what the agent passed for the session or target is not used.
-  staleOnce = true;
-  calls.length = 0;
-  const clickedSameIds = await browser.callTool("c1", "click", { ref: "p1:3", session: "mine", target_id: "x" }, "/tmp");
-  assert.equal(clickedSameIds.ok, true);
-  assert.deepEqual(
-    calls.map(([, tool]) => tool),
-    ["browser_click", "list_windows", "get_browser_state", "browser_click", "get_browser_state"],
-  );
-  assert.deepEqual(calls[3]?.[2], { ref: "p1:3", target_id: `bt-${process.pid}`, tab_id: "t1" });
-  assert.equal(calls.filter(([, tool]) => tool === "browser_prepare" || tool === "end").length, 0);
-
-  // A refusal that is not about the binding (a stale ref) is the agent's to fix: said as it is, nothing done about it.
-  calls.length = 0;
-  const original = driver.call;
-  driver.call = async (key, tool, args) =>
-    tool === "browser_click"
-      ? { ok: false, code: "browser_ref_stale", refused: true, text: "refused (browser_ref_stale): ref p1:3 is stale" }
-      : original(key, tool, args);
-  const staleRef = await browser.callTool("c1", "click", { ref: "p1:3" }, "/tmp");
-  driver.call = original;
-  assert.equal(staleRef.code, "browser_ref_stale");
-  assert.deepEqual(
-    calls.map(([, tool]) => tool),
-    [],
-  );
-
-  // The binding gone with the driver's session (no code of its own): bound again the same way.
-  unboundOnce = true;
-  calls.length = 0;
-  assert.equal((await browser.callTool("c1", "click", { ref: "p1:3" }, "/tmp")).ok, true);
-  assert.deepEqual(
-    calls.map(([, tool]) => tool),
-    ["browser_click", "list_windows", "get_browser_state", "browser_click", "get_browser_state"],
-  );
-  assert.equal(pid, process.pid);
-  await browser.stop();
-  assert.deepEqual(calls.at(-1), ["browser:u-bob", "end", {}]);
-});
-
-test("pickBrowserWindow skips hidden untitled Chrome helper windows and openForLogin resets stale sessions cleanly", async () => {
-  assert.equal(
-    pickBrowserWindow([
-      { window_id: 10288, layer: 0, is_on_screen: false, title: "", z_index: null, bounds: { width: 1038, height: 458 } },
-      { window_id: 10273, layer: 0, is_on_screen: true, title: "Blockaid Docs", z_index: 0, bounds: { width: 1200, height: 959 } },
-    ]),
-    10273,
-  );
-  assert.equal(pickBrowserWindow([{ window_id: 7 }]), 7);
-  assert.equal(pickBrowserWindow([]), undefined);
-
-  const calls: [string, Record<string, unknown>][] = [];
-  let prepareFailOnce = true;
-  const driver = {
-    installed: () => true,
-    end: async () => void calls.push(["end", {}]),
-    call: async (_key: string, tool: string, args: Record<string, unknown>): Promise<DriverResult> => {
-      calls.push([tool, args]);
-      if (tool === "browser_prepare") {
-        if (prepareFailOnce) {
-          prepareFailOnce = false;
-          return { ok: false, code: "browser_binding_stale", text: "refused (browser_binding_stale): browser process 83644 arguments are unavailable" };
-        }
-        return { ok: true, text: "", data: { prepared_pid: process.pid } };
-      }
-      if (tool === "list_windows") {
-        return {
-          ok: true,
-          text: "",
-          data: {
-            windows: [
-              { window_id: 10288, layer: 0, is_on_screen: false, title: "", z_index: null },
-              { window_id: 10273, layer: 0, is_on_screen: true, title: "Sign in", z_index: 0 },
-            ],
-          },
-        };
-      }
-      if (tool === "get_browser_state") return { ok: true, text: "", data: { target_id: "bt-1", tabs: [{ tab_id: "t1", active: true }] } };
-      if (tool === "bring_to_front") return { ok: true, text: "", data: { activated: true, window_id: args.window_id } };
-      return { ok: true, text: "" };
-    },
-  };
-  const browser = new BrowserController("u-login-test", driver, new LeaseManager());
-  const status = await browser.openForLogin("/tmp");
-  assert.equal(status.running, true);
-  assert.deepEqual(
-    calls.map(([tool]) => tool),
-    ["browser_prepare", "end", "browser_prepare", "list_windows", "get_browser_state", "bring_to_front"],
-  );
-  assert.deepEqual(calls.at(-1), ["bring_to_front", { pid: process.pid, window_id: 10273 }]);
-});
-
-test("the sign-in window opens without the Accessibility permission, and still fails when it stayed behind", async () => {
-  // What cua-driver 0.78.0 answered without the permission: in front, but the focused window cannot be read.
-  let inFront = true;
-  const driver = {
-    installed: () => true,
-    end: async () => undefined,
-    call: async (_key: string, tool: string): Promise<DriverResult> => {
-      if (tool === "browser_prepare") return { ok: true, text: "", data: { prepared_pid: process.pid } };
-      if (tool === "list_windows") return { ok: true, text: "", data: { windows: [{ window_id: 7, layer: 0, is_on_screen: true, title: "" }] } };
-      if (tool === "get_browser_state") return { ok: true, text: "", data: { target_id: "bt-1", tabs: [{ tab_id: "t1", active: true }] } };
-      if (tool !== "bring_to_front") return { ok: true, text: "" };
-      return {
-        ok: false,
-        code: "bring_to_front_exact_window_unverified",
-        text: "not verified",
-        data: { process_activated: true, exact_window_effect: { front_in_process_on_display: inFront }, observed: { focused_window_id: null } },
-      };
-    },
-  };
-  const browser = new BrowserController("u-login-unseen", driver, new LeaseManager());
-  assert.equal((await browser.openForLogin("/tmp")).running, true);
-  inFront = false;
-  await assert.rejects(browser.openForLogin("/tmp"), /bring the browser to the front/);
-  await browser.stop();
-});
-
-test("a browser opening on a 'Restore pages?' bubble binds its tab window, and a crashed profile is marked clean before launch", async () => {
-  const calls: [string, Record<string, unknown>][] = [];
-  const driver = {
-    installed: () => true,
-    end: async () => undefined,
-    call: async (_key: string, tool: string, args: Record<string, unknown>): Promise<DriverResult> => {
-      calls.push([tool, args]);
-      if (tool === "browser_prepare") return { ok: true, text: "", data: { prepared_pid: process.pid } };
-      if (tool === "list_windows") {
-        return {
-          ok: true,
-          text: "",
-          data: {
-            windows: [
-              { window_id: 20, layer: 0, is_on_screen: true, title: "about:blank", z_index: 1, bounds: { width: 1200, height: 900 } },
-              { window_id: 21, layer: 0, is_on_screen: true, title: "Restore pages?", z_index: 0, bounds: { width: 400, height: 150 } },
-            ],
-          },
-        };
-      }
-      if (tool === "get_browser_state" && args.window_id === 21) {
-        return {
-          ok: false,
-          code: "browser_wrong_target_refused",
-          text: "refused (browser_wrong_target_refused): no CDP target correlates with native window 21",
-        };
-      }
-      if (tool === "get_browser_state") return { ok: true, text: "", data: { target_id: "bt-1", tabs: [{ tab_id: "t1", active: true }] } };
-      return { ok: true, text: "" };
-    },
-  };
-  const browser = new BrowserController("u-restore-test", driver, new LeaseManager());
-  assert.equal((await browser.callTool("c1", "tabs", {}, "/tmp")).ok, true);
-  assert.deepEqual(
-    calls.filter(([tool]) => tool === "get_browser_state").map(([, args]) => args.window_id),
-    [21, 20, 20],
-  );
-  assert.equal(calls.filter(([tool]) => tool === "browser_prepare").length, 1);
-
-  // Screenshots come as JPEG at a screen-sized long edge, or a clipped region at full detail.
-  calls.length = 0;
-  await browser.callTool("c1", "screenshot", {}, "/tmp");
-  await browser.callTool("c1", "screenshot", { clip: { x: 0, y: 0, width: 200, height: 100 } }, "/tmp");
-  const shots = calls.filter(([tool]) => tool === "get_browser_state").map(([, args]) => args);
-  assert.deepEqual(
-    shots.map((a) => [a.include_screenshot, a.screenshot_format, a.max_image_dimension, a.screenshot_clip]),
-    [
-      [true, "jpeg", 1366, undefined],
-      [true, "jpeg", undefined, { x: 0, y: 0, width: 200, height: 100 }],
-    ],
-  );
-
-  const dir = mkdtempSync(join(tmpdir(), "gooko-profile-"));
-  try {
-    mkdirSync(join(dir, "Default"));
-    const prefs = join(dir, "Default", "Preferences");
-    writeFileSync(prefs, JSON.stringify({ profile: { exit_type: "Crashed", exited_cleanly: false, name: "Person 1" }, other: 1 }));
-    markProfileExitedCleanly(dir);
-    assert.deepEqual(JSON.parse(readFileSync(prefs, "utf8")), { profile: { exit_type: "Normal", exited_cleanly: true, name: "Person 1" }, other: 1 });
-    writeFileSync(prefs, "not json");
-    markProfileExitedCleanly(dir);
-    assert.equal(readFileSync(prefs, "utf8"), "not json");
-    markProfileExitedCleanly(join(dir, "missing"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+  });
+  assert.deepEqual(steps, [
+    { tool: "click", args: { delivery_mode: "foreground", ...win, element_token: "s1:3" } },
+    { tool: "type_text", args: { delivery_mode: "foreground", ...win, text: "hi" } },
+    { tool: "press_key", args: { delivery_mode: "foreground", ...win, key: "q" } },
+    { tool: "click", args: { delivery_mode: "foreground", target: { kind: "window", pid: 7, window_id: 8 }, x: 1, y: 1 } },
+    { tool: "scroll", args: { delivery_mode: "foreground", pid: 7, window_id: 8, direction: "down" } },
+  ]);
+  assert.ok(steps?.every(({ args }) => takesForeground(withTarget(args))));
+  // Two readings of one step are none: the driver might take the other.
+  for (const odd of [{ click: { x: 1 }, press_key: { key: "q" } }, { tool: "click", args: { x: 1 }, y: 2 }, { tool: "click", args: "x" }, "click"]) {
+    assert.equal(readSteps({ steps: [odd] }), undefined, JSON.stringify(odd));
   }
 });
 
-test("inspectRunScript refuses blocked chords, other people's windows and password fields in a script's text", () => {
-  const deps = { foreignPids: new Set<number>(), secureTokens: new Set<string>() };
-  const calculator = `const app = await cua.getApp("Calculator");
-    for (const key of ["AC", "1", "2", "multiply", "1", "2", "equals"]) await app.click({role: "button", name: key});
-    const [display] = await app.query({role: "statictext"});
-    return display.value;`;
-  assert.equal(inspectRunScript({ script: calculator }, deps).ok, true);
-  assert.equal(inspectRunScript({ script: 'const a = await cua.getApp("TextEdit"); await a.hotkey(["cmd", "s"]);' }, deps).ok, true);
-
-  // Blocked chords however they are written: an array, a `+` string, `press_key` with modifiers, keys in variables.
-  const blocked = [
-    'await (await cua.getApp("Finder")).hotkey(["ctrl", "cmd", "q"]);',
-    "await app.pressKey('cmd+ctrl+q');",
-    'await cua.call("press_key", { key: "Q", modifiers: ["Command", "Shift"] });',
-    'const mods = ["cmd", "ctrl"]; const k = `q`; await app.hotkey([...mods, k]);',
-  ];
-  for (const script of blocked) {
-    const r = inspectRunScript({ script }, deps);
-    assert.equal(!r.ok && r.code, "HOTKEY_BLOCKED", script);
-  }
-  // Comments are not code, and the same keys without a key press are not a chord.
-  assert.equal(inspectRunScript({ script: '// never hotkey(["ctrl","cmd","q"])\nawait app.hotkey(["cmd", "c"]);' }, deps).ok, true);
-  assert.equal(inspectRunScript({ script: 'await app.typeText("cmd"); await app.typeText("ctrl"); await app.typeText("q");' }, deps).ok, true);
-
-  // Another person's browser: their pid, or Chrome by name while theirs runs.
-  const foreign = { ...deps, foreignPids: new Set([4242]) };
-  for (const script of [
-    "await cua.getApp({pid: 4242, windowId: 7})",
-    'await cua.call("click", {pid: "4242", x: 1, y: 1})',
-    'await cua.getApp("Google Chrome")',
-    'await cua.getApp("Microsoft Edge")',
-    'await cua.getApp("Brave Browser")',
-  ]) {
-    const r = inspectRunScript({ script }, foreign);
-    assert.equal(!r.ok && r.code, "FOREIGN_WINDOW", script);
-  }
-  assert.equal(inspectRunScript({ script: 'await cua.getApp("com.google.Chrome")' }, deps).ok, true);
-  assert.equal(inspectRunScript({ script: calculator }, foreign).ok, true);
-
-  // Password fields: a token seen as secure, or typing at a password-like target.
-  const seen = { ...deps, secureTokens: new Set(["tok_pw"]) };
-  for (const [script, d] of [
-    ['await app.click("tok_pw")', seen],
-    ['await app.typeText("hunter2", {role: "AXSecureTextField"})', deps],
-    ['await app.setValue({role: "textfield", name: "密码"}, "x")', deps],
-  ] as const) {
-    const r = inspectRunScript({ script }, d);
-    assert.equal(!r.ok && r.code, "SECURE_FIELD_BLOCKED", script);
-  }
-  assert.equal(inspectRunScript({ script: 'await app.query({name: "Password"})' }, deps).ok, true);
-
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the script under test has a template literal
-  assert.deepEqual(scanScript('a("x\\"y", `t${b("z")}u`) /* "c" */ // \'d\''), { strings: ['x"y', "t u"], code: "a( ,  )  " });
-  assert.equal(scriptWaitMs({}), 45_000);
-  assert.equal(scriptWaitMs({ timeout_ms: 500_000 }), 135_000);
-});
-
-test("extractRunSteps, inspectRunSteps, and extractBatchObservation enforce boundaries and preserve SnapshotTracker safety", () => {
+test("a call and a step may not lock the Mac, reach someone else's window or a password field, however they say it", () => {
   const tracker = new SnapshotTracker();
   tracker.recordObservation("c1", 100, 1, {
+    snapshot_id: "s1",
     elements: [
-      { element_token: "tok_ok", role: "AXButton" },
-      { element_token: "tok_pw", role: "AXSecureTextField", frame: { x: 10, y: 10, width: 100, height: 30 } },
+      { element_token: "s1:1", role: "AXButton" },
+      { element_token: "s1:2", role: "AXSecureTextField", screenshot_frame: { x: 10, y: 10, w: 100, h: 30 } },
+      { element_token: "s1:3", role: "text", is_password: true },
     ],
   });
-  const foregroundTools = new Set(["click", "type_text", "hotkey", "press_key"]);
-  const baseDeps = {
+  const deps: GuardDeps = {
     foreignPids: new Set([999]),
-    sessionTools: SESSION_TOOLS,
-    isBrowserOnly: (tool: string) => tool.startsWith("browser_") || tool === "get_browser_state" || tool === "page",
-    mutatingTools: MUTATING_COMPUTER_TOOLS,
-    foregroundTools,
-    validateMutation: (args: Readonly<Record<string, unknown>>) => tracker.validateMutation("c1", args),
+    withheld: () => undefined,
+    validateMutation: (args) => tracker.validateMutation("c1", args),
   };
-
-  // Supports { tool, args } and shorthand { click: { ... }, delay_ms } while inheriting top-level pid/window_id/delivery_mode.
-  const steps = extractRunSteps({
-    pid: 100,
-    window_id: 1,
-    delivery_mode: "background",
-    steps: [
-      { tool: "click", args: { element_token: "tok_ok" } },
-      { type_text: { role: "textfield", name: "Search", text: "hi" }, delay_ms: 150 },
-    ],
-  });
-  assert.equal(steps.length, 2);
-  assert.equal(steps[0]?.tool, "click");
-  assert.equal(steps[0]?.args.pid, 100);
-  assert.equal(steps[1]?.tool, "type_text");
-  assert.equal(steps[1]?.args.delivery_mode, "background");
-  assert.deepEqual(extractHotkeyKeys({ modifiers: ["cmd", "ctrl"], key: "q" }), ["cmd", "ctrl", "q"]);
-
-  // Background batch does not require foreground wait; foreground_fallback flips it to true.
-  const okBg = inspectRunSteps({ pid: 100, window_id: 1, delivery_mode: "background", steps: [{ click: { element_token: "tok_ok" } }] }, baseDeps);
-  assert.equal(okBg.ok, true);
-  if (okBg.ok) {
-    assert.equal(okBg.hasMutating, true);
-    assert.equal(okBg.needsForegroundWait, false);
-  }
-  const okFallback = inspectRunSteps(
-    { pid: 100, window_id: 1, delivery_mode: "background", foreground_fallback: true, steps: [{ click: { element_token: "tok_ok" } }] },
-    baseDeps,
-  );
-  assert.equal(okFallback.ok && okFallback.needsForegroundWait, true);
-
-  // Blocks session lifecycle tools and browser-only tools inside substeps.
-  const badSession = inspectRunSteps({ steps: [{ tool: "end_session", args: {} }] }, baseDeps);
-  assert.equal(!badSession.ok && badSession.code, "NOT_AVAILABLE");
-  const badBrowser = inspectRunSteps({ steps: [{ browser_click: { ref: "p1:1" } }] }, baseDeps);
-  assert.equal(!badBrowser.ok && badBrowser.code, "USE_BROWSER_TOOL");
-
-  // Blocks dangerous hotkeys in both `hotkey` and `press_key` + `modifiers`, even with sibling metadata keys.
-  const badHotkey = inspectRunSteps({ steps: [{ hotkey: { keys: ["ctrl", "cmd", "q"] }, delay_ms: 50 }] }, baseDeps);
-  assert.equal(!badHotkey.ok && badHotkey.code, "HOTKEY_BLOCKED");
-  const badPressKey = inspectRunSteps({ steps: [{ press_key: { key: "q", modifiers: ["Command", "Control"] } }] }, baseDeps);
-  assert.equal(!badPressKey.ok && badPressKey.code, "HOTKEY_BLOCKED");
-
-  // Blocks targeting another person's browser pid either at top level or inside a step.
-  const badTopPid = inspectRunSteps({ pid: 999, steps: [{ click: { x: 1, y: 1 } }] }, baseDeps);
-  assert.equal(!badTopPid.ok && badTopPid.code, "FOREIGN_WINDOW");
-  const badStepPid = inspectRunSteps({ steps: [{ tool: "click", args: { pid: 999, x: 1, y: 1 } }] }, baseDeps);
-  assert.equal(!badStepPid.ok && badStepPid.code, "FOREIGN_WINDOW");
-
-  // Blocks secure password field tokens inside substeps while still allowing role/name targeting.
-  const badPw = inspectRunSteps({ pid: 100, window_id: 1, steps: [{ tool: "type_text", args: { element_token: "tok_pw", text: "s" } }] }, baseDeps);
-  assert.equal(!badPw.ok && badPw.code, "SECURE_FIELD_BLOCKED");
-  const okByName = inspectRunSteps({ pid: 100, window_id: 1, steps: [{ click: { role: "button", name: "Submit" } }] }, baseDeps);
-  assert.equal(okByName.ok, true);
-
-  // `extractBatchObservation` extracts real observe payloads and ignores empty/failed/echo-only payloads.
-  const stepTargets = extractRunSteps({ steps: [{ click: { pid: 100, window_id: 1, x: 5, y: 5 } }] });
-  const goodObs = extractBatchObservation(
-    { steps: [{ ok: true }], observe: { elements: [{ element_token: "tok_new", role: "AXButton" }] } },
-    { observe: { include_screenshot: false } },
-    stepTargets,
-  );
-  assert.equal(goodObs?.pid, 100);
-  assert.equal(goodObs?.windowId, 1);
-  assert.equal(extractBatchObservation({ steps: [{ element_token: "tok_echo" }] }, { observe: {} }, stepTargets), undefined);
-  assert.equal(extractBatchObservation({ observe: { ok: false, error: "window closed" } }, { observe: {} }, stepTargets), undefined);
-  assert.equal(extractBatchObservation({ observe: {} }, { observe: {} }, stepTargets), undefined);
+  const code = (tool: string, args: Record<string, unknown>) => checkCall(tool, args, deps)?.code;
+  const win = { pid: 100, window_id: 1 };
+  const target = { kind: "window", ...win };
+  assert.equal(code("press_key", { ...win, key: "q", modifiers: ["Command", "Control"] }), "HOTKEY_BLOCKED");
+  assert.equal(code("press_key", { ...win, key: "cmd+ctrl+q" }), "HOTKEY_BLOCKED");
+  assert.equal(code("press_key", { ...win, key: "c", modifiers: ["cmd"] }), undefined);
+  for (const apple of ["Apple", " apple ", "", "\uf8ff"]) assert.equal(code("invoke_menu", { ...win, path: [apple, "Lock Screen"] }), "MENU_BLOCKED", apple);
+  assert.equal(code("invoke_menu", { ...win, path: ["File", "New"] }), undefined);
+  assert.equal(code("click", { pid: 999, x: 1, y: 1 }), "FOREIGN_WINDOW");
+  assert.equal(code("get_window_state", { target: { kind: "window", pid: 999, window_id: 3 } }), "FOREIGN_WINDOW");
+  assert.equal(code("type_text", { ...win, element_token: "s1:2", text: "s" }), "SECURE_FIELD_BLOCKED");
+  assert.equal(code("type_text", { ...win, element_token: "s1:3", text: "s" }), "SECURE_FIELD_BLOCKED");
+  assert.equal(code("click", { target, x: 20, y: 20 }), "SECURE_FIELD_BLOCKED");
+  assert.equal(code("click", { target, element_token: "s1:1" }), undefined);
 });
 
-test("parseHealthReport and parseUpdateCheck parse cua-driver v1 diagnostics and release status", () => {
-  const health = parseHealthReport(
-    JSON.stringify({
+test("a batch's read counts only when there is a tree in it: an empty one would forget the password fields", () => {
+  const state = { pid: 1, window_id: 2, snapshot_id: "s2" };
+  assert.equal(batchObservation({ observation: { ok: true, state } }), undefined);
+  assert.equal(batchObservation({ observation: { ok: false, error: "window closed", state: { ...state, elements: [] } } }), undefined);
+  assert.equal(batchObservation({ steps: [{ element_token: "tok_echo" }] }), undefined);
+  assert.equal(batchObservation({ observation: { ok: true, state: { ...state, elements: [] } } })?.snapshot_id, "s2");
+});
+
+test("the driver's health report says which permission is missing, and the hints of what else failed", () => {
+  const check = (name: string, status: string, hint?: string) => ({ name, status, message: "…", ...(hint ? { hint } : {}) });
+  assert.deepEqual(
+    readHealth({
       schema_version: "1",
-      driver_version: "v0.69.2",
       overall: "degraded",
       checks: [
-        { name: "tcc_accessibility", status: "pass", message: "granted" },
-        { name: "tcc_screen_recording", status: "fail", message: "missing", hint: "Grant Screen Recording in System Settings" },
-        { name: "virtual_display", status: "warn", message: "fallback", hint: "Display driver needs restart" },
+        check("tcc_accessibility", "pass"),
+        check("tcc_screen_recording", "fail", "Grant Screen Recording in System Settings"),
+        check("virtual_display", "fail", "Display driver needs restart"),
+        check("session_bus", "skip", "not on this system"),
       ],
     }),
+    { healthOverall: "degraded", accessibility: true, screenRecording: false, healthHints: ["Display driver needs restart"] },
   );
-  assert.deepEqual(health, {
-    version: "0.69.2",
-    overall: "degraded",
-    accessibility: true,
-    screenRecording: false,
-    hints: ["Display driver needs restart"],
-  });
-
-  const upd = parseUpdateCheck(JSON.stringify({ current_version: "v0.69.2", latest_version: "v0.70.2", update_available: true }));
-  assert.deepEqual(upd, { currentVersion: "0.69.2", latestVersion: "0.70.2", updateAvailable: true });
-  assert.deepEqual(parseUpdateCheck(JSON.stringify({ current_version: "0.70.2", latest_version: "v0.70.2", update_available: true })), {
-    currentVersion: "0.70.2",
-    latestVersion: "0.70.2",
-    updateAvailable: false,
-  });
-  assert.equal(parseUpdateCheck(JSON.stringify({ error: "offline", update_available: true })), undefined);
-  assert.equal(parseUpdateCheck("[]"), undefined);
-  assert.equal(parseHealthReport("not json"), undefined);
-  assert.equal(parseUpdateCheck("not json"), undefined);
+  assert.deepEqual(readHealth(undefined), {});
 });

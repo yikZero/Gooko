@@ -454,7 +454,7 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
   // src/server.ts, src/conversations.ts and src/gooko.ts load (without starting) nearly everything src/main.ts does.
   const smokeEntries = [
     join(server, "src", "release.ts"),
-    join(server, "src", "mcp-stdio.ts"),
+    join(server, "src", "cua-client.ts"),
     join(server, "src", "server.ts"),
     join(server, "src", "conversations.ts"),
     join(server, "src", "gooko.ts"),
@@ -482,6 +482,11 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
     execFileSync(node, [join(server, "src", "mcp", "login-worker.ts"), "none"], {
       env: { PATH: "/usr/bin:/bin", HOME: tmpdir(), PI_CODING_AGENT_DIR: smokePiDir },
       stdio: ["ignore", "ignore", "inherit"],
+    });
+    // Code for a person's browser has Playwright. Nobody sends it any, and it ends.
+    execFileSync(node, [join(server, "src", "browser-code-worker.ts")], {
+      env: { PATH: "/usr/bin:/bin", HOME: tmpdir() },
+      stdio: ["ignore", "inherit", "inherit"],
     });
     // An agent starts, opens a new conversation's store and ends with its input. It wants a model it could use; none is asked.
     execFileSync(node, [join(server, "src", "agent", "start.ts"), JSON.stringify({ sessionDir: smokePiDir })], {

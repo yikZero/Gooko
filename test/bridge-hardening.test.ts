@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { formatBridgeJson, isBridgeErrorValue, isFailedBridgeDetails, markBridgeDetails, serializeBridgeJson } from "../extensions/bridge-format.ts";
-import { BROWSER_TOOLS } from "../src/browser-control.ts";
+import { BROWSER_TOOLS } from "../src/browser-tools.ts";
 import { boundComputerData } from "../src/computer-control.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";

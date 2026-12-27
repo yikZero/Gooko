@@ -89,6 +89,7 @@ export function ControlSetupCard({
     if (failed) return t("automation.setup.failedOther");
     if (state?.phase === "downloading") return t("automation.setup.downloading", { percent: state.percent });
     if (state?.phase === "installing") return t("automation.setup.installing");
+    if (computer.updateAvailable) return t("automation.setup.driverUpdateWhy", { version: computer.version ?? "" });
     return isLocal ? t("automation.setup.driverWhy") : t("automation.setup.driverWhyRemote", { host: hostName });
   };
   // macOS asks for nothing there: the way in is shown before anything was clicked, and gone once Accessibility is on.
@@ -104,7 +105,7 @@ export function ControlSetupCard({
   };
   const rows: Record<ControlStepId, { title: string; text: string; action?: ReactNode }> = {
     driver: {
-      title: t("automation.setup.driver"),
+      title: t(computer.updateAvailable ? "automation.setup.driverUpdate" : "automation.setup.driver"),
       text: driverText(),
       action: !setup ? (
         <>
@@ -117,7 +118,7 @@ export function ControlSetupCard({
             {failed === "other" && screenSharing}
             {failed === "other" && copyButton}
             <Button size="sm" variant="primary" onClick={() => install.mutate(undefined, { onError })}>
-              {failed ? t("settings.retry") : t("automation.setup.install")}
+              {failed ? t("settings.retry") : t(computer.updateAvailable ? "automation.setup.update" : "automation.setup.install")}
             </Button>
           </>
         )

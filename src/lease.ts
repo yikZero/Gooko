@@ -72,6 +72,21 @@ export class LeaseManager {
     return { ok: true, lease };
   }
 
+  /** Runs `work` with `holder`'s lease kept however long it takes: its time starts over when the work ends. */
+  async during<T>(resource: ResourceName, holder: string, work: () => Promise<T>): Promise<T> {
+    // One given back or taken away meanwhile stays that way.
+    const renew = () => {
+      if (this.#leases.get(resource)?.holder === holder) this.acquire(resource, holder);
+    };
+    const timer = setInterval(renew, DEFAULT_LEASE_TTL_MS / 4).unref();
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+      renew();
+    }
+  }
+
   release(resource: ResourceName, holder: string): boolean {
     const existing = this.#leases.get(resource);
     if (!existing || existing.holder !== holder) return false;
@@ -91,14 +106,6 @@ export class LeaseManager {
 
   inspect(resource: ResourceName, now = Date.now()): LeaseInfo | undefined {
     return this.#active(resource, now);
-  }
-
-  /** Whether anyone but `holder` has a browser right now. */
-  browserInUse(holder?: string, now = Date.now()): boolean {
-    return [...this.#leases.keys()].some((resource) => {
-      const lease = resource.startsWith("browser:") ? this.#active(resource, now) : undefined;
-      return lease !== undefined && lease.holder !== holder;
-    });
   }
 
   #active(resource: ResourceName, now: number): LeaseInfo | undefined {

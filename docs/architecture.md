@@ -21,7 +21,7 @@ host Mac
 │  │   over the agent's own stdin and stdout, no socket                        │
 │  ├─ projects, sessions, worktrees (src/projects/, src/sessions/)             │
 │  ├─ routines (src/routines/), PR follow-up, memory upkeep (src/memory/)      │
-│  ├─ hosted computer and browser control (src/cua-daemon.ts, src/browser-*)   │
+│  ├─ hosted computer and browser control (src/computer-*, src/browser-*)      │
 │  └─ client API: WebSocket over TLS, paired devices (src/server.ts)           │
 │                                                                             │
 │ agents × N  (src/agent/worker.ts; cwd = a worktree, a project folder or an  │

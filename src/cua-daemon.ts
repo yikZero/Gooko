@@ -1,35 +1,37 @@
-// The cua-driver daemon behind the computer and everyone's browser. Gooko runs it under launchd with a policy of its
-// own (cua.ai/docs/cua-driver/guides/permissions): the driver checks every call against it, also the calls a
-// `run_script` or `run_steps` makes inside the driver, which Gooko's own checks (src/computer-batch.ts) never see.
-// The policy refuses the lock/logout/sleep/shutdown chords and the tools that change the driver for everyone.
-
+// The cua-driver daemon behind the computer. Gooko runs it under launchd with a policy of its own
+// (cua.ai/docs/cua-driver/guides/permissions): the driver checks every call against it, whoever makes it, also past
+// Gooko's own checks (src/computer-batch.ts). The policy refuses the ways to lock the Mac, log out, sleep and shut down,
+// the browser tools (src/browser-control.ts has its own way) and changing the driver for everyone.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
+import { isDriverRelease } from "./cua-binary.ts";
+import { CUA_DRIVER_VERSION } from "./shared/cua-driver.ts";
 import { safeTail } from "./shared/message-format.ts";
 import { isRunning, signalProcess } from "./signals.ts";
+import { until } from "./until.ts";
 
 const execFileAsync = promisify(execFile);
 
 /** The LaunchAgent label cua-driver's own docs give the daemon: `cua-driver mcp` starts this job when it is down. */
 export const CUA_DAEMON_LABEL = "com.trycua.cua-driver";
-/** Tools that change the driver for everyone on this Mac. */
-const DENIED_TOOLS = ["install_extension", "install_ffmpeg", "set_config"];
+/** The driver's own way into web pages: they go through src/browser-control.ts. */
+export const DRIVER_BROWSER_TOOLS: ReadonlySet<string> = new Set(["browser_prepare", "browser_cdp", "get_browser_state"]);
+const DENIED_TOOLS = ["set_config", ...DRIVER_BROWSER_TOOLS];
 const MARK = "Written by Gooko (src/cua-daemon.ts)";
 
 const quote = (s: string) => JSON.stringify(s);
 const regoSet = (items: readonly string[]) => `{${items.map(quote).join(", ")}}`;
 
-/** The Rego policy: everything is allowed but the denied tools and a blocked chord in `hotkey` or `press_key`. */
+/** The Rego policy: everything is allowed but the denied tools, a blocked chord and the Apple menu, where the same is. */
 export function driverPolicy(): string {
   const aliases = Object.entries(HOTKEY_ALIASES)
     .map(([from, to]) => `${quote(from)}: ${quote(to)}`)
     .join(", ");
-  return `# ${MARK}. Read once when the cua-driver daemon starts.
+  return `# ${MARK} for cua-driver ${CUA_DRIVER_VERSION}. Read once when its daemon starts.
 package cua.policy
 
 import rego.v1
@@ -45,6 +47,7 @@ default allow := false
 allow if {
 \tnot input.tool in denied_tools
 \tnot blocked_chord
+\tnot apple_menu
 }
 
 key_name(k) := aliases[k]
@@ -52,12 +55,6 @@ key_name(k) := aliases[k]
 key_name(k) := k if not aliases[k]
 
 chord_part(raw) := key_name(lower(trim_space(raw)))
-
-chord_keys contains chord_part(p) if {
-\tsome k in input.arguments.keys
-\tsome p in split(k, "+")
-\ttrim_space(p) != ""
-}
 
 chord_keys contains chord_part(p) if {
 \tsome p in split(input.arguments.key, "+")
@@ -71,8 +68,13 @@ chord_keys contains chord_part(p) if {
 }
 
 blocked_chord if {
-\tinput.tool in {"hotkey", "press_key"}
+\tinput.tool == "press_key"
 \tconcat("+", sort(chord_keys)) in blocked_chords
+}
+
+apple_menu if {
+\tinput.tool == "invoke_menu"
+\tlower(trim_space(input.arguments.path[0])) in {"apple", "", "\uf8ff"}
 }
 `;
 }
@@ -81,8 +83,7 @@ const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 
 /**
  * The daemon's LaunchAgent, as cua-driver's docs describe it, with the policy in its environment. Without its
- * permissions gate: that one refuses the browser's tools too, which need no permission, and opens a guide of its own.
- * What does need them Gooko refuses itself (src/computer-control.ts).
+ * permissions gate, which opens a guide of its own: Gooko asks for the permissions (src/computer-driver.ts).
  */
 export function daemonPlist(bin: string, policyPath: string, logPath: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -157,15 +158,6 @@ async function status(bin: string, socket?: string): Promise<DaemonStatus> {
   return parseDaemonStatus(`${stdout}\n${stderr}`);
 }
 
-async function until(check: () => Promise<boolean>, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    if (await check()) return true;
-    if (Date.now() > deadline) return false;
-    await sleep(300);
-  }
-}
-
 /** Starts a throwaway daemon on its own socket with `policy`: undefined when the driver loads it, else why not. */
 export async function checkPolicy(bin: string, policy: string): Promise<string | undefined> {
   const dir = mkdtempSync(join(tmpdir(), "gooko-cua-"));
@@ -205,12 +197,25 @@ export async function stopDaemon(bin: string, socket: string): Promise<void> {
 }
 
 /**
+ * The policy for a driver without a daemon of Gooko's: off a Mac `cua-driver mcp` acts itself, and reads the policy named
+ * in the environment it is started with.
+ */
+export function writeDriverPolicy(serverDir: string): string {
+  const path = join(serverDir, "cua-driver-policy.rego");
+  writeFileSync(path, driverPolicy());
+  return path;
+}
+
+const OTHER_RELEASE = "waits for its release";
+
+/**
  * Makes the running daemon the one Gooko means: launchd's job with the current policy. Leaves alone a daemon that already is
  * one; otherwise checks the policy on a throwaway daemon, writes it and the LaunchAgent, and restarts the daemon (a
  * few seconds, before this server has a driver connection). Never replaces a LaunchAgent that is not Gooko's.
  */
 export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<string> {
   if (!bin.includes(".app/Contents/MacOS/")) return `skipped: ${bin} is not CuaDriver.app (its permissions belong to the app)`;
+  if (!(await isDriverRelease(bin))) return `${OTHER_RELEASE}: ${bin} is not ${CUA_DRIVER_VERSION}`;
   const policyPath = join(serverDir, "cua-driver-policy.rego");
   const plistPath = join(homedir(), "Library", "LaunchAgents", `${CUA_DAEMON_LABEL}.plist`);
   const policy = driverPolicy();
@@ -226,7 +231,7 @@ export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<s
   const refused = await checkPolicy(bin, policy);
   if (refused) return `policy not applied, cua-driver refused it: ${refused}`;
   mkdirSync(dirname(plistPath), { recursive: true });
-  writeFileSync(policyPath, policy);
+  writeDriverPolicy(serverDir);
   writeFileSync(plistPath, plist);
 
   const domain = `gui/${process.getuid?.() ?? 501}`;
@@ -243,12 +248,7 @@ export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<s
     10_000,
   );
   if (!started) return "launchctl could not start the daemon's job";
-  let loaded: string | undefined;
-  await until(async () => {
-    const s = await status(bin);
-    loaded = s.running && s.policyActive ? (s.policySha ?? "") : undefined;
-    return loaded !== undefined;
-  }, 15_000);
+  const loaded = await until(async () => ((now) => now.running && now.policyActive && (now.policySha ?? ""))(await status(bin)), 15_000);
   if (loaded === undefined) return "the daemon did not come back with the policy";
   writeFileSync(shaPath, `${loaded}\n`);
   return "restarted with the policy";
@@ -264,11 +264,16 @@ export async function restartCuaDaemon(bin: string): Promise<boolean> {
     () => false,
   );
   // The old one still answers for a moment after it was told to stop.
-  return asked && (await until(async () => ((now) => now.running && now.pid !== before)(await status(bin)), 15_000));
+  return asked && (await until(async () => ((now) => now.running && now.pid !== before)(await status(bin)), 15_000)) === true;
+}
+
+export interface DriverPermissions {
+  readonly accessibility: boolean;
+  readonly screenRecording: boolean;
 }
 
 /** The driver's permissions as its own app has them; asks for nothing. Undefined: it did not say. */
-export async function driverPermissions(bin: string): Promise<{ accessibility: boolean; screenRecording: boolean } | undefined> {
+export async function driverPermissions(bin: string): Promise<DriverPermissions | undefined> {
   try {
     const { stdout } = await execFileAsync(bin, ["permissions", "status", "--json"], { timeout: 10_000 });
     const answer = JSON.parse(stdout) as { accessibility?: unknown; screen_recording?: unknown };
@@ -303,7 +308,7 @@ export class CuaDaemonKeeper {
     return restartCuaDaemon(bin);
   }
 
-  /** The driver is gone: one installed again there is another one. */
+  /** The driver is gone or replaced: what is there next is another one. */
   forget(): void {
     this.#done.clear();
   }
@@ -315,7 +320,9 @@ export class CuaDaemonKeeper {
         .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
         .then((outcome) => {
           if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
-          if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();
+          // Gooko connects to no other release: the next to ask has the right one.
+          if (outcome.startsWith(OTHER_RELEASE)) this.#done.delete(bin);
+          else if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();
         });
       this.#done.set(bin, done);
     }

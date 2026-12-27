@@ -33,8 +33,8 @@ are used when they are found on the server's `PATH`, which it takes from your lo
 |---|---|
 | Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
 | Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
-| Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
-| Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
+| Computer control | [cua-driver](https://github.com/trycua/cua) in the one release Gooko works with (Settings → Browser & computer use installs it and updates it), with Accessibility and Screen Recording allowed |
+| Browser control (a dedicated Chrome per person) | Google Chrome, Microsoft Edge or Brave |
 | Reminders, Calendar and Shortcuts (Settings → Integrations, off by default) | The server on a Mac, with access to them allowed when macOS asks |
 | Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
 | Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
@@ -60,8 +60,8 @@ Saved secrets are sealed under a master key that is, on a Mac, one item in your 
 with the service `gooko.vault` and the account `master-key-v1` (`src/vault/master-key.ts`). `GOOKO_VAULT_KEY` or
 `GOOKO_VAULT_KEY_FILE` (below) put it elsewhere. Without the key, saved secrets cannot be opened.
 
-The dedicated browser keeps one Chrome profile per person in
-`~/Library/Application Support/CuaDriver/BrowserProfiles/<id>` (`src/browser-control.ts`).
+The dedicated browser keeps one Chrome profile per person in `~/.gooko/users/<id>/browser`. Up to Gooko 0.8 it was
+`~/Library/Application Support/CuaDriver/BrowserProfiles/<id>`, which nothing reads any more.
 
 ## Uninstall the app
 

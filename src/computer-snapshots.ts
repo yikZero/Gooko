@@ -1,6 +1,10 @@
 // What the agent has read of each window, per conversation: the element tokens it may act on, and the password fields
 // it may not type into (by token or by point). Kept from cua-driver's structured reads (src/computer-control.ts).
 
+import { record } from "./computer-errors.ts";
+
+type Read = Readonly<Record<string, unknown>>;
+
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -14,18 +18,36 @@ export interface ReadScope {
   readonly max_depth?: number;
 }
 
+/** Each is a few numbers; a call names one of the last few. */
+const MAX_CAPTURES = 200;
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Where a password field is. */
+interface SecureField {
+  /** In points. */
+  readonly screen: Rect | undefined;
+  /**
+   * Its place in the window's picture, as parts of the picture's size: a point on a window counts in the pixels of its
+   * last picture, which has another size from read to read, or of the one the caller names: an earlier one
+   * (`capture_id`), or a copy of another size (`coordinate_space`). Without a place (it was read without a picture) no
+   * point on the window is taken until a read says where it is.
+   */
+  readonly picture: Rect | undefined;
+}
+
 interface WindowSnapshotState {
   conversationId: string;
   pidKey: string;
   windowKey: string;
-  /** Every token the read named; asked only for one that is not `<snapshot_id>:<row>`. */
-  tokens: Set<string>;
-  /** The read's `snapshot_id`: cua-driver's tokens are `<snapshot_id>:<row>`. */
+  /** The read's `snapshot_id`, until an action makes it old: cua-driver's tokens are `<snapshot_id>:<row>`. */
   snapshotId: string | undefined;
-  secureTokens: Set<string>;
-  secureFrames: Rect[];
-  /** The labels of the password fields seen, lowercased: a step may name its target instead of giving a token. */
-  secureLabels: Set<string>;
+  secureFields: readonly SecureField[];
+  /** The size of the last picture of the window. */
+  picture: Size | undefined;
   /**
    * What each row of the current snapshot was seen to be: true, a password field. A read's `elements` say it, and a diff
    * adds to what the read before it said. A row seen to be something else takes a token.
@@ -43,103 +65,56 @@ interface WindowSnapshotState {
   /** The `snapshot_id` of the last read recorded, kept when an action stales the tokens: the base a diff must have. */
   lastSnapshotId: string | undefined;
   scope: ReadScope;
-  observedAt: number;
 }
 
 /** A `since` read: only the rows that changed, under a new snapshot id. */
-function isDiffRead(payload: unknown): boolean {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const p = payload as Record<string, unknown>;
-  return typeof p.tree_diff === "string" || (p.diff_counts !== undefined && p.diff_counts !== null);
-}
-
-/** Words that name a password field (shared with `inspectRunScript`). */
-export const SECURE_HINT = /password|passcode|passwort|secure ?text ?field|密码|口令/i;
+const isDiffRead = (read: Read): boolean => typeof read.tree_diff === "string" || record(read.diff_counts) !== undefined;
 
 /** A read narrowed by its scope or cut at its limit: what it does not list may still be on screen. */
-const narrowed = (payload: unknown, scope: ReadScope | undefined) =>
-  scope?.query !== undefined ||
-  scope?.max_elements !== undefined ||
-  scope?.max_depth !== undefined ||
-  (payload as Record<string, unknown> | undefined)?.truncated === true;
+const narrowed = (read: Read, scope: ReadScope) =>
+  scope.query !== undefined || scope.max_elements !== undefined || scope.max_depth !== undefined || read.truncated === true;
 
-const reindexed = (payload: unknown) => /^\s*reindexed:/m.test(String((payload as Record<string, unknown>).tree_diff ?? ""));
+const reindexed = (read: Read) => /^\s*reindexed:/m.test(String(read.tree_diff ?? ""));
 
 /**
- * cua-driver 0.78 reads a window as Markdown alone unless asked, and Markdown does not say which field is a password
+ * cua-driver reads a window as Markdown alone unless asked, and Markdown does not say which field is a password
  * field: the structured elements are asked for too. The agent still gets the text.
  */
 export function withElements(args: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return args.tree_format === "elements" || args.tree_format === "both" ? { ...args } : { ...args, tree_format: "both" };
 }
 
+function sizeOf(raw: unknown, width: string, height: string): Size | undefined {
+  const { [width]: w, [height]: h } = record(raw) ?? {};
+  return typeof w === "number" && typeof h === "number" && w > 0 && h > 0 ? { width: w, height: h } : undefined;
+}
+
+const partOf = (r: Rect | undefined, size: Size | undefined): Rect | undefined =>
+  r && size && { x: r.x / size.width, y: r.y / size.height, width: r.width / size.width, height: r.height / size.height };
+
 function pointInRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
 }
 
-function parseRect(raw: unknown): Rect | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const o = raw as Record<string, unknown>;
-  const x = typeof o.x === "number" ? o.x : typeof o.left === "number" ? o.left : undefined;
-  const y = typeof o.y === "number" ? o.y : typeof o.top === "number" ? o.top : undefined;
-  const width = typeof o.width === "number" ? o.width : typeof o.w === "number" ? o.w : undefined;
-  const height = typeof o.height === "number" ? o.height : typeof o.h === "number" ? o.h : undefined;
-  if (x === undefined || y === undefined || width === undefined || height === undefined) return undefined;
-  if (width <= 0 || height <= 0) return undefined;
-  return { x, y, width, height };
+const sameRect = (a: Rect | undefined, b: Rect | undefined) => a?.x === b?.x && a?.y === b?.y && a?.width === b?.width && a?.height === b?.height;
+
+/** A rectangle as the driver writes it. */
+function rectOf(raw: unknown): Rect | undefined {
+  const { x, y, w, h } = record(raw) ?? {};
+  return typeof x === "number" && typeof y === "number" && typeof w === "number" && typeof h === "number" && w > 0 && h > 0
+    ? { x, y, width: w, height: h }
+    : undefined;
 }
 
-function collectObservationTokens(
-  node: unknown,
-  tokens: Set<string>,
-  secureTokens: Set<string>,
-  secureFrames: Rect[],
-  secureLabels?: Set<string>,
-  depth = 0,
-): void {
-  if (!node || typeof node !== "object" || depth > 24) return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectObservationTokens(item, tokens, secureTokens, secureFrames, secureLabels, depth + 1);
-    return;
-  }
-  const obj = node as Record<string, unknown>;
-  const token =
-    typeof obj.element_token === "string" ? obj.element_token : typeof obj.token === "string" ? obj.token : typeof obj.ref === "string" ? obj.ref : undefined;
-  // cua-driver's `elements` say `role: "AXTextField", subrole: "AXSecureTextField"` for a password field.
-  const role = [obj.role, obj.ax_role, obj.subrole]
-    .map((v) => (typeof v === "string" ? v : ""))
-    .join(" ")
-    .toLowerCase();
-  const isSecure = obj.secure === true || obj.is_secure === true || role.includes("securetextfield") || role.includes("password");
+/** macOS says it by the subrole, Linux by the role (`password text`), Windows by a flag. */
+const isPassword = (element: Read): boolean =>
+  element.is_password === true || [element.role, element.subrole].some((role) => typeof role === "string" && /securetextfield|password/i.test(role));
 
-  if (token) {
-    tokens.add(token);
-    if (isSecure) secureTokens.add(token);
-  }
-  if (isSecure) {
-    const rect = parseRect(obj.frame ?? obj.bounds ?? obj.rect ?? obj);
-    if (rect) secureFrames.push(rect);
-    for (const label of [obj.label, obj.title, obj.name]) if (typeof label === "string" && label.trim()) secureLabels?.add(label.trim().toLowerCase());
-  }
-  for (const val of Object.values(obj)) {
-    if (val && typeof val === "object") collectObservationTokens(val, tokens, secureTokens, secureFrames, secureLabels, depth + 1);
-  }
-}
+const listOf = (value: unknown): Read[] => (Array.isArray(value) ? value.map((entry) => record(entry) ?? {}) : []);
 
-/**
- * The `snapshot_id` of a cua-driver window read: in its structured content, or in the header line of its text
- * (`window_id=… pid=… elements=… snapshot_id=s00000002 …`). A diff read (`since`) has a new one too.
- */
-function observationSnapshotId(payload: unknown): string | undefined {
-  if (typeof payload === "string") return /(?:^|\s)snapshot_id=([A-Za-z0-9_-]+)/.exec(payload.slice(0, 2_000))?.[1];
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
-  const id = (payload as Record<string, unknown>).snapshot_id;
-  return typeof id === "string" && id ? id : undefined;
-}
-
-/** The row a token of this snapshot names. */
-function rowOf(token: string, snapshotId: string | undefined): string | undefined {
-  if (snapshotId === undefined || !token.startsWith(`${snapshotId}:`)) return undefined;
+/** The row a token names in the read `snapshotId`. */
+function rowIn(snapshotId: string | undefined, token: unknown): string | undefined {
+  if (snapshotId === undefined || typeof token !== "string" || !token.startsWith(`${snapshotId}:`)) return undefined;
   const row = token.slice(snapshotId.length + 1);
   return /^(?:0|[1-9]\d*)$/.test(row) ? row : undefined;
 }
@@ -147,79 +122,96 @@ function rowOf(token: string, snapshotId: string | undefined): string | undefine
 /** Tracks observed element tokens, secure/password fields, and last read scope per (conversation, window). */
 export class SnapshotTracker {
   readonly #windows = new Map<string, WindowSnapshotState>();
+  /** Of each conversation, the last picture of the whole screen, which a point on the screen counts in, and the screen in points. */
+  readonly #desktops = new Map<string, { readonly picture: Size; readonly screen: Size }>();
+  /** The sizes of the last pictures by their `capture_id`, the newest last. */
+  readonly #captures = new Map<string, Size>();
 
   #key(conversationId: string, pid: unknown, windowId: unknown): string {
     return `${conversationId}:${String(pid ?? "_")}:${String(windowId ?? "_")}`;
   }
 
   recordObservation(conversationId: string, pid: unknown, windowId: unknown, payload: unknown, scope?: ReadScope): void {
-    const pidKey = String(pid ?? "_");
-    const windowKey = String(windowId ?? "_");
     const key = this.#key(conversationId, pid, windowId);
     const prev = this.#windows.get(key);
-    const tokens = new Set<string>();
-    const secureTokens = new Set<string>();
-    const secureFrames: Rect[] = [];
-    const secureLabels = new Set<string>();
-    collectObservationTokens(payload, tokens, secureTokens, secureFrames, secureLabels);
-    let snapshotId = observationSnapshotId(payload);
-    const rowsOf = (all: Set<string>, secure: boolean) =>
-      [...all].flatMap((token): [string, boolean][] => {
-        const row = rowOf(token, snapshotId);
-        return row === undefined ? [] : [[row, secure]];
-      });
-    // Only `elements` say what a row is: `focused_element` names one without saying that it is a password field.
-    const elements = (payload as Record<string, unknown> | undefined)?.elements;
-    const listed = new Set<string>();
-    collectObservationTokens(elements, listed, new Set(), []);
-    let rows = new Map([...rowsOf(listed, false), ...rowsOf(secureTokens, true)]);
-    let unlisted = !Array.isArray(elements);
-    let needsFullRead = false;
-    const diff = isDiffRead(payload);
-    const partial = narrowed(payload, scope ?? prev?.scope);
-    const whole = !partial && (diff ? prev?.whole === true : Array.isArray(elements));
-    // What a read does not cover may still be on screen: the password fields seen before stay blocked by point and name.
-    if (prev && (diff || partial)) {
-      secureFrames.push(...prev.secureFrames.filter((r) => !secureFrames.some((f) => JSON.stringify(f) === JSON.stringify(r))));
-      for (const label of prev.secureLabels) secureLabels.add(label);
+    const read = record(payload) ?? {};
+    const id = typeof read.snapshot_id === "string" && read.snapshot_id ? read.snapshot_id : undefined;
+    const elements = listOf(read.elements);
+    let rows = new Map<string, boolean>();
+    const secureFields: SecureField[] = [];
+    const picture = this.#pictureOf(read);
+    // `observations` are what the window only shows: they have no token, but a place.
+    for (const element of [...elements, ...listOf(read.observations)]) {
+      const row = rowIn(id, element.element_token);
+      if (row !== undefined) rows.set(row, isPassword(element));
+      if (!isPassword(element)) continue;
+      const field = { screen: rectOf(element.frame), picture: partOf(rectOf(element.screenshot_frame), picture) };
+      if (field.screen || element.screenshot_frame !== undefined) secureFields.push(field);
     }
-    // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here (a
-    // run_script read in between, or none at all), or it renumbered rows that may hold a password field, nothing is
-    // taken until a full read.
+    let unlisted = !Array.isArray(read.elements);
+    let needsFullRead = false;
+    const diff = isDiffRead(read);
+    const partial = narrowed(read, scope ?? prev?.scope ?? {});
+    const whole = !partial && (diff ? prev?.whole === true : Array.isArray(read.elements));
+    // What a read does not cover may still be on screen: the password fields seen before stay blocked by point.
+    if (prev && (diff || partial)) {
+      const again = (old: SecureField) => secureFields.some((f) => sameRect(f.screen, old.screen) && (!old.picture || sameRect(f.picture, old.picture)));
+      secureFields.push(...prev.secureFields.filter((old) => !again(old)));
+    }
+    // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here,
+    // or it renumbered rows that may hold a password field, nothing is taken until a full read.
     if (diff) {
-      const base = (payload as Record<string, unknown>).since;
-      const renumbered = reindexed(payload);
+      const renumbered = reindexed(read);
       const noPassword = prev?.whole === true && ![...prev.rows.values()].includes(true);
-      if (prev) for (const t of prev.secureTokens) secureTokens.add(t);
-      if (!prev || prev.needsFullRead || base !== prev.lastSnapshotId || (renumbered && !noPassword)) needsFullRead = true;
+      if (!prev || prev.needsFullRead || read.since !== prev.lastSnapshotId || (renumbered && !noPassword)) needsFullRead = true;
       else {
         if (!renumbered) rows = new Map([...prev.rows, ...rows]);
         unlisted = renumbered || prev.unlisted;
       }
     }
-    const lastSnapshotId = snapshotId;
-    if (needsFullRead) {
-      tokens.clear();
-      snapshotId = undefined;
-    }
-    if (snapshotId) for (const [row, secure] of rows) if (secure) secureTokens.add(`${snapshotId}:${row}`);
     this.#windows.set(key, {
       conversationId,
-      pidKey,
-      windowKey,
-      tokens,
-      snapshotId,
-      secureTokens,
-      secureFrames,
-      secureLabels,
+      pidKey: String(pid ?? "_"),
+      windowKey: String(windowId ?? "_"),
+      snapshotId: needsFullRead ? undefined : id,
+      secureFields,
+      picture: picture ?? prev?.picture,
       rows,
       unlisted,
       whole,
       needsFullRead,
-      lastSnapshotId,
+      lastSnapshotId: id,
       scope: scope ? { ...scope } : (prev?.scope ?? {}),
-      observedAt: Date.now(),
     });
+  }
+
+  /** The size of the picture in an answer, remembered by its id. */
+  #pictureOf(payload: unknown): Size | undefined {
+    const size = sizeOf(payload, "screenshot_width", "screenshot_height");
+    const id = record(payload)?.capture_id;
+    if (size && typeof id === "string") {
+      this.#captures.set(id, size);
+      if (this.#captures.size > MAX_CAPTURES) this.#captures.delete(this.#captures.keys().next().value!);
+    }
+    return size;
+  }
+
+  /**
+   * A picture of a window read without its tree, or (undefined) one whose size is not known: points on the window count in
+   * its pixels from now on, and its password fields are where they were.
+   */
+  recordPicture(conversationId: string, pid: unknown, windowId: unknown, payload: unknown): void {
+    const picture = this.#pictureOf(payload);
+    const state = this.#windows.get(this.#key(conversationId, pid, windowId));
+    if (state) state.picture = picture;
+  }
+
+  /** A picture of the whole screen, or (undefined) one whose size is not known: points on the screen count in its pixels. */
+  recordDesktop(conversationId: string, payload: unknown): void {
+    const picture = this.#pictureOf(payload);
+    const screen = sizeOf(payload, "screen_width", "screen_height");
+    if (picture && screen) this.#desktops.set(conversationId, { picture, screen });
+    else this.#desktops.delete(conversationId);
   }
 
   /**
@@ -252,17 +244,12 @@ export class SnapshotTracker {
   /** Invalidates element tokens after a mutating action while retaining read scope for follow-up `observe`. */
   invalidate(conversationId: string, pid: unknown, windowId: unknown): void {
     for (const state of this.#matchingStates(conversationId, pid, windowId)) {
-      state.tokens = new Set();
       state.snapshotId = undefined;
     }
   }
 
-  /** Every token seen as a secure field in any of the conversation's windows. */
-  secureTokens(conversationId: string): Set<string> {
-    return new Set(this.#matchingStates(conversationId, undefined, undefined).flatMap((s) => [...s.secureTokens]));
-  }
-
   clearConversation(conversationId: string): void {
+    this.#desktops.delete(conversationId);
     for (const [key, state] of this.#windows) {
       if (state.conversationId === conversationId) this.#windows.delete(key);
     }
@@ -272,23 +259,22 @@ export class SnapshotTracker {
     conversationId: string,
     args: Readonly<Record<string, unknown>>,
   ): { ok: true } | { ok: false; code: "STALE_ELEMENT_TOKEN" | "SECURE_FIELD_BLOCKED"; error: string } {
-    const exactState = this.#windows.get(this.#key(conversationId, args.pid, args.window_id));
     const matching = this.#matchingStates(conversationId, args.pid, args.window_id);
-    const token = typeof args.element_token === "string" ? args.element_token : undefined;
-    if (token) {
-      if (exactState?.secureTokens.has(token) || matching.some((s) => s.secureTokens.has(token))) {
+    const token = args.element_token;
+    if (typeof token === "string" && token) {
+      // Also when an action has made the read old: the field is still one.
+      if (matching.some((s) => s.rows.get(rowIn(s.lastSnapshotId, token) ?? "") === true)) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
           error: "Refused: target element is a secure/password field. Ask your person to enter credentials directly.",
         };
       }
-      const valid = (s: WindowSnapshotState) => {
-        const row = rowOf(token, s.snapshotId);
-        return row === undefined ? s.tokens.has(token) : s.unlisted || s.rows.has(row);
-      };
-      const tokenValid = exactState ? valid(exactState) : matching.some(valid);
-      if (!tokenValid) {
+      const known = matching.some((s) => {
+        const row = rowIn(s.snapshotId, token);
+        return row !== undefined && (s.unlisted || s.rows.has(row));
+      });
+      if (!known) {
         return {
           ok: false,
           code: "STALE_ELEMENT_TOKEN",
@@ -296,29 +282,35 @@ export class SnapshotTracker {
         };
       }
     }
-    // A target named instead of given by token (cua-driver's `role`/`name`): a password field by its role, by a label
-    // seen on one, or by a name that says so on a text field (a button named "Forgot password" is not one).
-    const role = typeof args.role === "string" ? args.role : "";
-    const names = [args.name, args.label, args.title].filter((n): n is string => typeof n === "string" && n.trim() !== "");
-    const textual = role === "" || /text|field|edit|secure|password|combo|search/i.test(role);
-    if (
-      /secure|password/i.test(role) ||
-      names.some((n) => matching.some((s) => s.secureLabels.has(n.trim().toLowerCase())) || (textual && SECURE_HINT.test(n)))
-    ) {
-      return {
-        ok: false,
-        code: "SECURE_FIELD_BLOCKED",
-        error: "Refused: the target named is a secure/password field. Ask your person to enter credentials directly.",
-      };
-    }
     const x = typeof args.x === "number" ? args.x : undefined;
     const y = typeof args.y === "number" ? args.y : undefined;
     if (x !== undefined && y !== undefined) {
-      if (matching.some((s) => s.secureFrames.some((r) => pointInRect(x, y, r)))) {
+      // `withTarget` has said a typed desktop target as the scope.
+      const onScreen = args.scope === "desktop";
+      const desktop = onScreen ? this.#desktops.get(conversationId) : undefined;
+      const capture = typeof args.capture_id === "string" ? args.capture_id : undefined;
+      const copy = sizeOf(args.coordinate_space, "width", "height");
+      const fields = matching.flatMap((s) =>
+        s.secureFields.map((field) => ({
+          place: onScreen ? partOf(field.screen, desktop?.screen) : field.picture,
+          // Undefined for a picture not seen here: where a point of it lies is not known.
+          size: copy ?? (capture === undefined ? (onScreen ? desktop?.picture : s.picture) : this.#captures.get(capture)),
+        })),
+      );
+      if (fields.some(({ place, size }) => place && size && pointInRect(x / size.width, y / size.height, place))) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
           error: "Refused: coordinates fall inside a secure/password field. Ask your person to enter credentials directly.",
+        };
+      }
+      if (fields.some(({ place, size }) => !place || !size)) {
+        return {
+          ok: false,
+          code: "SECURE_FIELD_BLOCKED",
+          error: onScreen
+            ? "Refused: a window read before has a password field, and no picture of the screen says where that is. Call get_desktop_state first, or act on the window itself."
+            : "Refused: the window has a password field, and no picture read here says where. Act by element_token, or read the whole window with its screenshot first.",
         };
       }
     }

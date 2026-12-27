@@ -1,7 +1,6 @@
 // Settings as each person has them (docs/multi-user.md §0): the instance's are the owner's to change and everyone's to
 // read; on top, everyone has their own profile and model defaults.
 
-import { join } from "node:path";
 import { saveUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError, invalidParams } from "../client-errors.ts";
 import { proxyFor, withoutPassword } from "../home.ts";
@@ -358,7 +357,7 @@ export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCal
       return ctx.automationStatus();
     },
     "browser.openLogin": async () => {
-      await ctx.browser.openForLogin(join(ctx.home.root, "scratch", "browser-login"));
+      await ctx.browser.openForLogin();
       return ctx.automationStatus();
     },
     "browser.stop": async () => {

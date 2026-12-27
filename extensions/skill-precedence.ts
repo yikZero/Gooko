@@ -29,7 +29,7 @@ const PROJECT_SKILLS: readonly string[] = ["project-curator", "project-setup"].m
 
 /**
  * The skills turned off for this conversation: the person's (`disabled`), the host-automation skill when it has
- * neither the browser nor the computer tools (its role leaves both out, or cua-driver is not installed:
+ * neither the browser nor the computer tools (its role leaves both out, or the host has neither a browser nor cua-driver:
  * src/gooko/launch.ts), and the built-in ones its kind has no tools for.
  */
 export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {

@@ -183,7 +183,10 @@ async function openSession(options: SessionOptions, home: GookoHome, store: Stor
   });
   store.setSessionDir(id, sessionDir);
   const launch = await conversationLaunch(home, store.conversation(id)!, (row) =>
-    buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, cuaDriverInstalled: () => false }, row),
+    buildLaunch(
+      { home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, automation: () => ({ browser: false, computer: false }) },
+      row,
+    ),
   );
   const storeDir = conversationSessionDir(home, id);
   const appendFile = join(storeDir, "append-system-prompt.md");

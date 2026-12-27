@@ -18,6 +18,9 @@ export const personDataDir = (home: Home, userId: string): string => join(person
 /** The home of the person's own Gooko (SOUL.md, AGENTS.md, memory/, skills/). */
 export const personGookoDir = (home: Home, userId: string): string => join(personDir(home, userId), "gooko");
 
+/** The profile of the person's managed browser (src/browser-control.ts): its cookies and logins. */
+export const personBrowserDir = (home: Home, userId: string): string => join(personDir(home, userId), "browser");
+
 export const personAssistantsDir = (home: Home, userId: string): string => join(personDir(home, userId), "assistants");
 
 /** The person's Pi agent directory: their MCP servers and logins; the model login is the instance's (src/gooko/person.ts). */

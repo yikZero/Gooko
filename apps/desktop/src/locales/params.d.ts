@@ -361,7 +361,7 @@ export interface MessageParams {
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };
   "automation.setup.permissionsRemote": { readonly host: string | number };
-  "automation.setup.driverElsewhere": { readonly host: string | number };
+  "automation.setup.missingElsewhere": { readonly host: string | number; readonly program: string | number };
   "modelAuth.piLinkOffRemote": { readonly host: string | number };
   "modelAuth.introKeyRemote": { readonly host: string | number };
   "modelAuth.onHost": { readonly host: string | number };
@@ -424,6 +424,7 @@ export interface MessageParams {
   "routines.unfinished": { readonly count: string | number };
   "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
   "project.primaryNamed": { readonly name: string | number };
+  "automation.setup.driverUpdateWhy": { readonly version: string | number };
   "settings.followAdmin": { readonly name: string | number };
   "picker.followDefault": { readonly name: string | number };
 }

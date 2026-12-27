@@ -33,10 +33,11 @@ import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
 import { clientError, pick } from "./client-errors.ts";
 import { REFUSALS, restartingError } from "./command-refusals.ts";
-import { ComputerController, type DriverSetup } from "./computer-control.ts";
+import { ComputerController } from "./computer-control.ts";
+import type { DriverSetup } from "./computer-driver.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
 import { cleanFilesTmpDir } from "./files/blobs.ts";
-import { Browsers, computerDriver, leaseView } from "./gooko/browsers.ts";
+import { Browsers, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
 import { createGreeting, type FirstModel } from "./gooko/first-model.ts";
 import type { Greeter } from "./gooko/greeter.ts";
@@ -213,14 +214,7 @@ export class Gooko {
     this.#host = host;
     this.#autoGreet = options.autoGreet !== false;
     this.#wakeDebounceMs = Math.max(0, options.wakeDebounceMs ?? 2_500);
-    // The computer and everyone's browser share one cua-driver connection: browsers' calls go through the computer's.
-    this.#browsers = new Browsers(
-      home,
-      store,
-      this.#leases,
-      computerDriver(() => this.#computer),
-      () => this.push,
-    );
+    this.#browsers = new Browsers(home, store, this.#leases);
     this.#computer = new ComputerController(
       this.#leases,
       this.#browsers.computerPeople((id) => this.#host.isRunning(id)),
@@ -504,6 +498,7 @@ export class Gooko {
       this.#prFollow.reconcileOnBoot();
     }
     host.resumeOpenTurns();
+    void this.#browsers.adoptLeft().catch(() => undefined);
     this.#pump.pokeAllPending();
   }
 
@@ -886,8 +881,8 @@ export class Gooko {
   async #automationStatus(userId: string): Promise<AutomationStatusResponse> {
     const settings = loadSettings(this.#home);
     this.#keepAwake.setMode(settings.keepAwake);
-    // The computer first: it looks for the driver anew, the browser takes what was found.
-    const [computer, browser] = await Promise.all([this.#computer.status({ connect: settings.computerControl.enabled }), this.#browsers.for(userId).status()]);
+    const computer = await this.#computer.status({ connect: settings.computerControl.enabled });
+    const browser = this.#browsers.for(userId).status();
     return {
       host: {
         name: hostDisplayName(),
@@ -897,6 +892,7 @@ export class Gooko {
       browser: {
         settings: settings.browserControl,
         ...browser,
+        chrome: browser.available,
         lease: leaseView(this.#store, browser.lease, userId),
       },
       computer: {

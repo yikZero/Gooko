@@ -13,9 +13,9 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { clearCompileCache } from "./agent/compile-cache.ts";
-import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
-import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
+import { findCuaDriverBinary } from "./cua-binary.ts";
+import { CuaDaemonKeeper, ensureCuaDaemon, writeDriverPolicy } from "./cua-daemon.ts";
 import { askDriverApp, CuaSetup, canAskDriverApp, driverAddedByHand, installCuaDriver } from "./cua-setup.ts";
 import { rewriteAgentFiles } from "./github-app/saved.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
@@ -80,6 +80,7 @@ const live = !smoke && process.platform === "darwin" && isDefaultHome(home);
 const cuaDaemon = live ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin)) : undefined;
 // The driver's own processes send its maker usage counts unless told not to.
 process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";
+if (process.platform !== "darwin") process.env.CUA_DRIVER_POLICY_FILE ??= writeDriverPolicy(serverDir);
 const cuaApp = live
   ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, canAsk: canAskDriverApp, addedByHand: driverAddedByHand, proxy: () => hostProxy(home) })
   : undefined;
