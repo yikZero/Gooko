@@ -93,7 +93,7 @@ enum TaskText {
     }
 }
 
-/// "For you": what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
+/// The inbox: what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
 /// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
 /// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in
 /// the color of its `AlertTone` when the task has stopped on them.
@@ -177,7 +177,7 @@ struct TasksView: View {
     }
 }
 
-/// What is running, set aside or done, a page each behind "For you".
+/// What is running, set aside or done, a page each behind the inbox.
 struct TaskShelfView: View {
     @Bindable var appState: AppState
     let shelf: TaskInbox.Shelf
@@ -330,7 +330,7 @@ private struct DoneTasksList: View {
 }
 
 extension AppState {
-    /// Where a row on "For you" is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
+    /// Where a row in the inbox is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
     func filedUnder(_ task: TaskInfo) -> String? { filedUnder(project: task.project, list: task.list) }
 
     func filedUnder(project: String?, list: String) -> String? {

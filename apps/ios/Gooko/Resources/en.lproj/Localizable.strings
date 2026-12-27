@@ -844,7 +844,7 @@
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.requestFailed" = "That didn’t go through";
 "tool.live.task" = "Updating tasks…";
-"home.inbox" = "For you";
+"home.inbox" = "Inbox";
 "home.section.projects" = "Projects";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.inboxEmptyHint" = "Nothing waiting on you";

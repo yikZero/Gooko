@@ -44,7 +44,7 @@ public struct TaskRowText: Codable, Sendable, Equatable {
     public var until: Double? = nil
 }
 
-/// The numbers beside "For you" (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
+/// The numbers beside the inbox (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
 /// they have not read.
 public struct TaskCounts: Codable, Sendable, Equatable {
     public var waiting = 0
@@ -124,7 +124,7 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
 public final class TaskBoard {
     public private(set) var tasks: [TaskInfo] = []
     public private(set) var suggestions: [SuggestionInfo] = []
-    /// The numbers beside "For you", as the server counts them.
+    /// The numbers beside the inbox, as the server counts them.
     public private(set) var counts = TaskCounts()
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.
     public private(set) var known = false
@@ -200,11 +200,11 @@ extension AppState {
     public var suggestions: [SuggestionInfo] { board.suggestions }
 }
 
-/// The list (the "For you" tab, the desktop's page): what needs the person
+/// The list (the inbox tab, the desktop's page): what needs the person
 /// now, what is set aside, what is done. The tasks come in the order they are listed (src/shared/task-view.ts), and where
 /// each goes is their `attention`: a list here is a filter, never a sort.
 public enum TaskInbox {
-    /// What needs nothing from the person, a page each behind "For you".
+    /// What needs nothing from the person, a page each behind the inbox.
     public enum Shelf: String, CaseIterable, Sendable {
         case running, parked, done
     }

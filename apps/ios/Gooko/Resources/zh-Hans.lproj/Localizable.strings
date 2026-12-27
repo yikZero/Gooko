@@ -332,7 +332,7 @@
 "chat.decisionCount" = "%lld 项待回复";
 "chat.decisionTapReply" = "轻点回复";
 "chat.backWithUnread" = "返回，另有 %lld 个未读对话";
-"chat.switcher.a11yHint" = "切换到其他助手、待处理或新建任务";
+"chat.switcher.a11yHint" = "切换到其他助手、收件箱或新建任务";
 "chat.switcher.to" = "切换到 %@";
 "chat.switcher.draft" = "草稿";
 "chat.switcher.forYou.one" = "%lld 项待处理";
@@ -844,7 +844,7 @@
 "tasks.goneAssistant" = "已移除的助手";
 "tasks.requestFailed" = "没能完成";
 "tool.live.task" = "正在更新任务…";
-"home.inbox" = "待处理";
+"home.inbox" = "收件箱";
 "home.section.projects" = "项目";
 "tasks.inboxEmpty" = "都处理完了";
 "tasks.inboxEmptyHint" = "暂无需要你处理的事项";

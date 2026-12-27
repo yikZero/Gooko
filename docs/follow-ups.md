@@ -116,7 +116,7 @@ and turned on in Settings → Schedules (`BUILTIN_SCHEDULES`, `src/routines/buil
 | Routine | When | What it does | Limit |
 |---|---|---|---|
 | Morning brief | daily at 09:30 | What needs you today: who waits on your reply, what is due soon, which tasks wait on you. Sends nothing when there is nothing | 1 a day |
-| Daytime check | daily at 11:10, 15:10 and 19:10 | Whether a connected app has something waiting on you; it goes into **Suggestions** on the Tasks page. It notifies only for what cannot wait until tomorrow | 2 a day |
+| Daytime check | daily at 11:10, 15:10 and 19:10 | Whether a connected app has something waiting on you; it goes into **Suggestions** in the inbox. It notifies only for what cannot wait until tomorrow | 2 a day |
 
 Both only read: integrations, `gh` and the task list. They send no messages, post no comments and change nothing; a
 step they could take becomes a suggestion (`suggest_task`), not part of a notification. They see only the apps that
