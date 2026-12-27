@@ -9,7 +9,6 @@ import { authorize } from "../src/access.ts";
 import { ClientError, errorCode } from "../src/client-errors.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { Gooko } from "../src/gooko.ts";
-import { jobsDir } from "../src/jobs/jobs.ts";
 import { mainOf } from "../src/people.ts";
 import type { AssistantInfo, ClientContext, RequestMethod } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
@@ -35,12 +34,6 @@ async function household(t: TestContext) {
   for (const userId of people) {
     store.upsertConversation({ id: mainOf(userId), kind: "main", cwd: root, title: "Gooko", userId, ownerConversation: mainOf(userId) });
     store.upsertConversation({ id: session(userId), kind: "session", cwd: root, title: "A task", userId, ownerConversation: mainOf(userId) });
-    // A command that ended before this start: read back from its record.
-    const id = `job_${(people.indexOf(userId) + 1).toString().padStart(8, "0")}`;
-    const dir = jobsDir(home, userId, session(userId));
-    mkdirSync(dir, { recursive: true });
-    const job = { id, userId, conversationId: session(userId), description: "d", command: "true", cwd: root, logPath: join(dir, `${id}.log`), pid: 999_999 };
-    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...job, startedAt: Date.now(), endedAt: Date.now(), state: "exited", exitCode: 0, told: true }));
   }
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const secrets = new SecretVaults(home, store, new VaultKey(root, memoryKeyStore()));
@@ -61,12 +54,15 @@ async function household(t: TestContext) {
 
   const own: Record<
     string,
-    { readonly [kind in Exclude<IdKind, "handler">]: unknown } & Record<"assistant" | "skill" | "suggestion" | "login" | "request" | "job", string>
+    { readonly [kind in Exclude<IdKind, "handler">]: unknown } & Record<"assistant" | "skill" | "suggestion" | "login" | "request", string>
   > = {};
   for (const userId of people) {
     const project = `p-${userId}`;
+    const folder = join(root, `repo-${userId}`);
+    mkdirSync(folder);
+    writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { [`docs-${userId}`]: { url: "https://docs.example.com/mcp" } } }));
     mkdirSync(join(root, "projects", project, "skills", "notes"), { recursive: true });
-    writeFileSync(join(root, "projects", project, "project.json"), JSON.stringify({ user: userId, title: project, folders: [{ path: root }] }));
+    writeFileSync(join(root, "projects", project, "project.json"), JSON.stringify({ user: userId, title: project, folders: [{ path: folder }] }));
     writeFileSync(join(root, "projects", project, "skills", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\n\nTake notes.\n");
     const schedule = `r-${userId}`;
     store.upsertSchedule({
@@ -93,11 +89,10 @@ async function household(t: TestContext) {
       files: [{ id: file }],
       folders: [project],
       assistant: assistant.id,
-      skill: `project:${project}/notes`,
+      skill: `project:${project}:notes`,
       suggestion: suggested.suggestion.id,
       login: String((await ask(userId, "mcp_login_start", { name: "nowhere" })).loginId),
       request: secrets.for(userId).createPendingRequest({ conversationId: session(userId), name: "API_KEY" }).id,
-      job: `job_${(people.indexOf(userId) + 1).toString().padStart(8, "0")}`,
     };
   }
   return { store, root, gooko, as, ask, secrets, alice: own[TEST_USER]!, bob: own[bob.id]!, bobId: bob.id };
@@ -167,10 +162,17 @@ test("an id a request looks up itself: another person's does nothing and is answ
   const task = String(alice.conversation);
   const schedule = { name: "n", kind: "cron", cronExpr: "0 9 * * *", prompt: "x" };
   const skill = { scope: "assistant", name: "mine", description: "d", body: "b" };
-  /** Per method and id: Alice's, and what else the request needs from Bob. */
-  const cases: Partial<Record<RequestMethod, Record<string, readonly [theirs: string | readonly string[], rest: Params]>>> = {
-    update_queue: { itemId: ["q-1", { conversation, action: "delete" }], itemIds: [["q-1"], { conversation, action: "reorder" }] },
-    stop_job: { jobId: [alice.job, { conversation }] },
+  const { candidates } = (await ask(TEST_USER, "discover_mcp", {})) as { candidates: { id: string; name: string }[] };
+  const server = candidates.find((c) => c.name === `docs-${TEST_USER}`)?.id;
+  const { skills } = (await ask(TEST_USER, "list_skills", {})) as { skills: { id: string }[] };
+  assert.ok(server && skills.some((s) => s.id === alice.skill), "what the cases name is there for Alice");
+  /** Looked up in the conversation the request names, which is the caller's by then; the lookup has its own test. */
+  const inConversation = new Set(["update_queue itemId", "update_queue itemIds", "stop_job jobId"]);
+  /** Answered by src/server.ts itself: test/access.test.ts. */
+  const onConnection = new Set(["save_draft fileIds"]);
+  /** Per method and id: Alice's, what else the request needs from Bob, and one like it that nobody has. */
+  type Case = readonly [theirs: string | readonly string[], rest: Params, nobodys?: string];
+  const cases: Partial<Record<RequestMethod, Record<string, Case>>> = {
     task_done: { id: [task, {}] },
     task_reopen: { id: [task, {}] },
     task_park: { id: [task, { until: Date.now() + 3_600_000 }] },
@@ -180,11 +182,11 @@ test("an id a request looks up itself: another person's does nothing and is answ
     save_assistant: { id: [alice.assistant, { name: "Mine now" }] },
     delete_assistant: { id: [alice.assistant, {}] },
     save_schedule: { assistant: [alice.assistant, schedule] },
-    get_skill: { id: [alice.skill, {}] },
-    save_skill: { previousId: [alice.skill, skill] },
-    delete_skill: { id: [alice.skill, {}] },
-    toggle_skill: { id: [alice.skill, { enabled: false }] },
-    import_mcp: { ids: [["claude:x"], {}] },
+    get_skill: { id: [alice.skill, {}, "project:p-nobody:notes"] },
+    save_skill: { previousId: [alice.skill, skill, "project:p-nobody:notes"] },
+    delete_skill: { id: [alice.skill, {}, "project:p-nobody:notes"] },
+    toggle_skill: { id: [alice.skill, { enabled: false }, "project:p-nobody:notes"] },
+    import_mcp: { ids: [[server], {}] },
     mcp_login_complete: { loginId: [alice.login, { redirectUrl: "http://127.0.0.1:1/callback" }] },
     mcp_login_status: { loginId: [alice.login, {}] },
     mcp_login_cancel: { loginId: [alice.login, {}] },
@@ -192,7 +194,7 @@ test("an id a request looks up itself: another person's does nothing and is answ
     cancel_secret_request: { requestId: [alice.request, { conversation, notifyAgent: false }] },
   };
   // These say nothing of an id they do not know: what waited may have gone meanwhile.
-  const quiet = new Set<RequestMethod>(["update_queue", "import_mcp", "mcp_login_status", "mcp_login_cancel", "submit_secret", "cancel_secret_request"]);
+  const quiet = new Set<RequestMethod>(["import_mcp", "mcp_login_status", "mcp_login_cancel", "submit_secret", "cancel_secret_request"]);
   const alices = async () =>
     JSON.stringify([
       store.conversation(task),
@@ -202,7 +204,6 @@ test("an id a request looks up itself: another person's does nothing and is answ
       await ask(TEST_USER, "list_schedules", {}),
       await ask(TEST_USER, "assistant_profile", { conversation: `assistant_${TEST_USER}_${alice.assistant}` }),
       await ask(TEST_USER, "mcp_login_status", { loginId: alice.login }),
-      await ask(TEST_USER, "list_jobs", { conversation: task }),
       secrets.for(TEST_USER).findPendingRequest(task, alice.request, "API_KEY"),
     ]);
   const before = await alices();
@@ -210,10 +211,11 @@ test("an id a request looks up itself: another person's does nothing and is answ
     if (spec.access === "owner") continue;
     for (const { name, kind } of idsOf(spec)) {
       if (kind !== "handler") continue;
+      if (inConversation.has(`${method} ${name}`) || onConnection.has(`${method} ${name}`)) continue;
       const found = cases[method]?.[name];
       assert.ok(found, `${method} looks up ${name} itself: say here what it does with another person's`);
-      const [theirs, rest] = found;
-      const nobodys = Array.isArray(theirs) ? ["nobodys"] : "nobodys";
+      const [theirs, rest, other = "nobodys"] = found;
+      const nobodys = Array.isArray(theirs) ? [other] : other;
       const answers = [
         await outcome(() => ask(bobId, method, { ...rest, [name]: theirs }), theirs),
         await outcome(() => ask(bobId, method, { ...rest, [name]: nobodys }), nobodys),

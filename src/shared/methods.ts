@@ -151,7 +151,8 @@ export const METHODS = {
   dismiss_interrupted: { area: "core", access: "self", ids: { conversation: "conversation" }, whileRestarting: "allow" },
   list_jobs: { area: "core", access: "self", ids: { conversation: "conversation" }, whileRestarting: "allow" },
   stop_job: { area: "core", access: "self", ids: { conversation: "conversation", jobId: "handler" }, whileRestarting: "refuse" },
-  save_draft: { area: "connection", access: "self", ids: { conversation: "conversation", "fileIds?": "files" }, whileRestarting: "allow" },
+  /** Its files are looked up only when the draft is kept: one written before the one that is there may name files that are gone. */
+  save_draft: { area: "connection", access: "self", ids: { conversation: "conversation", "fileIds?": "handler" }, whileRestarting: "allow" },
   update_queue: {
     area: "core",
     access: "self",

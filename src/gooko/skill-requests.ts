@@ -17,11 +17,16 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
   const owner = client.role === "owner";
   const disabled = () => loadPersonSettings(home, client.userId).disabledSkills;
   const setDisabled = (next: readonly string[]) => savePersonSettings(home, client.userId, { disabledSkills: [...new Set(next)] });
-  // Shared skills are the owner's to change; a project's, its person's (the `project` param is checked in access.ts).
-  const mayChange = (scope: SkillScope | undefined, project?: string) => {
+  const notFound = (id: string) => clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
+  /** Shared skills are the owner's to change. */
+  const mayChangeIn = (scope: SkillScope | undefined) => {
     if (scope === "shared" && !owner) throw clientError("Only the admin can change shared skills", "只有管理员可以修改共享技能", "forbidden");
-    if (scope === "project" && project && projectOwner(home.root, project) !== client.userId)
-      throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`, "not_found");
+  };
+  /** One there is already: a project's is its person's to change. */
+  const mayChange = (id: string) => {
+    const { scope, project } = parseSkillId(id) ?? {};
+    mayChangeIn(scope);
+    if (scope === "project" && projectOwner(home.root, project ?? "") !== client.userId) throw notFound(id);
   };
   // Who may have turned this skill off: a shared one moved or deleted is gone for everyone on the host.
   const usersOf = (id: string) => (parseSkillId(id)?.scope === "shared" ? store.accounts.listUsers().map((u) => u.id) : [client.userId]);
@@ -33,8 +38,8 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
       if (scope !== "assistant" && scope !== "shared" && scope !== "project")
         throw clientError(`Invalid skill scope: ${String(scope)}`, `无效的技能层级：${String(scope)}`, "invalid_params");
       const previousId = str("previousId") || undefined;
-      mayChange(scope, str("project"));
-      if (previousId) mayChange(parseSkillId(previousId)?.scope, parseSkillId(previousId)?.project);
+      mayChangeIn(scope);
+      if (previousId) mayChange(previousId);
       const name = need("name").trim();
       const project = str("project") || undefined;
       // A new skill never replaces one: only an assistant's save by name does (src/gooko/dialog-projects.ts).
@@ -59,7 +64,7 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
     },
     delete_skill: ({ need }) => {
       const id = need("id");
-      mayChange(parseSkillId(id)?.scope, parseSkillId(id)?.project);
+      mayChange(id);
       deleteSkill(home, gookoDir, id);
       carrySkillChoices(home, usersOf(id), id);
       return { deleted: id };
@@ -68,8 +73,7 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
       const id = need("id");
       const enabled = bool("enabled");
       if (enabled === undefined) throw invalidParams("enabled is required");
-      if (!listSkills(home, gookoDir, projects, disabled(), owner).some((s) => s.id === id))
-        throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
+      if (!listSkills(home, gookoDir, projects, disabled(), owner).some((s) => s.id === id)) throw notFound(id);
       setDisabled(enabled ? disabled().filter((s) => s !== id) : [...disabled(), id]);
       return { id, enabled };
     },

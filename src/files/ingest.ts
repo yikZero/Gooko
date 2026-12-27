@@ -59,7 +59,7 @@ function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
 export class FileTooLargeError extends ClientError {
   constructor(limit: number) {
     const mb = Math.round(limit / (1024 * 1024));
-    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
+    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`, "too_large");
   }
 }
 

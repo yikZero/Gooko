@@ -175,7 +175,7 @@ export function saveAssistant(
   const effectiveModel = input.model !== undefined ? rawModel : existing?.model;
   const effectiveThinking = input.thinking !== undefined ? rawThinking : existing?.thinking;
   const effectiveAvatar = input.avatar === undefined ? existing?.avatar : parseAvatarSpec(input.avatar, "assistant");
-  if (input.color && !isAssistantColor(input.color)) throw clientError(`No such color: ${input.color}`, `没有这个颜色：${input.color}`, "not_found");
+  if (input.color && !isAssistantColor(input.color)) throw clientError(`No such color: ${input.color}`, `没有这个颜色：${input.color}`, "invalid_params");
   const effectiveColor = input.color === undefined ? existing?.color : input.color;
   const renamed = existing && existing.name !== name ? { from: existing.name, to: name } : undefined;
   const soulText = input.soul !== undefined ? input.soul.replace(/\r\n/g, "\n") : (existing?.soul ?? defaultSpecialistSoul(name, description));

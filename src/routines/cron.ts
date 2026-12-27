@@ -69,7 +69,7 @@ function toCronError(expr: string, error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
   const trimmed = expr.trim();
   return /invalid value|out of range/i.test(message)
-    ? clientError(`Cron value out of range: ${trimmed}`, `Cron 数值超出范围：${trimmed}`)
+    ? clientError(`Cron value out of range: ${trimmed}`, `Cron 数值超出范围：${trimmed}`, "invalid_params")
     : clientError(`Invalid cron expression: ${trimmed}`, `无效的 Cron 表达式：${trimmed}`, "invalid_params");
 }
 
