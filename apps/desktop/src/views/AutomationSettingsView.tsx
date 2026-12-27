@@ -145,7 +145,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
     <>
       <SettingsPageHeader
         title={t("settings.automation")}
-        description={!owner ? t("automation.memberSub") : undefined}
         action={
           <Tooltip content={t("automation.refresh")} side="bottom">
             <IconButton
