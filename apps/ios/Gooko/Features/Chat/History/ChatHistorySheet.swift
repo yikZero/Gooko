@@ -192,7 +192,7 @@ struct ChatHistorySheet: View {
             } label: {
                 ChatHistoryItemRow(
                     title: file.name,
-                    detail: Int64(file.size).formatted(.byteCount(style: .file)),
+                    detail: FileSize.text(file.size),
                     timestampMs: record.timestampMs
                 ) {
                     ChatLinkBrandView(icon: .forFile(file.name), size: 18).grayscale(1)

@@ -208,7 +208,7 @@
 "error.media.uploadFailedHttp" = "Upload failed (HTTP %lld)";
 "error.media.uploadInvalidResponse" = "Upload failed: invalid server response";
 "error.file.folderUnsupported" = "Folders can’t be uploaded directly";
-"error.file.tooLarge" = "File exceeds the %lld MB limit";
+"error.file.tooLarge" = "File exceeds the %@ limit";
 "error.file.empty" = "Empty files can’t be uploaded";
 "error.video.unreadable" = "Unable to read this video";
 "error.photo.unreadable" = "Unable to read this photo";

@@ -494,7 +494,7 @@ public struct ChatComposerBar: View {
             if let err = item.error { return err }
             if isUploading { return L10n.t("composer.uploading") }
             if let size = item.byteSize {
-                return Int64(size).formatted(.byteCount(style: .file))
+                return FileSize.text(size)
             }
             return L10n.t("common.file")
         }()

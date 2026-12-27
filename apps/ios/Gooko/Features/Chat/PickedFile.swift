@@ -10,7 +10,7 @@ enum PickedFile {
     }
 
     static func tooLarge(_ maxBytes: Int) -> TransportError {
-        TransportError.requestFailed(L10n.t("error.file.tooLarge", max(1, maxBytes / (1024 * 1024))))
+        TransportError.requestFailed(L10n.t("error.file.tooLarge", FileSize.text(maxBytes)))
     }
 
     static func copy(_ url: URL, maxBytes: Int) async -> Result<Copy, Error> {

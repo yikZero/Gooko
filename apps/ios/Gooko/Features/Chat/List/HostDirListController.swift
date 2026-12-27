@@ -130,7 +130,7 @@ final class HostDirListController: UITableViewController {
             cell.accessoryType = .disclosureIndicator
         } else {
             config.image = ChatFileMarks.image(.forFile(entry.name), side: 24, traits: traitCollection)
-            config.secondaryText = ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)
+            config.secondaryText = FileSize.text(entry.size)
             config.secondaryTextProperties.color = .secondaryLabel
             cell.accessoryType = .none
         }
