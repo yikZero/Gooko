@@ -45,6 +45,12 @@ test("a line indented to an item's text continues it", () => {
   assert.equal(docToText(doc), "1. a\n   more\nafter");
 });
 
+test("code holding a fence of its own keeps its lines, and code on one line opens no block", () => {
+  const nested = "````md\n```\n* a\n```\n* b\n````";
+  assert.equal(roundTrip(nested), nested);
+  assert.deepEqual(kinds(textToDoc("```npm test```\n- a")), ["paragraph", "bulletList"]);
+});
+
 test("code fences keep list-looking lines as text", () => {
   const text = "```\n1. not a list\n- nor this\n```\n- but this";
   const doc = textToDoc(text);

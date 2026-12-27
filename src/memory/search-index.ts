@@ -8,6 +8,7 @@ import { basename, relative } from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { memoryFiles } from "../assistant.ts";
 import { buildFtsQuery, buildSearchTokens, buildSnippet, foldWidth, matchesAllTerms } from "../search.ts";
+import { nextFence } from "../shared/markdown-fences.ts";
 import { withoutSourceMarks } from "../shared/memory-notes.ts";
 import { findRelatedMemory, type RelatedMemoryHit, type RelatedMemoryOptions } from "./related.ts";
 
@@ -42,14 +43,13 @@ export interface MemoryScope {
 }
 
 const MAX_FILE_BYTES = 512 * 1024;
-/** Bumped when the tokens change: the index is emptied and rebuilt from the files at the next searches. */
-const MEMORY_INDEX_VERSION = "2";
+/** Bumped when the tokens or the cut into chunks change: the index is emptied and rebuilt from the files at the next searches. */
+const MEMORY_INDEX_VERSION = "3";
 /** Fewer chunks than this with all the words: the ones with some of them follow. */
 const STRICT_ENOUGH = 3;
 const MAX_CHUNK_CHARS = 1200;
 const HISTORY_HEADING = /^(history|历史|过时|已过时)/i;
 const LIST_ITEM = /^([-*+]|\d+[.)])\s/;
-const FENCE = /^\s*(```|~~~)/;
 
 /** A memory file cut into chunks; its title is the first `# ` heading. */
 export function chunkMarkdown(text: string): { readonly title: string; readonly chunks: MemoryChunk[] } {
@@ -58,7 +58,7 @@ export function chunkMarkdown(text: string): { readonly title: string; readonly 
   let title = "";
   let heading = "";
   let historyLevel = 0;
-  let fence = false;
+  let fence: string | undefined;
   let current: { start: number; lines: string[]; chars: number } | undefined;
   const flush = (end: number) => {
     const body = current?.lines.join("\n").trim();
@@ -90,7 +90,7 @@ export function chunkMarkdown(text: string): { readonly title: string; readonly 
       // A new top-level list item starts a chunk; indented lines belong to the item above them.
       if (LIST_ITEM.test(line)) flush(n - 1);
     }
-    if (FENCE.test(line)) fence = !fence;
+    fence = nextFence(fence, line);
     current ??= { start: n, lines: [], chars: 0 };
     current.lines.push(line);
     current.chars += line.length + 1;
