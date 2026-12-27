@@ -396,6 +396,7 @@
   "chat.memoryOrganized": "Earlier conversation organized",
   "chat.organizeMemoryFailed": "Failed to organize conversation memory: {error}",
   "chat.empty": "No messages yet",
+  "chat.paused": "Turn on the background service to see this conversation",
   "chat.connectFirst": "One step left to talk to {name}",
   "chat.renderFailed": "Couldn’t display this message",
   "chat.jumpBottom": "Jump to bottom",

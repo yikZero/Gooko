@@ -396,6 +396,7 @@
   "chat.memoryOrganized": "已整理此前对话",
   "chat.organizeMemoryFailed": "整理对话记忆失败：{error}",
   "chat.empty": "还没有消息",
+  "chat.paused": "启用后台服务后显示对话",
   "chat.connectFirst": "还差一步，就能和 {name} 对话",
   "chat.renderFailed": "无法显示这条消息",
   "chat.jumpBottom": "回到底部",
