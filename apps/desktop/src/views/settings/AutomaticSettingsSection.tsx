@@ -1,4 +1,4 @@
-// Settings → Automatic features: what Gooko does without being asked, each person's own to turn on or off.
+// Settings → Memory & tasks: what Gooko does without being asked, each person's own to turn on or off.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/Switch";

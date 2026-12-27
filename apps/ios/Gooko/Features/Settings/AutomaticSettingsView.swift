@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Automatic features: what Gooko does without being asked, each to turn off for oneself.
+/// Settings → Memory & tasks: what Gooko does without being asked, each to turn off for oneself.
 struct AutomaticSettingsView: View {
     @Bindable var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
