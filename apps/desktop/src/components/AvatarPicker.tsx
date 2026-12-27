@@ -37,7 +37,7 @@ export const draftSrc = (draft: AvatarDraft, owner: Owner): string | undefined =
   draft?.kind === "upload" ? draft.url : draft?.kind === "family" ? draft.picture : avatarSrc(draft, owner);
 
 /** As many as the server has (src/avatar/family.ts), so the choices keep their place while they load. */
-const FAMILY_SIZE = 8;
+const FAMILY_SIZE = 5;
 
 /**
  * The draft as `assistants.save` and `assistants.profile.save` take it: null for the default, a cut picture uploaded first into
