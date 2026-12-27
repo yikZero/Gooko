@@ -68,6 +68,7 @@ export const colors = stylex.defineConsts({
   shine: "var(--gooko-shine)",
   /** Behind a code block or a log. */
   blockHead: "var(--gooko-block-head)",
+  blockLine: "var(--gooko-block-line)",
   codeBg: "var(--gooko-code-bg)",
   /** Behind the picture beside first-run setup only, with the cards on it and a background image over it. */
   stage: "var(--gooko-stage)",

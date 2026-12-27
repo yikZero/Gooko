@@ -120,6 +120,8 @@
   --gooko-shine: light-dark(rgba(255, 255, 255, 0.82), #ffffff);
   /* The line over code, a diagram or a table, on `card`. */
   --gooko-block-head: light-dark(#f8f8f9, #232326);
+  /* Under it: on this lighter ground a weaker line looks as strong as the block's edge (`line`) does on the page. */
+  --gooko-block-line: light-dark(color-mix(in srgb, var(--gooko-tone) 3.5%, transparent), color-mix(in srgb, var(--gooko-tone) 2%, transparent));
   --gooko-code-bg: light-dark(#fafafb, #1c1c1e);
   --gooko-switch-off: light-dark(color-mix(in srgb, var(--gooko-tone) 12%, transparent), color-mix(in srgb, var(--gooko-tone) 16%, transparent));
   --gooko-switch-off-hover: light-dark(color-mix(in srgb, var(--gooko-tone) 18%, transparent), color-mix(in srgb, var(--gooko-tone) 22%, transparent));

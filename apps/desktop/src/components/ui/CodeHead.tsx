@@ -107,7 +107,7 @@ const styles = stylex.create({
     paddingInlineStart: 12,
     paddingInlineEnd: 6,
     backgroundColor: colors.blockHead,
-    boxShadow: `inset 0 -0.5px 0 ${colors.line}`,
+    boxShadow: `inset 0 -0.5px 0 ${colors.blockLine}`,
     fontFamily: typography.mono,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,

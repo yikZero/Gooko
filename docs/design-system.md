@@ -75,7 +75,7 @@ click anywhere on it. A row that leads somewhere has a chevron instead of the "Â
 
 | Role | Tokens | In another look |
 |---|---|---|
-| Tone and grounds | `tone`, `page`, `panel`, `card`, `tray`, `popover`, `raised`, `block-head`, `code-bg`, `composer-*` | set |
+| Tone and grounds | `tone`, `page`, `panel`, `card`, `tray`, `popover`, `raised`, `block-head`, `block-line`, `code-bg`, `composer-*` | set |
 | Text, lines, washes | `ink` to `faint`, `line`, `hover`, `select`, `wash`, `chip`, `skeleton` | follow: the tone at some strength |
 | Action and accent | `button`, `accent`; `focus` and `accent-soft` follow the accent | set |
 | Bubble | `bubble`, `bubble-hover` | set; Gooko's navy and an assistant's hue stay |
