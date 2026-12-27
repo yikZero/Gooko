@@ -72,6 +72,20 @@ test("a memory file is cut into list items and paragraphs, labelled with its tit
   );
 });
 
+test("a memory file's code is no heading, also when it holds a fence of its own; code on one line hides none", () => {
+  const { chunks } = chunkMarkdown(
+    ["## Release", "````md", "```sh", "# build first", "```", "# History", "````", "", "```npm test```", "## People", "Alice"].join("\n"),
+  );
+  assert.deepEqual(
+    chunks.map((c) => [c.heading, c.history, c.lineStart, c.lineEnd]),
+    [
+      ["Release", false, 2, 7],
+      ["Release", false, 9, 9],
+      ["People", false, 11, 11],
+    ],
+  );
+});
+
 /** A person with a Gooko (and an assistant) whose memory is in `root`. */
 function setup(name: string) {
   const root = scratch(name);
