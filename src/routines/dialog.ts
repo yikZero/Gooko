@@ -9,7 +9,7 @@ import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.t
 import { pushEvent } from "../push/notice.ts";
 import type { TimeSensitiveSource } from "../push/routing.ts";
 import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../push/time-sensitive.ts";
-import { loadPersonSettings } from "../settings.ts";
+import { loadPersonSettings, settingsFor } from "../settings.ts";
 import type { ConversationRow } from "../store.ts";
 import { hangSuggestion } from "../tasks/dialog.ts";
 import { holdNote } from "./held.ts";
@@ -88,10 +88,11 @@ export async function handleRoutineDialog(
       const active = ctx.activeRuns.get(row.id);
       // The work the finding comes with, hung out for the person to add as a task. Said beside the answer and never in
       // its way: it is hung out whether or not the note itself goes (a routine that does not notify, a day's limit reached).
+      const suggesting = { suggestions: ctx.store.suggestions, takesSuggestions: (id: string) => settingsFor(ctx.home, id).suggestions.enabled };
       const hang = (): { suggestion?: Record<string, unknown> } => {
         if (!input.suggestion || typeof input.suggestion !== "object" || Array.isArray(input.suggestion)) return {};
         try {
-          return { suggestion: hangSuggestion(ctx.store.suggestions, row, active?.schedule.id, input.suggestion as Record<string, unknown>, listOf) };
+          return { suggestion: hangSuggestion(suggesting, row, active?.schedule.id, input.suggestion as Record<string, unknown>, listOf) };
         } catch (error) {
           return { suggestion: { suggested: false, reason: error instanceof Error ? error.message : String(error) } };
         }

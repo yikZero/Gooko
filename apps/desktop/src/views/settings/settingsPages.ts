@@ -1,5 +1,6 @@
 // The settings pages in their four groups: the settings sidebar lists them and the command palette jumps to them.
 import {
+  IconArrowRotateClockwise,
   IconBell,
   IconBook,
   IconChart1,
@@ -42,7 +43,13 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
         id: "personalization",
         labelKey: "settings.personalization",
         icon: IconUser,
-        keywords: ["about you", "user.md", "personalization", "reply language", "memory", "关于你", "个人说明", "回复语言", "记忆"],
+        keywords: ["about you", "user.md", "personalization", "reply language", "关于你", "个人说明", "回复语言"],
+      },
+      {
+        id: "automatic-features",
+        labelKey: "settings.automatic",
+        icon: IconArrowRotateClockwise,
+        keywords: ["memory", "suggestions", "settle", "pr", "pull request", "记忆", "建议", "复查", "自动跟进"],
       },
       {
         id: "notifications",
@@ -66,7 +73,7 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
         id: "projects",
         labelKey: "settings.projects",
         icon: IconFolder1,
-        keywords: ["worktree", "pr", "pull request", "branch", "settle", "自动跟进", "复查"],
+        keywords: ["worktree", "branch"],
       },
       { id: "routines", labelKey: "settings.routines", icon: IconClock, keywords: ["routines", "cron", "schedule"] },
       { id: "usage", labelKey: "settings.usage", icon: IconChart1, keywords: ["tokens", "cost", "费用"] },

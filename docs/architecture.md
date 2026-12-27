@@ -154,7 +154,7 @@ of asking a model.
   when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_session` holds a
   message once to show what the person said there (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the
   built-in daily routines).
-- **Settle check** (opt-in, each person's own `settleCheck` switch, Settings → Projects): before a session's run that
+- **Settle check** (opt-in, each person's own `settleCheck` switch, Settings → Automatic features): before a session's run that
   changed something (an `edit`, `write`, `bash` or similar call) settles with a closing reply, one model request
   without tools reads the person's request and the run (`extensions/settle-check.ts`) and looks only for a claim of
   completion the run does not back: part of a named set done, a stub in place of the real thing, no check run after the

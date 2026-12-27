@@ -192,7 +192,7 @@ export const METHODS = {
   "settings.get": { area: "settings", access: "self", whileRestarting: "allow" },
   "settings.update": { area: "settings", access: "self", whileRestarting: "refuse" },
   "automation.get": { area: "settings", access: "self", whileRestarting: "allow" },
-  "automation.update": { area: "settings", access: "owner", whileRestarting: "refuse" },
+  "automation.update": { area: "settings", access: "self", whileRestarting: "refuse" },
   "proxy.check": { area: "settings", access: "owner", whileRestarting: "allow" },
   "setup.get": { area: "settings", access: "owner", whileRestarting: "allow" },
   "setup.setSkipped": { area: "settings", access: "owner", whileRestarting: "allow" },

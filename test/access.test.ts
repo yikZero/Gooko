@@ -36,7 +36,10 @@ test("someone else's conversation answers as if it did not exist; owner-only met
   authorize(store, dir, owner, "conversations.markRead", { id: "s-owner" });
   assert.throws(() => authorize(store, dir, bob, "sessions.rename", { id: "s-owner", title: "x" }), zhError(/找不到这个对话/));
   authorize(store, dir, bob, "sessions.rename", { id: "s-bob", title: "x" });
-  assert.throws(() => authorize(store, dir, bob, "automation.update", {}), /admin/);
+  // A member turns the browser or the computer off for themselves; who may use them, and keeping awake, is the owner's.
+  authorize(store, dir, bob, "automation.update", { browserControl: { enabled: false }, computerControl: { enabled: false } });
+  for (const change of [{ keepAwake: "off" }, { browserControl: { scopes: { run: true } } }, { computerControl: { enabled: true, scopes: {} } }])
+    assert.throws(() => authorize(store, dir, bob, "automation.update", change), /admin/);
   authorize(store, dir, bob, "browser.openLogin", {});
   authorize(store, dir, bob, "mcp.save", { name: "x" });
   // Shared servers are the owner's: a member only chooses which of their conversations use one (a scopes-only save).

@@ -183,12 +183,14 @@ export interface AppSettings {
   readonly httpProxyScope: "all" | "conversations";
   /** Other devices may reach the server (it listens on the network), not only this Mac. */
   readonly listenOnNetwork: boolean;
-  /** Memory work in the background. */
+  /** What Gooko does without being asked, as it holds for this person: memory work in the background … */
   readonly memoryCapture: { readonly enabled: boolean };
   readonly memoryRecall: { readonly enabled: boolean };
   readonly memoryDream: { readonly enabled: boolean };
-  /** A second read of a task's run before it finishes. */
+  /** … a second read of a task's run before it finishes … */
   readonly settleCheck: { readonly enabled: boolean };
+  /** … and suggestions they did not ask for. */
+  readonly suggestions: { readonly enabled: boolean };
 }
 
 /** Today's, and over the days of `usageHistory`. */
@@ -255,6 +257,7 @@ export interface SettingsChange {
   readonly memoryRecall?: { readonly enabled: boolean };
   readonly memoryDream?: { readonly enabled: boolean };
   readonly settleCheck?: { readonly enabled: boolean };
+  readonly suggestions?: { readonly enabled: boolean };
   /** null: the one they write in. */
   readonly replyLanguage?: string | null;
   readonly userContext?: string;

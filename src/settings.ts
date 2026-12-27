@@ -79,7 +79,7 @@ export interface Settings {
   readonly listenOn?: string;
   /** What a self-update tracks instead of the install checkout's upstream (src/update). */
   readonly update: { readonly remote?: string; readonly branch?: string };
-  // The four below: `enabled` is what holds for a person who has not chosen for themselves (`PersonSettings.switches`,
+  // The five below: `enabled` is what holds for a person who has not chosen for themselves (`PersonSettings.switches`,
   // laid over it by `settingsFor`); the model and thinking are the instance's.
   /**
    * The memory tidy-up (src/memory/dream.ts): on unless `enabled: false`; by default on the assistant's own model with
@@ -96,6 +96,8 @@ export interface Settings {
    * something, and the session may go back to work once.
    */
   readonly settleCheck: { readonly enabled: boolean; readonly model?: string; readonly thinking?: string };
+  /** Work worth doing that Gooko, the assistants and routines put forward unasked (src/tasks/dialog.ts): on unless `enabled: false`. */
+  readonly suggestions: { readonly enabled: boolean };
   /** Instance-level APNs direct push configuration (non-secret identifiers; .p8 key is sealed in server vault). */
   readonly push?: { readonly keyId: string; readonly teamId: string; readonly defaultTopic: string };
 }
@@ -296,6 +298,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     memoryRecall: parseMemoryRecall(raw.memoryRecall),
     memoryCapture: parseMemoryDream(raw.memoryCapture),
     settleCheck: parseModelSwitch(raw.settleCheck, false),
+    suggestions: { enabled: parseModelSwitch(raw.suggestions, true).enabled },
     ...(parseInstancePush(raw.push) ? { push: parseInstancePush(raw.push) } : {}),
   };
 }
@@ -320,10 +323,14 @@ function parseModelSwitch(raw: unknown, onByDefault: boolean): { readonly enable
 
 /**
  * What Gooko does without being asked and each person turns on or off for themselves, as `{ enabled }` in Settings: the
- * memory work (src/memory/) and the sessions' settle check.
+ * memory work (src/memory/), the sessions' settle check and the suggestions nobody asked for (src/tasks/dialog.ts).
  */
-export const PERSONAL_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream", "settleCheck"] as const;
+export const PERSONAL_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream", "settleCheck", "suggestions"] as const;
 export type PersonalSwitch = (typeof PERSONAL_SWITCHES)[number];
+/** What the owner allows for everyone and each member may turn off for themselves; never on where the owner has it off. */
+export const PERSONAL_CONTROLS = ["browserControl", "computerControl"] as const;
+export type PersonalControl = (typeof PERSONAL_CONTROLS)[number];
+const OWN_SWITCHES = [...PERSONAL_SWITCHES, ...PERSONAL_CONTROLS] as const;
 
 function parseUpdateSettings(raw: unknown): Settings["update"] {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -539,7 +546,7 @@ export interface PersonSettings {
   /** Their own model defaults; one left out follows the instance's. */
   readonly defaults: Readonly<Partial<Record<PersonalModelKey, string>>>;
   /** What they turned on or off for themselves; one left out is as the instance has it. */
-  readonly switches: Readonly<Partial<Record<PersonalSwitch, boolean>>>;
+  readonly switches: Readonly<Partial<Record<PersonalSwitch | PersonalControl, boolean>>>;
   /** Shared MCP servers this person turned off for themselves. */
   readonly sharedMcpOff: readonly string[];
   /** The language their conversations answer in, as they named it ("Simplified Chinese"); unset: the one they write in. */
@@ -571,7 +578,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     mcpScopes: parseMcpScopes(raw.mcpScopes),
     disabledSkills: Array.isArray(raw.disabledSkills) ? [...new Set(raw.disabledSkills.filter((s): s is string => typeof s === "string" && Boolean(s)))] : [],
     defaults: Object.fromEntries(PERSONAL_MODEL_KEYS.flatMap((key) => (typeof defaults[key] === "string" && defaults[key] ? [[key, defaults[key]]] : []))),
-    switches: Object.fromEntries(PERSONAL_SWITCHES.flatMap((key) => (typeof switches[key] === "boolean" ? [[key, switches[key]]] : []))),
+    switches: Object.fromEntries(OWN_SWITCHES.flatMap((key) => (typeof switches[key] === "boolean" ? [[key, switches[key]]] : []))),
     sharedMcpOff: Array.isArray(raw.sharedMcpOff) ? raw.sharedMcpOff.filter((s): s is string => typeof s === "string") : [],
     ...(typeof raw.replyLanguage === "string" && raw.replyLanguage.trim() ? { replyLanguage: raw.replyLanguage.replace(/\s+/g, " ").trim().slice(0, 60) } : {}),
     routinesPaused: raw.routinesPaused === true,
@@ -614,7 +621,8 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
   const { mainModel, mainThinkingLevel, ...instance } = settings;
   return {
     ...instance,
-    ...Object.fromEntries(Object.entries(person.switches).map(([key, enabled]) => [key, { ...settings[key as PersonalSwitch], enabled }])),
+    ...Object.fromEntries(PERSONAL_SWITCHES.map((key) => [key, { ...settings[key], enabled: person.switches[key] ?? settings[key].enabled }])),
+    ...Object.fromEntries(PERSONAL_CONTROLS.map((key) => [key, { ...settings[key], enabled: settings[key].enabled && person.switches[key] !== false }])),
     ...(own.assistantModel ? {} : { mainModel }),
     ...(own.assistantThinkingLevel ? {} : { mainThinkingLevel }),
     ...own,

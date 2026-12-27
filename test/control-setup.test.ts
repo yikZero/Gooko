@@ -17,8 +17,8 @@ type Status = Pick<AutomationStatusResponse, "browser" | "computer"> & { host: {
 const scopes = { main: true, session: true, run: true };
 const status = (browser: Partial<Status["browser"]> = {}, computer: Partial<Status["computer"]> = {}): Status => ({
   host: { platform: "darwin" },
-  browser: { settings: { enabled: true, scopes }, available: false, chrome: true, running: false, profileDir: "", tabCount: 0, ...browser },
-  computer: { settings: { enabled: true, scopes }, installed: false, connected: false, toolCount: 0, ...computer },
+  browser: { settings: { enabled: true, scopes }, allowed: true, available: false, chrome: true, running: false, profileDir: "", tabCount: 0, ...browser },
+  computer: { settings: { enabled: true, scopes }, allowed: true, installed: false, connected: false, toolCount: 0, ...computer },
 });
 const left = (s: Status) =>
   controlSteps(s)

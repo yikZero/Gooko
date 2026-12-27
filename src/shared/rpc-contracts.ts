@@ -448,6 +448,7 @@ export interface RpcContracts {
   "settings.get": { params: None; result: SettingsSnapshot };
   "settings.update": { params: SettingsChange; result: SettingsSnapshot };
   "automation.get": { params: None; result: AutomationStatusResponse };
+  /** The owner sets what everyone may use; a member only turns the browser or the computer off, or on again, for themselves. */
   "automation.update": {
     params: { readonly browserControl?: AutomationControlChange; readonly computerControl?: AutomationControlChange; readonly keepAwake?: KeepAwakeMode };
     result: AutomationStatusResponse;

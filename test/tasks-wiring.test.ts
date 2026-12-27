@@ -604,6 +604,31 @@ test("a session on a project: one an assistant opened reports to it, one its per
   store.close();
 });
 
+test("a person who turned suggestions off gets the ones they asked for, and a routine's finding without one", async () => {
+  const { store, home, call, main, noted } = setup("task-suggestions-off");
+  savePersonSettings(home, TEST_USER, { switches: { suggestions: false } });
+  store.upsertConversation({ id: "run-1", kind: "run", cwd: home.root, title: "Chat watch", userId: TEST_USER, ownerConversation: main.id });
+  const run = store.conversation("run-1")!;
+
+  for (const row of [main, run]) {
+    const refused = await call<{ suggested: boolean; reason: string }>(row, "suggest_task", { title: "Tidy the release notes" });
+    assert.equal(refused.suggested, false);
+    assert.match(refused.reason, /turned off suggestions/);
+  }
+  const told = await call<{ notified: boolean; suggestion: { suggested: boolean } }>(run, "notify_owner", {
+    title: "The site is down",
+    body: "Since 9:10.",
+    suggestion: { title: "Bring the site back" },
+  });
+  assert.deepEqual([told.notified, told.suggestion.suggested, noted.length], [true, false, 1]);
+
+  await call(main, "suggest_task", { title: "Renew the domain", asked_by_person: true });
+  assert.deepEqual(
+    store.suggestions.waiting(TEST_USER).map((s) => s.title),
+    ["Renew the domain"],
+  );
+});
+
 test("suggestions through the tools: hung out by a routine or an assistant, taken back by the one that hung them, answered by a task", async () => {
   const { store, call, main, biscuit, tasks, noted } = setup("task-suggest-tools");
   const run = (id: string, owner: string) => {

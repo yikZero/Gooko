@@ -106,10 +106,6 @@ export function listenOnNetworkRow(
   return { checked: snapshot.settings.listenOnNetwork, disabled: !owner || fromEnv, fromEnv };
 }
 
-/** The memory switches, in the order Settings lists them. */
-export const MEMORY_SWITCH_KEYS = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
-export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
-
 /**
  * The reply languages Settings offers, each stored by its English name (the name `replyLanguageOf` and the assistants'
  * prompts read: "Simplified Chinese" still reads as Chinese) and shown by its own.
@@ -153,6 +149,7 @@ export function modelErrorSettingsSection(kind: ModelErrorKind): "devices" | "mo
 export function needsSettingsSnapshot(section: SettingsSection): boolean {
   return (
     section === "personalization" ||
+    section === "automatic-features" ||
     section === "notifications" ||
     section === "models" ||
     section === "projects" ||

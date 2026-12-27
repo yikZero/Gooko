@@ -19,7 +19,7 @@ import { heldNotesPath, pruneHeldNotes, takeHeldNotes } from "../routines/held.t
 import { routineDir } from "../routines/run.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { autoFollows } from "../sessions/pr-follow-state.ts";
-import { loadPersonSettings, loadSettings } from "../settings.ts";
+import { loadPersonSettings, settingsFor } from "../settings.ts";
 import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
 import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -267,7 +267,7 @@ function privacyRule(ctx: LaunchContext, row: ConversationRow): string | undefin
 const LONG_CACHE = "long";
 
 async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Launch> {
-  const settings = loadSettings(ctx.home);
+  const settings = settingsFor(ctx.home, row.userId);
   const projects = loadProjects(ctx.home);
   // The person's own Gooko home and Pi directory (their MCP); their own managed Chrome, the computer shared in turn.
   const member = ctx.store.accounts.user(row.userId)?.role !== "owner";

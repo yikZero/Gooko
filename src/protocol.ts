@@ -1153,7 +1153,10 @@ export interface AutomationStatusResponse {
     };
   };
   readonly browser: {
+    /** As it holds for the person who asks: a member may have it off for themselves. */
     readonly settings: AutomationControlSettings;
+    /** Whether the owner allows it at all. */
+    readonly allowed: boolean;
     readonly available: boolean;
     /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host. */
     readonly chrome: boolean;
@@ -1164,7 +1167,10 @@ export interface AutomationStatusResponse {
     readonly error?: string;
   };
   readonly computer: {
+    /** As it holds for the person who asks: a member may have it off for themselves. */
     readonly settings: AutomationControlSettings;
+    /** Whether the owner allows it at all. */
+    readonly allowed: boolean;
     readonly installed: boolean;
     readonly binaryPath?: string;
     readonly connected: boolean;

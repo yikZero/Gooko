@@ -1,10 +1,9 @@
-// Settings → Profile & memory: About you (USER.md), default reply language, and background memory switches.
+// Settings → Profile: About you (USER.md) and the reply language.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/TextArea";
 import { useT } from "../../i18n.ts";
-import { MemorySettingsSection } from "./MemorySettingsSection.tsx";
 import { ReplyLanguageRow } from "./ReplyLanguageRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
@@ -102,8 +101,6 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
         loadError
       )}
       {snapshot && <ReplyLanguageRow controller={controller} />}
-
-      <MemorySettingsSection controller={controller} />
     </>
   );
 }

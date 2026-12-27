@@ -7,7 +7,7 @@ import { clientError, invalidParams } from "./client-errors.ts";
 import { normalizeHostPath } from "./files/target.ts";
 import { loadProjects, type Project } from "./projects.ts";
 import type { RequestMethod, UserRole } from "./protocol.ts";
-import { PERSONAL_MODEL_KEYS, PERSONAL_SWITCHES } from "./settings.ts";
+import { PERSONAL_CONTROLS, PERSONAL_MODEL_KEYS, PERSONAL_SWITCHES } from "./settings.ts";
 import { type IdKind, methodSpec } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 
@@ -182,6 +182,12 @@ export function authorize(store: Store, homeRoot: string, who: Principal, method
     }
     case "settings.update":
       if (Object.keys(params).some((key) => !PERSONAL_SETTINGS.has(key))) throw onlyAdmin();
+      return;
+    case "automation.update":
+      // On or off for themselves; which conversations may, and whether the Mac stays awake, is the admin's.
+      for (const [key, value] of Object.entries(params)) {
+        if (!(PERSONAL_CONTROLS as readonly string[]).includes(key) || Object.keys(value ?? {}).some((field) => field !== "enabled")) throw onlyAdmin();
+      }
       return;
     default:
       return;

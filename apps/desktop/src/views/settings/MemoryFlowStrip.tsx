@@ -1,4 +1,4 @@
-// Quiet 3-stage monochrome flow bar (Settings → Profile & memory → Memory): mirrors the exact order of the three switches
+// Quiet 3-stage monochrome flow bar (Settings → Automatic features → Memory): mirrors the exact order of the three switches
 // below it (Remember → Recall → Tidy nightly), lighting up each dot as its switch is toggled.
 
 import * as stylex from "@stylexjs/stylex";
@@ -8,7 +8,8 @@ import { IconChevronRightMedium } from "@/icons/central";
 import { colors, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import type { MemorySwitchKey } from "./settingsRules.ts";
+
+type MemorySwitchKey = "memoryCapture" | "memoryRecall" | "memoryDream";
 
 export interface MemoryFlowStripProps {
   readonly states: Readonly<Record<MemorySwitchKey, boolean>>;
@@ -16,7 +17,7 @@ export interface MemoryFlowStripProps {
 
 export function MemoryFlowStrip({ states }: MemoryFlowStripProps) {
   const t = useT();
-  // Matches MEMORY_SWITCH_KEYS order directly below so toggling switch N lights up dot N.
+  // The order of the switches directly below, so toggling switch N lights up dot N.
   const steps: readonly { readonly key: MemorySwitchKey; readonly label: string }[] = [
     { key: "memoryCapture", label: t("settings.memoryStepCapture") },
     { key: "memoryRecall", label: t("settings.memoryStepRecall") },

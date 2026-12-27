@@ -9,6 +9,7 @@ import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
 import { projectSectionId, type SettingsSection } from "./Sidebar.tsx";
 import { AboutSettingsSection } from "./settings/AboutSettingsSection.tsx";
+import { AutomaticSettingsSection } from "./settings/AutomaticSettingsSection.tsx";
 import { DevicesSettingsSection } from "./settings/DevicesSettingsSection.tsx";
 import { GeneralSettingsSection } from "./settings/GeneralSettingsSection.tsx";
 import { MembersSettingsSection } from "./settings/MembersSettingsSection.tsx";
@@ -149,6 +150,8 @@ export function SettingsPage({
           {(section === "general" || (section === "members" && !isOwner)) && <GeneralSettingsSection client={client} />}
 
           {section === "personalization" && <PersonalizationSettingsSection controller={controller} loadError={loadError} />}
+
+          {section === "automatic-features" && <AutomaticSettingsSection client={client} controller={controller} loadError={loadError} />}
 
           {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} loadError={loadError} />}
 

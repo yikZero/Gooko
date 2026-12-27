@@ -3,6 +3,7 @@ import { isMainId } from "../../../src/shared/conversation-ids.ts";
 export type SettingsSection =
   | "general"
   | "personalization"
+  | "automatic-features"
   | "notifications"
   | "models"
   | "assistants"
