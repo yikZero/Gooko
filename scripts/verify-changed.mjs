@@ -66,10 +66,10 @@ const IOS = [
 const PI = "@earendil-works/";
 
 /**
- * The behaviour scenarios (test/parity/<area>.test.ts) and what each is about. All of them take about ten minutes, so a
+ * The behaviour scenarios (test/scenarios/<area>.test.ts) and what each is about. All of them take about ten minutes, so a
  * change to the engine runs the areas of the parts it touches, and always the everyday ones. A part no area names runs all.
  */
-export const PARITY = {
+export const SCENARIOS = {
   turns: ["cache-warmer", "channel", "compile-cache", "core", "read", "run", "session"].map((part) => `src/agent/${part}.ts`),
   queue: ["src/agent/message-queue.ts"],
   stop: ["src/agent/run.ts"],
@@ -82,35 +82,35 @@ export const PARITY = {
   mcp: ["src/agent/coming-tools.ts", "src/agent/durable-tools.ts", "src/agent/loadout.ts", "src/agent/output-schema.ts", "src/agent/toolbox.ts"],
   memory: ["src/agent/compaction.ts", "src/agent/notes.ts"],
   model: ["src/agent/model-choice.ts", "src/agent/start-model.ts"],
-  "old-session": ["src/agent/import.ts", "src/agent/opened-store.ts", "src/agent/transcript.ts", "test/parity/old/"],
+  "old-session": ["src/agent/import.ts", "src/agent/opened-store.ts", "src/agent/transcript.ts", "test/scenarios/old/"],
   prompt: ["src/agent/instructions.ts", "src/agent/prompt.ts", "src/agent/requests.ts"],
   proxy: ["src/agent/process.ts", "src/agent/start.ts"],
-  recovery: ["cut-off", "lock", "process", "rests", "worker"].map((part) => `src/agent/${part}.ts`).concat("test/parity/again.ts"),
+  recovery: ["cut-off", "lock", "process", "rests", "worker"].map((part) => `src/agent/${part}.ts`).concat("test/scenarios/again.ts"),
   retry: ["src/agent/answers.ts", "src/agent/retries.ts"],
   settle: ["src/agent/bind-extensions.ts", "src/agent/boundaries.ts", "src/agent/run.ts"],
   subagent: ["src/agent/nested-calls.ts"],
 };
-const PARITY_PATHS = ["src/agent/", "test/parity/", PI];
+const SCENARIO_PATHS = ["src/agent/", "test/scenarios/", PI];
 const EVERYDAY = ["turns", "queue", "stop"];
 
-/** The areas of `PARITY` that `files` call for. */
-export function parityAreas(files) {
-  const every = Object.keys(PARITY);
+/** The areas of `SCENARIOS` that `files` call for. */
+export function scenarioAreas(files) {
+  const every = Object.keys(SCENARIOS);
   const wanted = new Set();
-  for (const file of files.filter((path) => anyTouches([path], PARITY_PATHS))) {
-    const own = every.filter((area) => anyTouches([file], [...PARITY[area], `test/parity/${area}.test.ts`, `test/parity/golden/${area}.*`]));
+  for (const file of files.filter((path) => anyTouches([path], SCENARIO_PATHS))) {
+    const own = every.filter((area) => anyTouches([file], [...SCENARIOS[area], `test/scenarios/${area}.test.ts`]));
     if (own.length === 0) return every;
     for (const area of file.startsWith("src/agent/") ? [...EVERYDAY, ...own] : own) wanted.add(area);
   }
   return every.filter((area) => wanted.has(area));
 }
 
-/** `pnpm test:parity`, or its command for some of the areas. */
-function parityCommand(files) {
-  const areas = parityAreas(files);
-  if (areas.length === Object.keys(PARITY).length) return "pnpm test:parity";
+/** `pnpm test:scenarios`, or its command for some of the areas. */
+function scenarioCommand(files) {
+  const areas = scenarioAreas(files);
+  if (areas.length === Object.keys(SCENARIOS).length) return "pnpm test:scenarios";
   const { scripts } = JSON.parse(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8"));
-  return scripts["test:parity"].replace("test/parity/*.test.ts", areas.map((area) => `test/parity/${area}.test.ts`).join(" "));
+  return scripts["test:scenarios"].replace("test/scenarios/*.test.ts", areas.map((area) => `test/scenarios/${area}.test.ts`).join(" "));
 }
 
 /** Dependencies and the toolchain: mise.toml pins the Node that runs everything and that the desktop app ships. */
@@ -158,7 +158,7 @@ export const CHECKS = [
     command: () => ["pnpm test:e2e"],
   },
   // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it to Nightly.
-  { id: "parity", paths: PARITY_PATHS, command: ({ files }) => [parityCommand(files)] },
+  { id: "scenarios", paths: SCENARIO_PATHS, command: ({ files }) => [scenarioCommand(files)] },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
     id: "scroll",

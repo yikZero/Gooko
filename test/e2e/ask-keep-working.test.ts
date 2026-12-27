@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sessionFactsOf } from "../../src/tasks/watch.ts";
 import type { WireReply } from "../fixtures/mock-anthropic.ts";
-import { askCall, DEV, dock, idle, lastSaid } from "../parity/control.ts";
-import { openStage } from "../parity/parity.ts";
+import { askCall, DEV, dock, idle, lastSaid } from "../scenarios/control.ts";
+import { openStage } from "../scenarios/stage.ts";
 import type { LabOptions } from "./prompt-lab.ts";
 
 const ask = (question?: string) => askCall(question ? [{ question, options: [{ label: "main" }, { label: "dev" }] }] : undefined, { keepWorking: true });
