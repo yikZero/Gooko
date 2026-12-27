@@ -1,9 +1,11 @@
 // The color of an assistant's chat: its avatar's unless the person picks one, shown as the bubble it makes in both
 // themes. The colors are worked out as the server does it (src/shared/assistant-color.ts), so the picture just chosen
 // shows its color before anything is saved.
+
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
 import { tintStyle } from "@/theme/chatColors";
 import { bubbleColors, colors, fontSize, lineHeight, radii, sendColors, shadows, themePreview } from "@/theme/tokens.stylex";
@@ -87,21 +89,21 @@ export function AssistantColorPicker({
       </div>
       <div {...stylex.props(styles.choices)}>
         {[undefined, ...COLORS].map((color) => (
-          <button
-            key={color ?? "avatar"}
-            type="button"
-            aria-label={nameOf(color)}
-            aria-pressed={chosen === color}
-            title={nameOf(color)}
-            {...stylex.props(styles.choice, chosen === color && styles.picked)}
-            onClick={() => onChange(color)}
-          >
-            {color ? (
-              <span {...stylex.props(styles.dot, styles.fill(oklchHex(0.66, 0.11, ASSISTANT_COLORS[color])))} />
-            ) : (
-              <Avatar name={name || "A"} seed={seed} size={DOT} src={src} aria-hidden="true" />
-            )}
-          </button>
+          <Tooltip key={color ?? "avatar"} content={nameOf(color)}>
+            <button
+              type="button"
+              aria-label={nameOf(color)}
+              aria-pressed={chosen === color}
+              {...stylex.props(styles.choice, chosen === color && styles.picked)}
+              onClick={() => onChange(color)}
+            >
+              {color ? (
+                <span {...stylex.props(styles.dot, styles.fill(oklchHex(0.66, 0.11, ASSISTANT_COLORS[color])))} />
+              ) : (
+                <Avatar name={name || "A"} seed={seed} size={DOT} src={src} aria-hidden="true" />
+              )}
+            </button>
+          </Tooltip>
         ))}
       </div>
       <div aria-hidden="true" {...stylex.props(styles.preview)}>

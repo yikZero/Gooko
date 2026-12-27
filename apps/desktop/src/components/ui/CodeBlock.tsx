@@ -6,6 +6,7 @@ import { colors, focusRing, fontSize, layout, lineHeight, motion, radii, shadows
 import { useUi } from "@/uiText";
 import { useHighlightedLines } from "../../codeHighlighter.ts";
 import { withClass, type XStyle } from "./sx.ts";
+import { Tooltip } from "./Tooltip.tsx";
 import { useCopyFeedback } from "./useCopyFeedback.ts";
 
 export type CodeBlockProps = {
@@ -86,20 +87,21 @@ export function CodeBlock({
             {label}
           </span>
           {copyable && (
-            <button
-              type="button"
-              {...stylex.props(styles.copy, copied && styles.copied)}
-              aria-label={copied ? labels.copied : labels.copyCode}
-              title={copied ? labels.copied : labels.copyCode}
-              onClick={copy}
-            >
-              <span {...stylex.props(styles.copyIcon, copied && styles.copyIconOut)}>
-                <Icon icon={IconSquareBehindSquare1} />
-              </span>
-              <span {...stylex.props(styles.copyIcon, !copied && styles.copyIconOut)}>
-                <Icon icon={IconCheckmark1} />
-              </span>
-            </button>
+            <Tooltip content={copied ? labels.copied : labels.copyCode}>
+              <button
+                type="button"
+                {...stylex.props(styles.copy, copied && styles.copied)}
+                aria-label={copied ? labels.copied : labels.copyCode}
+                onClick={copy}
+              >
+                <span {...stylex.props(styles.copyIcon, copied && styles.copyIconOut)}>
+                  <Icon icon={IconSquareBehindSquare1} />
+                </span>
+                <span {...stylex.props(styles.copyIcon, !copied && styles.copyIconOut)}>
+                  <Icon icon={IconCheckmark1} />
+                </span>
+              </button>
+            </Tooltip>
           )}
         </figcaption>
       )}

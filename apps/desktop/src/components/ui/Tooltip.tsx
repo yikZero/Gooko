@@ -13,16 +13,22 @@ export type TooltipProps = {
   children: ReactElement;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
-  /** Wait before it shows on hover; the provider's when not given. */
+  /** How long the pointer must be still, where the usual wait is too short: rows one passes over. */
   delay?: number;
   disabled?: boolean;
   xstyle?: XStyle;
 };
 
+/**
+ * How long the pointer must be still over a control. It counts from the last move, not from when the pointer came: a
+ * long wait starts again with every small move of the hand and feels like seconds.
+ */
+const REST_MS = 150;
+
 /** Waits and grouping for every tooltip in the window: once one is open, the next shows at once. */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
-    <Base.Provider delay={500} closeDelay={0} timeout={300}>
+    <Base.Provider delay={REST_MS} closeDelay={0} timeout={300}>
       {children}
     </Base.Provider>
   );

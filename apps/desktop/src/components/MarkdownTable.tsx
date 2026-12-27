@@ -2,6 +2,7 @@
 
 import { type ReactNode, useRef } from "react";
 import { extractTableDataFromElement, tableDataToMarkdown } from "streamdown";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { useT } from "../i18n.ts";
@@ -49,9 +50,11 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
           {children}
         </table>
       </div>
-      <button type="button" data-streamdown="table-copy-button" aria-label={label} title={label} onClick={copy}>
-        <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
-      </button>
+      <Tooltip content={label}>
+        <button type="button" data-streamdown="table-copy-button" aria-label={label} onClick={copy}>
+          <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
+        </button>
+      </Tooltip>
     </div>
   );
 }
