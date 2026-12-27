@@ -660,9 +660,9 @@ $$
           "已经记进纸船的记忆里：多人编辑不进 2.0，等以后真的要做账号体系再考虑。",
         ),
       },
-      // Today, and the README's first picture: Gooko comes with the news, does what it can and asks for little. Only the
-      // two headings are bold, and every item has one shape: what it is about, then the news.
-      { routine: MORNING_BRIEF, says: l("Two things done overnight, two for you to decide", "夜里做完两件事，有两件等你定") },
+      // Today, and the README's first picture: Gooko comes with the news, does what it can and asks for little. A
+      // whole morning brief and one exchange, in plain sentences.
+      { routine: MORNING_BRIEF, says: l("The changelog is done, two things to decide", "更新日志写完了，有两件事等你定") },
       {
         tool: "list_tasks",
         thinking: l("Look at what finished overnight and what waits for Alice.", "看看夜里做完了什么，还有什么在等小夏决定。"),
@@ -673,15 +673,8 @@ $$
       },
       {
         reply: l(
-          "Good morning. Two things got done overnight, and two are yours to decide.\n\n**Done**\n\n- Changelog: the 2.0 draft is ready and fits on one screen.\n- Beta feedback: 14 new messages sorted into three topics, no crashes.\n\n**For you to decide**\n\n- Offline maps: I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n- Trip card: I’d build design B, as most people open the app on the road.",
-          "早，夜里做完了两件事，还有两件等你定。\n\n**已经做完**\n\n- 更新日志：2.0 的初稿写好了，一屏能看完。\n- 内测反馈：14 条新反馈归成了三类，没有崩溃。\n\n**等你决定**\n\n- 离线地图：建议保存每个地点周边 1 公里，约 40 MB，走路够用。\n- 行程卡片：建议做 B 版，大家多半在路上打开。",
-        ),
-      },
-      { routine: "beta-watch", says: l("Two testers have the same question", "两位内测用户问了同一个问题") },
-      {
-        reply: l(
-          "Still no crashes in the beta today. Two testers asked how to share a trip, and I’ve written them a reply. It goes out once you’ve seen it.",
-          "今天内测到现在没有崩溃。有两位用户问怎么分享行程，回复我写好了，你看过就发。",
+          "Good morning. The 2.0 changelog was finished overnight, and I sorted 14 new beta messages: no crashes. Two things are yours to decide:\n\n1. How much map a trip keeps offline. I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. Which trip card to build. I’d go with B, because most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
+          "早。昨晚 2.0 的更新日志写完了，14 条内测反馈也归好了类，没有崩溃。有两件事等你定：\n\n1. 离线地图保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. 行程卡片做哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
         ),
       },
       {
@@ -712,8 +705,8 @@ $$
       },
       {
         reply: l(
-          "Ben wrote back, and both changes are taken care of.\n\n- Mochi’s shots: Ben goes tonight, so there’s no rush. Your calendar is updated.\n- Saturday’s cake: Grandma would like it less sweet. Clover is looking for a bakery.",
-          "阿川回话了，两处变化我都安排好了。\n\n- 年糕打疫苗：今晚阿川带去，你不用赶着收工，日历已经更新。\n- 周六的蛋糕：奶奶说别太甜，我让 Clover 去挑店了。",
+          "Ben is taking Mochi to the vet tonight, so there’s no need to rush. I’ve updated your calendar.\n\nGrandma would like Saturday’s cake less sweet, so I asked Clover to look around. She suggests the chestnut sponge from Mugi Bakery: light on sugar, and on your way home.",
+          "今晚阿川带年糕去打疫苗，你不用赶着收工，日历我已经改好了。\n\n奶奶希望周六的蛋糕别太甜，我让 Clover 去挑了。她推荐麦芽面包房的栗子海绵蛋糕，不太甜，下班顺路就能取。",
         ),
       },
       { minutesAgo: 6, user: l("Lovely, thank him for me", "太好了，替我谢谢他") },
@@ -725,10 +718,10 @@ $$
       },
       {
         reply: l(
-          "Done. Clover found the cake, too: Mugi Bakery’s chestnut sponge, light on sugar and on your way home. Order by Thursday noon.",
-          "谢过了。蛋糕 Clover 也挑好了：麦芽面包房的栗子海绵蛋糕，不太甜，下班顺路就能取，周四中午前订就行。",
+          "Done, he says it’s no trouble. The cake has to be ordered by Thursday noon. Shall I order it now?",
+          "已经谢过了，他说不麻烦。蛋糕周四中午前要订，现在就帮你订吗？",
         ),
-        next: [l("Order that one", "就订这个"), l("Show me the reply", "看看那条回复")],
+        next: [l("Yes, order it", "订吧"), l("Show me the other one", "看看另一家")],
       },
     ],
     mainNotes: [
@@ -1064,23 +1057,6 @@ $$
           l("19 messages: offline maps top again; two testers praised the new date picker.", "19 条反馈：离线地图仍排第一，两位用户夸了新日期选择器。"),
           l("11 messages: PDF margins on A4 and missing Japanese rail icons.", "11 条反馈：A4 导出页边距偏宽，以及缺少日本铁路图标。"),
           l("8 messages: mostly quiet week; one crash report on iOS 17 resolved.", "8 条反馈：整体平稳，修掉一例 iOS 17 闪退。"),
-        ],
-      },
-      {
-        id: "beta-watch",
-        name: l("Watch the beta", "留意内测"),
-        description: l("Looks for crashes and questions during the day", "白天留意崩溃和用户提问"),
-        prompt: l(
-          "Look for new crashes and questions in the Paperboat beta. Say something only when there is news.",
-          "看看纸船内测有没有新的崩溃和提问，有新情况再告诉小夏。",
-        ),
-        cronExpr: "0 9-21 * * *",
-        project: "paperboat",
-        delivery: "findings",
-        runSummaries: [
-          l("Nothing new.", "没有新情况。"),
-          l("Two testers have the same question.", "两位内测用户问了同一个问题。"),
-          l("Nothing new.", "没有新情况。"),
         ],
       },
       {
