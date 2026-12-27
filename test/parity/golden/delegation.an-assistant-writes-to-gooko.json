@@ -6,7 +6,7 @@
         {
           "id": "<id 1>",
           "kind": "user",
-          "text": "The report is ready.",
+          "text": "The report is ready.\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> tell Gooko the report is ready",
           "peer": {
             "id": "<id 2>",
             "conversationId": "assistant_<owner>_<id 2>",
@@ -100,7 +100,7 @@
             {
               "role": "user",
               "content": [
-                "<!--gooko:cmd gooko-asst-<id 4>-->\n[From assistant Nova]\nThe report is ready."
+                "<!--gooko:cmd gooko-asst-<id 4>-->\n[From assistant Nova]\nThe report is ready.\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> tell Gooko the report is ready"
               ]
             },
             {

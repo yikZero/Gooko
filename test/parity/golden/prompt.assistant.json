@@ -836,13 +836,13 @@
             },
             "message": {
               "type": "string",
-              "description": "Self-contained first prompt: goal, constraints, what done means. Keep limits your person set without inventing extra limits on where to look or defaults they did not give. What your person wrote this turn is attached under it word for word, with the files they attached, so brief the task rather than retelling them"
+              "description": "Self-contained first prompt: goal, constraints, what done means. Keep limits your person set without inventing extra limits on where to look or defaults they did not give. Say which parts are what your person asked for and which are your own guess or suggestion. What your person wrote this turn is attached under it word for word, with the files they attached, so brief the task rather than retelling them"
             },
             "include_recent_messages": {
               "type": "integer",
               "minimum": 0,
               "maximum": 8,
-              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: their message this turn). Use it when the request spans several messages or points at an earlier screenshot or file"
+              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: their message this turn; none when something else woke you). More when the request spans several messages (this one only says to go ahead) or points at an earlier screenshot or file; 0 when what they wrote is not about this work"
             },
             "worktree": {
               "type": "boolean",
@@ -954,13 +954,13 @@
             },
             "message": {
               "type": "string",
-              "description": "Prompt or steering instruction for the session"
+              "description": "Prompt or steering instruction for the session. Say which parts are what your person asked for and which are your own guess or suggestion"
             },
             "include_recent_messages": {
               "type": "integer",
               "minimum": 0,
               "maximum": 8,
-              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: none). Use it when the request spans several messages or points at an earlier screenshot or file"
+              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: their message this turn; none when something else woke you). More when the request spans several messages (this one only says to go ahead) or points at an earlier screenshot or file; 0 when what they wrote is not about this work"
             },
             "mode": {
               "anyOf": [
@@ -1290,13 +1290,13 @@
             },
             "message": {
               "type": "string",
-              "description": "Clear, self-contained instruction or hand-off note"
+              "description": "Clear, self-contained instruction or hand-off note. Say which parts are what your person asked for and which are your own guess or suggestion"
             },
             "include_recent_messages": {
               "type": "integer",
               "minimum": 0,
               "maximum": 8,
-              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: none). Use it when the request spans several messages or points at an earlier screenshot or file"
+              "description": "How many of your person's latest messages in this conversation go along under your message, word for word with the files they attached (default: their message this turn; none when something else woke you). More when the request spans several messages (this one only says to go ahead) or points at an earlier screenshot or file; 0 when what they wrote is not about this work"
             },
             "mode": {
               "anyOf": [

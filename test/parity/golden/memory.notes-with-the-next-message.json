@@ -80,7 +80,7 @@
               "effort": "low"
             }
           },
-          "system": "bf6517c833b9",
+          "system": "fe54ac2904e8",
           "tools": [
             "read",
             "bash",
@@ -182,7 +182,7 @@
             {
               "role": "user",
               "content": [
-                "[Gooko notes] Background updates while you were idle (current time: Thu, <time>, <clock>, UTC). Each item carries its own past timestamp—do not mistake old note timestamps for the current time. Prioritize answering your person's actual message; only mention these updates briefly if relevant or urgent, but do what a session sent you to act on:\n\n[<time>] [Routine: Watch the queue] Three jobs are stuck\nSince this morning."
+                "[Gooko notes] Background updates while you were idle (current time: <day>, <time>, <clock>, UTC). Each item carries its own past timestamp—do not mistake old note timestamps for the current time. Prioritize answering your person's actual message; only mention these updates briefly if relevant or urgent, but do what a session sent you to act on:\n\n[<time>] [Routine: Watch the queue] Three jobs are stuck\nSince this morning."
               ]
             },
             {

@@ -2,6 +2,7 @@
 // other, what comes back and who is woken for it, routines, the tasks of all this, and a session put away and taken up.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import type { RpcParams } from "../../src/shared/rpc-contracts.ts";
 import type { WireReply, WireRequest } from "../fixtures/mock-anthropic.ts";
 import { type Stage, scenario } from "./parity.ts";
 import { answering, call, firstWords, gate, killAgent, newResults, processes, shown, wordsOf } from "./work.ts";
@@ -359,7 +360,7 @@ scenario("delegation/put-away-while-it-works", { without: ["live", "requests"] }
 });
 
 /** Runs a routine by hand to its end; what is kept of the run. */
-async function routine(lab: Stage, fields: Record<string, unknown>, replies: WireReply[]) {
+async function routine(lab: Stage, fields: Partial<RpcParams<"schedules.save">>, replies: WireReply[]) {
   answering(lab, (request) => (lab.store.conversation(request.conversation ?? "")?.kind === "run" ? { reply: replies.shift() } : undefined));
   const saved = { id: "lab-routine", name: "Watch the queue", kind: "manual", prompt: "check the queue", ...fields };
   await lab.gooko.handle("schedules.save", saved, "routine", lab.client);
@@ -372,14 +373,14 @@ async function routine(lab: Stage, fields: Record<string, unknown>, replies: Wir
 
 scenario("delegation/routine-with-nothing-to-tell", { without: ["live", "requests"] }, async (lab) => {
   await ask(lab, lab.main, "hello");
-  const { conversation, record } = await routine(lab, { project: lab.project }, [does("bash", { command: "pwd; echo $GOOKO_KIND" }), says("All is well.")]);
+  const { conversation, record } = await routine(lab, { projectId: lab.project }, [does("bash", { command: "pwd; echo $GOOKO_KIND" }), says("All is well.")]);
   lab.note("run", record);
   lab.note("requests", shown(lab, lab.requests(conversation!)));
   await lab.quiet();
   assert.equal(lab.requests(lab.main).length, 1);
   assert.equal(lab.host.pgid(conversation!), undefined, "its agent is gone once it is over");
   // Another run knows nothing of the first.
-  const again = await routine(lab, { project: lab.project }, [says("Still well.")]);
+  const again = await routine(lab, { projectId: lab.project }, [says("Still well.")]);
   assert.notEqual(again.conversation, conversation);
   assert.doesNotMatch(wordsOf(lab.requests(again.conversation!)[0]), /All is well/);
 });
@@ -420,7 +421,7 @@ scenario("delegation/routine-of-an-assistant", { without: ["live", "requests"] }
   const assistant = (lab.gooko.assistants() as { id: string; name: string }[]).find((each) => each.name === "Nova")!.id;
   let run: Awaited<ReturnType<typeof routine>> | undefined;
   await lab.settles(peer, async () => {
-    run = await routine(lab, { assistant }, [does("notify_owner", { title: "Fares fell", body: "By half.", wake: true }), says("Told.")]);
+    run = await routine(lab, { assistantId: assistant }, [does("notify_owner", { title: "Fares fell", body: "By half.", wake: true }), says("Told.")]);
   });
   lab.note("run", run!.record);
   lab.note(

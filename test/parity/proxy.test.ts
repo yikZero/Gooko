@@ -42,7 +42,7 @@ const portOf = (url: string) => Number(new URL(url).port);
 const agentEnv = { NODE_OPTIONS: `--import=${pathToFileURL(LAB_DNS).href}`, NODE_EXTRA_CA_CERTS: tls.ca };
 // What the server starts itself (a sign-in to an MCP server) has the server's own environment.
 Object.assign(process.env, agentEnv);
-const PROXY_LINES = "env | grep -iE '^(http|https|no|all)_proxy=' | sort";
+const PROXY_LINES = "env | grep -iE '^(http|https|no|all)_proxy=' | LC_ALL=C sort";
 
 const sawBy = (which: LoggingProxy) => which.facts().filter((fact) => !fact.endsWith(` ${ENGINE_OWN}`));
 

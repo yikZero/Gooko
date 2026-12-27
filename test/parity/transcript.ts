@@ -64,6 +64,7 @@ export class Normalizer {
         .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z/g, "<time>")
         .replace(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/g, "<time>")
         .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[AP]M)?\b/g, "<clock>")
+        .replace(/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, <time>)/g, "<day>")
         .replace(/\b\d{1,2}\/\d{1,2} (?=<clock>)/g, "<day> ")
         .replace(/\b(\d+(?:\.\d+)?) ?(?:ms|seconds?|minutes?|s)\b(?! after)/g, "<duration>")
         // Where a message is stored (recall_history, the notes' source marks): an engine stores more or less beside them.

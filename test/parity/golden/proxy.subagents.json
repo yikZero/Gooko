@@ -48,7 +48,7 @@
               {
                 "id": "<id 5>",
                 "name": "bash",
-                "summary": "env | grep -iE '^(http|https|no|all)_proxy=' | sort",
+                "summary": "env | grep -iE '^(http|https|no|all)_proxy=' | LC_ALL=C sort",
                 "status": "ok"
               }
             ]

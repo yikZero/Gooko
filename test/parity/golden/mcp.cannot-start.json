@@ -7,7 +7,7 @@
           "state": "failed",
           "enabled": true,
           "exposure": "direct",
-          "transport": "/opt/node24/bin/node <repo>/test/fixtures/lab-mcp-odd.ts",
+          "transport": "<node> <repo>/test/fixtures/lab-mcp-odd.ts",
           "error": "MCP connection closed\nthe lab's server cannot start: it is blocked",
           "problem": {
             "kind": "stopped"
@@ -19,7 +19,7 @@
           "state": "failed",
           "enabled": true,
           "exposure": "codemode",
-          "transport": "/opt/node24/bin/node <repo>/test/fixtures/lab-mcp-odd.ts",
+          "transport": "<node> <repo>/test/fixtures/lab-mcp-odd.ts",
           "error": "MCP connection closed\nthe lab's server cannot start: it is blocked",
           "problem": {
             "kind": "stopped"
@@ -248,7 +248,7 @@
               "effort": "low"
             }
           },
-          "system": "792f36ae87a0",
+          "system": "4eecc38396f7",
           "tools": [
             "read",
             "bash",
