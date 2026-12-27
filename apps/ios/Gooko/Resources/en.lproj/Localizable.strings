@@ -163,6 +163,8 @@
 "pairing.fingerprintSection" = "Security code";
 "pairing.urlsSection" = "Addresses";
 "pairing.confirmConnect" = "Connect";
+"pairing.already" = "Already paired with a computer";
+"pairing.alreadyHint" = "To pair with another one, first choose “Pair again” in Settings";
 "pairing.qr.hint" = "Point at the pairing QR code";
 "pairing.qr.unavailableTitle" = "Camera unavailable";
 "pairing.qr.unavailableDesc" = "Use a pairing code instead";

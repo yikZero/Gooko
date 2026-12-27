@@ -173,6 +173,25 @@ public final class TaskBoard {
         known = true
     }
 
+    /// What is listed under an id: the task, or the suggestion that waits.
+    public struct Row: Equatable, Sendable {
+        let task: TaskInfo?
+        let suggestion: SuggestionInfo?
+    }
+
+    public func row(_ id: String) -> Row {
+        Row(task: tasks.first { $0.id == id }, suggestion: suggestions.first { $0.id == id })
+    }
+
+    /// Waits until the list says something else of `id` than `row`: the server sends it a moment after it answered the
+    /// request that changed it. Not for longer than `limit`, should there be nothing to send.
+    public func moved(_ id: String, from row: Row, within limit: Duration = .seconds(2)) async {
+        let deadline = ContinuousClock.now + limit
+        while self.row(id) == row, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// The write under way, for whoever has to wait for it (going to the background).
     public var pendingWrite: Task<Void, Never>? { io }
 

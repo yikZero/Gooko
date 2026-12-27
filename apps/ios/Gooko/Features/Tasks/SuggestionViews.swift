@@ -27,6 +27,7 @@ struct SuggestionsSection: View {
                         who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
                 .buttonStyle(.pressable)
+                .dimmed(whileWaiting: suggestion.id, on: desk)
                 .gookoListRow()
                 // Not by a swipe all the way: it starts work.
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
