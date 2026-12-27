@@ -2083,5 +2083,5 @@
   "settings.modelRuleHere": "你在这里选的默认模型",
   "settings.modelRuleSkipped": "已关闭或已退出登录的模型会跳过，恢复后继续使用。已经开始的任务不会换模型。",
   "picker.followDefault": "默认（{name}）",
-  "chat.modelErrorHint.authMember": "请管理员重新登录服务商后，发消息重试"
+  "chat.modelErrorHint.authMember": "请管理员重新登录服务商后重试"
 }

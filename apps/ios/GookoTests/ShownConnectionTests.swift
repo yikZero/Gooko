@@ -8,12 +8,6 @@ struct ShownConnectionTests {
     /// Long enough that nothing shows by itself during a test.
     private static let long = Duration.seconds(600)
 
-    /// Waits for what is to show; a busy machine may take a while.
-    private func shows(_ status: ConnectionStatus, _ shown: ShownConnection) async -> Bool {
-        for _ in 0..<500 where shown.status != status { try? await Task.sleep(for: .milliseconds(10)) }
-        return shown.status == status
-    }
-
     @Test("Opening the app says nothing of the dials that fail before the first connection")
     func launch() {
         let shown = ShownConnection(quiet: Self.long)
@@ -31,7 +25,7 @@ struct ShownConnectionTests {
         let shown = ShownConnection(quiet: .zero, connecting: Self.long)
         shown.launched()
         shown.follow(.offline)
-        #expect(await shows(.connecting, shown))
+        await waitUntil { shown.status == .connecting }
         shown.follow(.connecting)
         shown.follow(.offline)
         #expect(shown.status == .connecting)
@@ -39,7 +33,7 @@ struct ShownConnectionTests {
         let impatient = ShownConnection(quiet: .zero, connecting: .zero)
         impatient.launched()
         impatient.follow(.offline)
-        #expect(await shows(.offline, impatient))
+        await waitUntil { impatient.status == .offline }
         // Said once, it follows what happens: asked to try again, it tries.
         impatient.follow(.connecting)
         #expect(impatient.status == .connecting)
@@ -52,7 +46,7 @@ struct ShownConnectionTests {
         let shown = ShownConnection(quiet: .milliseconds(20), connecting: .zero)
         shown.launched()
         shown.follow(.offline)
-        #expect(await shows(.offline, shown))
+        await waitUntil { shown.status == .offline }
         shown.left()
         #expect(shown.status == .connected)
         shown.follow(.connecting)
@@ -62,7 +56,7 @@ struct ShownConnectionTests {
         #expect(shown.status == .connected)
         shown.returned()
         #expect(shown.status == .connected)
-        #expect(await shows(.offline, shown))
+        await waitUntil { shown.status == .offline }
     }
 
     @Test("What only the person can mend shows at once, and pairing is connecting from the start")

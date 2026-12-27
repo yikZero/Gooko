@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ConversationHost } from "../src/conversations.ts";
 import { Gooko } from "../src/gooko.ts";
+import { drain, shutDown } from "../src/shut-down.ts";
 import { scratch, TEST_MAIN, testHome, testStore } from "./helpers.ts";
 
 test("an assistant with an open question says it waits, also to a server that has just started, and no longer once that is answered", async () => {
@@ -24,13 +25,11 @@ test("an assistant with an open question says it waits, also to a server that ha
   store.attention.open({ id: "ask-1", conversationId: TEST_MAIN, kind: "question", payload: { callId: "ask-1", questions: [question] } });
   assert.equal(row(host)?.waiting, true);
   assert.equal(told > 0, true, "the apps are told");
-  await gooko.stop();
-  await gooko.dispose();
+  await drain({ host, gooko }, 20_000);
 
   ({ host, gooko } = start());
   assert.equal(row(host)?.waiting, true);
   store.attention.resolve("ask-1", "answered", "k1");
   assert.equal(row(host)?.waiting, undefined);
-  await gooko.stop();
-  await gooko.dispose();
+  await shutDown({ host, gooko, store }, 20_000);
 });

@@ -12,6 +12,7 @@ import type { AssistantInfo, ClientContext, RequestMethod } from "../src/protoco
 import { routineModel } from "../src/routines/run.ts";
 import { loadPersonSettings, mainUses } from "../src/settings.ts";
 import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { scratch, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 type Home = ReturnType<typeof testHome>;
@@ -33,10 +34,7 @@ function install(t: TestContext, settings: Record<string, unknown> = {}) {
   const host = new ConversationHost(home, store, { model: "a/one" });
   host.availableModels = async () => ["a/one", "a/two", "b/two", "c/off"].map((ref) => ({ provider: ref.split("/")[0], id: ref.split("/")[1] })) as never;
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
-  t.after(async () => {
-    await gooko.stop();
-    store.close();
-  });
+  t.after(() => shutDown({ host, gooko, store }, 20_000));
   let key = 0;
   const as =
     (userId: string, role: "owner" | "member") =>

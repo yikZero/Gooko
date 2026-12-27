@@ -2083,5 +2083,5 @@
   "settings.modelRuleHere": "The default model you choose here",
   "settings.modelRuleSkipped": "Models that are turned off or signed out are skipped until they’re available again. Tasks you’ve already started keep their model.",
   "picker.followDefault": "Default ({name})",
-  "chat.modelErrorHint.authMember": "ask the admin to sign in to the provider again, then resend"
+  "chat.modelErrorHint.authMember": "ask the admin to sign in to the provider again, then retry"
 }
