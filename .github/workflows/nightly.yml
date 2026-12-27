@@ -1,6 +1,6 @@
 # Deep verification on Ubuntu, beyond what CI runs per change (docs/testing.md, "CI layout"):
 # - Every night main is at a commit no nightly run has verified yet: unit tests at 1,000 cases per property, the
-#   real-Pi e2e tests, 2,000-run Tear model exploration, every behaviour scenario (`pnpm test:parity`), and a secret
+#   real-Pi e2e tests, 2,000-run Tear model exploration, every behaviour scenario (`pnpm test:scenarios`), and a secret
 #   scan of the whole history.
 # - Once a week: the Stryker mutation baseline of the 5 highest-risk modules (2,500+ mutants, about an hour).
 # A manual run runs the nightly part, and the mutation baseline when asked. A failure opens an issue, or comments on
@@ -124,7 +124,7 @@ jobs:
       - name: The message queue again, on a PCT schedule
         run: pnpm exec tear test test/models/message-queue.tear.ts --fixed --schedule pct --runs 2000
 
-  parity:
+  scenarios:
     name: Behaviour scenarios
     needs: plan
     if: ${{ needs.plan.outputs.nightly == 'true' }}
@@ -137,7 +137,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           zsh: "true"
-      - run: pnpm test:parity
+      - run: pnpm test:scenarios
 
   secrets:
     name: Secret scan of the whole history
@@ -187,7 +187,7 @@ jobs:
 
   report:
     name: Report a failure
-    needs: [plan, property-tests, e2e-models, parity, secrets, mutation]
+    needs: [plan, property-tests, e2e-models, scenarios, secrets, mutation]
     # A timeout ends a job as cancelled, which failure() does not count.
     if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-slim

@@ -1,6 +1,6 @@
 // One conversation of an agent (src/agent/session.ts) in this process: a real store and real extensions, and a model
 // whose answers the test wrote. For what depends on the very moment something happens inside it; what a person sees of
-// a conversation is test/e2e's and test/parity's.
+// a conversation is test/e2e's and test/scenarios'.
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";

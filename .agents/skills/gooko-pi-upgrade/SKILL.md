@@ -18,11 +18,11 @@ The versions are pinned exactly because Pi's API changes between minor releases.
    `grep -rnE "\bMIT\)|not export" src extensions` lists them, and each header says what it follows; the two in `src/mcp/`
    follow `core/resolve-config-value.js` and `mcp/oauth.js` among its extensions. Compare the old and the new `dist/` of
    `pi-coding-agent` (`npm pack` both) and carry over what changed.
-5. **Check behaviour.** `pnpm verify:changed`, and the e2e and parity tests (`pnpm test:e2e`, `pnpm test:parity`) when it
-   did not run them: a change of versions alone does not call for them there. A difference is either a fault to fix or
-   meant; a meant one goes into `test/parity/accepted.ts` with its reason. Do not record the scenarios again to make them
-   pass. While you fix one, run only its scenario (`--test-name-pattern="<area>/<name>"` on `test/parity/<area>.test.ts`),
-   and all of them once at the end. Do not edit or merge meanwhile: they start the code of the working tree.
+5. **Check behaviour.** `pnpm verify:changed`, and the e2e tests and behaviour scenarios (`pnpm test:e2e`,
+   `pnpm test:scenarios`) when it did not run them: a change of versions alone does not call for them there. A scenario
+   that fails is a fault to fix, unless Pi changed on purpose what it checks: then change its assertion, and say why in
+   the commit. While you fix one, run only its scenario (`--test-name-pattern="<area>/<name>"` on
+   `test/scenarios/<area>.test.ts`), and all of them once at the end. Do not edit or merge meanwhile: they start the code of the working tree.
 6. **Open the old conversation** of step 2 with the new version: it opens, and it goes on.
 7. **Check the package.** Pi's entry is moved into a bundle there, which a checkout does not show:
    `node scripts/server-package.mjs` on Linux builds one and boots it.
