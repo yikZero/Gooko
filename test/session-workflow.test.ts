@@ -164,6 +164,9 @@ describe("session workflow & git/PR helpers", () => {
 
     // Duplicate CheckRuns for the same check (earlier failed run + newer passing re-run) must keep only the latest run,
     // regardless of order in statusCheckRollup.
+    const byApp = normalizePrData({ number: 1, url: "https://github.com/org/repo/pull/1", author: { login: "app/acme-bot" } });
+    assert.equal(byApp?.author, "acme-bot[bot]", "an App is named as GitHub's own pages name it");
+
     const deduped = normalizePrData({
       number: 43,
       url: "https://github.com/org/repo/pull/43",

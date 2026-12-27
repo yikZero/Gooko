@@ -25,6 +25,18 @@ export interface PrFollowRules {
   readonly auto?: boolean;
 }
 
+/** The rules for one session's PRs. */
+export interface SessionPrRules extends PrFollowRules {
+  /** The account of the GitHub App its person's assistants write as (src/github-app), when there is one. */
+  readonly bot?: string;
+}
+
+const sameLogin = (a: string, b: string | undefined) => b !== undefined && a.toLowerCase() === b.toLowerCase();
+
+/** Whether a PR was opened by its session: as its person, or as their GitHub App. */
+export const openedBySession = (pr: PrSnapshot, bot: string | undefined): boolean =>
+  pr.author !== "" && (sameLogin(pr.author, pr.viewer) || sameLogin(pr.author, bot));
+
 /** What was already handed over (or there before following started), so nothing is handled twice. */
 export interface PrSeen {
   readonly ids: readonly string[];
@@ -127,10 +139,11 @@ export function pruneSeen(seen: PrSeen, pr: PrSnapshot): PrSeen {
 }
 
 /** Decides what is new on an open PR since the last hand-over. Drafts get no reviews: only checks and conflicts count. */
-export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFollowRules): PrAssessment {
+export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: SessionPrRules): PrAssessment {
   if (pr.state !== "OPEN" && pr.state !== "DRAFT") return { waiting: false };
   const known = new Set(seen.ids);
-  const mine = (note: PrNote) => note.author.toLowerCase() === pr.viewer.toLowerCase();
+  // On a PR the App opened the session writes as the App alone: what its person writes there is feedback like anyone's.
+  const mine = (note: PrNote) => (note.bot && sameLogin(note.author, rules.bot)) || (!sameLogin(pr.author, rules.bot) && sameLogin(note.author, pr.viewer));
   const trusted = (note: PrNote) => note.bot || TRUSTED.has(note.association);
   const draft = pr.state === "DRAFT";
 
@@ -185,7 +198,7 @@ function stalledSince(from: number, now: number): boolean {
  * the session could settle, also what it was handed before. Once per head. Undefined when nothing does: it waits for
  * a review or a merge, which are other people's.
  */
-export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFollowRules): PrFeedback | undefined {
+export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules: SessionPrRules): PrFeedback | undefined {
   if (pr.state !== "OPEN" || seen.ids.includes(stallKey(pr.head))) return undefined;
   const words = [...pr.comments, ...pr.reviews, ...pr.threads.flatMap((thread) => thread.comments)].map((note) => note.at);
   if (!stalledSince(Math.max(pr.createdAt, seen.headAt ?? now, ...words), now)) return undefined;
