@@ -48,7 +48,7 @@ const CASES: Record<string, readonly (readonly [path: string, refused: string, f
   ],
   "text-cut.grit": [
     ["src/x.ts", "export const a = (b: string) => `${b.slice(0, 9)}…`;", "export const a = (b: string) => `${safeSlice(b, 0, 9)}…`;"],
-    ["apps/desktop/src/x.tsx", "export const a = (b: string) => `…${b.slice(-9)}`;", "export const a = (b: string) => `…${safeSlice(b, -9)}`;"],
+    ["apps/desktop/src/x.tsx", "export const a = (b: string) => `…${b.slice(-9)}`;", "export const a = (b: string) => `…${safeTail(b, 9)}`;"],
   ],
   "typed-ipc.grit": [["apps/desktop/electron/x.ts", 'ipcMain.handle("a", b);', "handleIpc(ipcMain, b);"]],
   "visible-text.grit": [["apps/desktop/src/x.tsx", "export const a = <p>Two words</p>;", 'export const a = <p>{t("a")}</p>;']],

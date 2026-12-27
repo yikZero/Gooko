@@ -190,6 +190,9 @@ test("commands ending together wake once; success with on_failure, and notify no
   assert.match(h.sent[0]!.message, /It printed nothing\./);
 });
 
+/** Less than the five seconds after which a command that was asked to end is killed: what waits longer cannot tell the two apart. */
+const BEFORE_KILL_MS = 4_000;
+
 test("stop_job ends the command and what it started, and does not wake anyone", async (t) => {
   const h = setup(t, "jobs-stop");
   const jobs = h.make();
@@ -206,7 +209,7 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   jobs.halt(h.row(), job.id);
   assert.equal(job.state, "stopped");
   // Asked to end, all of it at once, not only the shell that started it.
-  await until(() => !isAlive(child), "the child is gone");
+  await until(() => !isAlive(child), "the child is gone", BEFORE_KILL_MS);
   assert.deepEqual(jobs.pgids(), []);
   await sleep(300);
   assert.equal(h.sent.length, 0);
@@ -236,7 +239,7 @@ test("stopping a command, or archiving its conversation, also ends what it start
   };
   const stopped = await start();
   jobs.halt(h.row(), stopped.job.id);
-  await until(() => !stopped.children.some(isAlive), "the children are gone");
+  await until(() => !stopped.children.some(isAlive), "the children are gone", BEFORE_KILL_MS);
   const archived = await start();
   await jobs.stopConversation("s1");
   assert.ok(!archived.children.some(isAlive), "archiving waits for them");
@@ -427,7 +430,7 @@ test("stopping a command that has just ended keeps its exit code; archiving and 
   await sleep(200);
   assert.ok(isAlive(-stubborn.pid), "SIGTERM is ignored");
   jobs.stop();
-  await until(() => !isAlive(-stubborn.pid), "it is gone");
+  await until(() => !isAlive(-stubborn.pid), "it is gone", BEFORE_KILL_MS);
 });
 
 test("records are only taken from their own folder, and a session given to another person shows them none", async (t) => {

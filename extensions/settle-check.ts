@@ -1,5 +1,5 @@
 // A second read of a coding session's run, right before it settles (opt-in: `settleCheck` in settings.json, Settings →
-// Projects). One model request, without tools, reads what the person asked and what the run did, and looks for one
+// Automatic features). One model request, without tools, reads what the person asked and what the run did, and looks for one
 // thing only: a claim of completion the run's own evidence does not support. When it finds one, the session gets a
 // hidden note with the points and goes back to work once (Pi's `agent_before_settle`: a hidden `custom_message` and
 // `continue: true`); otherwise nothing is added. The check fails open: a timeout, an error or an answer it cannot read
