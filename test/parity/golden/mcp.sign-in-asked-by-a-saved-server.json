@@ -246,6 +246,7 @@
             "dismiss_suggestion",
             "list_mcp_servers",
             "save_mcp_server",
+            "draw_avatar",
             "set_assistant_avatar",
             "save_user_context",
             "save_assistant",
