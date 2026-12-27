@@ -190,7 +190,7 @@ export interface ComputerCallResult {
 export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): unknown {
   if (value === undefined) return undefined;
   if (typeof value === "string") {
-    return value.length > maxChars ? `${value.slice(0, maxChars)}\n… (truncated)` : value;
+    return value.length > maxChars ? `${safeSlice(value, 0, maxChars)}\n… (truncated)` : value;
   }
   let serialized: string;
   try {
@@ -202,7 +202,7 @@ export function boundComputerData(value: unknown, maxChars = MAX_TEXT_CHARS): un
   return {
     truncated: true,
     total_chars: serialized.length,
-    preview: `${serialized.slice(0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
+    preview: `${safeSlice(serialized, 0, maxChars)}\n… (truncated; narrow query, max_elements, or max_depth)`,
   };
 }
 
@@ -232,7 +232,7 @@ function parseMcpContent(
     try {
       parsed = JSON.parse(joined);
     } catch {
-      parsed = joined.length > MAX_TEXT_CHARS ? `${joined.slice(0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
+      parsed = joined.length > MAX_TEXT_CHARS ? `${safeSlice(joined, 0, MAX_TEXT_CHARS)}\n… (truncated)` : joined;
     }
   }
   return { text: joined, parsed, imagePath, mimeType };

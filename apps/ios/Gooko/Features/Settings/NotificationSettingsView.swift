@@ -265,7 +265,7 @@ struct NotificationSettingsView: View {
         let task = model.save(change, animate: animateTransition) { try await appState.request(method: $0, params: $1) }
         errorText = nil
         // Stays until the next change: one saved right after must not hide why this one went back.
-        Task { if let error = await task.value { errorText = error.localizedDescription } }
+        Task { if let text = await task.value?.textUnlessCancelled { errorText = text } }
     }
 
     private func requestPushPermission() async {
@@ -301,7 +301,7 @@ struct NotificationSettingsView: View {
             }
         } catch {
             testPushState = .idle
-            errorText = error.localizedDescription
+            errorText = error.textUnlessCancelled
         }
     }
 

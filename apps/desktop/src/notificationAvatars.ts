@@ -27,16 +27,14 @@ function fnv1aHex(input: string): string {
 function monogramText(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return "G";
-  const parts = trimmed.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    const first = [...parts[0]][0] ?? "";
-    const second = [...parts[1]][0] ?? "";
-    return `${first}${second}`.toUpperCase();
-  }
+  const [first = "", second] = trimmed.split(/\s+/).filter(Boolean);
+  if (second) return `${[...first][0]}${[...second][0]}`.toUpperCase();
   const chars = [...trimmed];
   // CJK names read best as one character; Latin names use up to two.
-  if (chars.length === 1 || /[\u3400-\u9fff]/.test(chars[0])) return chars[0].toUpperCase();
-  return chars.slice(0, 2).join("").toUpperCase();
+  return chars
+    .slice(0, /[\u3400-\u9fff]/.test(chars[0] ?? "") ? 1 : 2)
+    .join("")
+    .toUpperCase();
 }
 
 function renderMonogramPng(seed: string, name: string): string | undefined {
@@ -47,7 +45,7 @@ function renderMonogramPng(seed: string, name: string): string | undefined {
   const ctx = canvas.getContext("2d");
   if (!ctx) return undefined;
   const idx = parseInt(fnv1aHex(seed), 16) % MONOGRAM_PALETTE.length;
-  const palette = MONOGRAM_PALETTE[idx] ?? MONOGRAM_PALETTE[0];
+  const palette = MONOGRAM_PALETTE[idx]!;
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, AVATAR_PX, AVATAR_PX);
   const text = monogramText(name);

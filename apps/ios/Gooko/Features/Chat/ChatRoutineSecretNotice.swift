@@ -55,7 +55,7 @@ struct ChatRoutineSecretNotice: View {
         do {
             try await appState.allowScheduleSecrets(routine: notice.routine, names: notice.secrets)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

@@ -52,7 +52,7 @@ final class TaskDesk {
                 // Not after a new name: it may be changed again at once, and moves no row.
                 if let id = what.id, let row, method != .sessionsRename { await appState.board.moved(id, from: row) }
             } catch {
-                errorText = error.localizedDescription
+                errorText = error.textUnlessCancelled
             }
         }
     }

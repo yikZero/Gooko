@@ -239,7 +239,7 @@ public struct ChatComposerBar: View {
         ) { result in
             switch result {
             case .success(let urls): if !urls.isEmpty { onPickFiles(urls) }
-            case .failure(let error): attachNotice = error.localizedDescription
+            case .failure(let error): attachNotice = error.textUnlessCancelled
             }
         }
     }

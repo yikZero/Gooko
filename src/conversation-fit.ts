@@ -8,7 +8,7 @@ import { BASE_RULES } from "./prompt.ts";
 import type { DraftToolCall, LiveDraft, LiveEvent, QueuedMessage, RetryStatus } from "./protocol.ts";
 import { withScratch } from "./scratch.ts";
 import { endedTool, isBlockIndex, runningParts, startedTool, streamedParts, tailedTool } from "./shared/draft-parts.ts";
-import { safeSlice } from "./shared/message-format.ts";
+import { cut, safeSlice } from "./shared/message-format.ts";
 import { terminalText } from "./shared/terminal-text.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { WRAP_UP_TOOL } from "./shared/wrap-up.ts";
@@ -191,8 +191,8 @@ export function toolOutputTail(partial: unknown): string | undefined {
     for (let j = lines.length - 1; j >= 0; j--) {
       const line = terminalText(lines[j]!).trim();
       if (!line) continue;
-      // Either cut can split a surrogate pair; a lone half is not valid JSON text for the apps.
-      const whole = (line.length > TAIL_CHARS ? `${line.slice(0, TAIL_CHARS - 1)}…` : line).replace(/[\uD800-\uDFFF]/gu, "");
+      // The cut above can split a surrogate pair; a lone half is not valid JSON text for the apps.
+      const whole = cut(line, TAIL_CHARS).replace(/[\uD800-\uDFFF]/gu, "");
       if (whole) return whole;
     }
   }

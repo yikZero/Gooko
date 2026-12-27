@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { collectDownloads, folderNames } from "./browser-download.ts";
-import { alive, cuaProfileDir, exists, hasDedicatedBrowser, markProfileExitedCleanly } from "./browser-profile.ts";
+import { cuaProfileDir, hasDedicatedBrowser, markProfileExitedCleanly } from "./browser-profile.ts";
 import {
   BINDING_CODES,
   BROWSER_TOOLS,
@@ -32,6 +32,7 @@ import { validateBrowserUrl } from "./browser-urls.ts";
 import { ClientError, clientError } from "./client-errors.ts";
 import type { LeaseInfo, LeaseManager, ResourceName } from "./lease.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { isAlive, isRunning, signalProcess } from "./signals.ts";
 
 // Where they were before the split: the doctor and the tests import them from here.
 export { BROWSER_TOOLS, cuaProfileDir, hasDedicatedBrowser, markProfileExitedCleanly };
@@ -248,7 +249,7 @@ export class BrowserController {
   }
 
   status(): BrowserStatus {
-    const running = this.#bound !== undefined && alive(this.#bound.pid);
+    const running = this.#bound !== undefined && isRunning(this.#bound.pid);
     const chrome = process.platform !== "darwin" || hasDedicatedBrowser();
     return {
       available: this.#driver.installed() && chrome,
@@ -352,7 +353,7 @@ export class BrowserController {
           throw clientError(`Couldn’t bring the browser to the front: ${said}`, `无法将浏览器切到前台：${said}`);
         }
         // Another window of it may be its main one now; a browser that went away starts again (once).
-        bound = alive(bound.pid) ? await this.#rebind(bound, evidenceDir, call) : await this.#ensure(evidenceDir, call, true);
+        bound = isRunning(bound.pid) ? await this.#rebind(bound, evidenceDir, call) : await this.#ensure(evidenceDir, call, true);
       }
     } finally {
       this.#inFlight -= 1;
@@ -382,7 +383,7 @@ export class BrowserController {
     const now = Date.now();
     const cached = this.#pidsCache;
     // Signal 0 only (no ps per process): a browser that just died stays among the ids kept off for 2 s at most.
-    if (cached && now - cached.at < 2_000 && cached.pids.every(exists)) return cached.pids;
+    if (cached && now - cached.at < 2_000 && cached.pids.every(isAlive)) return cached.pids;
     let pids: number[];
     try {
       const { stdout } = await execFileAsync("pgrep", ["-f", "--", `--user-data-dir=${this.profileDir}`], { timeout: 2_000 });
@@ -401,7 +402,7 @@ export class BrowserController {
   async hide(): Promise<void> {
     if (process.platform !== "darwin") return;
     // The browser process: the one bound, or (after a restart of Gooko) the one its helpers descend from.
-    const pid = this.#bound && alive(this.#bound.pid) ? this.#bound.pid : await this.#browserPid();
+    const pid = this.#bound && isRunning(this.#bound.pid) ? this.#bound.pid : await this.#browserPid();
     if (!pid) return;
     await execFileAsync("osascript", ["-e", `tell application "System Events" to set visible of (every process whose unix id is ${pid}) to false`], {
       timeout: 3_000,
@@ -454,7 +455,7 @@ export class BrowserController {
     const unbound = /not a live binding/.test(failure.text);
     const refused = failure.refused || /^refused \(/.test(failure.text) || unbound;
     const binding = BINDING_CODES.has(code) || unbound;
-    const gone = GONE_CODES.has(code) || !alive(bound.pid);
+    const gone = GONE_CODES.has(code) || !isRunning(bound.pid);
     const mutating = TOOLS.get(name)?.mutating === true;
     // A timeout or a dropped connection on an action: it may have happened. Said as it is, not replayed.
     if (mutating && !refused) return undefined;
@@ -539,7 +540,7 @@ export class BrowserController {
    */
   async #afterAction(name: string, done: BrowserCallResult, evidenceDir: string): Promise<BrowserCallResult> {
     const before = this.#bound;
-    if (!TAB_OPENERS.has(name) || !before || !alive(before.pid)) return done;
+    if (!TAB_OPENERS.has(name) || !before || !isRunning(before.pid)) return done;
     let after: Bound;
     try {
       after = await this.#bind(before.pid, before.windowId, evidenceDir, { keepDefault: true });
@@ -559,7 +560,7 @@ export class BrowserController {
 
   /** The person's browser, started on their profile and bound to this session (once at a time). */
   async #ensure(evidenceDir: string, call: CallState, again = false): Promise<Bound> {
-    if (!again && this.#bound && alive(this.#bound.pid)) return this.#bound;
+    if (!again && this.#bound && isRunning(this.#bound.pid)) return this.#bound;
     this.#binding ??= this.#start(evidenceDir, call).finally(() => {
       this.#binding = undefined;
     });
@@ -621,14 +622,9 @@ export class BrowserController {
 
   /** Closes a browser on the profile no session owns: asked to quit, killed if it does not, then marked closed cleanly. */
   async #close(pid: number): Promise<void> {
-    const kill = (signal: NodeJS.Signals) => {
-      try {
-        process.kill(pid, signal);
-      } catch {}
-    };
-    kill("SIGTERM");
-    for (let i = 0; i < 50 && alive(pid); i += 1) await sleep(100);
-    if (alive(pid)) kill("SIGKILL");
+    signalProcess(pid, "SIGTERM");
+    for (let i = 0; i < 50 && isRunning(pid); i += 1) await sleep(100);
+    if (isRunning(pid)) signalProcess(pid, "SIGKILL");
     this.#pidsCache = undefined;
     for (let i = 0; i < 30 && (await this.pids()).length > 0; i += 1) {
       this.#pidsCache = undefined;
@@ -646,7 +642,7 @@ export class BrowserController {
     const limit = this.#options.bindWaitMs ?? BIND_WAIT_MS;
     let last = "no window yet";
     for (let delay = 200; ; delay = Math.min(delay * 2, 2_000)) {
-      if (!alive(pid)) throw clientError(`The browser started but quit again (${last})`, `浏览器启动后又退出了（${last}）`);
+      if (!isRunning(pid)) throw clientError(`The browser started but quit again (${last})`, `浏览器启动后又退出了（${last}）`);
       try {
         const bound = await this.#refreshWindow(pid, evidenceDir);
         if (bound) return bound;
@@ -679,7 +675,7 @@ export class BrowserController {
       fresh = await this.#waitForWindow(bound.pid, evidenceDir, true);
     } catch (error) {
       // Gone, not this session's, or without a window: started again (a browser left on the profile is closed first).
-      const restart = !alive(bound.pid) || error instanceof WindowlessError || (error instanceof BindError && NOT_OURS_CODES.has(error.driverCode ?? ""));
+      const restart = !isRunning(bound.pid) || error instanceof WindowlessError || (error instanceof BindError && NOT_OURS_CODES.has(error.driverCode ?? ""));
       if (!restart) throw error;
       return await this.#ensure(evidenceDir, call, true);
     }
@@ -809,7 +805,7 @@ export class BrowserController {
   #ping(): void {
     this.#keepTimer = undefined;
     const bound = this.#bound;
-    if (!bound || !alive(bound.pid) || Date.now() >= this.#keepUntil) return;
+    if (!bound || !isRunning(bound.pid) || Date.now() >= this.#keepUntil) return;
     // A call in flight keeps the session busy itself.
     if (this.#inFlight === 0 && !this.#binding) {
       void this.#call("list_windows", { pid: bound.pid }, this.#lastDir).catch(() => undefined);

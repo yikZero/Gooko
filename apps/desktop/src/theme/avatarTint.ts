@@ -9,7 +9,7 @@ const HUES = [257, 156, 79, 47, 357, 298, 184, 229];
 export function hueOf(key: string): number {
   let h = 7;
   for (const c of key) h = (h * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
-  return HUES[h % HUES.length];
+  return HUES[h % HUES.length]!;
 }
 
 /** Background and text color for initials on the key's hue, for both themes (`light-dark()` follows color-scheme). */

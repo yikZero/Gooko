@@ -14,6 +14,7 @@ import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
+import { killCommand } from "../signals.ts";
 import type { Store } from "../store.ts";
 import { DEFAULT_ROUTINE_TIMEOUT_MINUTES } from "../store-format.ts";
 import { validateSecretName } from "../vault/secrets.ts";
@@ -208,10 +209,7 @@ export function runPrecheckScript(
     let timedOut = false;
     let aborted = false;
     const killGroup = () => {
-      try {
-        if (child.pid) process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
-      } catch {}
+      if (child.pid) killCommand(child.pid);
     };
     const onAbort = () => {
       aborted = true;

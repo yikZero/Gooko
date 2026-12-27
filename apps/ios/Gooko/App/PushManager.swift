@@ -88,7 +88,7 @@ public final class PushManager {
             }
             return granted
         } catch {
-            lastError = error.localizedDescription
+            lastError = error.textUnlessCancelled
             return false
         }
     }
@@ -137,7 +137,7 @@ public final class PushManager {
         do {
             loadedRecord = try keyStore.load()
         } catch {
-            lastError = error.localizedDescription
+            lastError = error.textUnlessCancelled
             return
         }
         let existing = loadedRecord.flatMap { $0.deviceId == deviceId ? $0 : nil }
@@ -177,7 +177,7 @@ public final class PushManager {
         do {
             try keyStore.save(record)
         } catch {
-            lastError = error.localizedDescription
+            lastError = error.textUnlessCancelled
             return
         }
 
@@ -210,7 +210,7 @@ public final class PushManager {
             }
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            lastError = error.textUnlessCancelled
         }
     }
 

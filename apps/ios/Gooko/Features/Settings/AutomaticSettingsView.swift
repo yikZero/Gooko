@@ -51,7 +51,7 @@ struct AutomaticSettingsView: View {
         .navigationTitle(L10n.t("automatic.title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
-        .task(id: isConnected) { if isConnected { await reload() } }
+        .loads(appState, isLoaded: loaded) { await reload() }
     }
 
     /// Only those the host knows.
@@ -87,7 +87,7 @@ struct AutomaticSettingsView: View {
         let task = model.save(change, animate: animate) { try await appState.request(method: $0, params: $1) }
         errorText = nil
         // Stays until the next change: one saved right after must not hide why this one went back.
-        Task { if let error = await task.value { errorText = error.localizedDescription } }
+        Task { if let text = await task.value?.textUnlessCancelled { errorText = text } }
     }
 
     private func reload() async {

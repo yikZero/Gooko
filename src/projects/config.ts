@@ -1,12 +1,12 @@
 // Project config loading, editing, script management, git history commits, and folder browsing.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
 import { clientError } from "../client-errors.ts";
 import { gitAvailable } from "../git-available.ts";
 import type { GookoHome } from "../home.ts";
+import { initOwnRepo, ownGit } from "../own-git.ts";
 import type { ProjectDetail, ProjectFolderDetail, ProjectInfo, ProjectScriptDetail } from "../protocol.ts";
 import { expandPath, loadPersonSettings, loadSettings } from "../settings.ts";
 import { safeSlice } from "../shared/message-format.ts";
@@ -24,7 +24,6 @@ import {
   projectsRoot,
   RESERVED_ENV,
   resolveWithin,
-  run,
   slugify,
   VALID_ENV_NAME,
   VALID_PROJECT_ID,
@@ -671,7 +670,6 @@ export function summarizeProjectChanges(before: ProjectDetail, after: ProjectDet
   return { changed, summary: notes.length ? notes.join("; ") : "no changes" };
 }
 
-const PROJECTS_GIT_ARGS = ["-c", "user.name=Gooko", "-c", "user.email=gooko@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
 let projectCommits: Promise<void> = Promise.resolve();
 export const projectCommitsSettled = () => projectCommits;
 
@@ -681,16 +679,10 @@ export function ensureProjectsGit(home: GookoHome): string {
   mkdirSync(root, { recursive: true });
   const ignoreFile = join(root, ".gitignore");
   if (!existsSync(ignoreFile)) writeFileSync(ignoreFile, "*.tmp.*\n");
-  if (!existsSync(join(root, ".git")) && gitAvailable()) {
-    try {
-      execFileSync("git", [...PROJECTS_GIT_ARGS, "-C", root, "init", "-q", "-b", "main"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      void commitProjectsHome(home, "init: projects config history");
-    } catch (error) {
-      console.error(`initializing git in ${root} failed:`, error);
-    }
+  try {
+    if (initOwnRepo(root)) void commitProjectsHome(home, "init: projects config history");
+  } catch (error) {
+    console.error(`initializing git in ${root} failed:`, error);
   }
   return root;
 }
@@ -704,12 +696,11 @@ export function commitProjectsHome(home: GookoHome, message: string): Promise<vo
 }
 
 async function commitProjectsNow(root: string, message: string): Promise<void> {
-  const runGit = (...args: string[]) => run("git", [...PROJECTS_GIT_ARGS, "-C", root, ...args], { timeout: 15_000 }).then((r) => r.stdout);
   try {
     if (!existsSync(join(root, ".git"))) return;
-    if (!(await runGit("status", "--porcelain")).trim()) return;
-    await runGit("add", "-A");
-    await runGit("commit", "-q", "-m", message);
+    if (!(await ownGit(root, "status", "--porcelain")).trim()) return;
+    await ownGit(root, "add", "-A");
+    await ownGit(root, "commit", "-q", "-m", message);
   } catch (error) {
     console.error(`committing ${root} failed:`, error);
   }

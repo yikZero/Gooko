@@ -91,7 +91,7 @@ async function lockedServer(t: TestContext, { documents = false, open = false, c
         result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "locked", version: "1" } },
       });
     if (method === "tools/list") return json(200, { jsonrpc: "2.0", id, result: { tools: [{ name: "look", inputSchema: { type: "object" } }] } });
-    json(200, { jsonrpc: "2.0", id, error: { code: -32601, message: "no such method" } });
+    return json(200, { jsonrpc: "2.0", id, error: { code: -32601, message: "no such method" } });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => {

@@ -5,6 +5,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
+import { setTimeout as sleep } from "node:timers/promises";
 import { clientError } from "../client-errors.ts";
 import { conversationMark, type GookoHome } from "../home.ts";
 import { withProjectEnv } from "../projects/session-env.ts";
@@ -12,6 +13,7 @@ import type { Project } from "../projects.ts";
 import type { SessionRunnerState } from "../protocol.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
 import { terminalText } from "../shared/terminal-text.ts";
+import { endCommand } from "../signals.ts";
 
 const MAX_LOG_LINES = 250;
 const MAX_LINE_CHARS = 8192;
@@ -187,28 +189,8 @@ export class SessionRunner {
     }
     // Always signal the entire detached process group even if the leader shell already exited while grandchildren remain open.
     const exited = child ? new Promise<void>((resolve) => child.once("close", () => resolve())) : Promise.resolve();
-    try {
-      process.kill(-pgid, "SIGTERM");
-    } catch {}
-    const killTimer = setTimeout(() => {
-      try {
-        process.kill(-pgid, "SIGKILL");
-      } catch {}
-    }, 5000);
-    killTimer.unref();
-    let waitTimer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        exited,
-        new Promise<void>((resolve) => {
-          waitTimer = setTimeout(resolve, 6500);
-          waitTimer.unref();
-        }),
-      ]);
-    } finally {
-      clearTimeout(killTimer);
-      if (waitTimer) clearTimeout(waitTimer);
-    }
+    endCommand(pgid, 5000);
+    await Promise.race([exited, sleep(6500, undefined, { ref: false })]);
     if (entry.status === "running") {
       entry.status = "stopped";
       entry.finishedAt = Date.now();

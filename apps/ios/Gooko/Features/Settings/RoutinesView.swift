@@ -131,7 +131,7 @@ struct RoutinesView: View {
             allPaused = (try? await settings)?["routinesPaused"]?.boolValue == true
             errorMessage = nil
         } catch {
-            if routines == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
+            if routines == nil && !Task.isCancelled { errorMessage = error.textUnlessCancelled }
         }
     }
 }
@@ -263,7 +263,7 @@ private struct RoutineDetailView: View {
             if runs == nil { errorMessage = nil }
             runs = recent
         } catch {
-            if runs == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
+            if runs == nil && !Task.isCancelled { errorMessage = error.textUnlessCancelled }
         }
     }
 
@@ -291,7 +291,7 @@ private struct RoutineDetailView: View {
                 method: method, params: params.merging(["id": .string(routine.id)]) { $1 })
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
             return false
         }
     }

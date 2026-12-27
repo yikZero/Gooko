@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { userEnv } from "../login-path.ts";
+import { endCommand } from "../signals.ts";
 import { clipUtf8 } from "../utf8.ts";
 
 const MAX_OUTPUT_BYTES = 48 * 1024;
@@ -214,18 +215,10 @@ export async function executeCommandWithSecrets(input: {
     child.stdout?.on("data", (chunk: Buffer) => collect(outChunks, chunk));
     child.stderr?.on("data", (chunk: Buffer) => collect(errChunks, chunk));
 
-    const killGroup = (sig: NodeJS.Signals) => {
-      if (child.pid === undefined) return;
-      try {
-        if (process.platform !== "win32") process.kill(-child.pid, sig);
-        else child.kill(sig);
-      } catch {}
-    };
-
     const timer = setTimeout(() => {
       timedOut = true;
-      killGroup("SIGTERM");
-      setTimeout(() => killGroup("SIGKILL"), 2_000).unref();
+      if (process.platform === "win32") child.kill();
+      else if (child.pid !== undefined) endCommand(child.pid, 2_000);
     }, timeoutMs);
     timer.unref();
 

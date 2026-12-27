@@ -202,8 +202,8 @@ test("git in a real checkout: plan, refusals, worktree, fast-forward and back", 
   const root = scratch("update-git");
   const repo = repoWithUpstream(root);
   const a = git(repo, "rev-parse", "HEAD");
-  const run = async (_command: string, args: readonly string[], options: { cwd?: string } = {}) => git(options.cwd ?? repo, ...args);
-  const port = gitPort(repo, run);
+  // As the updater runs it, with the settings of the person whose machine it is (test/person-git.mjs).
+  const port = gitPort(repo, runner(undefined, process.env));
   assert.deepEqual(await port.upstream("main"), { remote: "upstream", branch: "main" });
   assert.deepEqual(await planUpdate({ git: port }), { ok: true, plan: { from: a, to: a, branch: "main", source: "upstream/main", commits: [] } });
 
@@ -302,7 +302,8 @@ test("git in a real checkout: plan, refusals, worktree, fast-forward and back", 
   git(repo, "commit", "-q", "--allow-empty", "-m", "fix: of 0.1");
   const fix = git(repo, "rev-parse", "HEAD");
   git(repo, "tag", "v0.1.1", fix);
-  assert.deepEqual(await port.tagsAt(fix), ["v0.1.1"]);
+  git(repo, "tag", "ios-7", fix);
+  assert.deepEqual((await port.tagsAt(fix)).sort(), ["ios-7", "v0.1.1"]);
   const jump = await planUpdate({ git: port }, { ref: "v0.2.0" });
   assert.ok(jump.ok && jump.plan.jump && jump.plan.to === middle && jump.plan.from === fix);
   // Back to the release before, or along main without naming a release: refused.

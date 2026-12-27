@@ -28,12 +28,12 @@ function copyLinkWithToast(href: string, t: Translator): void {
 
 /** The address of a `mailto:` link (no query), or undefined for any other link. */
 export function mailtoAddress(href: string | undefined): string | undefined {
-  const match = href?.trim().match(/^mailto:([^?#]+)/i);
-  if (!match) return undefined;
+  const address = href?.trim().match(/^mailto:([^?#]+)/i)?.[1];
+  if (!address) return undefined;
   try {
-    return decodeURIComponent(match[1]);
+    return decodeURIComponent(address);
   } catch {
-    return match[1];
+    return address;
   }
 }
 

@@ -18,24 +18,26 @@ interface WindowSnapshotState {
   conversationId: string;
   pidKey: string;
   windowKey: string;
+  /** Every token the read named; asked only for one that is not `<snapshot_id>:<row>`. */
   tokens: Set<string>;
-  /** The read's `snapshot_id`: cua-driver's tokens are `<snapshot_id>:<row>`, valid for every row of that snapshot. */
+  /** The read's `snapshot_id`: cua-driver's tokens are `<snapshot_id>:<row>`. */
   snapshotId: string | undefined;
   secureTokens: Set<string>;
   secureFrames: Rect[];
   /** The labels of the password fields seen, lowercased: a step may name its target instead of giving a token. */
   secureLabels: Set<string>;
-  /** The rows of the current snapshot that are password fields: a diff read keeps the rows it does not list. */
-  secureRows: Set<string>;
   /**
-   * The rows of the current snapshot its `elements` listed (with a diff, the ones before as well): only these take a
-   * token, so a row a narrowed read left out (a `query`, `max_elements`) is not taken unseen. None: a read without
-   * elements, where any row of the snapshot is taken.
+   * What each row of the current snapshot was seen to be: true, a password field. A read's `elements` say it, and a diff
+   * adds to what the read before it said. A row seen to be something else takes a token.
    */
-  rows: Set<string> | undefined;
+  rows: ReadonlyMap<string, boolean>;
+  /** Whether a row not in `rows` takes a token too: a read of text alone, which says of no row what it is (the server asks for `elements` too, `withElements`), or a window known to have no password field. */
+  unlisted: boolean;
+  /** Whether the reads cover the whole window, so a password field in it was seen. */
+  whole: boolean;
   /**
-   * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field, or a base
-   * that is not the read recorded here): no token is taken until a full read.
+   * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field or not
+   * seen whole, or a base that is not the read recorded here): no token is taken until a full read.
    */
   needsFullRead: boolean;
   /** The `snapshot_id` of the last read recorded, kept when an action stales the tokens: the base a diff must have. */
@@ -135,8 +137,12 @@ function observationSnapshotId(payload: unknown): string | undefined {
   return typeof id === "string" && id ? id : undefined;
 }
 
-const tokenOfSnapshot = (token: string, snapshotId: string | undefined) =>
-  snapshotId !== undefined && token.startsWith(`${snapshotId}:`) && /^(?:0|[1-9]\d*)$/.test(token.slice(snapshotId.length + 1));
+/** The row a token of this snapshot names. */
+function rowOf(token: string, snapshotId: string | undefined): string | undefined {
+  if (snapshotId === undefined || !token.startsWith(`${snapshotId}:`)) return undefined;
+  const row = token.slice(snapshotId.length + 1);
+  return /^(?:0|[1-9]\d*)$/.test(row) ? row : undefined;
+}
 
 /** Tracks observed element tokens, secure/password fields, and last read scope per (conversation, window). */
 export class SnapshotTracker {
@@ -157,43 +163,46 @@ export class SnapshotTracker {
     const secureLabels = new Set<string>();
     collectObservationTokens(payload, tokens, secureTokens, secureFrames, secureLabels);
     let snapshotId = observationSnapshotId(payload);
-    const rowsOf = (all: Set<string>) =>
-      new Set([...all].flatMap((t) => (snapshotId && tokenOfSnapshot(t, snapshotId) ? [t.slice(snapshotId.length + 1)] : [])));
-    const secureRows = rowsOf(secureTokens);
-    // What the diff says a row is now: its `elements` only (a `focused_element` names a row without saying it is secure).
+    const rowsOf = (all: Set<string>, secure: boolean) =>
+      [...all].flatMap((token): [string, boolean][] => {
+        const row = rowOf(token, snapshotId);
+        return row === undefined ? [] : [[row, secure]];
+      });
+    // Only `elements` say what a row is: `focused_element` names one without saying that it is a password field.
+    const elements = (payload as Record<string, unknown> | undefined)?.elements;
     const listed = new Set<string>();
-    collectObservationTokens((payload as Record<string, unknown> | undefined)?.elements, listed, new Set(), []);
-    const listedRows = rowsOf(listed);
-    const hasElements = Array.isArray((payload as Record<string, unknown> | undefined)?.elements);
-    let rows = hasElements ? new Set(listedRows) : undefined;
+    collectObservationTokens(elements, listed, new Set(), []);
+    let rows = new Map([...rowsOf(listed, false), ...rowsOf(secureTokens, true)]);
+    let unlisted = !Array.isArray(elements);
     let needsFullRead = false;
     const diff = isDiffRead(payload);
+    const partial = narrowed(payload, scope ?? prev?.scope);
+    const whole = !partial && (diff ? prev?.whole === true : Array.isArray(elements));
     // What a read does not cover may still be on screen: the password fields seen before stay blocked by point and name.
-    if (prev && (diff || narrowed(payload, scope ?? prev.scope))) {
+    if (prev && (diff || partial)) {
       secureFrames.push(...prev.secureFrames.filter((r) => !secureFrames.some((f) => JSON.stringify(f) === JSON.stringify(r))));
       for (const label of prev.secureLabels) secureLabels.add(label);
     }
-    // A diff read lists only what changed: the password fields of the read before stay, at the same rows unless the
-    // diff lists that row again (it says what the row is now). When its base is not the read recorded here (a
-    // run_script read in between, or none at all) or it renumbered the rows, nothing is taken until a full read.
+    // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here (a
+    // run_script read in between, or none at all), or it renumbered rows that may hold a password field, nothing is
+    // taken until a full read.
     if (diff) {
       const base = (payload as Record<string, unknown>).since;
+      const renumbered = reindexed(payload);
+      const noPassword = prev?.whole === true && ![...prev.rows.values()].includes(true);
       if (prev) for (const t of prev.secureTokens) secureTokens.add(t);
-      if (!prev || prev.needsFullRead || base !== prev.lastSnapshotId || (prev.secureRows.size > 0 && reindexed(payload))) needsFullRead = true;
+      if (!prev || prev.needsFullRead || base !== prev.lastSnapshotId || (renumbered && !noPassword)) needsFullRead = true;
       else {
-        for (const row of prev.secureRows) if (!listedRows.has(row)) secureRows.add(row);
-        // Renumbered rows of a window without a password field: the rows listed before no longer say which are there.
-        rows = prev.rows && !reindexed(payload) ? new Set([...prev.rows, ...listedRows]) : undefined;
+        if (!renumbered) rows = new Map([...prev.rows, ...rows]);
+        unlisted = renumbered || prev.unlisted;
       }
     }
     const lastSnapshotId = snapshotId;
     if (needsFullRead) {
       tokens.clear();
-      secureRows.clear();
-      rows = undefined;
       snapshotId = undefined;
     }
-    if (snapshotId) for (const row of secureRows) secureTokens.add(`${snapshotId}:${row}`);
+    if (snapshotId) for (const [row, secure] of rows) if (secure) secureTokens.add(`${snapshotId}:${row}`);
     this.#windows.set(key, {
       conversationId,
       pidKey,
@@ -203,8 +212,9 @@ export class SnapshotTracker {
       secureTokens,
       secureFrames,
       secureLabels,
-      secureRows,
       rows,
+      unlisted,
+      whole,
       needsFullRead,
       lastSnapshotId,
       scope: scope ? { ...scope } : (prev?.scope ?? {}),
@@ -273,8 +283,10 @@ export class SnapshotTracker {
           error: "Refused: target element is a secure/password field. Ask your person to enter credentials directly.",
         };
       }
-      const valid = (s: WindowSnapshotState) =>
-        s.tokens.has(token) || (tokenOfSnapshot(token, s.snapshotId) && (s.rows === undefined || s.rows.has(token.slice((s.snapshotId ?? "").length + 1))));
+      const valid = (s: WindowSnapshotState) => {
+        const row = rowOf(token, s.snapshotId);
+        return row === undefined ? s.tokens.has(token) : s.unlisted || s.rows.has(row);
+      };
       const tokenValid = exactState ? valid(exactState) : matching.some(valid);
       if (!tokenValid) {
         return {

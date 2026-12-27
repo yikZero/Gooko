@@ -276,7 +276,7 @@ public struct SecretsSettingsView: View {
             snapshot = try await appState.deleteSecret(
                 name: item.name, scope: "temporary", conversation: item.conversationId)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -287,7 +287,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.revokeConversationSecrets(scope: "temporary")
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -298,7 +298,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.deleteSecret(name: item.name, scope: "permanent")
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

@@ -240,7 +240,7 @@ struct ChatSecretInjectSheet: View {
             value = ""
             dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 
@@ -264,7 +264,7 @@ struct ChatSecretInjectSheet: View {
             value = ""
             dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.textUnlessCancelled
         }
     }
 }

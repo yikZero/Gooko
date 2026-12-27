@@ -11,7 +11,8 @@ import { constants } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextLoop, setTimeout as sleep } from "node:timers/promises";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { exitPath, isAlive, killCommand, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "../src/jobs/command.ts";
+import { exitPath, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "../src/jobs/command.ts";
+import { isAlive, killCommand } from "../src/signals.ts";
 
 /** How long a command may hold the conversation. */
 const FOREGROUND_MS = 60_000;

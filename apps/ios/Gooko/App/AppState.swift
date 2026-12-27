@@ -260,7 +260,7 @@ public final class AppState {
                 // User cancelled the pairing sheet.
             } catch {
                 guard self.pairingGeneration == gen, !Task.isCancelled else { return }
-                self.pairingError = error.localizedDescription
+                self.pairingError = error.textUnlessCancelled
                 if let refusal = error as? TransportError, case .pairingFailed = refusal {
                     self.pairingRefusal = refusal
                 }

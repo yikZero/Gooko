@@ -200,8 +200,8 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
       let sentPercent = -1;
       let sentAt = 0;
       return await uploadBinaryPinned(target, {
-        conversation: String(payload.conversation ?? ""),
-        name: String(payload.name ?? "attachment"),
+        conversation: typeof payload.conversation === "string" ? payload.conversation : "",
+        name: typeof payload.name === "string" ? payload.name : "attachment",
         mimeType: typeof payload.mimeType === "string" ? payload.mimeType : undefined,
         purpose: payload.purpose === "avatar" || payload.purpose === "attachment" ? payload.purpose : undefined,
         bytes: payload.bytes instanceof Uint8Array ? payload.bytes : undefined,

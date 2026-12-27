@@ -189,11 +189,18 @@ function rehypeTightLinks() {
 // Links open in the default browser (Electron hands them over); Streamdown's own confirmation dialog is off.
 const LINKS = { enabled: false } as const;
 
+/** One of Streamdown's own plugins. Without the sanitizer a message's HTML would go into the page as it is, so a missing one is an error. */
+function builtIn(name: "raw" | "sanitize" | "undoubleClobberPrefix" | "harden") {
+  const plugin = defaultRehypePlugins[name];
+  if (!plugin) throw new Error(`Streamdown has no ${name} plugin any more`);
+  return plugin;
+}
+
 // Extend Streamdown's default sanitize schema at module scope instead of passing `allowedTags`:
 // non-empty `allowedTags` disables Streamdown's incremental streaming block-prefix cache (`Qr`).
 // Explicitly allow lowercase `"gooko"` (no trailing colon) in `protocols.href` and `protocols.src`.
 const REHYPE_PLUGINS: NonNullable<StreamdownProps["rehypePlugins"]> = (() => {
-  const sanitizeEntry = defaultRehypePlugins.sanitize;
+  const sanitizeEntry = builtIn("sanitize");
   const sanitizeWithGooko = Array.isArray(sanitizeEntry)
     ? ([
         sanitizeEntry[0],
@@ -217,9 +224,9 @@ const REHYPE_PLUGINS: NonNullable<StreamdownProps["rehypePlugins"]> = (() => {
             },
           };
         })(),
-      ] as (typeof defaultRehypePlugins)["sanitize"])
+      ] as typeof sanitizeEntry)
     : sanitizeEntry;
-  return [defaultRehypePlugins.raw, sanitizeWithGooko, defaultRehypePlugins.undoubleClobberPrefix, defaultRehypePlugins.harden, rehypeTightLinks];
+  return [builtIn("raw"), sanitizeWithGooko, builtIn("undoubleClobberPrefix"), builtIn("harden"), rehypeTightLinks];
 })();
 
 /** The text rewrites run before Streamdown parses a reply (each one leaves fenced code as written). */
