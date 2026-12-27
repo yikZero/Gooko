@@ -18,12 +18,14 @@ export interface ReadScope {
   readonly max_depth?: number;
 }
 
-/** Where password fields are: on the screen, and in the window's picture, which is what a point on a window counts in. */
-interface SecureFrames {
-  readonly screen: Rect[];
-  readonly picture: Rect[];
-  /** One was read without a picture: no point on the window is taken until a read with one says where it is. */
-  unplaced: boolean;
+/** Where a password field is. */
+interface SecureField {
+  readonly screen: Rect | undefined;
+  /**
+   * Its place in the window's picture, which is what a point on a window counts in. Without one (it was read without a
+   * picture) no point on the window is taken until a read says where it is.
+   */
+  readonly picture: Rect | undefined;
 }
 
 interface WindowSnapshotState {
@@ -32,7 +34,7 @@ interface WindowSnapshotState {
   windowKey: string;
   /** The read's `snapshot_id`, until an action makes it old: cua-driver's tokens are `<snapshot_id>:<row>`. */
   snapshotId: string | undefined;
-  secureFrames: SecureFrames;
+  secureFields: readonly SecureField[];
   /**
    * What each row of the current snapshot was seen to be: true, a password field. A read's `elements` say it, and a diff
    * adds to what the read before it said. A row seen to be something else takes a token.
@@ -73,6 +75,8 @@ function pointInRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
 }
 
+const sameRect = (a: Rect | undefined, b: Rect | undefined) => a?.x === b?.x && a?.y === b?.y && a?.width === b?.width && a?.height === b?.height;
+
 /** A rectangle as the driver writes it. */
 function rectOf(raw: unknown): Rect | undefined {
   const { x, y, w, h } = record(raw) ?? {};
@@ -109,17 +113,14 @@ export class SnapshotTracker {
     const id = typeof read.snapshot_id === "string" && read.snapshot_id ? read.snapshot_id : undefined;
     const elements = listOf(read.elements);
     let rows = new Map<string, boolean>();
-    const secureFrames: SecureFrames = { screen: [], picture: [], unplaced: false };
+    const secureFields: SecureField[] = [];
     // `observations` are what the window only shows: they have no token, but a place.
     for (const element of [...elements, ...listOf(read.observations)]) {
       const row = rowIn(id, element.element_token);
       if (row !== undefined) rows.set(row, isPassword(element));
       if (!isPassword(element)) continue;
-      const onScreen = rectOf(element.frame);
-      const inPicture = rectOf(element.screenshot_frame);
-      if (onScreen) secureFrames.screen.push(onScreen);
-      if (inPicture) secureFrames.picture.push(inPicture);
-      else if (onScreen) secureFrames.unplaced = true;
+      const field = { screen: rectOf(element.frame), picture: rectOf(element.screenshot_frame) };
+      if (field.screen || field.picture) secureFields.push(field);
     }
     let unlisted = !Array.isArray(read.elements);
     let needsFullRead = false;
@@ -128,11 +129,8 @@ export class SnapshotTracker {
     const whole = !partial && (diff ? prev?.whole === true : Array.isArray(read.elements));
     // What a read does not cover may still be on screen: the password fields seen before stay blocked by point.
     if (prev && (diff || partial)) {
-      secureFrames.unplaced ||= prev.secureFrames.unplaced && secureFrames.picture.length === 0;
-      for (const space of ["screen", "picture"] as const) {
-        const now = secureFrames[space];
-        now.push(...prev.secureFrames[space].filter((r) => !now.some((f) => JSON.stringify(f) === JSON.stringify(r))));
-      }
+      const again = (old: SecureField) => secureFields.some((f) => sameRect(f.screen, old.screen) && (!old.picture || sameRect(f.picture, old.picture)));
+      secureFields.push(...prev.secureFields.filter((old) => !again(old)));
     }
     // A diff read lists only what changed: every other row is what it was. When its base is not the read recorded here,
     // or it renumbered rows that may hold a password field, nothing is taken until a full read.
@@ -150,7 +148,7 @@ export class SnapshotTracker {
       pidKey: String(pid ?? "_"),
       windowKey: String(windowId ?? "_"),
       snapshotId: needsFullRead ? undefined : id,
-      secureFrames,
+      secureFields,
       rows,
       unlisted,
       whole,
@@ -231,14 +229,16 @@ export class SnapshotTracker {
     const y = typeof args.y === "number" ? args.y : undefined;
     if (x !== undefined && y !== undefined) {
       const desktop = args.scope === "desktop" || args.coordinate_frame === "desktop";
-      if (matching.some((s) => s.secureFrames[desktop ? "screen" : "picture"].some((r) => pointInRect(x, y, r)))) {
+      const fields = matching.flatMap((s) => s.secureFields);
+      const places = fields.map((f) => (desktop ? f.screen : f.picture));
+      if (places.some((r) => r && pointInRect(x, y, r))) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",
           error: "Refused: coordinates fall inside a secure/password field. Ask your person to enter credentials directly.",
         };
       }
-      if (!desktop && matching.some((s) => s.secureFrames.unplaced)) {
+      if (!desktop && fields.some((f) => !f.picture)) {
         return {
           ok: false,
           code: "SECURE_FIELD_BLOCKED",

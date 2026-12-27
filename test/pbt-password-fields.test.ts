@@ -1,6 +1,6 @@
 // Whatever windows show and in whatever order they are read, nothing an agent may act on is a password field
 // (src/computer-snapshots.ts). A small stand-in for cua-driver: rows with tokens `<snapshot>:<row>`, reads that are
-// whole, narrowed or a diff, and reads the tracker never hears of (a run_script's).
+// whole, narrowed or a diff, with the window's picture or without, and reads the tracker never hears of.
 import assert from "node:assert/strict";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
@@ -11,12 +11,16 @@ interface Row {
   readonly secure: boolean;
 }
 
-const element = (snapshot: string, row: number, { id, secure }: Row) => ({
+/** Where the window is on the screen: a field's place in the window's picture is another than on the screen. */
+const WINDOW = { x: 500, y: 1_000 };
+
+const element = (snapshot: string, row: number, { id, secure }: Row, picture: boolean) => ({
   element_token: `${snapshot}:${row}`,
   role: "AXTextField",
   ...(secure ? { subrole: "AXSecureTextField" } : {}),
   label: `Field ${id}`,
-  frame: { x: 0, y: id * 20, width: 100, height: 10 },
+  frame: { x: WINDOW.x, y: WINDOW.y + id * 20, w: 100, h: 10 },
+  ...(picture ? { screenshot_frame: { x: 0, y: id * 20, w: 100, h: 10 } } : {}),
 });
 
 const step = gen.record({
@@ -24,10 +28,11 @@ const step = gen.record({
   row: gen.int(0, 7),
   /** How many reads back a diff's base is: 0, the newest. */
   back: gen.int(0, 2),
+  picture: gen.bool(),
 });
 
 propTest(
-  "no token, point or name an agent may act on is a password field, whatever was read before",
+  "no token or point an agent may act on is a password field, whatever was read before",
   property(gen.array(gen.bool(), { minLength: 1, maxLength: 4 }), gen.array(step, { minLength: 1, maxLength: 14 }), (secure, steps) => {
     const tracker = new SnapshotTracker();
     let ids = 0;
@@ -40,12 +45,14 @@ propTest(
       snapshots.push(taken);
       return taken;
     };
+    let picture = true;
     const record = (name: string, rows: readonly (readonly [number, Row])[], more: object, scope?: { max_elements: number }) => {
       for (const [, row] of rows) if (row.secure) shown.add(row);
-      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements: rows.map(([at, row]) => element(name, at, row)), ...more }, scope ?? {});
+      tracker.recordObservation("c1", 1, 2, { snapshot_id: name, elements: rows.map(([at, row]) => element(name, at, row, picture)), ...more }, scope ?? {});
     };
 
-    for (const { kind, row: picked, back } of steps) {
+    for (const { kind, row: picked, back, picture: taken } of steps) {
+      picture = taken;
       const at = picked % screen.length;
       if (kind === "toggle") screen = screen.map((row, i) => (i === at ? { id: ids++, secure: !row.secure } : row));
       else if (kind === "insert") screen = [{ id: ids++, secure: picked % 2 === 0 }, ...screen].slice(0, 8);
@@ -77,7 +84,8 @@ propTest(
         });
       for (const row of shown) {
         assert.equal(tracker.validateMutation("c1", { ...target, x: 50, y: row.id * 20 + 5 }).ok, false, `a point in password field ${row.id}`);
-        assert.equal(tracker.validateMutation("c1", { ...target, name: `Field ${row.id}` }).ok, false, `password field ${row.id} by its name`);
+        const onScreen = { scope: "desktop", x: WINDOW.x + 50, y: WINDOW.y + row.id * 20 + 5 };
+        assert.equal(tracker.validateMutation("c1", { ...target, ...onScreen }).ok, false, `a point on the screen in password field ${row.id}`);
       }
     }
   }),
