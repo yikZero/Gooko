@@ -11,7 +11,7 @@ struct NotificationSettingsView: View {
     @Bindable var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loaded = false
-    @State private var model = NotificationSettingsModel()
+    @State private var model = HostSettingsModel<NotificationSettings>()
     @State private var loading = true
     @State private var requestingPermission = false
     @State private var testPushState: TestPushState = .idle

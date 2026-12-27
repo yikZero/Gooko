@@ -1,8 +1,7 @@
 import Foundation
-import Observation
 
 /// What a person chose about notifications, as the host has it for all their devices.
-struct NotificationSettings: Equatable {
+struct NotificationSettings: HostSettings, Equatable {
     struct Push: Equatable {
         var enabled = true
         var alwaysPushToPhone = false
@@ -35,7 +34,7 @@ struct NotificationSettings: Equatable {
 
     /// One control of the page. It is sent alone, as the desktop does: the host keeps the rest as it has it, which
     /// another device may have changed since this page was read.
-    enum Change {
+    enum Change: HostSettingsChange {
         case pushEnabled(Bool), alwaysPushToPhone(Bool), sessionAskUser(Bool)
         case quietEnabled(Bool), quietStart(String), quietEnd(String)
         case aiTimeSensitive(Bool)
@@ -52,59 +51,5 @@ struct NotificationSettings: Equatable {
             case .aiTimeSensitive(let on): ["aiTimeSensitive": .bool(on)]
             }
         }
-    }
-}
-
-/// The host's notification settings with what was just picked on top. Changes are saved one at a time, in the order
-/// they were made; one that fails is taken back alone.
-@MainActor
-@Observable
-final class NotificationSettingsModel {
-    typealias Request = @MainActor (RpcMethod, [String: JSONValue]) async throws -> JSONValue?
-
-    private var saved = NotificationSettings()
-    private var picked: [(id: UUID, change: NotificationSettings.Change)] = []
-    /// Counts the saves the host answered: what was asked for before one of them is older than its answer.
-    @ObservationIgnored private var answered = 0
-    @ObservationIgnored private var saving: Task<Error?, Never>?
-
-    var shown: NotificationSettings {
-        picked.reduce(into: saved) { $0.read(.object($1.change.params)) }
-    }
-
-    /// Everything the host answered to `settings.get`, for what else the page needs of it.
-    func load(_ request: Request) async throws -> JSONValue? {
-        let before = answered
-        let answer = try await request(.settingsGet, [:])
-        if let answer, answered == before { saved.read(answer) }
-        return answer
-    }
-
-    /// Shows `change` at once and saves it after those before it. The task's value is why it could not be saved.
-    @discardableResult
-    func save(
-        _ change: NotificationSettings.Change, animate: @escaping @MainActor (() -> Void) -> Void = { $0() },
-        _ request: @escaping Request
-    ) -> Task<Error?, Never> {
-        let id = UUID()
-        animate { picked.append((id, change)) }
-        let previous = saving
-        let task = Task { () -> Error? in
-            _ = await previous?.value
-            do {
-                let answer = try await request(.settingsUpdate, change.params)
-                answered += 1
-                animate {
-                    saved.read(answer ?? .object(change.params))
-                    picked.removeAll { $0.id == id }
-                }
-                return nil
-            } catch {
-                animate { picked.removeAll { $0.id == id } }
-                return error
-            }
-        }
-        saving = task
-        return task
     }
 }
