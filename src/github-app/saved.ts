@@ -123,7 +123,7 @@ function writeAgentFiles(root: string, userId: string, app: SavedApp): void {
     gh: [
       `IFS=:; for dir in $PATH; do if [ "$dir" != ${shellQuote(own)} ] && [ -x "$dir/gh" ]; then gh=$dir/gh; break; fi; done; unset IFS`,
       `[ -n "\${gh:-}" ] || { echo "gh: command not found" >&2; exit 127; }`,
-      `case "\${1:-}" in ""|-*|${[...ACCOUNT_COMMANDS].join("|")}) exec "$gh" "$@" ;; esac`,
+      `case "\${1:-}" in ""|-h|--help|--version|${[...ACCOUNT_COMMANDS].join("|")}) exec "$gh" "$@" ;; esac`,
       "# A token given on purpose stays the one used.",
       `if [ -z "\${GH_TOKEN:-}\${GITHUB_TOKEN:-}" ]; then`,
       `  token=$(${clean}; ${helper} gh "$@" </dev/null) || exit 1`,

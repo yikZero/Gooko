@@ -66,6 +66,13 @@ test("a gh command is the App's only where it is about one repository; what is a
     ["run view 12 --log-failed", "acme/here"],
     ["repo view acme/app --json name", "acme/app"],
     ["repo view", "acme/here"],
+    // gh takes flags before the command as well.
+    ["-R acme/app pr create --fill", "acme/app"],
+    ["--repo acme/app pr comment 7 --body x", "acme/app"],
+    ["--repo=acme/app issue list", "acme/app"],
+    ["-R=acme/app issue list", "acme/app"],
+    ["-R acme/app auth status", undefined],
+    ["--hostname git.example.com api repos/acme/app/pulls", undefined],
     ["repo create acme/new --private", undefined],
     ["api repos/acme/app/pulls/7/comments -f body=x", "acme/app"],
     ["api -X POST -f title=x /repos/acme/app/issues", "acme/app"],
@@ -185,6 +192,8 @@ test("an agent's git and gh are the App in its repositories, whatever the person
     assert.equal(repo.password("acme/other.git"), "alices");
     assert.equal(repo.gh("pr", "create", "--title", "two words"), `${token} pr create --title two words`);
     assert.equal(repo.gh("pr", "view", "7", "-R", "acme/other"), "own sign-in pr view 7 -R acme/other");
+    assert.equal(repo.gh("-R", "acme/app", "pr", "comment", "7"), `${token} -R acme/app pr comment 7`);
+    assert.equal(repo.gh("--version"), "own sign-in --version");
   }
   const other = checkout("https://github.com/acme/app-site.git");
   assert.equal(other.config("user.name"), "Alice");

@@ -64,18 +64,25 @@ function ofApi(args: readonly string[], here: () => string | undefined): string 
   return /^[{:]/.test(owner) || /^[{:]/.test(repo) ? here() : `${owner}/${repo}`;
 }
 
+/** Where the command begins: gh takes flags before it too (`gh -R acme/app pr create`), each with its value beside it. */
+function commandAt(args: readonly string[]): number {
+  let at = 0;
+  for (let arg = args[0]; arg?.startsWith("-"); arg = args[at]) at += arg.includes("=") || (!arg.startsWith("--") && arg.length > 2) ? 1 : 2;
+  return at;
+}
+
 /** The repository `gh <args>` acts on, `here` being the one of the folder it runs in. */
 export function ghTarget(args: readonly string[], env: NodeJS.ProcessEnv, here: () => string | undefined): string | undefined {
-  const [command = "", sub = ""] = args;
-  if (!command || command.startsWith("-") || ACCOUNT_COMMANDS.has(command)) return undefined;
+  const [command = "", sub = "", ...rest] = args.slice(commandAt(args));
+  if (!command || ACCOUNT_COMMANDS.has(command)) return undefined;
   const host = flagValue(args, "--hostname") ?? env.GH_HOST;
   if (host && host.toLowerCase() !== "github.com") return undefined;
   const elsewhere = env.GH_REPO?.trim();
   const base = () => (elsewhere ? named(elsewhere) : here());
-  if (command === "api") return ofApi(args.slice(1), base);
+  if (command === "api") return ofApi([sub, ...rest], base);
   if (command === "repo") {
     if (ACCOUNT_REPO_COMMANDS.has(sub)) return undefined;
-    const name = args[2];
+    const [name] = rest;
     return name && !name.startsWith("-") ? named(name) : base();
   }
   const repo = flagValue(args, "--repo", "-R");
