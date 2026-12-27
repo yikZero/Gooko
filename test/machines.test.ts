@@ -21,7 +21,7 @@ import { handleMachineDialog } from "../src/machines/dialog.ts";
 import { startServer } from "../src/server.ts";
 import { loadPersonSettings } from "../src/settings.ts";
 import { shutDown } from "../src/shut-down.ts";
-import { isAlive } from "../src/signals.ts";
+import { isAlive, signalProcess } from "../src/signals.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { PATIENCE_MS, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, within } from "./helpers.ts";
 
@@ -305,6 +305,24 @@ test("a device that is removed loses its connection, and what runs there ends", 
   await assert.rejects(tools()("machine_bash", { command: "true" }), /No machine is called/);
   await assert.rejects(within(running, PATIENCE_MS, "the cut command"), /Nobody knows/);
   await until(() => !isAlive(pid), "the command is gone there");
+});
+
+test("turned off as a command starts, the computer keeps nothing of it, also where its daemon knows of none", async () => {
+  const { root, app, online, laptop, tools } = await setup("machines-just-started");
+  // pi-env in the moment before it has noted the command it started: it ends and leaves that running.
+  const daemon = join(root, "forgetful-daemon");
+  const starts = `require("node:fs").writeFileSync("pid", String(require("node:child_process").spawn("sleep", ["60"], { detached: true, stdio: "ignore" }).pid))`;
+  writeFileSync(daemon, `#!/bin/sh\ncd "$HOME"\nexec "${process.execPath}" -e '${starts}; process.stdin.on("end", () => process.exit(0)).resume()'\n`);
+  chmodSync(daemon, 0o755);
+  const its = app(laptop, { daemon });
+  await its.turn(true);
+  await until(() => online().length === 1, "the laptop is online");
+  void tools()("machine_bash", { command: "sleep 60" }).catch(() => undefined);
+  const pid = await pidIn(its.there);
+  cleanups.push(() => void signalProcess(pid, "SIGKILL"));
+  assert.ok(isAlive(pid));
+  await its.turn(false);
+  await until(() => !isAlive(pid), "the command is gone there", 5_000);
 });
 
 test("the switch holds for one pairing, and there is none on the computer Gooko runs on", async () => {
