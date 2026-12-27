@@ -164,6 +164,27 @@ const MAX_CANDIDATE_URLS = 16;
 const QUIET_TIMEOUT_MS = 40_000;
 const PROBE_TIMEOUT_MS = 3_000;
 
+/**
+ * An address a home or office network lends (RFC 1918, or an IPv6 one of a local network): the host gets another one on
+ * the next network.
+ */
+const LENT = /^wss:\/\/(?:\[f[cde]|(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d+)+(?::|$))/;
+
+/**
+ * The addresses to keep of a host: those `known`, the working one first, and those it `announced`, at most
+ * `MAX_CANDIDATE_URLS`. Over that, what goes is what was learned first: lent addresses, then others; never the working or
+ * an announced one before those. iOS keeps them by the same rule (`StoredPairing.learning`);
+ * `test/fixtures/host-addresses.json` holds the cases both run.
+ */
+function addressesToKeep(known: readonly string[], announced: readonly string[]): string[] {
+  const all = [...new Set([...known, ...announced])];
+  const old = all.slice(1).filter((url) => !announced.includes(url));
+  const goes = new Set(
+    [...old.filter((url) => LENT.test(url)), ...old.filter((url) => !LENT.test(url))].slice(0, Math.max(0, all.length - MAX_CANDIDATE_URLS)),
+  );
+  return all.filter((url) => !goes.has(url)).slice(0, MAX_CANDIDATE_URLS);
+}
+
 /** Keeps `unique[0]` pinned as primary (last working URL) and orders remaining candidates by lowest RTT. */
 export function orderCandidateUrls(urls: Iterable<unknown>, rttByUrl?: ReadonlyMap<string, number>): string[] {
   const seen = new Set<string>();
@@ -475,8 +496,7 @@ export class Connection extends EventEmitter<{ message: [message: ServerMessage]
   /**
    * Merges fresh LAN/public candidate URLs announced in `welcome.host` so future failovers can race them. The LAN
    * addresses are reached at the port the host says it listens on; a host from before that field gives none, and
-   * the port of the working address stands in. Over `MAX_CANDIDATE_URLS`, the working address and the announced ones
-   * stay, then names (a `.local` name or a domain does not go stale as a leased IP does), then the other addresses.
+   * the port of the working address stands in.
    */
   mergeHostUrls(host: Partial<HostInfo> | undefined): void {
     if (!host || typeof host !== "object") return;
@@ -500,18 +520,7 @@ export class Connection extends EventEmitter<{ message: [message: ServerMessage]
       if (isServerUrl(candidate)) extras.push(candidate);
     }
     if (extras.length === 0) return;
-    const merged = orderCandidateUrls([...this.#urls, ...extras]);
-    if (merged.length === 0) return;
-    if (merged.length <= MAX_CANDIDATE_URLS) {
-      this.#urls = merged;
-      return;
-    }
-    const announced = new Set(extras);
-    const stays = (url: string, index: number) => index === 0 || announced.has(url);
-    const kept = merged.filter(stays).slice(0, MAX_CANDIDATE_URLS);
-    const others = merged.filter((url, index) => !stays(url, index));
-    const named = (url: string) => !/^wss:\/\/(\[|\d+\.\d+\.\d+\.\d+(:|$))/.test(url);
-    this.#urls = [...kept, ...[...others.filter(named), ...others.filter((url) => !named(url))].slice(0, MAX_CANDIDATE_URLS - kept.length)];
+    this.#urls = addressesToKeep(this.#urls, extras);
   }
 
   /** Probes a quiet socket when regaining focus/activity; silent half-open sockets drop within 3s. */

@@ -59,6 +59,7 @@ const IOS = [
   "test/fixtures/trigger-words.json",
   "test/fixtures/markdown-streaming-tail.json",
   "test/fixtures/cpace.json",
+  "test/fixtures/host-addresses.json",
   "scripts/i18n.mjs",
 ];
 
