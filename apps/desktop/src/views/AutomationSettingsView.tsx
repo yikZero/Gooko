@@ -54,7 +54,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const { isLocal, host, screenSharing } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
-  // The owner says what everyone may use; a member turns it off for themselves. A person's own browser is theirs.
+  // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
   const hasOthers = useHasOtherPeople(client);
 
   // A failed load says so in the app's error banner (the page keeps the last status it had).
@@ -68,7 +68,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const showError = (err: unknown) => client.showError(errorText(err));
 
   const updateControl = (target: "browserControl" | "computerControl", next: AutomationControlSettings) =>
-    save.mutate({ [target]: owner ? next : { enabled: next.enabled } }, { onError: showError });
+    save.mutate({ [target]: next }, { onError: showError });
 
   const hostName = friendlyDeviceName(status?.host?.name || hostInfo?.name || serverHost || "") || host;
 
@@ -130,21 +130,19 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const browserScoped = Boolean(browser?.settings.enabled);
   const computerScoped = Boolean(computer?.installed && computer.settings.enabled);
 
-  const computerToggleSubtitle =
-    !owner && computer && !computer.allowed
-      ? t("automation.notAllowed")
-      : !cuaPermsReady
-        ? computer?.settings.enabled
-          ? pending
-          : undefined
-        : computer?.version
-          ? t("automation.permsReadyVersion", { version: computer.version })
-          : t("automation.permsReadySummary");
+  const computerToggleSubtitle = !cuaPermsReady
+    ? computer?.settings.enabled
+      ? pending
+      : undefined
+    : computer?.version
+      ? t("automation.permsReadyVersion", { version: computer.version })
+      : t("automation.permsReadySummary");
 
   return (
     <>
       <SettingsPageHeader
         title={t("settings.automation")}
+        description={!owner ? t("settings.ownerManaged") : undefined}
         action={
           <Tooltip content={t("automation.refresh")} side="bottom">
             <IconButton
@@ -199,16 +197,14 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         )}
                       </b>
                       <small {...stylex.props(settingsStyles.labelDesc)}>
-                        {!owner && !browser.allowed
-                          ? t("automation.notAllowed")
-                          : (!browser.available && browser.settings.enabled && pending) || t("automation.browserToggleHint")}
+                        {(!browser.available && browser.settings.enabled && pending) || t("automation.browserToggleHint")}
                       </small>
                     </span>
                   </span>
                   <span {...stylex.props(settingsStyles.control)}>
                     <Switch
                       checked={browser.settings.enabled}
-                      disabled={saving || (!owner && !browser.allowed)}
+                      disabled={saving || !owner}
                       onCheckedChange={(next) => updateControl("browserControl", { ...browser.settings, enabled: next })}
                       aria-label={t("automation.browserToggle")}
                     />
@@ -278,7 +274,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     <span {...stylex.props(settingsStyles.control)}>
                       <Switch
                         checked={computer.settings.enabled}
-                        disabled={saving || (!owner && !computer.allowed)}
+                        disabled={saving || !owner}
                         onCheckedChange={(next) => updateControl("computerControl", { ...computer.settings, enabled: next })}
                         aria-label={t("automation.computerToggle")}
                       />

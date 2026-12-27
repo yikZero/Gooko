@@ -1390,7 +1390,6 @@
   "mcp.deleteTitle": "Delete integration “{name}”?",
   "mcp.deleteBody": "Removes this integration and signs you out of it",
   "automation.refresh": "Refresh status",
-  "automation.notAllowed": "Turned off by the admin for everyone",
   "automation.hostSection": "This computer",
   "automation.hostLocalHint": "Gooko runs on this computer",
   "automation.hostRemoteShort": "Connected remotely",

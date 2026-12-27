@@ -885,8 +885,7 @@ export class Gooko {
 
   /** The host's automation as one person sees it: their own Chrome, the shared computer. */
   async #automationStatus(userId: string): Promise<AutomationStatusResponse> {
-    const settings = settingsFor(this.#home, userId);
-    const allowed = loadSettings(this.#home);
+    const settings = loadSettings(this.#home);
     this.#keepAwake.setMode(settings.keepAwake);
     // The computer first: it looks for the driver anew, the browser takes what was found.
     const [computer, browser] = await Promise.all([this.#computer.status({ connect: settings.computerControl.enabled }), this.#browsers.for(userId).status()]);
@@ -898,13 +897,11 @@ export class Gooko {
       },
       browser: {
         settings: settings.browserControl,
-        allowed: allowed.browserControl.enabled,
         ...browser,
         lease: leaseView(this.#store, browser.lease, userId),
       },
       computer: {
         settings: settings.computerControl,
-        allowed: allowed.computerControl.enabled,
         ...computer,
         lease: leaseView(this.#store, computer.lease, userId),
       },

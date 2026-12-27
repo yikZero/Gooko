@@ -1390,7 +1390,6 @@
   "mcp.deleteTitle": "删除集成「{name}」？",
   "mcp.deleteBody": "会移除这项集成，并退出它的登录",
   "automation.refresh": "刷新状态",
-  "automation.notAllowed": "管理员已关闭，所有成员都不能用",
   "automation.hostSection": "这台电脑",
   "automation.hostLocalHint": "Gooko 运行在这台电脑上",
   "automation.hostRemoteShort": "远程连接",

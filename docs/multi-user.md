@@ -87,7 +87,7 @@ not projects); typing the path by hand still works.
 | Kind | What | Owner | Member |
 |---|---|---|---|
 | **Personal** | conversations, assistants, sessions, routines, projects and worktrees, MCP and sign-ins, secrets, browser, memory and profile, which skills are on, their own skills, default model and thinking level, usage, devices (including pairing a new device of their own) | their own: sees and changes | their own: sees and changes |
-| **Shared, read-only** | model list, shared and built-in skills, shared MCP, worktree defaults (branch prefix, location), scanned folders, the browser and computer switches and their scope, keep awake | changes | sees it, controls disabled (the browser and the computer: may turn off for themselves what is on), labelled "Managed by the host admin, shared by everyone" |
+| **Shared, read-only** | model list, shared and built-in skills, shared MCP, worktree defaults (branch prefix, location), scanned folders, the browser and computer switches and their scope, keep awake | changes | sees it, controls disabled, labelled "Managed by the host admin, shared by everyone" |
 | **Taken in turn** | this computer (Computer use queues), files on the Mac (not other people's personal parts, nor anything in `~/.gooko` outside `shared/`) | uses | uses |
 | **Owner's to manage** | members (invite, disable), server self-update, public addresses, the Mac's Reminders, Calendar and Shortcuts (they are in the owner's account there: `src/mac-apps/`) | has the entry points | entry points hidden |
 
@@ -130,9 +130,8 @@ default is chosen there again; its routines without a model of their own follow 
 capturing, recalling and tidying up memory, the settle check, and suggestions they did not ask for). The choice, the owner's too, is stored as `switches` in
 their own settings; `settingsFor` lays it over the install's `enabled`, which stands for who never chose. A check in the
 server or a bridge method therefore reads `settingsFor(home, row.userId)`, never `loadSettings(home)`: that is somebody
-else's choice. What costs or risks something for everyone (keeping awake, the proxy) stays the owner's. The browser and
-the computer (`PERSONAL_CONTROLS`) are in between: the owner allows them for everyone, and a member may turn each off for
-themselves (`automation.update` with only `enabled`), never on where the owner has it off.
+else's choice. What costs or risks something for everyone (keeping awake, the proxy, browser and computer control) stays
+the owner's.
 
 ### 4.3 Access control: one place
 

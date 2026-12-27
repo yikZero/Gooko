@@ -24,10 +24,8 @@ import {
   normalizeClockHHMM,
   offeredModel,
   onlyOnItsMachine,
-  PERSONAL_CONTROLS,
   PERSONAL_MODEL_KEYS,
   PERSONAL_SWITCHES,
-  type PersonalControl,
   type PersonalSwitch,
   parseAutomationControl,
   proxyUrl,
@@ -296,25 +294,6 @@ async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: reado
 
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
 
-/** An idle conversation starts again before its next turn, with the tools it may use now. */
-function recycleIdle(ctx: GookoRequestContext, userId?: string): void {
-  for (const conv of ctx.host.list()) {
-    if (!conv.running && (!userId || ctx.store.conversation(conv.id)?.userId === userId)) void ctx.host.recycle(conv.id).catch(() => undefined);
-  }
-}
-
-/** A member turns the browser or the computer off, or on again, for themselves. */
-function saveOwnControls(ctx: GookoRequestContext, userId: string, params: RawParams<"automation.update">): void {
-  const switches: Partial<Record<PersonalControl, boolean>> = {};
-  for (const key of PERSONAL_CONTROLS) {
-    const enabled = (params[key] as { enabled?: unknown } | undefined)?.enabled;
-    if (typeof enabled === "boolean") switches[key] = enabled;
-  }
-  if (Object.keys(switches).length === 0) return;
-  savePersonSettings(ctx.home, userId, { switches: { ...loadPersonSettings(ctx.home, userId).switches, ...switches } });
-  recycleIdle(ctx, userId);
-}
-
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
 export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"settings"> {
   return {
@@ -360,10 +339,6 @@ export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCal
       return { checks, ...(bool("export") ? { diagnostics: shared() } : {}) };
     },
     "automation.update": ({ params }) => {
-      if (client.role !== "owner") {
-        saveOwnControls(ctx, client.userId, params);
-        return ctx.automationStatus();
-      }
       const current = loadSettings(ctx.home);
       const patch: Record<string, unknown> = {};
       if (params.browserControl !== undefined) patch.browserControl = parseAutomationControl(params.browserControl, current.browserControl);
@@ -378,7 +353,11 @@ export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCal
       if (Object.keys(patch).length > 0) {
         saveSettings(ctx.home, patch);
         // Recycle idle children when browser/computer scopes change so their next turn reloads the matching tool list.
-        if (patch.browserControl !== undefined || patch.computerControl !== undefined) recycleIdle(ctx);
+        if (patch.browserControl !== undefined || patch.computerControl !== undefined) {
+          for (const conv of ctx.host.list()) {
+            if (!conv.running) void ctx.host.recycle(conv.id).catch(() => undefined);
+          }
+        }
       }
       return ctx.automationStatus();
     },

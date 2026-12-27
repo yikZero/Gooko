@@ -31,7 +31,7 @@ import type { AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import { MAX_HANDED_MESSAGES, type PersonWords, personSaidThisTurn, personWords, takeNotes } from "../sessions/news.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { scopeToOwnProject, workspaceContext } from "../sessions/workspace-context.ts";
-import { loadPersonSettings, settingsFor } from "../settings.ts";
+import { loadPersonSettings, loadSettings, settingsFor } from "../settings.ts";
 import { type BridgeAudience, bridgeMethod, bridgeRefusal } from "../shared/bridge-methods.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import { disabledSkillFilePaths } from "../skills.ts";
@@ -106,7 +106,7 @@ export interface DialogTools {
 
 /** The managed browser and the computer: Settings decide per kind of conversation, on every call. */
 async function handleAutomationDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
-  const settings = settingsFor(ctx.home, row.userId);
+  const settings = loadSettings(ctx.home);
   const isBrowser = method.startsWith("browser_");
   const policy = isBrowser ? settings.browserControl : settings.computerControl;
   if (!isAutomationAllowed(policy, row.kind)) {
