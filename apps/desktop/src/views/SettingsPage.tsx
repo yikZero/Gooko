@@ -151,7 +151,7 @@ export function SettingsPage({
 
           {section === "personalization" && <PersonalizationSettingsSection controller={controller} loadError={loadError} />}
 
-          {section === "automatic-features" && <AutomaticSettingsSection client={client} controller={controller} loadError={loadError} />}
+          {section === "automatic-features" && <AutomaticSettingsSection controller={controller} loadError={loadError} />}
 
           {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} loadError={loadError} />}
 
