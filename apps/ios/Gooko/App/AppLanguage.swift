@@ -126,6 +126,21 @@ public enum L10n {
         return key
     }
 
+    /// Formats `template`. A Chinese text has a space around a value for Latin words and digits; it goes where the value
+    /// is Chinese there as well.
+    private static func fill(_ template: String, _ args: [CVarArg], language lang: ResolvedLanguage) -> String {
+        guard lang == .zhHans, args.contains(where: { $0 is String }) else {
+            return String(format: template, locale: lang.locale, arguments: args)
+        }
+        // The edges of each text value, marked while its neighbours are looked at.
+        let edge = "\u{1}"
+        let marked = args.map { arg -> CVarArg in (arg as? String).map { edge + $0 + edge } ?? arg }
+        return String(format: template, locale: lang.locale, arguments: marked)
+            .replacingOccurrences(of: "(?<=\\p{Han}) \u{1}(?=\\p{Han})", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "(?<=\\p{Han})\u{1} (?=\\p{Han})", with: "", options: .regularExpression)
+            .replacingOccurrences(of: edge, with: "")
+    }
+
     public static func t(_ key: String) -> String {
         lookup(key, language: currentLanguage)
     }
@@ -133,7 +148,7 @@ public enum L10n {
     public static func t(_ key: String, _ args: CVarArg...) -> String {
         let lang = currentLanguage
         let template = lookup(key, language: lang)
-        return String(format: template, locale: lang.locale, arguments: args)
+        return fill(template, args, language: lang)
     }
 
     /// Selects `<key>.one` when `count == 1` and `<key>.other` otherwise, then formats with `count` (plus optional extra args).
@@ -142,7 +157,7 @@ public enum L10n {
         let suffix = count == 1 ? ".one" : ".other"
         let template = lookup(key + suffix, language: lang)
         let args: [CVarArg] = [count] + extraArgs
-        return String(format: template, locale: lang.locale, arguments: args)
+        return fill(template, args, language: lang)
     }
 }
 

@@ -1,7 +1,16 @@
 // Pure message lookup, placeholder interpolation and language matching shared by the renderer (`i18n.ts`) and tests.
 const PLURAL_PARAMS = ["count", "hours", "minutes", "total"] as const;
 
-/** Resolves a message key (switching to `${key}One` when a count parameter is 1) and fills `{name}` placeholders. */
+/** A placeholder, with the space between it and a Chinese character on either side. */
+const PLACEHOLDER = /((?<=\p{Script=Han}) )?\{(\w+)\}( (?=\p{Script=Han}))?/gu;
+const HAN_FIRST = /^\p{Script=Han}/u;
+const HAN_LAST = /\p{Script=Han}$/u;
+
+/**
+ * Resolves a message key (switching to `${key}One` when a count parameter is 1) and fills `{name}` placeholders. A Chinese text has
+ * a space around a placeholder for Latin words and digits; it goes where the value is Chinese there as well,
+ * except before a step's `{target}`: a title or a file set apart from the verb ("在后台运行 出图并上传").
+ */
 export function formatMessage(
   table: Readonly<Record<string, string>>,
   fallback: Readonly<Record<string, string>>,
@@ -12,9 +21,13 @@ export function formatMessage(
   // A table's own singular when it has one, else its own text: a translation without `*One` keeps its language.
   const own = (from: Readonly<Record<string, string>>) => (singular ? (from[`${key}One`] ?? from[key]) : from[key]);
   const text = own(table) ?? own(fallback) ?? key;
-  return params
-    ? text.replace(/\{(\w+)\}/g, (match, name: string) => (!Object.hasOwn(params, name) || params[name] === undefined ? match : String(params[name])))
-    : text;
+  if (!params) return text;
+  return text.replace(PLACEHOLDER, (match, before = "", name: string, after = "") => {
+    if (!Object.hasOwn(params, name) || params[name] === undefined) return match;
+    const value = String(params[name]);
+    if (name === "target") return `${before}${value}${after}`;
+    return `${HAN_FIRST.test(value) ? "" : before}${value}${HAN_LAST.test(value) ? "" : after}`;
+  });
 }
 
 /**

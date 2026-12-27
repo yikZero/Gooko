@@ -132,6 +132,18 @@ struct AppLanguageTests {
         #expect(reloaded.resolved == .zhHans)
     }
 
+    @Test("Chinese copy has no space between a Chinese name and the words around it, and keeps it for Latin names")
+    func chineseNameSpacing() {
+        L10n.withLanguage(.zhHans) {
+            #expect(L10n.t("chat.row.memberNoticeFrom", "小夏", "年糕") == "来自小夏的年糕")
+            #expect(L10n.t("chat.row.memberNoticeFrom", "Alice", "Gooko") == "来自 Alice 的 Gooko")
+            #expect(L10n.t("chat.row.memberNoticeFrom", "小夏 Lee", "Gooko 二号") == "来自小夏 Lee 的 Gooko 二号")
+        }
+        L10n.withLanguage(.en) {
+            #expect(L10n.t("queue.fromSender", "小夏") == "From 小夏")
+        }
+    }
+
     @Test("syncGlobal writes resolved language through to L10n")
     @MainActor
     func syncGlobalWriteThrough() throws {
