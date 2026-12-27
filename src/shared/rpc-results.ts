@@ -302,7 +302,7 @@ export interface UpdateRunView {
 
 export interface ServerUpdateState {
   /** The release this server process started from (src/release.ts): a commit, or `version+build` for a packaged copy. */
-  readonly commit?: string;
+  readonly commit: string;
   /** Its version, also for a commit. */
   readonly version: string;
   /** How it was installed: from a checkout (updates from git), as a Mac's `Gooko Server.app`, or as a Linux package. */

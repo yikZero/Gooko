@@ -308,7 +308,7 @@ export interface RpcContracts {
   get_skill: { params: ById; result: { readonly skill: SkillDetail } };
   save_skill: {
     params: {
-      readonly scope: SkillScope;
+      readonly scope: Exclude<SkillScope, "builtin">;
       readonly project?: string;
       readonly name: string;
       readonly description: string;
@@ -389,7 +389,7 @@ export interface RpcContracts {
     | { params: { readonly action: "list" | "link_pi" | "unlink_pi" } | { readonly action: "logout"; readonly provider: string }; result: ModelSignIns }
     | {
         params:
-          | { readonly action: "start"; readonly provider: string; readonly method: string }
+          | { readonly action: "start"; readonly provider: string; readonly method: "oauth" | "api_key" }
           | { readonly action: "status" | "cancel"; readonly loginId: string }
           | { readonly action: "answer"; readonly loginId: string; readonly promptId: number; readonly value: string };
         result: ModelLoginView;
@@ -448,6 +448,7 @@ export interface RpcContracts {
     result: { readonly results: readonly ProxyCheckResult[] };
   };
   setup_status: { params: None; result: SetupStatus };
+  /** Only `git` and `model` can be skipped. */
   setup_skip: { params: { readonly step: SetupStep; readonly skip?: boolean }; result: SetupStatus };
   setup_model: { params: { readonly model?: string }; result: SetupStatus };
   /** `export`: the text of the diagnostics file too. */

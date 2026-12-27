@@ -3,6 +3,7 @@
 // answer holds a credential, and what the form saves is sealed as an import is (src/mcp/credentials.ts).
 import { clientError } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
+import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import {
   deleteMcpServer,
@@ -27,7 +28,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
   const mine = personHome(ctx.home, client.userId); // with the caller's own Pi directory: their MCP sign-ins and the file Pi reads
   const ownProjects = () => loadProjects(ctx.home).filter((p) => p.userId === client.userId);
   // Which layer a change goes to: the caller's own servers, or the shared ones (the owner's; access.ts checks).
-  const layer: McpLayer = params.layer === "shared" ? "shared" : "personal";
+  const layer: McpLayer = makeParamHelpers(params).str("layer") === "shared" ? "shared" : "personal";
   const placeOf = (of: McpLayer) => (of === "shared" ? sharedMcp(ctx.home) : personalMcp(ctx.home, client.userId));
   const source = placeOf(layer);
   const scopesNow = () => loadPersonSettings(ctx.home, client.userId).mcpScopes;
