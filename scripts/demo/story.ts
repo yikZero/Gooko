@@ -490,76 +490,6 @@ $$
           },
         ],
       },
-      {
-        key: "kai",
-        name: l("Kai", "墨白"),
-        description: l("Writing: release notes, store copy, Friday devlogs", "写作：更新日志、商店文案、周五开发周记"),
-        soul: l(
-          "# Kai\n\nRelease writing and product copy for Paperboat.\n\n- Sound like one person writing to a friend, never a press release.\n- Lead with what changed for the traveler, not internal refactors.\n- Keep sentences short and cut adjectives like “seamless”, “powerful”, and “effortless”.\n",
-          "# 墨白\n\n负责纸船的更新日志和产品文案。\n\n- 像一个人给朋友写信，不要写新闻通稿。\n- 先写旅行者能感受到的变化，不写内部重构术语。\n- 用短句，去掉「无缝」「强大」「颠覆」这类空词。\n",
-        ),
-        avatar: "drop",
-        color: "blue",
-        thinking: "low",
-        memoryFiles: {
-          "voice.md": l(
-            "# Paperboat writing voice\n\n- First sentence answers “what can I do now that I couldn’t before?”\n- Use plain verbs (open, save, share, search) instead of abstract nouns.\n- Keep App Store release notes under 60 words so nothing hides behind “more”.\n",
-            "# 纸船文案口吻\n\n- 第一句直接回答「现在能做哪件以前做不到的事」。\n- 用朴素的动词（打开、保存、分享、搜索），少用抽象名词。\n- App Store 更新说明控制在 120 字内，不折叠也能一眼看完。\n",
-          ),
-        },
-        memoryNotes: [
-          {
-            daysAgo: 3,
-            text: l("App Store release notes stay under 60 words and open with offline maps.", "App Store 更新说明控制在 120 字以内，开头直接讲离线地图。"),
-            sourceTag: "kai-store-copy",
-          },
-          {
-            daysAgo: 0,
-            text: l(
-              "2.0 launch post uses the Kyoto demo trip and quotes the beta tester who planned a week in one evening.",
-              "2.0 发布帖配京都演示行程图，引用那位一晚上排完一周行程的内测用户评价。",
-            ),
-            sourceTag: "kai-launch-post",
-          },
-        ],
-        lines: [
-          {
-            minutesAgo: 4_100,
-            user: l(
-              "Tighten our App Store “What’s New” text for 2.0. My draft sounds stiff.",
-              "帮我把 2.0 的 App Store「更新说明」改顺一点，我自己写得有点生硬。",
-            ),
-          },
-          {
-            tag: "kai-store-copy",
-            reply: l(
-              "Here is a 48-word cut that fits without tapping “more”:\n\n> **Paperboat 2.0 works without a signal.**\n> Save a trip before you leave and open your notes, tickets and maps on the plane or in the subway.\n> Also new: share a trip with a link (no account needed), instant search across hundreds of trips, and dark mode on shared links.\n\nCut “revolutionized” and moved the Safari PDF fix into the full changelog so the store text stays about the trip.",
-              "压缩到 100 字以内，不用点「展开」就能看完：\n\n> **纸船 2.0，没有信号也能用。**\n> 出门前保存一次，飞机上、地铁里照样能看行程、票据和地图。\n> 这次还带来了：发链接免注册分享行程、几百个行程也能随打随搜，以及分享页深色模式。\n\n删掉了「全面革新」这类词，Safari 导出修复放进完整更新日志里，商店页只说和旅行相关的事。",
-            ),
-          },
-          {
-            minutesAgo: 180,
-            user: l(
-              "Draft a short Friday launch post for 2.0 and check it against our launch checklist.",
-              "帮我草拟一条周五发 2.0 的短帖，顺便对照一下发布清单还差什么。",
-            ),
-          },
-          {
-            tool: "read",
-            args: { path: `${FILES}/${l("launch-checklist.md", "2.0-发布清单.md")}` },
-            result: l("Read launch-checklist.md (4 of 9 done)", "已读取 2.0-发布清单.md（已完成 4/9）"),
-            seconds: 2,
-          },
-          {
-            tag: "kai-launch-post",
-            reply: l(
-              `### Friday launch post (draft)\n\nPaperboat 2.0 is out today.\n\nMost people open a trip planner on a train with one bar of signal, so this release is built around **offline maps**: save a trip before you leave, and your notes, tickets and walking maps stay on your phone.\n\nYou can also share a trip with a plain link — no account for the person you’re traveling with.\n\n### Still open before Friday\n\nFrom [${l("launch-checklist.md", "2.0-发布清单.md")}](${FILES}/${l("launch-checklist.md", "2.0-发布清单.md")}):\n\n- [ ] Lock the offline map radius (1 km recommended)\n- [ ] Land faster search and dark-mode shared links (PR #131)\n- [ ] Take the six Kyoto light/dark store screenshots`,
-              `### 周五发布短帖（初稿）\n\n纸船 2.0 今天上线了。\n\n大家最常打开行程软件的时候，往往是在信号只有一格的地铁或火车上，所以这一版重点做了**离线地图**：出门前存一次，笔记、票据和步行地图都会留在手机里。\n\n另外，现在发一个链接就能把行程分享给同行的人，对方不用注册账号。\n\n### 周五前还剩三件事\n\n对照 [2.0-发布清单.md](${FILES}/2.0-发布清单.md)：\n\n- [ ] 敲定离线地图默认范围（推荐 1 公里）\n- [ ] 合入搜索提速和分享页深色模式（PR #131）\n- [ ] 补拍六张京都演示行程的深浅色商店截图`,
-            ),
-            next: [l("Shorten the post", "再精简一点"), l("Keep this draft", "就用这版")],
-          },
-        ],
-      },
     ],
     projects: [
       {
@@ -578,6 +508,11 @@ $$
         id: "website",
         title: l("Website", "官网"),
         files: { "README.md": "# Website\n", "pages/pricing.md": "# Pricing\n\nFree while in beta.\n" },
+      },
+      {
+        id: "reading-notes",
+        title: l("Reading notes", "读书笔记"),
+        files: { "README.md": "# Reading notes\n\nHighlights from every book, searchable.\n" },
       },
     ],
     main: [
@@ -813,6 +748,34 @@ $$
           "三件事都安排好了：\n\n- **阿川**那边已经转达谢意，也说了蛋糕你周五去取。\n- **提醒事项**定在周五 18:00，放在你们共用的「家里」清单。\n- **小账**已经挑好两家地铁站旁边的店，麦芽面包房的栗子海绵蛋糕最合适。",
         ),
       },
+      // The README's first picture: one question and its whole answer, about the tasks in the sidebar.
+      {
+        minutesAgo: 4,
+        user: l(
+          "Just out of a meeting. Where is 2.0? Tell me what I need to decide, and anything from home.",
+          "刚开完会。2.0 现在到哪了？有要我定的一起说，家里的事也提一句。",
+        ),
+      },
+      {
+        tool: "list_tasks",
+        thinking: l(
+          "Go through the open tasks for 2.0, then check the pull requests and what waits for Alice.",
+          "先过一遍 2.0 还开着的任务，再看 PR 的检查结果和等小夏决定的事。",
+        ),
+        thinkSeconds: 3,
+        args: {},
+        result: '{"tasks":8}',
+        seconds: 2,
+      },
+      { tool: "get_session_digest", args: { session: "faster-trip-search-c41e08" }, result: '{"state":"running"}', seconds: 3 },
+      { tool: "get_session_digest", args: { session: "shared-trip-dark-mode-5d77e2" }, result: '{"state":"done"}', seconds: 3 },
+      {
+        reply: l(
+          "**2.0 is on schedule.** Only offline maps are left for this week, and two things need you.\n\n| Task | Where it is |\n|---|---|\n| Fix Safari export | All checks on PR #128 pass, ready to merge |\n| Dark mode for shared trips | PR #131 is still running its browser checks |\n| Faster trip search | Found why it lags, fixing it now |\n| Write the 2.0 changelog | The draft is done and fits on one screen |\n| New home page for 2.0 | Ready to preview, only the store screenshots are missing |\n\n**For you to decide**\n\n1. **How much map a trip keeps offline.** I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. **Which trip card to build.** I’d go with B, because most people open the app on the road.\n\nAt home: Ben takes Mochi to the vet tonight, so there’s no rush to leave. Penny found two bakeries for Saturday’s cake and would pick Mugi’s chestnut sponge: order by Thursday noon.",
+          "**2.0 进度正常**，这周只剩离线地图没做完，有两件事要你定。\n\n| 任务 | 进展 |\n|---|---|\n| 修复 Safari 导出 | PR #128 检查全部通过，可以合并 |\n| 分享页深色模式 | PR #131 还在跑浏览器检查 |\n| 加快行程搜索 | 卡顿的原因找到了，正在改 |\n| 写 2.0 更新日志 | 初稿写好了，一屏能看完 |\n| 首页换成 2.0 介绍 | 可以预览，只差商店截图 |\n\n**等你决定**\n\n1. **离线地图保存多大范围**：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. **行程卡片做哪一版**：建议做 B，大家多半在路上打开。\n\n家里那边，阿川今晚带年糕去打疫苗，你不用赶着走。周六的蛋糕，小账挑好了两家，她推荐麦芽面包房的栗子海绵蛋糕，周四中午前订就行。",
+        ),
+        next: [l("Go with both", "都按你的建议"), l("Merge PR #128", "合并 PR #128")],
+      },
     ],
     mainNotes: [
       {
@@ -906,7 +869,7 @@ $$
             minutesAgo: 25,
             reply: l(
               "The export works in Safari again: [PR #128](https://github.com/acme/paperboat/pull/128).\n\n**Cause.** The PDF is built first and the window opened after it. Safari only lets a page open a window right on the click, so it blocked this one without saying so.\n\n**Fix.** The file is now downloaded under the trip’s name:\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\nAll 41 tests pass, one of them new. Chrome and Firefox behave as before.",
-              "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因。** 代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法。** 现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
+              "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因**：代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法**：现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
             ),
             todo: l("Review and merge PR #128", "审阅并合并 PR #128"),
             next: [l("Merge it", "合并"), l("Show me the diff", "看看改动")],
@@ -1050,6 +1013,22 @@ $$
         task: { needsText: l("Read the changelog draft", "看一下更新日志初稿") },
       },
       {
+        id: "home-page-2-0-c70d15",
+        title: l("New home page for 2.0", "首页换成 2.0 介绍"),
+        project: "website",
+        createdMinutesAgo: 230,
+        lines: [
+          { minutesAgo: 230, user: l("Rebuild the home page around offline maps, keep it to one screen.", "首页改成以离线地图为主，控制在一屏内。") },
+          {
+            minutesAgo: 150,
+            reply: l(
+              "The page is ready to preview. It opens with a trip on a phone in airplane mode; the store screenshots can go in once they are taken.",
+              "页面可以预览了，开头是一台飞行模式的手机打开行程。商店截图拍好后直接放进去就行。",
+            ),
+          },
+        ],
+      },
+      {
         id: "pricing-page-14fa77",
         title: l("Refresh the pricing page", "更新价格页"),
         project: "website",
@@ -1059,6 +1038,36 @@ $$
           { minutesAgo: 1_900, reply: l("The layout is ready. It only needs the new prices.", "版面已经做好，就差新价格。") },
         ],
         task: { laterDays: 4, laterNote: l("Waiting for the final prices", "等最终价格") },
+      },
+      {
+        id: "tag-old-notes-3be82a",
+        title: l("Tag the old notes", "给旧笔记打标签"),
+        project: "reading-notes",
+        createdMinutesAgo: 1_500,
+        lines: [
+          {
+            minutesAgo: 1_500,
+            user: l("Tag my old reading notes by topic. Use the tags I already have.", "把以前的读书笔记按主题打上标签，用我已有的那些标签。"),
+          },
+          {
+            minutesAgo: 1_470,
+            reply: l(
+              "All 1,284 notes have tags now, from the 26 you already use. I left 17 without one, because none of yours fits: they are in `untagged.md`.",
+              "1,284 条笔记都过了一遍，只用了你已有的 26 个标签。有 17 条哪个都不合适，没有硬打，列在 `untagged.md` 里。",
+            ),
+          },
+        ],
+        unread: true,
+      },
+      {
+        id: "notes-as-e-book-81c6f4",
+        title: l("Export as an e-book", "导出成电子书"),
+        project: "reading-notes",
+        createdMinutesAgo: 1_400,
+        lines: [
+          { minutesAgo: 1_400, user: l("Let me export a year of notes as one e-book.", "把一整年的笔记导出成一本电子书。") },
+          { minutesAgo: 1_350, reply: l("Done: one chapter for each book, with a table of contents.", "做好了：每本书一章，带目录。") },
+        ],
       },
     ],
     suggestions: [
@@ -1095,7 +1104,6 @@ $$
           "读取最近 7 天的纸船内测反馈，合并同类问题，列出影响人数最多的前三个修复项并附上原话。",
         ),
         cronExpr: "0 10 * * 5",
-        assistant: "kai",
         project: "paperboat",
         runSummaries: [
           l("14 messages: Safari export (6), slow search (4), bright shared links (3).", "14 条反馈：Safari 导出（6）、搜索卡顿（4）、分享页太亮（3）。"),
@@ -1187,7 +1195,6 @@ $$
         kind: "once",
         ranDaysAgo: 5,
         enabled: false,
-        assistant: "kai",
         project: "paperboat",
         runSummaries: [l("Sent reminder to 50 beta testers; 38 updated within 24 hours.", "已通知 50 位内测用户，24 小时内 38 人完成更新。")],
       },
