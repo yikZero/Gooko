@@ -104,7 +104,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   `GookoConnection.pair(digits:at:deviceName:)`): it takes the certificate shown, sends only the start of the exchange over
   it, and pins it and names the device only after the server's proof (`src/pairing-code.ts`). A pairing link is at most 8192 characters and its addresses are `wss://` without
   user info. Addresses the host announces in `welcome` are saved with the pairing (`pairing.bin`), at most
-  `MAX_CANDIDATE_URLS` (16); each is still opened through `openPinned`.
+  16, the same ones on iOS (`test/fixtures/host-addresses.json`); each is still opened through `openPinned`.
 - **I17 The error log holds no content.** `desktop.log` (`apps/desktop/electron/error-log.ts`; `~/Library/Logs/Gooko` on
   a Mac) takes errors of the window and the main process. A message may quote a conversation, a path or a secret, so
   `describeError` writes only messages it knows as the engine's or React's own, and of a stack only function names and

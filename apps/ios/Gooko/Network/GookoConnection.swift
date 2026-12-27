@@ -574,19 +574,12 @@ public actor GookoConnection {
 
     @discardableResult
     public func mergeHostCandidates(from host: HostInfo, defaultPort: Int = 4801) -> StoredPairing? {
-        guard var current = pairing else { return nil }
-        var extra: [String] = host.publicUrls
-        for ip in host.lanAddresses {
-            if let formatted = PairingLinkParser.formatServerURL(host: ip, port: defaultPort) {
-                extra.append(formatted)
-            }
-        }
-        let merged = PairingLinkParser.deduplicatedValidURLs(current.orderedURLs + extra)
-        guard merged != current.urls else { return current }
-        current.urls = merged
-        self.pairing = current
-        emitLog(L10n.t("log.syncHostUrls", merged.count))
-        return current
+        guard let current = pairing else { return nil }
+        let learned = current.learning(from: host, port: defaultPort)
+        guard learned != current else { return current }
+        pairing = learned
+        emitLog(L10n.t("log.syncHostUrls", learned.urls.count))
+        return learned
     }
 
     public func addCandidateURL(_ normalizedURL: String) -> StoredPairing? {
