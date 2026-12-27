@@ -73,7 +73,7 @@ struct RoutinesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         // Also on the way back from one (its switch may have moved there), and when the connection is back.
-        .task(id: appState.connectionStatus == .connected) { await load() }
+        .loads(appState, isLoaded: routines != nil) { await load() }
     }
 
     @ViewBuilder
@@ -312,13 +312,11 @@ private struct RoutineResultView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-            if failed { LoadRetryRow { Task { await load() } } }
+            if failed && text == nil { LoadRetryRow { Task { await load() } } }
         }
         .navigationTitle(RoutineText.when(run.startedAt))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: appState.connectionStatus == .connected) {
-            if text == nil { await load() }
-        }
+        .loads(appState, isLoaded: text != nil) { await load() }
     }
 
     private func load() async {

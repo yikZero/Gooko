@@ -92,11 +92,8 @@ public struct SessionDetailSheet: View {
                     Button(L10n.t("common.close")) { dismiss() }
                 }
             }
-            // Again when its folder is back (opened again), its setup is through or the connection is back.
-            .task(id: LoadKey(setup: conversation.setup, isConnected: isConnected)) {
-                // The connection lost under what is shown: that stays.
-                if isConnected || info == nil { await loadOverview() }
-            }
+            // Also when its folder is back (opened again) or its setup is through.
+            .loads(appState, key: conversation.setup, isLoaded: info != nil) { await loadOverview() }
             .confirmationDialog(
                 L10n.t("session.detail.mergeConfirmTitle"),
                 isPresented: Binding(
@@ -120,11 +117,6 @@ public struct SessionDetailSheet: View {
             .taskDesk(desk, appState: appState)
             .sensoryFeedback(.success, trigger: successHapticTick)
         }
-    }
-
-    private struct LoadKey: Equatable {
-        let setup: String?
-        let isConnected: Bool
     }
 
     // MARK: - Sections

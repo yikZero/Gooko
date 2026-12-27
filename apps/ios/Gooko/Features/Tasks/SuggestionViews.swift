@@ -198,10 +198,8 @@ struct SuggestionDetailSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(L10n.t(suggestion.asked == true ? "tasks.section.asked" : "tasks.section.suggestions"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose(L10n.t("common.close"), busy: busy) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.close")) { dismiss() }.disabled(busy)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction")) {
                         send(.suggestionsAccept, ["id": .string(opened.id)])
@@ -211,8 +209,6 @@ struct SuggestionDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        // Put away now, nobody would hear that it did not go through.
-        .interactiveDismissDisabled(busy)
         // Answered elsewhere, taken back or past its time: nothing left to answer.
         .onChange(of: appState.suggestions.contains { $0.id == opened.id }) { _, waiting in
             if !waiting && !busy { dismiss() }

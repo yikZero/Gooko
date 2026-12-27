@@ -15,6 +15,8 @@ struct DataExportView: View {
     @State private var offer = Offer.loading
     @State private var withFiles = true
 
+    private var isReady: Bool { if case .ready = offer { true } else { false } }
+
     var body: some View {
         List {
             Section {
@@ -37,7 +39,7 @@ struct DataExportView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("export.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: appState.connectionStatus == .connected) { await look() }
+        .loads(appState, isLoaded: isReady) { await look() }
     }
 
     private func filesToggle(_ bytes: Int64) -> some View {

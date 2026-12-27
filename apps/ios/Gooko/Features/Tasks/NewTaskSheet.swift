@@ -139,11 +139,7 @@ struct NewTaskSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(L10n.t("tasks.new"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) { dismiss() }.disabled(busy)
-                }
-            }
+            .sheetClose(L10n.t("common.cancel"), busy: busy) { dismiss() }
             .safeAreaInset(edge: .bottom) {
                 let fill = Color(uiColor: ChatPalette.composerActionFill)
                 let label = Color(uiColor: ChatPalette.composerActionIcon)
@@ -184,8 +180,6 @@ struct NewTaskSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        // As Cancel: put away now, nobody would hear that it did not start.
-        .interactiveDismissDisabled(busy)
     }
 
     private func propertyPill(_ title: String, systemImage: String, active: Bool) -> some View {

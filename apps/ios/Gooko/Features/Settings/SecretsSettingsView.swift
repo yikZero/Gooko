@@ -5,6 +5,7 @@ public struct SecretsSettingsView: View {
 
     @State private var snapshot = SecretsSnapshot.empty
     @State private var loading = true
+    @State private var loaded = false
     @State private var errorMessage: String?
     @State private var showAddSheet = false
     @State private var updatingSecret: PermanentSecretInfo?
@@ -48,10 +49,7 @@ public struct SecretsSettingsView: View {
         .refreshable {
             await reload()
         }
-        .task(id: appState.connectionStatus == .connected) {
-            // The connection lost under what is shown: that stays.
-            if appState.connectionStatus == .connected || loading { await reload() }
-        }
+        .loads(appState, isLoaded: loaded) { await reload() }
         .sheet(isPresented: $showAddSheet) {
             ChatSecretInjectSheet(appState: appState, conversationId: nil) { updated in
                 snapshot = updated
@@ -264,6 +262,7 @@ public struct SecretsSettingsView: View {
         defer { loading = false }
         do {
             snapshot = try await appState.listSecrets()
+            loaded = true
         } catch {
             if let text = error.textUnlessCancelled { errorMessage = text }
         }
