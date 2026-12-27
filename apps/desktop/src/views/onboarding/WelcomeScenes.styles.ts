@@ -50,6 +50,8 @@ export const sceneStyles = stylex.create({
     "::after": { content: '""', flexGrow: 5 },
   },
   scene: {
+    // For wholePixels.ts.
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     gap: 16,

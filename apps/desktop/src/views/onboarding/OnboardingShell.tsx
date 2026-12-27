@@ -13,6 +13,7 @@ import { shellStyles } from "./OnboardingShell.styles.ts";
 import { type SetupStage, StepBars } from "./StepBars.tsx";
 import { WelcomeScenes } from "./WelcomeScenes.tsx";
 import { type SetupProgress, WorkspacePreview } from "./WorkspacePreview.tsx";
+import { onWholePixels } from "./wholePixels.ts";
 
 export interface OnboardingShellProps {
   children?: ReactNode;
@@ -43,7 +44,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
         </div>
         <div {...stylex.props(shellStyles.scroll)}>
           {children !== undefined && (
-            <div data-shot={shotId} {...stylex.props(shellStyles.column, still && shellStyles.still)}>
+            <div ref={onWholePixels} data-shot={shotId} {...stylex.props(shellStyles.column, still && shellStyles.still)}>
               {(onBack || mark) && (
                 <div {...stylex.props(shellStyles.over)}>
                   {onBack ? (

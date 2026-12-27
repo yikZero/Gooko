@@ -36,9 +36,11 @@ import { draftStore } from "./drafts.ts";
 import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
+import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
 import { ASSISTANT_DETAILS_KEY } from "./views/conversation/detailsPanel.ts";
+import { LocalPausedCard } from "./views/LocalPausedCard.tsx";
 import "./theme.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
@@ -154,6 +156,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const suggestions = useClient(client, () => client.suggestions);
   const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
+  const localPaused = useLocalPaused(client);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
@@ -338,7 +341,12 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const onNewTask = useCallback((project?: string) => setNewTask(project ? { project } : {}), []);
   const openNewTask = useCallback((seed?: NewTaskSeed) => setNewTask(seed ?? {}), []);
   const guide = useMemo(
-    () => <GettingStartedCard client={client} onPage={setPage} onNewTask={onNewTask} onAddProject={onOpenAddProject} />,
+    () => (
+      <>
+        <LocalPausedCard client={client} />
+        <GettingStartedCard client={client} onPage={setPage} onNewTask={onNewTask} onAddProject={onOpenAddProject} />
+      </>
+    ),
     [setPage, onNewTask, onOpenAddProject],
   );
   const closeNewTask = useCallback(() => setNewTask(null), []);
@@ -375,7 +383,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     collapsed && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings("devices")}>
         <Badge size="sm" tone={connectionTone(status)} dot>
-          {t(connectionStatusKey(status))}
+          {t(connectionStatusKey(status, localPaused))}
         </Badge>
       </button>
     ) : null;
@@ -431,6 +439,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
         assistants={assistants}
         status={status}
         isLocal={isLocal}
+        localPaused={localPaused}
         showMembers={showMembers}
         width={sidebar.width}
         resizing={resizing}

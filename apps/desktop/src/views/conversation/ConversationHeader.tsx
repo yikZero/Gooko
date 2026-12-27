@@ -30,6 +30,7 @@ import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.t
 import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useLocalPaused } from "../../localService.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
@@ -217,6 +218,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const t = useT();
   const own = useGookoIdentity();
   const isLocal = useClient(client, () => client.isLocal);
+  const localPaused = useLocalPaused(client);
   const assistants = useClient(client, () => client.assistants);
   const homeId = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.id ?? "");
   const openTask = useClient(client, () => client.tasks.find((task) => task.id === id && task.attention !== "done"));
@@ -332,7 +334,7 @@ export const ConversationHeader = memo(function ConversationHeader({
     collapsed && status && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings?.("devices")}>
         <Badge size="sm" tone={connectionTone(status)} dot>
-          {t(connectionStatusKey(status))}
+          {t(connectionStatusKey(status, localPaused))}
         </Badge>
       </button>
     ) : null;

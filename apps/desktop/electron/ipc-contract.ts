@@ -105,6 +105,9 @@ export interface DesktopBridge {
   localConnect?(): Promise<{ deviceId: string }>;
   localInstall?(): Promise<{ release: string }>;
   localUninstall?(): Promise<void>;
+  /** Stops this computer's server until `localResume`, over restarts too. */
+  localPause?(): Promise<void>;
+  localResume?(): Promise<void>;
   /** The HTTP proxy this Mac's system settings use, if any (first-run setup offers it). */
   systemProxy?(): Promise<string | undefined>;
   /** Opens the system's installer for Apple's command line tools (git). */
@@ -206,6 +209,8 @@ export interface IpcInvokeMap {
   "gooko:localConnect": Asks<"localConnect">;
   "gooko:localInstall": Asks<"localInstall">;
   "gooko:localUninstall": Asks<"localUninstall">;
+  "gooko:localPause": Asks<"localPause">;
+  "gooko:localResume": Asks<"localResume">;
   "gooko:systemProxy": Asks<"systemProxy">;
   "gooko:installCommandLineTools": Asks<"installCommandLineTools">;
   "gooko:unpair": Asks<"unpair">;

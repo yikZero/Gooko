@@ -20,6 +20,7 @@ import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useLocalPaused } from "../../localService.ts";
 import { ProxySettingRow } from "./ProxySettingRow.tsx";
 import { automationQuery, errorText, useAutomationAction } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -38,6 +39,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const saving = save.isPending;
 
   const { isLocal, host, screenSharing } = useHostPlace(client);
+  const paused = useLocalPaused(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
@@ -94,7 +96,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                   <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
                 ) : (
                   <Badge size="md" dot tone={connectionTone(status)}>
-                    {t(connectionStatusKey(status))}
+                    {t(connectionStatusKey(status, paused))}
                   </Badge>
                 )}
               </b>

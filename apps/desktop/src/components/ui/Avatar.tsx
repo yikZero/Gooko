@@ -101,6 +101,10 @@ const styles = stylex.create({
   // Keep a dark-mode-only hairline so dark artwork separates from dark surfaces without muddying bright edges in light mode.
   faceReady: {
     backgroundColor: "transparent",
+    // Once the picture has faded in over it, or the page would flash through.
+    transitionProperty: "background-color",
+    transitionDuration: "0s",
+    transitionDelay: motion.base,
     "::after": {
       content: '""',
       position: "absolute",

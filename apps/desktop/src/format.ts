@@ -40,7 +40,9 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
 export const connectionTone = (status: ConnectionStatus): "danger" | "neutral" =>
   status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "neutral";
 
-export const connectionStatusKey = (status: ConnectionStatus): PlainMessageKey => CONNECTION_STATUS_KEY[status] ?? "status.connecting";
+/** `paused`: this computer's server is turned off (localService.ts), so nothing is retried. */
+export const connectionStatusKey = (status: ConnectionStatus, paused = false): PlainMessageKey =>
+  paused ? "status.paused" : (CONNECTION_STATUS_KEY[status] ?? "status.connecting");
 
 const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
   open: "session.prOpen",

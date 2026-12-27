@@ -131,6 +131,8 @@ export function PairByCode({
 
   // With the digits in before the computer is found or chosen, it connects as soon as it is; with none to find, the
   // address is what is left to say.
+  /** The code is in and waits for a computer to be found: said, or it looks as if nothing happened. */
+  const searching = looking && digits.length === SHORT_CODE_DIGITS && !codeError;
   const connectNow = useEffectEvent(() => {
     if (busy || typing || digits.length !== SHORT_CODE_DIGITS || tried.current === digits) return;
     if (nearby) void connect(digits);
@@ -199,9 +201,9 @@ export function PairByCode({
         />
       ) : (
         <div {...stylex.props(styles.where)}>
-          {busy ? (
+          {busy || searching ? (
             <StatusText tone="muted" dot={false}>
-              {t("pair.busy")}
+              {t(busy ? "pair.busy" : "onboarding.addressLooking")}
             </StatusText>
           ) : found.length === 1 ? (
             <span {...stylex.props(styles.only)}>

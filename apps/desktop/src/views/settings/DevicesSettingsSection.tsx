@@ -18,7 +18,9 @@ import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { localServiceError, useLocalPaused } from "../../localService.ts";
 import { ago, shortDate } from "../../time.ts";
+import { useResume } from "../LocalPausedCard.tsx";
 import { DisconnectDialog } from "./DisconnectDialog.tsx";
 import { HostSection } from "./HostSection.tsx";
 import { MachineAccessRow } from "./MachineAccessRow.tsx";
@@ -63,6 +65,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [removeLocalOpen, setRemoveLocalOpen] = useState(false);
   const [repairOpen, setRepairOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
   /** The server here was set up by this app (not from a checkout): the owner can remove it. */
   // The rows show from the last visit's answer; their actions wait for this visit's.
   const installQuery = useQuery({
@@ -72,6 +75,9 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   });
   const appInstalled = isLocal && owner && installQuery.data === true;
   const installChecked = installQuery.isFetchedAfterMount && installQuery.isSuccess && !installQuery.isFetching;
+  const localPaused = useLocalPaused(client);
+  const { busy: resuming, resume } = useResume(client);
+  const off = localPaused || resuming;
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -106,8 +112,18 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       await client.unpair();
       await client.localUninstall();
     } catch (reason) {
-      const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:\w+': )?(Error: )?/, "");
-      throw new Error(raw || t("error.generic"));
+      throw localServiceError(reason);
+    }
+  };
+
+  // Replies in progress finish first; nothing here is unpaired, so turning it on again brings everything back.
+  const confirmPause = async () => {
+    try {
+      if ((await client.localStatus())?.updating) throw new Error(t("devices.pauseUpdating"));
+      await client.localPause(true);
+      await queryClient.invalidateQueries({ queryKey: ["local-server"] });
+    } catch (reason) {
+      throw localServiceError(reason);
     }
   };
 
@@ -118,8 +134,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       await client.localInstall();
       toast.success(t("devices.repairDone"));
     } catch (reason) {
-      const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:\w+': )?(Error: )?/, "");
-      throw new Error(raw || t("error.generic"));
+      throw localServiceError(reason);
     }
   };
 
@@ -369,6 +384,17 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
           {appInstalled && (
             <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t(off ? "devices.pausedTitle" : "devices.pauseTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t(off ? "devices.pausedDesc" : "devices.pauseHint")}</small>
+              </span>
+              <Button size="sm" variant="secondary" disabled={!installChecked} loading={resuming} onClick={() => (off ? void resume() : setPauseOpen(true))}>
+                {t(off ? "devices.resumeAction" : "devices.pauseAction")}
+              </Button>
+            </div>
+          )}
+          {appInstalled && (
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
                 <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.repairTitle")}</b>
                 <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.repairHint")}</small>
               </span>
@@ -442,6 +468,15 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         confirmLabel={t("devices.removeLocalAction")}
         danger
         onConfirm={confirmRemoveLocal}
+      />
+      <AlertDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
+        title={t("devices.pauseConfirmTitle")}
+        description={t("devices.pauseConfirm")}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={t("devices.pauseAction")}
+        onConfirm={confirmPause}
       />
       <AlertDialog
         open={repairOpen}

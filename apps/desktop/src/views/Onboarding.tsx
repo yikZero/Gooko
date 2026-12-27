@@ -122,12 +122,12 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
   const parsedLink = useMemo(() => parseClientPairingLink(link), [link]);
 
-  const connectLocal = async () => {
+  const connectLocal = async (prepare?: () => Promise<void>) => {
     setLocalBusy(true);
     setLocalError("");
     onHostStep(step !== "choose");
     try {
-      await client.localConnect();
+      await client.localConnect(prepare);
     } catch (reason) {
       setLocalError(pairingErrorMessage(reason, t, true));
       void refreshLocal();
@@ -207,6 +207,8 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   // A running service says nothing: the button goes straight in.
   const localNote = local?.running ? null : local?.waitingMount ? (
     t("onboarding.localWaitingMountShort", { mount: local.waitingMount })
+  ) : local?.paused ? (
+    t("devices.pausedTitle")
   ) : local?.launchdInstalled ? (
     <StatusText tone="warn">{t("onboarding.localNotReady")}</StatusText>
   ) : null;
@@ -236,7 +238,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       ) : step === "local" ? (
         <OnboardingHead
           title={t("onboarding.localStepTitle")}
-          subtitle={local && !local.running && !local.launchdInstalled ? t("onboarding.localStepHint") : undefined}
+          subtitle={local && !local.running && !local.launchdInstalled ? (local.canInstall ? t("onboarding.localStepHint") : accessNote) : undefined}
         />
       ) : (
         <OnboardingHead
@@ -354,6 +356,15 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                   }}
                 >
                   {t("session.refresh")}
+                </Button>
+              </div>
+            </div>
+          ) : local?.paused ? (
+            <div {...stylex.props(styles.statusPanel)}>
+              <p {...stylex.props(styles.desc)}>{t("onboarding.localPaused")}</p>
+              <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
+                <Button xstyle={styles.cta} loading={localBusy} onClick={() => void connectLocal(() => client.localPause(false))}>
+                  {t(localBusy ? "onboarding.localStep.starting" : "devices.resumeAction")}
                 </Button>
               </div>
             </div>
