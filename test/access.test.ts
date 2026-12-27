@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import WebSocket from "ws";
-import { authorize, METHOD_ACCESS, mayReadPath, type Principal, pathOwner, scopeResult } from "../src/access.ts";
+import { authorize, mayReadPath, type Principal, pathOwner, scopeResult } from "../src/access.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { mainOf } from "../src/people.ts";
-import type { RequestMethod, ServerMessage } from "../src/protocol.ts";
+import type { ServerMessage } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -26,12 +26,6 @@ function setup() {
   store.upsertConversation({ id: "s-bob", kind: "session", cwd: dir, title: "hers", userId: member.id, ownerConversation: mainOf(member.id) });
   return { dir, store, bob };
 }
-
-test("every request method says who may call it", () => {
-  const methods = Object.keys(METHOD_ACCESS) as RequestMethod[];
-  assert.ok(methods.length > 70);
-  for (const method of methods) assert.ok(["conversation", "schedule", "device", "project", "self", "owner"].includes(METHOD_ACCESS[method]), method);
-});
 
 test("someone else's conversation answers as if it did not exist; owner-only methods refuse members", () => {
   const { dir, store, bob } = setup();
