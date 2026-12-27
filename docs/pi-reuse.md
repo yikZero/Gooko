@@ -1,6 +1,6 @@
 # What Gooko takes from Pi instead of writing
 
-Checked against `@earendil-works/pi-coding-agent`, `pi-durable` and `pi-mcp` 1.11.0 (docs, `dist/*.d.ts`,
+Checked against `@earendil-works/pi-coding-agent`, `pi-durable` and `pi-mcp` 1.12.0 (docs, `dist/*.d.ts`,
 `examples/`). Before writing anything in the table's left column, use the right column. When a Pi upgrade adds a hook or
 option that replaces Gooko code, delete the Gooko code.
 
