@@ -110,11 +110,7 @@ enum VideoAttachment {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
-            let info = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
-            if info.isDirectory == true { throw TransportError.requestFailed(L10n.t("error.file.folderUnsupported")) }
-            if let size = info.fileSize, size > maxBytes {
-                throw PickedFile.tooLarge(maxBytes)
-            }
+            if let refusal = PickedFile.refusal(url, maxBytes: maxBytes) { throw refusal }
             let ext = url.pathExtension.lowercased()
             let copy: URL
             do {

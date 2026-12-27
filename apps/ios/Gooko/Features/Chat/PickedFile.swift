@@ -13,17 +13,47 @@ enum PickedFile {
         TransportError.requestFailed(L10n.t("error.file.tooLarge", FileSize.text(maxBytes)))
     }
 
+    /// Why a file cannot go up, as far as it can be told without reading it.
+    static func refusal(_ url: URL, maxBytes: Int) -> TransportError? {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+        if values?.isDirectory == true { return .requestFailed(L10n.t("error.file.folderUnsupported")) }
+        if let size = values?.fileSize, size > maxBytes { return tooLarge(maxBytes) }
+        return nil
+    }
+
+    struct Incoming: Sendable {
+        let url: URL
+        let refusal: TransportError?
+    }
+
+    static func look(_ urls: [URL], maxBytes: Int) async -> [Incoming] {
+        await Task.detached(priority: .userInitiated) {
+            urls.map { url in
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                return Incoming(url: url, refusal: refusal(url, maxBytes: maxBytes))
+            }
+        }.value
+    }
+
+    /// The files that join the tray when it has `room`: a refused one is shown with its reason and takes no place from
+    /// the others, as on the desktop (`sortIncoming`). `test/fixtures/incoming-files.json` holds the cases both run.
+    static func joining(_ files: [Incoming], room: Int) -> [Incoming] {
+        var left = room
+        return files.filter { file in
+            if file.refusal != nil { return true }
+            left -= 1
+            return left >= 0
+        }
+    }
+
     static func copy(_ url: URL, maxBytes: Int) async -> Result<Copy, Error> {
         await Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
             do {
-                let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
-                if values.isDirectory == true {
-                    throw TransportError.requestFailed(L10n.t("error.file.folderUnsupported"))
-                }
-                if let size = values.fileSize, size > maxBytes { throw Self.tooLarge(maxBytes) }
+                if let refusal = refusal(url, maxBytes: maxBytes) { throw refusal }
                 try FileManager.default.copyItem(at: url, to: file)
                 // The copy's own size: a file still coming down from iCloud can say another one before.
                 let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0

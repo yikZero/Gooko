@@ -894,7 +894,7 @@ public struct ChatView: View {
             if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
-            let room = appState.uploadLimits.maxFiles - current.count
+            let room = appState.uploadLimits.room(beside: current)
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }
