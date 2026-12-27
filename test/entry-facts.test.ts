@@ -7,6 +7,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fitToolArgs } from "../src/conversation-fit.ts";
+import { projectEntry } from "../src/entry-projection.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { fitProjectedEntry } from "../src/entry-projection-fit.ts";
 import type { ProjectedEntry } from "../src/protocol.ts";
@@ -443,4 +444,11 @@ test("a turn's time and its broken-off calls survive an entry too large to send"
   const largeResult = resultOf(fitProjectedEntry({ ...resultOf(page.get("r1")), nestedCalls }));
   assert.equal(largeResult.tooLarge, true);
   assert.equal(largeResult.turnMs, 9000);
+});
+
+test("why a step of a script failed is text to read, without the colors its command printed", () => {
+  const nestedCalls = { complete: true, calls: [{ id: "c1/1", name: "bash", status: "error", error: "\u001b[31mno such file\u001b[0m" }] };
+  const message = { role: "toolResult", toolCallId: "c1", toolName: "codemode", content: [{ type: "text", text: "failed" }], nestedCalls };
+  const shown = resultOf(projectEntry({ seq: 1, entryId: "r1", entry: { id: "r1", type: "message", message } }, { longTerm: false }));
+  assert.equal(shown.nestedCalls?.calls[0]?.error, "no such file");
 });

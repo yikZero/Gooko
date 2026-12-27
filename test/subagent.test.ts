@@ -610,7 +610,7 @@ test("projectEntry prefers subagent details.toolCalls for unified nestedCalls st
             toolCalls: [
               { name: "grep", summary: "auth", status: "ok", durationMs: 12 },
               { name: "bash", summary: "git log -n 5", status: "ok", durationMs: 35 },
-              { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "rate limited" },
+              { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "\u001b[31mrate limited\u001b[0m" },
             ],
           },
           nestedCalls: {

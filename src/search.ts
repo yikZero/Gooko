@@ -347,7 +347,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   return {
     kind: "link",
     key: normalizeUrlKey(parsed),
-    title: cleanLabel && cleanLabel !== cleaned ? cleanLabel : `${displayHost}${shortPath}`.slice(0, 120),
+    title: cleanLabel && cleanLabel !== cleaned ? cleanLabel : safeSlice(`${displayHost}${shortPath}`, 0, 120),
     subtitle: displayHost,
     url: cleaned,
     ...(iconKind ? { iconKind } : {}),

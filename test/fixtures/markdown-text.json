@@ -80,6 +80,16 @@
     "text": "Done."
   },
   {
+    "why": "a comment only written about hides nothing below it",
+    "markdown": "It ends on `<!--gooko:todo`.\nThen **this**.",
+    "text": "It ends on <!--gooko:todo.\nThen this."
+  },
+  {
+    "why": "a text with a mark like those that hold code while the others go",
+    "markdown": "`a` \udb80\udc009\udb80\udc00 **b**",
+    "text": "a  b"
+  },
+  {
     "why": "lines that end in CRLF",
     "markdown": "# T\r\n```\r\ncode\r\n```\r\n**b**\r",
     "text": "T\ncode\nb"

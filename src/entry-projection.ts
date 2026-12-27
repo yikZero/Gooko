@@ -319,7 +319,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
         ...(summary ? { summary: cut(summary, 160) } : {}),
         status: c?.status === "error" ? "error" : "ok",
         ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-        ...(err ? { error: cut(err, 512) } : {}),
+        ...(err ? { error: cut(terminalText(err), 512) } : {}),
       };
     });
     return { complete: true, calls };
@@ -342,7 +342,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       ...(argumentsBytes !== undefined ? { argumentsBytes } : {}),
       status,
       ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-      ...(err ? { error: cut(err, 512) } : {}),
+      ...(err ? { error: cut(terminalText(err), 512) } : {}),
     };
   });
   return { complete: nested?.complete !== false, calls };

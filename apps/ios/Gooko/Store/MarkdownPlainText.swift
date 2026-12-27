@@ -10,7 +10,8 @@ public enum MarkdownPlainText {
         try! NSRegularExpression(pattern: pattern, options: options)
     }
 
-    private static let comment = regex(#"<!--gooko:[\s\S]*?(?:-->|\z)"#)
+    /// One of Gooko's comments; one cut short is on the last line, and one that text only writes about hides nothing below it.
+    private static let comment = regex(#"<!--gooko:(?:[\s\S]*?-->|[^\n]*\z)"#)
     /// A line across, or the row under a table's head.
     private static let rule = regex(
         #"^(?:\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?|(?:[-*_][ \t]*){3,})$"#)
@@ -69,7 +70,13 @@ public enum MarkdownPlainText {
         var held: [String] = []
         func restore(_ text: String) -> String {
             guard !held.isEmpty else { return text }
-            return replacing(heldMark, in: text) { match, ns in held[Int(ns.substring(with: match.range(at: 1)))!] }
+            return replacing(heldMark, in: text) { match, ns in
+                // The text may hold such marks of its own.
+                guard let index = Int(ns.substring(with: match.range(at: 1))), held.indices.contains(index) else {
+                    return ""
+                }
+                return held[index]
+            }
         }
         func hold(_ text: String) -> String {
             held.append(restore(text))
@@ -100,7 +107,7 @@ public enum MarkdownPlainText {
         return restore(text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static let heldMark = regex(#"\x{F0000}(\d+)\x{F0000}"#)
+    private static let heldMark = regex(#"\x{F0000}([0-9]+)\x{F0000}"#)
 
     private static func replacing(
         _ regex: NSRegularExpression, in text: String, with word: (NSTextCheckingResult, NSString) -> String

@@ -116,6 +116,9 @@ test("runPrecheckScript handles proceed (0), skip (2), and error (non-zero)", as
   assert.equal(proceed.status, "proceed");
   assert.equal(proceed.output, "ready");
 
+  const colored = await runPrecheckScript("printf '\\033[31mred\\033[0m\\n'", cwd, process.env);
+  assert.equal(colored.output, "red", "what is kept and sent on is text to read");
+
   const skip = await runPrecheckScript("echo nothing new; exit 2", cwd, process.env);
   assert.equal(skip.status, "skip");
   assert.equal(skip.output, "nothing new");

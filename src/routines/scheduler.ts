@@ -14,6 +14,7 @@ import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
 import { cut, safeSlice } from "../shared/message-format.ts";
+import { terminalText } from "../shared/terminal-text.ts";
 import { killCommand } from "../signals.ts";
 import type { Store } from "../store.ts";
 import { DEFAULT_ROUTINE_TIMEOUT_MINUTES } from "../store-format.ts";
@@ -229,7 +230,7 @@ export function runPrecheckScript(
       cleanup();
       const tail = outDec.end() + errDec.end();
       if (tail && bytes < 8192) chunks.push(tail);
-      const output = safeSlice(chunks.join("").trim(), 0, 8000);
+      const output = safeSlice(terminalText(chunks.join("")).trim(), 0, 8000);
       if (aborted) resolve({ status: "error", exitCode: code, output: say("Gooko is stopping", "Gooko 正在停止") });
       else if (timedOut) {
         const seconds = Math.round(timeoutMs / 1000);

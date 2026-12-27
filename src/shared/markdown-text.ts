@@ -30,6 +30,9 @@ const STRONG = /(\*\*\*|\*\*|~~)(?=\S)(.{0,1000}?\S)\1/g;
 const STAR = /(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?=[^\w*]|$)/g;
 const UNDERSCORE = /(^|\W)(_{1,3})(?=[^\s_])(.{0,1000}?[^\s_])\2(?=\W|$)/g;
 
+/** A comment of Gooko's cut short, on the last line. One that text further up only writes about hides nothing below it. */
+const CUT_COMMENT = /<!--gooko:[^\n]*$/;
+
 const cells = (row: string): string =>
   row
     .split("|")
@@ -60,7 +63,7 @@ function proseLine(line: string): string {
 export function markdownText(markdown: string): string {
   const out: string[] = [];
   let open: string | undefined;
-  for (const line of stripGookoComments(markdown, { unclosed: true }).split(/\r?\n/)) {
+  for (const line of stripGookoComments(markdown).replace(CUT_COMMENT, "").split(/\r?\n/)) {
     const inside = open;
     open = nextFence(open, line);
     if (Boolean(inside) !== Boolean(open)) continue;
