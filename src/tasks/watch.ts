@@ -58,6 +58,11 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
     return sessionFacts({ exists: true, running: false, setupFailed: true, lastError });
   }
+  // It has not begun: what it was to do never reached it, and waits for its person to send it again.
+  if (row.firstMessage !== null) {
+    const lastError = say(clientUiLanguage(store, row.userId), "The first message wasn’t sent", "第一条消息未能发出");
+    return sessionFacts({ exists: true, running: false, lastError });
+  }
   const askQuestions = store.attention.questionSummaries(id);
   const secret = store.attention.firstOpenSecret(id);
   const secretLabel = secret?.label || secret?.name;

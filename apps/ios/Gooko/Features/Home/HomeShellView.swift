@@ -379,9 +379,7 @@ struct ConversationRow: View {
 
     @ViewBuilder
     private var sessionLeadingIndicator: some View {
-        if conversation.setup == "failed" {
-            AlertDot(tone: .waiting, label: L10n.t("common.failed"))
-        } else if let task, let tone = task.alert {
+        if let task, let tone = task.alert {
             AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
         } else if isActive {
             QuietActivityDot()

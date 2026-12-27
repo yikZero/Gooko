@@ -293,7 +293,7 @@ test("search marks a session as the sidebar marks its task, even while its turn 
   assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "waiting");
   assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
   assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
-  // What only the session knows.
-  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "waiting");
-  assert.equal(sessionMark({ running: false, unread: true, setup: "ready", unsentMessage: "hi" }, undefined), "waiting");
+  // One that never got going (its setup failed, its first message was not sent) waits by its task; a finished one does not.
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, task("blocked", { reason: "failed" })), "waiting");
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, task("done")), "none");
 });
