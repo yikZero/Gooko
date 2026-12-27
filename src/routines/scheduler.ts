@@ -13,7 +13,7 @@ import { type ClientLanguage, clientError, localizer, pick } from "../client-err
 import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
-import { cut } from "../shared/message-format.ts";
+import { cut, safeSlice } from "../shared/message-format.ts";
 import type { Store } from "../store.ts";
 import { DEFAULT_ROUTINE_TIMEOUT_MINUTES } from "../store-format.ts";
 import { validateSecretName } from "../vault/secrets.ts";
@@ -134,7 +134,7 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
     id,
     userId: input.userId,
     name,
-    description: (input.description ?? "").trim().slice(0, 240),
+    description: safeSlice((input.description ?? "").trim(), 0, 240),
     enabled,
     kind: input.kind,
     ...(cronExpr ? { cronExpr } : {}),
@@ -231,7 +231,7 @@ export function runPrecheckScript(
       cleanup();
       const tail = outDec.end() + errDec.end();
       if (tail && bytes < 8192) chunks.push(tail);
-      const output = chunks.join("").trim().slice(0, 8000);
+      const output = safeSlice(chunks.join("").trim(), 0, 8000);
       if (aborted) resolve({ status: "error", exitCode: code, output: say("Gooko is stopping", "Gooko 正在停止") });
       else if (timedOut) {
         const seconds = Math.round(timeoutMs / 1000);

@@ -12,6 +12,7 @@ import { mainOf } from "../people.ts";
 import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, sessionEnv, syncSessionBase, toolPath } from "../projects.ts";
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { prToneOf } from "../shared/pr-tone.ts";
 import { sessionPrs } from "../tasks/cleanup.ts";
 import { withAutomation } from "../tools.ts";
@@ -63,7 +64,7 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
       const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Only tasks can be renamed", "只有任务能改名");
-      const title = need("title").replace(/\s+/g, " ").trim().slice(0, 80);
+      const title = safeSlice(need("title").replace(/\s+/g, " ").trim(), 0, 80);
       if (!title) throw clientError("The name cannot be empty", "名字不能为空");
       ctx.tasks.update(row.id, { title });
       ctx.host.listChanged();

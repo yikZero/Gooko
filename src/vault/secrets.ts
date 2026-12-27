@@ -22,6 +22,7 @@ import { AttentionStore } from "../attention/store.ts";
 import { clientError } from "../client-errors.ts";
 import { VALID_PROJECT_ID } from "../projects/common.ts";
 import type { AttentionResolution, PendingSecretRequest, PermanentSecretInfo, SecretOutcomeDetail, SecretScope, TemporarySecretInfo } from "../protocol.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { executeCommandWithSecrets, type RunWithSecretsResult, redactSecrets } from "./exec.ts";
 import { ProjectGrants, type SealedGrantStore } from "./project-grants.ts";
 import { normalizeSecretScope, VALID_SECRET_NAME, validateSecretName, validateSecretValue } from "./secret-validation.ts";
@@ -146,8 +147,8 @@ export class SecretVault {
         const rec = v as Partial<SecretMetaRecord>;
         next[k] = {
           name: k,
-          ...(typeof rec.label === "string" && rec.label.trim() ? { label: rec.label.trim().slice(0, 80) } : {}),
-          ...(typeof rec.note === "string" && rec.note.trim() ? { note: rec.note.trim().slice(0, 200) } : {}),
+          ...(typeof rec.label === "string" && rec.label.trim() ? { label: safeSlice(rec.label.trim(), 0, 80) } : {}),
+          ...(typeof rec.note === "string" && rec.note.trim() ? { note: safeSlice(rec.note.trim(), 0, 200) } : {}),
           createdAt: typeof rec.createdAt === "number" && Number.isFinite(rec.createdAt) ? rec.createdAt : this.#now(),
           updatedAt: typeof rec.updatedAt === "number" && Number.isFinite(rec.updatedAt) ? rec.updatedAt : this.#now(),
           ...(typeof rec.lastUsedAt === "number" && Number.isFinite(rec.lastUsedAt) ? { lastUsedAt: rec.lastUsedAt } : {}),
@@ -235,8 +236,8 @@ export class SecretVault {
     this.#backend.set(name, value);
     const now = this.#now();
     const prev = this.#meta[name];
-    const label = input.label !== undefined ? input.label.trim().slice(0, 80) || undefined : prev?.label;
-    const note = input.note !== undefined ? input.note.trim().slice(0, 200) || undefined : prev?.note;
+    const label = input.label !== undefined ? safeSlice(input.label.trim(), 0, 80) || undefined : prev?.label;
+    const note = input.note !== undefined ? safeSlice(input.note.trim(), 0, 200) || undefined : prev?.note;
     const rec: SecretMetaRecord = {
       name,
       ...(label ? { label } : {}),
@@ -263,7 +264,7 @@ export class SecretVault {
     this.#pruneExpired();
     const now = this.#now();
     const expiresAt = input.scope === "hour" ? now + ONE_HOUR_MS : undefined;
-    const label = input.label?.trim().slice(0, 80) || undefined;
+    const label = safeSlice(input.label?.trim() ?? "", 0, 80) || undefined;
     const entry: TempSecretEntry = {
       name,
       value,
@@ -306,7 +307,7 @@ export class SecretVault {
     const now = this.#now();
     const prev = this.#meta[name];
     if (!prev || (label?.trim() && !prev.label)) {
-      const nextLabel = prev?.label ?? (label?.trim().slice(0, 80) || undefined);
+      const nextLabel = prev?.label ?? (safeSlice(label?.trim() ?? "", 0, 80) || undefined);
       this.#meta[name] = {
         name,
         ...(nextLabel ? { label: nextLabel } : {}),
@@ -467,8 +468,8 @@ export class SecretVault {
       ...(input.callId ? { callId: input.callId } : {}),
       conversationId: input.conversationId,
       name,
-      ...(input.label?.trim() ? { label: input.label.trim().slice(0, 80) } : meta?.label ? { label: meta.label } : {}),
-      ...(input.reason?.trim() ? { reason: input.reason.trim().slice(0, 240) } : {}),
+      ...(input.label?.trim() ? { label: safeSlice(input.label.trim(), 0, 80) } : meta?.label ? { label: meta.label } : {}),
+      ...(input.reason?.trim() ? { reason: safeSlice(input.reason.trim(), 0, 240) } : {}),
       suggestedScope: normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
       existsInKeychain,
       ...(input.routine ? { routine: { ...input.routine } } : {}),

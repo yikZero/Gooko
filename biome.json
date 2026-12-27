@@ -118,6 +118,10 @@
       "plugins": ["./scripts/biome/no-double-cast.grit"]
     },
     {
+      "includes": ["src/**/*.ts", "extensions/**/*.ts", "apps/desktop/src/**/*.{ts,tsx}", "apps/desktop/electron/**/*.ts"],
+      "plugins": ["./scripts/biome/whole-characters.grit"]
+    },
+    {
       "includes": ["apps/desktop/electron/**/*.ts", "!apps/desktop/electron/ipc-main.ts"],
       "plugins": ["./scripts/biome/typed-ipc.grit"]
     },

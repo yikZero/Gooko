@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { fileSha256 } from "./sha256.ts";
 import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState, olderThanTested } from "./shared/cua-driver.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -74,7 +75,7 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
       env,
     }).catch((error: unknown) => {
       // 23: curl could not write the file (a full disk).
-      throw new InstallError((error as { code?: unknown }).code === 23 ? "other" : "download", `curl: ${String(error).slice(0, 300)}`);
+      throw new InstallError((error as { code?: unknown }).code === 23 ? "other" : "download", `curl: ${safeSlice(String(error), 0, 300)}`);
     });
     clearInterval(progress);
     onState?.({ phase: "installing" });
@@ -85,7 +86,7 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
     // Copied beside its place first: the rename is then on one volume, and nobody sees half an app.
     await run("/usr/bin/ditto", [app, beside]).catch((error: unknown) => {
       const denied = /permission denied|not permitted/i.test(String((error as { stderr?: unknown }).stderr ?? error));
-      throw new InstallError(denied ? "permission" : "other", `ditto: ${String(error).slice(0, 300)}`);
+      throw new InstallError(denied ? "permission" : "other", `ditto: ${safeSlice(String(error), 0, 300)}`);
     });
     signal?.throwIfAborted();
     if (!existsSync(target)) renameSync(beside, target);

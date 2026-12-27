@@ -9,6 +9,7 @@ import path from "node:path";
 import type WebSocket from "ws";
 import { loginShellPath } from "../../../src/login-path.ts";
 import { type FromMachine, pieces, type ToMachine } from "../../../src/machines/link.ts";
+import { safeTail } from "../../../src/shared/message-format.ts";
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
 import { bundledServerTree } from "./server-install.ts";
 import { openAny } from "./transport.ts";
@@ -197,7 +198,7 @@ function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJ
       if (socket.bufferedAmount > HIGH_WATER) child.stdout.pause();
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      said = (said + chunk.toString()).slice(-400);
+      said = safeTail(said + chunk.toString(), 400);
     });
     child.on("error", (error) => ended(error.message));
     child.on("exit", (code, signal) => ended(`pi-env ended (${signal ?? code}) ${said}`.trim()));

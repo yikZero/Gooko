@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { type ExtensionAPI, type ExtensionToolContext, estimateTokens, truncateTail } from "@earendil-works/pi-coding-agent";
 import { THIS_MACHINE } from "../../src/shared/machine.ts";
-import { cutLine } from "../../src/shared/message-format.ts";
+import { cutLine, safeSlice } from "../../src/shared/message-format.ts";
 import { ConcurrencySemaphore, createTimedSignal, raceWithAbort } from "./concurrency.ts";
 
 export { ConcurrencySemaphore };
@@ -248,7 +248,7 @@ export async function runSubagent(options: {
   readonly scratchDir?: string;
 }): Promise<SubagentRunResult> {
   const startedAt = Date.now();
-  const label = options.input.label.trim().slice(0, 60) || "Subagent";
+  const label = safeSlice(options.input.label.trim(), 0, 60) || "Subagent";
   const type: SubagentType = options.input.type === "explore" ? "explore" : "general";
   const task = options.input.task.trim();
   const toolCalls: SubagentToolCallTrace[] = [];
@@ -513,12 +513,7 @@ export async function runSubagent(options: {
           }));
           const durationMs = Date.now() - callStarted;
           const formatted = formatToolContentForSubagent(outcome.content, supportsImages, imageBudget, outcome.bounded === true);
-          const errorText = outcome.isError
-            ? formatted
-                .flatMap((b) => (b.type === "text" ? [b.text] : []))
-                .join("\n")
-                .slice(0, 240)
-            : undefined;
+          const errorText = outcome.isError ? safeSlice(formatted.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n"), 0, 240) : undefined;
           return { call, formatted, isError: outcome.isError, durationMs, summary, errorText };
         }),
       );

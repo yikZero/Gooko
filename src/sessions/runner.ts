@@ -10,7 +10,7 @@ import { conversationMark, type GookoHome } from "../home.ts";
 import { withProjectEnv } from "../projects/session-env.ts";
 import type { Project } from "../projects.ts";
 import type { SessionRunnerState } from "../protocol.ts";
-import { cut } from "../shared/message-format.ts";
+import { cut, safeSlice } from "../shared/message-format.ts";
 
 const MAX_LOG_LINES = 250;
 const MAX_LINE_CHARS = 8192;
@@ -143,7 +143,7 @@ export class SessionRunner {
       const parts = combined.split("\n");
       const tail = parts.pop() ?? "";
       for (const line of parts) pushLine(line);
-      entry.partial[stream] = tail.slice(0, MAX_LINE_CHARS);
+      entry.partial[stream] = safeSlice(tail, 0, MAX_LINE_CHARS);
     };
 
     const stdoutDecoder = new StringDecoder("utf8");

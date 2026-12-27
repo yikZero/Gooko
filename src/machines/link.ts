@@ -4,6 +4,7 @@
 // starts the daemon when it is asked to and passes its bytes, both ways, as binary messages.
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import type { WebSocket } from "ws";
+import { safeSlice } from "../shared/message-format.ts";
 
 /** Said as text by the server. `serve`: start a daemon with this token; `end`: stop the one that runs. */
 export type ToMachine = { readonly t: "serve"; readonly token: string } | { readonly t: "end" };
@@ -73,7 +74,9 @@ export class MachineLink {
 function parse(data: Buffer): FromMachine | undefined {
   try {
     const value = JSON.parse(data.toString()) as Partial<FromMachine> | null;
-    return value?.t === "ended" && typeof value.token === "string" ? { t: "ended", token: value.token, reason: String(value.reason).slice(0, 500) } : undefined;
+    return value?.t === "ended" && typeof value.token === "string"
+      ? { t: "ended", token: value.token, reason: safeSlice(String(value.reason), 0, 500) }
+      : undefined;
   } catch {
     return undefined;
   }

@@ -19,6 +19,7 @@ import type { AssistantInfo, AvatarSpec } from "./protocol.ts";
 import { loadPersonSettings } from "./settings.ts";
 import { isAssistantColor } from "./shared/assistant-color.ts";
 import { assistantConversationId, parseAssistantConversationId } from "./shared/conversation-ids.ts";
+import { safeSlice } from "./shared/message-format.ts";
 
 const TEMPLATES = fileURLToPath(new URL("../templates/assistant/", import.meta.url));
 export const MAX_USER_CONTEXT_CHARS = 20_000;
@@ -171,7 +172,7 @@ export function saveAssistant(
   const id = existing?.id ?? newAssistantId(home, input.userId);
   const created = !existing;
   if (name.toLowerCase() !== existing?.name.toLowerCase()) assertNameFree(home, input.userId, name, existing?.id);
-  const description = input.description !== undefined ? input.description.trim().slice(0, 240) : (existing?.description ?? "");
+  const description = input.description !== undefined ? safeSlice(input.description.trim(), 0, 240) : (existing?.description ?? "");
   const effectiveModel = input.model !== undefined ? rawModel : existing?.model;
   const effectiveThinking = input.thinking !== undefined ? rawThinking : existing?.thinking;
   const effectiveAvatar = input.avatar === undefined ? existing?.avatar : parseAvatarSpec(input.avatar, "assistant");
@@ -410,7 +411,7 @@ export function memoryIndex(dir: string, maxLines = 120, maxChars = 6000): strin
   };
   for (const file of files) {
     const first = readFirstLine(file);
-    const line = `- ${relative(dir, file)} — ${first.replace(/^#+\s*/, "").slice(0, 120)}`;
+    const line = `- ${relative(dir, file)} — ${safeSlice(first.replace(/^#+\s*/, ""), 0, 120)}`;
     if (lines.length >= maxLines || size + line.length > maxChars) {
       lines.push(`- … ${files.length - lines.length} more files under memory/ (list them with ls)`);
       break;

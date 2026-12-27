@@ -12,6 +12,7 @@ import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress, isPrivateAdd
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
 import { cliCommand } from "./release.ts";
+import { safeSlice } from "./shared/message-format.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
 import { supportedThinkingLevels, THINKING_LEVELS, USUAL_THINKING_LEVEL } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
@@ -572,7 +573,9 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     disabledSkills: Array.isArray(raw.disabledSkills) ? [...new Set(raw.disabledSkills.filter((s): s is string => typeof s === "string" && Boolean(s)))] : [],
     defaults: Object.fromEntries(PERSONAL_MODEL_KEYS.flatMap((key) => (typeof defaults[key] === "string" && defaults[key] ? [[key, defaults[key]]] : []))),
     sharedMcpOff: Array.isArray(raw.sharedMcpOff) ? raw.sharedMcpOff.filter((s): s is string => typeof s === "string") : [],
-    ...(typeof raw.replyLanguage === "string" && raw.replyLanguage.trim() ? { replyLanguage: raw.replyLanguage.replace(/\s+/g, " ").trim().slice(0, 60) } : {}),
+    ...(typeof raw.replyLanguage === "string" && raw.replyLanguage.trim()
+      ? { replyLanguage: safeSlice(raw.replyLanguage.replace(/\s+/g, " ").trim(), 0, 60) }
+      : {}),
     routinesPaused: raw.routinesPaused === true,
     quietHours: parseQuietHours(raw.quietHours),
     aiTimeSensitive: raw.aiTimeSensitive !== false,

@@ -130,7 +130,7 @@ const MAX_FTS_CLAUSES = 20;
 
 /** Converts user input into a safe, bounded FTS5 MATCH expression plus lowercase verification terms. */
 export function buildFtsQuery(raw: string): ParsedFtsQuery {
-  const trimmed = foldWidth(raw.trim().slice(0, 200));
+  const trimmed = foldWidth(safeSlice(raw.trim(), 0, 200));
   if (!trimmed) return { ftsMatch: null, clauses: [], verifyTerms: [], hasSingleCjkOnly: false };
 
   const rawParts = trimmed.split(/\s+/).filter(Boolean).slice(0, 8);
@@ -475,10 +475,10 @@ function summarizeToolArgsForSearch(args: unknown): { readonly summary: string; 
   for (const key of ["command", "path", "file_path", "query", "url", "pattern", "title", "conversation"]) {
     const val = obj[key];
     if (typeof val === "string" && val.trim()) {
-      parts.push(val.trim().replace(/\s+/g, " ").slice(0, 240));
+      parts.push(safeSlice(val.trim().replace(/\s+/g, " "), 0, 240));
     }
   }
-  return { summary: parts.join(" · ").slice(0, 400), ...(filePath ? { filePath } : {}) };
+  return { summary: safeSlice(parts.join(" · "), 0, 400), ...(filePath ? { filePath } : {}) };
 }
 
 function textOfContent(content: unknown): string {
@@ -1011,7 +1011,7 @@ export class SearchIndex {
   /** Executes a ranked search across conversations, structured entities, and full-text messages. */
   search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
     const started = performance.now();
-    const rawQuery = (input.query ?? "").trim().slice(0, 200);
+    const rawQuery = safeSlice((input.query ?? "").trim(), 0, 200);
     const scope = input.scope === "conversation" && input.conversationId ? "conversation" : "all";
     const includeArchived = input.includeArchived !== false;
     const limit = Math.max(1, Math.min(200, Math.floor(input.limit ?? 20)));

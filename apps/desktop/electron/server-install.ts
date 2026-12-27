@@ -10,10 +10,12 @@
 // A service installed from a checkout (scripts/launchd.sh) is never touched: it is the developer's.
 // After the app updates itself, its copy of the server is newer than the installed one: `syncServer` starts the
 // server's own update (src/update/app-source.ts) from the new copy, which waits until nothing runs.
+
 import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { App, PowerMonitor } from "electron";
+import { safeTail } from "../../../src/shared/message-format.ts";
 import { compareReleases } from "../../../src/shared/version.ts";
 import { commandLink } from "../../../src/standalone/command-link.ts";
 import { agentOwner, HELPER_NAME, helperParts, LABEL, launchAgent } from "../../../src/standalone/launch-agent.ts";
@@ -112,7 +114,7 @@ const removePlist = () => {
 const run = (command: string, args: readonly string[], timeout = 120_000) =>
   new Promise<void>((resolve, reject) =>
     execFile(command, args, { timeout, encoding: "utf8" }, (error, _stdout, stderr) =>
-      error ? reject(new Error(`${path.basename(command)} failed: ${(stderr || error.message).trim().slice(-500)}`)) : resolve(),
+      error ? reject(new Error(`${path.basename(command)} failed: ${safeTail((stderr || error.message).trim(), 500)}`)) : resolve(),
     ),
   );
 

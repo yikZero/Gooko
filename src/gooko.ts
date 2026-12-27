@@ -133,7 +133,7 @@ import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
 import { assistantUses, loadPersonSettings, loadSettings, mainUses, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
-import { cut } from "./shared/message-format.ts";
+import { cut, safeSlice } from "./shared/message-format.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -706,11 +706,13 @@ export class Gooko {
         ?.split("\n")
         .find((line) => line.trim())
         ?.trim() ?? "";
-    const title = (
+    const title = safeSlice(
       request.title?.trim() ||
-      cut(firstLine, 60) ||
-      pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId))
-    ).slice(0, 120);
+        cut(firstLine, 60) ||
+        pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId)),
+      0,
+      120,
+    );
     const ascii = slugify(request.slug || title);
     const slug = ascii === "session" ? `task-${new Date().toISOString().slice(5, 10).replace("-", "")}` : ascii;
 

@@ -8,6 +8,7 @@ import { type ClientLanguage, clientLanguage } from "./local-text.ts";
 import { mainOf } from "./people.ts";
 import { loadPersonSettings, savePersonSettings } from "./settings.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
+import { safeSlice } from "./shared/message-format.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
 /** The person's own words in a message: without Gooko's attachment block and markers, code, links, paths and quotes. */
@@ -215,7 +216,7 @@ export function personLanguage(home: Pick<GookoHome, "root">, store: Store, user
 }
 
 /** A named language as it goes into a prompt line: one line, short. */
-const oneLine = (value: string): string => value.replace(/\s+/g, " ").trim().slice(0, 60);
+const oneLine = (value: string): string => safeSlice(value.replace(/\s+/g, " ").trim(), 0, 60);
 
 /** The language a person named (`save_user_context`'s reply_language): saved; "" goes back to the one they write in. */
 export function saveReplyLanguage(home: Pick<GookoHome, "root">, userId: string, value: unknown): string | undefined {

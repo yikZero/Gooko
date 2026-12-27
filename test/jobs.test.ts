@@ -374,18 +374,21 @@ test("background job claim records structured job details and customType", async
   assert.equal(h.sent[0]!.details?.failed, false);
 });
 
-test("an emoji where a long command or its log is cut goes whole or not at all: half of one makes iOS drop the frame", async (t) => {
+test("an emoji where a long command, its description or its log is cut goes whole or not at all: half of one makes iOS drop the frame", async (t) => {
   const h = setup(t, "jobs-emoji-cut");
   const jobs = h.make();
   jobs.start();
   // Two lengths, so that the cut falls between the halves of an emoji in one of them.
   for (const pad of ["", "x"]) {
-    jobs.run(h.row(), { command: `printf %s '${pad}${"🚀".repeat(1_000)}'; # ${pad}`, description: "Emoji" });
+    jobs.run(h.row(), { command: `printf %s '${pad}${"🚀".repeat(1_000)}'; # ${pad}`, description: `${pad}${"🚀".repeat(100)}` });
   }
   const ended = () => h.sent.flatMap((sent) => (sent.details?.kind === "job" ? sent.details.jobs : []));
   await until("both commands told", () => ended().length === 2);
   for (const job of ended())
-    assert.ok(job.command?.isWellFormed() && job.tail?.isWellFormed(), JSON.stringify([job.command?.slice(-4), job.tail?.slice(0, 4)]));
+    assert.ok(
+      job.command?.isWellFormed() && job.tail?.isWellFormed() && job.description.isWellFormed(),
+      JSON.stringify([job.command?.slice(-4), job.tail?.slice(0, 4), job.description.slice(-4)]),
+    );
 });
 
 test("a command ending while the news of another is on its way is told once, after it", async (t) => {

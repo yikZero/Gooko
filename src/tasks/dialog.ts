@@ -4,6 +4,7 @@
 
 import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { checkSetAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
@@ -187,8 +188,8 @@ function resourcesOf(raw: unknown): TaskResource[] | undefined {
     if (typeof name !== "string" || !name.trim()) return [];
     return [
       {
-        kind: typeof kind === "string" && kind.trim() ? kind.trim().slice(0, 20) : "other",
-        name: name.trim().slice(0, 60),
+        kind: typeof kind === "string" && kind.trim() ? safeSlice(kind.trim(), 0, 20) : "other",
+        name: safeSlice(name.trim(), 0, 60),
         ...(typeof link === "string" && link.length <= LINK_MAX && /^https?:\/\/\S+$/.test(link.trim()) ? { link: link.trim() } : {}),
       },
     ];
