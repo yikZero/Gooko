@@ -49,7 +49,8 @@ export const accepted: readonly Accepted[] = [
   },
   {
     scenario: /^mcp\/sign-in-missing-from-the-start$/,
-    difference: /^conversations\.main \d+\.requests\[4\]\.messages\[\d+\]\.content\[\+0\]: \(nothing\) → "Updated system prompt section \\"codemode\\"/,
-    why: "Signing in to one server connects the two beside it again. Whether they are up by the turn's first request is chance, and the agent is told when they are not.",
+    difference:
+      /^conversations\.main \d+\.requests\[4\]\.messages\[\d+\]\.content\[\+0\]: \(nothing\) → "Updated system prompt section \\"(codemode|mcp_servers)\\"/,
+    why: "Signing in to one server connects the two beside it again. Whether they are up by the turn's first request is chance, and the agent is told which it is.",
   },
 ];
