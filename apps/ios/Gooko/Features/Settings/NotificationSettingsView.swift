@@ -66,7 +66,8 @@ struct NotificationSettingsView: View {
                     .frame(minHeight: 24)
                 }
             } else {
-                pushSection
+                // Before the computer has said what it can send, it would read as not set up.
+                if loaded || appState.pushManager.hostPush != nil { pushSection }
                 // Not before they are known: they would show as off what the person has on.
                 if loaded {
                     quietHoursSection
