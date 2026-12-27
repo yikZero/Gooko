@@ -176,6 +176,8 @@ test("stopping the turn stops the command on the other computer, and a time limi
   await until(() => !isAlive(pid), "the command is gone there");
 
   await assert.rejects(use("machine_bash", { command: "echo before; sleep 60", timeout: 1 }), /before\n\nStopped: it ran into its time limit/);
+  const leftRunning = "(while :; do echo still; sleep 0.01; done) & exit 3";
+  await assert.rejects(use("machine_bash", { command: leftRunning, timeout: 1 }), /time limit: the shell had exited with code 3 after [\d.]+ seconds, but/);
   await assert.rejects(use("machine_bash", { command: "echo no >&2; exit 3" }), /no\n\nCommand exited with code 3/);
 });
 

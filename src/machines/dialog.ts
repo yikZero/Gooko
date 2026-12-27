@@ -20,7 +20,7 @@ export interface MachineCommandResult {
   readonly file?: string;
   /** `exit` with its code, or why it has none. */
   readonly end: number | "timeout" | "unknown";
-  /** What is known of an `unknown` end (not `error`: the call was answered). */
+  /** What more is known of an end without a code (not `error`: the call was answered). */
   readonly why?: string;
 }
 
@@ -105,8 +105,14 @@ async function run(
     context,
   );
   if (result.ok) return { output, end: result.value.exitCode, ...(result.value.spillPath ? { file: result.value.spillPath } : {}) };
-  const { code, message, spillPath } = result.error;
-  return { output, ...(spillPath ? { file: spillPath } : {}), ...(code === "timeout" ? { end: "timeout" } : { end: "unknown", why: message }) };
+  const { code, message, spillPath, exited } = result.error;
+  const file = spillPath ? { file: spillPath } : {};
+  if (code !== "timeout") return { output, ...file, end: "unknown", why: message };
+  // It did end, with what the code says: it is not to be taken for a slow one and run again with more time.
+  const why =
+    exited &&
+    `the shell had exited with code ${exited.exitCode} after ${Math.round(exited.afterMs / 100) / 10} seconds, but what it left running kept writing output`;
+  return { output, ...file, end: "timeout", ...(why ? { why } : {}) };
 }
 
 async function read(env: RemoteExecutionEnv, path: string, context: Context) {
