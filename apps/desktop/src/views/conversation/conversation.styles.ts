@@ -15,16 +15,7 @@ const fadeIn = stylex.keyframes({
   },
 });
 
-const jumpPulse = stylex.keyframes({
-  "0%": {
-    backgroundColor: `color-mix(in srgb, ${colors.accent} 16%, transparent)`,
-    boxShadow: `0 0 0 6px color-mix(in srgb, ${colors.accent} 12%, transparent)`,
-  },
-  "100%": {
-    backgroundColor: "transparent",
-    boxShadow: "0 0 0 0 transparent",
-  },
-});
+const jumpFade = stylex.keyframes({ "0%, 35%": { opacity: 1 }, "100%": { opacity: 0 } });
 
 /** Room above the first message in the scroll container. */
 export const MESSAGES_PADDING_TOP = 20;
@@ -1000,16 +991,28 @@ export const conversationStyles = stylex.create({
     color: colors.danger,
   },
 
-  // Search jump highlight pulse, anchor return pill, and read-only bar
+  // What a search went to: one ground behind the whole item, with room around its words, that fades.
   msgJumpHighlight: {
-    borderRadius: radii.lg,
-    animationName: {
-      default: jumpPulse,
-      [REDUCED_MOTION]: "none",
+    position: "relative",
+    isolation: "isolate",
+    "::before": {
+      content: "''",
+      position: "absolute",
+      zIndex: -1,
+      insetBlock: -4,
+      insetInline: -10,
+      borderRadius: radii.md,
+      backgroundColor: `color-mix(in srgb, ${colors.accent} 10%, transparent)`,
+      pointerEvents: "none",
+      opacity: 0,
+      animationName: { default: jumpFade, [REDUCED_MOTION]: "none" },
+      animationDuration: "1800ms",
+      animationTimingFunction: "ease-out",
     },
-    animationDuration: "1800ms",
-    animationTimingFunction: "ease-out",
-    animationFillMode: "both",
+  },
+  // Around the person's bubble it is an even edge, its corners about the bubble's own.
+  msgJumpHighlightBubble: {
+    "::before": { insetBlock: -5, insetInline: -5, borderRadius: `calc(${radii.xl} + 5px)` },
   },
   anchorReturnPill: {
     position: "absolute",
