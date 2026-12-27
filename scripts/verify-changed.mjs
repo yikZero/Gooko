@@ -157,7 +157,7 @@ export const CHECKS = [
     paths: [...STATEFUL, ...PROMPT, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
-  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it to Nightly.
+  // What a person and the model see of a whole Gooko. Up to ten minutes, so CI leaves it to Nightly.
   { id: "scenarios", paths: SCENARIO_PATHS, command: ({ files }) => [scenarioCommand(files)] },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
