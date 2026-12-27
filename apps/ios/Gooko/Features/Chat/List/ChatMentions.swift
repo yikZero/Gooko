@@ -88,7 +88,9 @@ enum MentionMatcher {
     static func opaqueRanges(_ source: String) -> [NSRange] {
         let text = source as NSString
         var ranges: [NSRange] = []
-        var fence: (marker: String, start: Int)?
+        var fences = MarkdownFences()
+        // Where the fenced lines being read began; consecutive blocks make one range.
+        var fenceStart: Int?
         var prose = 0
         var offset = 0
         func flush(_ end: Int) {
@@ -98,22 +100,20 @@ enum MentionMatcher {
             }
         }
         for line in source.components(separatedBy: "\n") {
-            let length = (line as NSString).length
-            let marker = fenceMarker(line)
-            if let open = fence {
-                if let marker, marker.hasPrefix(open.marker) {
-                    ranges.append(NSRange(location: open.start, length: offset + length - open.start))
-                    fence = nil
-                    prose = offset + length
+            if fences.isCode(line) {
+                if fenceStart == nil {
+                    flush(offset)
+                    fenceStart = offset
                 }
-            } else if let marker {
-                flush(offset)
-                fence = (marker, offset)
+            } else if let start = fenceStart {
+                ranges.append(NSRange(location: start, length: offset - 1 - start))
+                fenceStart = nil
+                prose = offset - 1
             }
-            offset += length + 1
+            offset += (line as NSString).length + 1
         }
-        if let fence {
-            ranges.append(NSRange(location: fence.start, length: text.length - fence.start))
+        if let fenceStart {
+            ranges.append(NSRange(location: fenceStart, length: text.length - fenceStart))
         } else {
             flush(text.length)
         }
@@ -122,14 +122,6 @@ enum MentionMatcher {
 
     private static let opaque = try! NSRegularExpression(
         pattern: #"(`+)[\s\S]*?\1|!?\[[^\]\n]*\]\([^)\n]*\)|<[^<>\s]+>|https?://[^\s<>]+"#)
-
-    /// The run of three or more backticks or tildes that opens or closes a fence, indented by at most three spaces.
-    private static func fenceMarker(_ line: String) -> String? {
-        let body = line.drop { $0 == " " }
-        guard line.count - body.count <= 3, let first = body.first, first == "`" || first == "~" else { return nil }
-        let run = body.prefix { $0 == first }
-        return run.count >= 3 ? String(run) : nil
-    }
 
     /// While a reply streams, a mention at the very end may still be growing ("@Star" → "@Starlight"). A word joiner
     /// after its `@` keeps it plain text of the same width until the next character arrives, so nothing jumps.

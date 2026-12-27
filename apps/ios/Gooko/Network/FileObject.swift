@@ -148,26 +148,10 @@ public enum GookoURI: Sendable, Equatable {
     /// parentheses inside a Markdown link destination is wrapped in `<...>` so the link stays valid.
     public static func humanize(_ markdown: String, files: [String: FileObject]? = nil) -> String {
         guard markdown.range(of: "gooko://", options: .caseInsensitive) != nil else { return markdown }
-        var open: String?
+        var fences = MarkdownFences()
         return markdown.components(separatedBy: "\n").map { line in
-            let inside = open != nil
-            open = nextFence(open, line)
-            return inside || open != nil ? line : humanizeLine(line, files: files)
+            fences.isCode(line) ? line : humanizeLine(line, files: files)
         }.joined(separator: "\n")
-    }
-
-    /// The fence open after `line` (its marker), or nil outside code: `src/shared/markdown-fences.ts` `nextFence`.
-    static func nextFence(_ open: String?, _ line: String) -> String? {
-        if let open, let mark = open.first {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.count >= open.count && trimmed.allSatisfy({ $0 == mark }) ? nil : open
-        }
-        let body = line.drop(while: { $0.isWhitespace })
-        guard let mark = body.first, mark == "`" || mark == "~" else { return nil }
-        let marker = body.prefix(while: { $0 == mark })
-        guard marker.count >= 3 else { return nil }
-        if mark == "`" && body.dropFirst(marker.count).contains("`") { return nil }
-        return String(marker)
     }
 
     private static func humanizeLine(_ line: String, files: [String: FileObject]?) -> String {

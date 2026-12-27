@@ -98,17 +98,10 @@ enum ChatMarkdown {
 
     private static func dropBreakLines(_ markdown: String) -> String {
         guard markdown.range(of: "<br", options: .caseInsensitive) != nil else { return markdown }
-        var fence: String?
+        var fences = MarkdownFences()
         var out: [Substring] = []
         for line in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-                out.append(line)
-                continue
-            }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
+            if fences.isCode(line) {
                 out.append(line)
                 continue
             }
@@ -129,17 +122,10 @@ enum ChatMarkdown {
     static func copyable(_ markdown: String) -> String {
         guard markdown.range(of: "<br", options: .caseInsensitive) != nil else { return markdown }
         var out: [String] = []
-        var fence: String?
+        var fences = MarkdownFences()
         for line in dropBreakLines(markdown).split(separator: "\n", omittingEmptySubsequences: false) {
             let text = String(line)
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-                out.append(text)
-                continue
-            }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
+            if fences.isCode(text) {
                 out.append(text)
                 continue
             }
@@ -171,14 +157,9 @@ enum ChatMarkdown {
         }
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var out: [String] = []
-        var fence: String?
+        var fences = MarkdownFences()
         for (i, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
-            } else if i > 0,
+            if !fences.isCode(line), i > 0,
                 let match = numberedItem.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                 let range = Range(match.range(at: 1), in: line), Int(line[range]) != 1
             {

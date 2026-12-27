@@ -1,7 +1,8 @@
 // Fenced code blocks in Markdown, read the way CommonMark reads them: a line starting with three or more backticks or
 // tildes opens one (a backtick fence has no backtick after it, else it is inline code), and only a line of the same
 // character, at least as long and with nothing else on it, closes it. One still open runs to the end, as while a reply
-// streams. Any indentation counts, so a fence inside a list item does too. Pure: the server and the desktop share it.
+// streams. Any indentation counts, so a fence inside a list item does too. Pure: the server and the desktop share it. iOS
+// has the same rule in apps/ios/Gooko/Store/MarkdownFences.swift; both run test/fixtures/markdown-fences.json.
 
 // No `$`: a line may still end in `\r`.
 const OPENING = /^\s*(`{3,}|~{3,})(.*)/;
