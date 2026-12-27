@@ -21,22 +21,15 @@ import { isAlive } from "../src/jobs/command.ts";
 import { handleMachineDialog } from "../src/machines/dialog.ts";
 import { startServer } from "../src/server.ts";
 import { loadPersonSettings } from "../src/settings.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { freePort, scratch, TEST_MAIN, TEST_USER, testHome, testStore, within } from "./helpers.ts";
+import { PATIENCE_MS, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, within } from "./helpers.ts";
 
 const DAEMON = piEnvDaemon({ isPackaged: false, getAppPath: () => resolve(import.meta.dirname, "../apps/desktop") });
 const cleanups: (() => Promise<void> | void)[] = [];
 after(async () => {
   for (const cleanup of cleanups.reverse()) await cleanup();
 });
-
-async function until(holds: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 10_000;
-  while (!holds()) {
-    if (Date.now() > end) assert.fail(`never: ${what}`);
-    await sleep(20);
-  }
-}
 
 /** What a command there wrote with `echo $$ > pid`. */
 async function pidIn(there: string): Promise<number> {
@@ -59,15 +52,9 @@ async function setup(name: string) {
   host.recycle = async (id: string) => renewed.push(id) > 0;
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
   const tls = ensureTlsIdentity(join(root, "tls"));
-  const port = await freePort();
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko });
-  cleanups.push(async () => {
-    await server.close();
-    await gooko.stop();
-    await gooko.dispose();
-    store.close();
-  });
-  const url = `wss://127.0.0.1:${port}`;
+  const server = await startServer({ host, store, tls, port: 0, bind: "127.0.0.1", gooko });
+  cleanups.push(() => shutDown({ host, gooko, server, store }, 20_000));
+  const url = `wss://127.0.0.1:${server.port}`;
 
   /** The Gooko app of a device: `turn` is its switch, as its settings page moves it. */
   const app = (device: { readonly deviceId: string; readonly token: string }, options: { readonly isHere?: boolean; readonly daemon?: string } = {}) => {
@@ -138,7 +125,7 @@ test("a computer is only the agents' once its own switch is on, and no longer on
   const running = use("machine_bash", { command: "echo started > mark; sleep 60; echo late >> mark" });
   await until(() => existsSync(join(laptopApp.there, "mark")), "the command runs");
   await laptopApp.turn(false);
-  await assert.rejects(within(running, 5_000, "the cut command"), /Nobody knows how it ended.*: it went offline/s);
+  await assert.rejects(within(running, PATIENCE_MS, "the cut command"), /Nobody knows how it ended.*: it went offline/s);
   await until(() => laptopApp.saved() === undefined, "the server knows");
   assert.deepEqual(loadPersonSettings(home, TEST_USER).machines.devices, []);
   await assert.rejects(use("machine_bash", { command: "true" }), /No machine is called/);
@@ -172,7 +159,7 @@ test("stopping the turn stops the command on the other computer, and a time limi
   const stopped = use("machine_bash", { command: "echo $$ > pid; sleep 60; echo late > late" }, stop.signal);
   const pid = await pidIn(there);
   stop.abort();
-  await assert.rejects(within(stopped, 5_000, "the stopped call"));
+  await assert.rejects(within(stopped, PATIENCE_MS, "the stopped call"));
   await until(() => !isAlive(pid), "the command is gone there");
 
   await assert.rejects(use("machine_bash", { command: "echo before; sleep 60", timeout: 1 }), /before\n\nStopped: it ran into its time limit/);
@@ -279,7 +266,7 @@ test("the switch turned off ends what runs, also when the server never answers t
   });
   const marker = join(root, "daemon-pid");
   const daemon = join(root, "daemon.sh");
-  writeFileSync(daemon, `#!/bin/sh\necho $$ > '${marker}'\nexec sleep 60\n`);
+  writeFileSync(daemon, `#!/bin/sh\necho $$ > '${marker}'\nexec sleep 600\n`);
   chmodSync(daemon, 0o755);
   const its = app(laptop, { daemon });
   its.access.paired({ ...its.pairing, fp: tls.fingerprint, urls: () => [url] });
@@ -288,9 +275,7 @@ test("the switch turned off ends what runs, also when the server never answers t
   const pid = Number(readFileSync(marker, "utf8"));
   await sleep(600);
   await its.turn(false);
-  const end = Date.now() + 3_000;
-  while (isAlive(pid) && Date.now() < end) await sleep(20);
-  assert.equal(isAlive(pid), false, "what ran there is gone at once");
+  await until(() => !isAlive(pid), "what ran there to be gone");
   await until(() => said.some((one) => one.includes('"on":false')), "the server is told");
   await sleep(300);
   assert.equal(Number(readFileSync(marker, "utf8")), pid, "and nothing starts again, whatever it asks for");
@@ -316,7 +301,7 @@ test("a device that is removed loses its connection, and what runs there ends", 
   store.revokeDevice(laptop.deviceId);
   server.disconnectDevice(laptop.deviceId);
   await assert.rejects(tools()("machine_bash", { command: "true" }), /No machine is called/);
-  await assert.rejects(within(running, 5_000, "the cut command"), /Nobody knows/);
+  await assert.rejects(within(running, PATIENCE_MS, "the cut command"), /Nobody knows/);
   await until(() => !isAlive(pid), "the command is gone there");
 });
 
@@ -338,6 +323,6 @@ test("a connection that shows no token of a device gets nowhere", async () => {
   const socket = new WebSocket(url, { rejectUnauthorized: false });
   const closed = new Promise<number>((done) => socket.on("close", done));
   socket.on("open", () => socket.send(JSON.stringify({ t: "machine", token: "x".repeat(43), on: true })));
-  assert.equal(await within(closed, 5_000, "the refusal"), 4401);
+  assert.equal(await within(closed, PATIENCE_MS, "the refusal"), 4401);
   assert.deepEqual(online(), []);
 });

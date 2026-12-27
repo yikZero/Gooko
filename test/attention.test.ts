@@ -22,10 +22,11 @@ import { ConversationHost } from "../src/conversations.ts";
 import { type GookoDialogContext, handleGookoDialog } from "../src/gooko/dialog.ts";
 import { Gooko } from "../src/gooko.ts";
 import type { Dock, ServerMessage } from "../src/protocol.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { Store } from "../src/store.ts";
 import { updatePaths } from "../src/update/report.ts";
 import { createUpdateService } from "../src/update/service.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 const FAKE_PI = join(import.meta.dirname, "fixtures/fake-agent.mjs");
 
@@ -263,7 +264,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
     assert.equal(store.attention.get("ask-host-1")?.resolution, "answered");
 
     // Wait for fake-agent turn to settle, then verify Stop: it cancels question/update, preserves secret!
-    for (let i = 0; i < 60 && host.isRunning("c1"); i += 1) await new Promise((r) => setTimeout(r, 25));
+    await until(() => !host.isRunning("c1"));
     store.attention.open({ id: "ask-stop", conversationId: "c1", kind: "question", payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: "ask-stop" } });
     store.attention.open({ id: "sec-stop", conversationId: "c1", kind: "secret", payload: { ...SAMPLE_SECRET_PAYLOAD, id: "sec-stop", conversationId: "c1" } });
 
@@ -416,9 +417,7 @@ test("Gooko boots cleanly when SQLite has pre-expired secret attention rows", as
       assert.equal(expired?.resolution, "expired");
       assert.equal(store.attention.hasOpen(TEST_MAIN), false);
     } finally {
-      await gooko.dispose();
-      await host.drainAll(1_000);
-      store.close();
+      await shutDown({ host, gooko, store }, 20_000);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

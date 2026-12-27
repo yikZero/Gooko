@@ -29,7 +29,7 @@ import {
 } from "../src/projects.ts";
 
 import { extractLocalUrls, SessionRunner, stripAnsi } from "../src/sessions/runner.ts";
-import { TEST_USER, zhError } from "./helpers.ts";
+import { PATIENCE_MS, TEST_USER, until, zhError } from "./helpers.ts";
 
 const tempDirs: string[] = [];
 function makeTmp(prefix: string): string {
@@ -257,8 +257,11 @@ describe("session workflow & git/PR helpers", () => {
     prepareHome(home);
     const repoA = initGitRepo();
     const repoB = initGitRepo();
-    const idA = await saveProject(home, { userId: TEST_USER, path: repoA, setupScript: "#!/bin/bash\nsleep 0.25\necho A" });
-    const idB = await saveProject(home, { userId: TEST_USER, path: repoB, setupScript: "#!/bin/bash\nsleep 0.25\necho B" });
+    // Each ends only once the other has begun: one after the other, the first would never end.
+    const both = makeTmp("gooko-pq-both-");
+    const meets = (mine: string, other: string) => `#!/bin/bash\ntouch "${both}/${mine}"\nuntil [ -e "${both}/${other}" ]; do sleep 0.02; done`;
+    const idA = await saveProject(home, { userId: TEST_USER, path: repoA, setupScript: meets("a", "b") });
+    const idB = await saveProject(home, { userId: TEST_USER, path: repoB, setupScript: meets("b", "a") });
     const job = (id: string, repo: string) => {
       const project = loadProjects(home).find((p) => p.id === id)!;
       return { script: project.folders[0]!.setupFile!, cwd: repo, repo, env: process.env };
@@ -266,29 +269,28 @@ describe("session workflow & git/PR helpers", () => {
 
     const queue = new PrepareQueue();
     const logDir = makeTmp("gooko-pq-logs-");
-    const t0 = Date.now();
     await Promise.all([
-      queue.run(job(idA, repoA), join(logDir, "a.log"), { jobId: "job-a" }),
-      queue.run(job(idB, repoB), join(logDir, "b.log"), { jobId: "job-b" }),
+      queue.run(job(idA, repoA), join(logDir, "a.log"), { jobId: "job-a", timeoutMs: PATIENCE_MS }),
+      queue.run(job(idB, repoB), join(logDir, "b.log"), { jobId: "job-b", timeoutMs: PATIENCE_MS }),
     ]);
-    const elapsed = Date.now() - t0;
-    // Two 250ms jobs on distinct repos finish concurrently well under 480ms.
-    assert.ok(elapsed < 480, `expected parallel prepare across repos, took ${elapsed}ms`);
 
     // Cancelling an unknown id must NOT poison a later retry using that id.
     assert.equal(queue.cancel("never-queued"), false);
     await queue.run(job(idB, repoB), join(logDir, "retry-ok.log"), { jobId: "never-queued" });
 
     // Cancelling a queued job rejects immediately without waiting for the slow blocker to finish.
-    const slowId = await saveProject(home, { userId: TEST_USER, id: idA, setupScript: "#!/bin/bash\nsleep 10" });
+    const started = join(both, "slow");
+    const slowId = await saveProject(home, { userId: TEST_USER, id: idA, setupScript: `#!/bin/bash\ntouch "${started}"\nsleep 60` });
     const slowPromise = queue.run(job(slowId, repoA), join(logDir, "slow.log"), { jobId: "job-slow" });
     const queuedPromise = queue.run(job(slowId, repoA), join(logDir, "queued.log"), { jobId: "job-queued" });
-    const cancelStart = Date.now();
+    let slowEnded = false;
+    void slowPromise.catch(() => undefined).finally(() => (slowEnded = true));
     assert.equal(queue.cancel("job-queued"), true);
     await assert.rejects(queuedPromise, zhError(/已取消初始化/));
-    assert.ok(Date.now() - cancelStart < 500, "queued cancel should reject immediately");
+    assert.equal(slowEnded, false, "it did not wait for the one before it");
 
-    setTimeout(() => queue.cancel("job-slow"), 40);
+    await until(() => existsSync(started), "the slow one to run");
+    assert.equal(queue.cancel("job-slow"), true);
     await assert.rejects(slowPromise, zhError(/已取消初始化/));
     await queue.close();
   });
@@ -310,7 +312,7 @@ describe("session workflow & git/PR helpers", () => {
     const runner = new SessionRunner();
     const started = runner.start(home, "sess-run", project, repo, process.env);
     assert.equal(started.status, "running");
-    await new Promise((r) => setTimeout(r, 200));
+    await until(() => runner.status("sess-run", true).urls.length > 0, "the address it prints");
     const live = runner.status("sess-run", true);
     assert.equal(live.status, "running");
     assert.ok(live.urls.includes("http://127.0.0.1:4123/app"));
@@ -343,21 +345,14 @@ describe("session workflow & git/PR helpers", () => {
     });
     const project = loadProjects(home).find((p) => p.id === id)!;
     const runner = new SessionRunner();
-    const waitFor = async (predicate: () => boolean) => {
-      const deadline = Date.now() + 3000;
-      while (!predicate()) {
-        assert.ok(Date.now() < deadline, "timed out waiting for runner output");
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    };
 
     try {
       runner.start(home, "sess-run", project, repo, process.env);
-      await waitFor(() => runner.status("sess-run", true).log.includes("http://localhost:41"));
+      await until(() => runner.status("sess-run", true).log.includes("http://localhost:41"), "the first half of the address");
       writeFileSync(join(repo, "stderr-ready"), "");
-      await waitFor(() => runner.status("sess-run", true).log.includes("booting"));
+      await until(() => runner.status("sess-run", true).log.includes("booting"), "the other output");
       writeFileSync(release, "");
-      await waitFor(() => runner.status("sess-run", true).status === "exited");
+      await until(() => runner.status("sess-run", true).status === "exited", "its end");
       const ended = runner.status("sess-run", true);
       assert.deepEqual(ended.urls, ["http://localhost:4123/app"]);
       assert.equal(ended.log, "booting\nReady at http://localhost:4123/app");

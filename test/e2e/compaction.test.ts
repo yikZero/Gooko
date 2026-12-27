@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ConversationState } from "../../src/protocol.ts";
-import { realPi } from "./harness.ts";
+import { idle, realPi } from "./harness.ts";
 
 // Pi keeps about 20k tokens of the newest messages: two long turns leave the first to summarize.
 const LONG = (tag: string, word: string) => `${tag} ${`${word} `.repeat(16_000)}`;
@@ -14,16 +14,14 @@ const LONG = (tag: string, word: string) => `${tag} ${`${word} `.repeat(16_000)}
 test("real Pi E2E compaction: projected as Pi stores it, and a message sent meanwhile waits for it", { timeout: 90_000 }, async () => {
   const pi = await realPi("compaction", ["compact-ext.ts"]);
   const { host, store, conv } = pi;
-  const settled = () => pi.live("agent_settled").length;
   try {
     for (const [key, message] of [
       ["long-1", LONG("ALPHA", "lorem")],
       ["long-2", LONG("OMEGA", "ipsum")],
       ["short", "OMEGA short"],
     ] as const) {
-      const before = settled();
       assert.equal((await host.command(key, conv, { type: "prompt", message })).t, "ack");
-      await pi.until(() => settled() > before, `${key} to settle`);
+      await idle(host, conv);
     }
 
     // The summary request reaches the scripted model with these instructions, which make it stream slowly.

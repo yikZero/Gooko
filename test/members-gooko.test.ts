@@ -3,7 +3,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { saveAssistant, saveUserContext } from "../src/assistant.ts";
 import { cuaProfileDir } from "../src/browser-control.ts";
 import { ConversationHost } from "../src/conversations.ts";
@@ -21,10 +20,11 @@ import { noteClientLanguage } from "../src/reply-language.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { refreshRoutineSecretNotices, routineSecretNotices } from "../src/routines/secrets.ts";
 import { saveSettings } from "../src/settings.ts";
+import { shutDown } from "../src/shut-down.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 
 function setup() {
   const root = scratch("members-gooko");
@@ -389,8 +389,7 @@ test("a password dialog holding a person's browser is told to them, once in a wh
   const agent = spawn(join(bin, "SecurityAgent"), ["-e", "setTimeout(() => {}, 30_000)"], { stdio: "ignore" });
   t.after(() => agent.kill("SIGKILL"));
   const seen = () => spawnSync("pgrep", ["-x", "SecurityAgent"], { encoding: "utf8" }).stdout.split("\n").includes(String(agent.pid));
-  for (let i = 0; i < 100 && !seen(); i += 1) await sleep(50);
-  assert.ok(seen(), "the stand-in is found by its name");
+  await until(seen, "the stand-in to be found by its name");
   const driver = {
     installed: () => true,
     call: async (_key: string, tool: string, args: Record<string, unknown>) => {
@@ -463,8 +462,6 @@ test("when who uses this Gooko changes, every conversation's process is renewed 
     store.accounts.setUserStatus(bob.id, "disabled");
     assert.ok(recycled.includes(TEST_MAIN));
   } finally {
-    await gooko.stop();
-    await gooko.dispose();
-    store.close();
+    await shutDown({ host, gooko, store }, 20_000);
   }
 });

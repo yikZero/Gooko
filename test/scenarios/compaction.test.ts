@@ -28,13 +28,13 @@ async function long(lab: Stage, id: string) {
 
 /** The next answer reports a context of `tokens`, which is what Gooko goes by. */
 async function grown(lab: Stage, id: string, tokens = COMPACT_AT, message = "and one more") {
-  lab.api.inflateNext = tokens;
+  lab.api.inflateNext(id, tokens);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message }));
 }
 
 /** The same, for one whose summary is held back: it is busy until that is there. */
 async function growing(lab: Stage, id: string) {
-  lab.api.inflateNext = COMPACT_AT;
+  lab.api.inflateNext(id, COMPACT_AT);
   await lab.send(id, { type: "prompt", message: "and one more" });
   await lab.until(() => summaries(lab, id).length === 1 && compacting(lab, id) && !streaming(lab, id), "the summary's request");
 }

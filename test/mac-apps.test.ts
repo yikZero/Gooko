@@ -12,7 +12,7 @@ import { mainOf } from "../src/people.ts";
 import type { MacAppsStatus, QuestionAttentionPayload } from "../src/protocol.ts";
 import { loadSettings, saveSettings } from "../src/settings.ts";
 import { localIso, notePersonTimeZone, wallClockTime } from "../src/time-zone.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, within, zhError } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 
 const stores: { close: () => void }[] = [];
 after(() => {
@@ -96,9 +96,8 @@ function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?:
   const turnOn = () => saveSettings(home, { macApps: { reminders: { enabled: true }, calendar: { enabled: true }, shortcuts: { enabled: true } } });
   /** The card waiting now, answered with `answer`. */
   const card = async (answer: string, note?: string) => {
-    for (let i = 0; i < 100 && !asks.waiting(TEST_MAIN); i++) await new Promise((resolve) => setTimeout(resolve, 2));
-    const callId = asks.waiting(TEST_MAIN);
-    assert.ok(callId, "a card waits");
+    await until(() => asks.waiting(TEST_MAIN) !== undefined, "a card");
+    const callId = asks.waiting(TEST_MAIN)!;
     const [question] = (store.attention.openItems(TEST_MAIN)[0]!.payload as QuestionAttentionPayload).questions;
     asks.answer(TEST_MAIN, callId, [{ question: question!.question, answer }], note);
     store.attention.resolve(callId, "answered", "k");
@@ -213,21 +212,24 @@ test("a deletion happens after the person's yes on a card about what is really t
 });
 
 test("written past, unanswered or stopped, a deletion does not happen, and its card is gone", async () => {
-  const { call, did, store, asks, turnOn } = setup({ waitMs: 40 });
-  turnOn();
-  const unanswered = await within(call("delete_reminder", { callId: "c1", ids: ["r1", "r2"] }), 2_000, "the wait to end");
+  const left = setup({ waitMs: 40 });
+  left.turnOn();
+  const unanswered = await left.call("delete_reminder", { callId: "c1", ids: ["r1", "r2"] });
   assert.equal(unanswered.done, false);
   assert.equal(unanswered.status, "unanswered");
-  assert.equal(store.attention.hasOpen(TEST_MAIN), false);
+  assert.equal(left.store.attention.hasOpen(TEST_MAIN), false);
+  assert.deepEqual(left.did(), []);
+  const { call, did, store, asks, turnOn } = setup();
+  turnOn();
   for (const resolution of ["superseded", "cancelled"] as const) {
     const pending = call("delete_calendar_event", { callId: resolution, id: "e1" });
-    for (let i = 0; i < 20 && !asks.waiting(TEST_MAIN); i++) await new Promise((resolve) => setTimeout(resolve, 1));
+    await until(() => asks.waiting(TEST_MAIN) !== undefined);
     store.attention.resolve(resolution, resolution, "k");
     assert.equal((await pending).status, resolution);
   }
   // Its Pi is gone while the card is still open: nobody is left to do what a late "Delete" says.
   const dropped = call("delete_calendar_event", { callId: "dropped", id: "e1" });
-  for (let i = 0; i < 20 && !asks.waiting(TEST_MAIN); i++) await new Promise((resolve) => setTimeout(resolve, 1));
+  await until(() => asks.waiting(TEST_MAIN) !== undefined);
   asks.drop(TEST_MAIN);
   assert.equal((await dropped).status, "cancelled");
   assert.equal(store.attention.hasOpen(TEST_MAIN), false);

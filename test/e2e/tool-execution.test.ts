@@ -13,7 +13,7 @@ import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import type { ServerMessage } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
-import { within } from "../helpers.ts";
+import { idle } from "./harness.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
 
@@ -39,15 +39,10 @@ test("real Pi E2E tool loop: executes real bash tool, projects toolCall + toolRe
   host.create(conv, "session", repo, "E2E Tool", owner);
 
   const liveEvents: string[] = [];
-  let resolveSettled!: () => void;
-  const settled = new Promise<void>((resolve) => {
-    resolveSettled = resolve;
-  });
   const unwatch = host.watchConversation(conv, (msg: ServerMessage) => {
     if (msg.t === "live") {
       const type = String((msg.event as { type?: unknown }).type ?? "");
       liveEvents.push(type);
-      if (type === "agent_settled") resolveSettled();
     }
   });
 
@@ -57,8 +52,7 @@ test("real Pi E2E tool loop: executes real bash tool, projects toolCall + toolRe
       message: "Run check [TOOL:bash:echo GOOKO_REAL_PI_TOOL_OK]",
     });
     assert.deepEqual(ack, { t: "ack", key: "tool-k1", status: "accepted", disposition: "started" });
-    await within(settled, 25_000, "the tool turn to settle");
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await idle(host, conv);
 
     const entries = store.entries(conv, 100);
     const roles = entries.map((row) => (row.entry as { message?: { role?: string } }).message?.role);

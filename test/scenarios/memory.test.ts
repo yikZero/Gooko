@@ -280,7 +280,7 @@ scenario("memory/reminder-before-a-compaction", {}, async (lab) => {
   await ask(lab, lab.main, "hello");
   assert.deepEqual(reminder(), []);
   // Just under what a conversation is compacted at.
-  lab.api.inflateNext = 370_000;
+  lab.api.inflateNext(lab.main, 370_000);
   await ask(lab, lab.main, "a long story");
   await ask(lab, lab.main, "go on");
   assert.equal(reminder().length, 1);

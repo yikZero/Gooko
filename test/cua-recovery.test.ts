@@ -14,7 +14,7 @@ import { classifyDriverError, readDriverOutcome } from "../src/computer-errors.t
 import { CuaSessions } from "../src/computer-sessions.ts";
 import { LeaseManager } from "../src/lease.ts";
 import { driverMcpArgs, StdioMcpClient } from "../src/mcp-stdio.ts";
-import { scratch, within } from "./helpers.ts";
+import { PATIENCE_MS, scratch, until, within } from "./helpers.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -371,8 +371,7 @@ test("a killed browser its driver has not reaped yet (a zombie) is gone: the nex
   assert.equal(alive(zombie.pid), true);
 
   process.kill(zombie.pid, "SIGKILL");
-  for (let i = 0; i < 50 && alive(zombie.pid); i += 1) await sleep(20);
-  assert.equal(alive(zombie.pid), false, "a zombie is not a running browser");
+  await until(() => !alive(zombie.pid), "a zombie not to count as a running browser");
   const read = await browser.callTool("c1", "snapshot", {}, "/tmp");
   assert.equal(read.ok, true);
   assert.equal(state.launches, 2);
@@ -464,15 +463,11 @@ test("a running browser whose last window was closed is started again at once, n
     return undefined;
   };
   state.calls.length = 0;
-  const opened = await within(browser.callTool("c1", "open", { url: "https://example.com/b" }, "/tmp"), 5_000, "the open after the window closed");
+  const opened = await within(browser.callTool("c1", "open", { url: "https://example.com/b" }, "/tmp"), PATIENCE_MS, "the open after the window closed");
   assert.equal(opened.ok, true, opened.error);
   assert.deepEqual(opened.restarted, { previous_urls: ["https://example.com/"] });
   assert.deepEqual([state.launches, state.ends], [1, 0]);
-  await within(
-    windowless.exitCode !== null || windowless.signalCode !== null ? Promise.resolve() : new Promise((resolve) => windowless.once("exit", resolve)),
-    2_000,
-    "the windowless browser's exit",
-  );
+  await until(() => windowless.exitCode !== null || windowless.signalCode !== null, "the windowless browser's exit");
   assert.equal(windowless.signalCode, "SIGTERM");
   const navigated = state.calls.filter(([tool]) => tool === "browser_navigate").at(-1)?.[1];
   assert.equal(navigated?.url, "https://example.com/b");
@@ -517,10 +512,9 @@ test("the browser's session is kept alive while it is in use, by pings that neve
   await browser.callTool("c1", "snapshot", {}, "/tmp");
   const pid = state.pid;
   state.calls.length = 0;
-  await sleep(150);
-  const pings = state.calls.filter(([tool]) => tool === "list_windows");
-  assert.ok(pings.length >= 2, `pinged ${pings.length} times`);
-  assert.deepEqual(pings[0]?.[1], { pid });
+  const pings = () => state.calls.filter(([tool]) => tool === "list_windows");
+  await until(() => pings().length >= 2);
+  assert.deepEqual(pings()[0]?.[1], { pid });
 
   // A failed ping changes nothing.
   state.on = (tool) => (tool === "list_windows" ? { ok: false, code: "DRIVER_ERROR", text: "driver down" } : undefined);
@@ -556,8 +550,7 @@ test("the browser's session is kept alive while it is in use, by pings that neve
 
   // The person signing in by hand keeps it going too; stopping the browser stops the pings.
   await browser.openForLogin("/tmp");
-  await sleep(100);
-  assert.ok(state.calls.some(([tool]) => tool === "list_windows"));
+  await until(() => state.calls.some(([tool]) => tool === "list_windows"));
   await browser.stop();
   state.calls.length = 0;
   await sleep(150);

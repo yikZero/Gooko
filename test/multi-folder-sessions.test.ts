@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { ConversationHost } from "../src/conversations.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
@@ -14,7 +13,8 @@ import { scratchDir } from "../src/scratch.ts";
 import { archiveSession } from "../src/sessions/archive.ts";
 import { addSessionWorktree, buildSetupProgress, handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { workspaceContext } from "../src/sessions/workspace-context.ts";
-import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { shutDown } from "../src/shut-down.ts";
+import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 import { fakeSessionCtx } from "./session-ctx.ts";
 
 test("a failed first send publishes attachments, including after restart", { timeout: 5000 }, async (t) => {
@@ -61,9 +61,7 @@ test("a failed first send publishes attachments, including after restart", { tim
     const posted = { id: "sent", type: "message", message: { role: "user", content: formatFilesForPiPrompt(home, "already-posted", "", [file]) } };
     store.appendEntries("already-posted", [posted]);
   } finally {
-    await gooko.stop();
-    await gooko.dispose();
-    store.close();
+    await shutDown({ host, gooko, store }, 20_000);
   }
   const reopened = testStore(db);
   const restartedHost = new ConversationHost(home, reopened, { model: "test/mock" });
@@ -90,15 +88,13 @@ test("a session with a Chinese title gets its branch and folder from the slug", 
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
   try {
     const id = gooko.createSession({ userId: TEST_USER, origin: "gooko", project, worktree: true, title: "离线地图的行程卡片", slug: "Offline maps" });
-    while (store.conversation(id)?.status === "preparing") await delay(20);
+    await until(() => store.conversation(id)?.status !== "preparing");
     const row = store.conversation(id)!;
     assert.equal(row.title, "离线地图的行程卡片");
     assert.match(row.branch ?? row.error ?? "", /(^|\/)offline-maps$/);
     assert.match(id, /-offline-maps-[0-9a-f]{6}$/);
   } finally {
-    await gooko.stop();
-    await gooko.dispose();
-    store.close();
+    await shutDown({ host, gooko, store }, 20_000);
   }
 });
 
@@ -307,11 +303,7 @@ test("graceful shutdown preserves an actionable follow-up for a cancelled delega
       ownerConversation: "assistant-owner",
     });
     setup = runSessionSetup(ctx, "delegated", project, "delegated", { project: projectId, title: "Delegated setup", origin: "gooko", userId: TEST_USER });
-    const deadline = Date.now() + 5000;
-    while (!existsSync(marker)) {
-      assert.ok(Date.now() < deadline, "setup did not start");
-      await delay(20);
-    }
+    await until(() => existsSync(marker), "the setup to start");
 
     stop.abort();
     ctx.setupTrackers.get("delegated")?.controller?.abort();

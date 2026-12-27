@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { ClientContext, Command, ServerMessage } from "../../src/protocol.ts";
 import { type LabOptions, type PromptLab, promptLab } from "../e2e/prompt-lab.ts";
 import type { WireReply, WireRequest } from "../fixtures/mock-anthropic.ts";
+import { until } from "../helpers.ts";
 
 /** Where this copy of Gooko is. */
 export const REPO = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
@@ -54,10 +55,6 @@ export async function openStage(name: string, options: LabOptions = {}) {
   };
   lab.api.reply = (request) => plans.get(request.conversation ?? "")?.shift();
   let key = 0;
-  const until = async (ready: () => boolean, what: string, ms = 30_000) => {
-    for (const end = Date.now() + ms; !ready(); await new Promise((resolve) => setTimeout(resolve, 20)))
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-  };
   const watch = (conversation: string) => {
     const known = frames.get(conversation);
     if (known) return known;
