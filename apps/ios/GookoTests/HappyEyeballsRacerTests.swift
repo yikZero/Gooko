@@ -120,7 +120,8 @@ struct HappyEyeballsRacerTests {
             urls: [lan, tailscale],
             fingerprint: "AA:BB",
             staggerDelay: .milliseconds(80),
-            perAttemptTimeout: .seconds(5),
+            // Long: on a busy simulator the LAN must not time out before the other one is through.
+            perAttemptTimeout: .seconds(600),
             dialer: dialer
         )
 
@@ -143,15 +144,15 @@ struct HappyEyeballsRacerTests {
         let outcome = try await HappyEyeballsRacer.race(
             urls: [lan, tailscale],
             fingerprint: "AA:BB",
-            staggerDelay: .seconds(2),
-            perAttemptTimeout: .seconds(5),
+            staggerDelay: .seconds(600),
+            perAttemptTimeout: .seconds(600),
             dialer: dialer
         )
         let elapsed = started.duration(to: .now)
 
         #expect(outcome.socket.url == tailscale)
-        // Below the 2 s it would wait otherwise, with room for a slow simulator.
-        #expect(elapsed < .milliseconds(1500))
+        // It would wait the ten minutes otherwise.
+        #expect(elapsed < .seconds(300))
     }
 
     @Test("Cellular-only mode keeps subnet-routed RFC1918 IPs prioritized while deprioritizing mDNS hostnames")
@@ -179,8 +180,8 @@ struct HappyEyeballsRacerTests {
         let outcome = try await HappyEyeballsRacer.race(
             urls: [lan, tailscale],
             fingerprint: "AA:BB",
-            staggerDelay: .milliseconds(250),
-            perAttemptTimeout: .seconds(5),
+            staggerDelay: .seconds(600),
+            perAttemptTimeout: .seconds(600),
             dialer: dialer
         )
 

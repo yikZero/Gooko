@@ -139,7 +139,7 @@ struct SearchTests {
         app.subscribe(conversation: "main")
         // There is no socket: what is asked for is given up at once.
         func givenUp() async throws {
-            for _ in 0..<100 where !app.awaitingSnapshot.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            await waitUntil { app.awaitingSnapshot.isEmpty }
             #expect(app.awaitingSnapshot.isEmpty)
         }
         func window(hasNewer: Bool) -> HistoryAroundResponse {

@@ -258,7 +258,7 @@ struct TaskTests {
         ] {
             let desk = TaskDesk()
             send(desk)
-            for _ in 0..<200 where desk.errorText == nil { try await Task.sleep(for: .milliseconds(10)) }
+            await waitUntil { desk.errorText != nil }
             #expect(desk.errorText != nil)
         }
     }

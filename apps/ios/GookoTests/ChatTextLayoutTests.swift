@@ -418,9 +418,7 @@ struct ChatTextLayoutTests {
         let view = ChatTextView(frame: CGRect(origin: .zero, size: layout.size))
         view.setLayout(layout)
 
-        for _ in 0..<40 where view.layer.sublayers?.first?.contents == nil {
-            try? await Task.sleep(for: .milliseconds(15))
-        }
+        await waitUntil { view.layer.sublayers?.first?.contents != nil }
         #expect(view.layer.sublayers?.first?.contents != nil, "in-flight tiny label must not stay permanently blank")
     }
 
