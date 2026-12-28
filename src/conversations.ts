@@ -916,7 +916,7 @@ export class ConversationHost {
     return true;
   }
 
-  /** Makes room for one more Pi process by stopping the least recently used idle one (one decision at a time). */
+  /** Makes room for one more Pi process by stopping the least recently used idle one, one a command will wake last (one decision at a time). */
   #makeRoom(except: string): Promise<void> {
     const decide = async () => {
       const limit = this.#options.maxProcesses ?? 8;
@@ -926,8 +926,10 @@ export class ConversationHost {
         this.#admitted.add(except);
         return;
       }
-      const idle = alive.filter(([, r]) => rt.isReclaimable(r)).sort(([, a], [, b]) => a.lastActive - b.lastActive);
-      for (const [id] of idle) {
+      const idle = alive
+        .filter(([, r]) => rt.isReclaimable(r))
+        .map(([id, r]) => ({ id, at: r.lastActive, awaits: Number(this.#hooks.awaitsJob?.(id) ?? false) }));
+      for (const { id } of idle.sort((a, b) => a.awaits - b.awaits || a.at - b.at)) {
         if (await this.#reclaim(id)) {
           this.#admitted.add(except);
           return;

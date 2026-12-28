@@ -417,6 +417,10 @@ export class Gooko {
         ...this.#mcp.notices(id).map((n) => ({ kind: "mcp_signin" as const, ...n })),
       ],
       runningChanged: (id) => this.#recomputeStatus(id),
+      awaitsJob: (id) => {
+        const row = this.#store.conversation(id);
+        return row !== undefined && this.#background.awaited(row);
+      },
       backgroundRelease: (id, reason) => this.#pump.releaseUnpersisted(id, reason),
       slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
