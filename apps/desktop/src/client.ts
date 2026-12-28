@@ -2,6 +2,7 @@
 // `seq` or a new `epoch` asks for a fresh snapshot. The connection itself (TLS pinning, device token, reconnects) is
 // in Electron's main process; the renderer talks to it through window.gooko (electron/preload.ts).
 
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
@@ -695,7 +696,7 @@ export class GookoClient {
   #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
     this.tasks = sameRows(this.tasks, board.tasks ?? []);
     this.suggestions = sameRows(this.suggestions, board.suggestions ?? []);
-    this.taskCounts = board.taskCounts ?? NO_TASKS;
+    this.taskCounts = replaceEqualDeep(this.taskCounts, board.taskCounts ?? NO_TASKS);
   }
 
   #setConversations(next: readonly ConversationInfo[]): void {

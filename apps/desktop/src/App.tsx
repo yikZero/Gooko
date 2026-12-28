@@ -34,7 +34,7 @@ import { draftStore } from "./drafts.ts";
 import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
-import { lazyView, useViewsAhead } from "./lazyView.tsx";
+import { lazyView, useViewsAhead } from "./lazyView.ts";
 import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
@@ -66,7 +66,7 @@ import { initWindowPauseSync } from "./visibility.ts";
 
 const AssistantDialog = lazyView(() => import("./views/AssistantDialog.tsx").then((m) => m.AssistantDialog));
 const CommandPalette = lazyView(() => import("./components/CommandPalette.tsx").then((m) => m.CommandPalette));
-const Onboarding = lazyView(() => import("./views/Onboarding.tsx").then((m) => m.Onboarding));
+const Onboarding = lazyView(() => import("./views/Onboarding.tsx").then((m) => m.Onboarding), { ahead: false });
 const ProjectDialog = lazyView(() => import("./views/ProjectDialog.tsx").then((m) => m.ProjectDialog));
 const RenameTaskDialog = lazyView(() => import("./views/tasks/RenameTaskDialog.tsx").then((m) => m.RenameTaskDialog));
 const SettingsPage = lazyView(() => import("./views/SettingsPage.tsx").then((m) => m.SettingsPage));
@@ -77,6 +77,7 @@ const client = new GookoClient();
 /** Its messages, and what a session's header and changes start from, unless this window has them. */
 const prefetchConversation = (id: string) => {
   client.prefetch(id);
+  if (client.status !== "connected") return;
   const info = sessionInfoQuery(client, id);
   const session = client.conversations.some((c) => c.id === id && c.kind === "session");
   if (session && queryClient.getQueryData(info.queryKey) === undefined) void queryClient.prefetchQuery(info);

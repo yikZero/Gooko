@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { type AssistantInfo, type ConnectionStatus, type GookoClient, type ProjectInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
-import { lazyView } from "../lazyView.tsx";
+import { lazyView } from "../lazyView.ts";
 import type { ModelChoices } from "../models.ts";
 import { projectSectionId, type SettingsSection } from "./Sidebar.tsx";
 import { AboutSettingsSection } from "./settings/AboutSettingsSection.tsx";

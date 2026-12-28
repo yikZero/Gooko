@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { GookoClient } from "../client.ts";
 import { closeAllFiles, closeFile, type OpenFile, onOpenFiles, openFiles } from "../files/previewStore.ts";
 import { formatBytes } from "../format.ts";
-import { lazyView } from "../lazyView.tsx";
+import { lazyView } from "../lazyView.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { HostDirDialog } from "./HostDirDialog.tsx";
 import { ImageLightbox } from "./LazyImageLightbox.tsx";
