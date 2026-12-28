@@ -1,6 +1,7 @@
 // One request to the model: the conversation as it is sent, and its answer, told piece by piece as it comes. Durable gets
 // the answer whole. What is sent is the transcript as Pi reads it, not Durable's own reading, which words a few things (a
 // call without a result) in another way.
+import { isDeepStrictEqual } from "node:util";
 import { type AssistantMessage, createAssistantMessageEventStream, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import type { SubmissionRecord } from "@earendil-works/pi-durable";
@@ -120,8 +121,8 @@ export class Answers {
     const before = this.#core.transcript.messages;
     return () => {
       const { model: chosen, transcript } = this.#core;
-      const now = transcript.messages;
-      return chosen?.id === model.id && chosen.provider === model.provider && before.every((message, index) => now[index] === message);
+      // By what they say: each entry has Pi build the messages of extensions and the summaries of compactions anew.
+      return chosen?.id === model.id && chosen.provider === model.provider && isDeepStrictEqual(transcript.messages.slice(0, before.length), before);
     };
   }
 }
