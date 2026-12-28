@@ -74,6 +74,12 @@ public struct ConnectionSettingsView: View {
                 SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
             }
 
+            NavigationLink {
+                DictationSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("dictation.title"), systemImage: "mic")
+            }
+
             if let midTurn = appState.selfInfo?.midTurn {
                 Picker(selection: Binding(get: { midTurn }, set: { setMidTurn($0, from: midTurn) })) {
                     Text(L10n.t("settings.midTurnSteer")).tag("steer")

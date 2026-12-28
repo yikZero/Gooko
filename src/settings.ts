@@ -24,6 +24,7 @@ import type {
 import { cliCommand } from "./release.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
+import type { DictationCorrection } from "./shared/rpc-results.ts";
 import { supportedThinkingLevels, THINKING_LEVELS, USUAL_THINKING_LEVEL } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
 
@@ -553,6 +554,18 @@ export interface PersonSettings {
   readonly push: PersonPushSettings;
   /** The computers their agents may work on, beside the one Gooko runs on (src/machines). */
   readonly machines: SavedMachines;
+  /** What dictation writes in place of what it heard, the newest first (src/dictation). */
+  readonly dictationCorrections: readonly DictationCorrection[];
+}
+
+export const MAX_DICTATION_CORRECTIONS = 200;
+
+function parseDictationCorrections(raw: unknown): DictationCorrection[] {
+  if (!Array.isArray(raw)) return [];
+  const pairs = raw.flatMap((one: { heard?: unknown; meant?: unknown } | null) =>
+    typeof one?.heard === "string" && one.heard && typeof one.meant === "string" && one.meant ? [{ heard: one.heard, meant: one.meant }] : [],
+  );
+  return pairs.slice(0, MAX_DICTATION_CORRECTIONS);
 }
 
 const personSettingsFile = (home: Pick<GookoHome, "root">, userId: string) => join(personDir(home, userId), "settings.json");
@@ -580,6 +593,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     midTurn: raw.midTurn === "follow_up" ? "follow_up" : "steer",
     push: parsePersonPush(raw.push),
     machines: savedMachines(raw.machines),
+    dictationCorrections: parseDictationCorrections(raw.dictationCorrections),
   };
 }
 

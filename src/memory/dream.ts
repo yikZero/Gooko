@@ -24,6 +24,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { commitHomePaths, commitsSettled, memoryFiles, memoryIndex, readUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError, errorText, isLocalText, type LocalText, localizer, pick } from "../client-errors.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
+import { keepMemoryWords, memoryWords, saidDone, WORDS_RULE } from "../dictation/words.ts";
 import { runHeadlessPi } from "../gooko/headless-run.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import { conversationSessionDir, type GookoHome } from "../home.ts";
@@ -237,7 +238,8 @@ export function dreamBrief(actor: string, today?: string): string {
     "- Write in the language the file is in.",
     "- When a note is in a file, or dropped, delete its line, with the indented lines under it, from memory/conversation-notes.md. Leave a line there only when it is a plan still ahead (above), or durable, fitting nowhere yet and still worth keeping. A line you leave there stays exactly as it was written, to the letter: do not convert its dates, shorten it or tidy its wording (a note is only ever deleted or left; a rewritten one is put back as it was). Drop passing or short-lived items: finished one-off tasks, reminders or events whose time has passed, temporary scratch paths (/tmp) or debugging chatter, transient progress (e.g. which episode is being watched), and small talk — earlier messages remain searchable verbatim via recall_history.",
     "- Change nothing outside memory/.",
-    '- Finish with one plain line only (no bullet list or extra commentary), e.g. "folded 5, dropped 3, pruned 2, left 0 (preferences.md, google-cloud.md)".',
+    '- Finish with one plain line of what you did (no bullet list or extra commentary), e.g. "folded 5, dropped 3, pruned 2, left 0 (preferences.md, google-cloud.md)".',
+    WORDS_RULE,
   ]
     .filter(Boolean)
     .join("\n");
@@ -303,6 +305,7 @@ export function dreamMessage(
   userProfile?: string,
   focus?: PruneFocus,
   sources?: string,
+  spokenWords: readonly string[] = [],
 ): string {
   const freshSet = new Set(fresh);
   const earlier = all.filter((line) => !freshSet.has(line));
@@ -319,6 +322,7 @@ export function dreamMessage(
       ? `<earlier-notes>\nLeft by an earlier tidy-up: they fit nowhere then (fold them in now if they fit), or are plans whose date was still ahead (drop them once it has passed).\n${earlier.join("\n")}\n</earlier-notes>`
       : undefined,
     sources?.trim() ? `<sources>\nThe messages the new notes cite, as they were said (long ones cut short).\n${sources.trim()}\n</sources>` : undefined,
+    spokenWords.length ? `<spoken-words>\n${spokenWords.join(", ")}\n</spoken-words>` : undefined,
     over.length ? `<over-budget>\n${over.join("\n")}\n</over-budget>` : undefined,
     focus ? pruneFocusBlock(focus) : undefined,
   ]
@@ -595,6 +599,7 @@ export class DreamRunner {
             const commandMessage = found.commandKey ? store.commandMetaBatch([found.commandKey]).get(found.commandKey)?.commandMessage : undefined;
             return { ...found, ...(commandMessage !== undefined ? { commandMessage } : {}) };
           }),
+          memoryWords(store, id),
         ),
         ...(focus ? { focus } : {}),
       };
@@ -633,10 +638,7 @@ export class DreamRunner {
       for (const [path, text] of files) if (originals.get(path) === text) files.delete(path);
       if (files.size > 0) {
         const undo = writeFiles(home, files, originals);
-        const summaryLine = outcome.reply
-          ?.split("\n")
-          .map((line) => line.trim())
-          .find(Boolean);
+        const summaryLine = saidDone(outcome.reply);
         const message = `dream: ${taken.size} notes, ${topics.length} files${summaryLine ? ` — ${cut(summaryLine.replace(/\s+/g, " "), 160)}` : ""}`;
         try {
           await commitHomePaths(home, [...files.keys()], message);
@@ -649,6 +651,7 @@ export class DreamRunner {
         }
       }
       store.kvSet(`dream:failures:${id}`, "0");
+      keepMemoryWords(store, id, outcome.reply);
       if (focus) {
         // A file the pass left as it was is settled; one it pruned is up again in its turn (a pass takes out a fifth
         // at most).

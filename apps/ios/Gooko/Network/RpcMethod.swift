@@ -26,6 +26,10 @@ public enum RpcMethod: String, Codable, Sendable {
     case devicesRename = "devices.rename"
     case devicesRevoke = "devices.revoke"
 
+    case dictationCorrectionsDelete = "dictation.corrections.delete"
+    case dictationCorrectionsSave = "dictation.corrections.save"
+    case dictationGet = "dictation.get"
+
     case jobsList = "jobs.list"
     case jobsStop = "jobs.stop"
 

@@ -347,7 +347,10 @@ public final class AppState {
         homeCacheSaveTask?.cancel()
         homeCacheSaveTask = nil
         if let cacheURL {
-            enqueueHomeCacheIO { try? FileManager.default.removeItem(at: cacheURL) }
+            enqueueHomeCacheIO {
+                try? FileManager.default.removeItem(at: cacheURL)
+                try? FileManager.default.removeItem(at: Self.dictationCacheURL(beside: cacheURL))
+            }
         }
         let cache = historyCache
         enqueueHistoryCacheIO { await cache.clearAll() }

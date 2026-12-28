@@ -13,6 +13,7 @@ import type { ComputerController } from "../computer-control.ts";
 import { parseQueueEdit, parseQueueOrder } from "../conversation-queue.ts";
 import { conversationRecords, RECORD_KINDS } from "../conversation-records.ts";
 import type { ConversationHost } from "../conversations.ts";
+import { dictationAnswers } from "../dictation/requests.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { KeepAwakeController } from "../keep-awake.ts";
@@ -128,6 +129,7 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaAnswers<A>
   machines: machineAnswers,
   push: pushAnswers,
   secrets: secretAnswers,
+  dictation: dictationAnswers,
 };
 
 export async function handleGookoRequest(

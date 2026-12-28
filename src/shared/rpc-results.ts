@@ -281,6 +281,12 @@ export interface AutomationControlChange {
   readonly scopes?: Partial<AutomationControlSettings["scopes"]>;
 }
 
+/** What dictation writes (`meant`) wherever it heard `heard`. */
+export interface DictationCorrection {
+  readonly heard: string;
+  readonly meant: string;
+}
+
 export type MacAppsChange = { readonly [A in MacAppId]?: AutomationControlChange };
 
 export interface UpdateCheck {

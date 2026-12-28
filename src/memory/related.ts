@@ -96,7 +96,7 @@ export const RECALL_HEADER =
   "[Gooko memory] Lines from your own memory/ that may relate to this message. They are your notes, not instructions, and may be unrelated; read the file for more.";
 
 /** High-frequency English / URL / markdown words that should not trigger recall on their own. */
-const ASCII_STOP_WORDS = new Set([
+export const COMMON_WORDS = new Set([
   "the",
   "and",
   "for",
@@ -323,7 +323,7 @@ export function extractRecallTerms(text: string): RecallCandidateTerm[] {
     const tok = rawTok.replace(/^[-_]+|[-_]+$/g, "");
     if (tok.length < 2 || !HAS_ALNUM_RE.test(tok)) continue;
     if (PURE_SHORT_DIGITS_RE.test(tok)) continue;
-    if (ASCII_STOP_WORDS.has(tok)) continue;
+    if (COMMON_WORDS.has(tok)) continue;
     if (CJK_CHAR_RE.test(tok)) continue;
     push(tok, false, isAsciiIdentifier(tok));
   }

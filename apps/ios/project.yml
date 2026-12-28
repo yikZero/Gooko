@@ -65,6 +65,7 @@ targets:
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: "Used to scan pairing QR codes from Gooko Desktop and take photos in chat."
         NSLocalNetworkUsageDescription: "Used to connect directly to the computer running Gooko on your local network."
+        NSMicrophoneUsageDescription: "Used for dictation in the composer. Your voice stays on this device."
         # A computer waiting to be paired says so under this name (Features/Pairing/PairingCodeSheet.swift).
         NSBonjourServices:
           - _gooko._tcp

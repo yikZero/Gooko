@@ -2625,6 +2625,22 @@
     }
   },
   {
+    "name": "response, dictation",
+    "message": {
+      "t": "response",
+      "key": "r5",
+      "result": {
+        "words": ["Gooko", "李雷", "Claude Code"],
+        "corrections": [
+          {
+            "heard": "购酷",
+            "meant": "Gooko"
+          }
+        ]
+      }
+    }
+  },
+  {
     "name": "response, automatic features",
     "message": {
       "t": "response",

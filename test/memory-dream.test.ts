@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mock, test } from "node:test";
 import { confineToCwd, insideCwd } from "../extensions/dream-guard.ts";
 import { commitAssistantHome, saveUserContext } from "../src/assistant.ts";
+import { memoryWords } from "../src/dictation/words.ts";
 import {
   checkDream,
   type DreamJob,
@@ -252,6 +253,21 @@ test("a pass folds notes into topic files, keeps what came meanwhile, and commit
   assert.deepEqual(reports, ["记忆整理完成：处理了 2 条笔记，更新了 preferences.md、release.md，保留 1 条"]);
   // Only the note added meanwhile is new; the one left is not counted again.
   assert.deepEqual(pendingNotes(gooko).fresh, ["- 2026-12-02 周末升级数据库"]);
+  store.close();
+});
+
+test("the names a pass ends with are what dictation listens for, and the next pass brings them up to date", async () => {
+  const shown: (string | undefined)[] = [];
+  const { runner, store } = dreamSetup("dream-words", async (job) => {
+    shown.push(/<spoken-words>\n(.*)\n<\/spoken-words>/.exec(job.message)?.[1]);
+    return { ok: true, reply: "folded 0, left 3\nWords: 李雷, Rust" };
+  });
+  for (let pass = 0; pass < 2; pass++) {
+    runner.start(store.conversation(TEST_MAIN)!);
+    await runner.whenIdle();
+  }
+  assert.deepEqual(memoryWords(store, TEST_MAIN), ["李雷", "Rust"]);
+  assert.deepEqual(shown, [undefined, "李雷, Rust"]);
   store.close();
 });
 

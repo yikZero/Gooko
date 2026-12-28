@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, send/stop) that expands smoothly for
+/// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, microphone/send/stop) that expands smoothly for
 /// multi-line text, staged attachments, and queue edits; native image paste via `UITextView`.
 public struct ChatComposerBar: View {
     /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
@@ -42,7 +42,11 @@ public struct ChatComposerBar: View {
     let onRetryAttachment: (UUID) -> Void
     let onRemoveAttachment: (UUID) -> Void
     let onPreviewImages: ([ChatGalleryItem], Int) -> Void
+    let dictation: Dictation
+    let dictationHints: Dictation.FetchHints
+    let onSaveCorrection: @MainActor (DictationCorrection) async throws -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAttachSheet = false
     @State private var pendingAction: AttachAction?
     @Binding var attachNotice: String?
@@ -79,7 +83,10 @@ public struct ChatComposerBar: View {
         onCapturePhoto: @escaping (UIImage) -> Void = { _ in },
         onRetryAttachment: @escaping (UUID) -> Void = { _ in },
         onRemoveAttachment: @escaping (UUID) -> Void,
-        onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in }
+        onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in },
+        dictation: Dictation,
+        dictationHints: @escaping Dictation.FetchHints,
+        onSaveCorrection: @escaping @MainActor (DictationCorrection) async throws -> Void
     ) {
         self.placeholder = placeholder
         self.tone = tone
@@ -109,6 +116,9 @@ public struct ChatComposerBar: View {
         self.onRetryAttachment = onRetryAttachment
         self.onRemoveAttachment = onRemoveAttachment
         self.onPreviewImages = onPreviewImages
+        self.dictation = dictation
+        self.dictationHints = dictationHints
+        self.onSaveCorrection = onSaveCorrection
     }
 
     private var isEditingQueue: Bool {
@@ -132,11 +142,26 @@ public struct ChatComposerBar: View {
         isConnected && hasSubmittableContent && !isBusy
     }
 
+    private var showsStop: Bool {
+        isStopping || isRunning || (canStop && !isBusy)
+    }
+
     private var canAddAttachments: Bool {
         isConnected && stagedAttachments.count < maxAttachments
     }
 
     public var body: some View {
+        VStack(spacing: 6) {
+            DictationNotice(dictation: dictation, onSave: onSaveCorrection)
+            bar
+        }
+        .animation(.snappy(duration: 0.22), value: dictation.notice)
+        .modifier(DictationUpkeep(dictation: dictation, text: text))
+        // What is said was not meant for that message, and there the microphone has no button.
+        .onChange(of: isEditingQueue) { dictation.cancel() }
+    }
+
+    private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
             if isEditingQueue {
                 HStack(spacing: 6) {
@@ -200,13 +225,12 @@ public struct ChatComposerBar: View {
                 PasteableComposerTextView(
                     text: $text,
                     isFocused: $isInputFocused,
-                    placeholder: isEditingQueue
-                        ? L10n.t("composer.editPlaceholder")
-                        : (isRunning && queuesMidTurn ? L10n.t("composer.queuePlaceholder") : placeholder),
+                    placeholder: currentPlaceholder,
+                    followsEnd: dictation.isOn,
                     canPasteImages: canAddAttachments,
                     onPasteImages: onPasteImages
                 )
-                actionButton
+                actions
             }
             .padding(.horizontal, 2)
             .padding(.vertical, 2)
@@ -221,6 +245,7 @@ public struct ChatComposerBar: View {
         .animation(.snappy(duration: 0.2), value: canStop)
         .animation(.snappy(duration: 0.2), value: isStopping)
         .animation(.snappy(duration: 0.2), value: isBusy)
+        .animation(.snappy(duration: 0.2), value: dictation.phase)
         .fullScreenCover(isPresented: $showCamera) {
             // Downsample and JPEG-encode once off the main actor instead of double-encoding a full-res shot.
             CameraPicker { image in
@@ -254,6 +279,13 @@ public struct ChatComposerBar: View {
         }
     }
 
+    private var currentPlaceholder: String {
+        if isEditingQueue { return L10n.t("composer.editPlaceholder") }
+        if dictation.phase == .listening { return L10n.t("dictation.listening") }
+        if dictation.phase == .downloading { return L10n.t("dictation.downloading") }
+        return isRunning && queuesMidTurn ? L10n.t("composer.queuePlaceholder") : placeholder
+    }
+
     private var trayLine: String? {
         if let attachNotice { return attachNotice }
         let failed = stagedAttachments.filter { $0.error != nil }
@@ -280,14 +312,7 @@ public struct ChatComposerBar: View {
             isInputFocused = false
             showAttachSheet = true
         } label: {
-            // The same round shape as Send, in grey: a control, quieter than the one that sends.
-            Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isConnected ? Color.primary : Color(.tertiaryLabel))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(.secondarySystemFill)))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            quietAction("plus", enabled: isConnected)
         }
         .buttonStyle(.plain)
         .disabled(!isConnected)
@@ -303,6 +328,15 @@ public struct ChatComposerBar: View {
             .background(
                 Circle().fill(enabled ? Color(uiColor: tone.send) : Color(.tertiarySystemFill))
             )
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// One that is always there or beside another: no shape around it.
+    private func quietAction(_ systemImage: String, enabled: Bool = true) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(enabled ? Color.primary : Color(.tertiaryLabel))
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }
@@ -331,6 +365,58 @@ public struct ChatComposerBar: View {
             .frame(width: 44, height: 44)
     }
 
+    /// The microphone stands where Send does until there is something to send. When Stop, or files that can go, need that
+    /// place, it stands beside them, quiet: Stop is always there while AI works.
+    @ViewBuilder
+    private var actions: some View {
+        if isEditingQueue || !(dictation.isOn || text.isEmpty) {
+            actionButton
+        } else if dictation.isOn {
+            dictationButton(quiet: showsStop)
+            if showsStop { stopButton }
+        } else {
+            let isTaken = showsStop || isBusy || hasSubmittableContent
+            dictationButton(quiet: isTaken)
+            if isTaken { actionButton }
+        }
+    }
+
+    /// Works without the computer too: what is said waits in the composer.
+    private func dictationButton(quiet: Bool) -> some View {
+        Button {
+            if dictation.isOn { dictation.stop() } else { dictation.start(writing: $text, hints: dictationHints) }
+        } label: {
+            switch dictation.phase {
+            case .idle:
+                if quiet { quietAction("mic") } else { roundAction("mic.fill") }
+            case .listening:
+                Group {
+                    if quiet { quietAction("waveform") } else { roundAction("waveform") }
+                }
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
+            case .starting, .downloading, .finishing:
+                if quiet { ProgressView().controlSize(.small).frame(width: 44, height: 44) } else { busyAction }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.t(dictation.isOn ? "dictation.stopA11y" : "dictation.title"))
+    }
+
+    private var stopButton: some View {
+        // Still a button while it stops, as on desktop: a second Stop takes back what was sent since, or tries again.
+        Button(action: onAbort) {
+            if isStopping { busyAction } else { roundAction("stop.fill", size: 12, enabled: isConnected) }
+        }
+        .buttonStyle(.plain)
+        .disabled(!isConnected)
+        .accessibilityLabel(L10n.t(isStopping ? "composer.stoppingA11y" : "composer.stopA11y"))
+    }
+
+    private func send(_ action: () -> Void) {
+        dictation.sent(text)
+        action()
+    }
+
     @ViewBuilder
     private var actionButton: some View {
         if isEditingQueue {
@@ -345,26 +431,17 @@ public struct ChatComposerBar: View {
                 .accessibilityLabel(
                     hasSubmittableContent ? L10n.t("composer.saveEditA11y") : L10n.t("composer.clearDeleteA11y"))
             }
-        } else if isStopping && !hasSubmittableContent {
-            // Still a button, as on desktop: a second Stop takes back what was sent since, or tries again.
-            Button(action: onAbort) { busyAction }
-                .buttonStyle(.plain)
-                .disabled(!isConnected)
-                .accessibilityLabel(L10n.t("composer.stoppingA11y"))
-        } else if (isRunning || (canStop && !isBusy)) && !hasSubmittableContent {
-            Button(action: onAbort) {
-                roundAction("stop.fill", size: 12, enabled: isConnected)
-            }
-            .buttonStyle(.plain)
-            .disabled(!isConnected)
-            .accessibilityLabel(L10n.t("composer.stopA11y"))
+        } else if showsStop && !hasSubmittableContent {
+            stopButton
         } else if isBusy {
             busyAction
                 .accessibilityLabel(isUploadingAny ? L10n.t("composer.uploadingA11y") : L10n.t("composer.sendingA11y"))
         } else if canSend && isRunning {
             // A tap does what the person chose for messages sent meanwhile; held, it offers the other.
             Menu {
-                Button(action: onSendOther) {
+                Button {
+                    send(onSendOther)
+                } label: {
                     if queuesMidTurn {
                         Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
                     } else {
@@ -374,12 +451,14 @@ public struct ChatComposerBar: View {
             } label: {
                 if queuesMidTurn { queueCapsule } else { roundAction("arrow.up", size: 16) }
             } primaryAction: {
-                onSend()
+                send(onSend)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(queuesMidTurn ? L10n.t("composer.enqueueA11y") : L10n.t("composer.sendA11y"))
         } else {
-            Button(action: onSend) {
+            Button {
+                send(onSend)
+            } label: {
                 roundAction("arrow.up", size: 16, enabled: canSend)
             }
             .buttonStyle(.plain)

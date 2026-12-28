@@ -34,7 +34,20 @@ export type IdKind =
  * socket (pairing, presence, drafts, the update card).
  */
 export type MethodArea =
-  "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "macApps" | "machines" | "push" | "secrets";
+  | "connection"
+  | "core"
+  | "sessions"
+  | "projects"
+  | "routines"
+  | "tasks"
+  | "skills"
+  | "mcp"
+  | "settings"
+  | "macApps"
+  | "machines"
+  | "push"
+  | "secrets"
+  | "dictation";
 
 export interface MethodSpec {
   readonly area: MethodArea;
@@ -187,6 +200,11 @@ export const METHODS = {
   "secrets.requests.cancel": { area: "secrets", access: "self", ids: { conversationId: "conversation", "requestId?": "handler" }, whileRestarting: "refuse" },
   "secrets.delete": { area: "secrets", access: "self", ids: { "conversationId?": "conversation" }, whileRestarting: "refuse" },
   "secrets.revoke": { area: "secrets", access: "self", ids: { "conversationId?": "conversation" }, whileRestarting: "refuse" },
+
+  // Dictation on the iPhone
+  "dictation.get": { area: "dictation", access: "self", ids: { "conversationId?": "conversation" }, whileRestarting: "allow" },
+  "dictation.corrections.save": { area: "dictation", access: "self", whileRestarting: "refuse" },
+  "dictation.corrections.delete": { area: "dictation", access: "self", whileRestarting: "refuse" },
 
   // Settings, setup, browser and computer
   "settings.get": { area: "settings", access: "self", whileRestarting: "allow" },
