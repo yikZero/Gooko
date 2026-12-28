@@ -549,6 +549,7 @@
 "decision.next" = "下一题";
 "decision.submit" = "提交回复";
 "decision.submitFailed" = "回复没发出去：%@";
+"decision.unconfirmed" = "没收到确认，回复可能已送达。再提交一次不会重复";
 "decision.approve" = "同意";
 "decision.decline" = "拒绝";
 "decision.skipped" = "已跳过";

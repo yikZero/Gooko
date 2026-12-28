@@ -26,6 +26,7 @@ public struct ChatView: View {
     @State private var messageRetry = RetryKey()
     @State private var quickPromptRetry = RetryKey()
     @State private var continueRetry = RetryKey()
+    @State private var answerRetry = RetryKey()
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
     @State private var scrollToBottomTick = 0
@@ -677,6 +678,8 @@ public struct ChatView: View {
                 if submittingDecisionCallId != nil && viewModel.pendingDecisions?.callId != submittingDecisionCallId {
                     submittingDecisionCallId = nil
                 }
+                // The card is gone: the answers did arrive.
+                if viewModel.pendingDecisions == nil, sendError == L10n.t("decision.unconfirmed") { sendError = nil }
                 guard let batch = activePendingDecisions else {
                     showDecisionSheet = false
                     return
@@ -971,10 +974,13 @@ public struct ChatView: View {
     private func sendDecisionAnswers(_ answers: [AnsweredItem], to request: String) -> Bool {
         guard appState.connectionStatus == .connected else {
             errorHapticTick += 1
-            viewModel.decisionDraft?.notSent = L10n.t("error.notConnected")
+            viewModel.decisionDraft?.notSent = DecisionDraft.failure(of: .notSent(L10n.t("error.notConnected")))
             return false
         }
-        let key = UUID().uuidString
+        // The same answers under the key they may have arrived with: the host takes them once.
+        let signature = "\(request) \(answers)"
+        let retryKey = answerRetry.key(for: signature)
+        let key = retryKey ?? UUID().uuidString
         // An answer to a turn that runs is that turn's to take in: no message of its own.
         let startsTurn = viewModel.sendStartsTurn && !viewModel.anchorHasNewer
         if viewModel.anchorHasNewer { appState.exitAnchorMode(conversation: conversationId) }
@@ -982,7 +988,7 @@ public struct ChatView: View {
         viewModel.decisionDraft?.notSent = nil
         (submittingDecisionCallId, isDecisionSheetClosing) = (request, showDecisionSheet)
         viewModel.answeringCallId = request
-        if startsTurn { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
+        if startsTurn && retryKey == nil { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
         sendHapticTick += 1
         scrollToBottomTick += 1
         isSending = true
@@ -990,9 +996,10 @@ public struct ChatView: View {
             defer { isSending = false }
             let result = await appState.sendCommand(
                 conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
+            answerRetry.settle(signature, key: key, result)
             viewModel.removeSending(key: key)
             if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
-            guard let reason = result.failure else { return }
+            guard let reason = DecisionDraft.failure(of: result) else { return }
             errorHapticTick += 1
             if submittingDecisionCallId == request { submittingDecisionCallId = nil }
             guard viewModel.decisionDraft?.callId == request else { return sendError = reason }

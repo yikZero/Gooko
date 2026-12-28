@@ -549,6 +549,7 @@
 "decision.next" = "Next";
 "decision.submit" = "Submit";
 "decision.submitFailed" = "Your answers weren’t sent: %@";
+"decision.unconfirmed" = "No confirmation came back, so your answers may have arrived. Submitting again won’t send them twice.";
 "decision.approve" = "Approve";
 "decision.decline" = "Decline";
 "decision.skipped" = "Skipped";

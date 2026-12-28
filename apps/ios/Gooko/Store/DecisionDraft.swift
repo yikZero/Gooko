@@ -7,7 +7,7 @@ struct DecisionDraft: Equatable {
     let callId: String
     /// The question it was left at.
     var index = 0
-    /// Why the answers did not go when they were last sent.
+    /// What to say of the answers when they were last sent and the host did not confirm them (`failure(of:)`).
     var notSent: String?
     private var options: [String: Set<String>] = [:]
     private var approvals: [String: Bool] = [:]
@@ -15,6 +15,12 @@ struct DecisionDraft: Equatable {
     private var skipped: Set<String> = []
 
     init(callId: String) { self.callId = callId }
+
+    /// Nil once the host has the answers. They may have arrived when only its answer was lost.
+    static func failure(of result: CommandAckResult) -> String? {
+        if case .unknown = result { return L10n.t("decision.unconfirmed") }
+        return result.failure.map { L10n.t("decision.submitFailed", $0) }
+    }
 
     func isSkipped(_ question: AskQuestion) -> Bool { skipped.contains(question.id) }
     func approval(of question: AskQuestion) -> Bool? { approvals[question.id] }

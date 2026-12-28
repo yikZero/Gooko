@@ -166,9 +166,7 @@ public struct DecisionSheetView: View {
                 let canSubmit = !isSubmitting && allAnswered
 
                 VStack(spacing: 8) {
-                    if let failure = updateError
-                        ?? draft.notSent.map({ L10n.t("decision.submitFailed", $0) })
-                    {
+                    if let failure = updateError ?? draft.notSent {
                         Text(failure)
                             .font(GookoFont.meta)
                             .foregroundStyle(.primary)
