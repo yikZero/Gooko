@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
 import type { MessageQuote, ProjectedEntry } from "../../../../src/protocol.ts";
+import { GookoClient } from "../client.ts";
+import { ChatFileChip } from "../components/ChatFileChip.tsx";
 import { watchSelection } from "../selection.ts";
 import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 
@@ -15,9 +17,10 @@ interface Lab {
   readonly box: () => HTMLElement;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly truthy: (name: string, ok: boolean, detail?: string) => void;
+  readonly drag: (from: readonly [number, number], to: readonly [number, number]) => Promise<void>;
 }
 
-export const selectionScenarios = ({ root, view, history, mount, box, sleep, truthy }: Lab) => ({
+export const selectionScenarios = ({ root, view, history, mount, box, sleep, truthy, drag }: Lab) => ({
   /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
   async quoteSelection() {
     const quotes: MessageQuote[] = [];
@@ -104,6 +107,34 @@ export const selectionScenarios = ({ root, view, history, mount, box, sleep, tru
     getSelection()!.selectAllChildren(box());
     const text = getSelection()!.toString();
     for (const words of ["See this.", "the quoted words", "report.pdf"]) truthy(`${words} is in it`, text.includes(words), text);
+  },
+
+  /** A file's link dragged out while the file is still fetched: the words the pointer passes are not selected. */
+  async dragOutSelectsNothing() {
+    const client = new GookoClient();
+    let asked = 0;
+    // Never here: the system's own drag, which would take the pointer, does not begin.
+    const never = () => {
+      asked += 1;
+      return new Promise<boolean>(() => {});
+    };
+    const files = { ...client.files, drag: never };
+    Object.defineProperty(client, "files", { value: files });
+    flushSync(() =>
+      root.render(
+        <p style={{ userSelect: "text", margin: 40 }}>
+          {"It is in "}
+          <ChatFileChip client={client} path="/tmp/backup.json" name="backup.json" variant="inline" />
+          {" too, should it be wanted back."}
+        </p>,
+      ),
+    );
+    await sleep(200);
+    const link = document.querySelector("[role=link]")!.getBoundingClientRect();
+    const y = link.top + link.height / 2;
+    await drag([link.left + link.width / 2, y], [link.right + 120, y + 30]);
+    truthy("the file was asked for", asked === 1, `${asked} times`);
+    truthy("nothing is selected", getSelection()!.toString() === "", getSelection()!.toString());
   },
 
   /** A click beside the text drops the selection; a press on a scroll bar, to read on, keeps it. */

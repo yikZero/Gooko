@@ -28,6 +28,8 @@ export function fileDragProps(client: GookoClient, source: FileSource, isDir = f
     onDragStart: (event: DragEvent) => {
       // The page's own drag would carry an address.
       event.preventDefault();
+      // Without it the browser goes on from the press and selects the words the pointer passes.
+      document.getSelection()?.removeAllRanges();
       void dragOut(client, source, drag);
     },
   };

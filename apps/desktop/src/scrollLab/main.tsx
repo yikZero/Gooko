@@ -1,7 +1,7 @@
 // Scroll lab: the real Conversation in a real Chromium (scripts/scroll-lab.mjs runs it in a hidden Electron window), a
 // made-up history, turns replayed the way the host streams them, and what the reader sees checked at every step. Each
 // scenario runs on a fresh page (`?sc=<name>`) and leaves `window.LAB_RESULT`; the runner serves the requests a page
-// can't do itself (a real wheel gesture, a window resize, a screenshot) through `window.LAB_REQ`.
+// can't do itself (a real wheel gesture or mouse drag, a window resize, a screenshot) through `window.LAB_REQ`.
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -32,6 +32,8 @@ interface LabRequest {
   readonly scroll?: number;
   /** Pixels per second of `scroll`. */
   readonly speed?: number;
+  /** From one point to another with the button held, and not let go. */
+  readonly drag?: readonly [from: readonly [number, number], to: readonly [number, number]];
 }
 declare global {
   interface Window {
@@ -730,7 +732,16 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     limits: { bottom: BOTTOM, hold: HOLD },
   }),
 
-  ...selectionScenarios({ root, view: () => <Harness initial={viewOf(LAB.history)} />, history: LAB.history, mount, box, sleep, truthy }),
+  ...selectionScenarios({
+    root,
+    view: () => <Harness initial={viewOf(LAB.history)} />,
+    history: LAB.history,
+    mount,
+    box,
+    sleep,
+    truthy,
+    drag: (from, to) => request({ drag: [from, to] }),
+  }),
 };
 
 void (async () => {

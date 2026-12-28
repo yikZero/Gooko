@@ -1,5 +1,5 @@
 // Electron side of the scroll lab (scroll-lab.mjs): opens each scenario in a fresh hidden window, serves its requests
-// (a real wheel gesture over CDP, a resize, a screenshot), and prints one JSON line per scenario.
+// (a real wheel gesture or mouse drag over CDP, a resize, a screenshot), and prints one JSON line per scenario.
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -32,8 +32,16 @@ async function run(name) {
       if (st.q) {
         if (st.q.snap && shots) fs.writeFileSync(path.join(shots, `${name}-${st.q.snap}.png`), (await win.webContents.capturePage()).toPNG());
         if (st.q.resize) win.setContentSize(st.q.resize[0], st.q.resize[1]);
+        if ((st.q.scroll || st.q.drag) && !win.webContents.debugger.isAttached()) win.webContents.debugger.attach("1.3");
+        if (st.q.drag) {
+          const [from, to] = st.q.drag;
+          const mouse = (type, [x, y], buttons) =>
+            win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", { type, x, y, buttons, button: "left", clickCount: 1 });
+          await mouse("mouseMoved", from, 0);
+          await mouse("mousePressed", from, 1);
+          for (let i = 1; i <= 10; i++) await mouse("mouseMoved", [from[0] + ((to[0] - from[0]) * i) / 10, from[1] + ((to[1] - from[1]) * i) / 10], 1);
+        }
         if (st.q.scroll) {
-          if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach("1.3");
           const [w, h] = win.getContentSize();
           await win.webContents.debugger.sendCommand("Input.synthesizeScrollGesture", {
             x: Math.round(w / 2),
