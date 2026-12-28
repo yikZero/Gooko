@@ -2,7 +2,11 @@ import SwiftUI
 
 /// The bottom of every page: Home and the inbox as an icon each in the middle, with nothing behind them but a gray pill
 /// under the one that is open. While the pill moves, by a tap or under the finger, it is glass; under the icons, as over
-/// them it would bend their lines.
+/// them it would bend their lines. It reaches ahead and draws its end after it, and an icon is filled as far as the pill
+/// has come over it.
+///
+/// The page changes only once the pill is there: to build a chat takes the time of several frames, and in the middle of
+/// the pill's way those would be seen.
 struct HomeBar: View {
     @Binding var tab: AppTab
     /// Something in the inbox has stopped on the person.
@@ -26,34 +30,35 @@ struct HomeBar: View {
     /// How far the pill grows on each side when it is lifted.
     private static let lift: CGFloat = 5
 
-    /// Where the pill's leading edge is while the finger holds it.
-    @State private var held: CGFloat?
+    /// From the tap until the page changes.
+    private static let travel = Duration.milliseconds(210)
+
+    /// The tab the pill is under or on its way to; the page follows (`tab`).
+    @State private var shown: AppTab
+    @State private var place: HomeBarPill.Place
+    @State private var isHeld = false
+    @State private var pageChange: Task<Void, Never>?
     @GestureState private var isTouched = false
-    /// The pill is glass: from the touch until it has settled.
-    @State private var isLifted = false
     @State private var switchTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(tab: Binding<AppTab>, isWaiting: Bool, onReopen: @escaping () -> Void) {
+        _tab = tab
+        self.isWaiting = isWaiting
+        self.onReopen = onReopen
+        _shown = State(initialValue: tab.wrappedValue)
+        _place = State(
+            initialValue: HomeBarPill.Place(x: Self.x(of: tab.wrappedValue), isLifted: false, moves: .atOnce))
+    }
 
     var body: some View {
         HStack(spacing: Self.gap) {
             ForEach(AppTab.allCases, id: \.self) { icon($0) }
         }
-        .background(alignment: .leading) {
-            Capsule()
-                .fill(Color(uiColor: .secondarySystemFill))
-                .frame(width: Self.pill.width, height: Self.pill.height)
-                .offset(x: pillX)
-                .opacity(isLifted ? 0 : 1)
-        }
-        .background(alignment: .leading) {
-            if isLifted {
-                Color.clear
-                    .frame(width: Self.pill.width + 2 * Self.lift, height: Self.pill.height + 2 * Self.lift)
-                    .glassEffect(.regular, in: .capsule)
-                    .offset(x: pillX - Self.lift)
-                    .glassEffectTransition(.materialize)
-                    .allowsHitTesting(false)
-            }
+        .background {
+            HomeBarPill(
+                place: place, symbols: AppTab.allCases.map { ($0.symbol, $0.openSymbol) }, size: Self.pill,
+                step: Self.step, lift: Self.lift)
         }
         // Taller than the pill for the finger.
         .padding(.vertical, Self.touchRoom)
@@ -66,14 +71,21 @@ struct HomeBar: View {
                     if let target = Self.tab(at: $0.location) {
                         settle(on: target, isTap: abs($0.translation.width) <= 8)
                     } else {
-                        settle(on: tab, isTap: false)
+                        settle(on: shown, isTap: false)
                     }
                 }
         )
         .padding(.vertical, -Self.touchRoom)
         // The system took the touch, and the gesture will not end: the pill goes back to where it was.
         .onChange(of: isTouched) { _, isTouched in
-            if !isTouched, held != nil { settle(on: tab, isTap: false) }
+            if !isTouched, isHeld { settle(on: shown, isTap: false) }
+        }
+        // Opened from elsewhere: a link, a notification.
+        .onChange(of: tab) { _, tab in
+            guard tab != shown else { return }
+            pageChange?.cancel()
+            shown = tab
+            place = .init(x: Self.x(of: tab), isLifted: false, moves: reduceMotion ? .atOnce : .across)
         }
         .sensoryFeedback(.selection, trigger: switchTick)
         .accessibilityElement(children: .contain)
@@ -82,13 +94,12 @@ struct HomeBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    private var pillX: CGFloat { held ?? Self.x(of: tab) }
-
     private func icon(_ item: AppTab) -> some View {
-        let isOpen = item == tab
-        return Image(systemName: isOpen ? item.openSymbol : item.symbol)
+        let isOpen = item == shown
+        // Drawn under it (`HomeBarPill`); here for its size, its dot and VoiceOver.
+        return Image(systemName: item.symbol)
             .font(GookoFont.bodyMedium)
-            .foregroundStyle(isOpen ? .primary : .secondary)
+            .hidden()
             .overlay(alignment: .topTrailing) {
                 if item == .inbox, !isOpen, isWaiting { AlertDot(tone: .waiting).offset(x: 6, y: -4) }
             }
@@ -105,33 +116,36 @@ struct HomeBar: View {
 
     private func hold(at point: CGPoint, isSlide: Bool) {
         guard !reduceMotion else { return }
-        var place = pillX
+        isHeld = true
+        var x = place.x
         if Self.tab(at: point) == nil {
-            place = Self.x(of: tab)
+            x = Self.x(of: shown)
         } else if isSlide {
-            place = min(max(0, point.x - Self.pill.width / 2), Self.x(of: AppTab.allCases.last ?? tab))
+            x = min(max(0, point.x - Self.pill.width / 2), Self.x(of: AppTab.allCases.last ?? shown))
         }
-        withAnimation(.snappy(duration: 0.18)) {
-            isLifted = true
-            held = place
-        }
+        place = .init(x: x, isLifted: true, moves: .withFinger)
     }
 
     private func settle(on target: AppTab, isTap: Bool) {
-        if target != tab {
+        isHeld = false
+        if target != shown {
             switchTick += 1
-        } else if isTap {
+        } else if isTap, target == tab {
             onReopen()
         }
+        shown = target
+        pageChange?.cancel()
+        let x = Self.x(of: target)
         guard !reduceMotion else {
+            place = .init(x: x, isLifted: false, moves: .atOnce)
             tab = target
             return
         }
-        withAnimation(.snappy(duration: 0.28)) {
-            tab = target
-            held = nil
-        } completion: {
-            withAnimation(.easeOut(duration: 0.16)) { isLifted = false }
+        place = .init(x: x, isLifted: false, moves: .across)
+        guard target != tab else { return }
+        pageChange = Task {
+            try? await Task.sleep(for: Self.travel)
+            if !Task.isCancelled { tab = target }
         }
     }
 
