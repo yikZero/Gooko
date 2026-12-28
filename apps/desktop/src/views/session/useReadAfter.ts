@@ -16,8 +16,11 @@ export function useReadAfter(facts: string | undefined, { asking, loading }: { r
     [],
   );
   useEffect(() => {
-    if (loading || facts === undefined) readFor.current = undefined;
-    if (loading || asking || facts === undefined || readFor.current === facts) return;
+    if (loading || facts === undefined) {
+      readFor.current = undefined;
+      return;
+    }
+    if (asking || readFor.current === facts) return;
     readFor.current = facts;
     onRead();
   }, [facts, asking, loading]);

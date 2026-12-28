@@ -2,7 +2,7 @@
 // Gooko main conversation, the tasks and their sessions, settings.
 
 import * as stylex from "@stylexjs/stylex";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { noop, QueryClientProvider } from "@tanstack/react-query";
 import {
   Activity,
   addTransitionType,
@@ -78,10 +78,8 @@ const client = new GookoClient();
 /** Its messages, and what a session's header and changes start from, unless this window has them. */
 const prefetchConversation = (id: string) => {
   client.prefetch(id);
-  if (client.status !== "connected") return;
-  const info = sessionInfoQuery(client, id);
-  const session = client.conversations.some((c) => c.id === id && c.kind === "session");
-  if (session && queryClient.getQueryData(info.queryKey) === undefined) void queryClient.prefetchQuery(info);
+  if (client.status !== "connected" || !client.conversations.some((c) => c.id === id && c.kind === "session")) return;
+  void queryClient.query({ ...sessionInfoQuery(client, id), staleTime: "static" }).catch(noop);
 };
 
 const LAST_PROJECT = "gooko.lastProject";
