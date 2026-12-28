@@ -54,7 +54,10 @@ export function ScheduleRow({
   return (
     <ContextMenu aria-label={schedule.name} items={menu} onOpenChange={setMenuOpen}>
       <CardRow as="li" flush xstyle={[styles.row, menuOpen && styles.menuOpen, selected && styles.selected]}>
+        {/* Beside the list, not over the row or the tabs above it. */}
         <Tooltip
+          side="left"
+          delay={300}
           disabled={menuOpen}
           content={
             more.length > 0 &&
