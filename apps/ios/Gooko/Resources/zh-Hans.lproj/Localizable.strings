@@ -889,6 +889,8 @@
 "tab.home" = "首页";
 "home.moreAssistants.one" = "还有 %lld 位助手";
 "home.moreAssistants.other" = "还有 %lld 位助手";
+"tasks.moreReplies.one" = "还有 %lld 条";
+"tasks.moreReplies.other" = "还有 %lld 条";
 "tasks.reason.question" = "等你回答";
 "tasks.reason.failed" = "出错了";
 "tasks.reason.todo" = "等你处理";

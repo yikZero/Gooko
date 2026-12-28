@@ -104,13 +104,16 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies.
+/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies,
+/// the first few of many.
 /// Under them, always the same four rows, lead to what needs nothing from them now: what is running (`TaskShelfView`),
 /// what waits to be started (`ToStartView`), what is set aside and what is done.
 struct TasksView: View {
     @Bindable var appState: AppState
 
     @State private var desk = TaskDesk()
+    @State private var showsAllNews = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let tasks = appState.tasks
@@ -118,10 +121,15 @@ struct TasksView: View {
 
         List {
             ForEach(sections, id: \.zone) { section in
+                let isNews = section.zone == .news
+                let shown = isNews && !showsAllNews ? TaskInbox.firstNews(section.tasks) : section.tasks
                 Section {
                     TaskRows(
-                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder,
-                        heading: section.zone == .news ? .reply : nil)
+                        tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder,
+                        heading: isNews ? .reply : nil)
+                    if shown.count < section.tasks.count {
+                        moreRow(section.tasks.count - shown.count)
+                    }
                 } header: {
                     gookoListHeader(TaskText.zoneTitle(section.zone))
                 }
@@ -154,6 +162,20 @@ struct TasksView: View {
         .navigationTitle(L10n.t("home.inbox"))
         .navigationBarTitleDisplayMode(.inline)
         .taskDesk(desk, appState: appState)
+    }
+
+    private func moreRow(_ count: Int) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { showsAllNews = true }
+        } label: {
+            HStack(spacing: GookoList.markGap) {
+                ListRowIcon(icon: .chevronDownMedium)
+                Text(L10n.plural("tasks.moreReplies", count: count))
+                    .font(GookoFont.row)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .gookoLinedRow()
     }
 
     private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {

@@ -889,6 +889,8 @@
 "tab.home" = "Home";
 "home.moreAssistants.one" = "%lld more assistant";
 "home.moreAssistants.other" = "%lld more assistants";
+"tasks.moreReplies.one" = "%lld more reply";
+"tasks.moreReplies.other" = "%lld more replies";
 "tasks.reason.question" = "Needs your answer";
 "tasks.reason.failed" = "Error";
 "tasks.reason.todo" = "Waiting on you";
