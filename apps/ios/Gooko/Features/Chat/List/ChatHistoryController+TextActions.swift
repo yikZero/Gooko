@@ -12,6 +12,13 @@ struct ChatPress {
 }
 
 extension ChatHistoryController {
+    func notifyCopied() { notifyDone(L10n.t("common.copied")) }
+
+    func notifyDone(_ message: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        onDone(message)
+    }
+
     func scrolledSideways(_ row: ChatRowView) { textSelection.scrolledSideways(row) }
 
     func press(at point: CGPoint, of row: ChatRow, _ layout: ChatRowLayout, in view: ChatRowView) -> ChatPress {

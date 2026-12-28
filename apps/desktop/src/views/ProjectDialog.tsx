@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { cardLine } from "@/components/ui/card.styles";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -13,14 +12,14 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconCrossMedium, IconFolder1, IconFolderAddRight, IconMagnifyingGlass } from "@/icons/central";
+import { IconCrossMedium, IconFolder1, IconMagnifyingGlass } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { HostFolder } from "../../../../src/shared/rpc-results.ts";
 import type { GookoClient, ProjectInfo } from "../client.ts";
-import { shortHome } from "../format.ts";
 import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { AddSourceFolderRow, SourceFolderRow } from "./project-settings/SourceFolderRows.tsx";
 
 interface SelectedFolder {
   path: string;
@@ -179,37 +178,20 @@ export function ProjectDialog({
 
           <Card flush>
             {selected.map((folder, index) => (
-              <div key={folder.path} {...stylex.props(sharedStyles.sourceFolderRow, cardLine.row)}>
-                <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
-                <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
-                  <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
-                    {folder.name}
-                  </span>
-                  <span {...stylex.props(sharedStyles.mono, sharedStyles.sourceFolderRowPath)}>{shortHome(folder.path)}</span>
-                </span>
-                <span {...stylex.props(sharedStyles.sourceFolderRowActions)}>
-                  {index === 0 ? (
-                    <StatusText dot={false}>{t("project.primary")}</StatusText>
-                  ) : (
-                    <Button size="sm" variant="ghost" onClick={() => promotePrimary(folder.path)}>
-                      {t("project.makePrimary")}
-                    </Button>
-                  )}
-                  <Tooltip content={t("project.removeFolder")}>
-                    <IconButton icon={IconCrossMedium} size="sm" label={t("project.removeFolder")} title="" onClick={() => removeFolder(folder.path)} />
-                  </Tooltip>
-                </span>
-              </div>
+              <SourceFolderRow key={folder.path} name={folder.name} path={folder.path}>
+                {index === 0 ? (
+                  <StatusText dot={false}>{t("project.primary")}</StatusText>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => promotePrimary(folder.path)}>
+                    {t("project.makePrimary")}
+                  </Button>
+                )}
+                <Tooltip content={t("project.removeFolder")}>
+                  <IconButton icon={IconCrossMedium} size="sm" label={t("project.removeFolder")} title="" onClick={() => removeFolder(folder.path)} />
+                </Tooltip>
+              </SourceFolderRow>
             ))}
-            <button
-              type="button"
-              {...stylex.props(sharedStyles.sourceFolderAddRow, cardLine.row)}
-              aria-expanded={pickerOpen}
-              onClick={() => setPickerOpen((v) => !v)}
-            >
-              <Icon icon={IconFolderAddRight} />
-              <span>{t("project.addFolder")}</span>
-            </button>
+            <AddSourceFolderRow aria-expanded={pickerOpen} onClick={() => setPickerOpen((v) => !v)} />
           </Card>
         </div>
 

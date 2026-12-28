@@ -1,9 +1,7 @@
-import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactElement, useRef, useState } from "react";
 import { Calendar, type CalendarProps, calendarFocus } from "./Calendar.tsx";
-import { away, floatingStyles } from "./floating.tsx";
-import { sx } from "./sx.ts";
+import { Popover } from "./Popover.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
 export type DatePickerProps = Pick<CalendarProps, "value" | "min" | "max" | "onChange"> & {
@@ -25,25 +23,23 @@ export function DatePicker({ trigger, align = "start", tooltip, onChange, "aria-
       <Tooltip content={tooltip} side="bottom" disabled={open}>
         <Popover.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> })} />
       </Tooltip>
-      <Popover.Portal className={sx(floatingStyles.layer)}>
-        <Popover.Positioner side="bottom" align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Popover.Popup
-            ref={popup}
-            data-menu=""
-            aria-label={label}
-            initialFocus={() => calendarFocus(popup.current)}
-            className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}
-          >
-            <Calendar
-              {...calendar}
-              onChange={(day) => {
-                onChange(day);
-                setOpen(false);
-              }}
-            />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Popover.Panel
+        align={align}
+        offset={6}
+        ref={popup}
+        data-menu=""
+        aria-label={label}
+        initialFocus={() => calendarFocus(popup.current)}
+        xstyle={styles.popup}
+      >
+        <Calendar
+          {...calendar}
+          onChange={(day) => {
+            onChange(day);
+            setOpen(false);
+          }}
+        />
+      </Popover.Panel>
     </Popover.Root>
   );
 }

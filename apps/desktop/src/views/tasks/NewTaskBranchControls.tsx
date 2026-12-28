@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
@@ -12,7 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconBranch, IconChevronDownMedium, IconFolder1, IconFolderAddRight, IconImac } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient, ProjectInfo, SessionFolderWorktreeInput } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
@@ -284,7 +285,7 @@ export function NewTaskBranchControls({
               >
                 <Icon icon={IconBranch} className={stylex.props(newTaskPillStyles.pillIcon).className} />
                 <span {...stylex.props(newTaskPillStyles.pillLabel)}>{branchChipLabel}</span>
-                {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
+                {options.worktree && options.skipSetup && <Badge>{t("new.skipSetupShort")}</Badge>}
                 {warmChip && (
                   <span {...stylex.props(styles.pillWarm)} role="img" aria-label={t("new.warmReadyShort")}>
                     <Icon icon={IconBoltFill} size={12} />
@@ -311,7 +312,7 @@ export function NewTaskBranchControls({
                     : t("new.modeWorktreePlain")
                   : t("new.modeLocalPlain")}
               </span>
-              {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
+              {options.worktree && options.skipSetup && <Badge>{t("new.skipSetupShort")}</Badge>}
               <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
             </button>
           )}
@@ -418,15 +419,6 @@ export function NewTaskBranchControls({
 }
 
 const styles = stylex.create({
-  pillTag: {
-    flex: "none",
-    paddingInline: 4,
-    borderRadius: radii.xs,
-    backgroundColor: colors.wash,
-    color: colors.muted,
-    fontSize: fontSize.caption,
-    lineHeight: lineHeight.caption,
-  },
   pillWarm: { display: "inline-flex", flex: "none", color: colors.warn },
   configureList: { display: "flex", flexDirection: "column", gap: 12 },
   configureRow: {

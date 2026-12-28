@@ -53,6 +53,8 @@ struct LinkRulesTests {
             var name: String? = nil
             var line: Int? = nil
             var lineEnd: Int? = nil
+            var prompt: String? = nil
+            var project: String? = nil
 
             init(_ uri: GookoURI) {
                 switch uri {
@@ -67,6 +69,16 @@ struct LinkRulesTests {
                     self.fsKind = fsKind
                     self.line = line
                     self.lineEnd = lineEnd
+                case .task(let id):
+                    kind = "task"
+                    self.id = id
+                case .assistant(let id):
+                    kind = "assistant"
+                    self.id = id
+                case .new(let link):
+                    kind = "new"
+                    prompt = link.prompt
+                    project = link.project
                 case .pending(let targetKind, let name):
                     kind = "pending"
                     self.targetKind = targetKind
@@ -99,5 +111,33 @@ struct LinkRulesTests {
         for item in cases.humanize {
             #expect(GookoURI.humanize(item.markdown, files: cases.files) == item.text, "\(item.why)")
         }
+    }
+
+    @Test("A link's long text is cut and says so, never in the middle of an emoji")
+    func longNewTask() {
+        let fits = String(repeating: "字", count: 8000)
+        #expect(NewTaskLink(prompt: fits, project: nil).cut == false)
+        let more = NewTaskLink(prompt: String(repeating: "a", count: 7999) + "🙂", project: nil)
+        #expect(more.cut)
+        #expect(more.prompt == String(repeating: "a", count: 7999))
+    }
+
+    @Test("A link's project is found by its id before its name, and by its name in any case")
+    func linkedProject() throws {
+        let projects = try JSONDecoder().decode(
+            [ProjectInfo].self,
+            from: Data(
+                #"""
+                [{"id":"p1","title":"p2","path":"/a","folders":[],"git":true,"hasGit":true,"worktree":false,"branchPrefix":""},
+                 {"id":"p2","title":"Acme App","path":"/b","folders":[],"git":true,"hasGit":true,"worktree":false,"branchPrefix":""}]
+                """#.utf8))
+        #expect(NewTaskLink(prompt: nil, project: "p2").project(in: projects)?.id == "p2")
+        #expect(NewTaskLink(prompt: nil, project: "acme app").project(in: projects)?.id == "p2")
+        #expect(NewTaskLink(prompt: nil, project: "other").project(in: projects) == nil)
+        // Before the server's own list is here, one that is not among the kept ones is not missing.
+        let other = NewTaskLink(prompt: nil, project: "other")
+        #expect(other.namedProject(in: projects, all: false) == nil)
+        #expect(other.namedProject(in: projects, all: true) == .missing)
+        #expect(NewTaskLink(prompt: "x", project: nil).namedProject(in: projects, all: true) == nil)
     }
 }

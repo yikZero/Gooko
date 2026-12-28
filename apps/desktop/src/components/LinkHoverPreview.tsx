@@ -19,7 +19,7 @@ import { InlineMark, LinkBrandIcon } from "./LinkBrandIcon.tsx";
 
 type Translator = typeof TranslateFn;
 
-function copyLinkWithToast(href: string, t: Translator): void {
+export function copyLinkWithToast(href: string, t: Translator): void {
   void navigator.clipboard
     .writeText(href)
     .then(() => toast.success(t("common.linkCopied")))

@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Dot } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
@@ -60,10 +61,9 @@ export function SetupChecklist({ client }: { client: GookoClient }) {
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card, local.wrap)} aria-label={t("setup.checklistTitle")}>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("setup.checklistTitle")}</b>
+    <Card as="section" flush xstyle={[settingsStyles.card, local.wrap]} aria-label={t("setup.checklistTitle")}>
+      <CardRow roomy>
+        <RowText title={t("setup.checklistTitle")}>
           <span {...stylex.props(local.list)}>
             {left.map((step) => {
               const skipped = status.skipped.includes(step);
@@ -75,11 +75,11 @@ export function SetupChecklist({ client }: { client: GookoClient }) {
               );
             })}
           </span>
-        </span>
+        </RowText>
         <Button size="sm" loading={busy} onClick={() => void resume()}>
           {t("setup.checklistResume")}
         </Button>
-      </div>
-    </section>
+      </CardRow>
+    </Card>
   );
 }

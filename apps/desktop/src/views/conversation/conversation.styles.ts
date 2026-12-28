@@ -606,11 +606,43 @@ export const conversationStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",
   },
-  receiptPillArrow: {
-    opacity: 0.7,
-  },
   receiptPillAskPending: {
     color: colors.ink,
+  },
+  // What a turn kept: words only, lighter than the answer over them.
+  receiptLine: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: "100%",
+    height: controlHeight.sm,
+    marginInlineEnd: 6,
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: radii.sm,
+    backgroundColor: "transparent",
+    color: colors.muted,
+    fontSize: fontSize.small,
+    lineHeight: lineHeight.small,
+  },
+  receiptLineLive: {
+    color: { default: colors.muted, ":hover": colors.ink, ":focus-visible": colors.ink },
+    transitionProperty: "color",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: "ease",
+  },
+  receiptLineIcon: {
+    flexShrink: 0,
+    color: colors.faint,
+  },
+  receiptLineArrow: {
+    flexShrink: 0,
+    marginInlineStart: -2,
+    color: colors.faint,
+    opacity: { default: 0, [stylex.when.ancestor(":hover")]: 1, [stylex.when.ancestor(":focus-visible")]: 1 },
+    transitionProperty: "opacity",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: "ease",
   },
 
   // Inline decision receipt card (merged into the assistant turn that asked)
@@ -960,6 +992,40 @@ export const conversationStyles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.ink,
+  },
+  receiptChanges: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    fontSize: fontSize.small,
+    lineHeight: lineHeight.small,
+    color: colors.ink,
+  },
+  receiptChange: {
+    display: "flex",
+    gap: 12,
+  },
+  receiptChangeLong: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  },
+  receiptChangeLabel: {
+    flexShrink: 0,
+    color: colors.muted,
+  },
+  receiptChangeValue: {
+    flex: 1,
+    minWidth: 0,
+    textAlign: "end",
+    overflowWrap: "anywhere",
+  },
+  receiptChangeFrom: {
+    color: colors.muted,
+  },
+  receiptChangeText: {
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
   },
   receiptPreviewDiffs: {
     display: "flex",

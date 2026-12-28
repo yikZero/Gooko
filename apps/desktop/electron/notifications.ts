@@ -1,10 +1,14 @@
 // Desktop notifications, the Dock's number (the server's, src/server-badges.ts), and avatar
-// PNG resolution/caching (Electron main). Which notification to show, with what words, is the server's decision (src/push/routing.ts): it sends `notify` and this draws it.
-import { createHash } from "node:crypto";
+// PNG resolution/caching (Electron main). Which notification to show, with what words, and what can be sent from it, is
+// the server's decision (src/push/routing.ts, src/push/notice.ts): it sends `notify` and this draws it.
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { App, Notification as ElectronNotification, NativeImage } from "electron";
+import type { App, Notification as ElectronNotification, NativeImage, NotificationConstructorOptions } from "electron";
+import type { DesktopNotification, NotificationReply } from "../../../src/protocol.ts";
 import { handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
+import { say } from "./main-text.ts";
+import type { NotificationAnswer } from "./notification-replies.ts";
 import type { WindowState } from "./window-state.ts";
 
 const PRESETS: ReadonlySet<string> = new Set(["gooko"]);
@@ -40,14 +44,26 @@ interface AvatarImage {
   isEmpty?(): boolean;
 }
 
-/** A notification as the server sends it (`notify`). */
-export interface DesktopNotification {
-  conversationId: string;
-  title: string;
-  body: string;
-  quiet?: boolean;
-  timeSensitive?: boolean;
+/**
+ * How many buttons macOS shows on every notification: a banner has only the first two of its actions
+ * (UNNotificationCategory.actions). A question with more choices is answered in writing, so none is ever left out unseen.
+ */
+const MAX_BUTTONS = 2;
+
+/** Electron takes buttons or a reply field, not both (docs/api/structures/notification-action). */
+function replyOptions(
+  body: string,
+  reply: NotificationReply | undefined,
+): Pick<NotificationConstructorOptions, "body" | "hasReply" | "replyPlaceholder" | "actions"> {
+  if (!reply) return { body };
+  const options = reply.question?.options ?? [];
+  if (options.length > 0 && options.length <= MAX_BUTTONS) return { body, actions: options.map((text) => ({ type: "button" as const, text })) };
+  return { body: options.length > 0 ? `${body}\n${options.join(" / ")}` : body, hasReply: true, replyPlaceholder: say("replyPlaceholder") };
 }
+
+/** The conversation a notification of this app is about, from its identifier; a run before this one may have shown it. */
+const conversationOfNotification = (identifier: unknown): string | undefined =>
+  typeof identifier === "string" ? /^([^:]+):[0-9a-f-]{36}$/.exec(identifier)?.[1] : undefined;
 
 /** Deterministic 32-bit FNV-1a hex digest shared with renderer (`notificationAvatars.ts`) for avatar cache keys. */
 export function fnv1aHex(input: string): string {
@@ -182,6 +198,8 @@ export function createNotificationController(deps: {
   isFocused: () => boolean;
   viewing?: () => string | undefined;
   onOpenConversation: (conversationId: string) => void;
+  /** Only on macOS, where a notification can be answered and stays in Notification Center when the app quits. */
+  onAnswer?: (answer: NotificationAnswer) => void;
 }) {
   const shown = new Set<ElectronNotification>();
   /** This Mac's choice: notifications on or off (reported to the server as `canNotify`). */
@@ -196,6 +214,35 @@ export function createNotificationController(deps: {
       });
     }
     return avatarStore;
+  };
+
+  /** One this run showed or an earlier one left. Only this run's knows the card it asks about: on the others a choice opens the conversation. */
+  const listen = (note: ElectronNotification, conversationId: string, reply?: NotificationReply): void => {
+    const question = reply?.question;
+    const open = () => {
+      shown.delete(note);
+      deps.onOpenConversation(conversationId);
+    };
+    shown.add(note);
+    note.on("close", () => shown.delete(note));
+    note.on("click", open);
+    note.on("reply", (details) => {
+      shown.delete(note);
+      deps.onAnswer?.({ conversationId, text: details.reply, ...(question ? { question } : {}) });
+    });
+    note.on("action", (details) => {
+      const text = question?.options[details.actionIndex];
+      if (text === undefined) return open();
+      shown.delete(note);
+      deps.onAnswer?.({ conversationId, text, question, chosen: true });
+    });
+  };
+
+  const present = (conversationId: string, options: NotificationConstructorOptions, reply?: NotificationReply): void => {
+    const id = deps.onAnswer ? { id: `${conversationId}:${randomUUID()}` } : {};
+    const note = new deps.Notification({ ...id, ...options, groupId: conversationId });
+    listen(note, conversationId, reply);
+    note.show();
   };
 
   return {
@@ -226,21 +273,43 @@ export function createNotificationController(deps: {
       const conversation = (lists.conversations ?? []).find((c) => c?.id === notification.conversationId);
       const avatar = isLongTermAssistant(conversation) ? describeAssistant(conversation, lists.assistants ?? []).avatar : { preset: "gooko" };
       const icon = getAvatarStore().resolve(avatar);
-      const note = new deps.Notification({
-        title: notification.title,
-        body: typeof notification.body === "string" ? notification.body : "",
-        groupId: notification.conversationId,
-        // The person's quiet hours: no sound (the phone gets the same event silently); an emergency always sounds.
-        silent: notification.quiet === true && !urgent,
-        ...(icon ? { icon } : {}),
-      });
-      shown.add(note);
-      note.on("close", () => shown.delete(note));
-      note.on("click", () => {
-        shown.delete(note);
-        deps.onOpenConversation(notification.conversationId);
-      });
-      note.show();
+      const body = typeof notification.body === "string" ? notification.body : "";
+      const reply = deps.onAnswer ? notification.reply : undefined;
+      present(
+        notification.conversationId,
+        {
+          title: notification.title,
+          ...replyOptions(body, reply),
+          // The person's quiet hours: no sound (the phone gets the same event silently); an emergency always sounds.
+          silent: notification.quiet === true && !urgent,
+          ...(icon ? { icon } : {}),
+        },
+        reply,
+      );
+    },
+    /**
+     * Says that an answer from a notification was not sent, and where it is: in the input box, or on its way there while
+     * the server cannot be reached (`offline`). Also with notifications off: it follows what the person just did.
+     */
+    showNotSent({ conversationId, chosen }: NotificationAnswer, reason?: string, offline = false): void {
+      const hint = say(chosen ? "choiceNotSentHint" : offline ? "replyNotSentLater" : "replyNotSentHint");
+      const body = chosen ? (reason ?? hint) : [reason, hint].filter(Boolean).join("\n");
+      present(conversationId, { title: say("replyNotSent"), body });
+    },
+    /** This Mac is no longer that person's: nothing of theirs stays to be read or answered. */
+    clear(): void {
+      for (const note of shown) note.close();
+      shown.clear();
+      if (deps.onAnswer) deps.Notification.removeAll();
+    },
+    /** What an earlier run left in Notification Center answers here, and so does the one that started the app (`launch`). */
+    async takeOver(launch: unknown): Promise<void> {
+      if (!deps.onAnswer) return;
+      const { identifier, userText }: { identifier?: unknown; userText?: unknown } = launch && typeof launch === "object" ? launch : {};
+      const conversationId = conversationOfNotification(identifier);
+      if (conversationId && typeof userText === "string" && userText.trim()) deps.onAnswer({ conversationId, text: userText });
+      else if (conversationId) deps.onOpenConversation(conversationId);
+      for (const note of await deps.Notification.getHistory()) if (note.groupId) listen(note, note.groupId);
     },
     registerIpc({
       ipcMain,

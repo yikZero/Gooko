@@ -3,9 +3,9 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
+import { CardRow } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu, DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
-import type { XStyle } from "@/components/ui/sx";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconDotGrid1x3Horizontal } from "@/icons/central";
 import { menuRowMarker } from "@/theme/markers.stylex";
@@ -18,24 +18,23 @@ interface MenuRowProps {
   name: string;
   /** None: a plain row. */
   items: DropdownMenuItem[];
-  divided?: boolean;
   disabled?: boolean;
   /** Before the "···". */
   controls?: ReactNode;
-  xstyle?: XStyle;
+  xstyle?: stylex.StyleXStyles;
   children: ReactNode;
 }
 
-export function MenuRow({ name, items, divided, disabled, controls, xstyle, children }: MenuRowProps) {
+export function MenuRow({ name, items, disabled, controls, xstyle, children }: MenuRowProps) {
   const [held, setHeld] = useState(false);
   const row = (
-    <div {...stylex.props(menuRowMarker, settingsStyles.row, divided && settingsStyles.rowDivider, xstyle, held && styles.held)}>
+    <CardRow roomy xstyle={[menuRowMarker, xstyle, held && styles.held]}>
       {children}
       <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>
         {controls}
         <RowMenu name={name} items={items} disabled={disabled} />
       </span>
-    </div>
+    </CardRow>
   );
   if (items.length === 0 || disabled) return row;
   return (

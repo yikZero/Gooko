@@ -55,6 +55,12 @@ const TEXT = {
   rendererCrashedMessage: { en: "The window keeps crashing", "zh-CN": "窗口反复崩溃" },
   rendererCrashedReload: { en: "Reload", "zh-CN": "重新加载" },
   rendererCrashedClose: { en: "Close window", "zh-CN": "关闭窗口" },
+  // Answering a notification (notifications.ts); iOS says the same (`push.reply…`).
+  replyPlaceholder: { en: "Message", "zh-CN": "消息" },
+  replyNotSent: { en: "Couldn’t send your reply", "zh-CN": "回复没有发出" },
+  replyNotSentHint: { en: "Open Gooko to look it over and send it from the input box", "zh-CN": "已放进输入框，打开 Gooko 查看并发送" },
+  replyNotSentLater: { en: "It will be in the input box once Gooko is connected again", "zh-CN": "重新连接后会放进输入框" },
+  choiceNotSentHint: { en: "Open Gooko to answer", "zh-CN": "打开 Gooko 回答" },
   // The application menu (menu.ts).
   menuAbout: (app: string) => ({ en: `About ${app}`, "zh-CN": `关于 ${app}` }),
   menuSettings: { en: "Settings…", "zh-CN": "设置…" },
@@ -89,6 +95,7 @@ const TEXT = {
   menuFront: { en: "Bring All to Front", "zh-CN": "前置全部窗口" },
   menuHelp: { en: "Help", "zh-CN": "帮助" },
   menuRepository: (app: string) => ({ en: `${app} on GitHub`, "zh-CN": `${app} 的 GitHub 仓库` }),
+  menuNewTask: { en: "New task", "zh-CN": "新建任务" },
   menuReportIssue: { en: "Report an Issue…", "zh-CN": "报告问题…" },
 };
 

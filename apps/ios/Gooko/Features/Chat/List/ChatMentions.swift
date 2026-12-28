@@ -339,11 +339,7 @@ extension ChatHistoryController {
         if let gooko = GookoURI.parse(url.absoluteString) {
             return openGookoURI(gooko, rowId: rowId)
         }
-        if let mentioned = ChatMention.conversationId(from: url) {
-            // The home screen's navigation goes there, so that Back returns here.
-            if mentioned != viewModel.id { appState.pendingMentionConversationId = mentioned }
-            return
-        }
+        if let mentioned = ChatMention.conversationId(from: url) { return openConversation(mentioned) }
         guard let resolved = ChatMarkdown.openableURL(from: url) else { return }
         UIApplication.shared.open(resolved, options: [:], completionHandler: nil)
     }

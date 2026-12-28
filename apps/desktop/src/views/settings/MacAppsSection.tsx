@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ScopeToggle, scopeText } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
+import { Card, RowLine, RowText } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { IconCalendar1, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
@@ -33,7 +34,7 @@ const styles = stylex.create({
   // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
   // The shadow is the edge of a white one on the white card.
   appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
-  trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 },
+  trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, minWidth: 0, maxWidth: "100%" },
 });
 
 function AppRow({
@@ -41,7 +42,6 @@ function AppRow({
   image,
   name,
   hint,
-  divided,
   meta,
   controls,
   children,
@@ -50,14 +50,12 @@ function AppRow({
   image?: string;
   name: string;
   hint: string;
-  divided?: boolean;
   meta?: string;
   controls?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <DrawerRow
-      divided={divided}
       icon={
         image ? (
           <img {...stylex.props(styles.appIcon)} src={image} alt="" />
@@ -68,12 +66,9 @@ function AppRow({
         )
       }
       label={
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{name}</b>
-          <small {...stylex.props(settingsStyles.labelDesc)} aria-live="polite">
-            {hint}
-          </small>
-        </span>
+        <RowText title={name}>
+          <RowLine aria-live="polite">{hint}</RowLine>
+        </RowText>
       }
       meta={meta}
       controls={controls}
@@ -125,13 +120,13 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
     return (
       <section aria-label={t("macApps.title")}>
         {header}
-        <div {...stylex.props(settingsStyles.card)}>
+        <Card flush xstyle={settingsStyles.card}>
           <AppRow
             icon={IconCalendar1}
             name={t("macApps.both")}
             hint={status.unavailable === "mac" ? t("macApps.needsMac", { host }) : isLocal ? t("macApps.needsApp") : t("macApps.needsAppRemote", { host })}
           />
-        </div>
+        </Card>
       </section>
     );
   }
@@ -172,8 +167,8 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
   return (
     <section aria-label={t("macApps.title")}>
       {header}
-      <div {...stylex.props(settingsStyles.card)}>
-        {only.map((id, index) => {
+      <Card flush xstyle={settingsStyles.card}>
+        {only.map((id) => {
           const app = status.apps[id];
           const { enabled, scopes } = app.settings;
           const name = t(`macApps.${id}`);
@@ -185,7 +180,6 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
               image={icons?.[id]}
               name={name}
               hint={gap?.text ?? t(`macApps.${id}Hint`)}
-              divided={index > 0}
               meta={scopeText(t, scopes)}
               controls={
                 <>
@@ -229,7 +223,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
             </AppRow>
           );
         })}
-      </div>
+      </Card>
     </section>
   );
 }

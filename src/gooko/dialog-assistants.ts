@@ -1,13 +1,16 @@
 // Assistant, identity, user-context, and member-messaging bridge dialog handlers.
 import { randomBytes } from "node:crypto";
-import { assistantDir, readAssistant, saveUserContext, userContextSoftWarning, userFile } from "../assistant.ts";
+import { assistantDir, readAssistant, readUserContext, saveUserContext, userContextSoftWarning, userFile } from "../assistant.ts";
 import { describeAvatar } from "../avatar-spec.ts";
 import { clientError } from "../client-errors.ts";
 import { mainOf } from "../people.ts";
+import { profileChanges } from "../receipt-changes.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { requestNote } from "../sessions/news.ts";
+import { loadPersonSettings } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
+import { FOR_PERSON } from "../shared/receipts.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { findPerson, identitySaved, memberMessage, memberMessageAllowed, noSuchAssistant } from "./dialog-access.ts";
@@ -186,6 +189,8 @@ export async function handleAssistantDialog(
     }
     case "save_user_context": {
       if (typeof input.content !== "string") throw new Error("content must be a string");
+      const before = readUserContext(ctx.home, row.userId);
+      const languageBefore = loadPersonSettings(ctx.home, row.userId).replyLanguage;
       saveUserContext(ctx.home, row.userId, input.content);
       const language = saveReplyLanguage(ctx.home, row.userId, input.reply_language);
       const warning = userContextSoftWarning(input.content);
@@ -195,6 +200,9 @@ export async function handleAssistantDialog(
         ...(warning ? { warning } : {}),
         ...(language !== undefined ? { reply_language: language || "(the language they write in)" } : {}),
         note: "Saved to USER.md. Takes effect on the next turn in this conversation and in new coding sessions.",
+        [FOR_PERSON]: {
+          changes: profileChanges(before, input.content, language === undefined ? undefined : { before: languageBefore, after: language }),
+        },
       };
     }
     default:

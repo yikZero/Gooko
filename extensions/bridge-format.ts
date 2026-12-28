@@ -1,5 +1,6 @@
 // Serialization, size guarding, and error-status tracking for Gooko bridge tool results.
 import { safeSlice } from "../src/shared/message-format.ts";
+import { FOR_PERSON } from "../src/shared/receipts.ts";
 
 export const MAX_BRIDGE_JSON_CHARS = 32_000;
 
@@ -32,13 +33,20 @@ export function serializeBridgeJson(value: unknown, maxChars = MAX_BRIDGE_JSON_C
   return `${safeSlice(text, 0, maxChars)}\n… (truncated ${omitted} chars; narrow your query or pass specific tool names/filters)`;
 }
 
+/** What the model reads of an answer: all but what is for the person only, which stays in the result's details. */
+function forModel(value: unknown): unknown {
+  if (!value || typeof value !== "object" || !(FOR_PERSON in value)) return value;
+  const { [FOR_PERSON]: _shown, ...rest } = value;
+  return rest;
+}
+
 /** Builds a standard text tool result and marks failed bridge payloads so `tool_result` sets `isError: true`. */
 export function formatBridgeJson(value: unknown, maxChars = MAX_BRIDGE_JSON_CHARS): { content: { type: "text"; text: string }[]; details: unknown } {
   const details = value ?? { error: "no Gooko host" };
   if (isBridgeErrorValue(details) && typeof details === "object" && details !== null) {
     failedBridgeDetails.add(details);
   }
-  return { content: [{ type: "text", text: serializeBridgeJson(details, maxChars) }], details };
+  return { content: [{ type: "text", text: serializeBridgeJson(forModel(details), maxChars) }], details };
 }
 
 /** Marks a media tool result's details object if it represents a bridge error. */

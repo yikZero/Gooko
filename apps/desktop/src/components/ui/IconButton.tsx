@@ -15,27 +15,45 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children"> 
   iconSize?: IconSize;
   /** A toggle: sets aria-pressed and keeps it looking pressed while true. */
   pressed?: boolean;
+  /** What it does is under way (a refresh): the icon turns, and it cannot be pressed. */
+  loading?: boolean;
   xstyle?: XStyle;
 };
 
 /** A square, quiet button that is only an icon; a soft wash on hover. */
-export function IconButton({ icon, label, size = "md", iconSize = 16, pressed, title, className, xstyle, type = "button", ...rest }: IconButtonProps) {
+export function IconButton({
+  icon,
+  label,
+  size = "md",
+  iconSize = 16,
+  pressed,
+  loading,
+  disabled,
+  title,
+  className,
+  xstyle,
+  type = "button",
+  ...rest
+}: IconButtonProps) {
   const tip = title ?? label;
   const button = (
     <button
       type={type}
+      disabled={disabled || loading}
       {...rest}
       {...withClass(className, stylex.props(styles.button, size === "sm" && styles.sm, pressed && styles.pressed, xstyle))}
       aria-label={label}
       aria-pressed={pressed}
     >
-      <span {...stylex.props(styles.icon)} style={{ width: iconSize, height: iconSize }} aria-hidden="true">
+      <span {...stylex.props(styles.icon, loading && styles.turning)} style={{ width: iconSize, height: iconSize }} aria-hidden="true">
         <Glyph icon={icon} size={iconSize} />
       </span>
     </button>
   );
   return tip ? <Tooltip content={tip}>{button}</Tooltip> : button;
 }
+
+const turn = stylex.keyframes({ to: { transform: "rotate(1turn)" } });
 
 const ENABLED_HOVER = ":hover:not(:disabled)";
 
@@ -65,4 +83,10 @@ const styles = stylex.create({
   sm: { width: controlHeight.sm, height: controlHeight.sm },
   pressed: { backgroundColor: colors.chipHover, color: colors.ink },
   icon: { display: "grid", placeItems: "center", pointerEvents: "none" },
+  turning: {
+    animationName: { default: turn, "@media (prefers-reduced-motion: reduce)": "none" },
+    animationDuration: "850ms",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
+  },
 });

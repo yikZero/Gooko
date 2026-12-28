@@ -47,9 +47,10 @@ interface Snap {
 
 const { GookoClient } = await (async () => {
   const g = globalThis as Record<string, unknown>;
-  if (!g.document) g.document = { documentElement: {} };
+  if (!g.document) g.document = { documentElement: { dataset: {} } };
   if (!g.localStorage) g.localStorage = { getItem: () => "en" };
   if (!g.window) g.window = { addEventListener() {} };
+  if (!navigator.languages) Object.defineProperty(navigator, "languages", { value: ["en"], configurable: true });
   return await import("../../apps/desktop/src/client.ts");
 })();
 

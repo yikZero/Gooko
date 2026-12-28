@@ -7,7 +7,7 @@ import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardRow } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardRow, RowText } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
@@ -16,9 +16,11 @@ import { AlertDialog, Dialog } from "@/components/ui/Dialog";
 import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
+import { FoldBox } from "@/components/ui/FoldBox";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
+import { Notice } from "@/components/ui/Notice";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { Progress } from "@/components/ui/Progress";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -233,6 +235,7 @@ function Marks() {
 }
 
 function Cards() {
+  const [open, setOpen] = useState(true);
   return (
     <div {...stylex.props(styles.columns)}>
       <Card>
@@ -249,15 +252,22 @@ function Cards() {
       </Card>
       <Card flush>
         <CardRow roomy>
-          <span {...stylex.props(styles.grow)}>Quiet hours</span>
+          <RowText title="Quiet hours" description="Nothing makes a sound from 22:00 to 8:00" />
           <Switch defaultChecked aria-label="Quiet hours" />
         </CardRow>
         <CardRow roomy>
-          <span {...stylex.props(styles.grow)}>Sounds</span>
+          <RowText title="Sounds" off error="This computer has no sound output" />
           <Switch aria-label="Sounds" />
         </CardRow>
       </Card>
       <Card quiet>Calm and short. Says what is stuck first.</Card>
+      <FoldBox title="Advanced" open={open} onToggle={() => setOpen((v) => !v)}>
+        <CardRow>What most people leave as it is</CardRow>
+      </FoldBox>
+      <Notice>This folder is not under Git, so there are no branches to choose from.</Notice>
+      <Notice problem detail="connect ECONNREFUSED 192.168.1.4:8080">
+        The proxy did not answer.
+      </Notice>
       <EmptyState title="Nothing here yet" text="What it finds will be listed here." action={<Button variant="secondary">Look again</Button>} />
     </div>
   );
@@ -342,7 +352,6 @@ export const CONTROL_SECTIONS: readonly Section[] = [
 
 const styles = stylex.create({
   stack: { display: "grid", gap: 16 },
-  grow: { flex: 1, minWidth: 0 },
   line: { display: "flex", alignItems: "center", gap: 16, minWidth: 0 },
   name: { flexShrink: 0, width: 88, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minWidth: 0 },

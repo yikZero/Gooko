@@ -4,12 +4,12 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconClock, IconDotGrid1x3Horizontal, IconPause, IconPlusLarge } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../client.ts";
@@ -23,6 +23,7 @@ import { routineStyles as styles } from "./routines/routines.styles.ts";
 import { lastDays, runDays } from "./routines/runDays.ts";
 import { ScheduleList } from "./routines/ScheduleRow.tsx";
 import { useRoutineList } from "./routines/useRoutineList.tsx";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { RoutinesSkeleton } from "./settings/PageSkeletons.tsx";
 import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader } from "./settings/SettingsHeader.tsx";
@@ -113,17 +114,7 @@ export function RoutinesSettingsView({
       {loading || history.isPending ? (
         <RoutinesSkeleton label={t("chat.loading")} />
       ) : error ? (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => void refetch()}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={error} onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={IconClock}
@@ -139,17 +130,14 @@ export function RoutinesSettingsView({
       ) : (
         <div {...stylex.props(styles.proStack)}>
           {allPaused && (
-            <section {...stylex.props(settingsStyles.card)} aria-label={t("routines.allPausedTitle")}>
-              <div {...stylex.props(settingsStyles.row)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("routines.allPausedTitle")}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("routines.pauseAllDesc")}</small>
-                </span>
+            <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("routines.allPausedTitle")}>
+              <CardRow roomy>
+                <RowText title={t("routines.allPausedTitle")} description={t("routines.pauseAllDesc")} />
                 <Button size="sm" variant="secondary" loading={pausing !== undefined} disabled={!controller.snapshot} onClick={() => void pauseAll(false)}>
                   {t("routines.resume")}
                 </Button>
-              </div>
-            </section>
+              </CardRow>
+            </Card>
           )}
           {owners.length > 1 && (
             <SegmentedControl
@@ -202,11 +190,10 @@ function Folded({ title, count, startsOpen = false, children }: { title: string;
   const [open, setOpen] = useState(startsOpen);
   return (
     <div>
-      <button type="button" {...stylex.props(styles.endedToggle)} aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+      <TextButton open={open} xstyle={styles.endedToggle} onClick={() => setOpen((was) => !was)}>
         <span>{title}</span>
         <span {...stylex.props(styles.endedCount)}>{count}</span>
-        <FoldChevron open={open} />
-      </button>
+      </TextButton>
       {open && (
         <Card flush>
           <ScheduleList label={title}>{children}</ScheduleList>

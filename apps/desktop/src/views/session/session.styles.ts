@@ -9,10 +9,6 @@ const prSignalPulse = stylex.keyframes({
   "100%": { opacity: 1 },
 });
 
-const spinAnim = stylex.keyframes({
-  to: { transform: "rotate(360deg)" },
-});
-
 export const sessionStyles = stylex.create({
   // SessionDetails shell
   details: {
@@ -517,15 +513,6 @@ export const sessionStyles = stylex.create({
     paddingRight: 10,
     paddingBottom: 10,
     paddingLeft: 10,
-  },
-  spinIcon: {
-    animationName: {
-      default: spinAnim,
-      [REDUCED_MOTION]: "none",
-    },
-    animationDuration: "850ms",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
   },
 
   // Changes tab (SessionChangesTab)

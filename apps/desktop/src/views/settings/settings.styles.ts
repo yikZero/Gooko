@@ -1,12 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, focusRing, fontSize, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
-
-const spinAnim = stylex.keyframes({
-  to: { transform: "rotate(360deg)" },
-});
+import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const MOBILE = "@media (max-width: 900px)" as const;
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 export const settingsStyles = stylex.create({
   settings: {
@@ -74,42 +69,10 @@ export const settingsStyles = stylex.create({
     lineHeight: lineHeight.body,
     color: colors.muted,
   },
-  // The look of `Card flush`, its rows that of `CardRow roomy` (components/ui/Card.tsx).
-  card: {
-    position: "relative",
-    marginTop: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    boxShadow: shadows.card,
-    overflow: "clip",
-  },
+  /** A `Card` of rows under its heading. */
+  card: { marginTop: 12 },
   cardFlushTop: {
     marginTop: 0,
-  },
-  row: {
-    display: "flex",
-    flexDirection: { default: "row", [MOBILE]: "column" },
-    alignItems: { default: "center", [MOBILE]: "stretch" },
-    justifyContent: "space-between",
-    gap: { default: 20, [MOBILE]: 10 },
-    minHeight: 60,
-    paddingTop: 12,
-    paddingRight: 16,
-    paddingBottom: 12,
-    paddingLeft: 16,
-  },
-  rowDivider: {
-    position: "relative",
-    "::before": {
-      content: '""',
-      position: "absolute",
-      top: 0,
-      insetInline: 16,
-      borderTopWidth: 0.5,
-      borderTopStyle: "solid",
-      borderTopColor: colors.lineStrong,
-      pointerEvents: "none",
-    },
   },
   rowMain: {
     display: "flex",
@@ -118,37 +81,10 @@ export const settingsStyles = stylex.create({
     minWidth: 0,
     flex: 1,
   },
-  label: {
-    display: "grid",
-    gap: 2,
-    minWidth: 0,
-  },
-  labelTitle: {
-    display: "inline-flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 6,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    fontWeight: 500,
-    color: colors.strong,
-    overflowWrap: "anywhere",
-    transitionProperty: "color",
-    transitionDuration: motion.base,
-    transitionTimingFunction: "ease",
-  },
-  /** Something switched off: its name as quiet as what stands under it, and still readable. */
-  labelTitleOff: { color: colors.muted },
   labelVersion: {
     userSelect: "text",
     fontWeight: 400,
     color: colors.muted,
-  },
-  labelDesc: {
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-    overflowWrap: "anywhere",
   },
   /** Several facts on one line, set apart by space. */
   facts: { display: "flex", flexWrap: "wrap", columnGap: 12 },
@@ -257,26 +193,7 @@ export const settingsStyles = stylex.create({
     gap: 8,
     marginTop: 12,
   },
-  providerHead: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    width: "100%",
-    minHeight: 54,
-    paddingBlock: 0,
-    paddingInline: 16,
-    borderWidth: 0,
-    outlineOffset: focusRing.inside,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    textAlign: "left",
-    color: colors.strong,
-    transitionProperty: "background-color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
-  },
+  providerHead: { gap: 10, minHeight: 54, paddingBlock: 0, paddingInline: 16, color: colors.strong },
   providerHeadTitle: {
     flex: 1,
     minWidth: 0,
@@ -293,16 +210,11 @@ export const settingsStyles = stylex.create({
   },
   moreModels: {
     display: "block",
-    width: "100%",
     minHeight: 40,
-    paddingInline: 16,
-    borderWidth: 0,
-    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    paddingBlock: 0,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
-    textAlign: "start",
     color: { default: colors.muted, ":hover": colors.ink },
-    outlineOffset: focusRing.inside,
   },
   headSearch: {
     width: 220,
@@ -327,26 +239,8 @@ export const settingsStyles = stylex.create({
     textAlign: { default: "right", [MOBILE]: "left" },
     maxWidth: { default: 340, [MOBILE]: "none" },
   },
-  noteBox: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 0,
-    marginInline: 0,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairlineInset,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-  },
-  noteBoxIcon: {
-    flexShrink: 0,
-    color: colors.faint,
-  },
+  /** A `Notice` under a card or a heading. */
+  notice: { marginTop: 12 },
   errorText: {
     userSelect: "text",
     color: colors.ink,
@@ -356,28 +250,9 @@ export const settingsStyles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
   },
-  rowBtn: {
-    width: "100%",
-    borderWidth: 0,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    textAlign: "left",
-    outlineOffset: focusRing.inside,
-    transitionProperty: "background-color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
-  },
   rowChevron: {
     flexShrink: 0,
     color: colors.faint,
-  },
-  spinIcon: {
-    animationName: { default: spinAnim, [REDUCED_MOTION]: "none" },
-    animationDuration: "850ms",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
   },
   capBar: {
     marginBottom: 16,

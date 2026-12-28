@@ -54,6 +54,15 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
         self.preview = preview
     }
 
+    /// Whether a turn shows it: not the memory notes the assistant keeps as it goes (a line under nearly every turn is
+    /// noise), nor what it deleted (its steps say so). The desktop's `isShownInTurn`.
+    public var isShownInTurn: Bool {
+        switch kind {
+        case .memory, .actionDelete, .skillDelete, .scheduleDelete: false
+        case .profile, .project, .action, .skill, .schedule: true
+        }
+    }
+
     /// The receipt's line: "已记住 memory/notes.md" / "Remembered memory/notes.md". A project is said by the name the
     /// app knows for its id.
     public func words(_ names: StepNames = StepNames()) -> String {
@@ -81,12 +90,17 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
 /// The receipts of one turn as shown (src/shared/receipts.ts `latestReceipts`, test/fixtures/turn-assembly.json).
 public enum TurnReceipts {
     /// What a turn's calls kept, from the receipts on its tool steps: one for each thing changed (`key`), at the place
-    /// of its first call. The last one given stands for them all: the server joined those before it.
+    /// of its first call. The last one given stands for them all: the server joined those before it. Of something saved
+    /// and then deleted only the deletion is left.
     public static func of(_ segments: [TurnSegment]) -> [ToolReceipt] {
         var out: [ToolReceipt] = []
         for case .process(_, let steps) in segments {
             for case .tool(_, _, _, _, _, _, let detail?) in steps {
                 guard let receipt = detail.receipt else { continue }
+                if receipt.kind.rawValue.hasSuffix("-delete") {
+                    let saved = receipt.key.replacingOccurrences(of: "-delete:", with: ":")
+                    out.removeAll { $0.key == saved }
+                }
                 if let at = out.firstIndex(where: { $0.key == receipt.key }) {
                     out[at] = receipt
                 } else {

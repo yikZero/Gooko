@@ -1,9 +1,9 @@
 // The page in place of the workspace while this app and the server are of two versions (src/protocolCompat.ts): which one
 // to update, with only that one's update. The workspace comes back by itself once the server says hello in this version.
 
-import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { Card } from "@/components/ui/Card";
 import { TextButton } from "@/components/ui/TextButton";
 import { type GookoClient, useClient } from "../client.ts";
 import { useClock } from "../clock.ts";
@@ -49,9 +49,9 @@ function AppOlder() {
     <>
       <OnboardingHead title={t("compat.appOlder")} subtitle={t("compat.appOlderDesc")} />
       {update && (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("update.sectionTitle")}>
           <AppUpdateRows update={update} notes={false} />
-        </section>
+        </Card>
       )}
     </>
   );
@@ -85,9 +85,9 @@ function ServerOlder({ client }: { client: GookoClient }) {
     <>
       <OnboardingHead title={t("compat.serverOlder")} subtitle={what} />
       {admin && update.shown && (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
-          <ServerUpdateRow client={client} update={update} divided={false} />
-        </section>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("update.sectionTitle")}>
+          <ServerUpdateRow client={client} update={update} />
+        </Card>
       )}
     </>
   );

@@ -22,8 +22,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconBubble2, IconChevronRightMedium } from "@/icons/central";
+import { IconBubble2 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
@@ -41,7 +40,7 @@ import { coversSeq } from "../historyMerge.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
-import { isShownInTurn, receiptLabel, shownReceipts } from "../receipts.ts";
+import { isShownInTurn, shownReceipts } from "../receipts.ts";
 import { assembleTurnBase, mergeTurnDraft, type RunningTools, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../turnAssembly.ts";
 import { flattenFoldedTimeline, foldTurnSegments } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
@@ -58,9 +57,10 @@ import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { pendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
-import { AskPreviewContent, answerTo, DecisionReceipt, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { AskPreviewContent, answerTo, DecisionReceipt } from "./conversation/PreviewCards.tsx";
 import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
+import { ReceiptLine } from "./conversation/ReceiptLine.tsx";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
 import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
 import {
@@ -407,56 +407,9 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               </HoverCard>
             );
           })}
-          {receipts.map((receipt) => {
-            const label = receiptLabel(t, receipt);
-            const pill =
-              receipt.section && onOpenSettings ? (
-                <button
-                  key={receipt.key}
-                  type="button"
-                  {...stylex.props(styles.receiptPill, styles.receiptPillLink)}
-                  onClick={() => onOpenSettings(receipt.section!)}
-                >
-                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
-                  <span>{label}</span>
-                  <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
-                </button>
-              ) : receipt.preview ? (
-                <button key={receipt.key} type="button" {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>
-                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
-                  <span>{label}</span>
-                </button>
-              ) : (
-                <span key={receipt.key} {...stylex.props(styles.receiptPill)}>
-                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
-                  <span>{label}</span>
-                </span>
-              );
-            if (receipt.preview) {
-              return (
-                <HoverCard
-                  key={receipt.key}
-                  side="top"
-                  align="start"
-                  offset={8}
-                  openDelay={240}
-                  closeDelay={180}
-                  width={360}
-                  xstyle={styles.receiptPreviewCard}
-                  content={<ReceiptPreviewContent receipt={receipt} client={client} />}
-                >
-                  {pill}
-                </HoverCard>
-              );
-            }
-            return receipt.detail ? (
-              <Tooltip key={receipt.key} content={receipt.detail}>
-                {pill}
-              </Tooltip>
-            ) : (
-              pill
-            );
-          })}
+          {receipts.map((receipt) => (
+            <ReceiptLine key={receipt.key} receipt={receipt} client={client} onOpenSettings={onOpenSettings} />
+          ))}
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly />}
         </div>

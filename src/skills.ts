@@ -214,6 +214,19 @@ function commitScope(home: GookoHome, assistantDir: string, scope: Exclude<Skill
   else void commitProjectsHome(home, `app: ${project ?? "project"} ${message}`);
 }
 
+/** What a skill says as it stands; none when there is no such skill. */
+export function readSkillText(
+  home: GookoHome,
+  assistantDir: string,
+  scope: "assistant" | "shared",
+  name: string,
+): { readonly description: string; readonly body: string; readonly manualOnly: boolean } | undefined {
+  const file = VALID_SKILL_NAME.test(name) && skillFile(scopeRootDir(home, assistantDir, scope), name);
+  if (!file) return undefined;
+  const { description, body, disableModelInvocation } = parseSkillMarkdown(readFileSync(file, "utf8"));
+  return { description, body, manualOnly: disableModelInvocation };
+}
+
 /** Creates, updates, or moves/renames a skill in assistant, shared, or project scope. */
 export function saveSkill(
   home: GookoHome,

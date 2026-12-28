@@ -5,6 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CardRow, RowLine, RowText } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -103,11 +104,8 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxy")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc)}>{hint}</small>
-        </span>
+      <CardRow roomy>
+        <RowText title={t("settings.httpProxy")} description={hint} />
         <span {...stylex.props(settingsStyles.control)}>
           {current ? (
             <span {...stylex.props(settingsStyles.monoVal)}>{current}</span>
@@ -126,10 +124,12 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
             </Button>
           )}
         </span>
-      </div>
+      </CardRow>
       {editing && (
-        <form
-          {...stylex.props(settingsStyles.row, settingsStyles.rowDivider, settingsStyles.rootForm)}
+        <CardRow
+          as="form"
+          roomy
+          xstyle={settingsStyles.rootForm}
           onSubmit={(e) => void save(e)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && busy === null) {
@@ -165,22 +165,22 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
               {t("settings.save")}
             </Button>
           </span>
-        </form>
+        </CardRow>
       )}
       {!editing && error && (
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <small {...stylex.props(settingsStyles.errorText)}>{error}</small>
-        </div>
+        <CardRow roomy>
+          <RowText error={error} />
+        </CardRow>
       )}
       {results && (
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.facts)}>
+        <CardRow roomy>
+          <RowLine xstyle={settingsStyles.facts}>
             {results.map((r) => {
               const text = proxyCheckText(t, r);
               return <span key={text}>{text}</span>;
             })}
-          </small>
-        </div>
+          </RowLine>
+        </CardRow>
       )}
     </>
   );
@@ -189,15 +189,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
 /** Whether the server's own requests (git, updates, push) take the proxy too: the owner's to choose, also while GOOKO_HTTP_PROXY decides the address. */
 type ProxyScope = "conversations" | "all";
 
-export function ProxyScopeRow({
-  client,
-  disabled = false,
-  snapshot,
-  applySnapshot,
-  enqueuePatch,
-  showToast,
-  divided,
-}: Omit<ProxySettingRowProps, "owner"> & { divided?: boolean }) {
+export function ProxyScopeRow({ client, disabled = false, snapshot, applySnapshot, enqueuePatch, showToast }: Omit<ProxySettingRowProps, "owner">) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -234,13 +226,11 @@ export function ProxyScopeRow({
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyScopeTitle")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc)}>
-            {scope === "all" ? t("settings.httpProxyScopeAllDesc") : t("settings.httpProxyScopeConversationsDesc")}
-          </small>
-        </span>
+      <CardRow roomy>
+        <RowText
+          title={t("settings.httpProxyScopeTitle")}
+          description={scope === "all" ? t("settings.httpProxyScopeAllDesc") : t("settings.httpProxyScopeConversationsDesc")}
+        />
         <span {...stylex.props(settingsStyles.control)}>
           <SegmentedControl<ProxyScope>
             size="sm"
@@ -254,11 +244,11 @@ export function ProxyScopeRow({
             onChange={(next) => void setScope(next)}
           />
         </span>
-      </div>
+      </CardRow>
       {error && (
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <small {...stylex.props(settingsStyles.errorText)}>{error}</small>
-        </div>
+        <CardRow roomy>
+          <RowText error={error} />
+        </CardRow>
       )}
     </>
   );

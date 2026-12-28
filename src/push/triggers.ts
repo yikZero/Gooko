@@ -185,6 +185,7 @@ export function notifyPushForSettled(options: {
   const hasPendingUpdate = open.some((item) => item.kind === "update");
   const sources: NoticeSources = { home, store, host };
   const subject = `turn:${fromSeq}`;
+  const card = open.length === 1 && !pendingSecret ? open[0] : undefined;
 
   if (row.kind === "main" || row.kind === "assistant") {
     // Delegated specialist turns that are about to wake the owner conversation would double-notify; let the owner notify
@@ -207,7 +208,14 @@ export function notifyPushForSettled(options: {
         : "";
     const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;
     if (!body) return;
-    const event = pushEvent(sources, row.userId, row.id, { body, kind: hasAsk ? "ask_user" : "reply", subject, covers, turn: { actors, marked } });
+    const event = pushEvent(sources, row.userId, row.id, {
+      body,
+      kind: hasAsk ? "ask_user" : "reply",
+      subject,
+      covers,
+      turn: { actors, marked },
+      ...(textBody ? {} : { card }), // beside a reply's words, an answer would be to a question it does not show
+    });
     void push.notify(event).catch(() => undefined);
     return;
   }
@@ -221,7 +229,7 @@ export function notifyPushForSettled(options: {
       (secretLabel
         ? say(lang, `Waiting for secret “${secretLabel}”`, `等待授权密钥「${secretLabel}」`)
         : say(lang, "Waiting for your decision", "等待你的确认"));
-    const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject, covers, turn: { actors, marked } });
+    const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject, covers, turn: { actors, marked }, card });
     void push.notify(event).catch(() => undefined);
   }
 }
@@ -248,7 +256,8 @@ export function notifyPushForInTurnAsk(options: {
   const first = item.payload.questions[0];
   const body = cleanBody(first?.question) || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
   const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };
-  const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running" });
+  const card = store.attention.get(callId);
+  const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running", card });
   void push.notify(event).catch(() => undefined);
 }
 

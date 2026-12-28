@@ -21,6 +21,7 @@ import { settingsStyles } from "../settings/settings.styles.ts";
 import { useOnboarding } from "../setup/useOnboarding.ts";
 import { SuggestionCardDialog } from "./SuggestionCardDialog.tsx";
 import { SuggestionRow } from "./SuggestionRow.tsx";
+import { copyLinkItem } from "./sidebarMenus.ts";
 import { TaskList, TaskRow } from "./TaskRow.tsx";
 import { sessionBusy } from "./taskFinish.ts";
 import {
@@ -148,6 +149,7 @@ export function TasksPage({
         : [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(sessionOf.get(task.id)), onSelect: () => void actions.done(task) }]),
       ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconInbox, onSelect: () => void actions.unpark(task) }] : []),
       { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => onRename(task.id, task.title) },
+      copyLinkItem(t, task.id),
     ];
   }
 

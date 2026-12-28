@@ -112,9 +112,10 @@
   --gooko-head-height: 48px;
   --gooko-gap: 8px;
   --gooko-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  /* No CJK face named: the system picks one by the text's language (<html lang>, set from the interface language), so
-     Japanese and Traditional Chinese are not drawn with Simplified Chinese glyphs. */
-  --gooko-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  /* `--gooko-han`: the face of Han characters, named by how the person writes them (`data-han`, i18n.ts), so that they
+     are the same size in an English interface as in a Chinese one, and Japanese and Traditional Chinese are not drawn
+     with Simplified glyphs. Without one the system picks. It comes after the system's font, which draws the rest. */
+  --gooko-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--gooko-han, "Helvetica Neue"), "Helvetica Neue", sans-serif;
   --gooko-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   /* Controls and floating layers (components/ui): washes, the raised thumb of a segmented control, hairline shadows of a
      secondary button, the solid tooltip, the field focus ring. */
@@ -145,6 +146,16 @@
   /* A shortcut chip takes its tint from the text around it (currentColor resolves where the variable is used). */
   --gooko-kbd-fill: light-dark(color-mix(in srgb, currentColor 7%, transparent), color-mix(in srgb, currentColor 10%, transparent));
   --gooko-kbd-edge: light-dark(color-mix(in srgb, currentColor 6%, transparent), color-mix(in srgb, currentColor 8%, transparent));
+}
+
+:root[data-han="zh-Hans"] {
+  --gooko-han: "PingFang SC";
+}
+:root[data-han="zh-Hant"] {
+  --gooko-han: "PingFang TC";
+}
+:root[data-han="ja"] {
+  --gooko-han: "Hiragino Sans";
 }
 :root.dark {
   color-scheme: dark;

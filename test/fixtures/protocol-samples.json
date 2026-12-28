@@ -2270,6 +2270,62 @@
     }
   },
   {
+    "name": "entry, a result with its receipt (schedule)",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 22,
+      "entry": {
+        "seq": 22,
+        "id": "e-receipt-4",
+        "timestamp": 1765440030004,
+        "kind": "tool_result",
+        "callId": "keep-4",
+        "toolName": "save_schedule",
+        "isError": false,
+        "durationMs": 20,
+        "turnMs": 30004,
+        "receipt": {
+          "key": "schedule:daily",
+          "kind": "schedule",
+          "target": "Daily PR check",
+          "changes": [
+            {
+              "field": "when",
+              "when": {
+                "from": {
+                  "kind": "cron",
+                  "cronExpr": "0 9 * * *"
+                },
+                "to": {
+                  "kind": "cron",
+                  "cronExpr": "0 10 * * *"
+                }
+              }
+            },
+            {
+              "field": "delivery",
+              "from": "findings",
+              "to": "conversation"
+            },
+            {
+              "field": "prompt",
+              "pieces": [
+                {
+                  "removed": "List five.",
+                  "added": "List three."
+                }
+              ],
+              "more": 2
+            }
+          ]
+        },
+        "output": "{\"schedule\":{\"id\":\"daily\",\"name\":\"Daily PR check\"}}"
+      }
+    }
+  },
+  {
     "name": "entry, an ask_user result answered in its turn",
     "message": {
       "t": "entry",

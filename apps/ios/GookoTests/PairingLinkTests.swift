@@ -81,6 +81,11 @@ struct PairingLinkTests {
     func parsesDeepLinks() throws {
         let convURL = try #require(URL(string: "gooko://conversation/main"))
         #expect(PairingLinkParser.parseDeepLink(convURL) == .conversation("main"))
+        let taskURL = try #require(URL(string: "gooko://tasks/s_1"))
+        #expect(PairingLinkParser.parseDeepLink(taskURL) == .conversation("s_1"))
+        // A link from anywhere opens nothing of the host's files.
+        let fileURL = try #require(URL(string: "gooko://fs?path=%2Fetc%2Fhosts"))
+        #expect(PairingLinkParser.parseDeepLink(fileURL) == nil)
 
         let pairRaw = try makeLink(payload: [
             "v": 1,

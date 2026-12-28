@@ -70,6 +70,13 @@ struct ToolReceiptTests {
         ]
         // The second save of the project stands for both, at the first one's place: the server joined them.
         #expect(TurnReceipts.of(segments) == [Self.all[1], detailed])
+        // Saved and then deleted: not said to be saved. Deleted and then saved again: it is.
+        let (saved, gone) = (Self.all[5], Self.all[6])
+        let shown = { (receipts: [ToolReceipt]) in
+            TurnReceipts.of([.process(id: "p", steps: receipts.map { step($0.key, $0) })]).filter(\.isShownInTurn)
+        }
+        #expect(shown([saved, gone]).isEmpty)
+        #expect(shown([gone, saved]) == [saved])
         // A thought folded onto a step keeps what the step carries.
         let kept = ToolStepDetail(label: .unlabeled("edit"), input: "", thoughtMs: 2400, receipt: Self.all[1])
         #expect(kept.withThought("Why.").receipt == Self.all[1])

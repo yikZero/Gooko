@@ -14,11 +14,14 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
+import { LINK_PROMPT_MAX } from "../../../../../src/shared/gooko-uri.ts";
 import { reportsProgress, sortIncoming } from "../../attachments.ts";
-import { type FileObject, type GookoClient, useClient } from "../../client.ts";
+import { type FileObject, type GookoClient, type LocalFile, useClient } from "../../client.ts";
+import { joinDraft } from "../../drafts.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useNamedProject } from "../../linkHooks.ts";
 import { type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
@@ -26,6 +29,8 @@ import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { useTaskListName } from "./taskText.ts";
 
 const NONE = "";
+/** How long what a link wrote is on screen before Enter starts it. */
+const LINK_SETTLE_MS = 700;
 
 export interface NewTaskSeed {
   readonly project?: string;
@@ -36,7 +41,7 @@ export interface NewTaskSeed {
 
 interface PendingUpload {
   readonly id: string;
-  readonly file: File;
+  readonly file: File | LocalFile;
   readonly ref?: FileObject;
   readonly progress?: number;
   readonly error?: string;
@@ -80,6 +85,8 @@ export function NewTaskDialog({
   const attempt = useRef<{ key: string; payload: string } | undefined>(undefined);
   /** Uploads under way: one taken out, or the dialog closed, stops them. */
   const underWay = useRef(new Map<string, AbortController>());
+  /** When a link wrote into the message. */
+  const linkedAt = useRef(Number.NEGATIVE_INFINITY);
 
   const [text, setText] = useState("");
   const [lead, setLead] = useState(homeId);
@@ -93,6 +100,8 @@ export function NewTaskDialog({
   const [dragDepth, setDragDepth] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** The opening the fields above are of: in its first render they are still the last one's. */
+  const [ready, setReady] = useState<NewTaskSeed | null>(null);
 
   const lists = useMemo(() => [homeId, ...assistants.map((a) => a.conversationId)].filter(Boolean), [homeId, assistants]);
   const listName = useTaskListName(assistants, homeId);
@@ -110,6 +119,7 @@ export function NewTaskDialog({
     setBusy(false);
     setProjectSearch("");
     setProjectId(named);
+    findProject(undefined);
     setRunOptions(initialRunOptions(projects.find((p) => p.id === named)));
     setModel(undefined);
     setThinking(undefined);
@@ -118,6 +128,7 @@ export function NewTaskDialog({
     setDragDepth(0);
     attempt.current = undefined;
     setLead(seededLead);
+    setReady(opened);
   }, [isOpen, opened]);
 
   useEffect(() => {
@@ -129,6 +140,31 @@ export function NewTaskDialog({
   }, [isOpen]);
 
   const follower = lists.includes(lead) ? lead : homeId;
+  // Its words are in at once; its project may only come with the connection.
+  const findProject = useNamedProject(client, {
+    found: ({ id }) => {
+      if (!projectId) pickProject(id);
+    },
+    missing: () => setError((said) => said || t("tasks.newLinkProject")),
+  });
+  // What a link or the Dock asks for goes under what is written already, and changes no project chosen by hand.
+  const asked = useClient(client, () => client.pendingNewTask);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when it comes or this can take it
+  useEffect(() => {
+    if (!isOpen || ready !== opened || busy || !asked) return;
+    client.consumeNewTask();
+    const { prompt, cut, project: name, files } = asked;
+    if (files) addFiles(files);
+    if (prompt) {
+      setText((written) => joinDraft(written, prompt));
+      linkedAt.current = performance.now();
+      // To write on after it.
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(-1, -1));
+    }
+    findProject(name);
+    if (cut) setError(t("tasks.newLinkCut", { max: LINK_PROMPT_MAX.toLocaleString() }));
+  }, [isOpen, opened, ready, busy, asked]);
+
   const uploading = uploads.some((u) => !u.ref && !u.error);
   const modelBlocked = noModelAvailable(models);
 
@@ -163,10 +199,10 @@ export function NewTaskDialog({
     setError("");
   };
 
-  const addFiles = (files: FileList | readonly File[]) => {
+  const addFiles = (files: FileList | readonly (File | LocalFile)[]) => {
     if (!homeId) return;
     const limits = client.uploadLimits;
-    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.length, limits);
+    const { take, tooLarge, tooMany } = sortIncoming(Array.from<File | LocalFile>(files), uploads.length, limits);
     setError(tooMany ? t("composer.tooManyFiles", { max: limits.maxFiles }) : "");
     refuse(tooLarge, limits);
     const taken = take.map((file) => ({ id: crypto.randomUUID(), file }));
@@ -381,6 +417,8 @@ export function NewTaskDialog({
             if (event.key !== "Enter") return;
             if (event.shiftKey) return;
             event.preventDefault();
+            // The key that opened the link (in a browser's question, in Raycast) must not start what it says.
+            if (event.repeat || performance.now() - linkedAt.current < LINK_SETTLE_MS) return;
             void submit();
           }}
           {...stylex.props(styles.composer)}
@@ -392,7 +430,7 @@ export function NewTaskDialog({
               <AttachmentChip
                 key={item.id}
                 name={item.file.name}
-                mediaType={item.file.type}
+                mediaType={item.file.type || item.ref?.mediaType}
                 size={item.file.size}
                 status={item.error ? "error" : item.ref ? "ready" : "uploading"}
                 progress={item.progress}

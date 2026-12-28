@@ -41,7 +41,7 @@ export { type Page, projectSectionId, type SettingsSection };
 import { styles } from "./Sidebar.styles.ts";
 import { SidebarTasks } from "./SidebarTasks.tsx";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav.tsx";
-import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
+import { copyLinkItem, projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 import { RowMarkSlot } from "./tasks/TaskRow.tsx";
 import { markText } from "./tasks/taskReasons.ts";
 
@@ -289,6 +289,7 @@ export const Sidebar = memo(function Sidebar({
         return [
           ...(main.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => onStopConversation(main.id) }] : []),
           { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(main.id) },
+          copyLinkItem(t, main.id),
         ];
       }
       const assistantId = target.closest<HTMLElement>("[data-assistant-id]")?.dataset.assistantId;
@@ -299,6 +300,7 @@ export const Sidebar = memo(function Sidebar({
         return [
           ...(conv.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => onStopConversation(conv.id) }] : []),
           { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(a.conversationId) },
+          copyLinkItem(t, a.conversationId),
         ];
       }
       const taskId = target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;

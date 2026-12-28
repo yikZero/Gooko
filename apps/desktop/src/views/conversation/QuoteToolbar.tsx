@@ -1,12 +1,10 @@
 // The button over text selected in a message: it puts the passage in the composer, to reply to it. It shows once the
 // selection is made (not while it is dragged), stays over it as the conversation scrolls, and takes no focus.
 
-import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { away, floatingStyles } from "@/components/ui/floating.tsx";
-import { sx } from "@/components/ui/sx.ts";
+import { Popover } from "@/components/ui/Popover.tsx";
 import { IconTextQuote } from "@/icons/central";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -97,23 +95,22 @@ export const QuoteToolbar = memo(function QuoteToolbar({
         if (!open && details.reason === "escape-key") document.getSelection()?.removeAllRanges();
       }}
     >
-      <Popover.Portal>
-        <Popover.Positioner anchor={anchor} side="top" align="center" sideOffset={8} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Popover.Popup
-            ref={popup}
-            initialFocus={false}
-            finalFocus={false}
-            data-quote-toolbar=""
-            aria-label={t("chat.quote")}
-            className={(s) => sx(floatingStyles.surface, styles.bar, away(s) && floatingStyles.away)}
-          >
-            {/* The press must not take the selection it is about. */}
-            <Button variant="ghost" size="sm" icon={<Icon icon={IconTextQuote} />} onMouseDown={(event) => event.preventDefault()} onClick={take}>
-              {t("chat.quote")}
-            </Button>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Popover.Panel
+        anchor={anchor}
+        side="top"
+        align="center"
+        ref={popup}
+        initialFocus={false}
+        finalFocus={false}
+        data-quote-toolbar=""
+        aria-label={t("chat.quote")}
+        xstyle={styles.bar}
+      >
+        {/* The press must not take the selection it is about. */}
+        <Button variant="ghost" size="sm" icon={<Icon icon={IconTextQuote} />} onMouseDown={(event) => event.preventDefault()} onClick={take}>
+          {t("chat.quote")}
+        </Button>
+      </Popover.Panel>
     </Popover.Root>
   );
 });

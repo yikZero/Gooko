@@ -97,17 +97,25 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   /** The page the window shows is the inbox (it says so: `gooko:inboxOpen`). */
   let inboxOpen = false;
 
+  const locked = (): boolean => {
+    if (screenLocked) return true;
+    try {
+      return deps.powerMonitor?.getSystemIdleState?.(idleAwaySeconds) === "locked";
+    } catch {
+      return false;
+    }
+  };
+
   const snapshot = (): PresenceState => {
     let idleSeconds = 0;
-    let osLocked = false;
     try {
       const raw = deps.powerMonitor?.getSystemIdleTime?.();
       if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) idleSeconds = raw;
-      if (deps.powerMonitor?.getSystemIdleState?.(idleAwaySeconds) === "locked") osLocked = true;
     } catch {}
     const windowFocused = Boolean(deps.isWindowFocused());
-    const state = resolveDesktopPresence({ windowFocused, screenLocked: screenLocked || osLocked, suspended, idleSeconds, idleAwaySeconds });
-    idleAway = state === "away" && !screenLocked && !osLocked && !suspended;
+    const isLocked = locked();
+    const state = resolveDesktopPresence({ windowFocused, screenLocked: isLocked, suspended, idleSeconds, idleAwaySeconds });
+    idleAway = state === "away" && !isLocked && !suspended;
     const conversationId = state === "focused" ? (deps.getActiveConversationId() ?? null) : null;
     const inbox = inboxOpen && state === "focused" && conversationId === null;
     const canNotify = Boolean(deps.canNotify());
@@ -145,6 +153,12 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   const current = (): DesktopPresence => {
     sync();
     return told ?? snapshot().state;
+  };
+
+  /** Someone just acted here: the host is told so. False on a locked screen, where it need not be this Mac's person. */
+  const someoneHere = (): boolean => {
+    sync();
+    return !locked();
   };
 
   const setInboxOpen = (open: boolean) => {
@@ -216,7 +230,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     browserWindow.on("restore", () => sync());
   };
 
-  return { start, stop, sync, reset, snapshot, current, setInboxOpen, attachWindow };
+  return { start, stop, sync, reset, snapshot, current, someoneHere, setInboxOpen, attachWindow };
 }
 
 /** Sends a `client.setState` request frame over an Electron `Connection` if authenticated. */
