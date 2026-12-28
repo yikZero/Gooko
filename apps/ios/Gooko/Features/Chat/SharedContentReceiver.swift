@@ -5,7 +5,6 @@ import SwiftUI
 struct SharedContentReceiver: ViewModifier {
     let appState: AppState
     let conversationId: String
-    @Binding var text: String
     @Binding var isInputFocused: Bool
     let paused: Bool
     let attach: ([URL]) async -> Void
@@ -20,7 +19,9 @@ struct SharedContentReceiver: ViewModifier {
             guard ready else { return }
             let shares = appState.takeShares(for: conversationId)
             guard !shares.isEmpty else { return }
-            text = ([text] + shares.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
+            let draft = appState.draftStore.text(for: conversationId)
+            appState.draftStore.replaceText(
+                ([draft] + shares.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n"), for: conversationId)
             isInputFocused = true
             // All in one go: more than a message holds is then said once.
             Task {

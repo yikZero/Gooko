@@ -202,6 +202,32 @@ struct SearchTests {
         #expect(vm.latestSeq == 201)
     }
 
+    @Test("A chat opened at a found message goes there once; back from the other tab the part being read stays")
+    @MainActor
+    func goesToAFoundMessageOnce() async {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        await app.handleTransportEvent(.statusChanged(.connected))
+        let vm = app.viewModel(for: "main")
+        #expect(app.openChat("main", at: 11, isBack: false) == 11)
+        await app.showWindow(
+            HistoryAroundResponse(
+                conversation: "main", epoch: 1,
+                entries: (10...13).map { .user(ProjectedUserEntry(seq: $0, id: "u\($0)", text: "message \($0)")) },
+                total: 200, hasOlder: true, hasNewer: true, info: nil), conversation: "main")
+        app.unsubscribe(conversation: "main")
+
+        #expect(app.openChat("main", at: 11, isBack: true) == nil)
+        #expect(vm.anchorHasNewer)
+        app.unsubscribe(conversation: "main")
+        // An older part found in a chat's own history stays as well.
+        #expect(app.openChat("main", at: nil, isBack: true) == nil)
+        #expect(vm.anchorHasNewer)
+        app.unsubscribe(conversation: "main")
+        // Opened anew it is at the newest message.
+        #expect(app.openChat("main", at: nil, isBack: false) == nil)
+        #expect(!vm.anchorHasNewer)
+    }
+
     @Test("ConversationViewModel preserves anchor window against live snapshots and maps seq to display item")
     @MainActor
     func anchorWindowAndSeqMapping() {
