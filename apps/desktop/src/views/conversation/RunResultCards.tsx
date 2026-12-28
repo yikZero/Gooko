@@ -114,6 +114,7 @@ function ResultCard({
           <button
             ref={toggle}
             type="button"
+            data-selectable=""
             {...stylex.props(
               styles.compactToggle,
               showPreview && styles.compactToggleWithPreview,
@@ -236,7 +237,7 @@ function ExpandedResultCard({
       <div {...stylex.props(styles.head)}>
         {target && onOpen ? (
           <Tooltip content={t("chat.notesOpen")}>
-            <button type="button" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target)}>
+            <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target)}>
               <span {...stylex.props(styles.titleText)}>{title}</span>
               <Icon icon={IconArrowUpRight} size={12} />
             </button>

@@ -18,7 +18,7 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText } from "../../requestError.ts";
-import { settingsKeys } from "./queries.ts";
+import { serverUpdateQuery, settingsKeys } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./settingsRules.ts";
 
@@ -109,7 +109,6 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     };
   }, []);
 
-  const request = useCallback((op: "get" | "check") => client.request(`server.update.${op}`, {}, undefined, op === "check" ? 60_000 : 10_000), [client]);
   const setState = useCallback(
     (next: ServerUpdateState) => {
       queryClient.setQueryData(settingsKeys.serverUpdate, next);
@@ -120,8 +119,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
 
   // During a run the server restarts: requests fail for a moment, then answer from the new process.
   const stateQuery = useQuery({
-    queryKey: settingsKeys.serverUpdate,
-    queryFn: () => request("get"),
+    ...serverUpdateQuery(client),
     enabled,
     refetchInterval: (query) => (query.state.data?.run?.status === "running" || starting ? 2000 : false),
   });
@@ -129,7 +127,10 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
   const running = state?.run?.status === "running" || starting;
 
   // Checking asks the server to look upstream (slow); the page does it once on opening, quietly, and on the button.
-  const checkMutation = useMutation({ mutationFn: (_how: { manual: boolean }) => request("check"), onSuccess: setState });
+  const checkMutation = useMutation({
+    mutationFn: (_how: { manual: boolean }) => client.request("server.update.check", {}, undefined, 60_000),
+    onSuccess: setState,
+  });
   const checking = checkMutation.isPending && checkMutation.variables.manual;
   const check = () => checkMutation.mutate({ manual: true }, { onError: (error) => toast.error(errorText(error)) });
   const checkedRef = useRef(false);

@@ -52,7 +52,6 @@ export function Avatar({ name, src, size = 32, shape = "circle", seed, className
             alt=""
             loading="lazy"
             decoding="async"
-            draggable={false}
             onLoad={() => setLoaded(src ?? null)}
             onError={() => setFailed(src ?? null)}
             ref={(el) => {

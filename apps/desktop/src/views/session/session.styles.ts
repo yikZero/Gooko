@@ -228,6 +228,7 @@ export const sessionStyles = stylex.create({
     transitionTimingFunction: "ease",
   },
   prCardTitle: {
+    userSelect: "text",
     display: "-webkit-box",
     WebkitLineClamp: 2,
     WebkitBoxOrient: "vertical",
@@ -338,6 +339,7 @@ export const sessionStyles = stylex.create({
     color: colors.text,
   },
   prChecksName: {
+    userSelect: "text",
     flex: 1,
     minWidth: 0,
     overflow: "hidden",
@@ -449,6 +451,7 @@ export const sessionStyles = stylex.create({
     textAlign: "right",
   },
   inspectorValCommit: {
+    userSelect: "text",
     flexDirection: "column",
     alignItems: "flex-end",
     gap: 4,

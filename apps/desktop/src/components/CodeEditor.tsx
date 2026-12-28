@@ -136,7 +136,6 @@ const styles = stylex.create({
     lineHeight: lineHeight.code,
     fontVariantNumeric: "tabular-nums",
     textAlign: "right",
-    userSelect: "none",
     overflow: "hidden",
   },
   input: {

@@ -172,7 +172,7 @@ function shieldHeaderInput(e: ReactKeyboardEvent<HTMLDivElement>) {
 }
 
 type PanelProps = {
-  items: MenuItem[];
+  items: MenuItem[] | (() => MenuItem[]);
   optionHeld: boolean;
   title?: string;
   header?: ReactNode;
@@ -182,7 +182,9 @@ type PanelProps = {
   label?: string;
 };
 
-function Panel({ items, optionHeld, title, header, empty, width, tallHeader, label }: PanelProps) {
+function Panel({ items: given, optionHeld, title, header, empty, width, tallHeader, label }: PanelProps) {
+  // Only an open menu has a panel.
+  const items = typeof given === "function" ? given() : given;
   const popup = useRef<HTMLDivElement>(null);
   // A header's field (a search) takes the focus on opening, so typing filters; Base UI would put it on the list.
   const hasHeader = header != null;
@@ -227,7 +229,8 @@ function Panel({ items, optionHeld, title, header, empty, width, tallHeader, lab
 export type DropdownMenuProps = {
   /** Draws the trigger: spread `triggerProps` (they carry the ref and the handlers) on a button. */
   trigger: (props: { open: boolean; triggerProps: ComponentPropsWithRef<"button"> }) => ReactNode;
-  items: MenuItem[];
+  /** The items, or a function that builds them as the menu opens (what is in it can go by the time of day). */
+  items: MenuItem[] | (() => MenuItem[]);
   align?: "start" | "end";
   side?: "bottom" | "top";
   /** A small heading above the items. */

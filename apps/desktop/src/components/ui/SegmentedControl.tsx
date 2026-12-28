@@ -208,7 +208,7 @@ const styles = stylex.create({
     scrollbarWidth: "none",
   },
   scrollerUnderline: { padding: 0 },
-  track: { position: "relative", display: "flex", width: "max-content", minWidth: "100%", userSelect: "none" },
+  track: { position: "relative", display: "flex", width: "max-content", minWidth: "100%" },
   trackFull: { display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)" },
   trackUnderline: { gap: 20 },
   option: {

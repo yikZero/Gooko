@@ -342,7 +342,7 @@ function Row({
   const t = useT();
   return (
     <div>
-      <button type="button" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
+      <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
         {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
         <FoldChevron open={open} xstyle={styles.rowChevron} />

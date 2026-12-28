@@ -329,7 +329,7 @@ export function TasksPage({
               bare
               icon={IconExclamationTriangle}
               title={t("tasks.done.failed")}
-              text={history.error.message}
+              error={history.error.message}
               xstyle={styles.empty}
               action={
                 <Button size="sm" variant="secondary" loading={history.isFetching} onClick={() => void history.refetch()}>

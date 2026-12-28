@@ -232,6 +232,7 @@ function Question({
               key={c.id}
               type="button"
               data-choice=""
+              data-selectable=""
               data-recommended={c.recommended || undefined}
               aria-pressed={chosen}
               {...stylex.props(styles.choice)}

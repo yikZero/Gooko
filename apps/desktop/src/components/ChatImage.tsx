@@ -262,7 +262,6 @@ export const ChatImage = memo(function ChatImage({
             alt={caption}
             width={dims?.w}
             height={dims?.h}
-            draggable={false}
             {...stylex.props(
               styles.img,
               reserveBox && styles.imgBox(reserveBox.w, reserveBox.h),

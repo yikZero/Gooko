@@ -301,7 +301,7 @@ const styles = stylex.create({
   alertIcon: { flexShrink: 0, marginTop: 2, color: colors.warn },
   alertText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, overflowWrap: "anywhere" },
   detail: { fontSize: fontSize.small, lineHeight: lineHeight.small, opacity: 0.85 },
-  note: { margin: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
+  note: { userSelect: "text", margin: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
   bad: { color: colors.ink },
   ways: { display: "flex", flexDirection: "column", gap: 8 },
   way: {

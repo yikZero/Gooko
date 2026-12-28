@@ -35,6 +35,7 @@ const styles = stylex.create({
     animationIterationCount: "infinite",
   },
   popup: {
+    userSelect: "text",
     width: 348,
     maxWidth: "calc(100vw - 16px)",
     padding: 12,

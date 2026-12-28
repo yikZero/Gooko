@@ -54,6 +54,7 @@ export function HoverCard({
 
 const styles = stylex.create({
   card: {
+    userSelect: "text",
     display: "block",
     width: "max-content",
     maxWidth: "min(360px, calc(100vw - 16px))",

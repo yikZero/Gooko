@@ -55,6 +55,7 @@ const styles = stylex.create({
     overflow: "hidden",
   },
   error: {
+    userSelect: "text",
     margin: 0,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
@@ -65,6 +66,7 @@ const styles = stylex.create({
     marginTop: 2,
   },
   version: {
+    userSelect: "text",
     fontFamily: typography.mono,
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,

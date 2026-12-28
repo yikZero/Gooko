@@ -75,7 +75,7 @@ const styles = stylex.create({
   box: { gap: 4 },
   // As wide as its text, so the unit follows the number.
   input: { flex: "0 1 auto", minWidth: "2ch", fieldSizing: "content", fontVariantNumeric: "tabular-nums" },
-  unit: { flex: "0 1 auto", minWidth: 0, color: colors.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", userSelect: "none" },
+  unit: { flex: "0 1 auto", minWidth: 0, color: colors.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   steps: { display: "flex", flex: "none", gap: 2, marginInlineStart: "auto", paddingInlineStart: 4 },
   // The whole field off is dimmed once, on the field; a stepper at the min or max dims itself (fieldStyles.action).
   stepAsField: { opacity: { default: null, ":disabled": 1 } },

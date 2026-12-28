@@ -263,7 +263,7 @@ export function RoutineDetail({
                   <Skeleton width="72%" line />
                 </Loading>
               ) : runsError ? (
-                <EmptyState bare title={runsError} xstyle={styles.empty} />
+                <EmptyState bare title={t("settings.loadFailed")} error={runsError} xstyle={styles.empty} />
               ) : (
                 <EmptyState bare title={t("routines.historyEmpty")} xstyle={styles.empty} />
               )}
@@ -309,6 +309,7 @@ const styles = stylex.create({
   facts: { display: "flex", flexWrap: "wrap", columnGap: 12, minWidth: 0 },
   mark: { flex: "none", width: 8, height: 8, borderRadius: 2 },
   desc: {
+    userSelect: "text",
     display: "-webkit-box",
     overflow: "hidden",
     WebkitBoxOrient: "vertical",
@@ -327,6 +328,14 @@ const styles = stylex.create({
   // Past the scale: the only words of a tab stand well clear of it.
   empty: { paddingBlock: 48 },
   runText: { display: "grid", flex: 1, minWidth: 0 },
-  summary: { overflow: "hidden", color: colors.ink, fontSize: fontSize.body, lineHeight: lineHeight.body, textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  summary: {
+    userSelect: "text",
+    overflow: "hidden",
+    color: colors.ink,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   faint: { color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small, fontVariantNumeric: "tabular-nums" },
 });

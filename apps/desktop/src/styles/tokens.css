@@ -32,6 +32,8 @@
   --gooko-select: light-dark(color-mix(in srgb, var(--gooko-tone) 5.5%, transparent), color-mix(in srgb, var(--gooko-tone) 8%, transparent));
   /* The same row while the window is not in front (views/Sidebar.tsx). */
   --gooko-select-behind: light-dark(color-mix(in srgb, var(--gooko-tone) 2.5%, transparent), color-mix(in srgb, var(--gooko-tone) 4%, transparent));
+  /* Behind selected words: the tone too, not the system's blue. */
+  --gooko-selection: light-dark(color-mix(in srgb, var(--gooko-tone) 14%, transparent), color-mix(in srgb, var(--gooko-tone) 24%, transparent));
   --gooko-accent: light-dark(#18181b, #f4f4f5);
   --gooko-accent-soft: light-dark(color-mix(in srgb, var(--gooko-accent) 8%, transparent), color-mix(in srgb, var(--gooko-accent) 14%, transparent));
   --gooko-link: light-dark(#2f62c0, #7fb0f5);

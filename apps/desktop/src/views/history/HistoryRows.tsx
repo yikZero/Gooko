@@ -174,15 +174,7 @@ export const MediaCell = memo(function MediaCell({
         {broken ? (
           <Icon icon={video ? IconPlay : IconImages} size={20} />
         ) : (
-          <img
-            {...stylex.props(styles.picture)}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            alt=""
-            src={fileResolver.thumbUrl(file.id)}
-            onError={() => setBroken(true)}
-          />
+          <img {...stylex.props(styles.picture)} loading="lazy" decoding="async" alt="" src={fileResolver.thumbUrl(file.id)} onError={() => setBroken(true)} />
         )}
         {video && (
           <span {...stylex.props(styles.length)} aria-hidden="true">

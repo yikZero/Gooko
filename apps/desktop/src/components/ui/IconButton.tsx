@@ -56,7 +56,6 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", [ENABLED_HOVER]: colors.wash },
     color: { default: colors.muted, [ENABLED_HOVER]: colors.ink },
     font: "inherit",
-    userSelect: "none",
     transform: { default: null, ":active:not(:disabled)": "scale(0.94)" },
     opacity: { default: null, ":disabled": 0.4 },
     transitionProperty: "background-color, color, transform, opacity",

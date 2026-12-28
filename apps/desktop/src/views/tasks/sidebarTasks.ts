@@ -15,6 +15,32 @@ export interface TaskFolder {
   readonly parked: readonly TaskInfo[];
 }
 
+/** The open task and its place in its folder as it was opened. */
+export interface HeldPlace {
+  readonly id: string;
+  readonly index: number;
+}
+
+/**
+ * A folder's rows with the open task still where the person clicked it: read or answered, it goes to its new place once
+ * they leave it. The others are in the server's order.
+ */
+export function withHeldPlace(rows: readonly TaskInfo[], held: HeldPlace | undefined): readonly TaskInfo[] {
+  const task = held && rows.find((row) => row.id === held.id);
+  return task ? rows.filter((row) => row !== task).toSpliced(held.index, 0, task) : rows;
+}
+
+/** What to hold with `selected` open: its place as it was last shown, so the row just clicked does not move either. */
+export function heldPlace(folders: readonly TaskFolder[], selected: string | undefined, was: HeldPlace | undefined): HeldPlace | undefined {
+  if (selected === undefined) return undefined;
+  if (was?.id === selected) return was;
+  for (const { tasks } of folders) {
+    const index = withHeldPlace(tasks, was).findIndex((task) => task.id === selected);
+    if (index >= 0) return { id: selected, index };
+  }
+  return undefined;
+}
+
 /** The folder of tasks in no project; not a valid project id (those are directory names). */
 export const NO_PROJECT_FOLDER = ":none";
 
