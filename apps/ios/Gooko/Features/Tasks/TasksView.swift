@@ -38,8 +38,8 @@ enum TaskText {
             ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
     }
 
-    /// The line under a task's title: its word, its line or both, then until when it is set aside, or when its follow-up
-    /// looks next.
+    /// The line under a task's title: its word, its line or both, then until when it is set aside, when its follow-up
+    /// looks next, or how long it has waited for a command.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
         let word = row.word.map { self.word($0, listName: listName) } ?? ""
@@ -47,8 +47,15 @@ enum TaskText {
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
         let when =
             row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
-            ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) } ?? ""
+            ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) }
+            ?? row.since.map { minutes(since: $0, now: now) } ?? ""
         return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// How long something has gone on since (ms), in whole minutes; empty within the first.
+    private static func minutes(since: Double, now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince1970 - since / 1000) / 60
+        return minutes < 1 ? "" : MessageParser.formatTurnDuration(minutes * 60_000)
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another

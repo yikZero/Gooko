@@ -154,9 +154,12 @@ struct TaskRows: View {
             Button {
                 onOpen(.conversation(task.id, title: task.title))
             } label: {
-                TaskRow(
-                    task: task, line: TaskText.line(task, listName: appState.taskListName(task.list)),
-                    who: filed(task), marked: marked)
+                // How long it has waited moves on by itself.
+                if task.row?.since != nil {
+                    TimelineView(.everyMinute) { context in row(task, now: max(context.date, Date())) }
+                } else {
+                    row(task)
+                }
             }
             .buttonStyle(.pressable)
             .dimmed(whileWaiting: task.id, on: desk)
@@ -183,6 +186,12 @@ struct TaskRows: View {
                 }
             }
         }
+    }
+
+    private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
+        TaskRow(
+            task: task, line: TaskText.line(task, listName: appState.taskListName(task.list), now: now),
+            who: filed(task), marked: marked)
     }
 
     private func spoken(_ task: TaskInfo) -> String {

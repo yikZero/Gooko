@@ -1664,7 +1664,7 @@
   "chat.step.done.dismissSuggestion": "撤回建议",
   "tasks.section.suggestions": "建议",
   "tasks.state.preparing": "准备中",
-  "tasks.state.jobs": "有命令在运行",
+  "tasks.state.jobs": "等命令完成",
   "tasks.state.queued": "排队中",
   "tasks.state.handingBack": "正在交回 {name}",
   "tasks.state.checks": "等检查完成",

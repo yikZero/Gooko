@@ -4,6 +4,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { ConversationRow } from "../store.ts";
 import type { Jobs } from "./jobs.ts";
 
+/** The command a conversation waits for, and since when it runs. */
+export interface JobWait {
+  readonly description: string;
+  readonly startedAt: number;
+}
+
 /** Shorter than the five minutes a coding session's prompt cache lives, so the request after a wait still finds it. */
 export const MAX_WAIT_SECONDS = 270;
 const LOOK_MS = 500;
@@ -14,13 +20,37 @@ export type WaitOutcome = "ended" | "none" | "limit";
 export async function waitForEnd(jobs: Jobs, row: ConversationRow, id: string | undefined, ms: number): Promise<WaitOutcome> {
   const until = Date.now() + Math.min(ms, MAX_WAIT_SECONDS * 1000);
   if (id) jobs.find(row, id); // an unknown id is an error at once
-  for (;;) {
-    jobs.refreshConversation(row.id);
-    const list = jobs.list(row);
-    if (list.some((job) => job.state !== "running" && !job.told && !job.claimed)) return "ended";
-    if (id && jobs.find(row, id).state !== "running") return "ended";
-    if (!id && !list.some((job) => job.state === "running" && job.notify !== "none")) return "none";
-    if (jobs.waitOver(row.id) || Date.now() >= until) return "limit";
-    await sleep(LOOK_MS, undefined, { ref: false });
+  const wait = { id };
+  try {
+    for (;;) {
+      jobs.refreshConversation(row.id);
+      const list = jobs.list(row);
+      if (list.some((job) => job.state !== "running" && !job.told && !job.claimed)) return "ended";
+      if (id && jobs.find(row, id).state !== "running") return "ended";
+      if (!id && !list.some((job) => job.state === "running" && job.notify !== "none")) return "none";
+      if (jobs.waitOver(row.id) || Date.now() >= until) return "limit";
+      if (!jobs.waits.has(row.id)) {
+        jobs.waits.set(row.id, wait);
+        jobs.changed(row.id);
+      }
+      await sleep(LOOK_MS, undefined, { ref: false });
+    }
+  } finally {
+    if (jobs.waits.get(row.id) === wait) {
+      jobs.waits.delete(row.id);
+      jobs.changed(row.id);
+    }
   }
+}
+
+/**
+ * What a conversation waits for: at rest, a command whose end is sure to start its next turn (`Jobs.awaited`); in a turn
+ * (`running`), nothing, unless that turn waits for one itself. Of several, the one that runs longest.
+ */
+export function waitedFor(jobs: Pick<Jobs, "waits" | "list">, row: ConversationRow, running: boolean): JobWait | undefined {
+  const wait = jobs.waits.get(row.id);
+  if (running && !wait) return undefined;
+  const open = jobs.list(row).filter((job) => job.state === "running");
+  const job = open.find(({ id }) => id === wait?.id) ?? open.findLast(({ notify }) => notify === "on_complete" || (wait && notify === "on_failure"));
+  return job && { description: job.description, startedAt: job.startedAt };
 }

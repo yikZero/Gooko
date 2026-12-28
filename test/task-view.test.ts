@@ -69,6 +69,11 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("running", "running", { activity: "running", summary: "Fix the export" }), { line: "Fix the export" });
   assert.deepEqual(row("running", "running", { activity: "running" }), { word: "running" });
   assert.deepEqual(row("running", "running", { activity: "jobs", summary: "Fix the export" }), { word: "jobs" });
+  assert.deepEqual(row("running", "running", { activity: "jobs", line: "Build the app", since: 5, summary: "Fix the export" }), {
+    word: "jobs",
+    line: "Build the app",
+    since: 5,
+  });
   assert.deepEqual(row("running", "running", { activity: "handing_back", summary: "Fix the export" }), { word: "handing_back" });
   assert.deepEqual(row("quiet", "idle", { activity: "checks", summary: "Fix the export" }), { word: "checks" });
   assert.deepEqual(row("quiet", "idle", { line: "Waiting for Dana", summary: "Fix the export" }), { line: "Waiting for Dana" });

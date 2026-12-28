@@ -14,6 +14,7 @@ import { scratch, testStore } from "./helpers.ts";
 import { makeTask, type TaskInput } from "./task-rows.ts";
 
 test("a session is in one phase; a question counts only while it is not running", () => {
+  const build = { description: "Build the app", startedAt: 5 };
   assert.deepEqual(sessionFacts({ exists: false, running: true }), { phase: "none" });
   // Its person answered and it runs again: the question's card may not be closed yet.
   assert.deepEqual(sessionFacts({ exists: true, running: true, pendingQuestions: ["Which one?"] }), {
@@ -22,7 +23,9 @@ test("a session is in one phase; a question counts only while it is not running"
   });
   assert.deepEqual(sessionFacts({ exists: true, running: false, queued: true, pendingQuestions: ["Which one?"] }), { phase: "running", activity: "queued" });
   assert.deepEqual(sessionFacts({ exists: true, running: false, preparing: true }), { phase: "running", activity: "preparing" });
-  assert.deepEqual(sessionFacts({ exists: true, running: false, runningJobs: 1, lastError: "boom" }), { phase: "running", activity: "jobs" });
+  assert.deepEqual(sessionFacts({ exists: true, running: false, waitsFor: build, lastError: "boom" }), { phase: "running", activity: "jobs", waitsFor: build });
+  // Its turn waits for the command itself.
+  assert.deepEqual(sessionFacts({ exists: true, running: true, waitsFor: build }), { phase: "running", activity: "jobs", waitsFor: build });
   assert.deepEqual(sessionFacts({ exists: true, running: false, pendingQuestions: ["Which one?"], lastError: "boom" }), {
     phase: "asking",
     question: "Which one?",

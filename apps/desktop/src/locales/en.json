@@ -1664,7 +1664,7 @@
   "chat.step.done.dismissSuggestion": "Took back a suggestion",
   "tasks.section.suggestions": "Suggestions",
   "tasks.state.preparing": "Setting up",
-  "tasks.state.jobs": "Running a command",
+  "tasks.state.jobs": "Waiting for a command",
   "tasks.state.queued": "Queued",
   "tasks.state.handingBack": "Handing back to {name}",
   "tasks.state.checks": "Waiting for checks",

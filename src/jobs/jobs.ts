@@ -134,6 +134,8 @@ export class Jobs implements BackgroundSource {
   readonly #now: () => number;
   readonly #jobs = new Map<string, JobRecord>();
   readonly #mergeDueAt = new Map<string, number>();
+  /** The conversations whose turn waits for a command now, and for which, if for one (src/jobs/wait.ts). */
+  readonly waits = new Map<string, { readonly id: string | undefined }>();
   #poll: NodeJS.Timeout | undefined;
   #stopped = false;
 
@@ -158,6 +160,9 @@ export class Jobs implements BackgroundSource {
     if (this.#poll) clearInterval(this.#poll);
     killEnding();
   }
+
+  /** Says that what a conversation runs or waits for changed. */
+  readonly changed = (conversationId: string): void => this.#deps.onChange?.(conversationId);
 
   /** Whether a turn's wait for a command is to end (`waitForEnd`): Gooko restarts, or the turn is over. */
   waitOver(conversationId: string): boolean {

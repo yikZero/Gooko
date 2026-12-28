@@ -13,6 +13,7 @@ import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import type { CreateSession } from "../src/gooko/helpers.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
 import { ensurePersonGooko } from "../src/gooko/person.ts";
+import type { JobRecord } from "../src/jobs/jobs.ts";
 import { saveProject } from "../src/projects.ts";
 import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
@@ -232,8 +233,11 @@ test("the facts of a session: running hides the last reply's question; the to-do
   add(id, person("继续"), said("改好了。\n<!--gooko:todo 看看改动-->"));
   watch.turnEnded(id);
   assert.equal(tasks.get(task.id)?.needsText, "看看改动");
+  // A command whose end starts its next turn keeps it at work; one it only left open (a dev server) does not.
   info.set(id, { runningJobs: 1 });
-  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "running", activity: "jobs" });
+  assert.equal(sessionFactsOf(store, host, id).phase, "idle");
+  const build = { description: "Build the app", startedAt: 5 };
+  assert.deepEqual(sessionFactsOf(store, host, id, build), { phase: "running", activity: "jobs", waitsFor: build });
   store.archiveConversation(id);
   assert.deepEqual(sessionFactsOf(store, host, id), { phase: "none" });
 });
@@ -919,6 +923,25 @@ test("what else tells the person: an assistant's question on a task, a turn that
   restarted.sync();
   assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, told.map((e) => e.body)], ["question", ["等你回答：发哪个渠道？"]]);
   restarted.stop();
+  watch.stop();
+  store.close();
+});
+
+test("a task that waits for a command says which and since when; a server it keeps open neither runs it nor hides its reply", () => {
+  const { store, watch, tasks, session, add } = setup("task-waits");
+  const id = session(TEST_MAIN, { title: "发版" });
+  watch.sync();
+  add(id, person("发版"), said("开发服务器开着，页面可以看了。"));
+  watch.turnEnded(id);
+  store.setUnread(id, true);
+  watch.commands = { waits: new Map(), list: () => [{ id: "job_1", state: "running", notify: "none", description: "开发服务器", startedAt: 1 } as JobRecord] };
+  assert.equal(tasks.get(id)?.status.attention, "news");
+  watch.commands = {
+    waits: new Map(),
+    list: () => [{ id: "job_2", state: "running", notify: "on_complete", description: "编译 iOS", startedAt: 5 } as JobRecord],
+  };
+  const { attention, activity, line, since } = tasks.get(id)!.status;
+  assert.deepEqual({ attention, activity, line, since }, { attention: "running", activity: "jobs", line: "编译 iOS", since: 5 });
   watch.stop();
   store.close();
 });

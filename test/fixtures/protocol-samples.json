@@ -199,7 +199,8 @@
           "word": "parked",
           "row": {
             "line": "Dana: the numbers in section 3",
-            "until": 1765800000000
+            "until": 1765800000000,
+            "since": 1765100000000
           },
           "mark": "new",
           "line": "Look at the draft",
@@ -584,7 +585,8 @@
           "word": "parked",
           "row": {
             "line": "Dana: the numbers in section 3",
-            "until": 1765800000000
+            "until": 1765800000000,
+            "since": 1765100000000
           },
           "mark": "new",
           "line": "Look at the draft",

@@ -12,6 +12,7 @@ import { WakeGate } from "../src/gooko/wake-gate.ts";
 import { exitPath } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { type JobRecord, Jobs, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
+import { waitedFor } from "../src/jobs/wait.ts";
 import type { InputDetails } from "../src/protocol.ts";
 import { isAlive } from "../src/signals.ts";
 import { letGo, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
@@ -776,6 +777,26 @@ test("a wait ends with the first command to end, at its limit, at once with noth
   assert.equal(await left, "limit");
   await assert.rejects(async () => wait(1, "job_00000000"), /No such background command/);
   jobs.halt(h.row(), server.id);
+});
+
+test("a conversation waits for the command whose end wakes it, not for a server it keeps open; a turn only while it waits itself", async (t) => {
+  const h = setup(t, "waited-for");
+  const jobs = h.make();
+  jobs.start();
+  const waits = () => waitedFor(jobs, h.row(), h.state.busy)?.description;
+  jobs.run(h.row(), { command: "sleep 60", description: "Dev server", notify: "none" });
+  const watcher = jobs.run(h.row(), { command: "sleep 60", description: "Watcher", notify: "on_failure" });
+  assert.equal(waits(), undefined);
+  const build = jobs.run(h.row(), { command: "sleep 60", description: "Build" });
+  h.state.clock += 1000;
+  jobs.run(h.row(), { command: "sleep 60", description: "Tests" });
+  assert.deepEqual(waitedFor(jobs, h.row(), h.state.busy), { description: "Build", startedAt: build.startedAt }, "of several, the one that runs longest");
+  h.state.busy = true;
+  assert.equal(waits(), undefined, "a turn at work");
+  const wait = handleJobDialog(jobs, h.row(), "job_wait", { seconds: 0.2, id: watcher.id });
+  assert.equal(waits(), "Watcher", "a turn that waits for that one");
+  await wait;
+  assert.equal(waits(), undefined, "at work again");
 });
 
 test("the log filter redacts a secret however the output reaching it is cut", async () => {

@@ -8,6 +8,7 @@
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
+import { type JobWait, waitedFor } from "../jobs/wait.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
 import { inboxEvent } from "../push/inbox.ts";
@@ -46,11 +47,12 @@ function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
   return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
 }
 
-/** What the server knows about a session now, as a task's state needs it. */
+/** What the server knows about a session now, as a task's state needs it. `command`: the background command it waits for. */
 export function sessionFactsOf(
   store: Store,
   host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsSlot">,
   id: string,
+  command?: JobWait,
 ): SessionFacts {
   const row = store.conversation(id);
   if (!row || row.status === "archived") return { phase: "none" };
@@ -60,14 +62,13 @@ export function sessionFactsOf(
   // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
   // goes on without the answer needs it too: the sooner it comes, the less is left waiting for it.
   const works = atWork(host, id);
-  const jobs = info?.runningJobs ?? 0;
-  const asksMeanwhile = (works || jobs > 0) && store.attention.asksWhileWorking(id);
+  const asksMeanwhile = (works || command !== undefined) && store.attention.asksWhileWorking(id);
   const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
-  const runningJobs = asksMeanwhile ? 0 : jobs;
+  const waitsFor = asksMeanwhile ? undefined : command;
   // A message for it waits for a free slot: it starts by itself. One that also waits for its folder says that.
   const queued = !preparing && host.awaitsSlot?.(id) === true;
-  if (running || queued || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, queued, preparing, runningJobs });
+  if (running || queued || preparing || waitsFor) return sessionFacts({ exists: true, running, queued, preparing, waitsFor });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
@@ -166,6 +167,8 @@ export class TaskWatch {
   hasOpenPr?: (sessionId: string) => Promise<boolean>;
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
+  /** The background commands, for the one a session waits for (`waitedFor`). */
+  commands?: Parameters<typeof waitedFor>[0];
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
   readonly #running = new Set<string>();
   /** Finished sessions whose folder is being put away, and the ones where that just failed. */
@@ -206,7 +209,7 @@ export class TaskWatch {
     this.#notify = notify;
     this.tasks = new Tasks({
       store: store.tasks,
-      facts: (id) => sessionFactsOf(store, host, id),
+      facts: (id) => this.#factsOf(id),
       changed: () => this.later(),
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
@@ -285,12 +288,17 @@ export class TaskWatch {
     this.tasks.turnEnded(conversationId, concluded?.todo, by);
   }
 
+  #factsOf(sessionId: string): SessionFacts {
+    const row = this.#store.conversation(sessionId);
+    return sessionFactsOf(this.#store, this.#host, sessionId, row && this.commands && waitedFor(this.commands, row, this.#host.isRunning(sessionId)));
+  }
+
   /**
    * Puts a finished session's folder away by the usual rules, once nothing runs in it (a turn, its setup). Its local
    * branch goes too when its pull request was merged, unless another of its is still open.
    */
   #putAway(sessionId: string, merged: boolean): void {
-    if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || sessionFactsOf(this.#store, this.#host, sessionId).phase === "running") return;
+    if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || this.#factsOf(sessionId).phase === "running") return;
     this.#puttingAway.add(sessionId);
     void (merged && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
       .then(async (open) => {
@@ -485,7 +493,7 @@ export class TaskWatch {
         continue;
       }
       if (!parkDue(task, now)) continue;
-      if (this.#host.isRunning(task.id) || sessionFactsOf(this.#store, this.#host, task.id).phase === "running") continue;
+      if (this.#host.isRunning(task.id) || this.#factsOf(task.id).phase === "running") continue;
       const back = this.tasks.parkTimeCame(task.id);
       if (back) woke.push(back);
     }
