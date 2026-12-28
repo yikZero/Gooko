@@ -2,7 +2,7 @@
 // listed in LANGUAGES (see locales/README.md). A key a translation lacks shows in English.
 // Parameters are named: t("sessions.count", { count: 3 }).
 import { useMemo, useSyncExternalStore } from "react";
-import { formatMessage, matchLanguage, regionalLocale } from "./i18nFormat.ts";
+import { formatMessage, hanWriting, matchLanguage, regionalLocale } from "./i18nFormat.ts";
 import en from "./locales/en.json" with { type: "json" };
 import type { MessageParams } from "./locales/params.d.ts";
 import zhCN from "./locales/zh-CN.json" with { type: "json" };
@@ -43,9 +43,18 @@ export const language = (): Language => {
   return setting !== "system" ? setting : matchLanguage(navigator.languages, Object.keys(LANGUAGES) as Language[]);
 };
 
+/** Tells the page which language its words are in, and how its Han characters are written, for their font. */
+function markPage(): void {
+  const { documentElement: page } = document;
+  page.lang = language();
+  const han = hanWriting(language(), navigator.languages);
+  if (han) page.dataset.han = han;
+  else delete page.dataset.han;
+}
+
 export function setLanguage(setting: LanguageSetting): void {
   localStorage.setItem(KEY, setting);
-  document.documentElement.lang = language();
+  markPage();
   window.gooko?.setLanguage?.(language());
   for (const listener of listeners) listener();
 }
@@ -95,13 +104,13 @@ export function useT(): Translate {
 }
 
 if (typeof window !== "undefined") {
-  document.documentElement.lang = language();
+  markPage();
   window.gooko?.setLanguage?.(language());
   void loadSystemLocale();
   window.addEventListener("focus", () => void loadSystemLocale());
   window.addEventListener("languagechange", () => {
+    markPage();
     if (languageSetting() !== "system") return;
-    document.documentElement.lang = language();
     window.gooko?.setLanguage?.(language());
     for (const listener of listeners) listener();
   });

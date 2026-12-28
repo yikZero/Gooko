@@ -1001,10 +1001,9 @@ enum ChatRowLayoutEngine {
             y += max(lineHeight, layout.size.height)
         }
 
-        /// What the turn kept for good (a project note, a skill…), one quiet line each: the desktop's receipts. Not the
-        /// memory notes the assistant keeps as it goes: on the phone a line under nearly every turn is noise.
+        /// What the turn kept for good (a project note, a skill…), one quiet line each: the desktop's receipts.
         mutating func receipts(_ receipts: [ToolReceipt]) {
-            for receipt in receipts where receipt.kind != .memory {
+            for receipt in receipts where receipt.isShownInTurn {
                 turnEndLine(receipt.words(context.names), dotColor: .systemGray3, quiet: true)
             }
         }
