@@ -112,7 +112,8 @@ export class ConversationHost {
       onFilesArchived: (convId, entryId) => store.indexEntryFiles(convId, entryId),
     });
     this.#options = options;
-    this.#turns = new SessionTurns(options.maxRunningSessions ?? 3, this.#runtimes, (id) => store.conversation(id));
+    const waitChanged = () => this.#hooks.slotWaitChanged?.();
+    this.#turns = new SessionTurns(options.maxRunningSessions ?? 3, this.#runtimes, (id) => store.conversation(id), waitChanged);
     const changed = (id: string) => {
       this.broadcastDock(id);
       this.#hooks.runningChanged?.(id);
@@ -162,6 +163,9 @@ export class ConversationHost {
     const row = this.#store.conversation(id);
     return row ? this.#toConversationInfo(row) : undefined;
   }
+
+  /** Whether what was sent to a session waits until one more of its person's sessions may run. */
+  readonly awaitsSlot = (id: string): boolean => this.#runtimes.get(id)?.awaitingSlot === true;
 
   /** Client context that most recently sent a message/command to this conversation. */
   lastClient(id: string): ClientContext | undefined {

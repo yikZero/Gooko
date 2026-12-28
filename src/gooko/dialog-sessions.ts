@@ -1,4 +1,4 @@
-// Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
+// Session-domain bridge dialog handlers (`create_session`, `session_digest`, `send_to_session`,
 // `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -12,6 +12,7 @@ import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTur
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
+import { taskForModel } from "../tasks/dialog.ts";
 import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
@@ -19,16 +20,7 @@ import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from
 /** The first sentence of a brief, as a task's first summary. */
 const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
 
-const SESSION_METHODS = new Set([
-  "add_own_worktree",
-  "follow_pr",
-  "unfollow_pr",
-  "create_session",
-  "list_sessions",
-  "session_digest",
-  "send_to_session",
-  "stop_session",
-]);
+const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_session", "session_digest", "send_to_session", "stop_session"]);
 
 export function isSessionDialogMethod(method: string): boolean {
   return SESSION_METHODS.has(method);
@@ -156,17 +148,13 @@ export async function handleSessionDialog(
             : "Created; the message is being sent.",
       };
     }
-    case "list_sessions":
-      return {
-        sessions: ctx.sessionList().filter((s) => ctx.store.conversation(s.id)?.userId === row.userId),
-        running_cap: ctx.maxRunningSessions,
-      };
     case "session_digest": {
       const found = session("session", true);
       const project = found.project ? loadProjects(ctx.home).find((p) => p.id === found.project) : undefined;
       const recent = ctx.store.entries(found.id, 30);
       const last = lastAssistantFromEntries(recent);
       const pendingQuestions = ctx.host.isRunning(found.id) ? [] : ctx.store.attention.questionSummaries(found.id);
+      const task = ctx.tasks.get(found.id);
       const pendingSecret = found.status === "archived" ? undefined : ctx.store.attention.firstOpenSecret(found.id);
       const worktreeList = found.workspaces.filter((w) => w.worktree);
       const workspaceFacts =
@@ -194,6 +182,8 @@ export async function handleSessionDialog(
               env: serverEnv(ctx.home),
             }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) }))));
       return {
+        // Where it stands, in the words of list_tasks, and what the list shortens or leaves out.
+        ...(task ? taskForModel(task) : {}),
         id: found.id,
         title: found.title,
         project: found.project,

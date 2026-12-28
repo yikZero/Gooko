@@ -120,7 +120,6 @@ function setup(name: string) {
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 3,
     onlineDevices: () => [],
     assistants: () => [work],
     saveAssistant: async () => {
@@ -141,7 +140,6 @@ function setup(name: string) {
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -898,6 +896,69 @@ test("titles and links are checked", async () => {
   });
   assert.deepEqual(linked.task.resources, [{ kind: "other", name: "doc" }]);
   // Stopped before its database closes, as the server does: a look still due would fail and be logged in a later test.
+  watch.stop();
+  store.close();
+});
+
+test("the one list says what runs, on which branch and pull request, and answers a narrower question without hiding that there is more", async () => {
+  const { store, tasks, watch, call, main, biscuit, session, info, running } = setup("task-list");
+  type Row = { id: string; attention: string; running?: true; branch?: string; pr?: object; opened_by_person?: true; last_active: string };
+  type Listed = { tasks: Row[]; left_out?: number };
+  const list = (row: typeof main, input: Record<string, unknown> = {}) => call<Listed>(row, "list_tasks", input);
+  const ids = async (row: typeof main, input: Record<string, unknown> = {}) => (await list(row, input)).tasks.map((t) => t.id).sort();
+  const pull = { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pass" } as const;
+  const hour = 3_600_000;
+
+  const waits = session(main.id);
+  tasks.update(waits, { needsKind: "input", needsText: "A or B?" });
+  info.set(waits, { origin: "owner", branch: "alice/pick", pr: prBadgeOf(pull) });
+  const works = session(biscuit.id);
+  // Set aside by its person, and at work meanwhile.
+  tasks.park(works, Date.now() + 24 * hour);
+  running.add(works);
+  const quiet = session(biscuit.id);
+  info.set(quiet, { updatedAt: Date.now() + 2 * hour });
+
+  const all = await list(main);
+  assert.equal(all.left_out, undefined);
+  const { last_active, ...asked } = all.tasks.find((t) => t.id === waits)!;
+  assert.ok(Date.parse(last_active) <= Date.now());
+  assert.deepEqual(
+    [asked.attention, asked.running, asked.branch, asked.pr, asked.opened_by_person],
+    ["blocked", undefined, "alice/pick", { number: 7, url: pull.url, state: "OPEN", checks: "pass" }, true],
+  );
+
+  assert.deepEqual(await ids(main, { attention: ["blocked", "yours"] }), [waits]);
+  const atWork = await list(main, { attention: ["running"] });
+  assert.deepEqual([atWork.tasks.map((t) => [t.id, t.attention, t.running]), atWork.left_out], [[[works, "parked", true]], 2]);
+  // Said in it since, though nothing about the task changed.
+  assert.deepEqual(await ids(main, { active_since: new Date(Date.now() + hour).toISOString() }), [quiet]);
+  assert.deepEqual(await list(main, { attention: ["done"] }), { tasks: [], left_out: 3 });
+  // Finished ones are counted, and there when they are what is asked for.
+  const done = session(main.id, { project: "app" });
+  tasks.close(done, "person");
+  assert.deepEqual([await ids(main), (await list(main)).left_out, await ids(main, { project: "app" })], [[waits, works, quiet].sort(), 1, []]);
+  assert.deepEqual(await ids(main, { project: "app", attention: ["done"] }), [done]);
+
+  // Short in the list, whole for the one looked at.
+  const summary = "Where it stands, at length. ".repeat(12).trim();
+  tasks.update(quiet, { summary, waitingOn: "Dana's review", resources: [{ kind: "doc", name: "Plan", link: "https://example.com/plan" }] });
+  type Full = { summary: string; attention: string; line?: string; waiting_on: string; resources?: unknown[] };
+  const short = (await list(main)).tasks.find((t) => t.id === quiet) as Row & Full;
+  assert.ok(short.summary.length <= 101 && short.summary.startsWith("Where it stands"));
+  assert.deepEqual([short.waiting_on, short.line, short.resources], ["Dana's review", undefined, undefined]);
+  const full = await call<Full>(main, "session_digest", { session: quiet });
+  assert.deepEqual([full.summary, full.attention, full.waiting_on, full.resources?.length], [summary, "quiet", "Dana's review", 1]);
+
+  // An assistant asks for every list by name; without it, and in its routines, its own.
+  assert.deepEqual(await ids(biscuit), [works, quiet].sort());
+  assert.deepEqual(await ids(biscuit, { list: "all", attention: ["blocked"] }), [waits]);
+  store.upsertConversation({ id: "run-1", kind: "run", cwd: "/", title: "routine", userId: TEST_USER, ownerConversation: biscuit.id });
+  assert.deepEqual(await ids(store.conversation("run-1")!, { list: "all", attention: ["blocked"] }), [waits]);
+
+  // A filter it cannot read is refused, not taken as none.
+  await assert.rejects(() => list(main, { attention: ["waiting"] }), /attention is a list of: blocked/);
+  await assert.rejects(() => list(main, { active_since: "yesterday" }), /active_since is a time/);
   watch.stop();
   store.close();
 });

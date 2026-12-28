@@ -13,6 +13,9 @@ export const waitsOnPerson = (task: Pick<TaskInfo, "attention">): boolean => tas
 /** The most urgent first; what is set aside, then what is done, come last. */
 const RANK: Record<TaskAttention, number> = { blocked: 0, yours: 1, news: 2, running: 3, quiet: 4, parked: 5, done: 6 };
 
+/** Every place a task can stand, in that order. */
+export const ATTENTIONS = Object.keys(RANK) as readonly TaskAttention[];
+
 /** What a task is sorted by among the ones that stand where it does: when it was set aside, done, or last moved. */
 const momentOf = (task: TaskFacts): number =>
   (task.attention === "parked" ? task.parkedAt : task.attention === "done" ? task.doneAt : undefined) ?? task.updatedAt;

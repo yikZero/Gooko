@@ -25,25 +25,6 @@ import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from 
 /** What agents call their own Gooko in tool arguments (`send_to_assistant`, `list_assistants`); not a conversation id. */
 export const MAIN = "main";
 
-/** Projects active session conversations into the compact summary returned to assistants. */
-export function summarizeSessionList(
-  conversations: readonly {
-    readonly id: string;
-    readonly kind: string;
-    readonly title: string;
-    readonly project?: string;
-    readonly branch?: string;
-    readonly setup: string;
-    readonly running: boolean;
-    readonly origin: string;
-    readonly error?: string;
-  }[],
-) {
-  return conversations
-    .filter((c) => c.kind === "session")
-    .map((c) => ({ id: c.id, title: c.title, project: c.project, branch: c.branch, setup: c.setup, running: c.running, opened_by: c.origin, error: c.error }));
-}
-
 /** True when a freshly initialized main or specialist assistant conversation should receive a hidden system `/gooko-greet` trigger. */
 export function shouldAutoGreetConversation(params: {
   readonly kind: string;
@@ -157,7 +138,7 @@ export const ASSISTANT_DELEGATION_RULES = [
   "Delegation rules:",
   "- After calling create_session, send_to_session, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
   "- Follow_up_on_complete sessions and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
-  "- A session started without follow_up_on_complete sends nothing back when it stops: look it up with list_sessions / get_session_digest when you need to know where it stands.",
+  "- A session started without follow_up_on_complete sends nothing back when it stops: look it up with list_tasks / get_session_digest when you need to know where it stands.",
   "- When a session or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_session_digest / get_assistant_digest: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
   "- When another assistant sends you a hand-off or delegation, complete the work directly without sending unnecessary acknowledgement replies back.",
   "- Ways to get work done: do it yourself when it is quick, writes to the outside world or needs your person's confirmation (this conversation is where they answer); `codemode` runs one script over many API calls, for fetching and filtering in bulk; `create_session` starts an isolated session (a worktree in a project, or a scratch folder when you omit `project`): use it for changing code, running tests, and any multi-step hands-on work (API evaluations, browser investigations, comparisons, documents) instead of doing multi-step work inline; `send_to_assistant` hands work to the assistant that owns that area. `subagent` only when your person explicitly asks for subagents or a skill's own steps call for them (see its description).",

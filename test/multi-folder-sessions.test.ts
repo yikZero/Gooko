@@ -355,7 +355,6 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 4,
     onlineDevices: () => [],
     assistants: () => [],
     saveAssistant: async () => {
@@ -370,7 +369,6 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,

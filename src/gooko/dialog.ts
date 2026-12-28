@@ -38,6 +38,7 @@ import { disabledSkillFilePaths } from "../skills.ts";
 import type { ConversationRow, NoteDetails, Store } from "../store.ts";
 import { handleTaskDialog } from "../tasks/dialog.ts";
 import type { Tasks } from "../tasks/tasks.ts";
+import { atWork } from "../tasks/watch.ts";
 import { evidenceDir } from "../tools.ts";
 import { updateService } from "../update/service.ts";
 import { handleSecretDialog, jobSecrets } from "../vault/dialog.ts";
@@ -64,7 +65,6 @@ export interface GookoDialogContext {
   readonly scheduler: RoutineScheduler;
   readonly activeRuns: ReadonlyMap<string, ActiveRoutineRun>;
   readonly dreams: Pick<DreamRunner, "start" | "takeReports">;
-  readonly maxRunningSessions: number;
   /** Synchronous background claim handler for `/gooko-wake` (`BackgroundPump.handleWakeClaim`). */
   readonly wakeClaim?: (conversationId: string, piIdle: boolean) => WakeClaimResponse;
   readonly onlineDevices: () => readonly OnlineDeviceInfo[];
@@ -80,7 +80,6 @@ export interface GookoDialogContext {
   ) => void;
   readonly createSession: (request: CreateSession) => string;
   readonly addSessionWorktree: (id: string, options: AddSessionWorktreeOptions) => Promise<AddedSessionWorktree>;
-  readonly sessionList: () => readonly { readonly id: string }[];
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
@@ -198,6 +197,8 @@ export async function handleGookoDialog(
           // Their own message started the turn (`personSaidThisTurn` already excludes `handover` and system/peer intents structurally).
           isBusy: (id) => ctx.host.isRunning(id) || ctx.store.conversation(id)?.status === "preparing",
           personStartedTurn: (id) => personSaidThisTurn(ctx.store, id) !== undefined,
+          sessionOf: (id) => ctx.host.conversationInfo(id),
+          atWork: (id) => atWork(ctx.host, id),
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>
             list === ownMain ? readIdentity(ctx.home, row.userId).name : (ownAssistants().find((a) => a.conversationId === list)?.name ?? list),

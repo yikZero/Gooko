@@ -168,7 +168,6 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "get_project",
     "get_session_digest",
     "list_schedules",
-    "list_sessions",
     "list_tasks",
     "read_history",
     "recall_history",

@@ -146,7 +146,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 3,
     onlineDevices: () => [],
     assistants: () => [biscuit, sprout],
     saveAssistant: async () => {
@@ -159,7 +158,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [{ id: "s-owner" }, { id: "s-bob" }],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -168,14 +166,9 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
     mcp: {} as never,
     jobs: {} as never,
-    tasks: { finishedOf: () => undefined } as never,
+    tasks: { finishedOf: () => undefined, get: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;
-  const sessions = (await handleGookoDialog(ctx, hers, "list_sessions", {})) as { sessions: { id: string }[] };
-  assert.deepEqual(
-    sessions.sessions.map((s) => s.id),
-    ["s-bob"],
-  );
   await assert.rejects(handleGookoDialog(ctx, hers, "session_digest", { session: "s-owner" }), zhError(/没有这个任务/));
   // Her archived one: still there to read about, not to work in.
   store.upsertConversation({

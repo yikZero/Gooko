@@ -5,7 +5,7 @@
 // How the main conversation hears about sessions (two tiers):
 // - A session Gooko opened with follow_up_on_complete wakes it when it settles (`/gooko-wake`, a bridge command that
 //   injects the notes as a custom message and starts a turn), and so does what a session sends it (`send_to_assistant`).
-// - Other sessions report nothing when they stop: Gooko looks one up (list_sessions, get_session_digest) when it needs
+// - Other sessions report nothing when they stop: Gooko looks one up (list_tasks, get_session_digest) when it needs
 //   to. Notes that do not wake (a session it made failed to start, a stop it was waiting on) reach Gooko at the start of
 //   the owner's next message.
 
@@ -51,7 +51,6 @@ import {
   prSummaryFromInfo,
   resolveExtraDirs,
   shouldAutoGreetConversation,
-  summarizeSessionList,
   updatePrSummary,
 } from "./gooko/helpers.ts";
 import { buildLaunch } from "./gooko/launch.ts";
@@ -166,7 +165,6 @@ export class Gooko {
   readonly reads = createReadGate({ hostActivity: this.hostActivity, presence: () => this.#presence, host: () => this.#host, push: () => this.push });
   readonly tasks: TaskWatch; // what was handed to assistants, kept in step with its sessions (src/tasks/watch.ts)
   #presence: PushClientPresence = { devicesForUser: () => [] };
-  readonly #maxRunningSessions: number;
   readonly #activeRuns = new Map<string, ActiveRoutineRun>();
   readonly #setupTrackers = new Map<string, SetupTracker>();
   #setupAttemptSeq = 0;
@@ -201,7 +199,6 @@ export class Gooko {
     store: Store,
     host: ConversationHost,
     options: {
-      maxRunningSessions?: number;
       scheduler?: boolean;
       autoGreet?: boolean;
       wakeDebounceMs?: number;
@@ -328,7 +325,6 @@ export class Gooko {
     ensureSharedGit(home);
     ensureProjectsGit(home);
     loadPrSummaries(store, this.#prCache);
-    this.#maxRunningSessions = options.maxRunningSessions ?? 3;
     // Everyone's own Gooko (src/gooko/person.ts), on the model the settings give it.
     const people = ensureEveryonesGooko(home, store, host);
     const mains = people.map(mainOf);
@@ -417,6 +413,7 @@ export class Gooko {
         ...this.#mcp.notices(id).map((n) => ({ kind: "mcp_signin" as const, ...n })),
       ],
       runningChanged: (id) => this.#recomputeStatus(id),
+      slotWaitChanged: () => this.tasks.later(),
       backgroundRelease: (id, reason) => this.#pump.releaseUnpersisted(id, reason),
       slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
@@ -1111,7 +1108,6 @@ export class Gooko {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
         ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
         dreams: this.#upkeep.dreams,
-        maxRunningSessions: this.#maxRunningSessions,
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
         onlineDevices: () => this.#onlineDevicesProvider(),
         assistants: () => this.assistants(),
@@ -1120,7 +1116,6 @@ export class Gooko {
         routineTargetConversation: (schedule) => routineTargetConversation(this.#home, schedule),
         noteTo: (targetConversationId, subject, text, options) => this.#noteTo(targetConversationId, subject, text, options),
         ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
-        sessionList: () => summarizeSessionList(this.#host.list()),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),

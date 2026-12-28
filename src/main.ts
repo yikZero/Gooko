@@ -85,7 +85,7 @@ const cuaApp = live
   ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, canAsk: canAskDriverApp, addedByHand: driverAddedByHand, proxy: () => hostProxy(home) })
   : undefined;
 const driver = { daemon: cuaDaemon, app: cuaApp };
-const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
+const gooko = new Gooko(home, store, host, { secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
 const setHold = (on: boolean) => {
   host.beginDrain(on);
   gooko.setHold(on);

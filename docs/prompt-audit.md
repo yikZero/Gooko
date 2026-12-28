@@ -340,3 +340,20 @@ Not added: "say what you plan before you start" ([Prompting Claude Opus
 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6), about 10%
 more output), as it is seldom read there; "check your work again" and "do only what was asked", as no session
 was seen to need them. Worth measuring next: whether the assistant looks a session up less often after its report.
+
+### 2026-12-28: one list of tasks
+
+`list_sessions` and `list_tasks` told of the same things in two sets of words; in one person's data 19 of 42 turns that
+called one called both. A `list_tasks` answer was also about 10,000 characters, finished tasks and whole summaries
+included.
+
+- `list_sessions` is gone. `list_tasks` says what only it told: the branch, the pull request, whether it runs. Every
+  assistant may ask for all lists (`list: "all"`), as `list_sessions` let it see every session.
+- It lists the open ones; finished ones are asked for (`attention: ["done"]`), and `left_out` counts what a call did not
+  show, so that a short answer is not read as "there is nothing else". `attention` and `active_since` narrow it.
+- The list is short (a summary of 100 characters, no pages); `get_session_digest` has one task whole, and where it
+  stands in the same words.
+- A task whose message waits for a free session slot says so (`activity` queued). It read as idle.
+
+Size on 24 made-up tasks, 10 of them finished: 12,500 characters before, and 2,700 more for `list_sessions`; 6,850 now,
+3,000 for only what waits on the person. No model run.
