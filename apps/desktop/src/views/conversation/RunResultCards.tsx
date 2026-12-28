@@ -6,6 +6,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -125,7 +126,7 @@ function ResultCard({
             disabled={!hasDetail}
             onClick={() => hasDetail && setOpen((v) => !v)}
           >
-            {card.state !== "done" && <span {...stylex.props(styles.dot)} aria-hidden="true" />}
+            {card.state !== "done" && <Dot tone="idle" />}
             <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
             {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
             {pr && (
@@ -330,13 +331,6 @@ const styles = stylex.create({
   compactToggleWithPreview: { flexGrow: 1 },
   compactStatic: {
     cursor: "default",
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    flexShrink: 0,
-    backgroundColor: colors.faint,
   },
   compactTitle: {
     flexShrink: 1,

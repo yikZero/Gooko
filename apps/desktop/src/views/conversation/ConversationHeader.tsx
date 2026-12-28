@@ -28,10 +28,10 @@ import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
-import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { useLocalPaused } from "../../localService.ts";
+import { ConnectionBadge } from "../ConnectionBadge.tsx";
 import { HeaderText } from "../HeaderText.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
@@ -285,13 +285,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const handleJobsOpenChange = useCallback((open: boolean) => setJobsOpenState({ id: info?.id, open }), [info?.id]);
 
   const offlineBadge =
-    collapsed && status && status !== "connected" ? (
-      <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings?.("devices")}>
-        <Badge size="sm" tone={connectionTone(status)} dot>
-          {t(connectionStatusKey(status, localPaused))}
-        </Badge>
-      </button>
-    ) : null;
+    collapsed && status && status !== "connected" ? <ConnectionBadge status={status} paused={localPaused} onOpen={() => onOpenSettings?.("devices")} /> : null;
 
   const historyButton = (
     <Tooltip content={t("history.title")} shortcut="⌘F" side="bottom">

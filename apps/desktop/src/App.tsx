@@ -17,7 +17,6 @@ import {
   ViewTransition,
 } from "react";
 import { FilePreviewHost } from "@/components/FilePreviewHost";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FullText } from "@/components/ui/FullText";
 import { IconButton } from "@/components/ui/IconButton";
@@ -32,7 +31,6 @@ import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
 import { MentionContext } from "./components/MentionChip.tsx";
 import { ClientActiveReporter, ReadMarker } from "./components/WindowFocusReporters.tsx";
 import { draftStore } from "./drafts.ts";
-import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
 import { lazyView, useViewsAhead } from "./lazyView.ts";
@@ -53,6 +51,7 @@ import { failureOf } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
 import { soulDrafts } from "./views/assistant/soulDrafts.ts";
+import { ConnectionBadge } from "./views/ConnectionBadge.tsx";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
 import { clearScrollMemory, showLatest } from "./views/conversation/scrollMemory.ts";
@@ -417,13 +416,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   );
 
   const offlineBadge =
-    collapsed && status !== "connected" ? (
-      <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings("devices")}>
-        <Badge size="sm" tone={connectionTone(status)} dot>
-          {t(connectionStatusKey(status, localPaused))}
-        </Badge>
-      </button>
-    ) : null;
+    collapsed && status !== "connected" ? <ConnectionBadge status={status} paused={localPaused} onOpen={() => onOpenSettings("devices")} /> : null;
   const errorBanner = error ? (
     <div {...stylex.props(shellStyles.banner)} role="alert">
       <span>{error}</span>

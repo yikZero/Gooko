@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { colors, fontSize, lineHeight, radii, typography } from "@/theme/tokens.stylex";
 import type { InputDetails, JobOutcomeDetail } from "../../../../../src/protocol.ts";
 import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
@@ -21,7 +22,7 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   return (
     <div {...stylex.props(styles.jobBlock)}>
       <div {...stylex.props(styles.jobHead)}>
-        {job.failed && <span {...stylex.props(styles.jobDot)} aria-hidden="true" />}
+        {job.failed && <Dot tone="idle" />}
         <span {...stylex.props(styles.jobName)}>{job.description}</span>
         <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>{meta}</span>
       </div>
@@ -127,13 +128,6 @@ const styles = stylex.create({
     minWidth: 0,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
-  },
-  jobDot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    flexShrink: 0,
-    backgroundColor: colors.faint,
   },
   jobName: {
     flexGrow: 1,
