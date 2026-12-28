@@ -233,12 +233,12 @@ export function ConversationChatColumn({
 
   /** Takes a message out of the queue; the message, unless it is not: it was read by then, or the server did not hear. */
   const withdraw = useCallback(
-    async (item: QueuedMessage) => {
+    async (item: QueuedMessage, giveBack = false) => {
       if (busyQueueId) return undefined;
       setBusyQueueId(item.id);
       if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
       try {
-        const res = await client.request("conversations.queue.delete", { id, itemId: item.id });
+        const res = await client.request("conversations.queue.delete", { id, itemId: item.id, giveBack });
         if (!res.alreadySent) return res.removed?.[0] ?? item;
         toast.info(t("queue.alreadySent"));
       } catch (err) {
@@ -303,12 +303,12 @@ export function ConversationChatColumn({
   // Taken out before it is changed: the model could read it in the middle of that.
   const takeBackQueued = useCallback(
     async (item: QueuedMessage) => {
-      const taken = await withdraw(item);
+      const taken = await withdraw(item, true);
       if (!taken) return;
-      draftStore.putBack(id, [taken]);
+      takeBack(client, id, [taken]);
       if (activeIdRef.current === id) composerRef.current?.focus();
     },
-    [id, withdraw],
+    [client, id, withdraw],
   );
   const steerActions = useMemo<QueuedActions>(
     () => ({ edit: (item) => void takeBackQueued(item), withdraw: handleQueueDelete }),

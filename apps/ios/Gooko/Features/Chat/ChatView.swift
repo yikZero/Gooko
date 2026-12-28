@@ -794,16 +794,9 @@ public struct ChatView: View {
     // MARK: - Actions
 
     /// `prompt`: while AI works it does what this person chose (`midTurn`).
-    private enum SendMode {
-        case prompt, steer, followUp
-
-        func waits(as chosen: String) -> String {
-            switch self {
-            case .prompt: chosen
-            case .steer: "steer"
-            case .followUp: "follow_up"
-            }
-        }
+    private enum SendMode: String {
+        case prompt, steer
+        case followUp = "follow_up"
     }
 
     func fail(_ reason: String) {
@@ -853,7 +846,7 @@ public struct ChatView: View {
         // is there even if the chat was left meanwhile.
         if showsAtOnce {
             viewModel.addSending(
-                key: key, text: trimmed, files: files, quote: quote, midTurn: mode.waits(as: midTurn))
+                key: key, text: trimmed, files: files, quote: quote, midTurn: mode == .prompt ? midTurn : mode.rawValue)
         }
         sendHapticTick += 1
         let store = appState.draftStore

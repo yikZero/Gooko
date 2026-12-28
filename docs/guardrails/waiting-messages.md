@@ -20,9 +20,10 @@ Read this before changing what happens to a message sent while a turn runs: `src
   nobody, so nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is
   still stopping waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When
   an agent dies, what waited is in its store (`gooko.waiting`, I2): it goes on waiting for a turn that is resumed, and
-  comes back as `unsent` when none is. A device dismisses only what its draft had room for. When an extension ends a
-  turn, not a Stop, the agent answers what waits in a turn of its own; the server's list of what waits changes only
-  with the agent's `queue_update`.
+  comes back as `unsent` when none is. A device dismisses only what its draft had room for. A message taken out to be
+  written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. When an extension ends a turn, not a
+  Stop, the agent answers what waits in a turn of its own; the server's list of what waits changes only with the
+  agent's `queue_update`.
 - **I2 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
   (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent). A
   message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in

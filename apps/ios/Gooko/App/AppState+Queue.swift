@@ -8,11 +8,13 @@ public extension AppState {
         itemId: String? = nil,
         text: String? = nil,
         files: [FileObject]? = nil,
-        keepSteer: Bool = false
+        keepSteer: Bool = false,
+        giveBack: Bool = false
     ) async throws -> UpdateQueueResponse {
         var params: [String: JSONValue] = [
             "id": .string(id)
         ]
+        if giveBack { params["giveBack"] = .bool(true) }
         if keepSteer { params["keepSteer"] = .bool(true) }
         if let itemId {
             params["itemId"] = .string(itemId)

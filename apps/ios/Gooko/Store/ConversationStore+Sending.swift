@@ -115,25 +115,26 @@ extension ConversationViewModel {
     /// Messages for the turn that goes on, which the model has not read yet: at the tail, as the messages they will be.
     /// Oldest first.
     var steers: [SendingMessage] {
-        (queue.filter(\.isSteer) + onTheirWay.filter(\.isSteer)).map(SendingMessage.init)
+        (queue(steers: true) + onTheirWay.filter(\.isSteer)).map(SendingMessage.init)
     }
 
     /// One of `steers` that its person can still take back: the agent has it, and it is theirs.
     func ownSteer(rowId: String) -> QueuedMessage? {
-        queue.first { $0.isSteer && "sending-\($0.id)" == rowId && SendingMessage($0).isOwnWords }
+        queue(steers: true).first { "sending-\($0.id)" == rowId && SendingMessage($0).isOwnWords }
     }
 
     /// The messages that wait for the turn to end, as the dock shows them.
-    var followUps: [QueuedMessage] { queue.filter { !$0.isSteer } }
+    var followUps: [QueuedMessage] { queue(steers: false) }
 
     /// What waits to be one of `followUps` (the agent does not have it yet: nothing to edit).
     var queueing: [QueuedMessage] { onTheirWay.filter { !$0.isSteer } }
 
     /// The agent's queue without what is in the conversation by now: the host tells of the two one after the other.
-    private var queue: [QueuedMessage] {
-        guard !queuedMessages.isEmpty else { return [] }
+    private func queue(steers: Bool) -> [QueuedMessage] {
+        let waiting = queuedMessages.filter { $0.isSteer == steers }
+        guard !waiting.isEmpty else { return [] }
         let stored = storedKeys
-        return queuedMessages.filter { !stored.contains($0.id) }
+        return waiting.filter { !stored.contains($0.id) }
     }
 
     /// Bound for the agent's queue, oldest first: what the host holds, then this device's it has not listed yet.

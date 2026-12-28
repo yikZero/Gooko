@@ -189,6 +189,7 @@ public final class ChatQueueEditor {
     /// change is on its way.
     func deleteItem(
         _ item: QueuedMessage,
+        giveBack: Bool,
         appState: AppState,
         conversationId: String,
         draftText: Binding<String>,
@@ -203,7 +204,7 @@ public final class ChatQueueEditor {
                 stagedAttachments: stagedAttachments)
         }
         let res = try await appState.updateQueue(
-            conversation: conversationId, .conversationsQueueDelete, itemId: item.id)
+            conversation: conversationId, .conversationsQueueDelete, itemId: item.id, giveBack: giveBack)
         guard res.alreadySent else { return res.removed?.first ?? item }
         noticeMessage = L10n.t("queue.notice.alreadySent")
         return nil
