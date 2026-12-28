@@ -119,21 +119,22 @@ export class PushLedger {
     this.#persistence.upsertNotice({ userId, conversationId, json: JSON.stringify(rest) }, this.#now());
   }
 
-  /** These devices have revision `rev` (never lowers what one had); `desktops`: the desktops' turn for it is over. */
-  recordTold(userId: string, conversationId: string, deviceIds: readonly string[], rev: number, desktops = false): Notice | undefined {
+  /** These devices have revision `rev` (never lowers what one had); `desktops`: the desktops' turn for it is over; `named`: how many tasks the phone was sent. */
+  recordTold(
+    userId: string,
+    conversationId: string,
+    deviceIds: readonly string[],
+    rev: number,
+    also: { readonly desktops?: boolean; readonly named?: number } = {},
+  ): Notice | undefined {
     const notice = this.get(userId, conversationId);
     if (!notice) return undefined;
     const told = { ...notice.told };
     for (const id of deviceIds) told[id] = Math.max(told[id] ?? 0, rev);
-    const next = { ...notice, told, ...(desktops ? { deskRev: Math.max(notice.deskRev, rev) } : {}) };
+    const named = also.named === undefined ? {} : { named: { ...notice.named, ...Object.fromEntries(deviceIds.map((id) => [id, also.named!])) } };
+    const next = { ...notice, told, ...(also.desktops ? { deskRev: Math.max(notice.deskRev, rev) } : {}), ...named };
     this.put(next);
     return next;
-  }
-
-  /** The notification a phone was just sent named this many tasks. */
-  recordNamed(userId: string, conversationId: string, deviceId: string, tasks: number): void {
-    const notice = this.get(userId, conversationId);
-    if (notice) this.put({ ...notice, named: { ...notice.named, [deviceId]: tasks } });
   }
 
   delete(userId: string, conversationId: string): void {

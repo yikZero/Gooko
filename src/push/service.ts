@@ -9,7 +9,6 @@ import { say } from "../local-text.ts";
 import type { ClientPushStatus, HostPushInfo, PushConfigView, RegisterPushParams } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { isInQuietHours, loadPersonSettings, loadSettings, type PersonSettings, saveSettings } from "../settings.ts";
-import { INBOX_ID } from "../shared/conversation-ids.ts";
 import type { Store } from "../store.ts";
 import { personTimeZone } from "../time-zone.ts";
 import type { EnvelopeVault } from "../vault/envelope.ts";
@@ -433,9 +432,10 @@ export class PushService {
     const quiet = isInQuietHours(person.quietHours, now, personTimeZone(this.#store, userId));
     const prefs = { alwaysPushToPhone: Boolean(person.push.alwaysPushToPhone), ackWaitMs: this.#ackWaitMs };
     const rang = new Set<string>();
+    const told = new Set(stored.map((notice) => notice.conversationId));
     let focused: Promise<number> | undefined;
     for (const before of stored.sort(byPress(phones))) {
-      let notice = this.#inbox.now(before, devices);
+      let notice = this.#inbox.now(before, devices, told);
       const { conversationId } = notice;
       if (notice.tasks?.length === 0) {
         this.#settle(userId, conversationId);
@@ -460,7 +460,7 @@ export class PushService {
             conversationId,
             decided.desktops.map((d) => d.deviceId),
             notice.rev,
-            true,
+            { desktops: true },
           ) ?? notice;
         seenText = `devices: ${describeDevices(devices, conversationId)}; desktop notified: ${shown.length}${quiet && !urgent ? " (quiet hours)" : ""}`;
       }
@@ -568,8 +568,7 @@ export class PushService {
       const result = await this.#dispatchOne(row, payload, badge, alert, current);
       if (result.ok) {
         if (current()) {
-          this.#ledger.recordTold(userId, conversationId, [row.deviceId], rev);
-          if (notice.tasks) this.#ledger.recordNamed(userId, conversationId, row.deviceId, notice.tasks.length);
+          this.#ledger.recordTold(userId, conversationId, [row.deviceId], rev, { named: notice.tasks?.length });
           this.#syncs.alerted(row.deviceId, conversationId);
         } else if (!this.#ledger.get(userId, conversationId)) {
           // Read while the APNs request was in flight: the alert it just delivered is cleared right away.
@@ -615,17 +614,12 @@ export class PushService {
   /** Read on a device: the notice is settled, and the phones that were told of it are cleared. */
   onConversationRead(userId: string, conversationId: string, readerDeviceId?: string): void {
     this.#settle(userId, conversationId, readerDeviceId);
-    if (this.#inbox.read(userId, conversationId)) void this.#reconcile(userId);
+    if (this.#inbox.keep(userId, (id) => id !== conversationId)) void this.#reconcile(userId);
   }
 
-  /** Whether a task still waits on its person: one that does not leaves the inbox's notice (src/tasks/watch.ts). */
-  taskWaits(waits: (taskId: string) => boolean): void {
-    this.#inbox.waits = waits;
-  }
-
-  /** Where a person's tasks stand has changed: the inbox's notice may name fewer now. */
-  onTasksChanged(userId: string): void {
-    if (this.#ledger.get(userId, INBOX_ID)) void this.#reconcile(userId);
+  /** Where a person's tasks stand has changed; `yours`: the ones that are their turn. Any other leaves the inbox's notice. */
+  onTasksChanged(userId: string, yours: ReadonlySet<string>): void {
+    if (this.#inbox.keep(userId, (id) => yours.has(id))) void this.#reconcile(userId);
   }
 
   /** How many of a person's tasks are stopped on them (`attention: "blocked"`): part of the app icon's count (src/tasks/watch.ts). */

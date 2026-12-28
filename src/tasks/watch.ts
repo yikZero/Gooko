@@ -144,16 +144,17 @@ function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string
 
 /**
  * What follows the tasks: the app icon's count (how many stop on each person, and when that number moved), and the
- * inbox's notice (which of its tasks still wait on their person).
+ * inbox's notice (which of its tasks are still their person's turn).
  */
 type AppBadge = {
   countBlockedTasks(count: (userId: string) => number): void;
   syncBadge(userId: string): void;
-  taskWaits(waits: (taskId: string) => boolean): void;
-  onTasksChanged(userId: string): void;
+  onTasksChanged(userId: string, yours: ReadonlySet<string>): void;
 };
 
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
+
+const yoursIn = (tasks: readonly TaskView[]): ReadonlySet<string> => new Set(tasks.filter((task) => task.status.attention === "yours").map((task) => task.id));
 
 export class TaskWatch {
   readonly tasks: Tasks;
@@ -216,13 +217,16 @@ export class TaskWatch {
       reopened: () => host.listChanged?.(),
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
-    badge?.taskWaits((id) => this.tasks.get(id)?.status.attention === "yours");
     host.watchList((conversations) => this.listChanged(conversations));
     store.suggestions.onChange = () => this.later();
     // Stock is taken now, at the start: what happens first after it (a pull request merged, a turn that fails) is then
     // a change like any other, not the baseline.
     // The tasks stopped on each person are counted with it, so the first change after a start is synced to their phone.
-    for (const userId of this.tasks.owners()) this.#blocked.set(userId, blockedIn(this.tasks.changes(userId).tasks));
+    for (const userId of this.tasks.owners()) {
+      const { tasks } = this.tasks.changes(userId);
+      this.#blocked.set(userId, blockedIn(tasks));
+      badge?.onTasksChanged(userId, yoursIn(tasks));
+    }
     // Time alone changes what a card shows (a park whose time came, a finished one leaving the list) and what the server
     // tidies up (a day, a week gone by): looked at every hour, whether or not anything happened, and when a park ends.
     this.#clock = setInterval(() => this.later(), 3_600_000);
@@ -422,7 +426,7 @@ export class TaskWatch {
       const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
       const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
       this.#suggested.set(userId, shown);
-      if (seen.changed) this.#badge?.onTasksChanged(userId);
+      if (seen.changed) this.#badge?.onTasksChanged(userId, yoursIn(seen.tasks));
       if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
@@ -455,7 +459,7 @@ export class TaskWatch {
         else together.push(event);
       }
       const [only] = together;
-      if (only) this.#notify(together.length > 1 ? inboxEvent(userId, together, clientUiLanguage(this.#store, userId)) : only);
+      if (only) this.#notify(together.length > 1 ? inboxEvent(userId, together) : only);
     }
     for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
     this.#armParkTimer();

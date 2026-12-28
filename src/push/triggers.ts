@@ -42,6 +42,7 @@ export function applyClientStateParams(
   if (!nextState) throw invalidParams("state must be focused, present, or away");
   const conversationId = typeof params.conversationId === "string" && params.conversationId.length <= 200 ? params.conversationId.trim() : "";
   target.state = nextState;
+  // Not sent as the id: that has to be a conversation of the person's (src/access.ts).
   const onScreen = conversationId || (params.inbox === true ? INBOX_ID : null);
   target.activeConversationId = nextState === "focused" ? onScreen : null;
   if (typeof params.canNotify === "boolean") target.canNotify = params.canNotify;

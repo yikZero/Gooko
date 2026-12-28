@@ -95,7 +95,7 @@ function setup(name: string) {
       store.setStatus(id, "archived");
       return { note: "Put away" };
     },
-    { countBlockedTasks: () => undefined, syncBadge: (userId) => badge.push(userId), taskWaits: () => undefined, onTasksChanged: () => undefined },
+    { countBlockedTasks: () => undefined, syncBadge: (userId) => badge.push(userId), onTasksChanged: () => undefined },
   );
   let seq = 0;
   /** A session, written in last `ago` ago (by its assistant). */

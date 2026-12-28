@@ -19,7 +19,7 @@ Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts
   which stands where a conversation's does and opens the inbox. `tasks` are the ones still to be looked at; `named` says
   how many of them each phone's notification names.
 - **Told** (`Notice.told`): device -> the revision it has. A desktop has it once it showed it or had Gooko in front
-  when it came; a phone once APNs took it. A phone with `told < rev` is still to be told; nothing else says so.
+  when it came; a phone once APNs took it. A phone with `told < rev` is still to be told; besides that only `named` says so (`isBehind`).
 - **Ack wait** (`ACK_WAIT_MS`, 45 s): how long the phone waits for a read from someone looking at the conversation
   (or for the turn's own device when that one is muted). Held for a desktop, the phone waits on presence, not on time.
 - **Seen**: read on a device (`onConversationRead`), archived or gone; told by the assistant that was handed the session's
@@ -100,8 +100,8 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go
   into the list silently (`rang` in `level`), each still the notification of its own conversation. An emergency always
   rings.
-- **I17 The inbox's notice never says more than is left.** A task leaves it when it was seen, no longer waits on its
-  person (`taskWaits`) or raises a notice of its own; a phone that names more is corrected silently (`isBehind`), and
+- **I17 The inbox's notice never says more than is left.** A task leaves it when it was seen, is no longer its person's
+  turn (`onTasksChanged`) or raises a notice of its own; a phone that names more is corrected silently (`isBehind`), and
   the last one to leave settles it. It is seen as a whole while the inbox is on screen (`inbox` in `client.setState`).
 
 ## Before you change it

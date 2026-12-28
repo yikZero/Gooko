@@ -61,7 +61,7 @@ const desktopInUse = (devices: readonly ClientPresenceSnapshot[]): boolean =>
   devices.some((d) => isDesktopPlatform(d.platform) && (d.state === "focused" || (d.state === "present" && d.canNotify)));
 
 /** Someone has the conversation on screen, on any device. */
-const anyoneLooking = (devices: readonly ClientPresenceSnapshot[], conversationId: string): boolean =>
+export const anyoneLooking = (devices: readonly ClientPresenceSnapshot[], conversationId: string): boolean =>
   devices.some((d) => isFocusedOnConversation(d, conversationId));
 
 /** How long the phone waits for a read from someone looking at the conversation (D4). */

@@ -1,14 +1,14 @@
 // Several tasks that come back to their person at the same moment (parks that end at nine) are told as one notice, which
 // opens the inbox: "3 tasks: time’s up", with their titles. It stands where a conversation's notice does, under
 // `INBOX_ID`, and names the tasks still to be looked at: one that was read, finished or set aside again leaves it
-// (`InboxNotice.now`), and a phone that shows more than are left is corrected without a sound (`isBehind`).
+// (`InboxNotice`), and a phone that shows more than are left is corrected without a sound (`isBehind`).
 import type { ClientLanguage } from "../client-errors.ts";
 import { say } from "../local-text.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { INBOX_ID } from "../shared/conversation-ids.ts";
 import type { Store } from "../store.ts";
 import type { Notice, NoticeTask, PushLedger } from "./ledger.ts";
-import { type ClientPresenceSnapshot, type PushNotifyEvent, seen } from "./routing.ts";
+import { anyoneLooking, type ClientPresenceSnapshot, type PushNotifyEvent, seen } from "./routing.ts";
 
 /** What the notice says of the tasks left in it; of a single one, what its own would have said. */
 function inboxWords(tasks: readonly NoticeTask[], language: ClientLanguage | undefined): { readonly title: string; readonly body: string } {
@@ -20,18 +20,16 @@ function inboxWords(tasks: readonly NoticeTask[], language: ClientLanguage | und
   };
 }
 
-/** One event for the tasks of one person whose own events (`parkNotification`) came at the same moment. */
-export function inboxEvent(userId: string, events: readonly PushNotifyEvent[], language: ClientLanguage | undefined): PushNotifyEvent {
+/** One event for the tasks of one person whose own events (`parkNotification`) came at the same moment. Its words come with its notice (`worded`). */
+export function inboxEvent(userId: string, events: readonly PushNotifyEvent[]): PushNotifyEvent {
   const tasks = events.map(({ conversationId, title, body }) => ({ id: conversationId, title, body }));
-  return { userId, conversationId: INBOX_ID, conversationKind: "session", senderId: "inbox", kind: "reply", ...inboxWords(tasks, language), tasks };
+  return { userId, conversationId: INBOX_ID, conversationKind: "session", senderId: "inbox", kind: "reply", title: "", body: "", tasks };
 }
 
 /** Keeps the inbox's notice to the tasks still to be looked at. */
 export class InboxNotice {
   readonly #store: Store;
   readonly #ledger: PushLedger;
-  /** Whether a task still waits on its person (src/tasks/watch.ts). */
-  waits: (taskId: string) => boolean = () => true;
 
   constructor(store: Store, ledger: PushLedger) {
     this.#store = store;
@@ -45,27 +43,24 @@ export class InboxNotice {
   }
 
   /**
-   * The notice as it stands, any but the inbox's unchanged: without the tasks that were seen, that no longer wait on
-   * their person, or that have something new of their own to tell since. None is left once the inbox is on screen.
+   * The notice as it stands, any but the inbox's unchanged: without the tasks on screen or archived, and those that have
+   * something new of their own to tell (`told`: the conversations with a notice). None is left once the inbox is on screen.
    */
-  now(notice: Notice, devices: readonly ClientPresenceSnapshot[]): Notice {
+  now(notice: Notice, devices: readonly ClientPresenceSnapshot[], told: ReadonlySet<string>): Notice {
     if (!notice.tasks) return notice;
-    const { userId, tasks } = notice;
-    const inboxSeen = seen({ status: "active", unread: false }, devices, INBOX_ID);
-    const left = inboxSeen ? [] : tasks.filter(({ id }) => !this.#ledger.get(userId, id) && this.waits(id) && !seen(this.#store.conversation(id), devices, id));
-    return left.length === tasks.length ? notice : this.#keep(notice, left);
+    const inboxSeen = anyoneLooking(devices, INBOX_ID);
+    return this.#only(notice, ({ id }) => !inboxSeen && !told.has(id) && !seen(this.#store.conversation(id), devices, id));
   }
 
-  /** A task's session was read: it leaves the notice. Whether it was in it. */
-  read(userId: string, taskId: string): boolean {
+  /** Leaves only the tasks that `stays` says to in the person's notice of the inbox. Whether any went. */
+  keep(userId: string, stays: (taskId: string) => boolean): boolean {
     const notice = this.#ledger.get(userId, INBOX_ID);
-    const left = notice?.tasks?.filter((task) => task.id !== taskId);
-    if (!notice || !left || left.length === notice.tasks?.length) return false;
-    this.#keep(notice, left);
-    return true;
+    return notice !== undefined && this.#only(notice, ({ id }) => stays(id)) !== notice;
   }
 
-  #keep(notice: Notice, tasks: readonly NoticeTask[]): Notice {
+  #only(notice: Notice, stays: (task: NoticeTask) => boolean): Notice {
+    const tasks = notice.tasks?.filter(stays);
+    if (tasks?.length === notice.tasks?.length) return notice;
     const next = this.worded({ ...notice, tasks });
     this.#ledger.put(next);
     return next;

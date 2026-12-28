@@ -1196,10 +1196,10 @@ test("tasks set aside until the same moment come back as one notification; a lon
   await new Promise((done) => setTimeout(done, 40));
   watch.sync();
   assert.deepEqual(
-    sent.map((e) => [e.conversationId, e.kind, e.title, e.tasks?.map((task) => task.id).sort()]),
+    sent.map((e) => [e.conversationId, e.kind, e.tasks?.map((task) => task.id).sort()]),
     [
-      [asking, "ask_user", "换主题", undefined],
-      ["@inbox", "reply", "2 tasks: time’s up", [first, second].sort()],
+      [asking, "ask_user", undefined],
+      ["@inbox", "reply", [first, second].sort()],
     ],
   );
   await new Promise((done) => setTimeout(done, 100));

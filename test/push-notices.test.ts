@@ -278,11 +278,10 @@ test("tasks that come back together are one notification, which names only those
   const s = setup();
   try {
     const waiting = new Set(["task-1", "task-2", "task-3", "task-4"]);
-    s.fixture.push.taskWaits((id) => waiting.has(id));
     for (const id of waiting) s.store.upsertConversation({ id, kind: "session", cwd: "/", title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
     const due = [...waiting].map((id) => s.event(id, { title: `Title ${id}`, body: `Time’s up: ${id}` }));
     s.state.devices = [mac("present")];
-    await s.fixture.push.notify(inboxEvent(TEST_USER, due, "en"));
+    await s.fixture.push.notify(inboxEvent(TEST_USER, due));
     // Read on the Mac before it is left: the phone never hears of that one.
     s.read("task-1", "mac");
     s.state.devices = [mac("away")];
@@ -294,7 +293,7 @@ test("tasks that come back together are one notification, which names only those
 
     // Finished on the Mac, then one that asks something of its own: the phone's notification is corrected in silence.
     waiting.delete("task-2");
-    s.fixture.push.onTasksChanged(TEST_USER);
+    s.fixture.push.onTasksChanged(TEST_USER, waiting);
     await s.settle();
     const two = [INBOX_ID, "2 tasks: time’s up", "Title task-3, Title task-4", "passive"];
     assert.deepEqual(shown(), [three, two]);
@@ -320,7 +319,7 @@ test("the inbox on screen is where tasks that came back together are seen", asyn
     for (const id of ["task-1", "task-2"])
       s.store.upsertConversation({ id, kind: "session", cwd: "/", title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
     s.state.devices = [mac("present")];
-    await s.fixture.push.notify(inboxEvent(TEST_USER, [s.event("task-1"), s.event("task-2")], "en"));
+    await s.fixture.push.notify(inboxEvent(TEST_USER, [s.event("task-1"), s.event("task-2")]));
     s.state.devices = [mac("focused", INBOX_ID)];
     s.fixture.push.onPresenceChanged(TEST_USER);
     s.state.devices = [];
