@@ -24,7 +24,8 @@ struct DictationNotice: View {
             ComposerNotice(systemImage: "exclamationmark.circle.fill", text: text, onClose: close, actions: {})
         case .offer(let correction):
             ComposerNotice(
-                systemImage: "mic", text: L10n.t("dictation.offer", correction.heard, correction.meant), onClose: close
+                systemImage: "mic", tint: .secondary,
+                text: L10n.t("dictation.offer", correction.heard, correction.meant), onClose: close
             ) {
                 PillButton(title: L10n.t("common.add"), busy: isSaving) { save(correction) }
             }

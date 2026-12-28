@@ -191,6 +191,8 @@ struct SecretValueField: View {
 /// A line over the composer that waits on the person: why, what to do about it, and a cross where it can be put away.
 struct ComposerNotice<Actions: View>: View {
     let systemImage: String
+    /// Of the image: orange for what went wrong or waits on the person.
+    var tint = AlertTone.waiting.color
     let text: String
     var closeLabel = L10n.t("common.close")
     var isClosing = false
@@ -201,7 +203,7 @@ struct ComposerNotice<Actions: View>: View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(GookoFont.meta)
-                .foregroundStyle(AlertTone.waiting.color)
+                .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(text)
                 .font(GookoFont.meta)
