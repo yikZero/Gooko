@@ -351,8 +351,9 @@ included.
   assistant may ask for all lists (`list: "all"`), as `list_sessions` let it see every session.
 - It lists the open ones; finished ones are asked for (`attention: ["done"]`), and `left_out` counts what a call did not
   show, so that a short answer is not read as "there is nothing else". `attention` and `active_since` narrow it.
-- The list is short (a summary of 100 characters, no pages); `get_session_digest` has one task whole, and where it
-  stands in the same words.
+- The list is short (a summary of 100 characters, no pages); `get_task` (was `get_session_digest`) has one
+  task whole, and where it stands in the same words. The names say one thing now: to look is `list_tasks` and `get_task`,
+  to work is `create_session`, `send_to_session` and `stop_session`.
 - A task whose message waits for a free session slot says so (`activity` queued). It read as idle.
 
 Size on 24 made-up tasks, 10 of them finished: 12,500 characters before, and 2,700 more for `list_sessions`; 6,850 now,

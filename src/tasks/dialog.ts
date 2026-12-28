@@ -75,7 +75,7 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
   };
 }
 
-/** The words of a task in the list stay this short: every one of them is there, and `get_session_digest` has them whole. */
+/** The words of a task in the list stay this short: every one of them is there, and `get_task` has them whole. */
 const LISTED_SUMMARY_MAX = 100;
 const LISTED_LINE_MAX = 160;
 

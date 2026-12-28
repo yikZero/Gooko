@@ -1,4 +1,4 @@
-// Session-domain bridge dialog handlers (`create_session`, `session_digest`, `send_to_session`,
+// Session-domain bridge dialog handlers (`create_session`, `get_task`, `send_to_session`,
 // `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -20,7 +20,7 @@ import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from
 /** The first sentence of a brief, as a task's first summary. */
 const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
 
-const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_session", "session_digest", "send_to_session", "stop_session"]);
+const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_session", "get_task", "send_to_session", "stop_session"]);
 
 export function isSessionDialogMethod(method: string): boolean {
   return SESSION_METHODS.has(method);
@@ -148,8 +148,8 @@ export async function handleSessionDialog(
             : "Created; the message is being sent.",
       };
     }
-    case "session_digest": {
-      const found = session("session", true);
+    case "get_task": {
+      const found = session("task", true);
       const project = found.project ? loadProjects(ctx.home).find((p) => p.id === found.project) : undefined;
       const recent = ctx.store.entries(found.id, 30);
       const last = lastAssistantFromEntries(recent);

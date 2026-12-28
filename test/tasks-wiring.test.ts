@@ -947,7 +947,7 @@ test("the one list says what runs, on which branch and pull request, and answers
   const short = (await list(main)).tasks.find((t) => t.id === quiet) as Row & Full;
   assert.ok(short.summary.length <= 101 && short.summary.startsWith("Where it stands"));
   assert.deepEqual([short.waiting_on, short.line, short.resources], ["Dana's review", undefined, undefined]);
-  const full = await call<Full>(main, "session_digest", { session: quiet });
+  const full = await call<Full>(main, "get_task", { task: quiet });
   assert.deepEqual([full.summary, full.attention, full.waiting_on, full.resources?.length], [summary, "quiet", "Dana's review", 1]);
 
   // An assistant asks for every list by name; without it, and in its routines, its own.

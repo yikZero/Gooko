@@ -269,14 +269,14 @@ const computerTools = [
   }),
 ];
 
-const getSessionDigestTool = defineTool({
-  name: "get_session_digest",
-  label: "Session digest",
+const getTaskTool = defineTool({
+  name: "get_task",
+  label: "Get task",
   description:
     "One task in full, once you know which: where it stands (in list_tasks' words), its whole summary and pages, setup state, git facts (branch, changed files, ahead/behind base, pull request), its last reply and what it asks. An archived session too, without git facts.",
-  parameters: Type.Object({ session: Type.String({ description: "The task's id, from list_tasks or create_session" }) }),
+  parameters: Type.Object({ task: Type.String({ description: "The task's id, from list_tasks or create_session" }) }),
   async execute(_id, params) {
-    return json(await host("session_digest", params));
+    return json(await host("get_task", params));
   },
 });
 
@@ -359,7 +359,7 @@ const sessionTools = [
       return json(await host("create_session", params));
     },
   }),
-  getSessionDigestTool,
+  getTaskTool,
   defineTool({
     name: "send_to_session",
     label: "Message session",
@@ -602,7 +602,7 @@ const notifyAssistantTool = defineTool({
   },
 });
 
-const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, getSessionDigestTool];
+const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, getTaskTool];
 
 /** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
 const FLUSH_REMINDER = "gooko-memory-flush";

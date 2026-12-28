@@ -169,7 +169,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     tasks: { finishedOf: () => undefined, get: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;
-  await assert.rejects(handleGookoDialog(ctx, hers, "session_digest", { session: "s-owner" }), zhError(/没有这个任务/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "get_task", { task: "s-owner" }), zhError(/没有这个任务/));
   // Her archived one: still there to read about, not to work in.
   store.upsertConversation({
     id: "s-bob-old",
@@ -190,12 +190,12 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
   });
   assert.deepEqual(
-    ((await handleGookoDialog(ctx, hers, "session_digest", { session: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
+    ((await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
     ["Ship it?"],
     "asked while it was open",
   );
   store.archiveConversation("s-bob-old");
-  const old = (await handleGookoDialog(ctx, hers, "session_digest", { session: "s-bob-old" })) as {
+  const old = (await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as {
     id: string;
     archived?: string;
     git?: unknown;

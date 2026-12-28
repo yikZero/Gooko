@@ -64,7 +64,7 @@ scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   assert.match(words, /Do it: Fix the login[\s\S]*the login fails on the phone[\s\S]*please have it fixed/);
   // Nobody asked to be told, so Gooko is not woken, and looks it up when it is asked.
   assert.equal(lab.requests(lab.main).length, 3);
-  lab.plan(lab.main, [does("list_tasks"), does("get_session_digest", { session: id }), says("It is fixed.")]);
+  lab.plan(lab.main, [does("list_tasks"), does("get_task", { task: id }), says("It is fixed.")]);
   await ask(lab, lab.main, "is it done?");
   assert.match(JSON.stringify(result(lab, lab.main)), /The login works again\./);
 });
@@ -219,7 +219,7 @@ scenario("delegation/refused", {}, async (lab) => {
     does("stop_session", { session: "session-unknown" }),
     does("send_to_assistant", { assistant: "nobody", message: "Hello" }),
     does("send_to_assistant", { assistant: "main", message: "Hello" }),
-    does("get_session_digest", { session: "session-unknown" }),
+    does("get_task", { task: "session-unknown" }),
     says("None of it."),
   ]);
   await ask(lab, lab.main, "try these");

@@ -119,7 +119,7 @@ export interface Runtime {
   inFlight?: InFlight;
   /** Client connection that most recently sent a user prompt/steer/follow-up to this conversation. */
   lastClient?: ClientContext;
-  /** Most recent non-abort actor that settled a turn in this conversation (for session_digest & PR follow-up). */
+  /** Most recent non-abort actor that settled a turn in this conversation (for get_task & PR follow-up). */
   lastTurnActor?: CommandActor;
   /** Command keys whose input-vs-attention effect already ran (prevents double application across handoff + entry sync). */
   readonly appliedAttentionKeys: Set<string>;

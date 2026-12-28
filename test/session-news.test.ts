@@ -373,7 +373,7 @@ test("a wake-up the person overtook starts no turn; the notes wait, brought up t
   assert.doesNotMatch(idle.text, /\[action needed\]/);
 });
 
-test("send_to_session holds a message once when the person has talked to the session since; session_digest shows it", async (t) => {
+test("send_to_session holds a message once when the person has talked to the session since; get_task shows it", async (t) => {
   const root = scratch("session-news-send");
   const h = harness(root);
   t.after(async () => {
@@ -401,12 +401,12 @@ test("send_to_session holds a message once when the person has talked to the ses
     "sent again, it goes through",
   );
   h.store.appendEntries("s1", [user("And make it green.", Date.now())]);
-  const digest = (await h.dialog(TEST_MAIN, "session_digest", { session: "s1" })) as { your_person_said_since_you?: { said: { text: string }[] } };
+  const digest = (await h.dialog(TEST_MAIN, "get_task", { task: "s1" })) as { your_person_said_since_you?: { said: { text: string }[] } };
   assert.deepEqual(
     digest.your_person_said_since_you?.said.map((m) => m.text),
     ["And make it green."],
   );
-  assert.equal("your_person_said_since_you" in ((await h.dialog(TEST_MAIN, "session_digest", { session: "s1" })) as object), false);
+  assert.equal("your_person_said_since_you" in ((await h.dialog(TEST_MAIN, "get_task", { task: "s1" })) as object), false);
   assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "ok" }), { sent: true, disposition: "queued" });
 });
 
