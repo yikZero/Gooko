@@ -1098,13 +1098,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.show(text: text)
     }
 
-    func notifyCopied() { notifyDone(L10n.t("common.copied")) }
-
-    func notifyDone(_ message: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onDone(message)
-    }
-
     private func reportEdges() {
         let offset = collectionView.contentOffset.y
         let distanceFromBottom = maxOffsetY() - offset
