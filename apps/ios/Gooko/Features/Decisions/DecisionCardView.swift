@@ -4,15 +4,16 @@ import SwiftUI
 public struct DecisionSheetView: View {
     let batch: PendingDecisionBatch
     @Binding var draft: DecisionDraft
-    /// Sends the structured answers; returns why they did not go, or nil. The sheet closes only once they went.
-    let onSubmit: ([AnsweredItem]) async -> String?
+    /// Sends the structured answers, for which the sheet does not wait; false when they cannot be sent now
+    /// (`DecisionDraft.notSent` says why).
+    let onSubmit: ([AnsweredItem]) -> Bool
     /// For an update card (`batch.updateRequest`): approving starts the update; returns what to show when it did not.
     let onApproveUpdate: ((String) async -> String?)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// An approved update is being started.
     @State private var isSubmitting = false
-    @State private var submitError: String?
     /// Shown as written (not as answers that were not sent): why an approved update did not start.
     @State private var updateError: String?
 
@@ -23,7 +24,7 @@ public struct DecisionSheetView: View {
 
     init(
         batch: PendingDecisionBatch, draft: Binding<DecisionDraft>,
-        onSubmit: @escaping ([AnsweredItem]) async -> String?,
+        onSubmit: @escaping ([AnsweredItem]) -> Bool,
         onApproveUpdate: ((String) async -> String?)? = nil
     ) {
         self.batch = batch
@@ -165,7 +166,9 @@ public struct DecisionSheetView: View {
                 let canSubmit = !isSubmitting && allAnswered
 
                 VStack(spacing: 8) {
-                    if let failure = updateError ?? submitError.map({ L10n.t("decision.submitFailed", $0) }) {
+                    if let failure = updateError
+                        ?? draft.notSent.map({ L10n.t("decision.submitFailed", $0) })
+                    {
                         Text(failure)
                             .font(GookoFont.meta)
                             .foregroundStyle(.primary)
@@ -258,7 +261,7 @@ public struct DecisionSheetView: View {
             }
             .onChange(of: batch.callId) { _, _ in
                 isSubmitting = false
-                submitError = nil
+                draft.notSent = nil
                 updateError = nil
             }
         }
@@ -425,12 +428,12 @@ public struct DecisionSheetView: View {
         let pairs: [(question: AskQuestion, answer: AskDecisionAnswer)] = batch.questions.compactMap { question in
             draft.answer(to: question).map { (question, $0) }
         }
-        // Once this one is on its way the next card may take its place here: the answer is not about that one.
-        let sent = batch.callId
         if let request = batch.updateRequest, let onApproveUpdate, pairs.contains(where: { $0.answer == .approve }) {
             guard !isSubmitting else { return }
             isSubmitting = true
-            (submitError, updateError) = (nil, nil)
+            (draft.notSent, updateError) = (nil, nil)
+            // Once this one is on its way the next card may take its place here: the answer is not about that one.
+            let sent = batch.callId
             Task {
                 let error = await onApproveUpdate(request)
                 guard batch.callId == sent else { return }
@@ -441,14 +444,8 @@ public struct DecisionSheetView: View {
         }
         let items = DecisionParser.buildAnswerItems(pairs: pairs)
         guard !items.isEmpty, !isSubmitting else { return }
-        isSubmitting = true
-        (submitError, updateError) = (nil, nil)
-        Task {
-            let error = await onSubmit(items)
-            guard batch.callId == sent else { return }
-            isSubmitting = false
-            // Not sent: the answers stay here to send again.
-            if let error { submitError = error } else { dismiss() }
-        }
+        updateError = nil
+        // Not sent: the answers stay here to send again.
+        if onSubmit(items) { dismiss() }
     }
 }

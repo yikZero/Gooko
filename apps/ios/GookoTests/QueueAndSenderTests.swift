@@ -36,12 +36,58 @@ struct QueueAndSenderTests {
     func stoppingWhatOnlyWaits() {
         let conversation = ConversationViewModel(id: "main")
         #expect(!conversation.canStop)
-        conversation.handoff = [
-            HandoffMessage(
-                id: "h1", key: "k1", mode: "prompt", text: "hello", files: nil, sender: nil, intent: nil, details: nil,
-                answers: nil, trigger: nil, quote: nil, createdAt: 0)
-        ]
+        conversation.handoff = [held("k1", "prompt")]
         #expect(conversation.canStop)
+    }
+
+    private func held(_ key: String, _ mode: String) -> HandoffMessage {
+        HandoffMessage(
+            id: key, key: key, mode: mode, text: "hello", files: nil, sender: nil, intent: nil, details: nil,
+            answers: nil, trigger: nil, quote: nil, createdAt: 0)
+    }
+
+    private func turn(from start: Double) -> ConversationState {
+        ConversationState(running: true, streaming: true, turnStartedAt: start, model: nil, thinkingLevel: nil)
+    }
+
+    @Test("A message sent behind a turn waits in the dock at once, and once: listed by the host, or stored")
+    @MainActor
+    func sentBehindATurnWaitsInTheDock() {
+        let conversation = ConversationViewModel(id: "main")
+        conversation.applyState(turn(from: 1000))
+        #expect(!conversation.sendStartsTurn)
+        conversation.addSending(key: "k1", text: "and this", files: [])
+        #expect(conversation.queueing.map(\.id) == ["k1"])
+        #expect(conversation.outgoing.isEmpty)
+        conversation.handoff = [held("k1", "follow_up")]
+        #expect(conversation.queueing.map(\.id) == ["k1"])
+        conversation.handoff = []
+        conversation.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "and this")))
+        #expect(conversation.queueing.isEmpty)
+    }
+
+    @Test("Stop shows until the turn it was pressed for has ended; one that failed or ended no turn, until its answer")
+    @MainActor
+    func stoppingShowsUntilTheTurnEnds() {
+        let conversation = ConversationViewModel(id: "main")
+        conversation.applyState(turn(from: 1000))
+        conversation.beginStopping()
+        conversation.stopAnswered(failed: false)
+        #expect(conversation.isStopping)
+        conversation.applyState(.idle)
+        #expect(!conversation.isStopping)
+
+        conversation.applyState(turn(from: 2000))
+        #expect(!conversation.isStopping)
+        conversation.beginStopping()
+        conversation.stopAnswered(failed: true)
+        #expect(!conversation.isStopping)
+
+        conversation.applyState(.idle)
+        conversation.beginStopping()
+        #expect(conversation.isStopping)
+        conversation.stopAnswered(failed: false)
+        #expect(!conversation.isStopping)
     }
 
     @Test("The same words sent once the conversation has moved on are a new message, not the lost one again")

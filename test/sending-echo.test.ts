@@ -1,7 +1,7 @@
 // A message sent from the desktop, drawn before the host shows it back (apps/desktop/src/views/conversation/sendingEcho.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { outgoingMessages, type SendingMessage, sendingEntry } from "../apps/desktop/src/views/conversation/sendingEcho.ts";
+import { outgoingMessages, queueingMessages, type SendingMessage, sendingEntry } from "../apps/desktop/src/views/conversation/sendingEcho.ts";
 import type { HandoffMessage, ProjectedEntry, QueuedMessage } from "../src/protocol.ts";
 
 const user = (seq: number, key?: string, text = "hi"): ProjectedEntry => ({ seq, id: `u${seq}`, kind: "user", text, ...(key ? { key } : {}) });
@@ -16,6 +16,7 @@ interface Seen {
   readonly queue?: QueuedMessage[];
 }
 const shown = ({ local = [], handoff = [], entries = [], queue = [] }: Seen) => outgoingMessages(local, handoff, "c", entries, queue);
+const waiting = ({ local = [], handoff = [], entries = [], queue = [] }: Seen) => queueingMessages(local, handoff, "c", entries, queue).map((item) => item.id);
 const keysOf = (items: SendingMessage[]) => items.map((item) => item.key);
 
 test("a message shows until it is stored, and no other message with the same words takes its place", () => {
@@ -30,6 +31,24 @@ test("one that was queued after all shows in the queue only, not for another the
   assert.deepEqual(keysOf(shown({ local: [echo("k1", "ok")], queue: [queued("k0", "ok")] })), ["k1"]);
   assert.deepEqual(keysOf(shown({ local: [echo("k1", "ok")], queue: [queued("k0", "ok"), queued("k1", "ok")] })), []);
   assert.deepEqual(keysOf(shown({ local: [echo("k1", "ok")], handoff: [held("k1", "follow_up", "ok")] })), []);
+});
+
+test("one sent behind a turn waits in the queue from the start, and once: listed by the host, queued, or stored", () => {
+  const local: SendingMessage[] = [
+    { ...echo("k1", "ok"), mode: "follow_up" },
+    { ...echo("k2", "elsewhere", "other"), mode: "follow_up" },
+    echo("k3", "a turn's"),
+  ];
+  assert.deepEqual(waiting({ local }), ["k1"]);
+  assert.deepEqual(keysOf(shown({ local })), ["k3"], "not at the tail too");
+  assert.deepEqual(waiting({ local, handoff: [held("k0", "steer", "first"), held("k1", "follow_up", "ok")] }), ["k0", "k1"]);
+  assert.deepEqual(waiting({ local, queue: [queued("k1", "ok")] }), []);
+  assert.deepEqual(waiting({ local, entries: [user(8, "k1", "ok")] }), []);
+});
+
+test("one sent as the turn before it ended moves to the tail when the host starts a turn with it", () => {
+  const seen = { local: [{ ...echo("k1", "ok"), mode: "follow_up" as const }], handoff: [held("k1", "prompt", "ok")] };
+  assert.deepEqual([waiting(seen), keysOf(shown(seen))], [[], ["k1"]]);
 });
 
 test("what the host holds to start a turn shows from any device, once, before what it has not listed yet", () => {
