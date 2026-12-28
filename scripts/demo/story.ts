@@ -2,6 +2,8 @@
 // in English and in Chinese from the same lines, so both README screenshots and local demos tell one connected story.
 // Nobody and nothing here is real.
 import type { FamilyId } from "../../src/avatar/family.ts";
+import type { McpExposure } from "../../src/protocol.ts";
+import type { ReceiptChange } from "../../src/shared/receipts.ts";
 
 export type DemoLanguage = "en" | "zh-CN";
 
@@ -30,6 +32,7 @@ export type Line = { readonly minutesAgo?: number; readonly tag?: string } & (
       readonly seconds?: number;
       readonly thinking?: string;
       readonly thinkSeconds?: number;
+      readonly changes?: readonly ReceiptChange[];
     }
   /** A session's result, as it reaches the conversation that asked for it. */
   | { readonly card: string }
@@ -105,10 +108,12 @@ export interface DemoRoutine {
   readonly name: string;
   readonly description: string;
   readonly prompt: string;
-  readonly kind?: "cron" | "once";
+  readonly kind?: "cron" | "once" | "watch";
   readonly cronExpr?: string;
-  /** For an upcoming one-time routine: hours from now. */
+  /** For an upcoming one-time or watch routine: hours from now. */
   readonly runInHours?: number;
+  /** For a watch routine: days after its first check before it stops checking. */
+  readonly untilInDays?: number;
   /** For an ended one-time routine (`enabled: false`): days before now. */
   readonly ranDaysAgo?: number;
   readonly enabled?: boolean;
@@ -129,6 +134,25 @@ export interface DemoSkill {
   readonly name: string;
   readonly description: string;
   readonly body: string;
+}
+
+export interface DemoSecret {
+  readonly name: string;
+  readonly label: string;
+  readonly note?: string;
+  readonly project?: string;
+}
+
+export interface DemoMcp {
+  readonly name: string;
+  readonly url: string;
+  readonly description: string;
+  readonly exposure?: McpExposure;
+}
+
+export interface DemoCorrection {
+  readonly heard: string;
+  readonly meant: string;
 }
 
 export interface DemoDayUsage {
@@ -167,6 +191,9 @@ export interface Story {
   /** Beside the ones Gooko comes with; its morning brief is on. */
   readonly routines: readonly DemoRoutine[];
   readonly skills: readonly DemoSkill[];
+  readonly secrets: readonly DemoSecret[];
+  readonly mcp: readonly DemoMcp[];
+  readonly dictationCorrections: readonly DemoCorrection[];
   /** Seven-day token and cost curve across Alice and Ben for Settings → Usage. */
   readonly usage: readonly DemoDayUsage[];
   /** What the running session says before its first step, and while it works. */
@@ -460,7 +487,7 @@ $$
             next: [l("Add it to Reminders", "加到提醒事项"), l("Swap one dish", "换一道菜")],
           },
           {
-            minutesAgo: 8,
+            minutesAgo: 12,
             user: l(
               "Gooko sent a note about Saturday’s lunch: find two bakeries on my way home that make a cake for five people and don’t overdo the sugar.",
               "Gooko 转来周六午饭的事：帮我在下班顺路的地方找两家蛋糕店，五个人吃，别太甜。",
@@ -538,6 +565,10 @@ $$
         },
         result: '{"id":"beta-feedback"}',
         seconds: 2,
+        changes: [
+          { field: "when", when: { to: { kind: "cron", cronExpr: "0 10 * * 5" } } },
+          { field: "prompt", to: l("Read the new beta feedback and rank it.", "读新的内测反馈并排序。") },
+        ],
       },
       {
         reply: l(
@@ -660,9 +691,16 @@ $$
           "已经记进纸船的记忆里：多人编辑不进 2.0，等以后真的要做账号体系再考虑。",
         ),
       },
-      // Today, and the README's first picture: Gooko comes with the news, does what it can and asks for little. A
-      // whole morning brief and one exchange, in plain sentences.
-      { routine: MORNING_BRIEF, says: l("The changelog is done, two things to decide", "更新日志写完了，有两件事等你定") },
+      // Last night and today, the README's first picture: what is asked in the evening is done in the morning, with one
+      // thing to decide, and then an errand.
+      {
+        minutesAgo: 602,
+        user: l("Export does nothing in Safari. Can you fix it tonight?", "Safari 里点导出没反应，今晚帮我修一下"),
+      },
+      {
+        reply: l("On it. I’ll open a pull request and tell you in the morning how it went.", "好，已经开始了。\n\n修好会提 PR，明早告诉你结果。"),
+      },
+      { minutesAgo: 45, routine: MORNING_BRIEF, says: l("Safari export is fixed, one thing to decide", "Safari 导出修好了，有一件事等你定") },
       {
         tool: "list_tasks",
         thinking: l("Look at what finished overnight and what waits for Alice.", "看看夜里做完了什么，还有什么在等小夏决定。"),
@@ -673,23 +711,13 @@ $$
       },
       {
         reply: l(
-          "Good morning. The 2.0 changelog is done, [New date picker](gooko://tasks/date-picker-e8f014) is out in the beta, and there are no crashes. Two things to decide:\n\n1. [Offline maps](gooko://tasks/offline-maps-7b20de): I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n2. [Redesign the trip card](gooko://tasks/trip-card-redesign-90ab3f): I’d build design B, as most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
-          "早。昨晚 2.0 的更新日志写完了，[更换日期选择器](gooko://tasks/date-picker-e8f014)也进了内测，没有崩溃。有两件事等你定：\n\n1. [离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. [重新设计行程卡片](gooko://tasks/trip-card-redesign-90ab3f)用哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
+          "Good morning. Every check passed on [Fix Safari export](gooko://tasks/fix-safari-export-3f9a1c), so it’s ready to merge.\n\nOne thing to decide: how much map should [Offline maps](gooko://tasks/offline-maps-7b20de) keep? I’d say 1 km around each stop. That is about 40 MB, and enough to walk by.",
+          "早。Safari 的导出昨晚修好了，检查全部通过，[修复 Safari 导出](gooko://tasks/fix-safari-export-3f9a1c)可以合并了。\n\n有一件事要你定：[离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围？我建议每个地点周边 1 公里，约 40 MB，走路够用。",
         ),
       },
       {
-        minutesAgo: 14,
-        tag: "main-ben-reply",
-        fromPartner: l(
-          "Ben takes Mochi to the vet tonight, so Alice can stay at her desk. Grandma would like a cake on Saturday that is not too sweet.",
-          "今晚年糕的疫苗阿川带去，小夏不用赶。奶奶说周六的蛋糕别太甜。",
-        ),
-      },
-      {
-        tool: "save_calendar_event",
-        args: { id: "demo-vet", title: l("Mochi’s shots (Ben goes)", "年糕打疫苗（阿川去）") },
-        result: '{"ok":true,"done":true}',
-        seconds: 2,
+        minutesAgo: 12,
+        user: l("I’ll look at lunch. Can you find a cake for Saturday, not too sweet?", "中午看。周六的蛋糕帮我找一家下班顺路的，别太甜"),
       },
       {
         tool: "send_to_assistant",
@@ -701,25 +729,12 @@ $$
           ),
         },
         result: '{"sent":true}',
-        seconds: 2,
+        seconds: 36,
       },
       {
         reply: l(
-          "Ben is taking Mochi to the vet tonight, so there’s no need to rush. I’ve updated your calendar.\n\nGrandma wants a less sweet cake on Saturday. Clover suggests Mugi Bakery’s chestnut sponge.",
-          "今晚阿川带年糕去打疫苗，你不用赶着收工，日历我已经改好了。\n\n奶奶希望周六的蛋糕别太甜，我让 Clover 去挑了。她推荐麦芽面包房的栗子海绵蛋糕，下班顺路就能取。",
-        ),
-      },
-      { minutesAgo: 6, user: l("Lovely, thank him for me", "太好了，替我谢谢他") },
-      {
-        tool: "send_to_member",
-        args: { name: l("Ben", "阿川"), message: l("Alice says thank you for taking Mochi.", "小夏说谢谢你带年糕去。") },
-        result: '{"sent":true}',
-        seconds: 2,
-      },
-      {
-        reply: l(
-          "Done, he says it’s no trouble. The cake has to be ordered by Thursday noon. Shall I order it now?",
-          "已经谢过了，他说不麻烦。蛋糕周四中午前要订，现在就帮你订吗？",
+          "Clover found one: the chestnut sponge at Mugi Bakery, $38, five minutes from your station.\n\nOrder by Thursday noon and it’s ready on Friday at 6 pm. Shall I order it?",
+          "Clover 找到了：麦芽面包房的栗子海绵蛋糕，188 元，从地铁站走五分钟。\n\n周四中午前订，周五 18:00 就能取。现在帮你订吗？",
         ),
         next: [l("Yes, order it", "订吧"), l("Show me the other one", "看看另一家")],
       },
@@ -768,10 +783,10 @@ $$
         title: safari,
         project: "paperboat",
         branch: "alice/fix-safari-export",
-        createdMinutesAgo: 61,
+        createdMinutesAgo: 600,
         lines: [
           {
-            minutesAgo: 61,
+            minutesAgo: 600,
             user: l(
               "The export button does nothing in Safari. Find out why, fix it and open a pull request.",
               "Safari 里点导出没有反应。找出原因，修好并提 PR。",
@@ -813,7 +828,7 @@ $$
             seconds: 7,
           },
           {
-            minutesAgo: 25,
+            minutesAgo: 564,
             reply: l(
               "The export works in Safari again: [PR #128](https://github.com/acme/paperboat/pull/128).\n\n**Cause.** The PDF is built first and the window opened after it. Safari only lets a page open a window right on the click, so it blocked this one without saying so.\n\n**Fix.** The file is now downloaded under the trip’s name:\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\nAll 41 tests pass, one of them new. Chrome and Firefox behave as before.",
               "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因**：代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法**：现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
@@ -960,22 +975,6 @@ $$
         task: { needsText: l("Read the changelog draft", "看一下更新日志初稿") },
       },
       {
-        id: "home-page-2-0-c70d15",
-        title: l("New home page for 2.0", "首页换成 2.0 介绍"),
-        project: "website",
-        createdMinutesAgo: 230,
-        lines: [
-          { minutesAgo: 230, user: l("Rebuild the home page around offline maps, keep it to one screen.", "首页改成以离线地图为主，控制在一屏内。") },
-          {
-            minutesAgo: 150,
-            reply: l(
-              "The page is ready to preview. It opens with a trip on a phone in airplane mode; the store screenshots can go in once they are taken.",
-              "页面可以预览了，开头是一台飞行模式的手机打开行程。商店截图拍好后直接放进去就行。",
-            ),
-          },
-        ],
-      },
-      {
         id: "pricing-page-14fa77",
         title: l("Refresh the pricing page", "更新价格页"),
         project: "website",
@@ -1006,16 +1005,6 @@ $$
         ],
         unread: true,
       },
-      {
-        id: "notes-as-e-book-81c6f4",
-        title: l("Export as an e-book", "导出成电子书"),
-        project: "reading-notes",
-        createdMinutesAgo: 1_400,
-        lines: [
-          { minutesAgo: 1_400, user: l("Let me export a year of notes as one e-book.", "把一整年的笔记导出成一本电子书。") },
-          { minutesAgo: 1_350, reply: l("Done: one chapter for each book, with a table of contents.", "做好了：每本书一章，带目录。") },
-        ],
-      },
     ],
     suggestions: [
       {
@@ -1027,18 +1016,6 @@ $$
           "六张都用京都的演示行程。等离线地图做完再拍，深浅色各一套。",
         ),
         project: "website",
-      },
-      {
-        title: l("Order the cake from Mugi Bakery", "向麦芽面包房订周六的蛋糕"),
-        why: l("They need two days’ notice (Thursday noon)", "需要提前两天预订（周四中午前）"),
-        noticed: l(
-          "Saturday’s lunch is in the calendar and Clover shortlisted Mugi Bakery’s 6-inch chestnut sponge.",
-          "周六午饭在日历里，Clover 已经筛好麦芽面包房的 6 寸栗子海绵蛋糕。",
-        ),
-        plan: l(
-          "Confirm the 6-inch chestnut sponge for Friday 6 pm pickup, then mark the reminder ready.",
-          "确认周五 18:00 取 6 寸栗子海绵蛋糕，并把提醒标好。",
-        ),
       },
     ],
     routines: [
@@ -1079,7 +1056,7 @@ $$
       },
       {
         id: "tile-cdn-check",
-        name: l("Map tile mirror check", "地图瓦片镜像巡检"),
+        name: l("Map tile mirror check", "地图瓦片镜像检查"),
         description: l("Checks offline tile mirror latency and disk space", "检查离线瓦片镜像延迟与磁盘余量"),
         prompt: l(
           "Probe the self-hosted vector tile mirror in Tokyo and Frankfurt, confirm p95 < 150 ms and disk usage under 80%.",
@@ -1125,14 +1102,23 @@ $$
       {
         id: "testflight-review-check",
         name: l("Check 2.0 TestFlight review", "看 2.0 TestFlight 审核结果"),
-        description: l("One-time check once external beta review settles", "一次性检查外测包审核是否通过"),
+        description: l("Keeps checking until external beta review clears", "持续查看外测包审核是否通过"),
         prompt: l(
           "Check whether Paperboat 2.0 beta build cleared TestFlight review and let Alice know if the 50-person invite can go out.",
           "确认纸船 2.0 内测包是否通过 TestFlight 审核，通过的话提醒小夏发出 50 人内测邀请。",
         ),
-        kind: "once",
-        runInHours: 22,
+        kind: "watch",
+        runInHours: 4,
+        untilInDays: 5,
         project: "paperboat",
+      },
+      {
+        id: "call-the-dentist",
+        name: l("Call the dentist", "给牙医打电话"),
+        description: l("One reminder, tomorrow", "明天提醒一次"),
+        prompt: l("Remind Alice to call the dentist and move Tuesday's appointment.", "提醒小夏给牙医打电话，把周二的预约改个时间。"),
+        kind: "once",
+        runInHours: 20,
       },
       {
         id: "beta-invites-sent",
@@ -1176,6 +1162,49 @@ $$
         ),
       },
     ],
+    secrets: [
+      {
+        name: "APP_STORE_CONNECT_KEY",
+        label: "App Store Connect API",
+        note: l("Used for TestFlight builds and review checks", "用于上传 TestFlight 与查看审核状态"),
+        project: "paperboat",
+      },
+      {
+        name: "MAP_TILES_TOKEN",
+        label: l("Tile mirror deploy token", "瓦片镜像部署 Token"),
+        note: l("Publishes offline vector tile updates", "发布离线矢量瓦片更新"),
+        project: "paperboat",
+      },
+      {
+        name: "POSTHOG_API_KEY",
+        label: l("PostHog read-only key", "PostHog 只读密钥"),
+        note: l("Reads weekly beta crash counts", "查询每周内测崩溃统计"),
+      },
+    ],
+    mcp: [
+      {
+        name: "posthog",
+        url: "https://mcp.posthog.com/mcp",
+        description: l("Crash reports and beta adoption metrics", "崩溃统计与内测使用数据"),
+        exposure: "deferred",
+      },
+      {
+        name: "notion",
+        url: "https://mcp.notion.com/mcp",
+        description: l("Release checklists and trip research notes", "发布清单与行程调研笔记"),
+        exposure: "deferred",
+      },
+    ],
+    dictationCorrections:
+      language === "zh-CN"
+        ? [
+            { heard: "购酷", meant: "Gooko" },
+            { heard: "麦芽", meant: "麦芽面包房" },
+          ]
+        : [
+            { heard: "Paper boat", meant: "Paperboat" },
+            { heard: "Mugi", meant: "Mugi Bakery" },
+          ],
     usage: [
       { daysAgo: 6, ownerTokens: 162_000, ownerCost: 1.05, partnerTokens: 64_000, partnerCost: 0.42 },
       { daysAgo: 5, ownerTokens: 218_000, ownerCost: 1.44, partnerTokens: 82_000, partnerCost: 0.54 },

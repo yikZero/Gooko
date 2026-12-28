@@ -30,7 +30,7 @@
   "pair.localUnauthorized": "Local auto-pairing was rejected. Try again.",
   "pair.disconnectFirst": "Disconnect from the current computer before pairing with another one",
   "onboarding.title": "Welcome to Gooko",
-  "onboarding.tagline": "Put your AI to work",
+  "onboarding.tagline": "Your AI, always on",
   "onboarding.localTitle": "Get started",
   "onboarding.localChecking": "Checking…",
   "onboarding.localRunningDesc": "Background service is ready",

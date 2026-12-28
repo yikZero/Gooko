@@ -13,6 +13,8 @@ import { saveIdentity } from "../../src/gooko/identity.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import { pick } from "../../src/local-text.ts";
+import { saveMcpServer } from "../../src/mcp/config.ts";
+import { effectiveMcp } from "../../src/mcp/layers.ts";
 import { mainOf } from "../../src/people.ts";
 import { projectCommitsSettled, saveProject } from "../../src/projects.ts";
 import { BUILTIN_SCHEDULES } from "../../src/routines/builtins.ts";
@@ -23,10 +25,12 @@ import { runResultCard } from "../../src/sessions/result-cards.ts";
 import { savePersonSettings, saveSettings } from "../../src/settings.ts";
 import { extractAskQuestionsFromCall } from "../../src/shared/ask-questions.ts";
 import { NOTES_TITLE, notesPath } from "../../src/shared/memory-notes.ts";
+import { FOR_PERSON, type ReceiptChange } from "../../src/shared/receipts.ts";
 import { saveSkill } from "../../src/skills.ts";
 import { type NoteDetails, Store } from "../../src/store.ts";
 import { DAY_FMT } from "../../src/store-format.ts";
 import { TaskStore } from "../../src/tasks/store.ts";
+import { SecretVaults } from "../../src/vault/vaults.ts";
 import { CONVERSATION_HEADER } from "./model.ts";
 import { type DemoLanguage, type DemoMemoryNote, FILES, type Line, MORNING_BRIEF, type Story } from "./story.ts";
 
@@ -99,6 +103,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     replyLanguage: story.replyLanguage,
     quietHours: { enabled: true, start: "23:00", end: "07:30" },
     autoFollowPrs: true,
+    dictationCorrections: story.dictationCorrections,
   });
   saveUserContext(home, owner, story.about);
   ensurePersonPiDir(home, owner);
@@ -176,6 +181,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
       assistant: undefined as string | undefined,
       project: undefined as string | undefined,
       runInHours: undefined as number | undefined,
+      untilInDays: undefined as number | undefined,
       ranDaysAgo: undefined as number | undefined,
       runSummaries: story.morningBriefRuns,
       errorDaysAgo: undefined as number | undefined,
@@ -205,8 +211,15 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   });
   const assistant = (at: number, content: readonly unknown[], stopReason: "stop" | "toolUse"): Entry =>
     message(at, { role: "assistant", content, stopReason, usage: msgUsage, model: MODEL.split("/")[1], provider: "anthropic" });
-  const result = (at: number, toolCallId: string, toolName: string, text: string): Entry =>
-    message(at, { role: "toolResult", toolCallId, toolName, content: [{ type: "text", text }], isError: false });
+  const result = (at: number, toolCallId: string, toolName: string, text: string, changes?: readonly ReceiptChange[]): Entry =>
+    message(at, {
+      role: "toolResult",
+      toolCallId,
+      toolName,
+      content: [{ type: "text", text }],
+      isError: false,
+      ...(changes?.length ? { details: { [FOR_PERSON]: { changes } } } : {}),
+    });
   const custom = (at: number, customType: string, content: string, details: Record<string, unknown>): Entry => ({
     id: `demo${++count}`,
     type: "custom_message",
@@ -271,7 +284,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
           ...(line.thinking ? [{ type: "thinking", thinking: line.thinking }] : []),
           { type: "toolCall", id: call, name: line.tool, arguments: line.args },
         ];
-        batch = [assistant(started, content, "toolUse"), result(at, call, line.tool, line.result)];
+        batch = [assistant(started, content, "toolUse"), result(at, call, line.tool, line.result, line.changes)];
       } else {
         const call = `call${++count}`;
         const thinkMs = (line.thinkSeconds ?? (line.thinking ? 5 : 0)) * 1000;
@@ -420,7 +433,12 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   for (const routine of routines) {
     const { builtin } = routine;
     const runAt =
-      routine.kind === "once" ? (routine.runInHours !== undefined ? now + routine.runInHours * HOUR : now - (routine.ranDaysAgo ?? 2) * DAY) : undefined;
+      routine.kind === "once" || routine.kind === "watch"
+        ? routine.runInHours !== undefined
+          ? now + routine.runInHours * HOUR
+          : now - (routine.ranDaysAgo ?? 2) * DAY
+        : undefined;
+    const untilAt = routine.kind === "watch" && runAt !== undefined ? runAt + (routine.untilInDays ?? 5) * DAY : undefined;
     store.upsertSchedule({
       ...validateScheduleInput(
         {
@@ -432,6 +450,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
           kind: routine.kind,
           cronExpr: routine.cronExpr,
           runAt,
+          ...(untilAt !== undefined ? { untilAt } : {}),
           prompt: routine.prompt,
           delivery: routine.delivery,
           assistant: routine.assistant,
@@ -516,6 +535,36 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     partnerMain,
     story.usage.map((d) => usageEntry(dayNoon(d.daysAgo), d.partnerTokens, d.partnerCost)),
   );
+
+  // Saved secrets in the demo's isolated vault and project grants (Settings → Secrets).
+  const vaults = new SecretVaults(home, store);
+  const ownerVault = vaults.for(owner);
+  for (const secret of story.secrets) {
+    ownerVault.savePermanent({
+      name: secret.name,
+      value: `demo-${secret.name.toLowerCase()}`,
+      label: secret.label,
+      ...(secret.note ? { note: secret.note } : {}),
+    });
+    if (secret.project) {
+      const projectId = projects.get(secret.project)?.id;
+      if (projectId) ownerVault.grantProject(projectId, secret.name);
+    }
+  }
+  vaults.dispose();
+
+  // Example MCP integrations (disabled so the offline demo never reaches the network; Settings → Integrations).
+  const mcpPlace = effectiveMcp(home, owner);
+  for (const server of story.mcp) {
+    saveMcpServer(mcpPlace, {
+      name: server.name,
+      transport: "http",
+      url: server.url,
+      description: server.description,
+      exposure: server.exposure ?? "deferred",
+      enabled: false,
+    });
+  }
 
   // Pair Alice's iPhone as the demo token's device so Settings → Devices shows her MacBook + iPhone cleanly.
   const { token } = store.registerDevice(story.mobileDevice);
