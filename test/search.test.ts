@@ -60,9 +60,27 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     add("put-away", "Login");
     store.archiveConversation("put-away");
     add("open", "Fix the login page");
-    const ids = store.search({ query: "login", kinds: ["conversation"] }).conversations.map((hit) => hit.id);
+    const ids = store.search({ query: "login", kinds: ["conversation"], limit: 12 }).conversations.map((hit) => hit.id);
     assert.equal(ids[0], "open");
     assert.equal(ids.length, 12);
+    assert.equal(store.search({ query: "login", kinds: ["conversation"], limit: 200 }).conversations.length, 15);
+    store.close();
+  });
+
+  it("finds a pull request behind any number of newer links with the same word", () => {
+    const store = testStore(":memory:");
+    store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: "/tmp/main", title: "Gooko" });
+    const said = (n: number, text: string) => makeMessage(`e${n}`, "assistant", text, new Date(Date.UTC(2026, 10, 1) + n * 60_000).toISOString());
+    const links = Array.from({ length: 300 }, (_, n) => said(n + 1, `https://example.com/login/${n + 1}`));
+    store.appendEntries("main", [said(0, "https://github.com/acme/login/pull/42"), ...links]);
+    const { entities } = store.search({ query: "login", limit: 30 });
+    assert.equal(entities.filter((hit) => hit.kind === "link").length, 30);
+    assert.deepEqual(
+      entities.filter((hit) => hit.kind === "pr").map((hit) => hit.key),
+      ["acme/login#42"],
+    );
+    // Asked for alone, there are more of them than fifty.
+    assert.equal(store.search({ query: "login", kinds: ["link"], limit: 200 }).entities.length, 200);
     store.close();
   });
 
