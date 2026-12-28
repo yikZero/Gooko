@@ -442,7 +442,7 @@ describe("HITL request_secret gate, stop_task, and run read-only routine inspect
         mode: "steer",
       })) as { sent: boolean; pending_questions?: string[] };
       assert.equal(firstTry.sent, false);
-      assert.deepEqual(firstTry.pending_questions, ["Scope：Which scope?"]);
+      assert.deepEqual(firstTry.pending_questions, ["Scope: Which scope?"]);
       assert.equal(sendCalls.length, 0);
       const retry = (await handleGookoDialog(peerCtx, asstRow, "send_to_task", {
         id: "sess-1",

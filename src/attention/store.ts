@@ -278,7 +278,11 @@ export class AttentionStore {
     if (!q) return [];
     const payload = q.payload as QuestionAttentionPayload;
     // Without its Markdown first: cut through a link, its end would be gone and what is asked after it too.
-    return payload.questions.slice(0, 4).map((item) => cutLine([item.header, plainPreview(item.question)].filter(Boolean).join("："), 140));
+    return payload.questions.slice(0, 4).map((item) => {
+      const asked = plainPreview(item.question);
+      const colon = /\p{Script=Han}/u.test(`${item.header}${asked}`) ? "：" : ": ";
+      return cutLine([item.header, asked].filter(Boolean).join(colon), 140);
+    });
   }
 
   /** Returns the first open `secret` payload (with `more` count if others wait behind it). */

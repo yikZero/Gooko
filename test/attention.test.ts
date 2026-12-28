@@ -118,6 +118,13 @@ test("a question that begins with a link to a long address still says what is as
   const asked = `See [the design](https://example.com/${"d".repeat(150)}): merge it?`;
   attn.open({ id: "ask-1", conversationId: "c1", kind: "question", payload: { callId: "ask-1", questions: [{ ...question!, header: "", question: asked }] } });
   assert.deepEqual(attn.questionSummaries("c1"), ["See the design: merge it?"]);
+  attn.open({
+    id: "ask-2",
+    conversationId: "c2",
+    kind: "question",
+    payload: { callId: "ask-2", questions: [{ ...question!, header: "Map area", question: "How much?" }] },
+  });
+  assert.deepEqual(attn.questionSummaries("c2"), ["Map area: How much?"], "in an English text, not with the colon of a Chinese one");
 });
 
 test("input to a conversation with open cards: the owner's resolves them, other assistants' is held, secrets stay apart, and resolving twice changes nothing", () => {
@@ -147,7 +154,7 @@ test("input to a conversation with open cards: the owner's resolves them, other 
 
   const hold = attn.checkPeerHold("c1", "peer-a", false);
   assert.equal(hold?.sent, false);
-  assert.deepEqual(hold?.pending_questions, ["Release：Ship it now?"]);
+  assert.deepEqual(hold?.pending_questions, ["Release: Ship it now?"]);
   assert.deepEqual(hold?.pending_secret, { name: "DEPLOY_TOKEN", label: "Deploy Token" });
   // Second check from same peer goes through.
   assert.equal(attn.checkPeerHold("c1", "peer-a", false), undefined);

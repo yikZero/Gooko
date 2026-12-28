@@ -312,7 +312,7 @@ test("AttentionStore broadcasts dock changes once per transition and fires onUnb
   ])!;
   attn.open({ id: "pd-1", conversationId: "c1", kind: "question", payload: { callId: "pd-1", questions } });
   assert.equal(attn.hasOpen("c1"), true);
-  assert.deepEqual(attn.questionSummaries("c1"), ["Deploy：Ship now?"]);
+  assert.deepEqual(attn.questionSummaries("c1"), ["Deploy: Ship now?"]);
   assert.equal(changes.length, 1);
 
   // Resolving an already-resolved or unknown id is a no-op (no duplicate broadcast or unblock).
