@@ -100,7 +100,7 @@ export interface ConversationRow {
   readonly sessionFile: string | null;
   /** The person it belongs to (src/accounts.ts); only they see it (docs/multi-user.md §4.2). */
   readonly userId: string;
-  /** Who opened it: the owner, or Gooko with create_session. */
+  /** Who opened it: the owner, or Gooko with create_task. */
   readonly origin: Origin;
   /** Conversation that owns completion notes and follow-up wake-ups (`main_<user>` or `assistant_<user>_<slug>`). */
   readonly ownerConversation: string;

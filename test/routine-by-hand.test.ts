@@ -32,7 +32,7 @@ test("a run that is over soon answers the call, and nobody is told of it twice",
   const { store, run, notes, start } = setup("by-hand-short");
   const answer = start();
   run.resolve({ runId: 3, status: "ok", summary: "All well." });
-  assert.deepEqual(await answer, { runId: 3, status: "ok", summary: "All well." });
+  assert.deepEqual(await answer, { run: 3, status: "ok", summary: "All well." });
   await run.promise;
   assert.equal(notes.length, 0);
   store.close();

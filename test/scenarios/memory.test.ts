@@ -174,7 +174,7 @@ const FINDING = "Three jobs are stuck";
 
 scenario("memory/notes-with-the-next-message", {}, async (lab) => {
   await ask(lab, lab.main, "hello");
-  await runRoutine(lab, [does("notify_owner", { title: FINDING, body: "Since this morning." }), says("Told them.")]);
+  await runRoutine(lab, [does("notify_user", { title: FINDING, body: "Since this morning." }), says("Told them.")]);
   await lab.until(() => lab.store.pendingNoteSubjects(lab.main).length > 0, "the finding");
   await lab.quiet();
   assert.equal(lab.requests(lab.main).length, 1, "nobody is woken for it");
@@ -190,7 +190,7 @@ scenario("memory/notes-while-it-answers", {}, async (lab) => {
   await lab.settles(lab.main, async () => {
     await lab.send(lab.main, { type: "prompt", message: "a long question" });
     await lab.until(() => lab.requests(lab.main).length === 1, "the question");
-    await runRoutine(lab, [does("notify_owner", { title: FINDING, body: "Since this morning." }), says("Told them.")]);
+    await runRoutine(lab, [does("notify_user", { title: FINDING, body: "Since this morning." }), says("Told them.")]);
     await lab.until(() => lab.store.pendingNoteSubjects(lab.main).length > 0, "the finding");
     answer.resolve();
   });
@@ -203,7 +203,7 @@ scenario("memory/notes-while-it-answers", {}, async (lab) => {
 scenario("memory/woken-by-a-note", {}, async (lab) => {
   await ask(lab, lab.main, "hello");
   lab.plan(lab.main, [says("I look into the three jobs.")]);
-  await lab.settles(lab.main, () => runRoutine(lab, [does("notify_owner", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]));
+  await lab.settles(lab.main, () => runRoutine(lab, [does("notify_user", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]));
   assert.match(fresh(lab.requests(lab.main).at(-1)).join("\n"), /^\[Gooko notes\] Background updates requiring your attention[\s\S]*Three jobs are stuck/);
   await ask(lab, lab.main, "and now?");
   assert.doesNotMatch(fresh(lab.requests(lab.main).at(-1)).join("\n"), /\[Gooko notes\]/);
@@ -217,7 +217,7 @@ scenario("memory/person-writes-as-a-note-wakes-it", {}, async (lab) => {
   await lab.settles(
     lab.main,
     async () => {
-      await runRoutine(lab, [does("notify_owner", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]);
+      await runRoutine(lab, [does("notify_user", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]);
       await lab.until(() => lab.requests(lab.main).length === 2, "the turn it wakes");
       await lab.send(lab.main, { type: "prompt", message: "mine please" });
       answer.resolve();
@@ -232,7 +232,7 @@ scenario("memory/person-writes-as-a-note-wakes-it", {}, async (lab) => {
 scenario("memory/woken-while-its-agent-dies", {}, async (lab) => {
   await ask(lab, lab.main, "hello");
   lab.plan(lab.main, [{ text: "Hm", hold: new Promise(() => {}) }]);
-  await runRoutine(lab, [does("notify_owner", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]);
+  await runRoutine(lab, [does("notify_user", { title: FINDING, body: "Since this morning.", wake: true }), says("Told them.")]);
   await lab.until(() => lab.requests(lab.main).length === 2, "the turn it wakes");
   await killAgent(lab, lab.main);
   await lab.until(() => !lab.host.isBusy(lab.main), "the conversation to be idle");

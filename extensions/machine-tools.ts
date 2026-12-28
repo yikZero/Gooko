@@ -6,7 +6,6 @@ import {
   createWriteToolDefinition,
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
-  defineTool,
   formatSize,
   truncateTail,
 } from "@earendil-works/pi-coding-agent";
@@ -14,6 +13,7 @@ import { Type } from "typebox";
 import { sniffRasterImageMime } from "../src/files/types.ts";
 import type { MachineCommandResult } from "../src/machines/dialog.ts";
 import { sameName } from "../src/machines/saved.ts";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 type Refused = { readonly error?: string; readonly code?: string };
@@ -72,7 +72,6 @@ export function createMachineTools(host: HostCall, json: JsonWrap, machines: rea
   return [
     defineTool({
       name: "machine_bash",
-      label: "Run on another computer",
       description:
         "Run a shell command on another computer of your person's, as them: only when they want something done or looked up there, or over its network. Everything else you do is on the computer Gooko runs on. " +
         "It runs there or, when that computer is offline, not at all: say so then, and do not run it here instead. " +
@@ -94,7 +93,6 @@ export function createMachineTools(host: HostCall, json: JsonWrap, machines: rea
     }),
     defineTool({
       name: "machine_read",
-      label: "Read on another computer",
       description: `Read a file on another computer of your person's (see machine_bash): text, with offset and limit for a long one, or an image. ${PATHS}`,
       parameters: Type.Object({ machine, ...pi.read.parameters.properties }),
       async execute(id, params, signal, _onUpdate, ctx) {
@@ -105,7 +103,6 @@ export function createMachineTools(host: HostCall, json: JsonWrap, machines: rea
     }),
     defineTool({
       name: "machine_edit",
-      label: "Edit on another computer",
       description: `Change a text file on another computer of your person's by exact replacement, as edit does here. ${PATHS}`,
       executionMode: "sequential",
       parameters: Type.Object({ machine, ...pi.edit.parameters.properties }),
@@ -117,7 +114,6 @@ export function createMachineTools(host: HostCall, json: JsonWrap, machines: rea
     }),
     defineTool({
       name: "machine_write",
-      label: "Write on another computer",
       description: `Create or overwrite a text file on another computer of your person's; its folders are made. ${PATHS}`,
       executionMode: "sequential",
       parameters: Type.Object({ machine, ...pi.write.parameters.properties }),
@@ -130,13 +126,12 @@ export function createMachineTools(host: HostCall, json: JsonWrap, machines: rea
     }),
     defineTool({
       name: "machine_copy",
-      label: "Copy between computers",
       description:
         "Copy one file, of any kind and size, between the computer Gooko runs on (where your other tools work) and another computer of your person's. An existing file is replaced. For a folder, pack it first.",
       executionMode: "sequential",
       parameters: Type.Object({
         machine,
-        direction: Type.Union([Type.Literal("to_machine"), Type.Literal("from_machine")]),
+        direction: Type.Union([Type.Literal("to_machine"), Type.Literal("from_machine")], { description: "Which way: onto the other computer, or from it" }),
         source: Type.String({ description: "The file, on the computer it is on now" }),
         destination: Type.String({ description: "Where it goes on the other: a file path, or a folder that exists" }),
       }),

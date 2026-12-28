@@ -17,6 +17,7 @@ import type { ProjectFolderDetail, ProjectScriptDetail } from "../protocol.ts";
 import { carrySkillChoices, deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
+import { snakeFields } from "./helpers.ts";
 
 /** A script no longer than this comes with its text: fetching it would cost another request, which costs more. */
 const SHORT_SCRIPT_CHARS = 1_000;
@@ -32,8 +33,9 @@ function scriptInfo({ content, path, sharedWith }: ProjectScriptDetail, withText
   };
 }
 
-const folderInfo = ({ setupFile: _setup, archiveFile: _archive, scripts, ...folder }: ProjectFolderDetail, withText: boolean) => ({
+const folderInfo = ({ setupFile: _setup, archiveFile: _archive, defaultWorktree, scripts, ...folder }: ProjectFolderDetail, withText: boolean) => ({
   ...folder,
+  worktree: defaultWorktree,
   scripts: { setup: scriptInfo(scripts.setup, withText), archive: scriptInfo(scripts.archive, withText) },
 });
 
@@ -53,15 +55,12 @@ export async function handleProjectDialog(
   const { text, gookoDir } = tools;
   switch (method) {
     case "get_project": {
-      const detail = getProjectDetail(ctx.home, text("project")!);
-      return {
-        ...detail,
-        folders: detail.folders.map((folder) => folderInfo(folder, true)),
-        scripts: { start: scriptInfo(detail.scripts.start, true) },
-      };
+      const { env, folders, scripts, ...rest } = getProjectDetail(ctx.home, text("id")!);
+      const told = { ...rest, folders: folders.map((folder) => folderInfo(folder, true)), scripts: { start: scriptInfo(scripts.start, true) } };
+      return { ...snakeFields(told), env };
     }
     case "note_project": {
-      const projectId = text("project")!;
+      const projectId = text("id")!;
       const found = loadProjects(ctx.home).find((p) => p.id === projectId && p.userId === row.userId);
       if (!found) throw clientError(`No such project: ${projectId}`, `没有这个项目：${projectId}`, "not_found");
       if (typeof input.note !== "string") throw clientError("Project note must be a string", "项目笔记必须是文本");
@@ -82,7 +81,7 @@ export async function handleProjectDialog(
       return result;
     }
     case "save_project": {
-      const existingId = text("project", false);
+      const existingId = text("id", false);
       const before = existingId ? getProjectDetail(ctx.home, existingId) : undefined;
       const prevProject = existingId ? loadProjects(ctx.home).find((p) => p.id === existingId) : undefined;
       const optStr = (key: string) => {
@@ -180,14 +179,14 @@ export async function handleProjectDialog(
       const sharedWith = [
         ...new Set([...after.scripts.start.sharedWith, ...after.folders.flatMap((f) => [...f.scripts.setup.sharedWith, ...f.scripts.archive.sharedWith])]),
       ];
-      return {
+      return snakeFields({
         id,
         created: !before,
         folders: after.folders.map((folder) => folderInfo(folder, false)),
         changed: diff.changed,
         summary: diff.summary,
-        ...(sharedWith.length ? { shared_with: sharedWith } : {}),
-      };
+        ...(sharedWith.length ? { sharedWith } : {}),
+      });
     }
     case "save_skill": {
       const scope = input.scope === "shared" ? "shared" : "assistant";

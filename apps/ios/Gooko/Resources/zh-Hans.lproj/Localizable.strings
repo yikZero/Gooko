@@ -670,8 +670,6 @@
 "tool.verb.script.running" = "正在运行脚本 %@";
 "tool.verb.findTool.done" = "查找工具 %@";
 "tool.verb.findTool.running" = "正在查找工具 %@";
-"tool.verb.listSessions.done" = "查看任务列表";
-"tool.verb.listSessions.running" = "正在查看任务列表";
 "tool.verb.checkSession.done" = "查看任务%@";
 "tool.verb.checkSession.running" = "正在查看任务%@";
 "tool.verb.createSession.done" = "开始任务%@";

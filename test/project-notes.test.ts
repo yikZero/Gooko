@@ -97,23 +97,23 @@ test("note_project enforces ownership, role scope, line validation, secret guard
 
   // Non-main assistant can append to the person's project too.
   const second = (await call(assistant.conversationId, {
-    project: projA,
+    id: projA,
     note: "CI skips macOS notarization when APPLE_ID env is unset.",
   })) as { added: boolean; count: number };
   assert.equal(second.added, true);
   assert.equal(second.count, 2);
 
   // Session cannot write to another project (own or someone else's) or from a scratch session.
-  await assert.rejects(() => call("sess-a", { project: projB, note: "cross project" }), zhError(/只能读写自己所在的项目/));
-  await assert.rejects(() => call("sess-a", { project: projBob, note: "other user project" }), zhError(/没有这个项目/));
+  await assert.rejects(() => call("sess-a", { id: projB, note: "cross project" }), zhError(/只能读写自己所在的项目/));
+  await assert.rejects(() => call("sess-a", { id: projBob, note: "other user project" }), zhError(/没有这个项目/));
   await assert.rejects(() => call("sess-scratch", { note: "no project" }), zhError(/不属于任何项目/));
 
   // Background run cannot call note_project.
-  await assert.rejects(() => call("run-a", { project: projA, note: "from run" }), /not allowed in a background routine/);
+  await assert.rejects(() => call("run-a", { id: projA, note: "from run" }), /not allowed in a background routine/);
 
   // Another person's project appears nonexistent to main and assistants.
-  await assert.rejects(() => call(TEST_MAIN, { project: projBob, note: "sneak" }), zhError(/没有这个项目/));
-  await assert.rejects(() => call(assistant.conversationId, { project: projBob, note: "sneak" }), zhError(/没有这个项目/));
+  await assert.rejects(() => call(TEST_MAIN, { id: projBob, note: "sneak" }), zhError(/没有这个项目/));
+  await assert.rejects(() => call(assistant.conversationId, { id: projBob, note: "sneak" }), zhError(/没有这个项目/));
 
   // Validation rejects empty, multiline, oversized (>300 chars), and secret-like lines.
   await assert.rejects(() => call("sess-a", { note: "   " }), zhError(/不能为空/));
@@ -132,7 +132,7 @@ test("note_project enforces ownership, role scope, line validation, secret guard
   assert.equal(dup.count, 2);
 
   // Concurrent calls to the same project both persist without losing either line.
-  await Promise.all([call(TEST_MAIN, { project: projA, note: "Concurrent note one." }), call("sess-a", { note: "Concurrent note two." })]);
+  await Promise.all([call(TEST_MAIN, { id: projA, note: "Concurrent note one." }), call("sess-a", { note: "Concurrent note two." })]);
   assert.equal(projectNotesMeta(home, projA).count, 4);
   const content = readFileSync(projectNotesPath(home, projA), "utf8");
   assert.match(content, /Concurrent note one\./);
@@ -251,7 +251,7 @@ test("a note reaches the project's other sessions already under way, at their ne
   const changed: string[] = [];
   const host = { launchEnv: (id: string) => (live.has(id) ? {} : undefined), notifyNotesChanged: (id: string) => changed.push(id) };
   const ctx = { home, store, host } as unknown as Parameters<typeof handleGookoDialog>[0];
-  await handleGookoDialog(ctx, store.conversation("s-writer")!, "note_project", { project, note: "The API mock needs port 4010 free." });
+  await handleGookoDialog(ctx, store.conversation("s-writer")!, "note_project", { id: project, note: "The API mock needs port 4010 free." });
   const notes = (id: string) => store.pendingNotes(id).map((note) => note.text);
   assert.equal(notes("s-live").length, 1);
   assert.match(notes("s-live")[0]!, /^A project note was added \(.+notes\.md\): - \d{4}-\d\d-\d\d The API mock needs port 4010 free\.$/);

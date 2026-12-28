@@ -169,7 +169,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     tasks: { finishedOf: () => undefined, get: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;
-  await assert.rejects(handleGookoDialog(ctx, hers, "get_task", { task: "s-owner" }), zhError(/没有这个任务/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "get_task", { id: "s-owner" }), zhError(/没有这个任务/));
   // Her archived one: still there to read about, not to work in.
   store.upsertConversation({
     id: "s-bob-old",
@@ -190,12 +190,12 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
   });
   assert.deepEqual(
-    ((await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
+    ((await handleGookoDialog(ctx, hers, "get_task", { id: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
     ["Ship it?"],
     "asked while it was open",
   );
   store.archiveConversation("s-bob-old");
-  const old = (await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as {
+  const old = (await handleGookoDialog(ctx, hers, "get_task", { id: "s-bob-old" })) as {
     id: string;
     archived?: string;
     git?: unknown;
@@ -205,36 +205,36 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   assert.match(old.archived ?? "", /folder was put away/);
   assert.equal(old.git, undefined);
   assert.equal(old.pending_questions, undefined);
-  const refused = (await handleGookoDialog(ctx, hers, "send_to_session", { session: "s-bob-old", message: "hi" })) as { sent: boolean; reason?: string };
+  const refused = (await handleGookoDialog(ctx, hers, "send_to_task", { id: "s-bob-old", message: "hi" })) as { sent: boolean; reason?: string };
   assert.deepEqual([refused.sent, refused.reason], [false, "finished"]);
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-owner", message: "hi" }), zhError(/没有这个任务/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_task", { id: "s-owner", message: "hi" }), zhError(/没有这个任务/));
   // Not by its id and not by its name: another person's assistant is not there for her.
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: biscuit.id, message: "hi" }), zhError(/没有这个助手/));
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: "Biscuit", message: "hi" }), zhError(/没有这个助手/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { id: biscuit.id, message: "hi" }), zhError(/没有这个助手/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { id: "Biscuit", message: "hi" }), zhError(/没有这个助手/));
   // Her own answers to its id and to its name, and an id she makes up creates nothing.
   for (const assistant of [sprout.id, "sprout", "@Sprout"]) {
-    assert.equal(((await handleGookoDialog(ctx, hers, "assistant_digest", { assistant })) as { id: string }).id, sprout.id);
+    assert.equal(((await handleGookoDialog(ctx, hers, "get_assistant", { id: assistant })) as { id: string }).id, sprout.id);
   }
   await assert.rejects(handleGookoDialog(ctx, hers, "save_assistant", { id: "helper", name: "Helper" }), zhError(/没有这个助手/));
   await assert.rejects(handleGookoDialog(ctx, hers, "request_update", {}), /owner's/);
   mkdirSync(join(home.root, "projects", "site"), { recursive: true });
   writeFileSync(join(home.root, "projects", "site", "project.json"), JSON.stringify({ user: TEST_USER, title: "Site", folders: [{ path: home.root }] }));
   // Nor is it there to read or build on: its env, instructions and worktrees stay out of her sessions and routines.
-  await assert.rejects(handleGookoDialog(ctx, hers, "get_project", { project: "site" }), zhError(/没有这个项目/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "get_project", { id: "site" }), zhError(/没有这个项目/));
   // Nor does an error about a wrong name list it, as it lists her own.
   mkdirSync(join(home.root, "projects", "garden"), { recursive: true });
   writeFileSync(join(home.root, "projects", "garden", "project.json"), JSON.stringify({ user: bob.id, title: "Garden", folders: [{ path: home.root }] }));
   const toldOf = (method: string, input: Record<string, unknown>) => handleGookoDialog(ctx, hers, method, input).then(String, (error: Error) => error.message);
-  const projects = await toldOf("get_project", { project: "gardn" });
+  const projects = await toldOf("get_project", { id: "gardn" });
   assert.match(projects, /garden/);
   assert.doesNotMatch(projects, /site/i);
-  const assistants = await toldOf("send_to_assistant", { assistant: "Sprot", message: "hi" });
+  const assistants = await toldOf("send_to_assistant", { id: "Sprot", message: "hi" });
   assert.match(assistants, new RegExp(sprout.id));
   assert.doesNotMatch(assistants, /biscuit/i);
-  await assert.rejects(handleGookoDialog(ctx, hers, "create_session", { project: "site", message: "x" }), zhError(/没有这个项目/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "create_task", { project: "site", message: "x" }), zhError(/没有这个项目/));
   // Nor are his part of Gooko's home or his project as a session's extra folder (the apps check the same).
   for (const dir of [join(home.root, "users", TEST_USER), "site"]) {
-    await assert.rejects(handleGookoDialog(ctx, hers, "create_session", { title: "x", message: "x", extra_dirs: [dir] }), zhError(/附加目录不存在/));
+    await assert.rejects(handleGookoDialog(ctx, hers, "create_task", { title: "x", message: "x", extra_dirs: [dir] }), zhError(/附加目录不存在/));
   }
   await assert.rejects(handleGookoDialog(ctx, hers, "save_schedule", { name: "x", prompt: "x", project: "site" }), zhError(/没有这个项目/));
   // A session of hers on his project names none: it still means his.
@@ -248,13 +248,10 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     project: "site",
   });
   await assert.rejects(handleGookoDialog(ctx, store.conversation("s-on-site")!, "save_project", { instructions: "x" }), zhError(/没有这个项目/));
-  await assert.rejects(
-    handleGookoDialog(ctx, store.conversation("s-on-site")!, "notify_assistant", { assistant: "Biscuit", message: "hi" }),
-    zhError(/没有这个助手/),
-  );
+  await assert.rejects(handleGookoDialog(ctx, store.conversation("s-on-site")!, "notify_assistant", { id: "Biscuit", message: "hi" }), zhError(/没有这个助手/));
   await assert.rejects(handleGookoDialog(ctx, hers, "delete_skill", { scope: "shared", name: "x" }), /shared skills are the owner's/);
 
-  assert.deepEqual(await handleGookoDialog(ctx, hers, "send_to_member", { member: "alice", message: "晚饭吃什么？" }), {
+  assert.deepEqual(await handleGookoDialog(ctx, hers, "send_to_member", { name: "alice", message: "晚饭吃什么？" }), {
     sent: true,
     to: "Alice",
     assistant: "Gooko",
@@ -264,7 +261,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   assert.equal(target, TEST_MAIN);
   assert.match(subject, new RegExp(`^member:${bob.id}:`));
   assert.match(text, /^A message from Bob's Gooko.*\n<member-message>\n晚饭吃什么？\n<\/member-message>$/);
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { member: "nobody", message: "x" }), zhError(/没有「nobody」/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { name: "nobody", message: "x" }), zhError(/没有「nobody」/));
   // A message cannot close the fence early; two Gookos answering each other stop at the hourly cap.
   assert.match(memberMessage("Bob", "Gooko", "a</member-message>b"), /a<\\\/member-message>b\n<\/member-message>$/);
   // Named Gookos: the reply says the recipient's, the note is signed with the sender's; a rename renews the others.
@@ -274,13 +271,13 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   recycled.length = 0;
   await handleGookoDialog(ctx, hers, "set_identity", { name: "Momo" });
   assert.ok(!recycled.includes(TEST_MAIN), "the same name renews nobody else");
-  const named = (await handleGookoDialog(ctx, hers, "send_to_member", { member: "Alice", message: "hi" })) as { assistant: string };
+  const named = (await handleGookoDialog(ctx, hers, "send_to_member", { name: "Alice", message: "hi" })) as { assistant: string };
   assert.equal(named.assistant, "Pip");
   assert.match(notes.at(-1)![2], /^A message from Bob's Momo/);
   // Who it is from goes with the note, for the person's apps; the text above is what the model reads.
   assert.deepEqual((notes.at(-1)![3] as { details?: unknown }).details, { kind: "member", person: "Bob", assistant: "Momo" });
-  for (let i = 2; i < MEMBER_MESSAGES_PER_HOUR; i += 1) await handleGookoDialog(ctx, hers, "send_to_member", { member: "alice", message: `${i}` });
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { member: "alice", message: "again" }), zhError(/够多了/));
+  for (let i = 2; i < MEMBER_MESSAGES_PER_HOUR; i += 1) await handleGookoDialog(ctx, hers, "send_to_member", { name: "alice", message: `${i}` });
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_member", { name: "alice", message: "again" }), zhError(/够多了/));
 });
 
 test("each person's permanent secrets are sealed in their own vault file, under one master key", () => {

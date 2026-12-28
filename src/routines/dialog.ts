@@ -1,5 +1,5 @@
 // Bridge dialog methods about routines: managing them (main any, a specialist its own), reading their runs, a run's
-// notify_owner, and posting finished results into the conversation they are delivered to.
+// notify_user, and posting finished results into the conversation they are delivered to.
 
 import { clientError, idHint } from "../client-errors.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
@@ -17,7 +17,7 @@ import { hangSuggestion, noSuchTask } from "../tasks/dialog.ts";
 import { hasEnded } from "./cron.ts";
 import { describeSteps, runForModel, scheduleForModel } from "./for-model.ts";
 import { holdNote } from "./held.ts";
-import { type RunEnd, runOverNote } from "./run.ts";
+import { endForModel, type RunEnd, runOverNote } from "./run.ts";
 import { clearRoutineFailureStreak } from "./scheduler.ts";
 import { missingRoutineSecrets, refreshRoutineSecretNotices } from "./secrets.ts";
 
@@ -59,8 +59,8 @@ export async function handleRoutineDialog(
   };
 
   switch (method) {
-    case "notify_owner": {
-      if (row.kind !== "run") throw new Error("notify_owner is only for background routines");
+    case "notify_user": {
+      if (row.kind !== "run") throw new Error("notify_user is only for background routines");
       const active = ctx.activeRuns.get(row.id);
       // The work the finding comes with, hung out for the person to add as a task. Said beside the answer and never in
       // its way: it is hung out whether or not the note itself goes (a routine that does not notify, a day's limit reached).
@@ -129,10 +129,10 @@ export async function handleRoutineDialog(
         });
         void ctx.push?.notify(event).catch(() => undefined);
       }
-      return { notified: true, ...(timeSensitive ? { timeSensitive: true } : {}), ...(downgraded ? { note: downgraded } : {}), ...carried };
+      return { notified: true, ...(timeSensitive ? { time_sensitive: true } : {}), ...(downgraded ? { note: downgraded } : {}), ...carried };
     }
-    case "report_routine_issue": {
-      if (row.kind !== "run") throw new Error("report_routine_issue is only for background routines");
+    case "report_problem": {
+      if (row.kind !== "run") throw new Error("report_problem is only for background routines");
       const rawCategory = text("category")!;
       if (!ROUTINE_ISSUE_CATEGORIES.has(rawCategory as RoutineIssueCategory)) {
         throw new Error("category must be one of auth, env, upstream, ambiguous, budget");
@@ -277,7 +277,7 @@ export async function handleRoutineDialog(
       }
       if (missing.length) {
         notes.push(
-          `It names saved secrets it is not allowed to use (${missing.join(", ")}): your person allows them from the notice in this conversation or in Settings → Schedules, or call request_secret with routine="${schedule.id}".`,
+          `It names saved secrets it is not allowed to use (${missing.join(", ")}): your person allows them from the notice in this conversation or in Settings → Schedules, or call request_secret with schedule="${schedule.id}".`,
         );
       }
       if (timeSensitiveRefused) {
@@ -291,7 +291,7 @@ export async function handleRoutineDialog(
         );
       return {
         schedule: scheduleForModel(schedule, task),
-        ...(missing.length ? { missingSecrets: missing } : {}),
+        ...(missing.length ? { missing_secrets: missing } : {}),
         note: notes.length ? `Saved. ${notes.join(" ")}` : "Saved. Your person can view or adjust it anytime in Settings → Schedules.",
       };
     }
@@ -311,7 +311,7 @@ export async function handleRoutineDialog(
       const held = Promise.withResolvers<undefined>();
       const timer = setTimeout(held.resolve, queued ? 0 : RUN_HOLD_MS, undefined);
       const outcome = await Promise.race([run, held.promise]).finally(() => clearTimeout(timer));
-      if (outcome) return outcome;
+      if (outcome) return endForModel(outcome);
       const here = ctx.routineTargetConversation(schedule) === row.id;
       const tell = (ended: RunEnd) =>
         ctx.noteTo(row.id, `run-now:${schedule.id}`, runOverNote(schedule, ended, here, personLanguage(ctx.home, ctx.store, row.userId)), {

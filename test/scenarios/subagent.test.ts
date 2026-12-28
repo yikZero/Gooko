@@ -77,8 +77,8 @@ scenario("subagent/of-the-assistant", {}, async (lab) => {
         calls: [
           call("list_tasks"),
           call("recall_history", { query: "LAB-MEMORY-BODY" }),
-          call("create_session", { title: "x", message: "x" }),
-          call("notify_owner", { text: "x" }),
+          call("create_task", { title: "x", message: "x" }),
+          call("notify_user", { text: "x" }),
         ],
       },
       say("Done."),

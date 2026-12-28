@@ -132,7 +132,7 @@ export class ConversationHost {
   }
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
-  /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
+  /** A card its agent goes on without (`keep_working`) was opened: its person is told if it stays open. */
   readonly askedMeanwhile = (id: string, callId: string): void => this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;

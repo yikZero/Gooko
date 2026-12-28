@@ -1,6 +1,6 @@
 // What the assistant that hands a session its work hears about it besides its own delegations:
 // - the person's own messages to the session (they often talk to it directly), shown by get_task and before
-//   send_to_session lets a message through, so the assistant does not act on what the person has already settled;
+//   send_to_task lets a message through, so the assistant does not act on what the person has already settled;
 // - notes about a session the person has talked to since, which are no longer what to act on when they arrive;
 // - what the session itself sends an assistant to act on (`send_to_assistant`); an @ in its reply only shows a name.
 
@@ -368,7 +368,7 @@ export function takeNotes(
 }
 
 /**
- * send_to_session's hold: when the person has talked to the session since `reader` last wrote to it or was shown it,
+ * send_to_task's hold: when the person has talked to the session since `reader` last wrote to it or was shown it,
  * the message is not sent this once and the reply shows what they said (sent again, it goes through). The first
  * message to a session the person started is not held: they likely just asked for it.
  */
@@ -379,14 +379,14 @@ export function holdForOwner(store: Store, isRunning: (id: string) => boolean, s
   return {
     sent: false,
     error:
-      "Not sent: your person has talked to this session directly since your last message to it. Read what they said first; if your message still fits, send it again and it goes through.",
+      "Not sent: your person has talked to this task directly since your last message to it. Read what they said first; if your message still fits, send it again and it goes through.",
     running: isRunning(sessionId),
     your_person_said: ownerMessagesView(unseen.messages),
   };
 }
 
 /**
- * stop_session's guard: refuses to abort a running session when the owner is actively driving the current turn or has
+ * stop_task's guard: refuses to abort a running session when the owner is actively driving the current turn or has
  * unseen messages in the session (without marking them seen, unless `force=true` is passed after explicit approval).
  */
 export function holdStopForOwner(
@@ -401,7 +401,7 @@ export function holdStopForOwner(
       stopped: false,
       running: true,
       error:
-        "Not stopped: your person is actively driving the current turn in this session. Confirm with them first, or call stop_session with force=true if they explicitly asked to stop it.",
+        "Not stopped: your person is actively driving the current turn of this task. Confirm with them first, or call stop_task with force=true if they explicitly asked to stop it.",
     };
   }
   const unseen = unseenOwnerMessages(store, sessionId, reader);
@@ -410,7 +410,7 @@ export function holdStopForOwner(
       stopped: false,
       running: isRunning(sessionId),
       error:
-        "Not stopped: your person has talked to this session directly since your last message to it. Read what they said first, or call stop_session with force=true if they explicitly asked to stop it.",
+        "Not stopped: your person has talked to this task directly since your last message to it. Read what they said first, or call stop_task with force=true if they explicitly asked to stop it.",
       your_person_said: ownerMessagesView(unseen.messages),
     };
   }
@@ -427,7 +427,7 @@ export function holdStopForOwner(
           stopped: false,
           running: true,
           error:
-            "Not stopped: your person is actively driving the current turn in this session. Confirm with them first, or call stop_session with force=true if they explicitly asked to stop it.",
+            "Not stopped: your person is actively driving the current turn of this task. Confirm with them first, or call stop_task with force=true if they explicitly asked to stop it.",
         };
       }
       break;

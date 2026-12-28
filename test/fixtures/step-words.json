@@ -31,10 +31,6 @@
     "running": "正在查找工具 {target}",
     "done": "查找工具 {target}"
   },
-  "listSessions": {
-    "running": "正在查看任务列表",
-    "done": "查看任务列表"
-  },
   "checkSession": {
     "running": "正在查看任务{target}",
     "done": "查看任务{target}"

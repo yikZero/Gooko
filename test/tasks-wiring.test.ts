@@ -262,37 +262,37 @@ test("a to-do given with wrap_up marks a task as the hidden line did; quick repl
 test("a session an assistant opens is a task on its list; one goal, one task", async () => {
   const { home, tasks, call, main, biscuit, created, store, watch } = setup("task-sessions");
   for (const title of ["app", "docs"]) await saveProject(home, { userId: TEST_USER, title, folders: [home.root] });
-  const first = await call<{ session: string }>(biscuit, "create_session", {
+  const first = await call<{ id: string }>(biscuit, "create_task", {
     project: "app",
     title: "Fix login",
     message: "Fix the login crash. Then open a PR.",
   });
-  const task = tasks.get(first.session)!;
+  const task = tasks.get(first.id)!;
   assert.deepEqual([task.title, task.summary, task.list, task.projectId], ["Fix login", "Fix the login crash.", biscuit.id, "app"]);
 
   // Looking first: the project's open tasks, and only those (not another project's, not a finished one).
-  const old = await call<{ session: string }>(biscuit, "create_session", { project: "app", title: "Old", message: "Something else.", separate: true });
-  tasks.close(old.session, "person");
-  await call(biscuit, "create_session", { project: "docs", title: "Elsewhere", message: "Fix typos." });
+  const old = await call<{ id: string }>(biscuit, "create_task", { project: "app", title: "Old", message: "Something else.", separate: true });
+  tasks.close(old.id, "person");
+  await call(biscuit, "create_task", { project: "docs", title: "Elsewhere", message: "Fix typos." });
   const looked = await call<{ tasks: { id: string; title: string; attention: string; reason: string }[] }>(biscuit, "list_tasks", { project: "app" });
   assert.deepEqual(
     looked.tasks.map((t) => [t.id, t.title, t.attention, t.reason]),
-    [[first.session, "Fix login", "quiet", "idle"]],
+    [[first.id, "Fix login", "quiet", "idle"]],
   );
   assert.deepEqual((await call<{ tasks: unknown[] }>(biscuit, "list_tasks", { project: "nowhere" })).tasks, []);
 
   // Another session in the same project without a look: refused once, with the open ones to carry on instead.
   const before = created.length;
   await assert.rejects(
-    () => call(biscuit, "create_session", { project: "app", title: "Fix CI", message: "CI is red on the login PR." }),
-    new RegExp(`open tasks in this project: ${first.session} "Fix login" \\(quiet: idle\\)[\\s\\S]*send_to_session[\\s\\S]*separate: true`),
+    () => call(biscuit, "create_task", { project: "app", title: "Fix CI", message: "CI is red on the login PR." }),
+    new RegExp(`open tasks in this project: ${first.id} "Fix login" \\(quiet: idle\\)[\\s\\S]*send_to_task[\\s\\S]*separate: true`),
   );
   assert.equal(created.length, before);
   // A separate goal in the same project; another assistant's list, or no project: nothing to be unsure about.
-  const dark = await call<{ session: string }>(biscuit, "create_session", { project: "app", title: "Dark mode", message: "Add dark mode.", separate: true });
-  assert.notEqual(dark.session, first.session);
-  await call(main, "create_session", { project: "app", title: "Mine", message: "Something of Gooko's own." });
-  await call(biscuit, "create_session", { title: "Look", message: "Read the logs." });
+  const dark = await call<{ id: string }>(biscuit, "create_task", { project: "app", title: "Dark mode", message: "Add dark mode.", separate: true });
+  assert.notEqual(dark.id, first.id);
+  await call(main, "create_task", { project: "app", title: "Mine", message: "Something of Gooko's own." });
+  await call(biscuit, "create_task", { title: "Look", message: "Read the logs." });
   watch.stop();
   store.close();
 });
@@ -305,13 +305,13 @@ test("a session started from what waited takes it off, with where it came from; 
     source: { link: "https://github.com/acme/app/issues/12" },
   });
   const open = (row: typeof main, suggestion: string) =>
-    call<{ session: string }>(row, "create_session", { title: "Answer Dana", message: "Draft the answer.", suggestion });
+    call<{ id: string }>(row, "create_task", { title: "Answer Dana", message: "Draft the answer.", suggestion });
   const own = await call<{ id: string }>(main, "suggest_task", { title: "Gooko's own" });
   await assert.rejects(() => open(biscuit, own.id), zhError(/没有这条待开始的建议/));
   await assert.rejects(() => open(biscuit, "sug_nope"), zhError(/没有这条待开始的建议/));
   assert.equal(created.length, 0);
   // Their Gooko reaches an assistant's list.
-  const { session } = await open(main, id);
+  const { id: session } = await open(main, id);
   assert.deepEqual([store.suggestions.get(id)?.state, store.suggestions.get(id)?.taskId], ["added", session]);
   assert.equal(tasks.get(session)?.sourceKey, "github:acme/app#12");
   await assert.rejects(() => open(main, id), zhError(/没有这条待开始的建议/));
@@ -322,7 +322,7 @@ test("a session started from what waited takes it off, with where it came from; 
 test("what of a call does not reach the task is said, so the assistant does not take it for written", async () => {
   const { tasks, call, biscuit, session, store, watch } = setup("task-left-out");
   const id = session(biscuit.id, { title: "询价" });
-  const noted = async (fields: Record<string, unknown>) => (await call<{ note?: string }>(biscuit, "update_task", { task: id, ...fields })).note ?? "";
+  const noted = async (fields: Record<string, unknown>) => (await call<{ note?: string }>(biscuit, "update_task", { id, ...fields })).note ?? "";
   assert.match(await noted({ needs_text: "Which of the two?" }), /needs_text/);
   assert.match(await noted({ done_note: "Both offers compared." }), /done_note/);
   assert.match(await noted({ resources: [{ name: "Offer", link: "notes/offer.md" }] }), /the link of "Offer"/);
@@ -346,11 +346,11 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   const own = session(main.id, { title: "续签 TLS 证书" });
   const quote = session(biscuit.id, { title: "询价" });
   type Said = { task: { id: string; attention: string; waiting_on?: string; park_note?: string; park_until?: string }; note?: string };
-  const waits = await call<Said>(biscuit, "update_task", { task: quote, waiting_on: "等 Dana 的报价" });
+  const waits = await call<Said>(biscuit, "update_task", { id: quote, waiting_on: "等 Dana 的报价" });
   assert.deepEqual([waits.task.id, waits.task.attention, waits.task.waiting_on], [quote, "quiet", "等 Dana 的报价"]);
   assert.match(waits.note ?? "", /follow-up \(save_schedule kind 'watch'\)/);
   // Set aside for its person only when they say so, in a turn their message started, and until a time.
-  const later = { task: quote, waiting_on: "等 Dana 的报价", later_until: "2099-01-05T09:00:00+08:00" };
+  const later = { id: quote, waiting_on: "等 Dana 的报价", later_until: "2099-01-05T09:00:00+08:00" };
   await assert.rejects(() => call(biscuit, "update_task", later), zhError(/^只有本人能把任务放到「稍后」/));
   assert.equal(tasks.get(quote)?.status.attention, "quiet");
   add(biscuit.id, person("询价先放着，下周一再说"));
@@ -368,7 +368,7 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   await assert.rejects(() => call(main, "update_task", { title: "x" }), zhError(/没有这个任务/));
   // Ready to close takes the wait off, so nothing is said about watching for an answer.
   const both = await call<{ task: { attention: string; reason: string }; note?: string }>(biscuit, "update_task", {
-    task: quote,
+    id: quote,
     waiting_on: "Dana",
     ready_to_close: true,
     done_note: "好了",
@@ -395,14 +395,14 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
     [[quote, undefined]],
   );
   // Gooko reaches another assistant's task and moves one; an assistant keeps to its own list.
-  assert.equal((await call<{ task: { reason: string } }>(main, "update_task", { task: quote, ready_to_close: false })).task.reason, "idle");
-  await assert.rejects(() => call(biscuit, "update_task", { task: own, title: "x" }), zhError(/别的助手的列表/));
-  await assert.rejects(() => call(biscuit, "update_task", { task: quote, list: "main" }), zhError(/只有 Gooko/));
+  assert.equal((await call<{ task: { reason: string } }>(main, "update_task", { id: quote, ready_to_close: false })).task.reason, "idle");
+  await assert.rejects(() => call(biscuit, "update_task", { id: own, title: "x" }), zhError(/别的助手的列表/));
+  await assert.rejects(() => call(biscuit, "update_task", { id: quote, list: "main" }), zhError(/只有 Gooko/));
   // By the name its own list goes by, whatever the case.
-  await call(main, "update_task", { task: quote, list: "gooko" });
+  await call(main, "update_task", { id: quote, list: "gooko" });
   assert.equal(tasks.get(quote)?.list, main.id);
-  await assert.rejects(() => call(main, "update_task", { task: quote, list: "nobody" }), zhError(/没有这个助手/));
-  await call(main, "update_task", { task: quote, list: "biscuit" });
+  await assert.rejects(() => call(main, "update_task", { id: quote, list: "nobody" }), zhError(/没有这个助手/));
+  await call(main, "update_task", { id: quote, list: "biscuit" });
   assert.equal(tasks.get(quote)?.list, biscuit.id);
   // Whom its results go to is another thing: Gooko writing into it does not move it to Gooko's list.
   store.setOwnerConversation(quote, main.id);
@@ -421,12 +421,12 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   assert.equal((await call<Listed>(run(main.id), "list_tasks")).tasks.length, 2);
 
   // Closing: only in a turn their own message started, in the assistant's conversation or in the task's.
-  await assert.rejects(() => call(main, "close_task", { task: quote }), zhError(/亲口说完成/));
+  await assert.rejects(() => call(main, "close_task", { id: quote }), zhError(/亲口说完成/));
   add(main.id, person("询价那个搞定了"));
   running.add(quote);
-  await assert.rejects(() => call(main, "close_task", { task: quote }), zhError(/还在进行/));
+  await assert.rejects(() => call(main, "close_task", { id: quote }), zhError(/还在进行/));
   running.delete(quote);
-  assert.equal((await call<{ closed: boolean }>(main, "close_task", { task: quote })).closed, true);
+  assert.equal((await call<{ closed: boolean }>(main, "close_task", { id: quote })).closed, true);
   assert.equal(tasks.get(quote)?.status.attention, "done");
 
   // A session keeps its own task, and nothing else of it.
@@ -452,7 +452,7 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   assert.equal((await call<{ closed: boolean }>(row, "close_task")).closed, true);
   // Closed in its session, the session stays as it is.
   assert.deepEqual([tasks.get(report)?.status.attention, store.conversation(report)?.status], ["done", "ready"]);
-  await assert.rejects(() => call(row, "update_task", { task: report, title: "x" }), /only for Gooko's assistants/);
+  await assert.rejects(() => call(row, "update_task", { id: report, title: "x" }), /only for Gooko's assistants/);
   watch.stop();
   store.close();
 });
@@ -637,7 +637,7 @@ test("a person who turned suggestions off gets the ones they asked for, and a ro
     assert.equal(refused.suggested, false);
     assert.match(refused.reason, /turned off suggestions/);
   }
-  const told = await call<{ notified: boolean; suggestion: { suggested: boolean } }>(run, "notify_owner", {
+  const told = await call<{ notified: boolean; suggestion: { suggested: boolean } }>(run, "notify_user", {
     title: "The site is down",
     body: "Since 9:10.",
     suggestion: { title: "Bring the site back" },
@@ -716,14 +716,14 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   assert.equal(back.suggested, true);
 
   // A session started on it in a conversation answers it, and from then on the source is a task.
-  const made = await call<{ session: string }>(biscuit, "create_session", { title: "Reply to Dana", message: "Draft a reply.", suggestion: back.id });
-  assert.deepEqual([store.suggestions.get(back.id)?.state, store.suggestions.get(back.id)?.taskId], ["added", made.session]);
-  assert.equal(tasks.get(made.session)?.sourceKey, "slack:C0AB12CD:1765432100.123456");
+  const made = await call<{ id: string }>(biscuit, "create_task", { title: "Reply to Dana", message: "Draft a reply.", suggestion: back.id });
+  assert.deepEqual([store.suggestions.get(back.id)?.state, store.suggestions.get(back.id)?.taskId], ["added", made.id]);
+  assert.equal(tasks.get(made.id)?.sourceKey, "slack:C0AB12CD:1765432100.123456");
   const refused = await call<{ suggested: boolean; reason: string }>(watchRun, "suggest_task", {
     title: "Answer Dana",
     source: { app: "slack", id: "C0AB12CD/1765432100.123456" },
   });
-  assert.deepEqual([refused.suggested, refused.reason.includes(made.session)], [false, true]);
+  assert.deepEqual([refused.suggested, refused.reason.includes(made.id)], [false, true]);
 
   // Work in another assistant's area, found by Gooko's routine: it waits on that assistant's list, so starting it is
   // that assistant's session. One that already waited on Gooko's own list goes over; nobody else may name a list.
@@ -736,7 +736,7 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   // Said again without naming anyone, it stays theirs.
   await call(gookoRun, "suggest_task", { title: "Fix the crash", source });
   assert.equal(store.suggestions.get(first.id)?.list, biscuit.id);
-  const beside = await call<{ suggestion: { id: string } }>(gookoRun, "notify_owner", {
+  const beside = await call<{ suggestion: { id: string } }>(gookoRun, "notify_user", {
     title: "Export fails",
     body: "Since this morning.",
     suggestion: { title: "Look into the failing export", list: "Biscuit" },
@@ -746,7 +746,7 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   await assert.rejects(() => call(gookoRun, "suggest_task", { title: "Plan the trip", list: "Nobody" }));
 
   // A finding that comes with work: the notification goes out, and the work is hung out beside it.
-  const told = await call<{ notified: boolean; suggestion: { suggested: boolean; id: string } }>(run("run-2", main.id), "notify_owner", {
+  const told = await call<{ notified: boolean; suggestion: { suggested: boolean; id: string } }>(run("run-2", main.id), "notify_user", {
     title: "Deploy failed twice",
     body: "The nightly deploy failed on two runs.",
     suggestion: { title: "Look into the failing nightly deploy", source: { link: "https://github.com/acme/app/issues/31" } },
@@ -761,7 +761,7 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   });
   assert.deepEqual([store.suggestions.get(told.suggestion.id)?.sourceKey, store.suggestions.get(told.suggestion.id)?.list], ["github:acme/app#31", main.id]);
   // A suggestion that cannot be read does not keep the finding from going out.
-  const bare = await call<{ notified: boolean; suggestion: { suggested: boolean; reason: string } }>(run("run-3", main.id), "notify_owner", {
+  const bare = await call<{ notified: boolean; suggestion: { suggested: boolean; reason: string } }>(run("run-3", main.id), "notify_user", {
     title: "Disk almost full",
     body: "92% used.",
     suggestion: { why: "no title given" },
@@ -770,11 +770,11 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   // A call refused for something else (no headline) writes nothing: sent again, it does not meet its own suggestion.
   const before = store.suggestions.waiting(TEST_USER).length;
   await assert.rejects(
-    () => call(run("run-4", main.id), "notify_owner", { body: "No title.", suggestion: { title: "Write the missing headline" } }),
+    () => call(run("run-4", main.id), "notify_user", { body: "No title.", suggestion: { title: "Write the missing headline" } }),
     /title is required/,
   );
   await assert.rejects(
-    () => call(run("run-5", main.id), "notify_owner", { title: "Now", body: "At once.", time_sensitive: true, suggestion: { title: "Look at it at once" } }),
+    () => call(run("run-5", main.id), "notify_user", { title: "Now", body: "At once.", time_sensitive: true, suggestion: { title: "Look at it at once" } }),
     /reason is required/,
   );
   assert.equal(store.suggestions.waiting(TEST_USER).length, before);
@@ -912,10 +912,10 @@ test("titles and links are checked", async () => {
   const { store, watch, call, main, session } = setup("task-guards");
   const id = session(main.id);
   // A title is whatever it says, the word "none" too.
-  assert.equal((await call<{ task: { title: string } }>(main, "update_task", { task: id, title: "None" })).task.title, "None");
+  assert.equal((await call<{ task: { title: string } }>(main, "update_task", { id, title: "None" })).task.title, "None");
   // A link too long to be one is left out, the resource kept.
   const linked = await call<{ task: { resources: { name: string; link?: string }[] } }>(main, "update_task", {
-    task: id,
+    id,
     resources: [{ name: "doc", link: `https://example.com/${"a".repeat(2100)}` }],
   });
   assert.deepEqual(linked.task.resources, [{ kind: "other", name: "doc" }]);
@@ -971,7 +971,7 @@ test("the one list says what runs, on which branch and pull request, and answers
   const short = (await list(main)).tasks.find((t) => t.id === quiet) as Row & Full;
   assert.ok(short.summary.length <= 101 && short.summary.startsWith("Where it stands"));
   assert.deepEqual([short.waiting_on, short.line, short.resources], ["Dana's review", undefined, undefined]);
-  const full = await call<Full>(main, "get_task", { task: quiet });
+  const full = await call<Full>(main, "get_task", { id: quiet });
   assert.deepEqual([full.summary, full.attention, full.waiting_on, full.resources?.length], [summary, "quiet", "Dana's review", 1]);
 
   // An assistant asks for every list by name; without it, and in its routines, its own.
@@ -1005,16 +1005,16 @@ test("each person's tasks and suggestions are their own through the tools too", 
   );
   assert.deepEqual((await call<{ suggestions: unknown[] }>(theirs, "list_tasks", { suggestions: true })).suggestions, []);
   for (const [method, input] of [
-    ["update_task", { task: mine, title: "改掉" }],
-    ["close_task", { task: mine }],
+    ["update_task", { id: mine, title: "改掉" }],
+    ["close_task", { id: mine }],
   ] as const) {
     await assert.rejects(() => call(theirs, method, input), zhError(/没有这个任务/), method);
   }
   await assert.rejects(() => call(theirs, "dismiss_suggestion", { id: hung.id }), zhError(/没有这条建议/));
-  await assert.rejects(() => call(theirs, "create_session", { title: "接别人的", message: "x", suggestion: hung.id }), zhError(/没有这条待开始的建议/));
+  await assert.rejects(() => call(theirs, "create_task", { title: "接别人的", message: "x", suggestion: hung.id }), zhError(/没有这条待开始的建议/));
   assert.deepEqual([tasks.get(mine)?.title, tasks.get(mine)?.doneAt, store.suggestions.get(hung.id)?.state], ["我的事", null, "waiting"]);
   // And the other way round.
-  await assert.rejects(() => call(main, "update_task", { task: "s-bob", title: "改掉" }), zhError(/没有这个任务/));
+  await assert.rejects(() => call(main, "update_task", { id: "s-bob", title: "改掉" }), zhError(/没有这个任务/));
   watch.stop();
   store.close();
 });
@@ -1023,7 +1023,7 @@ test("a suggestion's routine shows across routines, and a routine's note carries
   const { store, watch, call, main } = setup("task-suggestion-routine");
   for (const id of ["run-check", "run-brief"])
     store.upsertConversation({ id, kind: "run", cwd: scratch(id), title: id, userId: TEST_USER, ownerConversation: main.id });
-  const notified = await call<{ notified: boolean; suggestion: { id: string } }>(store.conversation("run-check")!, "notify_owner", {
+  const notified = await call<{ notified: boolean; suggestion: { id: string } }>(store.conversation("run-check")!, "notify_user", {
     title: "CI broken",
     body: "Main branch CI failed.",
     suggestion: { title: "Investigate main CI", source: { link: "https://github.com/acme/app/issues/99" } },
@@ -1151,7 +1151,7 @@ test("finished work is taken up again on its person's word, not by an assistant 
       return { t: "ack", key, status: "accepted" };
     },
   });
-  const send = (id: string) => call<{ sent: boolean; reason?: string }>(main, "send_to_session", { session: id, message: "one more thing" });
+  const send = (id: string) => call<{ sent: boolean; reason?: string }>(main, "send_to_task", { id, message: "one more thing" });
   const finish = (by: string, archived = false) => {
     const id = session(TEST_MAIN);
     const task = tasks.update(id, { title: id });

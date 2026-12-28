@@ -2,8 +2,9 @@
 // worktrees' AGENTS.md and the attached folders' skills joining the prompt on every turn (the `workspace` part of the
 // bridge's `context` reply).
 import { existsSync, realpathSync } from "node:fs";
-import { defineTool, type ExtensionAPI, loadSkillsFromDir, type NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, loadSkillsFromDir, type NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
 
@@ -18,7 +19,6 @@ const safeReal = (p: string) => {
 const addWorktreeTool = (host: HostCall, json: JsonWrap) =>
   defineTool({
     name: "add_worktree",
-    label: "Add worktree",
     description:
       "Create an isolated git worktree of one of this session's reference folders (a project source folder or attached git repository, now a main checkout) so you can change it: it goes next to this session's other worktrees on the same branch name. Returns its path and the setup command still to run there. Its AGENTS.md and skills load from your next turn.",
     parameters: Type.Object({
@@ -41,9 +41,8 @@ export interface WorkspaceContextReply {
 const projectTools = (host: HostCall, json: JsonWrap) => [
   defineTool({
     name: "get_project",
-    label: "Get project settings",
     description:
-      "Read this session's project: its source folders, each folder's copyFiles and setup/archive scripts, the start script (of each script its path and number of lines, a short one's text, and sharedWith when another folder or project uses the same file; read a longer one at its path), env variables, instructions, and project notes metadata.",
+      "Read this session's project: its source folders, each folder's copy_files and setup/archive scripts, the start script (of each script its path and number of lines, a short one's text, and shared_with when another folder or project uses the same file; read a longer one at its path), env variables, instructions, and project notes metadata.",
     parameters: Type.Object({}),
     async execute(_id, params) {
       return json(await host("get_project", params));
@@ -51,9 +50,8 @@ const projectTools = (host: HostCall, json: JsonWrap) => [
   }),
   defineTool({
     name: "update_project",
-    label: "Update project settings",
     description:
-      "Change this session's project for its future sessions: a folder's copy_files, setup_script and archive_script (pick the folder with `folder`, default Primary), the project's start_script, env and instructions. Follow the project-setup skill. Read get_project first; ask your person before changing a script that sharedWith lists, and tell your person what you changed. Never put secrets in env or scripts. Folders, branches and worktree defaults are changed by your person in the app.",
+      "Change this session's project for its future sessions: a folder's copy_files, setup_script and archive_script (pick the folder with `folder`, default Primary), the project's start_script, env and instructions. Follow the project-setup skill. Read get_project first; ask your person before changing a script that shared_with lists, and tell your person what you changed. Never put secrets in env or scripts. Folders, branches and worktree defaults are changed by your person in the app.",
     parameters: Type.Object({
       folder: Type.Optional(Type.String({ description: "Absolute path of the source folder the folder fields apply to (default: Primary)" })),
       copy_files: Type.Optional(

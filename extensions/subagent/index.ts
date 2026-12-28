@@ -1,8 +1,9 @@
 // Registers the in-process `subagent` tool for a person's conversations: their Gooko, assistants and coding sessions.
 
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { THIS_MACHINE } from "../../src/shared/machine.ts";
+import { defineTool } from "../define-tool.ts";
 import { ConcurrencySemaphore, runSubagent, SUBAGENT_MAX_CONCURRENCY } from "./runner.ts";
 
 export { SUBAGENT_MAX_CONCURRENCY };
@@ -47,7 +48,6 @@ export function setupSubagent(pi: ExtensionAPI): void {
   pi.registerTool(
     defineTool({
       name: "subagent",
-      label: "Subagent",
       // Model-only: never callable from another subagent or a codemode script.
       exposure: "model-only",
       // It may reach any MCP tool: Pi's MCP extension finishes connecting servers before `execute` runs.

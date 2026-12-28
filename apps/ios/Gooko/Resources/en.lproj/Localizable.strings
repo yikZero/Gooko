@@ -670,8 +670,6 @@
 "tool.verb.script.running" = "Running script %@";
 "tool.verb.findTool.done" = "Find tool %@";
 "tool.verb.findTool.running" = "Finding tool %@";
-"tool.verb.listSessions.done" = "Look through tasks";
-"tool.verb.listSessions.running" = "Looking through tasks";
 "tool.verb.checkSession.done" = "Check task %@";
 "tool.verb.checkSession.running" = "Checking task %@";
 "tool.verb.createSession.done" = "Start task %@";

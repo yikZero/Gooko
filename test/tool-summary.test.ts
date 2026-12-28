@@ -45,11 +45,11 @@ describe("classifyRunningToolActivity", () => {
     assert.equal(classifyRunningToolActivity("subagent", { label: "Check auth" }), "research");
     assert.equal(classifyRunningToolActivity("browser_call", {}), "browser");
     assert.equal(classifyRunningToolActivity("computer_call", {}), "computer");
-    assert.equal(classifyRunningToolActivity("create_session", {}), "session");
+    assert.equal(classifyRunningToolActivity("create_task", {}), "session");
     assert.equal(classifyRunningToolActivity("save_schedule", {}), "schedule");
     assert.equal(classifyRunningToolActivity("save_skill", {}), "skill");
     assert.equal(classifyRunningToolActivity("save_project", {}), "config");
-    assert.equal(classifyRunningToolActivity("notify_owner", {}), "notify");
+    assert.equal(classifyRunningToolActivity("notify_user", {}), "notify");
     assert.equal(classifyRunningToolActivity("ask_user", {}), "ask");
     assert.equal(classifyRunningToolActivity("jira_get_issue", { issueKey: "ENG-42" }), "generic");
   });

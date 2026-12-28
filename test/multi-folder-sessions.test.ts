@@ -390,7 +390,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
 
   // save_project (update folders: promote docs to primary)
   const updated = (await handleGookoDialog(dialogCtx, mainRow, "save_project", {
-    project: created.id,
+    id: created.id,
     folders: [docs, repoA],
   })) as { changed: string[]; folders: { path: string; primary: boolean }[] };
   assert.ok(updated.changed.includes("folders"));
@@ -402,7 +402,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const sessionRow = store.conversation("s-own")!;
   const own = (await handleGookoDialog(dialogCtx, sessionRow, "get_project", {})) as { id: string };
   assert.equal(own.id, created.id);
-  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "get_project", { project: "other" }), zhError(/自己所在的项目/));
+  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "get_project", { id: "other" }), zhError(/自己所在的项目/));
   await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "save_project", { folders: [repoA] }), /folders/);
   const edited = (await handleGookoDialog(dialogCtx, sessionRow, "save_project", {
     folder: repoA,
@@ -426,5 +426,5 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     assert.equal(setup?.lines, 101);
     assert.equal(readFileSync(setup.path, "utf8"), long);
   }
-  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "create_session", {}), /only for Gooko's assistants/);
+  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "create_task", {}), /only for Gooko's assistants/);
 });

@@ -340,17 +340,17 @@ test("a command gone without its exit code is lost, and the bridge's answers nam
     timeout_minutes: 5,
   }) as Record<string, string>;
   assert.equal(log_path, jobs.list(h.row())[0]!.logPath);
-  const running = handleJobDialog(jobs, h.row(), "job_status", { id }) as Record<string, unknown>;
+  const running = handleJobDialog(jobs, h.row(), "list_jobs", { id }) as Record<string, unknown>;
   assert.deepEqual([running.state, running.stops_after, running.command], ["running", "5m 0s", "sleep 60"]);
   // Killed from outside: no exit code, so lost.
   process.kill(-Number(jobs.list(h.row())[0]!.pid), "SIGKILL");
   await until(() => jobs.list(h.row())[0]!.state === "lost", "lost");
-  const status = handleJobDialog(jobs, h.row(), "job_status", {}) as { running: number; logs: string; jobs: Record<string, unknown>[] };
+  const status = handleJobDialog(jobs, h.row(), "list_jobs", {}) as { running: number; logs: string; jobs: Record<string, unknown>[] };
   assert.equal(status.running, 0);
   assert.equal(status.logs.replace("<id>", id!), log_path);
   assert.equal(status.jobs[0]!.id, id);
   assert.match(String(status.jobs[0]!.reason), /without leaving its exit code/);
-  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "job_status", { id }), /No such background command/);
+  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "list_jobs", { id }), /No such background command/);
   // notify none: nobody is woken.
   await sleep(300);
   assert.equal(h.sent.length, 0);
@@ -361,7 +361,7 @@ test("the list of a conversation's commands leaves out what they ran and those l
   h.state.busy = true;
   const jobs = h.make({ pollMs: 60_000 });
   jobs.start();
-  const list = () => handleJobDialog(jobs, h.row(), "job_status", {}) as { older_ended?: number; jobs: Record<string, unknown>[] };
+  const list = () => handleJobDialog(jobs, h.row(), "list_jobs", {}) as { older_ended?: number; jobs: Record<string, unknown>[] };
   const server = jobs.run(h.row(), { command: `: ${"x".repeat(5_000)}; sleep 60`, description: "Dev server", notify: "none" });
   const untold = jobs.run(h.row(), { command: "exit 2", description: "Untold" });
   await until(() => existsSync(exitPath(untold.logPath)), "its end");
@@ -379,7 +379,7 @@ test("the list of a conversation's commands leaves out what they ran and those l
   assert.deepEqual(rows.map((row) => row.id).sort(), [server.id, untold.id, ...over.slice(0, 5)].sort());
   assert.equal(older_ended, 2);
   assert.ok(JSON.stringify(list()).length < 1_500, "no command in it");
-  assert.equal((handleJobDialog(jobs, h.row(), "job_status", { id: over[6]! }) as { state: string }).state, "stopped", "an older one is still there by its id");
+  assert.equal((handleJobDialog(jobs, h.row(), "list_jobs", { id: over[6]! }) as { state: string }).state, "stopped", "an older one is still there by its id");
   jobs.halt(h.row(), server.id);
 });
 
@@ -532,7 +532,7 @@ test("a command with secrets has them in its environment and its output reaches 
   assert.match(log, /^value is \[REDACTED:API_TOKEN\]$/m);
   assert.equal(log.match(/\[REDACTED:API_TOKEN\]/g)?.length, 3);
   assert.equal(log.match(/x/g)?.length, 70000);
-  for (const shown of [log, h.sent.map((sent) => sent.message).join("\n"), JSON.stringify(handleJobDialog(second, h.row(), "job_status", { id: job.id }))]) {
+  for (const shown of [log, h.sent.map((sent) => sent.message).join("\n"), JSON.stringify(handleJobDialog(second, h.row(), "list_jobs", { id: job.id }))]) {
     assert.ok(!shown.includes(value), "the secret is not shown");
     assert.ok(!shown.includes(Buffer.from(value).toString("base64").replace(/=+$/, "")), "nor its Base64");
   }
@@ -540,21 +540,21 @@ test("a command with secrets has them in its environment and its output reaches 
   assert.ok(!readFileSync(job.logPath.replace(/\.log$/, ".json"), "utf8").includes(value));
 });
 
-test("job_status and job_log_read suppress duplicate completion wakes once the finished job has been observed", async (t) => {
+test("list_jobs and job_log_read suppress duplicate completion wakes once the finished job has been observed", async (t) => {
   const h = setup(t, "jobs-ack");
   // Long poll + merge delay so we can test on-demand refresh and timer cancellation deterministically.
   const jobs = h.make({ pollMs: 60_000, mergeMs: 120 });
   jobs.start();
 
-  // 1. job_status refreshes a finished job on-demand and marks it observed so no stale wake fires.
+  // 1. list_jobs refreshes a finished job on-demand and marks it observed so no stale wake fires.
   const j1 = jobs.run(h.row(), { command: "echo ok-1; exit 0", description: "Check 1" });
   await until(() => existsSync(exitPath(j1.logPath)), "j1 exit file");
-  const view = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
+  const view = handleJobDialog(jobs, h.row(), "list_jobs", { id: j1.id }) as Record<string, unknown>;
   assert.equal(view.state, "exited");
   assert.equal(view.exit_code, 0);
   assert.equal(view.last_lines, "ok-1");
   await sleep(220);
-  assert.equal(h.sent.length, 0, "job_status already returned the finished state; no stale wake should fire");
+  assert.equal(h.sent.length, 0, "list_jobs already returned the finished state; no stale wake should fire");
 
   // 2. Reading a still-running job's log does NOT suppress its later completion wake; reading AFTER exit DOES suppress it (including @-prefixed paths).
   const gateFile = join(h.root, "j2.go");
@@ -572,10 +572,10 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
   await sleep(220);
   assert.equal(h.sent.length, 0, "reading the finished log cancelled the pending completion wake");
 
-  // 3. Summary job_status({}) omits last_lines, so it must NOT suppress the completion wake for an unseen failure.
+  // 3. Summary list_jobs({}) omits last_lines, so it must NOT suppress the completion wake for an unseen failure.
   const j3 = jobs.run(h.row(), { command: "echo boom-3; exit 2", description: "Check 3" });
   await until(() => existsSync(exitPath(j3.logPath)), "j3 exit file");
-  handleJobDialog(jobs, h.row(), "job_status", {});
+  handleJobDialog(jobs, h.row(), "list_jobs", {});
   await until(() => h.sent.some((m) => m.message.includes("Check 3")), "j3 completion wake still fires after summary list");
 
   // 4. stop_job on a job that already exited returns exit_code + last_lines and suppresses any duplicate wake.
@@ -617,8 +617,8 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.ok(h.sent[0]!.message.includes("Install deps"));
   assert.equal(jobs.pendingCount(h.row()), 0);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, undefined);
-  // job_status says when it started and ended, and that its end is no news any more.
-  const told = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
+  // list_jobs says when it started and ended, and that its end is no news any more.
+  const told = handleJobDialog(jobs, h.row(), "list_jobs", { id: j1.id }) as Record<string, unknown>;
   for (const key of ["started_at", "ended_at", "told_you_at"]) assert.match(String(told[key]), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}( \S+)?$/, key);
   assert.equal((JSON.parse(readFileSync(j1.logPath.replace(/\.log$/, ".json"), "utf8")) as JobRecord).noticeAt, h.state.clock);
 
@@ -736,14 +736,14 @@ test("told with a result the model never read, it is told again: after a closing
   assert.doesNotMatch(h.sent.at(-1)!.message, /Read in time|newer turn/);
 });
 
-test("job_status that shows how one ended tells it with its own result, told again when nobody read that", async (t) => {
+test("list_jobs that shows how one ended tells it with its own result, told again when nobody read that", async (t) => {
   const h = setup(t, "shown");
   const jobs = h.make();
   jobs.start();
   h.state.busy = true;
   const job = jobs.run(h.row(), { command: "exit 4", description: "Shown" });
   await until(() => existsSync(exitPath(job.logPath)), "its end");
-  handleJobDialog(jobs, h.row(), "job_status", { id: job.id, callId: "look" });
+  handleJobDialog(jobs, h.row(), "list_jobs", { id: job.id, callId: "look" });
   assert.equal(askEnded(jobs, h.row(), "look"), undefined, "not said twice in one result");
   h.state.busy = false;
   h.pump().releaseUnpersisted("s1", "exit");

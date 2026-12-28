@@ -70,8 +70,8 @@ export function routineRunMessage(
   const budget =
     schedule.timeoutMinutes !== undefined
       ? schedule.kind === "watch"
-        ? `\nTime budget: ${schedule.timeoutMinutes} minutes. For a temporary failure (upstream outage, network error, or time budget), call report_routine_issue so the follow-up retries next time instead of ending.`
-        : `\nTime budget: ${schedule.timeoutMinutes} minutes. If a missing sign-in, permission, environment problem, or upstream failure prevents a reliable result, call report_routine_issue instead of guessing or ending quietly.`
+        ? `\nTime budget: ${schedule.timeoutMinutes} minutes. For a temporary failure (upstream outage, network error, or time budget), call report_problem so the follow-up retries next time instead of ending.`
+        : `\nTime budget: ${schedule.timeoutMinutes} minutes. If a missing sign-in, permission, environment problem, or upstream failure prevents a reliable result, call report_problem instead of guessing or ending quietly.`
       : "";
   const parts = [schedule.prompt, `<routine-run>\n${when}${budget}\n</routine-run>`];
   if (run.precheckOutput) {
@@ -318,6 +318,13 @@ export async function executeRoutineRun(
 
 /** How a run started by hand ended, or a try of its pre-check. */
 export type RunEnd = Awaited<ReturnType<RoutineScheduler["runNow" | "runPrecheckOnly"]>>;
+
+/** How a run started by hand ended, as `run_schedule` answers it: `run` is the number `list_schedules` takes. */
+export function endForModel(ended: RunEnd): Record<string, unknown> {
+  if ("output" in ended) return { status: ended.status, exit_code: ended.exitCode, output: ended.output };
+  const { runId, ...rest } = ended;
+  return { run: runId, ...rest };
+}
 
 const OVER = {
   running: { en: "Running", zh: "运行中" },

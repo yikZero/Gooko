@@ -15,7 +15,7 @@ import { lastAssistantFromEntries, MAIN } from "./helpers.ts";
 import { readIdentity, saveIdentity } from "./identity.ts";
 
 const ASSISTANT_METHODS = new Set([
-  "assistant_digest",
+  "get_assistant",
   "save_assistant",
   "send_to_assistant",
   "notify_assistant",
@@ -43,8 +43,8 @@ export async function handleAssistantDialog(
   };
 
   switch (method) {
-    case "assistant_digest": {
-      const peer = resolvePeerAssistant(text("assistant")!);
+    case "get_assistant": {
+      const peer = resolvePeerAssistant(text("id")!);
       const recent = ctx.store.entries(peer.conversationId, 30);
       const last = lastAssistantFromEntries(recent);
       const pendingQuestions = ctx.host.isRunning(peer.conversationId) ? [] : ctx.store.attention.questionSummaries(peer.conversationId);
@@ -85,13 +85,14 @@ export async function handleAssistantDialog(
         userId: row.userId,
       });
       return {
-        assistant,
+        id: assistant.id,
+        name: assistant.name,
         created: !existing,
         dir: assistantDir(ctx.home, row.userId, assistant.id),
       };
     }
     case "send_to_assistant": {
-      const peer = resolvePeerAssistant(text("assistant")!);
+      const peer = resolvePeerAssistant(text("id")!);
       const conv = ctx.store.conversation(peer.conversationId);
       if (!conv || conv.status === "archived") throw clientError(`Assistant conversation unavailable: ${peer.id}`, `助手对话不可用：${peer.id}`);
       if (input.only_if_running === true && !ctx.host.isRunning(peer.conversationId)) {
@@ -140,7 +141,7 @@ export async function handleAssistantDialog(
       return { sent: false, error: ack.t === "ack" ? ack.error : "unexpected" };
     }
     case "notify_assistant": {
-      const peer = resolvePeerAssistant(text("assistant")!);
+      const peer = resolvePeerAssistant(text("id")!);
       const conv = ctx.store.conversation(peer.conversationId);
       if (!conv || conv.status === "archived") throw clientError(`Assistant conversation unavailable: ${peer.id}`, `助手对话不可用：${peer.id}`);
       const message = text("message")!;
@@ -170,7 +171,7 @@ export async function handleAssistantDialog(
     }
     case "send_to_member": {
       if (row.kind !== "main") throw new Error("send_to_member is only for Gooko");
-      const target = findPerson(ctx.store, row.userId, text("member")!);
+      const target = findPerson(ctx.store, row.userId, text("name")!);
       if (!memberMessageAllowed(row.userId, target.id))
         throw clientError(`Enough messages to ${target.name} this hour; pass this on later`, `这一小时给「${target.name}」传的话够多了，晚点再传`);
       const sender = ctx.store.accounts.user(row.userId)?.name ?? "";
@@ -191,7 +192,7 @@ export async function handleAssistantDialog(
         path: userFile(ctx.home, row.userId),
         chars: input.content.length,
         ...(warning ? { warning } : {}),
-        ...(language !== undefined ? { replyLanguage: language || "(the language they write in)" } : {}),
+        ...(language !== undefined ? { reply_language: language || "(the language they write in)" } : {}),
         note: "Saved to USER.md. Takes effect on the next turn in this conversation and in new coding sessions.",
       };
     }

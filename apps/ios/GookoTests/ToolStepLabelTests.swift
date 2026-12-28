@@ -129,7 +129,7 @@ struct ToolStepLabelTests {
                     verb: .createSession, target: String(repeating: "x", count: 80), quote: true, activity: .session
                 ).shownTarget() == "「\(String(repeating: "x", count: 59))…」")
             let step = ProcessStep.tool(
-                id: "1", name: "send_to_session", summary: label.text, isError: false, output: nil, isRunning: false,
+                id: "1", name: "send_to_task", summary: label.text, isError: false, output: nil, isRunning: false,
                 detail: ToolStepDetail(label: label, input: ""))
             func words(_ names: StepNames) -> [String] {
                 ChatProcessRow.rows([step], names: names).flatMap { row -> [String] in

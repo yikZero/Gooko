@@ -251,7 +251,7 @@ const mediaEntry = {
 const stepCalls: readonly [string, unknown][] = [
   ["bash", { description: "Clear the build output", command: "rm -rf dist && git reset --hard HEAD~1" }],
   ["read", { path: "/Users/me/app/src/index.ts" }],
-  ["note_project", { project: "acme-app", note: "Postgres listens on 5433." }],
+  ["note_project", { id: "acme-app", note: "Postgres listens on 5433." }],
   ["tool_search", { query: "issue tracker" }],
   ["mcp__acme__search_issues", { query: "login" }],
 ];
@@ -278,7 +278,7 @@ const receiptCalls: readonly [string, unknown, string][] = [
     "ok",
   ],
   ["save_user_context", { content: "# Owner\n- Prefers short answers" }, JSON.stringify({ chars: 31 })],
-  ["save_project", { project: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
+  ["save_project", { id: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
   ["delete_action", { project: "acme-app", name: "review" }, JSON.stringify({ deleted: true })],
 ];
 const receiptEntries = receiptCalls.map(

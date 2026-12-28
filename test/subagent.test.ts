@@ -201,7 +201,7 @@ test("general gets every tool but the parent-only ones and MCP writes; explore k
       { name: "note_project", label: "Note project", description: "Note on a project", parameters: safeSchema },
       { name: "browser_call", label: "Browser", description: "Drive the browser", parameters: safeSchema },
       { name: "run_with_secrets", label: "Run with secrets", description: "Run with saved secrets", parameters: safeSchema },
-      { name: "create_session", label: "Create session", description: "Open coding session", parameters: safeSchema },
+      { name: "create_task", label: "Create session", description: "Open coding session", parameters: safeSchema },
       { name: "send_to_member", label: "Send to member", description: "Message a person", parameters: safeSchema },
       { name: "save_schedule", label: "Save routine", description: "Save a routine", parameters: safeSchema },
       { name: "ask_user", label: "Ask", description: "Ask the person", parameters: safeSchema },
@@ -250,7 +250,7 @@ test("general gets every tool but the parent-only ones and MCP writes; explore k
 
     // Neither type: what speaks for the conversation, writes outside this Mac, or uses what only the conversation may.
     const never = [
-      "create_session",
+      "create_task",
       "send_to_member",
       "save_schedule",
       "note_project",

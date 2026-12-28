@@ -4,10 +4,11 @@
 // memory/, and the words themselves stay findable with recall_history / read_history. A coding session is compacted
 // at the same size, with Pi's own summary (`compactAfterRuns`).
 import { randomUUID } from "node:crypto";
-import { defineTool, type ExtensionAPI, type ExtensionContext, type SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { localDate, saveRemembered } from "../src/shared/memory-notes.ts";
 import { type Checkpoint, CheckpointAhead } from "./checkpoint-ahead.ts";
+import { defineTool } from "./define-tool.ts";
 import { type HostCall, logToHost } from "./host.ts";
 import { longTermSummary, REMEMBER_MAX_LINES, SUMMARY_SYSTEM_PROMPT, takeRemembered } from "./long-term-summary.ts";
 
@@ -267,7 +268,6 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
   pi.registerTool(
     defineTool({
       name: "recall_history",
-      label: "Search earlier messages",
       description:
         "Search your memory/ files and the earlier messages of this conversation word for word, including what was compacted out of your context (with `everywhere`, also your person's other conversations and the memory of their other assistants). Use it when your person refers to something said or noted before that is not in your context. Returns `memories` (file, lines, heading, `partial` when only some of the words are there; read the file for more) and `matches` with their position (`seq`; read around one with read_history).",
       parameters: Type.Object({
@@ -282,7 +282,6 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
   pi.registerTool(
     defineTool({
       name: "read_history",
-      label: "Read earlier messages",
       description: "Read the messages around a position (`seq`, from recall_history) in this conversation or another of your person's.",
       parameters: Type.Object({
         seq: Type.Number({ description: "Position to read around" }),
