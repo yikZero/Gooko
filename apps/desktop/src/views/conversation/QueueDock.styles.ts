@@ -1,27 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
 import { rowHoverMarker } from "@/theme/markers.stylex";
-import { colors, controlHeight, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 
 export const queueDockStyles = stylex.create({
-  // Sits on the composer's gray shelf, above the white input card (the shelf runs on behind the card's top).
-  dock: {
-    display: "flex",
-    flexDirection: "column",
-    paddingBottom: 6,
-  },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    // Same height with or without the clear button (it is hidden while editing).
-    minHeight: 36,
-    paddingTop: 6,
-    paddingRight: 6,
-    paddingBottom: 0,
-    paddingLeft: 16,
+  // Over the rows, a little lower than one. While editing the title takes the rows' place, and keeps a row's height
+  // (`composerStyles.shelfRow`), so opening a message that waits alone moves nothing.
+  headerOverRows: {
+    minHeight: controlHeight.md,
   },
   headerTitle: {
+    flexGrow: 1,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
@@ -30,7 +18,8 @@ export const queueDockStyles = stylex.create({
   list: {
     display: "flex",
     flexDirection: "column",
-    gap: 2,
+    // Out to the shelf's edges, so that its scroll bar stands beside the rows.
+    marginInline: -6,
     paddingInline: 6,
     maxHeight: 216,
     overflowY: "auto",
@@ -38,13 +27,9 @@ export const queueDockStyles = stylex.create({
   },
   row: {
     position: "relative",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 36,
-    paddingRight: 4,
-    paddingLeft: 4,
     borderRadius: radii.md,
+  },
+  rowOwn: {
     backgroundColor: {
       default: "transparent",
       ":hover": colors.chipHover,
@@ -54,33 +39,18 @@ export const queueDockStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",
   },
-  // On its way to the agent: nothing to drag or edit, so no hover fill.
-  rowWaiting: {
-    backgroundColor: "transparent",
-  },
-  waitingMark: {
-    flexShrink: 0,
-    display: "grid",
-    placeItems: "center",
-    width: 20,
-    height: controlHeight.md,
-    color: colors.faint,
-  },
-  textWaiting: {
-    flexShrink: 1,
-    minWidth: 0,
-    color: colors.muted,
-  },
-  waitingStatus: {
+  status: {
     marginLeft: "auto",
     flexShrink: 0,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
     paddingRight: 6,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.muted,
     whiteSpace: "nowrap",
   },
-  // The row being edited in the input below: no hover fill, a dashed mark instead of the handle.
   listHidden: {
     display: "none",
   },
@@ -93,32 +63,6 @@ export const queueDockStyles = stylex.create({
   },
   dropAfter: {
     boxShadow: `0 1.5px 0 0 ${colors.accent}`,
-  },
-  handle: {
-    flexShrink: 0,
-    display: "grid",
-    placeItems: "center",
-    width: 20,
-    height: controlHeight.md,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    backgroundColor: "transparent",
-    color: {
-      default: colors.faint,
-      [stylex.when.ancestor(":hover", rowHoverMarker)]: colors.ink,
-      ":focus-visible": colors.ink,
-    },
-    transitionProperty: "color",
-    transitionDuration: motion.fast,
-    cursor: {
-      default: "grab",
-      ":active": "grabbing",
-    },
-  },
-  handleDisabled: {
-    opacity: 0.35,
-    cursor: "default",
   },
   textBtn: {
     flexGrow: 0,
@@ -134,33 +78,32 @@ export const queueDockStyles = stylex.create({
   },
   text: {
     display: "block",
-    fontSize: fontSize.input,
-    lineHeight: lineHeight.input,
+    minWidth: 0,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
     color: colors.ink,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  textEmpty: {
+  textQuiet: {
     color: colors.muted,
   },
-  attachmentChip: {
+  // As a file in a reply: its mark and its name, no box. Quieter than the words it stands after.
+  brings: {
     flexShrink: 1,
     minWidth: 0,
     maxWidth: "45%",
     display: "inline-flex",
     alignItems: "center",
     gap: 4,
-    height: controlHeight.sm,
-    paddingInline: 6,
-    borderRadius: radii.xs,
-    backgroundColor: colors.chipHover,
+    marginLeft: 4,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
-    color: colors.ink,
+    color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  attachmentName: {
+  bringsName: {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -181,38 +124,16 @@ export const queueDockStyles = stylex.create({
     transitionProperty: "opacity",
     transitionDuration: motion.fast,
   },
-  actionBtn: {
-    display: "grid",
-    placeItems: "center",
-    width: controlHeight.md,
-    height: controlHeight.md,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.sm,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.chipHover,
-    },
+  delete: {
     color: {
       default: colors.muted,
-      ":hover": colors.ink,
-    },
-    transitionProperty: "background-color, color, transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: `ease, ease, ${layout.ease}`,
-    transform: {
-      default: null,
-      ":active": "scale(0.92)",
+      ":hover:not(:disabled)": colors.danger,
     },
   },
-  actionBtnDanger: {
-    color: {
-      default: colors.muted,
-      ":hover": colors.danger,
+  handle: {
+    cursor: {
+      default: "grab",
+      ":active": "grabbing",
     },
-  },
-  actionBtnDisabled: {
-    opacity: 0.4,
-    pointerEvents: "none",
   },
 });

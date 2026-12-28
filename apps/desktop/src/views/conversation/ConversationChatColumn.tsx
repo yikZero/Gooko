@@ -34,6 +34,7 @@ import { isRunConversation } from "../../navigation.ts";
 import { type Failure, failureOf } from "../../requestError.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
+import { composerStyles } from "../Composer.styles.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
@@ -555,7 +556,7 @@ export function ConversationChatColumn({
         queueShelf
       ) : (
         <>
-          <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />
+          <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup xstyle={composerStyles.shelfRow} />
           {queueShelf}
         </>
       ),

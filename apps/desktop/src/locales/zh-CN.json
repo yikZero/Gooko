@@ -484,7 +484,6 @@
   "composer.cancelEdit": "取消",
   "queue.regionLabel": "待发送队列",
   "queue.title": "{count} 条消息排队中",
-  "queue.titleOne": "1 条消息排队中",
   "queue.editingTitle": "正在编辑排队消息",
   "queue.steerNow": "立即发送",
   "queue.edit": "编辑",

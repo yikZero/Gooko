@@ -484,7 +484,6 @@
   "composer.cancelEdit": "Cancel",
   "queue.regionLabel": "Send queue",
   "queue.title": "{count} messages queued",
-  "queue.titleOne": "1 message queued",
   "queue.editingTitle": "Editing queued message",
   "queue.steerNow": "Send now",
   "queue.edit": "Edit",
