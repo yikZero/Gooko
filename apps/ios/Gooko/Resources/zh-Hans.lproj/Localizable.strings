@@ -347,11 +347,6 @@
 "chat.decisionCount" = "%lld 项待回复";
 "chat.decisionTapReply" = "轻点回复";
 "chat.backWithUnread" = "返回，另有 %lld 个未读对话";
-"chat.switcher.a11yHint" = "切换到其他助手、收件箱或新建任务";
-"chat.switcher.to" = "切换到 %@";
-"chat.switcher.draft" = "草稿";
-"chat.switcher.forYou.one" = "%lld 项待处理";
-"chat.switcher.forYou.other" = "%lld 项待处理";
 "chat.unsentRestore" = "放回输入框";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
@@ -876,7 +871,6 @@
 "tasks.newWhat" = "要做什么？";
 "tasks.newNoProject" = "不指定";
 "tasks.startAction" = "开始";
-"tasks.followedBy" = "由 %@ 负责";
 "home.noProject" = "无项目";
 "tab.home" = "首页";
 "home.moreAssistants.one" = "还有 %lld 位助手";

@@ -347,11 +347,6 @@
 "chat.decisionCount" = "%lld to answer";
 "chat.decisionTapReply" = "Tap to reply";
 "chat.backWithUnread" = "Back, %lld unread";
-"chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
-"chat.switcher.to" = "Switch to %@";
-"chat.switcher.draft" = "Draft";
-"chat.switcher.forYou.one" = "%lld waiting on you";
-"chat.switcher.forYou.other" = "%lld waiting on you";
 "chat.unsentRestore" = "Move to input";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
@@ -876,7 +871,6 @@
 "tasks.newWhat" = "What needs doing?";
 "tasks.newNoProject" = "None";
 "tasks.startAction" = "Start";
-"tasks.followedBy" = "%@ will look after it";
 "home.noProject" = "No project";
 "tab.home" = "Home";
 "home.moreAssistants.one" = "%lld more assistant";

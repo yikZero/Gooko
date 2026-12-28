@@ -4,10 +4,6 @@ extension EnvironmentValues {
     /// Opens the new-task sheet the root owns (`RootTabsView`), so a deep link closes it and a task started in another
     /// project opens under that project's page.
     @Entry var openNewTask: (NewTaskSeed) -> Void = { _ in }
-    /// Selects one of the root's tabs (the chat's title menu opens the inbox).
-    @Entry var openTab: (AppTab) -> Void = { _ in }
-    /// Swaps the conversation on screen for another in the same stack (`HomeRoute.switching`); nil outside a stack.
-    @Entry var switchConversation: ((String) -> Void)? = nil
 }
 
 /// The app's tabs: Home (assistants, then projects, two levels: the map), the inbox (the list of tasks), and search.
@@ -78,7 +74,6 @@ struct RootTabsView: View {
             withAnimation(.easeOut(duration: 0.15)) { isSettled = true }
         }
         .environment(\.openNewTask) { newTaskSeed = $0 }
-        .environment(\.openTab) { open($0) }
         .onChange(of: appState.launchConversationId) { _, id in
             // Also in place of what the launch opened, when that assistant turns out to be gone.
             guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
@@ -190,20 +185,12 @@ struct HomeDestination: View {
                 appState: appState,
                 conversationId: conversationId,
                 initialJumpSeq: jumpSeq,
-                title: title,
-                switchedFrom: appState.switchCover?.target == conversationId ? appState.switchCover : nil
+                title: title
             )
-            // Inside the id: a switch is a new chat coming on screen.
-            .onAppear {
-                appState.switchCover = nil
-                appState.noteOpened(conversationId)
-            }
-            // A switch swaps the route at the same depth: the new chat starts over.
+            // Inside the id: another chat in its place is one coming on screen.
+            .onAppear { appState.noteOpened(conversationId) }
+            // A notification can swap the route at the same depth: the new chat starts over.
             .id("\(conversationId)-\(jumpSeq ?? 0)")
-            .environment(\.switchConversation) { target in
-                appState.switchCover = ChatSwitchCover(to: target)
-                withTransaction(\.disablesAnimations, true) { path = HomeRoute.switching(path, to: target) }
-            }
             // A conversation is the whole screen: its composer sits where the tab bar would.
             .toolbarVisibility(.hidden, for: .tabBar)
         }

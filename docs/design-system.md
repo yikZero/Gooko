@@ -129,14 +129,14 @@ A row of an assistant, a session or a project has room for one mark, or none:
 - Where it sits: at the end of the row, in one column down the list; on a row of two lines at the end of the second, under
   the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
   row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
-  has a new reply (on the desktop in place of the count); not what only runs. A picture has a dot on its corner only where it is a button with no words beside it (`.alertDot`).
+  has a new reply (on the desktop in place of the count); not what only runs.
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
   the end only when there is no mark. In the inbox, where every row waits on the person,
   iOS says it in words instead.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
 - Lost pairing (the server no longer knows this device) is red: the banner on the desktop, `AlertTone.unpaired` on iOS.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
-  (6 px, 7 pt on iOS), whatever the color; a larger one on a picture.
+  (6 px, 7 pt on iOS), whatever the color; a larger one on a button.
 - A count is plain muted digits, one number a row: beside the inbox, the tasks stopped on the person, the same ones that have
   an amber dot. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.

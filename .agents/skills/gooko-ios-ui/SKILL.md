@@ -67,10 +67,10 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm colors:gen`). Never `.blue`, `.orange`, `.green`, `.red`,
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
-  and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`), or `.alertDot(_:diameter:)` on a
-  picture that is a button (`docs/design-system.md` §3). Running state uses `RunningSpinner`. Keep PR status
-  calm via `PrStatusTag` (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state
-  word (only `failed` tints it, amber).
+  and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).
+  Running state uses `RunningSpinner`. Keep PR status calm via `PrStatusTag`
+  (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state word (only `failed` tints
+  it, amber).
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size

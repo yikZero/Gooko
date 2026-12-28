@@ -10,8 +10,6 @@ public struct ChatView: View {
     let initialJumpSeq: Int?
     /// What it is called until its own title is known (`HomeRoute.conversation`).
     let title: String?
-    /// The chat it takes the place of (`ChatSwitchFade`).
-    private let switchedFrom: ChatSwitchCover?
 
     @State private var draftText = ""
     @State var attachNotice: String?
@@ -65,20 +63,17 @@ public struct ChatView: View {
 
     @State var isInputFocused = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.switchConversation) private var switchConversation
 
     init(
         appState: AppState,
         conversationId: String,
         initialJumpSeq: Int? = nil,
-        title: String? = nil,
-        switchedFrom: ChatSwitchCover? = nil
+        title: String? = nil
     ) {
         self.appState = appState
         self.conversationId = conversationId
         self.initialJumpSeq = initialJumpSeq
         self.title = title
-        self.switchedFrom = switchedFrom
         _draftText = State(initialValue: appState.draftStore.text(for: conversationId))
         _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
@@ -100,6 +95,11 @@ public struct ChatView: View {
 
     private var assistantInfo: AssistantInfo? {
         appState.assistants.first(where: { $0.conversationId == conversationId })
+    }
+
+    /// Whose picture and name are in the bar; nil for a task's chat, whose title is a pill of its own.
+    private var headerAssistant: ConversationInfo? {
+        conversationInfo.flatMap { ["main", "assistant"].contains($0.kind) ? $0 : nil }
     }
 
     private var tone: ChatBubbleTone {
@@ -149,22 +149,10 @@ public struct ChatView: View {
             trailing: 0)
     }
 
-    /// An assistant's chat: the one before it, on a button in the bar.
-    private var otherAssistant: ConversationInfo? {
-        guard switchConversation != nil, !isReadOnly, ["main", "assistant"].contains(conversationInfo?.kind) else {
-            return nil
-        }
-        return RecentAssistants.other(
-            than: conversationId, recent: appState.recentAssistantIds, assistants: appState.conversations.homeAssistants
-        )
-    }
-
-    /// On the back button. Not the assistants when the bar has their dots, nor finished tasks, which Home says nothing of.
+    /// On the back button. Not finished tasks, which Home says nothing of.
     private var otherUnreadCount: Int {
-        let shown = otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id)
-        return appState.conversations.count {
+        appState.conversations.count {
             $0.unread && $0.id != conversationId && $0.doneAt == nil && $0.setup != "archived"
-                && !shown.contains($0.id)
         }
     }
 
@@ -234,8 +222,7 @@ public struct ChatView: View {
                 .ignoresSafeArea()
             }
             .overlay {
-                ChatOpeningCover(
-                    isReady: isShown, grace: switchedFrom == nil ? .milliseconds(100) : ChatSwitchFade.longest)
+                ChatOpeningCover(isReady: isShown)
                 if viewModel.loaded && viewModel.displayItems.isEmpty && viewModel.outgoing.isEmpty && !isGenerating
                     && !viewModel.state.isCompacting
                 {
@@ -366,6 +353,9 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 6) {
+                    if let headerAssistant {
+                        ChatAssistantTitle.Overhang(name: headerAssistant.title)
+                    }
                     if appState.presentedStatus != .connected {
                         HStack(spacing: 10) {
                             if appState.presentedStatus.isTerminalError {
@@ -614,7 +604,6 @@ public struct ChatView: View {
                 .padding(.top, 10)
                 .animation(.snappy(duration: 0.22), value: barsOverComposer)
             }
-            .modifier(ChatSwitchFade(from: switchedFrom, isReady: isShown))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(otherUnreadCount > 0)
             .toolbar {
@@ -624,32 +613,24 @@ public struct ChatView: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    ChatTitleItem(
-                        appState: appState,
-                        conversationId: conversationId,
-                        info: conversationInfo,
-                        assistant: assistantInfo,
-                        title: title,
-                        isReadOnly: isReadOnly,
-                        other: otherAssistant,
-                        onSearch: openHistory,
-                        onLeave: { isInputFocused = false },
-                        onOpenDetail: { showSessionDetail = true }
-                    )
+                    if let assistant = headerAssistant {
+                        ChatAssistantTitle(conversation: assistant, spec: assistantInfo?.avatar)
+                    } else {
+                        ChatHeaderTitlePill(
+                            info: conversationInfo,
+                            title: title,
+                            onTap: conversationInfo?.kind == "session"
+                                ? {
+                                    isInputFocused = false
+                                    showSessionDetail = true
+                                } : nil
+                        )
+                    }
                 }
                 .sharedBackgroundVisibility(.hidden)
-                if let otherAssistant {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ChatSwitchButton(
-                            other: otherAssistant,
-                            spec: appState.assistants.first { $0.conversationId == otherAssistant.id }?.avatar)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: openHistory) { Image(systemName: "magnifyingglass") }
-                            .accessibilityLabel(L10n.t("chat.history.title"))
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: openHistory) { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel(L10n.t("chat.history.title"))
                 }
             }
             .sheet(isPresented: $showSessionDetail) {
