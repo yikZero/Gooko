@@ -144,7 +144,7 @@ public struct ChatComposerBar: View {
                         .font(GookoFont.badgeSemibold)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.editingQueue"))
-                        .font(GookoFont.metaSemibold)
+                        .font(GookoFont.metaMedium)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.clearToDelete"))
                         .font(GookoFont.badge)
@@ -212,7 +212,7 @@ public struct ChatComposerBar: View {
             .padding(.vertical, 2)
         }
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
         .animation(.snappy(duration: 0.22), value: quote)
@@ -312,7 +312,7 @@ public struct ChatComposerBar: View {
             Image(systemName: "arrow.up")
                 .font(GookoFont.badgeSemibold)
             Text(L10n.t("composer.queueButton"))
-                .font(GookoFont.metaSemibold)
+                .font(GookoFont.metaMedium)
         }
         .foregroundStyle(Color(uiColor: tone.onSend))
         .padding(.horizontal, 12)

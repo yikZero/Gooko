@@ -43,6 +43,9 @@ public final class ComposerDraftStore {
     public private(set) var listPreviewRevision: Int = 0
     /// Per-conversation remote revision counters so multiple `.draft` frames in one tick never overwrite each other.
     public private(set) var remoteRevisions: [String: Int] = [:]
+    /// Per conversation, bumped when its text changed other than by typing: sent, put back, thrown away. The same chat can
+    /// be open in both tabs, and what one page does the other's composer has to show.
+    private var textRevisions: [String: Int] = [:]
     /// Bumped when a full `welcome` snapshot reconciles drafts.
     public private(set) var remoteSnapshotRevision: Int = 0
 
@@ -101,6 +104,22 @@ public final class ComposerDraftStore {
         remoteSnapshotRevision &+ (remoteRevisions[key] ?? 0)
     }
 
+    func textRevision(for key: String) -> Int { textRevisions[key] ?? 0 }
+
+    private func textChanged(_ key: String) { textRevisions[key, default: 0] &+= 1 }
+
+    /// What a composer that shows `shown` has to show: the draft, unless `shown` is that draft as it was typed (blank, or
+    /// longer than what is kept).
+    func current(_ shown: String, for key: String) -> String {
+        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let kept = text(for: key)
+        return Self.clamped(shown) == kept || (blank(shown) && blank(kept)) ? shown : kept
+    }
+
+    private static func clamped(_ text: String) -> String {
+        text.count > maxDraftChars ? String(text.prefix(maxDraftChars)) : text
+    }
+
     public func text(for key: String) -> String {
         guard let entry = textDrafts[key] else { return "" }
         if isExpired(entry.updatedAt) {
@@ -111,8 +130,14 @@ public final class ComposerDraftStore {
         return entry.text
     }
 
+    /// Another text in place of the draft's, which every composer that shows it takes over.
+    func replaceText(_ text: String, for key: String) {
+        setText(text, for: key)
+        textChanged(key)
+    }
+
     public func setText(_ raw: String, for key: String) {
-        let clamped = raw.count > Self.maxDraftChars ? String(raw.prefix(Self.maxDraftChars)) : raw
+        let clamped = Self.clamped(raw)
         let prevEntry = textDrafts[key]
         let existing = prevEntry?.text ?? ""
         guard clamped != existing else { return }
@@ -226,6 +251,7 @@ public final class ComposerDraftStore {
         }
         previewCache.removeValue(forKey: key)
         enforceLimit()
+        textChanged(key)
         quoteRevision &+= 1
         revision &+= 1
         listPreviewRevision &+= 1
@@ -334,7 +360,7 @@ public final class ComposerDraftStore {
         for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil
     ) {
         var changed = false
-        if let current = textDrafts[key], current.text == expectedText {
+        if let current = textDrafts[key], current.text == Self.clamped(expectedText) {
             if Self.isCloudKey(key) {
                 edit(key) {
                     $0.text = ""
@@ -344,6 +370,7 @@ public final class ComposerDraftStore {
             } else {
                 textDrafts.removeValue(forKey: key)
             }
+            textChanged(key)
             schedulePersist()
             scheduleCloudPush(key: key, immediate: true)
             changed = true
@@ -375,6 +402,7 @@ public final class ComposerDraftStore {
         let hadContent = prev?.hasContent ?? false
         if prev?.quote != nil { quoteRevision &+= 1 }
         if prev != nil {
+            textChanged(key)
             if syncCloud && Self.isCloudKey(key) {
                 let ts = nowMs()
                 textDrafts[key] = StoredDraft(text: "", updatedAt: ts, dirtyCloud: true)
@@ -464,9 +492,7 @@ public final class ComposerDraftStore {
             let local = textDrafts[key]
             if local == nil || remote.updatedAt > (local?.updatedAt ?? 0) {
                 cloudTasks.removeValue(forKey: key)?.cancel()
-                let clamped =
-                    remote.text.count > Self.maxDraftChars
-                    ? String(remote.text.prefix(Self.maxDraftChars)) : remote.text
+                let clamped = Self.clamped(remote.text)
                 if local?.text != clamped || local?.updatedAt != remote.updatedAt || local?.dirtyCloud == true
                     || (local?.files ?? []) != refs || local?.quote != remote.quote
                 {
@@ -512,7 +538,7 @@ public final class ComposerDraftStore {
         if let local = textDrafts[conversation], local.updatedAt > updatedAt { return }
         cloudTasks.removeValue(forKey: conversation)?.cancel()
         if textDrafts[conversation]?.quote != quote { quoteRevision &+= 1 }
-        let clamped = text.count > Self.maxDraftChars ? String(text.prefix(Self.maxDraftChars)) : text
+        let clamped = Self.clamped(text)
         if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && quote == nil {
             let hadRefs = (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }
             if hadRefs { adoptRemoteFiles(conversation, []) }
@@ -713,21 +739,25 @@ private struct ComposerDraftSyncModifier: ViewModifier {
                 if newValue != store.text(for: conversationId) { lastLocalEditAt = Date() }
                 store.setText(newValue, for: conversationId)
             }
-            .onChange(of: stagedAttachments) { _, newValue in
-                if store.attachments(for: conversationId) != newValue {
-                    store.setAttachments(newValue, for: conversationId)
-                }
-            }
+            // Attachments change in the store alone. Written back from here, those of a page that was not on screen
+            // would come back after they were sent from another.
             .onChange(of: store.revision) { _, _ in
                 let latestAttachments = store.attachments(for: conversationId)
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
             }
+            // Another draft takes this one's place, as when the edit of a queued message ends, also from the other tab.
+            .onChange(of: conversationId) { _, now in
+                text = store.current(text, for: now)
+                stagedAttachments = store.attachments(for: now)
+            }
+            .onChange(of: store.textRevision(for: conversationId)) { _, _ in
+                text = store.current(text, for: conversationId)
+            }
             .onChange(of: store.remoteRevision(for: conversationId)) { _, _ in
                 if isInputFocused && Date().timeIntervalSince(lastLocalEditAt) < 1.5 { return }
-                let remote = store.text(for: conversationId)
-                if text != remote { text = remote }
+                text = store.current(text, for: conversationId)
             }
     }
 }

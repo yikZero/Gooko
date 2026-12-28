@@ -40,29 +40,3 @@ struct PrNumberLabel: View {
             .accessibilityLabel(L10n.t("session.pr.accessibility", String(pr.number), tone.label))
     }
 }
-
-/// Calm, de-stressed PR tag for session rows: tiny status dot + `#123` + status word in quiet secondary ink.
-struct PrStatusTag: View {
-    let pr: ConversationPrSummary
-
-    var body: some View {
-        let tone = pr.tone ?? .open
-        let ink: Color = tone == .failed ? tone.color : .secondary
-        HStack(spacing: 5) {
-            Circle()
-                .fill(tone.color)
-                .frame(width: 6, height: 6)
-            Text("#\(String(pr.number))")
-                .font(GookoFont.metaDigits)
-                .strikethrough(tone == .closed)
-                .foregroundStyle(ink)
-            Text(tone.label)
-                .font(GookoFont.meta)
-                .foregroundStyle(ink)
-        }
-        .lineLimit(1)
-        .layoutPriority(1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("session.pr.accessibility", String(pr.number), tone.label))
-    }
-}

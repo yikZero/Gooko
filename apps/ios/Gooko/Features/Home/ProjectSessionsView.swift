@@ -5,7 +5,6 @@ import SwiftUI
 struct ProjectSessionsView: View {
     @Bindable var appState: AppState
     let projectId: String
-    let onOpen: (HomeRoute) -> Void
 
     @Environment(\.openNewTask) private var openNewTask
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,14 +21,12 @@ struct ProjectSessionsView: View {
             ).first { $0.id == projectId }
             ?? HomeProjectItem(
                 id: projectId, title: title, isProject: project != nil, tasks: [], parked: [], unreadTaskIds: [])
-        let isConnected = appState.connectionStatus == .connected
 
         List {
             if !item.tasks.isEmpty {
                 Section {
                     TaskRows(
-                        tasks: item.tasks, appState: appState, desk: desk, filed: filed,
-                        onOpen: onOpen)
+                        tasks: item.tasks, appState: appState, desk: desk, filed: filed)
                 }
                 .listSectionSeparator(.hidden)
             }
@@ -52,48 +49,25 @@ struct ProjectSessionsView: View {
                                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
                                 .accessibilityHidden(true)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.pressable)
                     .gookoListRow()
                     if showParked {
                         TaskRows(
-                            tasks: item.parked, appState: appState, desk: desk, filed: filed,
-                            onOpen: onOpen)
+                            tasks: item.parked, appState: appState, desk: desk, filed: filed)
                     }
                 }
                 .listSectionSeparator(.hidden)
             }
         }
-        .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .gookoList()
         .overlay {
             if item.count == 0 {
-                ContentUnavailableView {
-                    Label(L10n.t("home.project.empty"), systemImage: "folder")
-                } actions: {
-                    if project != nil {
-                        Button {
-                            openNewTask(NewTaskSeed(project: projectId))
-                        } label: {
-                            Label(L10n.t("tasks.new"), systemImage: "plus")
-                                .font(GookoFont.secondarySemibold)
-                                .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: GookoButton.sheetMinHeight)
-                        }
-                        .buttonStyle(.glassProminent)
-                        // Apart from the title: the empty state's own spacing sets it right under it.
-                        .padding(.top, 20)
-                        .tint(Color(uiColor: ChatPalette.composerActionFill))
-                    }
-                }
+                ContentUnavailableView(L10n.t("home.project.empty"), systemImage: "folder")
             }
         }
         .refreshable { await appState.refresh() }
         .navigationTitle(title)
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !item.unreadTaskIds.isEmpty {
@@ -103,13 +77,13 @@ struct ProjectSessionsView: View {
                     } label: {
                         Image(systemName: "text.badge.checkmark")
                     }
-                    .disabled(!isConnected)
+                    .disabled(appState.connectionStatus != .connected)
                     .accessibilityLabel(L10n.t("home.markAllRead"))
                 }
                 Button {
                     openNewTask(NewTaskSeed(project: project?.id))
                 } label: {
-                    Image(systemName: "square.and.pencil")
+                    Image(systemName: "plus")
                 }
                 .accessibilityLabel(L10n.t("tasks.new"))
             }

@@ -112,8 +112,8 @@ A color is added only when it says one of these, and it always says the same thi
 - One definition: `apps/desktop/src/styles/tokens.css`. `pnpm colors:gen` writes the iOS copy from it (`App/Palette.swift`
   and the app's accent color); `scripts/guard.mjs` fails when the copy is out of date or a color is too faint on the
   grounds of either client. Never `.blue`, `.orange`, `.green`, `.red`, `.accentColor` or `UIColor.link` by hand on iOS.
-- What iOS draws by itself keeps the system's colors: a switch, a `.destructive` menu item or swipe, the badge of a tab
-  and of the app icon. Other swipe actions are gray.
+- What iOS draws by itself keeps the system's colors: a switch, a `.destructive` menu item or swipe, the badge of the
+  app icon. Other swipe actions are gray.
 
 A row of an assistant, a session or a project has room for one mark, or none:
 
@@ -126,20 +126,19 @@ A row of an assistant, a session or a project has room for one mark, or none:
 - A mark is there only when seeing it changes what the person does next. The server picks it, in the order of the table
   (`rowMark`); an app only draws it. The rest has none: their turn (`yours`, which is in the inbox), what is set aside, what is
   done, a draft. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
-- Where it sits: at the end of the row, in one column down the list; on a row of two lines at the end of the second, under
-  the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
+- Where it sits: at the end of the row, in one column down the list; on the desktop's rows of two lines at the end of the
+  second, under the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
   row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
-  has a new reply (on the desktop in place of the count); not what only runs. A picture has a dot on its corner only where it is a button with no words beside it (`.alertDot`).
+  has a new reply (on the desktop in place of the count); not what only runs.
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
-  the end only when there is no mark. In the inbox, where every row waits on the person,
-  iOS says it in words instead.
+  the end only when there is no mark.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
 - Lost pairing (the server no longer knows this device) is red: the banner on the desktop, `AlertTone.unpaired` on iOS.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
-  (6 px, 7 pt on iOS), whatever the color; a larger one on a picture.
+  (6 px, 7 pt on iOS), whatever the color; a larger one on a button.
 - A count is plain muted digits, one number a row: beside the inbox, the tasks stopped on the person, the same ones that have
-  an amber dot. The badges the system draws (the
-  app icon, the iPhone's tab) keep the system's red.
+  an amber dot. The iPhone's inbox icon has the dot without the count.
+  The badge the system draws on the app icon keeps the system's red.
 
 ## 4. Type, spacing, icons and numbers
 

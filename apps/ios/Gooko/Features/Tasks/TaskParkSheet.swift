@@ -22,7 +22,7 @@ struct TaskParkSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GookoForm {
                 Section {
                     TextField(L10n.t("tasks.parkNote"), text: $note)
                         .font(GookoFont.body)
@@ -67,7 +67,6 @@ struct TaskParkSheet: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle(L10n.t("tasks.parkTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -84,16 +83,8 @@ struct TaskParkSheet: View {
         Button {
             park(date)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(GookoFont.body)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Text(TaskText.time(TaskParkTimes.millis(date)))
-                    .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
+            ValueRow(title: title, value: TaskText.time(TaskParkTimes.millis(date)))
+                .contentShape(Rectangle())
         }
     }
 

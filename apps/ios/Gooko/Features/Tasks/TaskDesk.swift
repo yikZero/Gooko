@@ -143,17 +143,16 @@ struct TaskRows: View {
     let tasks: [TaskInfo]
     let appState: AppState
     let desk: TaskDesk
-    /// What a row says about where it is filed (a project, an assistant), if anything.
+    /// Where a row is filed (a project, an assistant), which it says when there is nothing else to say of it.
     var filed: (TaskInfo) -> String? = { _ in nil }
     var marked = true
-    let onOpen: (HomeRoute) -> Void
+    /// What the heading over them says already, and no row again.
+    var heading: TaskWord?
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
         ForEach(tasks) { task in
-            Button {
-                onOpen(.conversation(task.id, title: task.title))
-            } label: {
+            NavigationLink(value: HomeRoute.conversation(task.id, title: task.title)) {
                 // How long it has waited moves on by itself.
                 if task.row?.since != nil {
                     TimelineView(.everyMinute) { context in row(task, now: max(context.date, Date())) }
@@ -161,7 +160,6 @@ struct TaskRows: View {
                     row(task)
                 }
             }
-            .buttonStyle(.pressable)
             .dimmed(whileWaiting: task.id, on: desk)
             // What its mark says, or where it stands, is said: a mark is only drawn.
             .accessibilityValue(spoken(task))
@@ -189,9 +187,8 @@ struct TaskRows: View {
     }
 
     private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
-        TaskRow(
-            task: task, line: TaskText.line(task, listName: appState.taskListName(task.list), now: now),
-            who: filed(task), marked: marked)
+        let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
+        return TaskRow(task: task, line: line.isEmpty ? filed(task) ?? "" : line, marked: marked)
     }
 
     private func spoken(_ task: TaskInfo) -> String {
@@ -211,10 +208,21 @@ struct TaskRows: View {
         }
     }
 
-    /// Not on what is done, nor on what is stopped on the person: the server refuses to set that aside (it would come
-    /// straight back).
-    @ViewBuilder
     private func parkButton(_ task: TaskInfo, felt: Bool = false) -> some View {
+        TaskParkButton(task: task, appState: appState, desk: desk, felt: felt)
+    }
+}
+
+/// Sets a task aside, or puts it back. Not on what is done, nor on what is stopped on the person: the server refuses to
+/// set that aside (it would come straight back).
+struct TaskParkButton: View {
+    let task: TaskInfo
+    let appState: AppState
+    let desk: TaskDesk
+    /// A swipe answers with a tap of its own.
+    var felt = false
+
+    var body: some View {
         if task.attention == .parked {
             Button {
                 if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }

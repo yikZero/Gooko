@@ -4,15 +4,12 @@ extension EnvironmentValues {
     /// Opens the new-task sheet the root owns (`RootTabsView`), so a deep link closes it and a task started in another
     /// project opens under that project's page.
     @Entry var openNewTask: (NewTaskSeed) -> Void = { _ in }
-    /// Selects one of the root's tabs (the chat's title menu opens the inbox).
-    @Entry var openTab: (AppTab) -> Void = { _ in }
-    /// Swaps the conversation on screen for another in the same stack (`HomeRoute.switching`); nil outside a stack.
-    @Entry var switchConversation: ((String) -> Void)? = nil
 }
 
-/// The app's tabs: Home (assistants, then projects, two levels: the map), the inbox (the list of tasks), and search.
-enum AppTab: String, Hashable {
-    case home, inbox, search
+/// The app's two places: Home (assistants, then projects, two levels: the map) and the inbox (what waits for the person).
+/// Search is a page of Home.
+enum AppTab: String, Hashable, CaseIterable {
+    case home, inbox
 }
 
 struct RootTabsView: View {
@@ -28,7 +25,10 @@ struct RootTabsView: View {
     @State private var untouchedSinceLaunch = true
     @Environment(\.scenePhase) private var scenePhase
     @State private var inboxPath: [HomeRoute] = []
-    @State private var searchPath: [HomeRoute] = []
+    /// How much the system keeps free at the bottom of the screen.
+    @State private var bottomInset: CGFloat = 0
+    /// The keyboard is up.
+    @State private var isTyping = false
     @State private var showSettings = false
     @State private var newTaskSeed: NewTaskSeed?
     @State private var isSettled: Bool
@@ -44,32 +44,65 @@ struct RootTabsView: View {
     }
 
     var body: some View {
-        // The red number: the tasks the server says are stopped on the person.
-        let waiting = appState.board.counts.waiting
-
         TabView(selection: $tab) {
-            Tab(L10n.t("tab.home"), systemImage: "house", value: AppTab.home) {
+            Tab(value: AppTab.home) {
                 HomeShellView(
                     appState: appState,
                     path: $homePath,
                     onOpenSettings: { showSettings = true },
                     onNewTask: { newTaskSeed = NewTaskSeed() }
                 )
+                .background { HomeBarRoom(bottomInset: bottomInset) }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
-            Tab(L10n.t("home.inbox"), systemImage: "tray", value: AppTab.inbox) {
+            Tab(value: AppTab.inbox) {
                 NavigationStack(path: $inboxPath) {
-                    TasksView(appState: appState, onOpen: { inboxPath.append($0) })
+                    TasksView(appState: appState)
                         .navigationDestination(for: HomeRoute.self) { route in
                             HomeDestination(appState: appState, route: route, path: $inboxPath)
                         }
                 }
-            }
-            .badge(waiting)
-            Tab(value: AppTab.search, role: .search) {
-                SearchTabView(appState: appState, path: $searchPath)
+                .background { HomeBarRoom(bottomInset: bottomInset) }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
         }
-        // A launch into a chat: the tab bar goes a frame or two after the first, and the composer drops into its place.
+        // Its own bar in place of the system's, over every page of both places, chats included. The keyboard covers it.
+        .overlay {
+            HomeBar(
+                tab: $tab, isWaiting: appState.board.counts.waiting > 0,
+                onReopen: {
+                    // The icon of the place one is in leads back to its first page.
+                    switch tab {
+                    case .home: homePath = []
+                    case .inbox: inboxPath = []
+                    }
+                }
+            )
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, bottomInset > 0 ? 0 : HomeBar.edge)
+            // Into what the system keeps free for the home indicator, which is thinner than that.
+            .offset(y: bottomInset > 0 ? HomeBar.edge : 0)
+            .frame(maxWidth: .infinity)
+            .background {
+                HomeBarGround(isChat: isInChat, height: HomeBar.room(bottomInset: bottomInset) + bottomInset)
+            }
+            // The keyboard lets through what is under it.
+            .opacity(isTyping ? 0 : 1)
+            .animation(.easeOut(duration: 0.2), value: isTyping)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: {
+                bottomInset = $0
+            }
+            .ignoresSafeArea(.keyboard)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isTyping = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isTyping = false
+        }
+        // A launch into a chat: the bar's room is there a frame or two after the first, and the composer moves up for it.
         .opacity(isSettled ? 1 : 0)
         .background(Color(uiColor: ChatPalette.canvasBackground).ignoresSafeArea())
         .task {
@@ -78,7 +111,6 @@ struct RootTabsView: View {
             withAnimation(.easeOut(duration: 0.15)) { isSettled = true }
         }
         .environment(\.openNewTask) { newTaskSeed = $0 }
-        .environment(\.openTab) { open($0) }
         .onChange(of: appState.launchConversationId) { _, id in
             // Also in place of what the launch opened, when that assistant turns out to be gone.
             guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
@@ -123,7 +155,6 @@ struct RootTabsView: View {
             switch tab {
             case .home: homePath = HomeRoute.afterMention(homePath, target: target)
             case .inbox: inboxPath = HomeRoute.afterMention(inboxPath, target: target)
-            case .search: searchPath = HomeRoute.afterMention(searchPath, target: target)
             }
             appState.pendingMentionConversationId = nil
         }
@@ -146,6 +177,10 @@ struct RootTabsView: View {
         }
     }
 
+    private var isInChat: Bool {
+        if case .conversation = (tab == .home ? homePath : inboxPath).last { true } else { false }
+    }
+
     /// Leaving a chat for another tab leaves it: back on this tab is its list. And the inbox opens on itself, not on a
     /// conversation left open in its stack.
     private func open(_ target: AppTab) {
@@ -153,7 +188,6 @@ struct RootTabsView: View {
             switch tab {
             case .home: homePath = HomeRoute.leavingConversations(homePath)
             case .inbox: inboxPath = HomeRoute.leavingConversations(inboxPath)
-            case .search: searchPath = HomeRoute.leavingConversations(searchPath)
             }
             if target == .inbox { inboxPath = [] }
         }
@@ -184,31 +218,24 @@ struct HomeDestination: View {
     var body: some View {
         switch route {
         case .project(let projectId):
-            ProjectSessionsView(
-                appState: appState, projectId: projectId, onOpen: { path.append($0) })
+            ProjectSessionsView(appState: appState, projectId: projectId)
         case .tasks(let shelf):
-            TaskShelfView(appState: appState, shelf: shelf, onOpen: { path.append($0) })
+            TaskShelfView(appState: appState, shelf: shelf)
+        case .toStart:
+            ToStartView(appState: appState, onOpen: { path.append($0) })
+        case .search(let search):
+            SearchView(appState: appState, search: search)
         case .conversation(let conversationId, let jumpSeq, let title):
             ChatView(
                 appState: appState,
                 conversationId: conversationId,
                 initialJumpSeq: jumpSeq,
-                title: title,
-                switchedFrom: appState.switchCover?.target == conversationId ? appState.switchCover : nil
+                title: title
             )
-            // Inside the id: a switch is a new chat coming on screen.
-            .onAppear {
-                appState.switchCover = nil
-                appState.noteOpened(conversationId)
-            }
-            // A switch swaps the route at the same depth: the new chat starts over.
+            // Inside the id: another chat in its place is one coming on screen.
+            .onAppear { appState.noteOpened(conversationId) }
+            // A notification can swap the route at the same depth: the new chat starts over.
             .id("\(conversationId)-\(jumpSeq ?? 0)")
-            .environment(\.switchConversation) { target in
-                appState.switchCover = ChatSwitchCover(to: target)
-                withTransaction(\.disablesAnimations, true) { path = HomeRoute.switching(path, to: target) }
-            }
-            // A conversation is the whole screen: its composer sits where the tab bar would.
-            .toolbarVisibility(.hidden, for: .tabBar)
         }
     }
 }

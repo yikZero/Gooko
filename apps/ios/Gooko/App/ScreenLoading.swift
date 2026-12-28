@@ -65,3 +65,45 @@ struct LoadRetryRow: View {
         .buttonStyle(.pressable)
     }
 }
+
+/// In a list, while there is nothing to show yet.
+struct LoadingRow: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(L10n.t("common.loading"))
+                .font(GookoFont.secondary)
+                .foregroundStyle(.secondary)
+        }
+        .frame(minHeight: 24)
+    }
+}
+
+/// Why something did not work, where the person is looking: in ink, as it is no danger.
+struct ProblemText: View {
+    let text: String
+    /// Set where asking again may help.
+    let onRetry: (() -> Void)?
+
+    init(_ text: String, onRetry: (() -> Void)? = nil) {
+        self.text = text
+        self.onRetry = onRetry
+    }
+
+    var body: some View {
+        if let onRetry {
+            VStack(alignment: .leading, spacing: 8) {
+                words
+                PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise", action: onRetry)
+            }
+        } else {
+            words
+        }
+    }
+
+    private var words: some View {
+        Text(text)
+            .font(GookoFont.meta)
+            .foregroundStyle(Color.primary)
+    }
+}

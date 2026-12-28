@@ -18,12 +18,10 @@ public struct SecretsSettingsView: View {
     }
 
     public var body: some View {
-        List {
+        GookoForm {
             if let errorMessage {
                 Section {
-                    Text(errorMessage)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.primary)
+                    ProblemText(errorMessage)
                 }
             }
 
@@ -32,7 +30,6 @@ public struct SecretsSettingsView: View {
             }
             permanentSection
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("secrets.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -101,12 +98,7 @@ public struct SecretsSettingsView: View {
     private var temporarySection: some View {
         Section {
             if loading && snapshot.temporary.isEmpty && snapshot.permanent.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.t("common.loading"))
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                }
+                LoadingRow()
             } else if snapshot.temporary.isEmpty {
                 Text(L10n.t("secrets.tempEmpty"))
                     .font(GookoFont.secondary)
@@ -120,27 +112,17 @@ public struct SecretsSettingsView: View {
                                     .font(GookoFont.secondaryMonoMedium)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text(temporaryScopeLabel(item))
-                                    .font(GookoFont.badgeMedium)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
-                                    .fixedSize()
+                                TagLabel(text: temporaryScopeLabel(item))
                             }
                             Text(item.conversationTitle ?? item.conversationId)
-                                .font(GookoFont.meta)
+                                .font(GookoFont.secondary)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 6)
-                        Button(L10n.t("common.clear"), role: .destructive) {
+                        PillButton(title: L10n.t("common.clear"), look: .danger) {
                             Task { await revokeTemporary(item) }
                         }
-                        .font(GookoFont.metaMedium)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
                         .disabled(busy)
                     }
                     .padding(.vertical, 2)
@@ -166,12 +148,7 @@ public struct SecretsSettingsView: View {
     private var permanentSection: some View {
         Section {
             if loading && snapshot.permanent.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.t("common.loading"))
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                }
+                LoadingRow()
             } else if snapshot.permanent.isEmpty {
                 Text(L10n.t("secrets.savedEmpty"))
                     .font(GookoFont.secondary)
@@ -195,13 +172,9 @@ public struct SecretsSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 6)
-                        Button(L10n.t("common.update")) {
+                        PillButton(title: L10n.t("common.update")) {
                             updatingSecret = item
                         }
-                        .font(GookoFont.metaMedium)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
                         .disabled(busy)
                     }
                     .padding(.vertical, 2)

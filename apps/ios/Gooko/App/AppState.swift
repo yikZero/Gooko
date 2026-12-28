@@ -110,8 +110,6 @@ public final class AppState {
     @ObservationIgnored private var pairingGeneration: UInt64 = 0
     @ObservationIgnored var pendingPiggybackedSubscribeId: String?
     var recentAssistantIds = UserDefaults.standard.stringArray(forKey: RecentAssistants.defaultsKey) ?? []
-    /// What the chat a bar just switched to shows until it has its messages (`ChatSwitchFade`).
-    @ObservationIgnored var switchCover: ChatSwitchCover?
     /// Per-conversation in-flight `conversations.markRead` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
@@ -463,7 +461,7 @@ public final class AppState {
                     return terms.allSatisfy { hay.contains($0) }
                 }
                 .sorted { $0.updatedAt > $1.updatedAt }
-                .prefix(10)
+                .prefix(limit)
                 .map { conv in
                     SearchConversationHit(
                         id: conv.id,
@@ -947,7 +945,7 @@ public final class AppState {
 
     func pruneLRUViews() {
         guard viewModels.count > Self.maxCachedViews else { return }
-        for id in lruOrder where !subscribed.contains(id) {
+        for id in lruOrder.dropLast() where !subscribed.contains(id) && viewModels[id]?.holdsUnsaved != true {
             viewModels.removeValue(forKey: id)
             earlierHistory.forget(id)
             lruOrder.removeAll { $0 == id }

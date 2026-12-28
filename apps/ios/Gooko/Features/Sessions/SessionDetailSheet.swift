@@ -1,25 +1,27 @@
 import SwiftUI
 
-/// A task's details, from its conversation: calm workspace metadata, what it changed, compact PR summary card, 1-tap PR
-/// merge confirmation, renaming and finishing.
+/// A task's details, from its conversation: what it is and where it stands, the one thing to do next, then what it changed
+/// and the rest about its pull request. Renaming, setting aside and finishing are in the menu.
 public struct SessionDetailSheet: View {
     let appState: AppState
     let conversation: ConversationInfo
     let onSendPrompt: ((String) -> Void)?
+    /// Opens the search of its conversation, once this sheet is away.
+    let onSearch: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     @State private var info: JSONValue?
     @State private var changes: [SessionDiff.Scope: SessionDiff] = [:]
     @State private var loadingInfo = true
     @State private var loadingDiff = true
-    /// The merge or the setup action under way.
+    /// The setup action under way.
     @State private var running: RpcMethod?
     @State private var problem = ScreenProblem()
     /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
     @State private var prFollow: Bool?
     @State private var prFollowBusy = false
+    @State private var showsMerge = false
 
-    @State private var pendingMergeMethod: String?
     @State private var desk = TaskDesk()
     @State private var successHapticTick = 0
 
@@ -27,99 +29,162 @@ public struct SessionDetailSheet: View {
     private var isConnected: Bool { appState.connectionStatus == .connected }
 
     public init(
-        appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil
+        appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
+        onSearch: (() -> Void)? = nil
     ) {
         self.appState = appState
         self.conversation = conversation
         self.onSendPrompt = onSendPrompt
+        self.onSearch = onSearch
     }
 
     public var body: some View {
+        let pr = SessionPullRequest(info)
+        let action = onSendPrompt == nil ? nil : SessionNextAction.resolve(conversation: conversation, info: info)
         NavigationStack {
-            List {
-                nextActionSection
-                workspaceSection
-
-                if conversation.setup == "failed" {
-                    Section {
-                        setupButton(L10n.t("session.detail.retrySetup"), .sessionsSetupRetry)
-                        setupButton(L10n.t("session.detail.skipSetup"), .sessionsSetupSkip)
-                    } header: {
-                        sectionHeader(L10n.t("session.detail.setupFailedHeader"))
-                    }
-                }
-
-                pullRequestSection
-
-                if let errorMessage = problem.text {
-                    Section {
-                        Text(errorMessage)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
-                    }
-                }
-
+            GookoForm {
                 Section {
-                    Button(L10n.t("tasks.rename")) { desk.askName(conversation.id, now: conversation.title) }
-                        .font(GookoFont.body)
-                    if conversation.doneAt == nil {
-                        Button(L10n.t("tasks.markDone")) { desk.done(appState, conversation.id) }
-                            .font(GookoFont.body)
-                            .disabled(actionBusy || conversation.isBusy)
-                    } else {
-                        Button(L10n.t("tasks.reopen")) { desk.act(appState, .tasksReopen, conversation.id) }
-                            .font(GookoFont.body)
+                    SessionHeading(
+                        conversation: conversation, pr: pr, isLoading: loadingInfo && info == nil)
+                    if let errorMessage = problem.text {
+                        ProblemText(errorMessage)
                     }
-                } footer: {
-                    if conversation.isBusy {
-                        Text(L10n.t("tasks.stopFirst"))
-                            .font(GookoFont.meta)
+                    if let action {
+                        WideButton(title: action.title) {
+                            dismiss()
+                            onSendPrompt?(action.prompt)
+                        }
+                        .disabled(actionBusy)
+                    } else if canMerge {
+                        WideButton(title: L10n.t("session.detail.merge")) { showsMerge = true }
                     }
                 }
-                .disabled(!isConnected)
+                setupSection
+                Section {
+                    if action != nil, canMerge {
+                        NavigationLink {
+                            mergePage(pr)
+                        } label: {
+                            Text(L10n.t("session.detail.merge")).font(GookoFont.body)
+                        }
+                    }
+                    changesRows
+                    branchRow
+                    if let url = (pr?.url ?? conversation.pr?.url).flatMap(URL.init(string:)) {
+                        Link(destination: url) {
+                            HStack(spacing: 8) {
+                                Text(L10n.t("session.detail.viewOnGitHub"))
+                                    .font(GookoFont.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(GookoFont.metaMedium)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    if pr?.isOpen == true { followToggle }
+                }
+                if let onSearch {
+                    Section {
+                        Button(L10n.t("chat.history.placeholder")) {
+                            onSearch()
+                            dismiss()
+                        }
+                        .font(GookoFont.body)
+                        .foregroundStyle(.primary)
+                    }
+                }
             }
-            .listStyle(.insetGrouped)
             .animation(.easeOut(duration: 0.18), value: loadingInfo)
             .animation(.easeOut(duration: 0.18), value: loadingDiff)
             .refreshable {
                 await loadOverview()
             }
+            .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // Not "Done": here that would read as finishing the task.
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.close")) { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(L10n.t("common.close"))
                 }
+                ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
             // Also when its folder is back (opened again) or its setup is through.
             .loads(appState, key: conversation.setup, isLoaded: info != nil) { await loadOverview() }
-            .confirmationDialog(
-                L10n.t("session.detail.mergeConfirmTitle"),
-                isPresented: Binding(
-                    get: { pendingMergeMethod != nil },
-                    set: { if !$0 { pendingMergeMethod = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                if let method = pendingMergeMethod {
-                    Button(L10n.t("session.detail.mergeDeleteBranch", Self.mergeMethodLabel(method))) {
-                        pendingMergeMethod = nil
-                        Task { await mergePR(method: method, deleteRemoteBranch: true) }
-                    }
-                    Button(L10n.t("session.detail.mergeKeepBranch", Self.mergeMethodLabel(method))) {
-                        pendingMergeMethod = nil
-                        Task { await mergePR(method: method, deleteRemoteBranch: false) }
-                    }
-                }
-                Button(L10n.t("common.cancel"), role: .cancel) { pendingMergeMethod = nil }
-            }
             .taskDesk(desk, appState: appState)
             .sensoryFeedback(.success, trigger: successHapticTick)
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Parts
+
+    private var taskMenu: some View {
+        Menu {
+            Button {
+                desk.askName(conversation.id, now: conversation.title)
+            } label: {
+                Label(L10n.t("tasks.rename"), systemImage: "pencil")
+            }
+            if let task = appState.tasks.first(where: { $0.id == conversation.id }) {
+                TaskParkButton(task: task, appState: appState, desk: desk)
+            }
+            if conversation.doneAt == nil {
+                Button {
+                    desk.done(appState, conversation.id)
+                } label: {
+                    Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
+                }
+            } else {
+                Button {
+                    desk.act(appState, .tasksReopen, conversation.id)
+                } label: {
+                    Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel(L10n.t("common.more"))
+        .disabled(!isConnected)
+    }
+
+    private func mergePage(_ pr: SessionPullRequest?) -> some View {
+        SessionMergeView(appState: appState, conversation: conversation, pr: pr) {
+            successHapticTick += 1
+            await loadOverview()
+        }
+    }
+
+    /// Its folder is being set up, or that failed.
+    @ViewBuilder
+    private var setupSection: some View {
+        let setupErr = info?["error"]?.stringValue ?? conversation.error
+        // Put away: only its folder, which comes back when it is written in.
+        let isUnready = conversation.setup != "ready" && conversation.setup != "archived"
+        if isUnready || setupErr?.isEmpty == false {
+            Section {
+                if isUnready {
+                    Text(localizedSetupStatus(conversation.setup))
+                        .font(GookoFont.body)
+                        .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
+                }
+                if let setupErr, !setupErr.isEmpty {
+                    ProblemText(setupErr)
+                }
+                if conversation.setup == "failed" {
+                    setupButton(L10n.t("session.detail.retrySetup"), .sessionsSetupRetry)
+                    setupButton(L10n.t("session.detail.skipSetup"), .sessionsSetupSkip)
+                }
+            }
+        }
+    }
 
     private func setupButton(_ title: String, _ method: RpcMethod) -> some View {
         Button {
@@ -133,28 +198,6 @@ public struct SessionDetailSheet: View {
             .font(GookoFont.body)
         }
         .disabled(actionBusy || !isConnected)
-    }
-
-    @ViewBuilder
-    private var nextActionSection: some View {
-        if let onSendPrompt, let action = SessionNextAction.resolve(conversation: conversation, info: info) {
-            Section {
-                Button {
-                    dismiss()
-                    onSendPrompt(action.prompt)
-                } label: {
-                    Label(action.title, systemImage: action.symbol)
-                        .font(GookoFont.bodyMedium)
-                }
-                .disabled(actionBusy)
-            } header: {
-                sectionHeader(L10n.t("session.next.header"))
-            }
-        }
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        gookoSectionHeader(title)
     }
 
     /// Merging is offered as the server has it among the steps: not for a draft, nor with a conflict.
@@ -173,236 +216,25 @@ public struct SessionDetailSheet: View {
     }
 
     @ViewBuilder
-    private var workspaceSection: some View {
-        let branch = info?["branch"]?.stringValue ?? conversation.branch
-        // Only for a branch of its own, which is known before the rest: nothing below moves when it comes.
-        let base = branch == nil ? nil : info?["base"]?.stringValue
-        let setupErr = info?["error"]?.stringValue ?? conversation.error
-        // Put away: only its folder, which comes back when it is written in.
-        let showSetup = conversation.setup != "ready" && conversation.setup != "archived"
-
-        if branch != nil || showSetup || !changes.isEmpty
-            || (conversation.setup == "ready" && loadingDiff)
-        {
-            Section {
-                if let branch, !branch.isEmpty {
-                    infoRow(L10n.t("session.detail.branch")) {
-                        Text(branch)
-                            .font(GookoFont.secondaryMono)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                }
-                if let base, !base.isEmpty {
-                    infoRow(L10n.t("session.detail.base")) {
-                        Text(base)
-                            .font(GookoFont.secondaryMono)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                } else if loadingInfo && info == nil && branch != nil {
-                    infoRow(L10n.t("session.detail.base")) {
-                        SkeletonBar(width: 84, height: 13)
-                    }
-                }
-                if showSetup {
-                    infoRow(L10n.t("session.detail.env")) {
-                        Text(localizedSetupStatus(conversation.setup))
-                            .font(GookoFont.secondary)
-                            .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
-                    }
-                }
-                if let setupErr, !setupErr.isEmpty {
-                    Text(setupErr)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.primary)
-                }
-                changesRows
-            } header: {
-                sectionHeader(L10n.t("session.detail.workspaceHeader"))
+    private var branchRow: some View {
+        if let branch = info?["branch"]?.stringValue ?? conversation.branch, !branch.isEmpty {
+            NavigationLink {
+                SessionBranchView(branch: branch, base: info?["base"]?.stringValue)
+            } label: {
+                Text(L10n.t("session.detail.branchInfo")).font(GookoFont.body)
             }
         }
     }
 
-    @ViewBuilder
-    private var pullRequestSection: some View {
-        if let pr = info?["git"]?["pr"], let prNumber = pr["number"]?.intValue {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let title = pr["title"]?.stringValue, !title.isEmpty {
-                        Text(title)
-                            .font(GookoFont.bodySemibold)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    prMetadataStrip(pr)
-                }
-                .padding(.vertical, 2)
-
-                if let urlString = pr["url"]?.stringValue ?? conversation.pr?.url,
-                    let prURL = URL(string: urlString)
-                {
-                    Link(destination: prURL) {
-                        HStack(spacing: 8) {
-                            Text(L10n.t("session.detail.viewOnGitHub"))
-                                .font(GookoFont.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "arrow.up.right")
-                                .font(GookoFont.metaSemibold)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-
-                if pr["state"]?.stringValue == "OPEN" {
-                    Toggle(
-                        isOn: Binding(
-                            get: { prFollow ?? info?["prFollow"]?.boolValue ?? false },
-                            set: { on in Task { await setPrFollow(on) } })
-                    ) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.t("session.detail.autoFollowUp"))
-                                .font(GookoFont.body)
-                            Text(L10n.t("session.detail.autoFollowUpDesc"))
-                                .font(GookoFont.meta)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .disabled(actionBusy || prFollowBusy)
-
-                    if canMerge {
-                        HStack(spacing: 12) {
-                            Button {
-                                pendingMergeMethod = "squash"
-                            } label: {
-                                HStack(spacing: 7) {
-                                    // The spinner lies over the mark, so that the words stay where they are.
-                                    Image(systemName: "arrow.triangle.merge")
-                                        .font(GookoFont.secondaryMedium)
-                                        .opacity(running == .sessionsPrMerge ? 0 : 1)
-                                        .overlay {
-                                            if running == .sessionsPrMerge { ProgressView().controlSize(.small) }
-                                        }
-                                    Text(L10n.t("session.detail.squashMerge"))
-                                        .font(GookoFont.body)
-                                }
-                            }
-                            // Two controls in one list row: each takes only its own taps.
-                            .buttonStyle(.borderless)
-                            .disabled(actionBusy)
-
-                            Spacer()
-
-                            Menu {
-                                ForEach(["squash", "merge", "rebase"], id: \.self) { method in
-                                    Button(Self.mergeMethodLabel(method)) { pendingMergeMethod = method }
-                                }
-                            } label: {
-                                Text(L10n.t("session.detail.otherMethods"))
-                                    .font(GookoFont.metaMedium)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 11)
-                                    .frame(minHeight: GookoButton.pillMinHeight)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            .padding(.vertical, -7)
-                            .disabled(actionBusy)
-                        }
-                    }
-                }
-            } header: {
-                sectionHeader(L10n.t("session.detail.prHeader", String(prNumber)))
-            }
-        } else if let summaryPR = conversation.pr, let prURL = URL(string: summaryPR.url) {
-            Section {
-                if loadingInfo && info == nil {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SkeletonBar(width: 240, height: 14)
-                        HStack(spacing: 10) {
-                            SkeletonBar(width: 52, height: 12)
-                            SkeletonBar(width: 48, height: 12)
-                            SkeletonBar(width: 64, height: 12)
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-                Link(destination: prURL) {
-                    HStack(spacing: 8) {
-                        Text(L10n.t("session.detail.viewOnGitHub"))
-                            .font(GookoFont.body)
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(GookoFont.metaSemibold)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-            } header: {
-                sectionHeader(L10n.t("session.detail.prHeader", String(summaryPR.number)))
-            }
+    private var followToggle: some View {
+        Toggle(
+            isOn: Binding(
+                get: { prFollow ?? info?["prFollow"]?.boolValue ?? false },
+                set: { on in Task { await setPrFollow(on) } })
+        ) {
+            RowText(title: L10n.t("session.detail.autoFollowUp"), hint: L10n.t("session.detail.autoFollowUpDesc"))
         }
-    }
-
-    /// Single compact horizontal status strip under the PR title (state · mergeability · CI counts).
-    /// Uses plain `Image` + `Text` instead of `Label` so `List` never injects extra label-column spacing or breaks separators.
-    @ViewBuilder
-    private func prMetadataStrip(_ pr: JSONValue) -> some View {
-        let stateRaw = pr["state"]?.stringValue
-        let tone = pr["tone"]?.stringValue.flatMap(PrTone.init) ?? .open
-        let mergeable = pr["mergeable"]?.stringValue
-        let checks = pr["checks"]
-        let passed = checks?["passed"]?.intValue ?? 0
-        let failed = checks?["failed"]?.intValue ?? 0
-        let pending = checks?["pending"]?.intValue ?? 0
-
-        HStack(spacing: 10) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(tone.color)
-                    .frame(width: 7, height: 7)
-                Text(tone.label)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let mergeable, stateRaw?.uppercased() == "OPEN" {
-                Text(localizedMergeable(mergeable))
-                    .foregroundStyle(mergeableColor(mergeable))
-            }
-
-            if passed > 0 || failed > 0 || pending > 0 {
-                HStack(spacing: 8) {
-                    if passed > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text(String(passed))
-                        }
-                        .foregroundStyle(Color(uiColor: Palette.ok))
-                    }
-                    if failed > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "xmark.circle.fill")
-                            Text(String(failed))
-                        }
-                        .foregroundStyle(AlertTone.waiting.ink)
-                    }
-                    if pending > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "clock.fill")
-                            Text(String(pending))
-                        }
-                        .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .font(GookoFont.metaDigitsMedium)
+        .disabled(actionBusy || prFollowBusy || !isConnected)
     }
 
     /// What the session changed, one row for what its branch has and one for what is not committed: on the way to the
@@ -413,9 +245,7 @@ public struct SessionDetailSheet: View {
             if loadingDiff && changes.isEmpty {
                 infoRow(L10n.t("changes.title")) { SkeletonBar(width: 96, height: 13) }
             } else if changes.count == 2, changes.values.allSatisfy(\.files.isEmpty) {
-                infoRow(L10n.t("changes.title")) {
-                    Text(L10n.t("changes.none")).font(GookoFont.secondary).foregroundStyle(.secondary)
-                }
+                ValueRow(title: L10n.t("changes.title"), value: L10n.t("changes.none"))
             } else {
                 changesRow(.branch, title: L10n.t("changes.title"))
                 changesRow(.working, title: L10n.t("changes.uncommitted"))
@@ -521,63 +351,69 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    /// GitHub's merge methods, as GitHub names them in the reader's language.
-    static func mergeMethodLabel(_ method: String) -> String {
-        switch method {
-        case "squash": L10n.t("session.detail.method.squash")
-        case "merge": L10n.t("session.detail.method.merge")
-        case "rebase": L10n.t("session.detail.method.rebase")
-        default: method
-        }
-    }
-
-    private func mergePR(method: String, deleteRemoteBranch: Bool) async {
-        running = .sessionsPrMerge
-        problem.startOver()
-        defer { running = nil }
-        do {
-            _ = try await appState.request(
-                method: .sessionsPrMerge,
-                params: [
-                    "id": .string(conversation.id),
-                    "method": .string(method),
-                    "deleteBranch": .bool(deleteRemoteBranch),
-                ],
-                timeout: .seconds(60)
-            )
-            successHapticTick += 1
-            await loadOverview()
-        } catch {
-            problem.changeFailed(error.textUnlessCancelled)
-        }
-    }
-
     // MARK: - Formatting
 
     private func localizedSetupStatus(_ raw: String) -> String {
         switch raw {
-        case "ready": L10n.t("session.setup.ready")
         case "preparing": L10n.t("session.setup.preparing")
         case "failed": L10n.t("session.setup.failed")
         default: raw
         }
     }
+}
 
-    private func localizedMergeable(_ raw: String) -> String {
-        switch raw.uppercased() {
-        case "MERGEABLE": L10n.t("pr.mergeable.ready")
-        case "CONFLICTING": L10n.t("pr.mergeable.conflicting")
-        case "UNKNOWN": L10n.t("pr.mergeable.checking")
-        default: raw
+/// What the pull request is called (without one, the task), over one line of its number and where it stands.
+struct SessionHeading: View {
+    let conversation: ConversationInfo
+    let pr: SessionPullRequest?
+    var isLoading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(pr?.title ?? conversation.title)
+                .font(GookoFont.bodySemibold)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let pr {
+                Text(pr.status)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .secondary)
+            } else if conversation.pr != nil, isLoading {
+                SkeletonBar(width: 200, height: 13).padding(.vertical, 3)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The branch a task works on, a page behind its details.
+private struct SessionBranchView: View {
+    let branch: String
+    let base: String?
+
+    var body: some View {
+        GookoForm {
+            Section {
+                row(L10n.t("session.detail.branch"), branch)
+                if let base, !base.isEmpty { row(L10n.t("session.detail.base"), base) }
+            }
+        }
+        .navigationTitle(L10n.t("session.detail.branchInfo"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func mergeableColor(_ raw: String) -> Color {
-        switch raw.uppercased() {
-        case "MERGEABLE": Color(uiColor: Palette.ok)
-        case "CONFLICTING": AlertTone.waiting.ink
-        default: .secondary
+    private func row(_ label: String, _ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(GookoFont.secondary)
+                .foregroundStyle(.secondary)
+            Text(name)
+                .font(GookoFont.secondaryMono)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

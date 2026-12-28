@@ -10,25 +10,21 @@ public struct ChatView: View {
     let initialJumpSeq: Int?
     /// What it is called until its own title is known (`HomeRoute.conversation`).
     let title: String?
-    /// The chat it takes the place of (`ChatSwitchFade`).
-    private let switchedFrom: ChatSwitchCover?
 
     @State var draftText = ""
     @State var attachNotice: String?
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
-    @State private var sendError: String?
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
     @State private var stopError: String?
     /// Something asked for that could not be done, said for a moment at the top.
     @State private var notice: String?
-    /// For the composer's message (`sendSignature`), a quick prompt and "继续": each is sent on its own.
-    @State private var messageRetry = RetryKey()
-    /// How the composer's message was sent last: one whose answer was lost goes again the same way.
-    @State private var messageMode = SendMode.prompt
-    @State private var quickPromptRetry = RetryKey()
-    @State private var continueRetry = RetryKey()
-    @State private var answerRetry = RetryKey()
+    /// It is on screen: not under another page, nor in the tab that is not open, where it lives on.
+    @State private var isOnScreen = false
+    /// It has gone to where it opens; from then on the reader's place is kept.
+    @State private var hasOpened = false
+    /// An older part of the conversation was on it when it left the screen.
+    @State private var wasInOlderPart = false
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
     @State var scrollToBottomTick = 0
@@ -51,13 +47,13 @@ public struct ChatView: View {
     @State private var isSendingContinue = false
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
+    /// The search was asked for in the details: it opens when they are away.
+    @State private var searchAfterDetail = false
     @State private var showDecisionSheet = false
-    @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
     /// The answers were sent and the card's sheet slides away.
     @State private var isDecisionSheetClosing = false
     @State private var inFlightDecisionCallId: String?
-    @State var queueEditor = ChatQueueEditor()
 
     @State private var sendHapticTick = 0
     @State private var warningHapticTick = 0
@@ -67,26 +63,30 @@ public struct ChatView: View {
 
     @State var isInputFocused = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.switchConversation) private var switchConversation
 
     init(
         appState: AppState,
         conversationId: String,
         initialJumpSeq: Int? = nil,
-        title: String? = nil,
-        switchedFrom: ChatSwitchCover? = nil
+        title: String? = nil
     ) {
         self.appState = appState
         self.conversationId = conversationId
         self.initialJumpSeq = initialJumpSeq
         self.title = title
-        self.switchedFrom = switchedFrom
         _draftText = State(initialValue: appState.draftStore.text(for: conversationId))
         _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
 
     var viewModel: ConversationViewModel {
         appState.viewModel(for: conversationId)
+    }
+
+    var queueEditor: ChatQueueEditor { viewModel.queueEditor }
+
+    private var sendError: String? {
+        get { viewModel.sends.error }
+        nonmutating set { viewModel.sends.error = newValue }
     }
 
     /// The draft the composer shows: the conversation's, or the queued message's being edited.
@@ -102,6 +102,11 @@ public struct ChatView: View {
 
     private var assistantInfo: AssistantInfo? {
         appState.assistants.first(where: { $0.conversationId == conversationId })
+    }
+
+    /// Whose picture and name are in the bar; nil for a task's chat, whose title is a pill of its own.
+    private var headerAssistant: ConversationInfo? {
+        conversationInfo.flatMap { ["main", "assistant"].contains($0.kind) ? $0 : nil }
     }
 
     private var tone: ChatBubbleTone {
@@ -154,22 +159,10 @@ public struct ChatView: View {
             trailing: 0)
     }
 
-    /// An assistant's chat: the one before it, on a button in the bar.
-    private var otherAssistant: ConversationInfo? {
-        guard switchConversation != nil, !isReadOnly, ["main", "assistant"].contains(conversationInfo?.kind) else {
-            return nil
-        }
-        return RecentAssistants.other(
-            than: conversationId, recent: appState.recentAssistantIds, assistants: appState.conversations.homeAssistants
-        )
-    }
-
-    /// On the back button. Not the assistants when the bar has their dots, nor finished tasks, which Home says nothing of.
+    /// On the back button. Not finished tasks, which Home says nothing of.
     private var otherUnreadCount: Int {
-        let shown = otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id)
-        return appState.conversations.count {
+        appState.conversations.count {
             $0.unread && $0.id != conversationId && $0.doneAt == nil && $0.setup != "archived"
-                && !shown.contains($0.id)
         }
     }
 
@@ -241,8 +234,7 @@ public struct ChatView: View {
                 .ignoresSafeArea()
             }
             .overlay {
-                ChatOpeningCover(
-                    isReady: isShown, grace: switchedFrom == nil ? .milliseconds(100) : ChatSwitchFade.longest)
+                ChatOpeningCover(isReady: isShown)
                 if viewModel.loaded && viewModel.displayItems.isEmpty && viewModel.outgoing.isEmpty && !isGenerating
                     && !viewModel.state.isCompacting
                 {
@@ -324,7 +316,7 @@ public struct ChatView: View {
                                 Image(systemName: "arrow.down")
                                     .font(GookoFont.badgeSemibold)
                                 Text(L10n.t("chat.jumpLatest"))
-                                    .font(GookoFont.metaSemibold)
+                                    .font(GookoFont.metaMedium)
                             }
                             .padding(.horizontal, 14)
                             .frame(height: 34)
@@ -373,6 +365,9 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 6) {
+                    if let headerAssistant {
+                        ChatAssistantTitle.Overhang(name: headerAssistant.title)
+                    }
                     if appState.presentedStatus != .connected {
                         HStack(spacing: 10) {
                             if appState.presentedStatus.isTerminalError {
@@ -392,21 +387,9 @@ public struct ChatView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if !appState.presentedStatus.isTerminalError {
-                                Button {
+                                PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise") {
                                     appState.reconnectNow()
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "arrow.clockwise")
-                                            .font(GookoFont.badgeSemibold)
-                                        Text(L10n.t("common.retry"))
-                                            .font(GookoFont.badgeSemibold)
-                                    }
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.leading, 14)
@@ -433,7 +416,6 @@ public struct ChatView: View {
                         ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
                             if stopError != nil { stopError = nil } else { sendError = nil }
                         }
-                        .padding(.horizontal, 16)
                     }
                     if showsQueue {
                         queueDock
@@ -448,7 +430,7 @@ public struct ChatView: View {
                                     .font(GookoFont.secondaryMedium)
                                     .foregroundStyle(.secondary)
                                 Text(batch.questions.first?.header ?? L10n.t("chat.decisionPending"))
-                                    .font(GookoFont.metaSemibold)
+                                    .font(GookoFont.metaMedium)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
@@ -556,8 +538,8 @@ public struct ChatView: View {
                         )
                         .modifier(
                             SharedContentReceiver(
-                                appState: appState, conversationId: conversationId, text: $draftText,
-                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing,
+                                appState: appState, conversationId: conversationId,
+                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing || !isOnScreen,
                                 attach: handlePickedFiles)
                         )
                         .task(
@@ -574,7 +556,6 @@ public struct ChatView: View {
                 .padding(.top, 10)
                 .animation(.snappy(duration: 0.22), value: barsOverComposer)
             }
-            .modifier(ChatSwitchFade(from: switchedFrom, isReady: isShown))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(otherUnreadCount > 0)
             .toolbar {
@@ -584,42 +565,54 @@ public struct ChatView: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    ChatTitleItem(
-                        appState: appState,
-                        conversationId: conversationId,
-                        info: conversationInfo,
-                        assistant: assistantInfo,
-                        title: title,
-                        isReadOnly: isReadOnly,
-                        other: otherAssistant,
-                        onSearch: openHistory,
-                        onLeave: { isInputFocused = false },
-                        onOpenDetail: { showSessionDetail = true }
-                    )
+                    if let assistant = headerAssistant {
+                        ChatAssistantTitle(conversation: assistant, spec: assistantInfo?.avatar)
+                    } else {
+                        ChatHeaderTitlePill(
+                            info: conversationInfo,
+                            title: title,
+                            onTap: conversationInfo?.kind == "session"
+                                ? {
+                                    isInputFocused = false
+                                    showSessionDetail = true
+                                } : nil
+                        )
+                    }
                 }
                 .sharedBackgroundVisibility(.hidden)
-                if let otherAssistant {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ChatSwitchButton(
-                            other: otherAssistant,
-                            spec: appState.assistants.first { $0.conversationId == otherAssistant.id }?.avatar)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: openHistory) { Image(systemName: "magnifyingglass") }
-                            .accessibilityLabel(L10n.t("chat.history.title"))
+                ToolbarItem(placement: .topBarTrailing) {
+                    // Quieter than Back: it is there on every chat and seldom needed.
+                    if conversationInfo?.kind == "session" {
+                        // Its search is in there.
+                        Button {
+                            isInputFocused = false
+                            showSessionDetail = true
+                        } label: {
+                            Text(L10n.t("session.detail.open")).foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                    } else {
+                        Button(action: openHistory) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                        .accessibilityLabel(L10n.t("chat.history.title"))
                     }
                 }
             }
-            .sheet(isPresented: $showSessionDetail) {
+            .sheet(
+                isPresented: $showSessionDetail,
+                onDismiss: {
+                    if searchAfterDetail { openHistory() }
+                    searchAfterDetail = false
+                }
+            ) {
                 if let info = conversationInfo {
                     SessionDetailSheet(
                         appState: appState,
                         conversation: info,
                         onSendPrompt: { prompt in
                             Task { await sendQuickPrompt(prompt) }
-                        }
+                        },
+                        onSearch: { searchAfterDetail = true }
                     )
                 }
             }
@@ -644,23 +637,23 @@ public struct ChatView: View {
                     showDecisionSheet = false
                     return
                 }
-                let newCallId = batch.callId
-                // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
-                if batch.keepsWorking && isInputFocused { return }
-                if !viewModel.anchorHasNewer && autoPresentedDecisionCallId != newCallId {
-                    autoPresentedDecisionCallId = newCallId
-                    isInputFocused = false
-                    showDecisionSheet = true
-                }
+                presentDecisions(batch)
+            }
+            .onAppear(perform: appeared)
+            .onDisappear {
+                isOnScreen = false
+                wasInOlderPart = viewModel.anchorHasNewer
+                // Read by now. A message that did not go is in the draft again, and why stays with it.
+                if !appState.draftStore.hasDraft(for: conversationId) { sendError = nil }
             }
             .task(id: conversationId) {
-                if let seq = initialJumpSeq {
-                    appState.subscribe(conversation: conversationId)
+                // Again each time it comes back on screen.
+                if let seq = appState.openChat(
+                    conversationId, at: initialJumpSeq, isBack: hasOpened, wasInOlderPart: wasInOlderPart)
+                {
                     await jumpToSeq(seq)
-                } else {
-                    appState.exitAnchorMode(conversation: conversationId)
-                    appState.subscribe(conversation: conversationId)
                 }
+                if !Task.isCancelled { hasOpened = true }
                 defer {
                     historyJumpTask?.cancel()
                     appState.unsubscribe(conversation: conversationId)
@@ -672,6 +665,8 @@ public struct ChatView: View {
                 if conversationInfo?.unread == true {
                     appState.markRead(conversation: conversationId)
                 }
+                // One that came while the page was not on screen.
+                if let batch = activePendingDecisions { presentDecisions(batch) }
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3600))
                 }
@@ -697,30 +692,53 @@ public struct ChatView: View {
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
             }
-            .onChange(of: viewModel.queuedMessages) { _, newQueue in
-                queueEditor.reconcile(
-                    queue: newQueue, appState: appState, conversationId: conversationId, draftText: $draftText,
-                    stagedAttachments: $stagedAttachments)
+            .onChange(of: viewModel.queuedMessages) {
+                if isOnScreen { reconcileQueueEdit() }
             }
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
             .onChange(of: isGenerating) { wasGenerating, nowGenerating in
-                if wasGenerating && !nowGenerating && viewModel.loaded {
+                if isOnScreen && wasGenerating && !nowGenerating && viewModel.loaded {
                     turnCompleteHapticTick += 1
                 }
             }
             .onChange(of: viewModel.pendingSecretRequest?.id) { oldId, newId in
-                if newId != nil && newId != oldId { attentionHapticTick += 1 }
+                if isOnScreen && newId != nil && newId != oldId { attentionHapticTick += 1 }
             }
             .onChange(of: activePendingDecisions?.callId) { oldId, newId in
-                if newId != nil && newId != oldId { attentionHapticTick += 1 }
+                if isOnScreen && newId != nil && newId != oldId { attentionHapticTick += 1 }
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: sendHapticTick)
             .sensoryFeedback(.warning, trigger: warningHapticTick)
             .sensoryFeedback(.error, trigger: errorHapticTick)
             .sensoryFeedback(.success, trigger: turnCompleteHapticTick)
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
+    }
+
+    /// The page comes on screen, for the first time or again: from under another page, or as its tab is opened. What it
+    /// shows of the draft may have been written on, or sent, from the other tab.
+    private func appeared() {
+        isOnScreen = true
+        draftText = appState.draftStore.current(draftText, for: composerKey)
+        stagedAttachments = appState.draftStore.attachments(for: composerKey)
+        reconcileQueueEdit()
+    }
+
+    private func reconcileQueueEdit() {
+        queueEditor.reconcile(
+            queue: viewModel.queuedMessages, appState: appState, conversationId: conversationId,
+            draftText: $draftText, stagedAttachments: $stagedAttachments)
+    }
+
+    /// The card comes up by itself, once.
+    private func presentDecisions(_ batch: PendingDecisionBatch) {
+        // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
+        if batch.keepsWorking && isInputFocused { return }
+        guard isOnScreen, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId else { return }
+        viewModel.presentedDecisionCallId = batch.callId
+        isInputFocused = false
+        showDecisionSheet = true
     }
 
     private func openHistory() {
@@ -768,7 +786,7 @@ public struct ChatView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
-                    .font(GookoFont.metaSemibold)
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
                 if !isReadOnly {
@@ -793,12 +811,6 @@ public struct ChatView: View {
 
     // MARK: - Actions
 
-    /// `prompt`: while AI works it does what this person chose (`midTurn`).
-    private enum SendMode: String {
-        case prompt, steer
-        case followUp = "follow_up"
-    }
-
     func fail(_ reason: String) {
         sendError = reason
         errorHapticTick += 1
@@ -807,15 +819,15 @@ public struct ChatView: View {
     /// What is said is about a message, and the composer holds the one whose answer was lost: it goes again under its key.
     private var canRetrySend: Bool {
         stopError == nil
-            && messageRetry.key(
+            && viewModel.sends.message.key(
                 for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
     }
 
     private func retrySend() {
-        Task { await performSend(mode: messageMode) }
+        Task { await performSend(mode: viewModel.sends.messageMode) }
     }
 
-    private func performSend(mode: SendMode) async {
+    private func performSend(mode: ChatSendMode) async {
         let rawDraft = draftText
         let trimmed = rawDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
@@ -826,7 +838,7 @@ public struct ChatView: View {
 
         // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
         let signature = Self.sendSignature(rawDraft, files, quote)
-        let retryKey = messageRetry.key(for: signature)
+        let retryKey = viewModel.sends.message.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
         // the conversation compacts it is drawn waiting.
@@ -838,12 +850,12 @@ public struct ChatView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         isInputFocused = false
         isSending = true
-        messageMode = mode
+        viewModel.sends.messageMode = mode
         sendError = nil
         defer { isSending = false }
         // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
-        // move together now instead of again after the round trip. A failure puts it back through the draft store, so it
-        // is there even if the chat was left meanwhile.
+        // move together now instead of again after the round trip. A failure puts it back through the draft store,
+        // which the composer follows, so it is there even if the chat was left meanwhile.
         if showsAtOnce {
             viewModel.addSending(
                 key: key, text: trimmed, files: files, quote: quote, midTurn: mode == .prompt ? midTurn : mode.rawValue)
@@ -860,7 +872,10 @@ public struct ChatView: View {
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
-            store.setText(text, for: conversationId)
+            store.replaceText(text, for: conversationId)
+            // The store keeps only so much of a very long one; with a queued message open for editing, the composer
+            // shows the draft again once that ends.
+            if isOnScreen, !queueEditor.isEditing { draftText = text }
             if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
@@ -868,10 +883,6 @@ public struct ChatView: View {
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }
-            // With a queued message open for editing, the composer shows the draft again once that ends.
-            guard !queueEditor.isEditing else { return }
-            draftText = text
-            stagedAttachments = store.attachments(for: conversationId)
         }
 
         let optFileIds: [FileInputSpec]? =
@@ -884,7 +895,7 @@ public struct ChatView: View {
             }
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
-        messageRetry.settle(signature, key: key, result)
+        viewModel.sends.message.settle(signature, key: key, result)
         viewModel.removeSending(key: key)
         if let reason = result.failure {
             putBack()
@@ -898,17 +909,17 @@ public struct ChatView: View {
         guard !trimmed.isEmpty, !isSendingQuickPrompt else { return }
         isSendingQuickPrompt = true
         defer { isSendingQuickPrompt = false }
-        await sendAlone(trimmed, retry: $quickPromptRetry)
+        await sendAlone(trimmed, retry: \.quickPrompt)
     }
 
     /// Sends `message` without touching what the person is typing in the composer: a message from there that is still on
     /// its way does not hold it back.
-    private func sendAlone(_ message: String, retry: Binding<RetryKey>) async {
+    private func sendAlone(_ message: String, retry: WritableKeyPath<ChatSends, RetryKey>) async {
         let showsAtOnce = showsSendsAtOnce
         appState.exitAnchorMode(conversation: conversationId)
         sendError = nil
         let seq = viewModel.latestSeq
-        let retryKey = retry.wrappedValue.key(for: message, after: seq)
+        let retryKey = viewModel.sends[keyPath: retry].key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
         if showsAtOnce && retryKey == nil {
@@ -917,7 +928,7 @@ public struct ChatView: View {
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
-        retry.wrappedValue.settle(message, after: seq, key: key, result)
+        viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
         if let reason = result.failure { fail(reason) } else { sendHapticTick += 1 }
     }
@@ -931,7 +942,7 @@ public struct ChatView: View {
         guard !isSendingContinue else { return }
         isSendingContinue = true
         defer { isSendingContinue = false }
-        await sendAlone(L10n.t("common.continue"), retry: $continueRetry)
+        await sendAlone(L10n.t("common.continue"), retry: \.goOn)
     }
 
     private func decisionDraft(for callId: String) -> Binding<DecisionDraft> {
@@ -950,7 +961,7 @@ public struct ChatView: View {
         }
         // The same answers under the key they may have arrived with: the host takes them once.
         let signature = "\(request) \(answers)"
-        let retryKey = answerRetry.key(for: signature)
+        let retryKey = viewModel.sends.answer.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // An answer to a turn that runs is that turn's to take in: no message of its own.
         let startsTurn = viewModel.sendStartsTurn && !viewModel.anchorHasNewer
@@ -967,7 +978,7 @@ public struct ChatView: View {
             defer { isSending = false }
             let result = await appState.sendCommand(
                 conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
-            answerRetry.settle(signature, key: key, result)
+            viewModel.sends.answer.settle(signature, key: key, result)
             viewModel.removeSending(key: key)
             if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
             guard let reason = DecisionDraft.failure(of: result) else { return }

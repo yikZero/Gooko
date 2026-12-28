@@ -79,8 +79,7 @@ extension View {
     }
 }
 
-/// Unified section header style across all insetGrouped lists, forms, and home sections.
-/// Uses concrete `.secondaryLabel` so SwiftUI's plain `Section` header doesn't double-dim hierarchical `.secondary`.
+/// The header of a section in every list and form.
 func gookoSectionHeader(_ title: String) -> some View {
     Text(title)
         .font(GookoFont.metaMedium)
@@ -88,26 +87,57 @@ func gookoSectionHeader(_ title: String) -> some View {
         .textCase(nil)
 }
 
-/// Gooko's plain lists (Home, the task screen, a project, Search) share one rhythm: rows padded alike, faint hairlines
-/// that start where the text does, and headers set the same distance above their rows.
+/// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike with no
+/// line between them, and groups set apart by the space over their header.
 enum GookoList {
-    static let rowPadding: CGFloat = 11
-    static let separator = Color(uiColor: .separator).opacity(0.45)
-    static let headerInsets = EdgeInsets(top: 10, leading: 16, bottom: 4, trailing: 16)
+    static let rowPadding: CGFloat = 9
+    static let rowMinHeight: CGFloat = 46
+    /// The system adds 22 of its own over a header.
+    static let headerInsets = EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16)
 }
 
 extension View {
-    /// A row of a plain list: `separatorFrom` is how far in its hairline starts (where the text does).
-    func gookoListRow(separatorFrom: CGFloat = 0) -> some View {
-        listRowInsets(
-            EdgeInsets(top: GookoList.rowPadding, leading: 16, bottom: GookoList.rowPadding, trailing: 16)
-        )
-        .listRowSeparatorTint(GookoList.separator)
-        .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + separatorFrom }
+    func gookoList() -> some View {
+        listStyle(.plain)
+            .listSectionSpacing(.compact)
+            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListHeaderHeight, 0)
+    }
+
+    /// A row of a plain list. One that opens a page is a `NavigationLink`, one that does something else a `Button` in the
+    /// list's own style: with either the whole row takes the touch and shows it.
+    func gookoListRow() -> some View {
+        frame(minHeight: GookoList.rowMinHeight - 2 * GookoList.rowPadding)
+            .navigationLinkIndicatorVisibility(.hidden)
+            .listRowInsets(
+                EdgeInsets(top: GookoList.rowPadding, leading: 16, bottom: GookoList.rowPadding, trailing: 16)
+            )
+            .listRowSeparator(.hidden)
     }
 }
 
 /// A plain list's section header, set at `GookoList.headerInsets`.
 func gookoListHeader(_ title: String) -> some View {
     gookoSectionHeader(title).listRowInsets(GookoList.headerInsets)
+}
+
+/// The settings and a task's details: the system's grouped list on one ground, without cards or lines. Space sets the
+/// groups apart.
+struct GookoForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        List {
+            Group { content }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+        }
+        .listStyle(.grouped)
+        .listSectionSpacing(20)
+        // The first group starts as far under the bar as the plain lists do.
+        .contentMargins(.top, 8, for: .scrollContent)
+        // The rows' own ground, so none of them stands out as a card.
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+    }
 }

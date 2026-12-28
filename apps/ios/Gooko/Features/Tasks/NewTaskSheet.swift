@@ -1,16 +1,13 @@
 import SwiftUI
 
-/// Optional starting values when opening `NewTaskSheet` (from a project's page, or a conversation).
+/// Optional starting values when opening `NewTaskSheet` (from a project's page).
 struct NewTaskSeed: Identifiable, Equatable {
     let id = UUID()
     var project: String?
-    /// The assistant (its conversation id) it came from: the one that follows it up.
-    var who: String?
 }
 
 /// The one way a task starts: a spacious composer, one flat inline property pill bar (project, worktree), and the
-/// button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the
-/// person's Gooko.
+/// button that starts it. Who follows it up is not asked: the person's Gooko.
 struct NewTaskSheet: View {
     @Bindable var appState: AppState
     let seed: NewTaskSeed
@@ -37,13 +34,6 @@ struct NewTaskSheet: View {
         _text = State(initialValue: appState.draftStore.text(for: ComposerDraftStore.newSessionMessageKey))
     }
 
-    private var lists: [String] {
-        [appState.homeConversationId].compactMap { $0 } + appState.assistants.map(\.conversationId)
-    }
-    /// The assistant that follows up what starts: the one it came from, else the person's Gooko.
-    private var follower: String? {
-        seed.who.flatMap { lists.contains($0) ? $0 : nil } ?? appState.homeConversationId
-    }
     private var project: ProjectInfo? { appState.projects.first { $0.id == projectId } }
     /// What a link asks for, unless a task is being started: then it waits.
     private var asked: NewTaskLink? { busy ? nil : appState.pendingNewTask }
@@ -114,13 +104,6 @@ struct NewTaskSheet: View {
                     }
                     .contentMargins(.horizontal, 20, for: .scrollContent)
 
-                    if let follower, follower != appState.homeConversationId {
-                        Text(L10n.t("tasks.followedBy", appState.taskListName(follower)))
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
-                    }
-
                     if appState.connectionStatus != .connected {
                         Label(L10n.t("tasks.offlineDraftHint"), systemImage: "wifi.slash")
                             .font(GookoFont.meta)
@@ -129,9 +112,7 @@ struct NewTaskSheet: View {
                     }
 
                     if let errorText {
-                        Label(errorText, systemImage: "exclamationmark.circle")
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(errorText)
                             .padding(.horizontal, 20)
                     }
                 }
@@ -144,26 +125,9 @@ struct NewTaskSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheetClose(L10n.t("common.cancel"), busy: busy) { dismiss() }
             .safeAreaInset(edge: .bottom) {
-                let fill = Color(uiColor: ChatPalette.composerActionFill)
-                let label = Color(uiColor: ChatPalette.composerActionIcon)
-                Button {
+                WideButton(title: L10n.t("tasks.startAction"), busy: busy) {
                     Task { await submit() }
-                } label: {
-                    Group {
-                        if busy {
-                            ProgressView().tint(label)
-                        } else {
-                            Text(L10n.t("tasks.startAction"))
-                                .font(GookoFont.secondarySemibold)
-                                .foregroundStyle(canSubmit ? label : label.opacity(0.45))
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: GookoButton.sheetMinHeight)
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.glassProminent)
-                .tint(fill)
                 .disabled(!canSubmit)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
@@ -234,7 +198,7 @@ struct NewTaskSheet: View {
         defer { busy = false }
         do {
             var params: [String: JSONValue] = ["message": .string(typed)]
-            if let follower { params["assistantConversationId"] = .string(follower) }
+            if let home = appState.homeConversationId { params["assistantConversationId"] = .string(home) }
             if let project {
                 params["projectId"] = .string(project.id)
                 if project.hasGit { params["worktree"] = .bool(worktree) }

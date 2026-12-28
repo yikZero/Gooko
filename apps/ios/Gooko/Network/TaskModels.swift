@@ -265,9 +265,6 @@ public enum TaskInbox {
         case running, parked, done
     }
 
-    /// How many suggestions show before a row offers the rest.
-    public static let suggestionsShown = 3
-
     /// The sections of what waits on the person, top to bottom: what they have to do, what is finished and only to be
     /// looked at, new replies.
     public enum Zone: String, CaseIterable, Sendable {

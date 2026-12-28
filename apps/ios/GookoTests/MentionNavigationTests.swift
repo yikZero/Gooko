@@ -41,7 +41,7 @@ struct MentionNavigationTests {
     }
 }
 
-@Suite("Launch and switching")
+@Suite("Launch and leaving")
 struct LaunchNavigationTests {
     @Test(
         "A cold launch opens an assistant over Home, unless a notification or link is opening another, or there is none"
@@ -52,32 +52,16 @@ struct LaunchNavigationTests {
         #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
     }
 
-    @Test("The title menu swaps the conversation on top, so Back still leads where it did and the stack never grows")
-    func switching() {
-        #expect(HomeRoute.switching([.conversation("main")], to: "pip") == [.conversation("pip")])
-        #expect(
-            HomeRoute.switching([.project("app"), .conversation("s1")], to: "pip") == [
-                .project("app"), .conversation("pip"),
-            ])
-        // Already in the stack (a mention went deeper): back to it.
-        #expect(
-            HomeRoute.switching([.conversation("main"), .conversation("pip")], to: "main") == [.conversation("main")])
-        var stack: [HomeRoute] = [.conversation("main")]
-        for target in ["pip", "biscuit", "main", "pip"] {
-            stack = HomeRoute.switching(stack, to: target)
-        }
-        #expect(stack == [.conversation("pip")])
-        // Leaving the chats for another tab: back on this one is its list, under any chain of mentions.
+    @Test("Leaving the chats for another tab: back on this one is its list, under any chain of mentions")
+    func leavingConversations() {
         #expect(HomeRoute.leavingConversations([.conversation("main"), .conversation("pip")]).isEmpty)
         #expect(HomeRoute.leavingConversations([.project("app"), .conversation("s1")]) == [.project("app")])
         #expect(HomeRoute.leavingConversations([.project("site")]) == [.project("site")])
-        // Nothing on top to swap (not reachable from a chat, but total): it opens on top.
-        #expect(HomeRoute.switching([], to: "main") == [.conversation("main")])
     }
 }
 
-@Suite("Chat switcher")
-struct ChatSwitcherTests {
+@Suite("Assistants at launch and on Home")
+struct HomeAssistantsTests {
     private func conv(
         _ id: String, kind: String, updatedAt: Double = 0, setup: String = "ready",
         unread: Bool = false, mark: RowMark? = nil
@@ -89,7 +73,7 @@ struct ChatSwitcherTests {
             lastClientDeviceId: nil, pr: nil, mark: mark)
     }
 
-    @Test("The menu lists the assistants as Home does: Gooko first, then by latest activity, no sessions or archived")
+    @Test("Home lists Gooko first, then by latest activity, no sessions or archived")
     func order() {
         let list = [
             conv("pip", kind: "assistant", updatedAt: 5), conv("s1", kind: "session", updatedAt: 9),
@@ -99,47 +83,27 @@ struct ChatSwitcherTests {
         #expect(list.homeAssistants.map(\.id) == ["main", "biscuit", "pip"])
     }
 
-    @Test(
-        "The app opens on the assistant last talked with; the one before it is the other in its bar, whoever has news")
+    @Test("The app opens on the assistant last talked with, whoever has news")
     func recentAssistants() {
         let assistants = [
             conv("main", kind: "main"), conv("pip", kind: "assistant", updatedAt: 9, unread: true),
             conv("biscuit", kind: "assistant", updatedAt: 1),
         ]
-        func other(_ current: String, _ recent: [String]) -> String? {
-            RecentAssistants.other(than: current, recent: recent, assistants: assistants)?.id
-        }
         var recent: [String] = []
-        // Nothing opened yet: Gooko; beside it the first of the rest.
+        // Nothing opened yet: Gooko.
         #expect(RecentAssistants.launch(recent: recent, assistants: assistants) == "main")
-        #expect(other("main", recent) == "pip")
         for id in ["main", "biscuit"] { recent = RecentAssistants.opening(id, recent) }
         #expect(RecentAssistants.launch(recent: recent, assistants: assistants) == "biscuit")
-        #expect(other("biscuit", recent) == "main")
-        // Back and forth between two; the same before the switch has been noted and after.
-        #expect(other("main", recent) == "biscuit")
+        // Opened again it moves to the front, listed once.
         recent = RecentAssistants.opening("main", recent)
-        #expect(recent == ["main", "biscuit"] && other("main", recent) == "biscuit")
-        // One that is gone is passed over, and alone there is no other.
+        #expect(recent == ["main", "biscuit"])
+        // One that is gone is passed over.
         #expect(RecentAssistants.launch(recent: ["gone", "pip"], assistants: assistants) == "pip")
-        #expect(other("main", ["main", "gone"]) == "pip")
-        #expect(RecentAssistants.other(than: "main", recent: recent, assistants: [assistants[0]]) == nil)
     }
 
-    @Test("One word per assistant: what its mark says, else a draft, and nothing when quiet")
-    func status() {
-        let words: [(RowMark, String)] = [
-            (.needs, "tasks.reason.question"), (.running, "tasks.reason.running"), (.new, "tasks.reason.reply"),
-        ]
-        for (mark, word) in words {
-            let marked = conv("a", kind: "assistant", unread: true, mark: mark)
-            #expect(ChatSwitcherMenu.status(of: marked, hasDraft: true) == L10n.t(word))
-        }
-        // Read here a moment ago, before the server says so: the reply is not new any more, a question still waits.
+    @Test("A reply read here a moment ago is not new any more, a question still waits")
+    func shownMark() {
         #expect(conv("a", kind: "assistant", mark: .new).shownMark == nil)
         #expect(conv("a", kind: "assistant", mark: .needs).shownMark == .needs)
-        let quiet = conv("a", kind: "assistant")
-        #expect(ChatSwitcherMenu.status(of: quiet, hasDraft: true) == L10n.t("chat.switcher.draft"))
-        #expect(ChatSwitcherMenu.status(of: quiet, hasDraft: false) == nil)
     }
 }

@@ -202,6 +202,37 @@ struct SearchTests {
         #expect(vm.latestSeq == 201)
     }
 
+    @Test("A chat opened at a found message goes there once; back from the other tab the part being read stays")
+    @MainActor
+    func goesToAFoundMessageOnce() async {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        await app.handleTransportEvent(.statusChanged(.connected))
+        let vm = app.viewModel(for: "main")
+        #expect(app.openChat("main", at: 11, isBack: false, wasInOlderPart: false) == 11)
+        let older = HistoryAroundResponse(
+            conversation: "main", epoch: 1,
+            entries: (10...13).map { .user(ProjectedUserEntry(seq: $0, id: "u\($0)", text: "message \($0)")) },
+            total: 200, hasOlder: true, hasNewer: true, info: nil)
+        await app.showWindow(older, conversation: "main")
+        app.unsubscribe(conversation: "main")
+
+        #expect(app.openChat("main", at: 11, isBack: true, wasInOlderPart: true) == nil)
+        #expect(vm.anchorHasNewer)
+        app.unsubscribe(conversation: "main")
+        // An older part found in a chat's own history stays as well.
+        #expect(app.openChat("main", at: nil, isBack: true, wasInOlderPart: true) == nil)
+        #expect(vm.anchorHasNewer)
+        app.unsubscribe(conversation: "main")
+        // Not in a page that was at the newest message when the other tab's went to an older part.
+        #expect(app.openChat("main", at: nil, isBack: true, wasInOlderPart: false) == nil)
+        #expect(!vm.anchorHasNewer)
+        app.unsubscribe(conversation: "main")
+        await app.showWindow(older, conversation: "main")
+        // Opened anew it is at the newest message.
+        #expect(app.openChat("main", at: nil, isBack: false, wasInOlderPart: false) == nil)
+        #expect(!vm.anchorHasNewer)
+    }
+
     @Test("ConversationViewModel preserves anchor window against live snapshots and maps seq to display item")
     @MainActor
     func anchorWindowAndSeqMapping() {

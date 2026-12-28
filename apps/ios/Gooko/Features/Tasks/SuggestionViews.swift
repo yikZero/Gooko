@@ -1,17 +1,13 @@
 import SwiftUI
 
-/// What waits to be started on the task screen: what the person asked to have noted, or what a scheduled task or an
+/// What waits to be started (`ToStartView`): what the person asked to have noted, or what a scheduled task or an
 /// assistant noticed. Starting it opens the conversation it becomes; a suggestion is turned down with a reason, a note is
 /// only taken off.
 struct SuggestionsSection: View {
     let title: String
-    /// The ones shown.
     let suggestions: [SuggestionInfo]
-    /// How many more wait behind a row that shows them.
-    var hidden = 0
     let appState: AppState
     let desk: TaskDesk
-    var onShowAll: () -> Void = {}
     let onDetail: (SuggestionInfo) -> Void
     let onOpen: (HomeRoute) -> Void
 
@@ -26,7 +22,6 @@ struct SuggestionsSection: View {
                         suggestion: suggestion,
                         who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
-                .buttonStyle(.pressable)
                 .dimmed(whileWaiting: suggestion.id, on: desk)
                 .gookoListRow()
                 // Not by a swipe all the way: it starts work.
@@ -40,17 +35,6 @@ struct SuggestionsSection: View {
                         SuggestionAnswers(suggestion: suggestion) { desk.request(appState, .suggestionsDismiss, $0) }
                     }
                 }
-            }
-            if hidden > 0 {
-                Button(action: onShowAll) {
-                    Text(L10n.plural("tasks.moreSuggestions", count: hidden))
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .gookoListRow()
             }
         } header: {
             gookoListHeader(title)
@@ -91,29 +75,17 @@ struct SuggestionAnswers: View {
     }
 }
 
-/// A suggestion in the list, set like a task's row: its title, then its project (or whose list it would go on) and why now (failing that,
-/// what was seen). The whole of it is in its card.
+/// A suggestion in the list, set like a task's row: its title, then why now, failing that what was seen, or its project
+/// (or whose list it would go on). The whole of it is in its card.
 struct SuggestionRow: View {
     let suggestion: SuggestionInfo
     var who: String?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let why = [suggestion.why, suggestion.noticed].compactMap { $0 }.first { !$0.isEmpty }
-        let second = [who, why].compactMap { $0 }.joined(separator: " · ")
-        VStack(alignment: .leading, spacing: 3) {
-            Text(suggestion.title)
-                .font(GookoFont.bodyMedium)
-                .foregroundStyle(.primary)
-            if !second.isEmpty {
-                Text(second)
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        let second = [suggestion.why, suggestion.noticed, who].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+        ListRowText(title: suggestion.title, line: second)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }
 
@@ -170,21 +142,21 @@ struct SuggestionDetailSheet: View {
                     }
                     // A refusal is said here, where the person is looking.
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
+                        ProblemText(errorText)
                     }
                     HStack(spacing: 10) {
                         if suggestion.asked == true {
                             Button {
                                 send(.suggestionsDismiss, ["id": .string(opened.id)])
                             } label: {
-                                answerLabel(L10n.t("tasks.remove"))
+                                SheetButtonLabel(title: L10n.t("tasks.remove"))
                             }
                             .buttonStyle(.glass)
                         } else {
                             Menu {
                                 SuggestionAnswers(suggestion: suggestion) { send(.suggestionsDismiss, $0) }
                             } label: {
-                                answerLabel(L10n.t("tasks.suggestion.dismiss"))
+                                SheetButtonLabel(title: L10n.t("tasks.suggestion.dismiss"))
                             }
                             .buttonStyle(.glass)
                         }
@@ -214,13 +186,6 @@ struct SuggestionDetailSheet: View {
         .onChange(of: appState.suggestions.contains { $0.id == opened.id }) { _, waiting in
             if !waiting && !busy { dismiss() }
         }
-    }
-
-    private func answerLabel(_ title: String) -> some View {
-        Text(title)
-            .font(GookoFont.secondarySemibold)
-            .padding(.horizontal, 8)
-            .frame(minHeight: GookoButton.sheetMinHeight)
     }
 
     @ViewBuilder

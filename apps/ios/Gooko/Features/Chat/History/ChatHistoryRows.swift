@@ -40,8 +40,6 @@ struct ChatHistoryMessageRow: View {
 
 /// A file or a link: its mark, its name, and one line about it.
 struct ChatHistoryItemRow<Mark: View>: View {
-    static var textInset: CGFloat { 48 }
-
     let title: String
     let detail: String
     let timestampMs: Double

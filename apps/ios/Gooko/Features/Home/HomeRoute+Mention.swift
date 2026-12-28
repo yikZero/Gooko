@@ -17,21 +17,8 @@ extension HomeRoute {
         return [.conversation(assistantId)]
     }
 
-    /// The stack after switching conversations from a chat's bar: back to the target when it is already in the
-    /// stack, else the conversation on top is swapped for it (switching never grows the stack, and Back still leads
-    /// where it did).
-    static func switching(_ path: [HomeRoute], to target: String) -> [HomeRoute] {
-        let index = path.lastIndex {
-            if case .conversation(let id, _, _) = $0 { return id == target }
-            return false
-        }
-        if let index { return Array(path[...index]) }
-        guard case .conversation = path.last else { return path + [.conversation(target)] }
-        return path.dropLast() + [.conversation(target)]
-    }
-
-    /// A tab's stack once its chat is left for another tab (the title menu): the conversations on top go, so coming back
-    /// to the tab shows its list, not the chat with the tab bar hidden again.
+    /// A tab's stack once its chat is left for another tab (a link to the inbox): the conversations on top go, so coming back
+    /// to the tab shows its list.
     static func leavingConversations(_ path: [HomeRoute]) -> [HomeRoute] {
         var path = path
         while case .conversation = path.last { path.removeLast() }

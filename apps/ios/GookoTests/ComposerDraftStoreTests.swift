@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 import Testing
 @testable import Gooko
@@ -46,6 +47,105 @@ struct ComposerDraftStoreTests {
         #expect(store.text(for: "main") == "second")
 
         store.clearSubmitted(for: "main", expectedText: "second", submittedAttachmentIds: [])
+        #expect(!store.hasDraft(for: "main"))
+    }
+
+    @Observable
+    final class Composer {
+        var text = ""
+        var staged: [StagedAttachment] = []
+    }
+
+    @Observable
+    final class Shown {
+        var draft: String
+        init(_ draft: String) { self.draft = draft }
+    }
+
+    struct TwoPages: View {
+        let store: ComposerDraftStore
+        @Bindable var home: Composer
+        @Bindable var inbox: Composer
+        let shown: Shown
+
+        var body: some View {
+            VStack {
+                Text(home.text).syncComposerDraft(
+                    store: store, conversationId: shown.draft, text: $home.text, stagedAttachments: $home.staged,
+                    isInputFocused: false)
+                Text(inbox.text).syncComposerDraft(
+                    store: store, conversationId: shown.draft, text: $inbox.text, stagedAttachments: $inbox.staged,
+                    isInputFocused: false)
+            }
+        }
+    }
+
+    @Test(
+        "A message sent from one page of a chat leaves the composer of its other page too, and one put back is in both")
+    func composersOfOneChatAgree() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        let file = StagedAttachment(name: "photo.jpg", byteSize: 3)
+        store.setText("Ship it", for: "s-1")
+        store.setAttachments([file], for: "s-1")
+        let (home, inbox) = (Composer(), Composer())
+        for page in [home, inbox] { (page.text, page.staged) = ("Ship it", [file]) }
+
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: Shown("s-1")))
+        defer { window.isHidden = true }
+
+        inbox.text = ""
+        store.clearSubmitted(for: "s-1", expectedText: "Ship it", submittedAttachmentIds: [file.id])
+        await waitUntil { home.text.isEmpty && home.staged.isEmpty }
+        #expect(store.attachments(for: "s-1").isEmpty)
+
+        store.replaceText("Ship it", for: "s-1")
+        await waitUntil { home.text == "Ship it" && inbox.text == "Ship it" }
+    }
+
+    @Test("When the edit of a queued message ends on one page of a chat, its other page shows the draft again too")
+    func bothPagesLeaveAnEdit() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        let (home, inbox, shown) = (Composer(), Composer(), Shown(ComposerDraftStore.queueEditKey("s-1")))
+        store.setText("the queued message", for: shown.draft)
+        for page in [home, inbox] { page.text = "the queued message" }
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: shown))
+        defer { window.isHidden = true }
+
+        store.clear(for: shown.draft)
+        inbox.text = ""
+        shown.draft = "s-1"
+        await waitUntil { home.text.isEmpty }
+        #expect(store.text(for: "s-1").isEmpty)
+    }
+
+    private func show(_ pages: TwoPages) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: pages)
+        window.makeKeyAndVisible()
+        window.rootViewController?.view.layoutIfNeeded()
+        return window
+    }
+
+    @Test("A composer that comes back on screen shows the draft as it is now, and keeps what the draft does not hold")
+    func composerComesBack() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        store.setText("written in the inbox", for: "main")
+        #expect(store.current("as it was on Home", for: "main") == "written in the inbox")
+        store.clear(for: "main")
+        #expect(store.current("as it was on Home", for: "main").isEmpty)
+        // A blank line, or the end of a very long text, is only on screen.
+        #expect(store.current("\n", for: "main") == "\n")
+        let long = String(repeating: "a", count: 70_000)
+        store.setText(long, for: "main")
+        #expect(store.current(long, for: "main") == long)
+        store.clearSubmitted(for: "main", expectedText: long, submittedAttachmentIds: [])
         #expect(!store.hasDraft(for: "main"))
     }
 

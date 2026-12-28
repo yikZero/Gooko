@@ -29,7 +29,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 ## Typography (Apple HIG Dynamic Type)
 
 - SwiftUI views use `GookoFont` (`apps/ios/Gooko/App/AppTypography.swift`): `hero` (`.largeTitle`), `body` (`.body`,
-  17pt), `secondary` (`.subheadline`, 15pt), `meta` (`.footnote`, 13pt), `badge` (`.caption`, 12pt). Use `*Digits` /
+  17pt), `secondary` (`.subheadline`, 15pt), `meta` (`.footnote`, 13pt), `badge` (`.caption`, 12pt). Which text takes
+  which size and weight is the table at the top of that file: the same kind of text is set the same on every page. Use `*Digits` /
   `.monospacedDigit()` on timestamps, latencies, and counters so ticking numbers never jitter layout.
 - Chat UIKit/CoreText uses `ChatTypography` (`apps/ios/Gooko/Features/Chat/List/ChatTypography.swift`): `.callout`
   (16pt, capped at 26pt) for prose, bubbles, and blockquotes; 15pt for tables; 14pt scaled mono for inline code and code
@@ -39,6 +40,19 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   heights from `font.lineHeight` (never hardcode heights that clip at Accessibility text sizes).
 
 ## Controls, Hit Targets, and Alignment
+
+- Look here before drawing one by hand. What is drawn a second time becomes one of these:
+
+  | For | Use |
+  | --- | --- |
+  | The main button of a sheet or page; one beside it | `WideButton`; `SheetButtonLabel` in `.buttonStyle(.glass)` (`App/Controls.swift`) |
+  | A small capsule in a row or card: gray, ink, or red words for what destroys; with a spinner | `PillButton`, `PillButtonStyle` for other contents (`App/Controls.swift`) |
+  | A quiet icon to tap; a word on gray; a secret being typed | `IconButton`, `TagLabel`, `SecretValueField` (`App/Controls.swift`) |
+  | A line docked over the composer | `ComposerNotice` (`App/Controls.swift`) |
+  | A settings row: icon and name, name and hint, name and value | `SettingsRowLabel` (`RowIcon`), `RowText`, `ValueRow` (`App/Rows.swift`) |
+  | A row of a plain list: a name over one line about it | `ListRowText` (`App/Rows.swift`) |
+  | A dot beside a state's words | `StatusDot` (`App/Rows.swift`); what asks for the person: `AlertDot` |
+  | Loading, not loaded, what went wrong | `LoadingRow`, `LoadRetryRow`, `ProblemText` (`App/ScreenLoading.swift`) |
 
 - Use `GookoButton` (`apps/ios/Gooko/App/Interaction.swift`) for consistent heights: `heroMinHeight` (36pt in
   `.glassProminent`), `sheetMinHeight` (32pt in sheet action bars), `pillMinHeight` (30pt for inline capsules).
@@ -53,9 +67,12 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   neighboring chips never jump sideways).
 - Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
   double-dimming).
-- Alignment axis: navigation large titles, headers, home avatars, and avatar-free session rows align flush at `16pt` on both edges:
-  nothing stands left of a title. A row's mark ends its second line (`RowMarkView`), which is as tall as that line at every
-  Dynamic Type size.
+- Alignment axis: section headings, home avatars, rows and the composer start and end `16pt` from the screen's edges:
+  nothing stands left of a title. A row's mark (`RowMarkView`), count or value is at its end, in one column down the list.
+- Lists have no lines between rows and no cards: `.gookoList()` with `.gookoListRow()` for Home, the inbox, search and a
+  project, `GookoForm` for settings and sheets. Groups are kept apart by white space, titles stand in the bar (inline).
+- The app's own bar (`HomeBar`) is at the bottom of every page, chats included. Its room is part of the safe area, so a
+  page does nothing for it; do not put a second bar or a `.tabBar` toolbar there.
 
 ## Contrast, Motion, and Copy
 
@@ -67,10 +84,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm colors:gen`). Never `.blue`, `.orange`, `.green`, `.red`,
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
-  and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`), or `.alertDot(_:diameter:)` on a
-  picture that is a button (`docs/design-system.md` §3). Running state uses `RunningSpinner`. Keep PR status
-  calm via `PrStatusTag` (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state
-  word (only `failed` tints it, amber).
+  and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).
+  Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size

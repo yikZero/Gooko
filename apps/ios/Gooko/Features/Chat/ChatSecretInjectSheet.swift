@@ -14,7 +14,6 @@ struct ChatSecretInjectSheet: View {
     @State private var value = ""
     @State private var label: String
     @State private var scope: SecretScope
-    @State private var revealed = false
     @State private var busy = false
     @State private var authorizingName: String?
     @State private var errorMessage: String?
@@ -82,20 +81,13 @@ struct ChatSecretInjectSheet: View {
                                         .font(GookoFont.metaMedium)
                                         .foregroundStyle(.secondary)
                                 } else {
-                                    Button {
+                                    PillButton(
+                                        title: L10n.t("secrets.inject.authorizeSession"),
+                                        busy: authorizingName == item.name
+                                    ) {
                                         Task { await authorizeExisting(item.name, conversationId: conversationId) }
-                                    } label: {
-                                        if authorizingName == item.name {
-                                            ProgressView().controlSize(.mini)
-                                        } else {
-                                            Text(L10n.t("secrets.inject.authorizeSession"))
-                                                .font(GookoFont.metaMedium)
-                                        }
                                     }
-                                    .buttonStyle(.bordered)
-                                    .buttonBorderShape(.capsule)
-                                    .controlSize(.small)
-                                    .disabled(busy || authorizingName != nil)
+                                    .disabled(busy || (authorizingName != nil && authorizingName != item.name))
                                 }
                             }
                         }
@@ -104,12 +96,7 @@ struct ChatSecretInjectSheet: View {
                     }
                 } else if conversationId != nil && snapshot == nil && loadingSnapshot {
                     Section {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(L10n.t("common.loading"))
-                                .font(GookoFont.secondary)
-                                .foregroundStyle(.secondary)
-                        }
+                        LoadingRow()
                     }
                 } else if conversationId != nil && snapshot == nil {
                     Section {
@@ -124,30 +111,8 @@ struct ChatSecretInjectSheet: View {
                         .autocorrectionDisabled()
                         .disabled(lockName || busy)
 
-                    HStack(spacing: 8) {
-                        Group {
-                            if revealed {
-                                TextField(L10n.t("secrets.inject.valuePlaceholder"), text: $value)
-                            } else {
-                                SecureField(L10n.t("secrets.inject.valuePlaceholder"), text: $value)
-                            }
-                        }
-                        .font(GookoFont.secondaryMono)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    SecretValueField(placeholder: L10n.t("secrets.inject.valuePlaceholder"), text: $value)
                         .disabled(busy)
-
-                        Button {
-                            revealed.toggle()
-                        } label: {
-                            Image(systemName: revealed ? "eye.slash" : "eye")
-                                .font(GookoFont.body)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            revealed ? L10n.t("secrets.card.hideA11y") : L10n.t("secrets.card.showA11y"))
-                    }
 
                     TextField(L10n.t("secrets.inject.labelPlaceholder"), text: $label)
                         .font(GookoFont.body)
@@ -159,9 +124,7 @@ struct ChatSecretInjectSheet: View {
                     )
                 } footer: {
                     if !name.isEmpty && !isValidName {
-                        Text(L10n.t("secrets.inject.nameRule"))
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(L10n.t("secrets.inject.nameRule"))
                     } else {
                         Text(L10n.t("secrets.inject.securityNote"))
                             .font(GookoFont.meta)
@@ -184,9 +147,7 @@ struct ChatSecretInjectSheet: View {
 
                 if let errorMessage {
                     Section {
-                        Text(errorMessage)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(errorMessage)
                     }
                 }
             }

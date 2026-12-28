@@ -150,7 +150,7 @@ struct PairingCodeSheet: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 // In ink: a typo or a computer that is off is no danger.
-                if let codeProblem { Text(codeProblem).foregroundStyle(Color.primary) }
+                if let codeProblem { ProblemText(codeProblem) }
                 quietButton(L10n.t("pairing.paste"), action: paste).disabled(appState.isPairing)
             }
             .font(GookoFont.meta)
@@ -181,7 +181,7 @@ struct PairingCodeSheet: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let addressProblem {
-                    Text(addressProblem).foregroundStyle(Color.primary)
+                    ProblemText(addressProblem)
                 }
                 if nearby.denied {
                     localNetworkDenied
@@ -235,7 +235,7 @@ struct PairingCodeSheet: View {
             gookoSectionHeader(L10n.t("pairing.nearby"))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                if let addressProblem { Text(addressProblem).foregroundStyle(Color.primary) }
+                if let addressProblem { ProblemText(addressProblem) }
                 if nearby.denied { localNetworkDenied }
                 quietButton(L10n.t("pairing.addressByHand")) {
                     typedAddress = ""
@@ -272,27 +272,10 @@ struct PairingCodeSheet: View {
     }
 
     private var connectButton: some View {
-        let label = Color(uiColor: ChatPalette.composerActionIcon)
-        return Button(action: connect) {
-            Group {
-                if appState.isPairing {
-                    ProgressView().tint(label)
-                } else {
-                    Text(L10n.t("pairing.confirmConnect"))
-                        .font(GookoFont.secondarySemibold)
-                        .foregroundStyle(ready ? label : Color.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: GookoButton.sheetMinHeight)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.glassProminent)
-        .tint(Color(uiColor: ChatPalette.composerActionFill))
-        .disabled(!ready)
-        .accessibilityLabel(L10n.t("pairing.confirmConnect"))
-        .padding(.horizontal, 20)
-        .padding(.bottom, 12)
+        WideButton(title: L10n.t("pairing.confirmConnect"), busy: appState.isPairing, action: connect)
+            .disabled(!ready)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
     }
 
     private func quietButton(_ label: String, action: @escaping () -> Void) -> some View {

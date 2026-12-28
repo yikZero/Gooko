@@ -18,7 +18,7 @@ struct DataExportView: View {
     private var isReady: Bool { if case .ready = offer { true } else { false } }
 
     var body: some View {
-        List {
+        GookoForm {
             Section {
                 switch offer {
                 case .loading:
@@ -36,7 +36,6 @@ struct DataExportView: View {
                 Text("\(L10n.t("export.hint"))\n\n\(L10n.t("export.keepOpen"))").font(GookoFont.meta)
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("export.title"))
         .navigationBarTitleDisplayMode(.inline)
         .loads(appState, isLoaded: isReady) { await look() }
@@ -44,10 +43,7 @@ struct DataExportView: View {
 
     private func filesToggle(_ bytes: Int64) -> some View {
         Toggle(isOn: $withFiles) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.t("export.withFiles")).font(GookoFont.body)
-                Text(FileSize.text(bytes)).font(GookoFont.meta).foregroundStyle(.secondary)
-            }
+            RowText(title: L10n.t("export.withFiles"), hint: FileSize.text(bytes))
         }
     }
 

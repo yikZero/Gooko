@@ -62,6 +62,7 @@ export interface SearchQueryInput {
   readonly site?: string;
   readonly role?: "user" | "assistant";
   readonly sinceMs?: number;
+  /** How many of each kind at most (20 unless said, 200 at most). */
   readonly limit?: number;
   /** Only this person's conversations (src/access.ts: everyone searches their own). */
   readonly userId?: string;
@@ -1049,7 +1050,7 @@ export class SearchIndex {
       }
       // Open ones first, so they are not buried under the finished, nor cut off with them.
       scored.sort((a, b) => Number(a.finished) - Number(b.finished) || b.score - a.score || b.hit.updatedAt - a.hit.updatedAt);
-      for (const item of scored.slice(0, Math.min(limit, 12))) conversations.push(item.hit);
+      for (const item of scored.slice(0, limit)) conversations.push(item.hit);
     }
 
     // 2. Structured entities (PR / Ticket / Link / File), deduped by (kind, key) keeping the newest occurrence + richest metadata.
@@ -1128,26 +1129,35 @@ export class SearchIndex {
         const columns = `e.kind, e.key, e.title, e.subtitle, e.url, e.icon_kind, e.meta_json,
                    e.conversation_id, e.seq, e.entry_id, e.timestamp_ms,
                    c.title AS conv_title, c.kind AS conv_kind, c.project AS conv_project, c.status AS conv_status`;
-        const rows = (
-          entityFtsMatch
-            ? this.#stmt(`
-            SELECT ${columns}
-            FROM search_entities_fts
+        const from = entityFtsMatch
+          ? `search_entities_fts
             JOIN search_entities e ON e.id = search_entities_fts.rowid
             JOIN conversations c ON c.id = e.conversation_id
-            WHERE search_entities_fts MATCH ? AND ${likeWhere.join(" AND ")}
-            ORDER BY e.timestamp_ms DESC
-            LIMIT 250
-          `).all(entityFtsMatch, ...likeArgs)
-            : this.#stmt(`
-            SELECT ${columns}
-            FROM search_entities e
+            WHERE search_entities_fts MATCH ? AND ${likeWhere.join(" AND ")}`
+          : `search_entities e
             JOIN conversations c ON c.id = e.conversation_id
-            WHERE ${likeWhere.join(" AND ")}
+            WHERE ${likeWhere.join(" AND ")}`;
+        // The newest of each kind, so that many of one do not leave out another; with nothing typed the newest of all,
+        // which the index on the time gives without a sort.
+        const sql =
+          rawQuery.length > 0 && entityKinds.length > 1
+            ? `
+            SELECT * FROM (
+              SELECT ${columns}, ROW_NUMBER() OVER (PARTITION BY e.kind ORDER BY e.timestamp_ms DESC) AS nth
+              FROM ${from}
+            )
+            WHERE nth <= ?
+            ORDER BY timestamp_ms DESC
+          `
+            : `
+            SELECT ${columns}
+            FROM ${from}
             ORDER BY e.timestamp_ms DESC
-            LIMIT 250
-          `).all(...likeArgs)
-        ) as EntityRow[];
+            LIMIT ?
+          `;
+        // More than are shown: one that was mentioned many times is many rows.
+        const rowCap = Math.max(250, limit * 5);
+        const rows = this.#stmt(sql).all(...(entityFtsMatch ? [entityFtsMatch] : []), ...likeArgs, rowCap) as EntityRow[];
 
         const grouped = new Map<string, { hit: SearchEntityHit; score: number }>();
         // The session's own pull request as its row shows it now; another one as it was last stored.
@@ -1224,7 +1234,13 @@ export class SearchIndex {
         }
 
         const sortedEntities = [...grouped.values()].sort((a, b) => b.score - a.score || b.hit.timestampMs - a.hit.timestampMs);
-        for (const item of sortedEntities.slice(0, Math.min(limit, 50))) entities.push(item.hit);
+        const taken = new Map<SearchEntityKind, number>();
+        for (const { hit } of sortedEntities) {
+          const nth = (taken.get(hit.kind) ?? 0) + 1;
+          if (nth > limit) continue;
+          taken.set(hit.kind, nth);
+          entities.push(hit);
+        }
       }
     }
 

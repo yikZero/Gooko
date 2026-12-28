@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The one mark at the end of a row's second line, under its time: a dot for what asks for the person (`AlertTone`), a
-/// spinner for work under way. As wide for each, so marks down a list stand in one column, and as tall as the line it ends.
-/// Drawn only: its row says it in words (`accessibilityValue`).
+/// The one mark at the end of a row: a dot for what asks for the person (`AlertTone`), a spinner for work under way. As
+/// wide for each, so marks down a list stand in one column. Drawn only: its row says it in words (`accessibilityValue`).
 struct RowMarkView: View {
     nonisolated static let width: CGFloat = 12
 
@@ -10,7 +9,6 @@ struct RowMarkView: View {
 
     var body: some View {
         ZStack {
-            Text(verbatim: " ").font(GookoFont.secondary).hidden()
             if let tone = mark.alert {
                 AlertDot(tone: tone)
             } else if mark == .running {
@@ -19,17 +17,6 @@ struct RowMarkView: View {
         }
         .frame(width: Self.width)
         .accessibilityHidden(true)
-    }
-}
-
-extension View {
-    /// A row's second line, with its mark at the end.
-    func endingIn(_ mark: RowMark?) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            self
-            Spacer(minLength: 0)
-            if let mark { RowMarkView(mark: mark) }
-        }
     }
 }
 

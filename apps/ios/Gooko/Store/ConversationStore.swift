@@ -27,6 +27,14 @@ public final class ConversationViewModel {
     /// The card whose answers are on their way, which can be long while offline: not asked again meanwhile, also when the
     /// chat was left and opened again.
     var answeringCallId: String?
+    /// The card that has come up by itself: once, on whichever page of this conversation is on screen.
+    var presentedDecisionCallId: String?
+    var sends = ChatSends()
+    /// The edit of a queued message, which each page of this conversation shows in its composer.
+    let queueEditor = ChatQueueEditor()
+    /// Something of the person's that is nowhere else: an open edit, or the key a message whose answer was lost has to go
+    /// again under, not to be there twice.
+    var holdsUnsaved: Bool { queueEditor.isEditing || sends.hasLost }
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []
