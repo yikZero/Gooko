@@ -33,15 +33,15 @@ export function Breadcrumb({ items, className, xstyle, "aria-label": ariaLabel, 
                 </span>
               )}
               {current ? (
-                <span {...stylex.props(styles.crumb, styles.current)} aria-current="page" title={item.label}>
+                <span {...stylex.props(styles.crumb, styles.current)} aria-current="page">
                   <span {...stylex.props(styles.label)}>{item.label}</span>
                 </span>
               ) : item.onClick ? (
-                <button type="button" {...stylex.props(styles.crumb, styles.link)} onClick={item.onClick} title={item.label}>
+                <button type="button" {...stylex.props(styles.crumb, styles.link)} onClick={item.onClick}>
                   <span {...stylex.props(styles.label, styles.labelShort)}>{item.label}</span>
                 </button>
               ) : (
-                <span {...stylex.props(styles.crumb)} title={item.label}>
+                <span {...stylex.props(styles.crumb)}>
                   <span {...stylex.props(styles.label, styles.labelShort)}>{item.label}</span>
                 </span>
               )}

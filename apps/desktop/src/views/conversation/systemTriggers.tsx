@@ -28,9 +28,7 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
       {job.command && <pre {...stylex.props(styles.code)}>{job.command}</pre>}
       {job.logPath && (
         <div {...stylex.props(styles.pathRow)}>
-          <span {...stylex.props(styles.pathText)} title={job.logPath}>
-            {job.logPath}
-          </span>
+          <span {...stylex.props(styles.pathText)}>{job.logPath}</span>
           <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
         </div>
       )}

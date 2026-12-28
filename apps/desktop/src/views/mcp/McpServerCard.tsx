@@ -223,9 +223,7 @@ export const McpServerCard = memo(function McpServerCard({
       }
     >
       <div {...stylex.props(styles.drawerMeta)}>
-        <span {...stylex.props(sharedStyles.mono, styles.drawerEndpoint)} title={summary}>
-          {summary}
-        </span>
+        <span {...stylex.props(sharedStyles.mono, styles.drawerEndpoint)}>{summary}</span>
         <CopyButton value={summary} label={t("composer.copy")} />
       </div>
 
@@ -284,14 +282,8 @@ export const McpServerCard = memo(function McpServerCard({
                 return (
                   <CardRow key={tool.name} xstyle={styles.toolRow}>
                     <span {...stylex.props(styles.toolMeta)}>
-                      <span {...stylex.props(styles.toolName, exposure === "hidden" && styles.toolNameHidden)} title={tool.name}>
-                        {tool.name}
-                      </span>
-                      {tool.description && (
-                        <span {...stylex.props(styles.toolDesc)} title={tool.description}>
-                          {tool.description}
-                        </span>
-                      )}
+                      <span {...stylex.props(styles.toolName, exposure === "hidden" && styles.toolNameHidden)}>{tool.name}</span>
+                      {tool.description && <span {...stylex.props(styles.toolDesc)}>{tool.description}</span>}
                     </span>
                     {mode && <span {...stylex.props(styles.toolMode)}>{mode}</span>}
                     <Switch

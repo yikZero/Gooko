@@ -538,6 +538,7 @@
   "media.defaultApp": "Default app",
   "media.revealInFinder": "Reveal in Finder",
   "media.openInAppFailed": "Couldn’t open file",
+  "media.dragFailed": "Couldn’t get file",
   "media.preview": "Preview",
   "media.openWith": "Open with",
   "media.viewSource": "Source",

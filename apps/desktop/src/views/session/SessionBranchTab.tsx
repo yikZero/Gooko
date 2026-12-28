@@ -205,7 +205,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                 </Tooltip>
               </div>
               {pr.title && (
-                <a {...stylex.props(sessionStyles.prCardTitle)} href={pr.url} target="_blank" rel="noreferrer" title={pr.title}>
+                <a {...stylex.props(sessionStyles.prCardTitle)} href={pr.url} target="_blank" rel="noreferrer">
                   {pr.title}
                 </a>
               )}
@@ -265,13 +265,11 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                             }
                           />
                           {chk.url ? (
-                            <a {...stylex.props(sessionStyles.prChecksLink)} href={chk.url} target="_blank" rel="noreferrer" title={chk.name}>
+                            <a {...stylex.props(sessionStyles.prChecksLink)} href={chk.url} target="_blank" rel="noreferrer">
                               {chk.name}
                             </a>
                           ) : (
-                            <span {...stylex.props(sessionStyles.prChecksName)} title={chk.name}>
-                              {chk.name}
-                            </span>
+                            <span {...stylex.props(sessionStyles.prChecksName)}>{chk.name}</span>
                           )}
                         </li>
                       ))}
@@ -369,7 +367,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             {branch && (
               <CardRow xstyle={[rowHoverMarker, sessionStyles.inspectorRow]}>
                 <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.branch")}</span>
-                <span {...stylex.props(sessionStyles.inspectorVal)} title={branch}>
+                <span {...stylex.props(sessionStyles.inspectorVal)}>
                   <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{branch}</span>
                   <span {...stylex.props(sessionStyles.inspectorValIcons)}>
                     <CopyButton value={branch} label={t("session.copyBranch")} />
@@ -380,7 +378,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             {data?.base && (
               <CardRow xstyle={[rowHoverMarker, sessionStyles.inspectorRow]}>
                 <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.base")}</span>
-                <span {...stylex.props(sessionStyles.inspectorVal)} title={data.base}>
+                <span {...stylex.props(sessionStyles.inspectorVal)}>
                   <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{data.base}</span>
                   {(aheadCount > 0 || behindCount > 0) && (
                     <span {...stylex.props(sharedStyles.mono, sessionStyles.kvDelta)}>
@@ -411,7 +409,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             )}
             <CardRow xstyle={[rowHoverMarker, sessionStyles.inspectorRow]}>
               <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.path")}</span>
-              <span {...stylex.props(sessionStyles.inspectorVal)} title={activePath}>
+              <span {...stylex.props(sessionStyles.inspectorVal)}>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{activePath ? shortHome(activePath) : "—"}</span>
                 {activePath && (
                   <span {...stylex.props(sessionStyles.inspectorValIcons)}>
@@ -462,7 +460,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             {git?.lastCommit && trailCommits.length === 0 && (
               <CardRow xstyle={[sessionStyles.inspectorRow, sessionStyles.inspectorRowTop]}>
                 <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.lastCommit")}</span>
-                <span {...stylex.props(sessionStyles.inspectorVal, sessionStyles.inspectorValCommit)} title={git.lastCommit}>
+                <span {...stylex.props(sessionStyles.inspectorVal, sessionStyles.inspectorValCommit)}>
                   {git.head && <code {...stylex.props(sessionStyles.commitHashChip)}>{git.head}</code>}
                   <span {...stylex.props(sessionStyles.clamp)}>{git.lastCommit}</span>
                 </span>
@@ -510,7 +508,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
           </div>
           <Card flush>
             {standaloneExtraDirs.map((dir) => (
-              <CardRow key={dir} xstyle={sessionStyles.inspectorRow} title={dir}>
+              <CardRow key={dir} xstyle={sessionStyles.inspectorRow}>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{shortHome(dir)}</span>
               </CardRow>
             ))}

@@ -29,6 +29,9 @@ export function sourceUrls(source: FileSource): string[] {
   return [source.url, live, kept].filter((url): url is string => Boolean(url));
 }
 
+/** The file itself to give away, where it can be; none for one shown by `url`, as the file at its path may have changed since. */
+export const liveFilePath = (source: FileSource): string | undefined => (source.url ? undefined : source.path);
+
 /** The message of a failed `gooko-file://` answer. */
 export async function fileErrorMessage(res: Response): Promise<string> {
   return answeredError(await res.text().catch(() => "")) || `HTTP ${res.status}`;

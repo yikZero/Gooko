@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { BrowserWindow, Shell } from "electron";
+import type { BrowserWindow, NativeImage, Shell } from "electron";
 import { filePreviewKind } from "../../../src/shared/file-preview.ts";
 import blockedOpenExts from "./blocked-open-exts.json" with { type: "json" };
 import { createFileAppsLookup, fileAppBundleIds } from "./file-apps.ts";
@@ -62,6 +62,9 @@ export interface OsBridgeDeps {
   thirdPartyNotices: () => string | undefined;
   /** The window Quick Look opens over. */
   getWindow: () => Pick<BrowserWindow, "previewFile"> | undefined;
+  /** Starts the system's drag of a file, with this picture under the pointer. */
+  startDrag: (file: string, icon: NativeImage) => void;
+  dragIcon: (file: string) => Promise<NativeImage>;
   copies: FileCopies;
   macAppIcons: () => Promise<MacAppIcons>;
 }
@@ -93,6 +96,8 @@ export function registerOsBridge({
   isLoopbackHost,
   thirdPartyNotices,
   getWindow,
+  startDrag,
+  dragIcon,
   copies,
   macAppIcons,
 }: OsBridgeDeps) {
@@ -108,6 +113,12 @@ export function registerOsBridge({
     });
   const tellProgress = (event: IpcSenderEvent) => (progress: FileProgress) => answerIpcEvent(event.sender, "gooko:fileProgress", progress);
 
+  /** This Mac's own file at the path, unless it is a kept blob. */
+  const ownFile = (targetPath: unknown): string | undefined => {
+    const file = typeof targetPath === "string" ? outsideStore(targetPath)?.real : undefined;
+    return file && fs.statSync(file).isFile() ? file : undefined;
+  };
+
   /**
    * The file a Quick Look or "Open with" call names: a path when the server is on this Mac, else a copy. `allowed` is
    * asked about the name whose extension the app will go by.
@@ -115,8 +126,8 @@ export function registerOsBridge({
   async function targetFile(event: IpcSenderEvent, raw: unknown, isLocal: boolean, allowed: (name: string) => boolean) {
     const targetPath = raw && typeof raw === "object" && "path" in raw ? raw.path : undefined;
     if (targetPath === undefined) return await copies.copy(raw, allowed, tellProgress(event));
-    const file = isLocal && typeof targetPath === "string" ? outsideStore(targetPath)?.real : undefined;
-    return file && fs.statSync(file).isFile() && allowed(path.basename(file)) ? { file, name: path.basename(String(targetPath)) } : undefined;
+    const file = isLocal ? ownFile(targetPath) : undefined;
+    return file && allowed(path.basename(file)) ? { file, name: path.basename(String(targetPath)) } : undefined;
   }
 
   const asked = handleIpc(ipcMain, {
@@ -273,6 +284,22 @@ export function registerOsBridge({
       } catch {
         return false;
       }
+    },
+
+    // Any kind of file, as for a download: the person's own hand says where it goes, and nothing is run.
+    "gooko:dragFile": async (event, file) => {
+      if (!trusted(event)) return false;
+      let own: string | undefined;
+      try {
+        // One that is gone falls back to the copy kept with its message.
+        if (isLocalSession() && file && typeof file === "object" && "path" in file) own = ownFile(file.path);
+      } catch {}
+      return await copies.drag(file, own, tellProgress(event), async (dragged, signal) => {
+        const icon = await dragIcon(dragged);
+        // Let go meanwhile: a drag with no button held would stick to the pointer.
+        signal.throwIfAborted();
+        startDrag(dragged, icon);
+      });
     },
   });
   const told = onIpc(ipcMain, {

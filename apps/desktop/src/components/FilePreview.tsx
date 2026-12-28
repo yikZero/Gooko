@@ -81,9 +81,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
       closeLabel={t("common.close")}
       footer={
         <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(sharedStyles.mono, styles.path)} title={where}>
-            {where}
-          </span>
+          <span {...stylex.props(sharedStyles.mono, styles.path)}>{where}</span>
           {source.path && <CopyButton value={source.path} label={t("media.copyPath")} />}
           <div {...stylex.props(styles.actions)}>
             {openItems.length > 0 && (

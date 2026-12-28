@@ -76,11 +76,11 @@ export function TaskRow({
     <li {...stylex.props(stylex.defaultMarker(), rowStyles.row)}>
       <button type="button" data-inbox-row="" onClick={onOpen} {...stylex.props(rowStyles.main, held && rowStyles.mainOn)}>
         <span {...stylex.props(rowStyles.text)}>
-          <span dir="auto" title={task.title} {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
+          <span dir="auto" {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
             {task.title}
           </span>
           {second && (
-            <span dir="auto" title={second} {...stylex.props(rowStyles.second)}>
+            <span dir="auto" {...stylex.props(rowStyles.second)}>
               {second}
             </span>
           )}

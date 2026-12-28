@@ -37,6 +37,9 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - Enter and exit: `away(s)` from `floating.tsx` is true while starting or ending; pair it with
   `floatingStyles.away`. Popups use `floatingStyles.surface`, rows `floatingStyles.row`, and `<Glide />` as the
   list's first child for the highlight that glides between rows.
+- A cut text ("…") needs nothing for its tip: `FullText` finds it. A path drawn in two parts says itself whole in
+  `data-full-text`; a `Tooltip` puts the cut text of its trigger above what it says. Words in the title bar go in
+  `HeaderText`: macOS gives a part that drags the window no hover.
 - A closed Select keeps its listbox in the DOM: check visibility (`el.checkVisibility()`, not `[inert]`/`[hidden]`)
   before treating one as open. `modalIsOpen()` (`components/focusTrap.ts`) says whether a modal dialog is up.
 

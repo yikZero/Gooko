@@ -76,16 +76,24 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
   return (
     <ContextMenu aria-label={displayName} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
       <span {...stylex.props(styles.menuArea)}>
-        <Tooltip content={sourcePath || displayName}>
+        <Tooltip content={sourcePath}>
           {inline ? (
             // A span, not a button: a button is one box, and a long name could not run on over the lines of its text.
             // biome-ignore lint/a11y/useSemanticElements: it opens a file in the app, there is no address for an anchor
-            <span role="link" tabIndex={0} {...stylex.props(mediaStyles.fileLink)} aria-busy={preview.busy} onClick={open} onKeyDown={onKeyDown}>
+            <span
+              role="link"
+              tabIndex={0}
+              {...actions.drag}
+              {...stylex.props(mediaStyles.fileLink)}
+              aria-busy={preview.busy}
+              onClick={open}
+              onKeyDown={onKeyDown}
+            >
               {glyph}
               {label ?? displayName}
             </span>
           ) : (
-            <button type="button" data-selectable="" {...stylex.props(styles.chip, styles.chipBtn)} aria-busy={preview.busy} onClick={open}>
+            <button type="button" data-selectable="" {...actions.drag} {...stylex.props(styles.chip, styles.chipBtn)} aria-busy={preview.busy} onClick={open}>
               {glyph}
               <span {...stylex.props(styles.chipName)}>{displayName}</span>
               {bytes ? <span {...stylex.props(styles.chipSize)}>{formatBytes(bytes)}</span> : null}

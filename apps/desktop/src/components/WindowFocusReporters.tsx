@@ -62,7 +62,8 @@ function useDesktopPresence(): ClientPresenceState | undefined {
   return presence;
 }
 
-function useFocused(): boolean {
+/** Whether the window is in front and takes the keys. Use it in a small component of its own: it changes with every ⌘Tab. */
+export function useFocused(): boolean {
   const [focused, setFocused] = useState(() => document.hasFocus() && document.visibilityState === "visible");
   useEffect(() => {
     const update = () => setFocused(document.hasFocus() && document.visibilityState === "visible");

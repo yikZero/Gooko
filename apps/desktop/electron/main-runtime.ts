@@ -15,6 +15,7 @@ import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy,
 import { applyDraftUpdate } from "./draft-snapshot.ts";
 import { createErrorLog } from "./error-log.ts";
 import { createDesktopFileCopies } from "./file-copies.ts";
+import { fileDragIcon } from "./file-drag.ts";
 import { createFileFetch, destroyPinnedAgents, FILE_SCHEME, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
 import { createHandoff } from "./handoff.ts";
 import { HistoryCache } from "./history-cache.ts";
@@ -568,6 +569,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     isLoopbackHost,
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
     getWindow: () => win ?? undefined,
+    startDrag: (file, icon) => win?.webContents.startDrag({ file, icon }),
+    dragIcon: (file) => fileDragIcon(file, app, nativeImage),
     copies: fileCopies,
     macAppIcons: () => macAppIcons(nativeImage),
   });

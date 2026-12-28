@@ -177,7 +177,7 @@ export function RoutineDetail({
               <Facts of={[item.cadence, item.owner, item.project, nextRun]} />
             </span>
             {schedule.description && (
-              <span dir="auto" title={schedule.description} {...stylex.props(styles.desc)}>
+              <span dir="auto" {...stylex.props(styles.desc)}>
                 {schedule.description}
               </span>
             )}
@@ -281,7 +281,6 @@ function Facts({ of }: { of: readonly (string | false | undefined)[] }) {
 }
 
 function RunLine({ run, label, children }: { run: RunEntry; label: string; children: ReactNode }) {
-  const { t } = useRoutineText();
   const inner = (
     <>
       <span {...stylex.props(styles.runText)}>{children}</span>
@@ -290,11 +289,7 @@ function RunLine({ run, label, children }: { run: RunEntry; label: string; child
       </Badge>
     </>
   );
-  return (
-    <CardRow title={run.onOpen && t("routines.openRun")} onClick={run.onOpen}>
-      {inner}
-    </CardRow>
-  );
+  return <CardRow onClick={run.onOpen}>{inner}</CardRow>;
 }
 
 const styles = stylex.create({

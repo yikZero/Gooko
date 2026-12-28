@@ -9,6 +9,8 @@ import { FILE_APPS, fileAppBundleIds, listedFileApps } from "../apps/desktop/ele
 import { createFileCopies } from "../apps/desktop/electron/file-copies.ts";
 import { type OsBridgeDeps, registerOsBridge } from "../apps/desktop/electron/os-bridge.ts";
 import { type FileMenuFacts, fileMenuRows, fileOpenRows } from "../apps/desktop/src/files/fileMenu.ts";
+import { liveFilePath } from "../apps/desktop/src/files/fileSource.ts";
+import { ownFileDragged, rememberDrag } from "../apps/desktop/src/files/ownDrag.ts";
 
 describe("the menu on a file", () => {
   const facts: FileMenuFacts = {
@@ -50,6 +52,34 @@ describe("the menu on a file", () => {
   });
 });
 
+describe("a file dragged out of the window", () => {
+  test("a picture shown from its kept copy is not taken from its path, where another may be by now", () => {
+    const file = { name: "shot.png", path: "/tmp/shot.png", fileId: "a" };
+    assert.equal(liveFilePath(file), "/tmp/shot.png");
+    assert.equal(liveFilePath({ ...file, url: "gooko-file://files/a" }), undefined);
+  });
+
+  test("it is not offered to the chat on its way over it, and the next file, from another app, is", () => {
+    const page = globalThis as { window?: EventTarget };
+    const before = page.window;
+    const pointer = (type: string, buttons: number) => Object.assign(new Event(type), { buttons });
+    page.window = new EventTarget();
+    try {
+      rememberDrag();
+      page.window.dispatchEvent(pointer("pointermove", 1));
+      assert.equal(ownFileDragged(), true);
+      // The next file is taken in the Finder: no pointer comes back to the page first.
+      page.window.dispatchEvent(new Event("blur"));
+      assert.equal(ownFileDragged(), false);
+      rememberDrag();
+      page.window.dispatchEvent(pointer("pointermove", 0));
+      assert.equal(ownFileDragged(), false);
+    } finally {
+      page.window = before;
+    }
+  });
+});
+
 describe("the apps a file may be given to", () => {
   test("an app gets only files it reads: a script goes to an editor and never to a viewer or an office app", () => {
     assert.deepEqual(fileAppBundleIds("vscode", "deploy.sh"), ["com.microsoft.VSCode"]);
@@ -71,15 +101,19 @@ describe("the apps a file may be given to", () => {
   });
 });
 
-describe("Quick Look", () => {
+describe("a file for Quick Look or a drag out of the window", () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
   const gookoHome = process.env.GOOKO_HOME;
   const tmpdir = process.env.TMPDIR;
   let root = "";
   let local = true;
   const shown: string[][] = [];
+  const dragged: string[] = [];
+  /** What happens while the drag's picture is made. */
+  let whileDrawn = () => {};
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const quickLook = (target: unknown) => handlers.get("gooko:quickLook")?.({ sender: {} }, target);
+  const drag = (target: unknown) => handlers.get("gooko:dragFile")?.({ sender: { isDestroyed: () => false, send: () => undefined } }, target);
   const served: Record<string, string> = { "gooko-file://files/report": "%PDF", "gooko-file://files/app": "x", "gooko-file://files/empty": "" };
   const elsewhere = (name: string, id: string) => ({ name, urls: [`gooko-file://files/${id}`], job: "1" });
 
@@ -95,7 +129,7 @@ describe("Quick Look", () => {
     Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
     const deps = {
       ipcMain: {
-        on: () => undefined,
+        on: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler),
         handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler),
       },
       shell: {},
@@ -106,6 +140,8 @@ describe("Quick Look", () => {
       isLoopbackHost: () => false,
       thirdPartyNotices: () => undefined,
       getWindow: () => ({ previewFile: (file: string, name?: string) => void shown.push([file, name ?? ""]) }),
+      startDrag: (file: string) => void dragged.push(file),
+      dragIcon: async () => whileDrawn(),
       copies: createFileCopies({
         fetchFile: async (request) => {
           const body = served[request.url];
@@ -149,5 +185,51 @@ describe("Quick Look", () => {
     assert.equal(await quickLook(elsewhere("Installer.app", "app")), false);
     assert.equal(await quickLook(elsewhere("empty.pdf", "empty")), false);
     assert.equal(shown.length, 0);
+  });
+
+  test("this Mac's own file is dragged itself, a kept blob as a copy under the name the person sees", async () => {
+    local = true;
+    const report = path.join(root, "report.pdf");
+    assert.equal(await drag({ ...elsewhere("report.pdf", "report"), path: report }), true);
+    assert.equal(dragged.pop(), report);
+    assert.equal(await drag({ ...elsewhere("季度 报告.pdf", "report"), path: path.join(root, "link.pdf") }), true);
+    const copy = dragged.pop() ?? "";
+    assert.equal(path.basename(copy), "季度 报告.pdf");
+    assert.equal(fs.readFileSync(copy, "utf8"), "%PDF");
+  });
+
+  test("with the server elsewhere, a drag never takes this Mac's file at the same path, and two of one name stay two", async () => {
+    local = false;
+    const files = [
+      { ...elsewhere("report.pdf", "report"), path: path.join(root, "report.pdf") },
+      { ...elsewhere("report.pdf", "app"), job: "2" },
+    ];
+    for (const file of files) assert.equal(await drag(file), true);
+    assert.deepEqual(
+      dragged.splice(0).map((file) => [path.basename(file), path.relative(root, file).split(path.sep)[0], fs.readFileSync(file, "utf8")]),
+      [
+        ["report.pdf", "tmp", "%PDF"],
+        ["report.pdf", "tmp", "x"],
+      ],
+    );
+  });
+
+  test("a dragged copy keeps its name to the letter, cut only where the disk would refuse it", async () => {
+    local = false;
+    const landed = async (name: string) => {
+      assert.equal(await drag(elsewhere(name, "report")), true);
+      return path.basename(dragged.pop() ?? "");
+    };
+    for (const name of ["IMG_0001.JPG", "solver.C", "Notes 2. Final Version"]) assert.equal(await landed(name), name);
+    const long = await landed(`${"报告".repeat(100)}.PDF`);
+    assert.match(long, /^(报告)+报?\.PDF$/);
+    // Turned around, this reads "photo fdp.app".
+    assert.equal(await landed("photo \u202eppa.pdf"), "photo ppa.pdf");
+  });
+
+  test("a file let go before its drag began is not dragged: it would stick to the pointer", async () => {
+    whileDrawn = () => void handlers.get("gooko:stopFileTransfer")?.({ sender: {} }, "1");
+    assert.equal(await drag(elsewhere("report.pdf", "report")), undefined);
+    assert.deepEqual(dragged, []);
   });
 });

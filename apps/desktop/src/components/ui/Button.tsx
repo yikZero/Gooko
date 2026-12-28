@@ -27,7 +27,6 @@ export function Button({
   xstyle,
   disabled,
   onClick,
-  onPointerEnter,
   type = "button",
   ...rest
 }: ButtonProps) {
@@ -62,12 +61,6 @@ export function Button({
         }
         onClick?.(event);
       }}
-      onPointerEnter={(event) => {
-        // A label cut short shows its full text on hover.
-        const label = event.currentTarget.querySelector<HTMLElement>("[data-button-label]");
-        if (label && text && !rest.title) label.title = label.scrollWidth > label.clientWidth + 1 ? text : "";
-        onPointerEnter?.(event);
-      }}
     >
       {icon && (
         <span {...stylex.props(styles.icon)} aria-hidden="true" onErrorCapture={hideBroken}>
@@ -77,7 +70,6 @@ export function Button({
       {hasLabel && (
         <span
           {...stylex.props(styles.label, loading && styles.labelLoading, loading && variant === "primary" && styles.labelLoadingSolid)}
-          data-button-label=""
           data-text={text}
           dir="auto"
         >
@@ -166,7 +158,7 @@ const styles = stylex.create({
     animationTimingFunction: "linear",
     animationIterationCount: "infinite",
   },
-  // A label too long for its parent ends in "…"; the full text shows on hover.
+  // A label too long for its parent ends in "…"; the full text shows on hover (FullText.tsx).
   label: {
     position: "relative",
     minWidth: 0,

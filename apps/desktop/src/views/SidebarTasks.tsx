@@ -156,7 +156,6 @@ export function SidebarTasks({
     const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
-    const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
 
     // One thing at the end of the row, where "…" takes its place under the pointer: its mark, before what can wait.
     const end = task.mark ? (
@@ -178,7 +177,7 @@ export function SidebarTasks({
         data-unread={session?.unread || undefined}
         data-current={current || undefined}
       >
-        <Tooltip content={tipText} side="right" delay={300} disabled={!interactive || menuOpen || !tipText}>
+        <Tooltip content={says} side="right" delay={300} disabled={!interactive || menuOpen}>
           <button
             type="button"
             data-shot="nav-task"
@@ -232,7 +231,7 @@ export function SidebarTasks({
           data-empty={!has || undefined}
           data-menu-open={menuOpen || undefined}
         >
-          <Tooltip content={says} side="right" delay={300} disabled={!says || menuOpen}>
+          <Tooltip content={says} side="right" delay={300} disabled={menuOpen}>
             <button
               type="button"
               data-tree-item=""
@@ -245,9 +244,7 @@ export function SidebarTasks({
               <span {...stylex.props(styles.folderLead)} aria-hidden="true">
                 <Icon icon={open ? IconFolderOpen : IconFolder1} className={stylex.props(styles.folderIcon).className} />
               </span>
-              <span {...stylex.props(styles.folderTitle)} title={says ? undefined : title}>
-                {title}
-              </span>
+              <span {...stylex.props(styles.folderTitle)}>{title}</span>
             </button>
           </Tooltip>
           {/* An open folder shows its tasks; a folded one the mark that asks for the person among them, else their count. */}
