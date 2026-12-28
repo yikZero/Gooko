@@ -26,7 +26,6 @@ import { IconBubble2 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
-import { compactCommand } from "../../../../src/shared/compact-command.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
 import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
@@ -71,7 +70,7 @@ import {
   restoreViewportAnchor,
   rowSelector,
 } from "./conversation/scrollMemory.ts";
-import { isOwnWords, type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
+import { endsAnswer, type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
 import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
 import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
@@ -825,7 +824,7 @@ export function Conversation({
     !isCompacting &&
     !retry &&
     !view.draft.parts.some((part) => part.type === "tool_call") &&
-    Boolean(pendingSteers?.some((item) => isOwnWords(item) && !compactCommand(item.text)));
+    endsAnswer(pendingSteers ?? []);
   // What is announced below their message becomes the live line once the message is stored: one element all the while.
   const [way, setWay] = useState({ made: madeWay, count: 0 });
   if (way.made !== madeWay) setWay({ made: madeWay, count: madeWay ? way.count : way.count + 1 });

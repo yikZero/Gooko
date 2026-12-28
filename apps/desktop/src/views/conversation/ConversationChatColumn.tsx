@@ -46,7 +46,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { isOwnWords, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { canBeEdited, isOwnWords, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
 import type { QueuedActions } from "./UserItem.tsx";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
@@ -165,12 +165,13 @@ export function ConversationChatColumn({
   );
 
   useEffect(() => {
-    if (!editingQueueItem) return;
-    if (!queuedItems.some((item) => item.id === editingQueueItem.id)) {
+    // While its edit is being stored, the host's answer says what became of it.
+    if (!editingQueueItem || busyQueueId === editingQueueItem.id) return;
+    if (!canBeEdited(editingQueueItem.id, queuedItems)) {
       setEditingQueueItem(null);
       toast.info(t("queue.alreadySent"));
     }
-  }, [editingQueueItem, queuedItems, t]);
+  }, [busyQueueId, editingQueueItem, queuedItems, t]);
 
   const pendingSteers = useMemo(
     () =>

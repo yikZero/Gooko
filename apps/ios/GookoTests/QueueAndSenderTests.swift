@@ -125,6 +125,9 @@ struct QueueAndSenderTests {
         )
         let compact = SendingMessage(key: "k3", mode: "steer", text: "/compact keep the plan", files: [])
         #expect(ids([thought], [peer, compact]).last == "sending-k3")
+        // What is sent after that waits for it too.
+        #expect(ids([thought], [compact, steer]).last == "sending-k1")
+        #expect(ids([thought], [steer, compact]).last == "live-next")
     }
 
     @Test(

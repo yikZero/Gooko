@@ -33,7 +33,7 @@ extension ChatRow {
             guard case .process(_, let steps) = segment else { return false }
             return steps.contains { if case .tool(_, _, _, _, _, true, _) = $0 { true } else { false } }
         }
-        return !runsTool && steers.contains(where: \.interrupts)
+        return !runsTool && steers.prefix(while: { !$0.isCompaction }).contains(where: \.isOwnWords)
     }
 
     /// What stays of an answer that gives way: up to its last words, with the thought before them.
