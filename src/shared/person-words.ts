@@ -1,47 +1,39 @@
-// The person's own words that go along with work an assistant hands out, under its brief. This is the one place that
-// writes them into that message for the model and takes them out of it again for people, who read the two apart.
+// The person's own words that go along with work an assistant hands out. They are kept beside its brief, one text for
+// each of their messages, never in it: people read the two apart, and only the model gets them as one text, written here.
 
 /** Between two of their messages: quoted, a paragraph break inside one message would look the same. */
 export const MESSAGE_BREAK = "\n\n---\n\n";
 
-/** What tells the model whose words follow. Messages already stored hold it: change it only together with `HANDED`. */
-const INTRO =
-  "Your person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.";
-/** The last such block, which reaches to the end of the message. */
-const HANDED = /^([\s\S]*)\n\n---\nYour person's own words that led to this, word for word\.[^\n]*\n\n((?:>[^\n]*(?:\n|$))+)$/;
+/** The words that go along with `brief`: none when it already quotes them. */
+export function wordsBeside(brief: string, said: readonly string[] | undefined): readonly string[] | undefined {
+  return said?.length && !brief.includes(said.join(MESSAGE_BREAK)) ? said : undefined;
+}
 
 /**
- * The first message of work an assistant hands out, with the person's own words under its brief: a session reads the
- * request as it was made, not only as it was retold. Left as it is when the brief already quotes them.
+ * What the model gets: the brief with the person's words under it. A session reads the request as it was made, not only
+ * as it was retold.
  */
-export function briefWithPersonWords(brief: string, said: string | undefined): string {
-  if (!said || brief.includes(said)) return brief;
+export function briefWithPersonWords(brief: string, said: readonly string[] | undefined): string {
+  if (!said?.length) return brief;
   const quoted = said
+    .join(MESSAGE_BREAK)
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  return `${brief}\n\n---\n${INTRO}\n\n${quoted}`;
+  return `${brief}\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n${quoted}`;
 }
 
-/** The brief, and what the person said, a text for each of their messages: none when nothing went along. */
-export function splitPersonWords(message: string): { readonly brief: string; readonly said: readonly string[] } {
-  const [, brief, quoted] = HANDED.exec(message) ?? [];
-  if (brief === undefined || quoted === undefined) return { brief: message, said: [] };
-  const said = quoted.replace(/^> ?/gm, "").trimEnd().split(MESSAGE_BREAK);
-  return { brief, said: said.filter((text) => text.trim()) };
+/** How the apps get them with an assistant's message. Its files are the person's too, so files alone are said as well. */
+export function handedWith(said: readonly string[] | undefined, files: readonly unknown[] | undefined): { readonly said?: readonly string[] } {
+  return said || files?.length ? { said: said ?? [] } : {};
 }
 
-/**
- * A handed-out message as the apps get it. `said` is there with files too: an assistant's own message has none, so
- * those with it are the person's, as the words are.
- */
-export function handedOut(message: string, hasFiles: boolean): { readonly text: string; readonly said?: readonly string[] } {
-  const { brief, said } = splitPersonWords(message);
-  return said.length > 0 || hasFiles ? { text: brief, said } : { text: brief };
+/** All that was written in one text, for what reads a message without showing whose words they are: search, memory. */
+export function briefAndWords(brief: string, said: readonly string[] | undefined): string {
+  return [brief, ...(said ?? [])].join("\n\n");
 }
 
-/** A handed-out message as people search it and see its first words: without the line meant for the model. */
-export function withoutModelIntro(message: string): string {
-  const { brief, said } = splitPersonWords(message);
-  return [brief, ...said].join("\n\n");
+/** The words of a stored message; undefined for anything else. */
+export function parseSaid(raw: unknown): readonly string[] | undefined {
+  return Array.isArray(raw) && raw.length > 0 && raw.every((text) => typeof text === "string") ? (raw as string[]) : undefined;
 }

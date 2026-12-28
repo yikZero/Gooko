@@ -3,10 +3,11 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import { deleteCommandFileRefs, setCommandFileRefs } from "./files/store.ts";
-import { extractCommandUserPayload } from "./files/user-entry.ts";
+import { commandText, extractCommandUserPayload } from "./files/user-entry.ts";
 import { formatAnswerForModel, stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { FileObject, InputIntent, InputOrigin, QueuedMessage } from "./protocol.ts";
 import { parseQuote } from "./shared/message-quote.ts";
+import { briefAndWords } from "./shared/person-words.ts";
 import type { CommandRecordMeta, CommandState } from "./store.ts";
 import { type CommandMetaRow, parseInputDetails, textOf } from "./store-format.ts";
 
@@ -88,7 +89,8 @@ export function queryCommandMetaBatch(db: DatabaseSync, keys: readonly string[])
         details: parseInputDetails(r.details),
         runId: r.run_id,
         disposition: r.disposition,
-        ...(payload.message !== undefined ? { commandMessage: payload.message } : {}),
+        ...(payload.message !== undefined ? { commandMessage: briefAndWords(payload.message, payload.said) } : {}),
+        ...(payload.said ? { brief: payload.message, said: payload.said } : {}),
         ...(payload.quote ? { quote: payload.quote } : {}),
       });
     }
@@ -165,7 +167,7 @@ export function queryConversationCommandMessage(db: DatabaseSync, conversationId
   const row = db.prepare(`SELECT command FROM commands WHERE key = ? AND conversation_id = ? AND ${MARKED_COMMAND}`).get(key, conversationId) as
     | { command: string }
     | undefined;
-  return row ? extractCommandUserPayload(row.command).message : undefined;
+  return commandText(row?.command);
 }
 
 /**

@@ -15,7 +15,7 @@ import {
   setFirstAttachmentFileRefs,
   upsertFile,
 } from "./files/store.ts";
-import { extractCommandUserPayload } from "./files/user-entry.ts";
+import { commandText } from "./files/user-entry.ts";
 import { extractEntryCommandKey } from "./gooko/input-format.ts";
 import { MemoryIndex } from "./memory/search-index.ts";
 import { MethodUse } from "./method-use.ts";
@@ -65,6 +65,7 @@ import {
   DAY_FMT,
   dayOf,
   decodeFirstFiles,
+  decodeFirstSaid,
   ENTRY_SELECT,
   type EntrySql,
   extractEntryUsage,
@@ -248,6 +249,7 @@ export class Store {
         unread INTEGER NOT NULL DEFAULT 0,
         create_key TEXT,
         first_message TEXT,
+        first_said TEXT,
         first_attachments TEXT,
         first_unsent INTEGER NOT NULL DEFAULT 0,
         last_activity_at INTEGER,
@@ -449,13 +451,15 @@ export class Store {
     createKey?: string;
     /** The first prompt, kept until it is handed to Pi (shown for resending if that never happened). */
     firstMessage?: string;
+    /** The person's words that go along with it (src/shared/person-words.ts). */
+    firstSaid?: readonly string[];
     firstFiles?: readonly FileObject[];
   }): void {
     // It names folders and goes into a PATH-like TMPDIR (src/shared/conversation-ids.ts): a bad one is a bug, said now.
     if (!isConversationId(row.id)) throw new Error(`Not a conversation id: ${JSON.stringify(row.id)}`);
     this.#db
       .prepare(
-        "INSERT INTO conversations (id, kind, cwd, title, user_id, origin, owner_conversation, follow_up, project, branch, base, status, extra_dirs, workspaces, model, thinking, create_key, first_message, first_attachments, list, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET cwd = excluded.cwd, title = excluded.title",
+        "INSERT INTO conversations (id, kind, cwd, title, user_id, origin, owner_conversation, follow_up, project, branch, base, status, extra_dirs, workspaces, model, thinking, create_key, first_message, first_said, first_attachments, list, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET cwd = excluded.cwd, title = excluded.title",
       )
       .run(
         row.id,
@@ -476,6 +480,7 @@ export class Store {
         row.thinking ?? null,
         row.createKey ?? null,
         row.firstMessage ?? (row.firstFiles?.length ? "" : null),
+        row.firstSaid?.length ? JSON.stringify(row.firstSaid) : null,
         row.firstFiles?.length ? JSON.stringify(row.firstFiles) : null,
         row.kind === "session" ? row.ownerConversation : null,
         Date.now(),
@@ -499,12 +504,12 @@ export class Store {
     return (this.#db.prepare(sql).all(conversationId) as { subject: string }[]).map((r) => r.subject);
   }
 
-  rawFirstPrompt(id: string): { message: string; files?: readonly FileObject[] } | undefined {
-    const row = asRow<Pick<ConversationSql, "first_message" | "first_attachments">>(
-      this.#stmt("SELECT first_message, first_attachments FROM conversations WHERE id = ?").get(id),
+  rawFirstPrompt(id: string): { message: string; said?: readonly string[]; files?: readonly FileObject[] } | undefined {
+    const row = asRow<Pick<ConversationSql, "first_message" | "first_said" | "first_attachments">>(
+      this.#stmt("SELECT first_message, first_said, first_attachments FROM conversations WHERE id = ?").get(id),
     );
     if (row?.first_message == null) return undefined;
-    return { message: row.first_message, files: decodeFirstFiles(row.first_attachments) };
+    return { message: row.first_message, said: decodeFirstSaid(row.first_said), files: decodeFirstFiles(row.first_attachments) };
   }
 
   /** Whether a stored user message contains `text` (among the newest 500 user messages). */
@@ -547,8 +552,9 @@ export class Store {
   /** The first prompt was handed to Pi (or replaced by something the owner sent). */
   clearFirstMessage(id: string): boolean {
     const cleared =
-      this.#stmt("UPDATE conversations SET first_message = NULL, first_attachments = NULL, first_unsent = 0 WHERE id = ? AND first_message IS NOT NULL").run(id)
-        .changes > 0;
+      this.#stmt(
+        "UPDATE conversations SET first_message = NULL, first_said = NULL, first_attachments = NULL, first_unsent = 0 WHERE id = ? AND first_message IS NOT NULL",
+      ).run(id).changes > 0;
     if (cleared) setFirstAttachmentFileRefs(this.#db, id, []);
     return cleared;
   }
@@ -863,7 +869,7 @@ export class Store {
               }
             }
           }
-          const cmdMessage = cmdRow ? extractCommandUserPayload(cmdRow.command).message : undefined;
+          const cmdMessage = commandText(cmdRow?.command);
           if (shouldIndex) this.searchIndex.indexEntry(conversationId, seq, entry.id, entry, cmdMessage, { commandKey: storedKey });
           // Background usage entries (e.g. prompt cache warming) are cost bookkeeping, not conversation activity:
           // advancing last_activity_at for them reorders idle sessions and delays quiet-time hooks (pr-follow, tidy, capture).

@@ -55,10 +55,10 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   for chat without files or a quote, with non-empty text.
 - **I2b A quote is worded for the model once.** Clients send and read `MessageQuote` (`{ text, seq? }`) and never put
   a quote into `message`. `src/shared/message-quote.ts` alone cuts it and turns it into what the model reads.
-- **I2c The person's words are apart from the brief they came with.** Work an assistant hands out reaches the model as one
-  text, which `src/shared/person-words.ts` alone writes and takes apart again. The apps get the brief as `text` and the
-  words as `said`, one text per message, in stored entries, the queue and the hand-off alike; with `said` there, `files`
-  are the person's. An app never looks for the words in `text`.
+- **I2c The person's words are kept apart from the brief they came with.** Work an assistant hands out is stored as its
+  brief (`message`) with the words beside it (`said`, one text per message), as a quote is. Only the model gets them as
+  one text, which `src/shared/person-words.ts` alone writes. The apps get `text` and `said` in stored entries, the queue
+  and the hand-off alike; with `said` there, `files` are the person's. Nothing looks for the words in a message.
 - **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
   string at `STRING_CHARS` (32 * 1024 characters) and one page at `PAGE_BYTES` (4 MiB). Truncation goes through
   `cutUriSafe`, which never cuts inside `gooko://files/<64-hex>`, `gooko://fs?...` or a UTF-16 surrogate pair.

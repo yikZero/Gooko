@@ -63,7 +63,8 @@ const MAX_HANDED_FILES = 6;
 
 /** What of the person's own messages goes along with work handed out: their words, and the files they attached. */
 export interface PersonWords {
-  readonly said?: string;
+  /** A text for each of their messages, oldest first. */
+  readonly said?: readonly string[];
   readonly files: readonly FileObject[];
 }
 
@@ -73,7 +74,7 @@ export interface PersonWords {
  * assistant, another assistant's message, a routine's result) or their message was only attachments.
  */
 export function personSaidThisTurn(store: Store, conversation: string): string | undefined {
-  return personWords(store, conversation, undefined).said;
+  return personWords(store, conversation, undefined).said?.[0];
 }
 
 /**
@@ -130,7 +131,7 @@ export function personWords(store: Store, conversation: string, count: number | 
       }
     }
   }
-  return { ...(texts.length ? { said: texts.join(MESSAGE_BREAK) } : {}), files };
+  return { ...(texts.length ? { said: texts } : {}), files };
 }
 
 /** The person's newest message, while the turn it began is still the one running. */

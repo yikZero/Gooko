@@ -13,7 +13,7 @@ import type {
   SessionWorkspace,
 } from "./protocol.ts";
 import { safeSlice } from "./shared/message-format.ts";
-import { withoutModelIntro } from "./shared/person-words.ts";
+import { briefAndWords, parseSaid } from "./shared/person-words.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import type { ConversationRow, EntryRow, Kind, Origin, SetupStatus } from "./store.ts";
 
@@ -138,8 +138,7 @@ export function extractPreview(entry: unknown, commandMessage?: string): { role:
   if (message?.role === "user" || message?.role === "assistant") {
     role = message.role;
     // Unified projection: command-bound user entries read clean text from `commands.command`, never Pi's attachment paths.
-    const said = role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content);
-    raw = role === "user" ? withoutModelIntro(said) : said;
+    raw = role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content);
   } else {
     return undefined;
   }
@@ -203,8 +202,11 @@ export interface CommandMetaRow {
   readonly details: InputDetails | undefined;
   readonly runId: string | null;
   readonly disposition: string | null;
-  /** Clean user message stored in `commands.command` (unique source of truth for command-bound user entries). */
+  /** Clean user message stored in `commands.command` (unique source of truth for command-bound user entries), `said` included. */
   readonly commandMessage?: string;
+  /** The person's words an assistant sent along with its `brief` (src/shared/person-words.ts). */
+  readonly said?: readonly string[];
+  readonly brief?: string;
   readonly quote?: MessageQuote;
 }
 
@@ -221,7 +223,8 @@ export function parseInputDetails(raw: string | null | undefined): InputDetails 
 }
 
 export const CONVERSATION_SELECT =
-  "SELECT id, kind, cwd, title, session_file, user_id, origin, owner_conversation, follow_up, created_at, project, branch, base, status, error, extra_dirs, workspaces, session_dir, port, model, thinking, unread, first_message, first_attachments, first_unsent, last_activity_at, last_preview, done_at FROM conversations";
+  "SELECT id, kind, cwd, title, session_file, user_id, origin, owner_conversation, follow_up, created_at, project, branch, base, status, error, extra_dirs, workspaces, session_dir, port, model, thinking, unread, first_message, first_said, first_attachments, first_unsent, last_activity_at, last_preview, done_at FROM conversations";
+export const decodeFirstSaid = (raw: string | null) => (raw ? parseSaid(JSON.parse(raw)) : undefined);
 export const decodeFirstFiles = (raw: string | null): FileObject[] | undefined => (raw ? (JSON.parse(raw) as FileObject[]) : undefined);
 export const DAY_FMT = new Intl.DateTimeFormat("sv-SE");
 /** The local calendar day, for daily usage. */
@@ -256,6 +259,7 @@ export interface ConversationSql {
   thinking: string | null;
   unread: number;
   first_message: string | null;
+  first_said: string | null;
   first_attachments: string | null;
   first_unsent: number;
   last_activity_at: number | null;
@@ -286,7 +290,7 @@ export const toConversation = (row: ConversationSql): ConversationRow => ({
   model: row.model,
   thinking: row.thinking,
   unread: row.unread === 1,
-  firstMessage: row.first_unsent === 1 ? row.first_message : null,
+  firstMessage: row.first_unsent === 1 && row.first_message !== null ? briefAndWords(row.first_message, decodeFirstSaid(row.first_said)) : null,
   firstFiles: row.first_unsent === 1 ? decodeFirstFiles(row.first_attachments) : undefined,
   lastActivityAt: row.last_activity_at,
   lastPreview: row.last_preview,

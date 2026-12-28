@@ -1,7 +1,7 @@
 // Full-text (FTS5 unicode61 + CJK bigram) and structured entity (Link / PR / Ticket / File) search engine.
 // Runs directly on Node's built-in SQLite (node:sqlite) with zero external dependencies.
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import { extractCommandUserPayload, projectUserText } from "./files/user-entry.ts";
+import { commandText, projectUserText } from "./files/user-entry.ts";
 import type {
   PrBadge,
   PrInfo,
@@ -27,7 +27,6 @@ import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./share
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { markdownText } from "./shared/markdown-text.ts";
 import { safeSlice } from "./shared/message-format.ts";
-import { withoutModelIntro } from "./shared/person-words.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import { prToneOf } from "./shared/pr-tone.ts";
 
@@ -504,12 +503,10 @@ export function extractSearchArtifacts(
   if (role === "user") {
     const raw = textOfContent(e.message.content);
     collectFileRefEntities(options?.files, entityMap);
-    const body = withoutModelIntro(
-      projectUserText(raw, options?.commandMessage, {
-        stripCommandKey: Boolean(options?.commandKey),
-        hasFiles: Boolean(options?.files?.length),
-      }),
-    );
+    const body = projectUserText(raw, options?.commandMessage, {
+      stripCommandKey: Boolean(options?.commandKey),
+      hasFiles: Boolean(options?.files?.length),
+    });
     const clean = indexedText(body, 16_384);
     if (clean) {
       docs.push({ docKind: "user", plainText: clean, tokens: buildSearchTokens(clean) });
@@ -960,7 +957,7 @@ export class SearchIndex {
         for (const row of batch) {
           lastRowid = row.rid;
           try {
-            const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
+            const cmdMessage = commandText(row.cmd_json);
             this.indexEntry(row.conversation_id, row.seq, row.entry_id, JSON.parse(row.entry), cmdMessage, { commandKey: row.command_key });
           } catch {
             // ignore corrupt JSON

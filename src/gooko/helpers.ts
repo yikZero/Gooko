@@ -63,6 +63,8 @@ export interface CreateSession {
   /** Names the branch, the folder and the id (default: from the title). */
   readonly slug?: string;
   readonly message?: string;
+  /** The person's own words that go along with an assistant's message (src/shared/person-words.ts). */
+  readonly said?: readonly string[];
   /** Its own worktree (git projects; default: the project's setting) or the project folder itself. */
   readonly worktree?: boolean;
   /** Branch or ref a new worktree starts from (default: the project's base). */
