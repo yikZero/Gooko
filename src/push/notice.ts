@@ -16,7 +16,7 @@ import type { TimeSensitiveReplies } from "./time-sensitive.ts";
 /** What the server has for building events: the conversations, the person's identity, the live turns and their marks. */
 export interface NoticeSources {
   readonly home: Pick<GookoHome, "root">;
-  readonly store: Pick<Store, "conversation">;
+  readonly store: Pick<Store, "conversation"> & { readonly attention: Pick<Store["attention"], "hasOpen"> };
   /** Needed only for events that come from a turn (`NoticeWords.turn`). */
   readonly host?: Pick<ConversationHost, "lastClient"> & Partial<Pick<ConversationHost, "runningActors" | "lastTurnActor">>;
   /** The turns an agent marked time-sensitive (`mark_time_sensitive`). */
@@ -44,8 +44,6 @@ export interface NoticeWords {
   readonly turn?: NoticeTurn;
   /** The card these words ask, when they say its question: what can be sent from the notification answers it (`replyToCard`). */
   readonly card?: NoticeCard;
-  /** Of an `ask_user` with no card behind it: a message answers what the words ask. */
-  readonly askedInWords?: boolean;
 }
 
 type NoticeCard = Pick<AttentionRow, "id" | "kind" | "payload" | "expiresAt">;
@@ -86,8 +84,9 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
   const actors = turn === "running" ? askingActors(sources.host, conversationId) : (turn?.actors ?? []);
   const client = actors.some((actor) => actor.kind === "owner") ? sources.host?.lastClient(conversationId) : undefined;
   const marked = turn === "running" ? sources.marks?.has(conversationId) === true : turn?.marked === true;
-  // A question whose card was not named is only opened: a trigger that forgets it offers too little, never an approval in writing.
-  const reply = words.card ? replyToCard(words.card) : words.kind !== "ask_user" || words.askedInWords ? {} : undefined;
+  // A message beside an open card would put that card away unread (`applyInputToAttention`): whatever these words are
+  // about, and also when the trigger did not name the card.
+  const reply = words.card ? replyToCard(words.card) : sources.store.attention.hasOpen(conversationId) ? undefined : {};
   const timeSensitive = words.timeSensitive ?? (marked ? "judged" : undefined);
   return {
     userId,

@@ -141,7 +141,7 @@ export function parkNotification(home: GookoHome, store: Store, task: TaskView):
 function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
   const kind = task.status.attention === "blocked" ? "ask_user" : "reply";
-  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind, askedInWords: true });
+  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind });
 }
 
 /**

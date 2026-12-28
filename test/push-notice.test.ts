@@ -12,6 +12,8 @@ import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
 import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
 import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
+import type { TaskView } from "../src/tasks/tasks.ts";
+import { parkNotification } from "../src/tasks/watch.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 import { phonePush } from "./push-fixture.ts";
 
@@ -243,6 +245,20 @@ test("a notification takes the answer to one plain question it shows, and nothin
     store.attention.resolve("ask-5", "cancelled", "test");
     settle(0);
     assert.deepEqual(pushed.at(-1)!.reply, {}, "a reply is answered with a message");
+  } finally {
+    cleanup();
+  }
+});
+
+test("a task whose time came takes a message, but none beside an open approval, which the message would put away", () => {
+  const { home, store, cleanup } = setup();
+  try {
+    const back = (status: object) => parkNotification(home, store, { id: ASSISTANT, userId: TEST_USER, title: "Clean up", status } as unknown as TaskView);
+    assert.deepEqual(back({ attention: "blocked", reason: "question", line: "Which one?" }).reply, {});
+    const payload = { callId: "ask-1", questions: normalizeAskQuestions("ask-1", [{ question: "Delete the branch?", kind: "approval" }]) };
+    store.attention.open({ id: "ask-1", conversationId: ASSISTANT, kind: "question", payload });
+    assert.equal(back({ attention: "blocked", reason: "question", line: "Delete the branch?" }).reply, undefined);
+    assert.equal(back({ attention: "yours", reason: "todo" }).reply, undefined);
   } finally {
     cleanup();
   }

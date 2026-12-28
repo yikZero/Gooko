@@ -101,9 +101,10 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - **I15a What can be sent from a Mac's notification is the server's decision** (`pushEvent` in `src/push/notice.ts`; an
   iPhone offers a message on every one but the inbox's): a message, or the answer to a card of one question with choices
   when the notification says that question. An approval, a server update, a secret, a confirmation the server asks for
-  (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. The answer goes as an `answer`
-  to that card, so one that was answered elsewhere is refused, not sent as a message. macOS shows only two buttons on a banner:
-  a question with more choices names them and takes the answer in writing.
+  (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. So does whatever else is told of
+  a conversation with an open card (a task whose time came, a routine's result): a message would put the card away unread.
+  The answer goes as an `answer` to that card, so one that was answered elsewhere is refused, not sent as a message. macOS
+  shows only two buttons on a banner: a question with more choices names them and takes the answer in writing.
 
 - **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go
