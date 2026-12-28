@@ -59,6 +59,7 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
     ...(status.nextCheck ? { next_check: new Date(status.nextCheck).toISOString() } : {}),
+    ...(status.since ? { waiting_since: new Date(status.since).toISOString() } : {}),
     ...(task.waitingOn && !task.doneAt ? { waiting_on: task.waitingOn } : {}),
     ...(status.attention === "parked" && task.parkUntil
       ? { ...(task.parkNote ? { park_note: task.parkNote } : {}), park_until: new Date(task.parkUntil).toISOString() }

@@ -31,6 +31,7 @@ export function taskInfoOf(task: TaskView): TaskInfo {
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
     ...(status.nextCheck ? { nextCheck: status.nextCheck } : {}),
+    ...(status.since ? { since: status.since } : {}),
     ...(task.projectId ? { project: task.projectId } : {}),
     // Its park as it stands: set aside now (one whose time came is no longer parked, whether or not that was written yet).
     ...(status.attention === "parked" && task.parkedAt

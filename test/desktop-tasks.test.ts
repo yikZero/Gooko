@@ -7,6 +7,7 @@ import type { Translate } from "../apps/desktop/src/i18n.ts";
 import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
+import { formatMinutes } from "../apps/desktop/src/turnFolding.ts";
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
 import { folderMarked, NO_PROJECT_FOLDER, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import {
@@ -49,7 +50,11 @@ const task = (attention: TaskAttention, extra: Partial<TaskFacts> = {}): TaskInf
 const sent = (...tasks: TaskInfo[]) => tasks.sort(byPlace);
 
 const t = ((key: string, params?: Record<string, string | number>) => formatMessage(en, en, key, params)) as Translate;
-const say = { when: (at: number) => `@${at}`, listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko") };
+const say = {
+  when: (at: number) => `@${at}`,
+  sinceText: (at: number) => formatMinutes(Date.now() - at, "en"),
+  listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko"),
+};
 
 test("inside a folder: what waits on you (stopped on you before your turn), new reply, running, quiet, each newest first", () => {
   const tasks = sent(
@@ -239,6 +244,14 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
 test("a task a follow-up looks after says when it looks next", () => {
   const line = rowText({ list: "main_u1", row: { word: "watching", next: 9 } }, t, say);
   assert.equal(line, "Waiting for a result · Next check @9");
+});
+
+test("a task that waits for a command says which one, and how long once that is a minute", () => {
+  const line = (since: number) => rowText({ list: "main_u1", row: { word: "jobs", line: "Build the app", since } }, t, say);
+  const now = Date.now();
+  assert.equal(line(now - 14.9 * 60_000), "Waiting for a command: Build the app · 14m");
+  assert.equal(line(now - 125 * 60_000), "Waiting for a command: Build the app · 2h 5m");
+  assert.equal(line(now - 59_000), "Waiting for a command: Build the app");
 });
 
 test("every word the server sends for a task has its text in both languages", () => {

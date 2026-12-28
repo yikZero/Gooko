@@ -509,7 +509,7 @@ const taskFull = {
   attention: "parked",
   reason: "parked",
   word: "parked",
-  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000 },
+  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000, since: 1_765_100_000_000 },
   mark: "new",
   line: "Look at the draft",
   activity: "checks",

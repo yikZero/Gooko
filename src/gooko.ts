@@ -485,6 +485,7 @@ export class Gooko {
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#room = roomOnHost(host, this.#background, options.maxLoadPerCore);
+    this.tasks.commands = this.#background;
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
     // Wire attention callbacks & start expiry timer BEFORE background sources start or boot-reconcile.

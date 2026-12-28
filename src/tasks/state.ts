@@ -5,6 +5,7 @@
 // at" when the turn ends (src/tasks/tasks.ts turnEnded), so whoever writes after it replaces it like any other. The
 // order in `attentionOf` is the whole rule: the first row that holds wins. The apps only draw the result.
 
+import type { JobWait } from "../jobs/wait.ts";
 import type { RowMark, TaskActivity, TaskAttention, TaskReason } from "../protocol.ts";
 import { rowMark } from "../shared/task-view.ts";
 
@@ -15,6 +16,8 @@ export interface SessionFacts {
   readonly phase: SessionPhase;
   /** `running`: what keeps it busy. */
   readonly activity?: "running" | "queued" | "preparing" | "jobs";
+  /** `jobs`: the command it waits for. */
+  readonly waitsFor?: JobWait;
   /** `asking`: the first question of its card. */
   readonly question?: string;
   /** `failed`: what went wrong. */
@@ -38,7 +41,8 @@ export interface SessionSignals {
   readonly queued?: boolean;
   readonly preparing?: boolean;
   readonly setupFailed?: boolean;
-  readonly runningJobs?: number;
+  /** The background command it waits for, at rest or in its turn (src/jobs/wait.ts `waitedFor`). */
+  readonly waitsFor?: JobWait;
   /** The last turn ended in an error, or was cut off. */
   readonly lastError?: string;
   /** Questions of an `ask_user` card nobody answered yet. */
@@ -63,10 +67,11 @@ export function sessionFacts(s: SessionSignals): SessionFacts {
     ...(s.followUp ? { followUp: s.followUp } : {}),
     ...(s.handingBack ? { handingBack: true } : {}),
   };
-  if (s.running) return { phase: "running", activity: "running" };
+  const waits = s.waitsFor && ({ phase: "running", activity: "jobs", waitsFor: s.waitsFor } as const);
+  if (s.running) return waits ?? { phase: "running", activity: "running" };
   if (s.queued) return { phase: "running", activity: "queued" };
   if (s.preparing) return { phase: "running", activity: "preparing" };
-  if ((s.runningJobs ?? 0) > 0) return { phase: "running", activity: "jobs" };
+  if (waits) return waits;
   if (s.pendingQuestions?.length) return { phase: "asking", question: s.pendingQuestions[0]!, ...notes };
   if (s.setupFailed || s.lastError) return { phase: "failed", error: s.lastError ?? "setup failed", ...notes };
   return { phase: "idle", ...notes };
@@ -98,12 +103,14 @@ export interface TaskMarks {
 export interface TaskStatus {
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
-  /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note. */
+  /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note, the command it waits for. */
   readonly line?: string;
   /** `running`: what keeps it busy. `idle`: what the server sees it wait for (`waitsFor`). */
   readonly activity?: TaskActivity;
   /** `watching`: when its follow-up looks next. */
   readonly nextCheck?: number;
+  /** `jobs`: since when the command it waits for runs. */
+  readonly since?: number;
   readonly mark?: RowMark;
 }
 
@@ -157,7 +164,15 @@ function placeOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus 
   if (todo) return { attention: "yours", reason: "todo", ...withLine(task.needsText) };
   if (task.proposedDone) return { attention: "yours", reason: "ready", ...withLine(task.doneNote) };
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
-  if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
+  if (facts.phase === "running") {
+    const { waitsFor: command } = facts;
+    return {
+      attention: "running",
+      reason: "running",
+      activity: facts.activity ?? "running",
+      ...(command ? { line: command.description, since: command.startedAt } : {}),
+    };
+  }
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
   if (facts.unread) return { attention: "news", reason: "reply", ...withLine(task.waitingOn) };
   return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...waitsFor(facts) };

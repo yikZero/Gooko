@@ -903,7 +903,7 @@ export type TaskWord = TaskReason | TaskActivity;
 
 /**
  * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
- * is (nothing when there is neither), then until when, or when it is looked at next. What each says is decided by the server
+ * is (nothing when there is neither), then until when, when it is looked at next, or how long it has waited. What each says is decided by the server
  * (src/shared/task-view.ts); the apps word the key and write the time their person's way.
  */
 export interface TaskRowText {
@@ -913,6 +913,8 @@ export interface TaskRowText {
   readonly until?: number;
   /** `watching`: when its follow-up looks next. */
   readonly next?: number;
+  /** `jobs`: since when the command it waits for (`line`) runs. */
+  readonly since?: number;
 }
 
 /** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside the inbox. */
@@ -944,17 +946,19 @@ export interface TaskInfo {
   /**
    * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
-   * or what the work waits on, if it was said.
+   * or what the work waits on, if it was said. `running` with `jobs`: the command it waits for, as its assistant named it.
    */
   readonly line?: string;
   /**
-   * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: what it waits for
+   * `running`: what keeps it busy (`jobs`: it waits for a background command; `handing_back`: its result is on its way to the assistant). `idle`: what it waits for
    * as the server sees it: `watching` while a follow-up about it looks for something, `checks` while its pull request's
    * checks run, `pr` while that is open.
    */
   readonly activity?: TaskActivity;
   /** `watching`: when the follow-up looks next. */
   readonly nextCheck?: number;
+  /** `jobs`: since when that command runs. */
+  readonly since?: number;
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
   readonly project?: string;
   /** `parked`: when its person set it aside, */

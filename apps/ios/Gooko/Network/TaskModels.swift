@@ -55,12 +55,13 @@ public enum TaskWord: String, Codable, Sendable, CaseIterable {
 }
 
 /// What a task's row says under its title, for the app to put together (src/protocol.ts `TaskRowText`): `word: line`, or
-/// the one there is, then until when, or when it is looked at next (ms).
+/// the one there is, then until when, when it is looked at next, or since when it waits (ms).
 public struct TaskRowText: Codable, Sendable, Equatable {
     public var word: TaskWord? = nil
     public var line: String? = nil
     public var until: Double? = nil
     public var next: Double? = nil
+    public var since: Double? = nil
 }
 
 /// The numbers beside the inbox (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
