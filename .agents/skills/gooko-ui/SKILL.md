@@ -12,6 +12,8 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 
 - `apps/desktop/src/components/ui/`: shared controls (Button, TextButton, TextField, Field, Select, Card, CardRow,
   FoldBox, Notice, Menu, Popover, Dialog, Tooltip, Toaster…). One file each, named after the component, no suffixes.
+- Look there before drawing a control on a screen. Outside it `biome.json` refuses `@base-ui/react`, and
+  `scripts/guard.mjs` lets each file's count of `<button>` only shrink; a surface none of them can draw is an entry there.
 - A component for one feature lives beside the screen that uses it (`views/routines/ScheduleRow.tsx`,
   `views/settings/SkillGrid.tsx`), not in `components/ui`.
 - Interface words go through `useT()` in React components (so they re-render on language switch and `{param}` names are
