@@ -46,9 +46,9 @@
   --gooko-ok: light-dark(#197b35, #4cc785);
   --gooko-ok-soft: light-dark(rgba(26, 143, 76, 0.12), rgba(76, 199, 133, 0.16));
   --gooko-merged: light-dark(#7c3aed, #a78bfa);
-  /* The dots that say there is something to look at (ink), or that work has stopped on the person (amber, brighter than
+  /* The dots that say there is something to look at (gray), or that work has stopped on the person (amber, brighter than
      the color of text, as nothing is read in it): components/ui/Dot.tsx. At least 3:1 on the page. */
-  --gooko-dot-new: light-dark(#18181b, #f4f4f5);
+  --gooko-dot-new: light-dark(#71717a, #a1a1aa);
   --gooko-dot-wait: light-dark(#cf7105, #f0a93b);
   --gooko-button: light-dark(color-mix(in srgb, var(--gooko-tone) 88%, transparent), #f4f4f5);
   --gooko-on-button: light-dark(#fcfcfc, #111113);

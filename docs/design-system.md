@@ -121,7 +121,7 @@ A row of an assistant, a session or a project has room for one mark, or none:
 |---|---|---|---|---|
 | It goes no further until they act: a question, a failure | amber dot | `needs` | `Dot` `wait` | `AlertTone.waiting` |
 | It is at work | gray spinner | `running` | `Spinner` | `RunningSpinner` |
-| A new reply, until it is opened or the assistant that got it has told them | ink dot | `new` | `Dot` `new` | `AlertTone.new` |
+| A new reply, until it is opened or the assistant that got it has told them | gray dot | `new` | `Dot` `new` | `AlertTone.new` |
 
 - A mark is there only when seeing it changes what the person does next. The server picks it, in the order of the table
   (`rowMark`); an app only draws it. The rest has none: their turn (`yours`, which is in the inbox), what is set aside, what is

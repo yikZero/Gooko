@@ -15,7 +15,7 @@ enum Palette {
     /// A merged pull request.
     static let merged = shared(light: 0x7C3AED, dark: 0xA78BFA)
     /// The dot of a reply not read yet.
-    static let dotNew = shared(light: 0x18181B, dark: 0xF4F4F5)
+    static let dotNew = shared(light: 0x71717A, dark: 0xA1A1AA)
     /// The dot of work that has stopped on the person.
     static let dotWait = shared(light: 0xCF7105, dark: 0xF0A93B, strongLight: 0x946300, strongDark: 0xE6B04A)
 
