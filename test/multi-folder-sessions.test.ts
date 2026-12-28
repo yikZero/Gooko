@@ -379,6 +379,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     },
     mcp: {} as never,
     jobs: {} as never,
+    room: {} as never,
     tasks: {} as never,
   };
 

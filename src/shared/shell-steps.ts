@@ -199,7 +199,7 @@ function shownWord(word: Word, previous: Word | undefined, head: string): string
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
 
 /** Commands that run the command after their own options (`xargs rm`, `nohup kill …`). */
-const RUNNERS = new Set(["xargs", "nohup", "time", "nice", "timeout"]);
+const RUNNERS = new Set(["xargs", "nohup", "time", "nice", "timeout", "gtimeout", "caffeinate", "xvfb-run", "xcrun", "npx", "bunx", "pnpx"]);
 
 const HEAD_RISKS: Readonly<Record<string, ShellRisk>> = {
   dd: "system",
@@ -213,20 +213,15 @@ const HEAD_RISKS: Readonly<Record<string, ShellRisk>> = {
   launchctl: "system",
 };
 
-/** Plain file removal (`rm`, `xargs rm`): shown in a row worded after its commands, but no risk worth a word of its own. */
-function removes(head: string, rest: readonly string[]): boolean {
-  if (head === "rm" || head === "rmdir") return true;
-  if (!RUNNERS.has(head)) return false;
-  const at = rest.findIndex((word) => !word.startsWith("-") && !/^\d/.test(word));
-  return at >= 0 && removes(rest[at]!.replace(/^.*\//, "").toLowerCase(), rest.slice(at + 1));
+/** The command a line really runs, without the runners before it (`timeout 60 nice rm …`): its name and what follows it. */
+export function commandOf(first: string, rest: readonly string[]): { readonly head: string; readonly rest: readonly string[] } {
+  const head = first.replace(/^.*\//, "").toLowerCase();
+  const at = RUNNERS.has(head) ? rest.findIndex((word) => !word.startsWith("-") && !/^\d/.test(word)) : -1;
+  return at < 0 ? { head, rest } : commandOf(rest[at]!, rest.slice(at + 1));
 }
 
 function riskOf(head: string, rest: readonly string[]): ShellRisk | undefined {
   if (RISKY_HEADS.has(head)) return HEAD_RISKS[head] ?? "system";
-  if (RUNNERS.has(head)) {
-    const at = rest.findIndex((word) => !word.startsWith("-") && !/^\d/.test(word));
-    return at >= 0 ? riskOf(rest[at]!.replace(/^.*\//, "").toLowerCase(), rest.slice(at + 1)) : undefined;
-  }
   const sub = rest.find((word, i) => !word.startsWith("-") && !(head === "git" && GIT_VALUE_OPTIONS.has(rest[i - 1] ?? "")));
   if (head === "git") {
     if (sub === "push") return "push";
@@ -246,8 +241,10 @@ function describeCommand(stage: string, depth: number): Segment[] {
   const operands = words.slice(1).filter((word) => word.quoted || !word.text.startsWith("-"));
   const names = operands.map((word) => word.text);
   const text = cut(words.map((word, i) => shownWord(word, words[i - 1], head)).join(" "), 72);
-  const risk = riskOf(head, rest);
-  const risky = risk !== undefined || removes(head, rest);
+  const ran = commandOf(head, rest);
+  const risk = riskOf(ran.head, ran.rest);
+  // Plain file removal is shown in a row worded after its commands, but is no risk worth a word of its own.
+  const risky = risk !== undefined || ran.head === "rm" || ran.head === "rmdir";
   const plain = (step: ShellStep): Segment[] => [{ step, text, minor: false, risky, ...(risk ? { risk } : {}) }];
 
   const inline = rest.find((word, i) => /^-[a-z]*c$/.test(word) && i + 1 < rest.length);
@@ -345,7 +342,5 @@ export function shellRisks(raw: string): ShellRisk[] {
   return [...new Set(describeChain(raw).flatMap((segment): ShellRisk[] => (segment.risk ? [segment.risk] : [])))];
 }
 
-/** The first meaningful command of a line, for classifying what kind of work is running. */
-export function primaryShellCommand(raw: string): string {
-  return meaningful(describeChain(raw))[0]?.text ?? "";
-}
+/** The meaningful commands of a line, for classifying what kind of work is running. */
+export const shellCommands = (raw: string): string[] => meaningful(describeChain(raw)).map((segment) => segment.text);

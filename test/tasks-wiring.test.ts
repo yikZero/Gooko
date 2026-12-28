@@ -150,6 +150,7 @@ function setup(name: string) {
     },
     mcp: {} as never,
     jobs: {} as never,
+    room: {} as never,
     tasks: watch.tasks,
   };
   const main = store.conversation(TEST_MAIN)!;

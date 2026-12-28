@@ -7,7 +7,7 @@
 export type BridgeAudience = "main" | "assistant" | "session" | "run";
 
 /** Which handler answers (src/gooko/dialog.ts hands the call over). */
-export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps" | "machines";
+export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "room" | "tasks" | "macApps" | "machines";
 
 export interface BridgeMethodSpec {
   readonly for: readonly BridgeAudience[];
@@ -116,6 +116,8 @@ export const BRIDGE_METHODS = {
   jobs_ended: { for: INTERACTIVE, area: "jobs", tool: false },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
   adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
+  // Before a build or test run starts (src/jobs/room.ts). Not a run's, which has a time budget.
+  command_room: { for: INTERACTIVE, area: "room", tool: false },
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
   list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },

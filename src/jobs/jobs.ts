@@ -284,6 +284,11 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
+  /** Whether any conversation's background command is at work: not a server or watcher left running (`none`, `on_failure`). */
+  atWork(): boolean {
+    return [...this.#jobs.values()].some((job) => job.state === "running" && job.notify === "on_complete");
+  }
+
   /** Number of finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
   pendingCount(row: ConversationRow): number {
     let count = 0;

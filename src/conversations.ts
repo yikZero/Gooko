@@ -311,6 +311,9 @@ export class ConversationHost {
 
   /** Whether a turn has ended and is still being settled (stored, reported) before the conversation counts as stopped. */
   readonly isSettling = (id: string): boolean => runState.hasSettlingRun(this.#runtimes.get(id)?.runs);
+  /** Whether a conversation other than `id` and `except` is running a turn now. */
+  readonly othersRun = (id: string, except: ReadonlySet<string>): boolean =>
+    [...this.#runtimes.values()].some((r) => r.id !== id && !except.has(r.id) && runState.hasActiveRun(r.runs));
   /** When the active run opened (ms); undefined when none is starting or streaming. */
   readonly runStartedAt = (id: string): number | undefined => runState.activeRunOf(this.#runtimes.get(id)?.runs)?.startedAt;
   isBusy(id: string): boolean {
