@@ -13,7 +13,7 @@ import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/
 /** Which row's menu is open, as the row shows it. */
 type OnMenuOpen = (id: string, open: boolean) => void;
 
-function RowMenu({ id, label, tip, items, onOpen }: { id: string; label: string; tip: string; items: () => MenuItem[]; onOpen: OnMenuOpen }) {
+function SidebarRowMenu({ id, label, tip, items, onOpen }: { id: string; label: string; tip: string; items: () => MenuItem[]; onOpen: OnMenuOpen }) {
   return (
     <DropdownMenu
       aria-label={label}
@@ -42,7 +42,7 @@ export const TaskRowMenu = memo(function TaskRowMenu({
 }) {
   const t = useT();
   return (
-    <RowMenu
+    <SidebarRowMenu
       id={task.id}
       label={t("nav.rowMenu", { name: task.title })}
       tip={t("session.more")}
@@ -54,17 +54,15 @@ export const TaskRowMenu = memo(function TaskRowMenu({
 
 export const ProjectRowActions = memo(function ProjectRowActions({
   project,
-  isLocal,
+  menu,
   onNewTask,
   onEditProject,
-  onRevealInFinder,
   onOpen,
 }: {
   project: ProjectInfo;
-  isLocal: boolean;
+  menu: TaskMenuHandlers;
   onNewTask: (project: string) => void;
   onEditProject: (id: string) => void;
-  onRevealInFinder?: (path: string) => void;
   onOpen: OnMenuOpen;
 }) {
   const t = useT();
@@ -74,13 +72,7 @@ export const ProjectRowActions = memo(function ProjectRowActions({
       <Tooltip content={t("tasks.new")} side="top">
         <IconButton icon={IconPlusLarge} size="sm" label={t("tasks.new")} title="" onClick={() => onNewTask(project.id)} />
       </Tooltip>
-      <RowMenu
-        id={project.id}
-        label={label}
-        tip={label}
-        items={() => projectMenuItems(t, project, { isLocal, onEditProject, onRevealInFinder })}
-        onOpen={onOpen}
-      />
+      <SidebarRowMenu id={project.id} label={label} tip={label} items={() => projectMenuItems(t, project, { ...menu, onEditProject })} onOpen={onOpen} />
     </>
   );
 });

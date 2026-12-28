@@ -1,21 +1,29 @@
 // A session's sessions.get, kept per session and workspace by TanStack Query (a session opened again shows its last
 // answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window
 // comes back, and every 1.2 s while its setup is preparing (not while the window is hidden).
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { noop, type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { ConversationInfo, GookoClient } from "../../client.ts";
 
-/** `sessions.get` as the window keeps it, for the page and for what asks ahead of it. */
+/** `sessions.get` as the window keeps it. A page that opens always asks: nobody listened for what changed since. */
 export const sessionInfoQuery = (client: GookoClient, id: string, workspace?: string) =>
   queryOptions({
     queryKey: ["session-info", id, workspace ?? ""],
     queryFn: () => client.request("sessions.get", { id, ...(workspace ? { workspace } : {}) }),
-    // Asked just ahead of the click, it is not asked again by the page (several git processes on the server).
-    staleTime: 1000,
     // Small, but one per session opened: a session unseen for half an hour starts over.
     gcTime: 30 * 60_000,
   });
+
+/**
+ * What a session's header and changes start from, asked before it is opened unless this window has it. Not of one at
+ * work or being set up: the answer could be from before its end, and the page would join it without asking again.
+ */
+export function askSessionAhead(queryClient: QueryClient, client: GookoClient, id: string): void {
+  const row = client.conversations.find((c) => c.id === id);
+  if (client.status !== "connected" || row?.kind !== "session" || row.setup !== "ready" || row.running) return;
+  void queryClient.query({ ...sessionInfoQuery(client, id), staleTime: "static" }).catch(noop);
+}
 
 export interface UseSessionInfoResult {
   sessionInfo?: SessionInfo;

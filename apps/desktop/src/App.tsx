@@ -54,7 +54,7 @@ import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
 import { clearScrollMemory, showLatest } from "./views/conversation/scrollMemory.ts";
 import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
-import { sessionInfoQuery } from "./views/conversation/useSessionInfo.ts";
+import { askSessionAhead } from "./views/conversation/useSessionInfo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
 import { GettingStartedCard } from "./views/setup/GettingStartedCard.tsx";
@@ -75,13 +75,9 @@ const NewTaskDialog = lazyView(() => import("./views/tasks/NewTaskDialog.tsx").t
 const TasksPage = lazyView(() => import("./views/tasks/TasksPage.tsx").then((m) => m.TasksPage));
 
 const client = new GookoClient();
-/** Its messages, and what a session's header and changes start from, unless this window has them. */
 const prefetchConversation = (id: string) => {
   client.prefetch(id);
-  if (client.status !== "connected") return;
-  const info = sessionInfoQuery(client, id);
-  const session = client.conversations.some((c) => c.id === id && c.kind === "session");
-  if (session && queryClient.getQueryData(info.queryKey) === undefined) void queryClient.prefetchQuery(info);
+  askSessionAhead(queryClient, client, id);
 };
 
 const LAST_PROJECT = "gooko.lastProject";

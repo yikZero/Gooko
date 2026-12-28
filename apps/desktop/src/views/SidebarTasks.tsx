@@ -67,7 +67,6 @@ export function SidebarTasks({
   onAddProject,
   onEditProject,
 }: SidebarTasksProps) {
-  const { isLocal, onRevealInFinder } = menu;
   const t = useT();
   const listName = useTaskListName(assistants, homeId);
   const { markLabel, markedLine } = useTaskText(listName);
@@ -259,14 +258,7 @@ export function SidebarTasks({
           )}
           {project && (
             <span {...stylex.props(styles.folderActions, holdsCurrent && styles.folderActionsCurrent, menuOpen && styles.folderActionsOpen)}>
-              <ProjectRowActions
-                project={project}
-                isLocal={isLocal}
-                onNewTask={onNewTask}
-                onEditProject={onEditProject}
-                onRevealInFinder={onRevealInFinder}
-                onOpen={onMenuOpen}
-              />
+              <ProjectRowActions project={project} menu={menu} onNewTask={onNewTask} onEditProject={onEditProject} onOpen={onMenuOpen} />
             </span>
           )}
         </div>

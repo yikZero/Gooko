@@ -221,7 +221,9 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   );
 
   // Whenever the tab is seen (React <Activity> suspends effects while it is hidden), and after each answer about the session.
-  useReadAfter(setup === "ready" ? `${diffScope} ${refreshTick}` : undefined, { asking, loading }, () => loadDiff(diffScope, selectedFileRef.current));
+  useReadAfter(setup === "ready" ? `${diffScope} ${refreshTick}` : undefined, { asking, shown: activeDiff !== undefined, loading }, () =>
+    loadDiff(diffScope, selectedFileRef.current),
+  );
   useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
