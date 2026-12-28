@@ -228,7 +228,6 @@ const styles = stylex.create({
     borderRightWidth: 0.5,
     borderRightStyle: "solid",
     borderRightColor: colors.line,
-    scrollbarWidth: "thin",
   },
   groupLabel: {
     paddingTop: 10,
@@ -282,7 +281,6 @@ const styles = stylex.create({
     overflowY: "auto",
     paddingInline: 32,
     textAlign: "center",
-    scrollbarWidth: "thin",
     "::before": { content: '""', flexGrow: 4, flexBasis: 16 },
     "::after": { content: '""', flexGrow: 5, flexBasis: 16 },
   },

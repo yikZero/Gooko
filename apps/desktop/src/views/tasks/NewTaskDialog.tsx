@@ -489,7 +489,6 @@ const styles = stylex.create({
     lineHeight: lineHeight.input,
     resize: "none",
     overflowY: "auto",
-    scrollbarWidth: "thin",
     "::placeholder": {
       color: colors.hint,
     },

@@ -123,7 +123,6 @@ const styles = stylex.create({
     minHeight: 0,
     overflow: "auto",
     overscrollBehaviorX: "contain",
-    scrollbarWidth: "thin",
     outline: { default: null, ":focus-visible": focusRing.line },
     outlineOffset: focusRing.inside,
   },

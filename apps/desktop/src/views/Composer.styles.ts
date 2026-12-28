@@ -93,7 +93,6 @@ export const composerStyles = stylex.create({
     color: colors.ink,
     minHeight: 46,
     maxHeight: "40vh",
-    scrollbarWidth: "thin",
   },
   inputWrap: {
     position: "relative",

@@ -347,7 +347,6 @@ const styles = stylex.create({
     overflow: "auto",
     overscrollBehavior: "contain",
     overflowWrap: "anywhere",
-    scrollbarWidth: "thin",
     backgroundImage: `linear-gradient(${colors.raised} 0 0), linear-gradient(${colors.raised} 0 0), linear-gradient(${colors.line} 0 0), linear-gradient(${colors.line} 0 0)`,
     backgroundPosition: "top, bottom, left 0 top 1px, left 0 bottom 1px",
     backgroundSize: "100% 3px, 100% 3px, 100% 1px, 100% 1px",

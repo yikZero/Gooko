@@ -325,7 +325,7 @@ const styles = stylex.create({
   // Where the pointer does not move the highlight (`tallHeader`).
   hover: { backgroundColor: { default: null, ":hover": colors.hover } },
   // Its rows scroll under a header; where a tall header (a calendar) leaves them no room, the header does, and they stay in sight.
-  withHeader: { overflowY: "auto", scrollbarWidth: "thin" },
+  withHeader: { overflowY: "auto" },
   listUnderHeader: {
     position: "sticky",
     bottom: 0,

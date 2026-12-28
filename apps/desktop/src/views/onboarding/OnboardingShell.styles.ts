@@ -96,7 +96,6 @@ export const shellStyles = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     overflowX: "hidden",
-    scrollbarWidth: "thin",
     paddingInline: 32,
     // What is left over goes a little more under the column than over it: the middle of a page looks low. In a short
     // window there is none, and the column starts at the top and scrolls. Rows, not boxes before and after: a box after
