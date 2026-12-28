@@ -265,9 +265,11 @@ export function notifyPushForStored(options: {
     const run = store.getScheduleRun(runId);
     const body = run?.summary ?? run?.result;
     if (!body) continue;
+    const schedule = run && store.getSchedule(run.scheduleId);
     // A routine its person asked to hear from at once (ScheduleInfo.timeSensitive).
-    const agreed = run ? store.getSchedule(run.scheduleId)?.timeSensitive === true : false;
+    const agreed = schedule?.timeSensitive === true;
     const event = pushEvent({ home, store }, row.userId, row.id, {
+      title: schedule?.name, // which routine it is, as when it tells of a finding (notify_user)
       body,
       kind: "routine",
       subject: `run:${runId}`,

@@ -10,7 +10,7 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import { pushEvent } from "../src/push/notice.ts";
 import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
 import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
-import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
+import { notifyPushForInTurnAsk, notifyPushForSettled, notifyPushForStored } from "../src/push/triggers.ts";
 import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
 import type { TaskView } from "../src/tasks/tasks.ts";
 import { parkNotification } from "../src/tasks/watch.ts";
@@ -288,6 +288,22 @@ test("an iPhone offers a message on a question, but not on an approval, which th
     );
   } finally {
     close();
+    cleanup();
+  }
+});
+
+test("a routine's result is told under the routine's name, not the assistant's whose chat it is in", () => {
+  const { home, store, push, pushed, cleanup } = setup();
+  try {
+    store.upsertSchedule({
+      ...{ id: "brief", userId: TEST_USER, name: "Morning brief", description: "", enabled: true, kind: "cron", cron: "0 9 * * *" },
+      ...{ timezone: "UTC", prompt: "Write it", delivery: "conversation", timeoutMinutes: 10, nextRunAt: null },
+    });
+    const runId = store.insertScheduleRun("brief", 1);
+    store.finishScheduleRun(runId, { finishedAt: 2, status: "ok", summary: "Three mails to answer." });
+    notifyPushForStored({ home, store, push, row: store.conversation(ASSISTANT)!, runs: [runId] });
+    assert.deepEqual([pushed[0]?.title, pushed[0]?.body], ["Morning brief", "Three mails to answer."]);
+  } finally {
     cleanup();
   }
 });
