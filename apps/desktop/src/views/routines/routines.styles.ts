@@ -170,7 +170,6 @@ export const routineStyles = stylex.create({
   },
   endedCount: {
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   detailActions: {
     display: "flex",

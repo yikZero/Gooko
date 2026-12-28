@@ -64,7 +64,6 @@ const styles = stylex.create({
     lineHeight: lineHeight.small,
     fontWeight: 400,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },
   // Closed, it takes no room: not even the card's gap before it.

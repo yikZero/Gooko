@@ -78,7 +78,6 @@ const styles = stylex.create({
     fontSize: 20,
     fontWeight: 500,
     letterSpacing: "-0.01em",
-    fontVariantNumeric: "tabular-nums",
     pointerEvents: "none",
   },
 });

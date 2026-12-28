@@ -399,7 +399,6 @@ const styles = stylex.create({
     borderRadius: radii.xs,
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,
-    fontVariantNumeric: "tabular-nums",
     transitionProperty: "background-color, color",
     transitionDuration: motion.fast,
   },

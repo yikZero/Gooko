@@ -215,7 +215,6 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   card: { alignItems: "center", justifyContent: "center", gap: 16, minHeight: 200 },
   cardText: { color: colors.muted },

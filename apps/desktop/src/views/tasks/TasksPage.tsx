@@ -379,7 +379,7 @@ const styles = stylex.create({
     lineHeight: lineHeight.small,
     fontWeight: 500,
   },
-  count: { color: colors.muted, fontWeight: 400, fontVariantNumeric: "tabular-nums" },
+  count: { color: colors.muted, fontWeight: 400 },
   running: { marginTop: 16 },
   // One quiet line: how many run and which; the rows only once it is opened.
   runningLine: {

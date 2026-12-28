@@ -255,7 +255,6 @@ const styles = stylex.create({
     backgroundColor: colors.chipHover,
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,
-    fontVariantNumeric: "tabular-nums",
     color: colors.text,
   },
   countSm: { minWidth: 14, height: 14, borderRadius: 4 },

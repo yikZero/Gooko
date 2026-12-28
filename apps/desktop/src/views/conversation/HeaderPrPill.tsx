@@ -54,7 +54,6 @@ const styles = stylex.create({
   },
   repo: {
     fontFamily: typography.mono,
-    fontVariantNumeric: "tabular-nums",
     color: colors.muted,
     overflow: "hidden",
     textOverflow: "ellipsis",

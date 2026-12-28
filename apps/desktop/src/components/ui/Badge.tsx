@@ -87,7 +87,6 @@ const styles = stylex.create({
     lineHeight: lineHeight.caption,
     whiteSpace: "nowrap",
     verticalAlign: "middle",
-    fontVariantNumeric: "tabular-nums",
   },
   md: { height: 20, paddingInline: 8, gap: 6, borderRadius: radii.xs, fontSize: fontSize.small, lineHeight: lineHeight.small },
   lead: { paddingInlineStart: 4 },

@@ -109,7 +109,6 @@ const styles = stylex.create({
     color: overlay.ink,
     fontSize: 14,
     fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
     pointerEvents: "none",
   },
   missing: {
