@@ -198,6 +198,21 @@ describe("a file for Quick Look or a drag out of the window", () => {
     assert.equal(fs.readFileSync(copy, "utf8"), "%PDF");
   });
 
+  test("a name that is the folder above, or hidden behind a space, still makes a plain file in its own folder", async () => {
+    local = false;
+    for (const [name, lands] of [
+      [" ..", "file"],
+      [" . ./report.pdf", "report.pdf"],
+      [" .zshrc.pdf", "zshrc.pdf"],
+    ] as const) {
+      assert.equal(await drag(elsewhere(name, "report")), true, name);
+      const copy = dragged.pop() ?? "";
+      assert.equal(path.dirname(path.dirname(copy)), path.join(root, "tmp", "gooko-preview"), name);
+      assert.match(path.basename(copy), new RegExp(`${lands}$`), name);
+      assert.doesNotMatch(path.basename(copy), /^[\s.]/, name);
+    }
+  });
+
   test("with the server elsewhere, a drag never takes this Mac's file at the same path, and two of one name stay two", async () => {
     local = false;
     const files = [

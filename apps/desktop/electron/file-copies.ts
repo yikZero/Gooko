@@ -241,7 +241,8 @@ const plainName = (name: string) =>
     .replace(/[/\\:\p{Cc}]/gu, "_")
     // These turn the reading order, so a program could look like a picture ("gpj.app").
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, "")
-    .replace(/^\.+/, "")
+    // Spaces too: " .." without them is the folder above.
+    .replace(/^[\s.]+/, "")
     .trim() || "file";
 
 function safeCopyName(name: string): string {
