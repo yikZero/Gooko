@@ -10,8 +10,8 @@ struct ChatHeaderTitlePill: View {
     var onTap: (() -> Void)? = nil
     /// The label of the title menu (`ChatSwitcherMenu`): a down chevron, and pressable glass.
     var isMenu = false
-    /// Someone in that menu has something unread.
-    var hasNews = false
+    /// What the others in that menu ask for.
+    var mark: RowMark? = nil
 
     var body: some View {
         let isMain = info?.kind == "main"
@@ -37,8 +37,8 @@ struct ChatHeaderTitlePill: View {
                         .font(hasSubtitle ? GookoFont.secondarySemibold : GookoFont.bodySemibold)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if hasNews {
-                        AlertDot(tone: .new)
+                    if let tone = mark?.alert {
+                        AlertDot(tone: tone)
                     }
                     if isMenu {
                         Image(systemName: "chevron.down")

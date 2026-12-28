@@ -24,7 +24,7 @@ Boundary with personal `memory/`: facts true for one project only belong in proj
 
 When your person asks to configure a newly added project or review an existing one:
 
-1. Call `get_project` first to inspect the current config, scripts, `sharedWith`, `copyFiles`, `env` and `instructions`.
+1. Call `get_project` first to inspect the current config, scripts (a longer one is read at its `path`), `shared_with`, `copy_files`, `env` and `instructions`.
 2. Inspect the project's repository (`path`) with read-only commands:
    - Toolchains & package managers: `mise.toml`, `.nvmrc`, `package.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.toml`, `pyproject.toml`, `go.mod`.
    - Local untracked config: `.gitignore`, `.env.example`, `.env.local` (list names only, never print secret values).
@@ -45,8 +45,8 @@ When your person asks to configure a newly added project or review an existing o
 When a session fails during setup:
 
 1. Read the session's `prepare.log` and call `get_project`.
-2. Check if the failure comes from `copyFiles` limits/patterns, missing toolchains in `mise`, lockfile drift, or a bug in `setup.sh`.
-3. If `scripts.setup.sharedWith` is non-empty, tell your person which other projects share that script and confirm before editing it.
+2. Check if the failure comes from `copy_files` limits/patterns, missing toolchains in `mise`, lockfile drift, or a bug in `setup.sh`.
+3. If `scripts.setup.shared_with` is non-empty, tell your person which other projects share that script and confirm before editing it.
 4. Fix the root cause via `save_project` (or `update_project` in a session) and report what changed.
 
 ## 3. Distill Repeated Workflows into Project Skills

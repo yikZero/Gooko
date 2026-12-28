@@ -36,7 +36,8 @@ export function normalizeAskQuestions(callId: string, rawList: readonly unknown[
     const rawContext = cleanText(item.context, 360);
     const context = rawContext && rawContext !== question ? rawContext : undefined;
     const kind: "decision" | "approval" = item.kind === "approval" ? "approval" : "decision";
-    const multiSelect = kind === "decision" && item.multiSelect === true;
+    // `multiSelect`: a card asked before the tools' fields were all snake_case.
+    const multiSelect = kind === "decision" && (item.multi_select ?? item.multiSelect) === true;
 
     const rawFacts = Array.isArray(item.facts) ? item.facts : [];
     const facts: PendingDecisionFact[] = [];

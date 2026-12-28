@@ -19,7 +19,7 @@ Surface newly opened issues, stale unowned PRs, and unclaimed CI failures on the
 ## Defaults
 
 - **Cadence**: weekday mornings (`0 10 * * 1-5` or staggered e.g. `15 10 * * 1-5`).
-- **Delivery**: `findings` (`notify_owner` only when something needs attention; leave `wake` off and set `time_sensitive: true` with a concrete `reason` only if default-branch CI or a release is broken).
+- **Delivery**: `findings` (`notify_user` only when something needs attention; leave `wake` off and set `time_sensitive: true` with a concrete `reason` only if default-branch CI or a release is broken).
 
 ## Reference `precheck_script`
 
@@ -64,7 +64,7 @@ cat "$tmp"
 Triage the GitHub backlog snapshot in <precheck-output> for this project (read-only).
 
 Rules:
-- Call `list_sessions` first so you know which PR branches already belong to active Gooko coding sessions (skip those unless blocked for days).
+- Call `list_tasks` with `list: "all"` first so you know which branches and PRs a Gooko task already works on (skip those unless blocked for days).
 - Read project notes if listed in your brief for context on known flaky checks or ignored items.
 - Inspect details read-only with `gh issue view` / `gh pr view` / `gh run view` only for items that look actionable.
 - Never comment on, label, close, approve, or merge issues or PRs.
@@ -72,5 +72,5 @@ Rules:
   1. Needs your decision (stale PRs, ready reviews, failing main CI)
   2. Likely flaky CI
   3. Unanswered issues
-- Call `notify_owner` only if there is something worth your person's attention (set `time_sensitive: true` with `reason` only if the default branch build/release is broken). Otherwise end quietly without calling `notify_owner`.
+- Call `notify_user` only if there is something worth your person's attention (set `time_sensitive: true` with `reason` only if the default branch build/release is broken). Otherwise end quietly without calling `notify_user`.
 ```

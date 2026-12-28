@@ -79,14 +79,14 @@ struct LaunchNavigationTests {
 @Suite("Chat switcher")
 struct ChatSwitcherTests {
     private func conv(
-        _ id: String, kind: String, updatedAt: Double = 0, setup: String = "ready", running: Bool = false,
-        unread: Bool = false
+        _ id: String, kind: String, updatedAt: Double = 0, setup: String = "ready",
+        unread: Bool = false, mark: RowMark? = nil
     ) -> ConversationInfo {
         ConversationInfo(
             id: id, kind: kind, title: id, cwd: "/tmp", project: nil, branch: nil, origin: "gooko",
-            setup: setup, setupStage: nil, error: nil, running: running, createdAt: 0, extraDirs: [],
+            setup: setup, setupStage: nil, error: nil, running: false, createdAt: 0, extraDirs: [],
             workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: updatedAt, preview: nil,
-            lastClientDeviceId: nil, pr: nil)
+            lastClientDeviceId: nil, pr: nil, mark: mark)
     }
 
     @Test("The menu lists the assistants as Home does: Gooko first, then by latest activity, no sessions or archived")
@@ -126,12 +126,18 @@ struct ChatSwitcherTests {
         #expect(RecentAssistants.other(than: "main", recent: recent, assistants: [assistants[0]]) == nil)
     }
 
-    @Test("One word per assistant: working beats unread beats a draft, and nothing when quiet")
+    @Test("One word per assistant: what its mark says, else a draft, and nothing when quiet")
     func status() {
-        let busy = conv("a", kind: "assistant", running: true, unread: true)
-        #expect(ChatSwitcherMenu.status(of: busy, hasDraft: true) == L10n.t("home.running"))
-        let unread = conv("a", kind: "assistant", unread: true)
-        #expect(ChatSwitcherMenu.status(of: unread, hasDraft: true) == L10n.t("home.unreadA11y"))
+        let words: [(RowMark, String)] = [
+            (.needs, "tasks.reason.question"), (.running, "tasks.reason.running"), (.new, "tasks.reason.reply"),
+        ]
+        for (mark, word) in words {
+            let marked = conv("a", kind: "assistant", unread: true, mark: mark)
+            #expect(ChatSwitcherMenu.status(of: marked, hasDraft: true) == L10n.t(word))
+        }
+        // Read here a moment ago, before the server says so: the reply is not new any more, a question still waits.
+        #expect(conv("a", kind: "assistant", mark: .new).shownMark == nil)
+        #expect(conv("a", kind: "assistant", mark: .needs).shownMark == .needs)
         let quiet = conv("a", kind: "assistant")
         #expect(ChatSwitcherMenu.status(of: quiet, hasDraft: true) == L10n.t("chat.switcher.draft"))
         #expect(ChatSwitcherMenu.status(of: quiet, hasDraft: false) == nil)

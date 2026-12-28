@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
 import { connectHost } from "../../extensions/host.ts";
+import { thresholds } from "../../extensions/long-term-memory.ts";
 import { skillDirs, skillsByHand } from "../../extensions/skill-precedence.ts";
 import { jsonLines } from "../jsonl.ts";
 import { clearCatalogLock } from "./catalog-lock.ts";
@@ -121,6 +122,8 @@ async function main(): Promise<void> {
     services: parts,
     tools: options,
     goesOn: options.goesOn,
+    // Coding work can take hours in one turn. An assistant's turns are short, and its person would wait for the summary.
+    compactAt: process.env.GOOKO_KIND === "session" ? (contextWindow) => thresholds(contextWindow).compactAt : undefined,
     emit: send,
     onProblem: (error) => console.error(error),
     skillsByHand: (loaded) => skillsByHand(loaded, skillDirs(cwd)),

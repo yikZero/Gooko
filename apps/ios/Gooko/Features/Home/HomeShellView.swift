@@ -237,7 +237,7 @@ struct HomeShellView: View {
         var quiet: [ConversationInfo] = []
         for conv in list {
             let hasDraft = !(appState.draftStore.draftPreview(for: conv.id)?.isEmpty ?? true)
-            if conv.kind == "main" || conv.unread || conv.isBusy || hasDraft {
+            if conv.kind == "main" || conv.shownMark != nil || hasDraft {
                 primary.append(conv)
             } else {
                 quiet.append(conv)
@@ -269,7 +269,7 @@ struct ConversationRow: View {
     var assistantAvatar: AvatarSpec? = nil
     var projectBadgeTitle: String? = nil
     var draftPreview: String? = nil
-    /// The task a session does, where the row stands for both (search): its dot is the one the task has elsewhere.
+    /// The task a session does, where the row stands for both (search): its mark is the row's.
     var task: TaskInfo? = nil
     /// One line of preview: session rows in a list of tasks and sessions. Assistant rows always keep two lines (space for
     /// both reserved, so every assistant row is the same height, as in a messenger's chat list).
@@ -280,36 +280,33 @@ struct ConversationRow: View {
     /// Leading inset of the row separator for avatar rows so hairlines align with the text column.
     nonisolated static let separatorInset: CGFloat = avatarSize + avatarGap
 
-    /// Leading margin and status-gutter geometry for avatar-free session rows:
-    /// 4.5 + 7 + 4.5 = 16pt so title text and hairlines align dead-flush with the 16pt navigation large title.
-    nonisolated static let sessionLeadingInset: CGFloat = 4.5
-    nonisolated static let sessionIndicatorSize: CGFloat = AlertDot.size
-    nonisolated static let sessionIndicatorGap: CGFloat = 4.5
-    nonisolated static let sessionSeparatorInset: CGFloat = sessionIndicatorSize + sessionIndicatorGap
-
     private var isAssistant: Bool {
         conversation.kind == "main" || conversation.kind == "assistant"
     }
 
-    private var isActive: Bool {
-        conversation.isBusy
+    private var mark: RowMark? { isAssistant ? conversation.shownMark : task?.mark }
+
+    /// What its mark says.
+    private var spoken: String {
+        task.flatMap { TaskText.markWord($0, listName: "") } ?? mark?.word ?? ""
     }
 
     var body: some View {
-        if isAssistant {
-            assistantRow
-        } else {
-            sessionRow
+        Group {
+            if isAssistant {
+                assistantRow
+            } else {
+                sessionRow
+            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(spoken)
     }
 
     private var assistantRow: some View {
         HStack(alignment: .top, spacing: Self.avatarGap) {
             assistantAvatarView
                 .frame(width: Self.avatarSize, height: Self.avatarSize)
-                .alertDot(
-                    conversation.unread ? .new : nil, diameter: Self.avatarSize, label: L10n.t("home.unreadA11y")
-                )
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -320,74 +317,59 @@ struct ConversationRow: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: 4)
-                    assistantTrailingMeta
+                    trailingTime
                 }
-                previewView
+                secondLine
             }
         }
     }
 
-    /// Calm, avatar-free row for coding sessions: leading status dot gutter + full-width title/preview + quiet PR tag.
+    /// Calm, avatar-free row for coding sessions: full-width title/preview + quiet PR tag.
     /// Set like a task's row (medium title, 3pt to the line under it), as the two share a project's list.
     private var sessionRow: some View {
-        HStack(alignment: .top, spacing: Self.sessionIndicatorGap) {
-            Text(" ")
-                .font(GookoFont.bodyMedium)
-                .hidden()
-                .frame(width: Self.sessionIndicatorSize)
-                .overlay {
-                    sessionLeadingIndicator
-                        .frame(width: Self.sessionIndicatorSize, height: Self.sessionIndicatorSize)
-                }
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(conversation.title)
+                    .font(GookoFont.bodyMedium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
+                trailingTime
+            }
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(conversation.title)
-                        .font(GookoFont.bodyMedium)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 4)
-                    sessionTrailingTime
-                }
+            secondLine
 
-                previewView
-
-                if (projectBadgeTitle?.isEmpty == false) || conversation.pr != nil || conversation.doneAt != nil {
-                    HStack(spacing: 8) {
-                        if let projectBadgeTitle, !projectBadgeTitle.isEmpty {
-                            Text(projectBadgeTitle)
-                                .font(GookoFont.metaMedium)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if conversation.doneAt != nil {
-                            Text(L10n.t("tasks.reason.done"))
-                                .font(GookoFont.metaMedium)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if let pr = conversation.pr {
-                            PrStatusTag(pr: pr)
-                        }
+            if (projectBadgeTitle?.isEmpty == false) || conversation.pr != nil || conversation.doneAt != nil {
+                HStack(spacing: 8) {
+                    if let projectBadgeTitle, !projectBadgeTitle.isEmpty {
+                        Text(projectBadgeTitle)
+                            .font(GookoFont.metaMedium)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
-                    .padding(.top, 1)
+                    if conversation.doneAt != nil {
+                        Text(L10n.t("tasks.reason.done"))
+                            .font(GookoFont.metaMedium)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let pr = conversation.pr {
+                        PrStatusTag(pr: pr)
+                    }
                 }
+                .padding(.top, 1)
             }
         }
     }
 
+    /// The preview, and at its end the mark: under the time, beside the preview's first line.
     @ViewBuilder
-    private var sessionLeadingIndicator: some View {
-        if let task, let tone = task.alert {
-            AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
-        } else if isActive {
-            QuietActivityDot()
-        } else if conversation.unread {
-            AlertDot(tone: .new, label: L10n.t("home.unreadA11y"))
+    private var secondLine: some View {
+        if let mark {
+            previewView.endingIn(mark)
         } else {
-            Color.clear
-                .accessibilityHidden(true)
+            previewView
         }
     }
 
@@ -430,20 +412,8 @@ struct ConversationRow: View {
         AssistantAvatar(conversation: conversation, spec: assistantAvatar)
     }
 
-    /// Quiet top-right metadata for assistant rows: activity pulse + relative timestamp (unread is on the avatar).
-    private var assistantTrailingMeta: some View {
-        HStack(spacing: 6) {
-            if isActive {
-                QuietActivityDot()
-            }
-            sessionTrailingTime
-        }
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
     @ViewBuilder
-    private var sessionTrailingTime: some View {
+    private var trailingTime: some View {
         if conversation.setup == "failed" {
             Text(L10n.t("common.failed"))
                 .font(GookoFont.metaMedium)
@@ -456,37 +426,6 @@ struct ConversationRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-}
-
-/// Whisper-quiet monochrome breathing dot for active conversations.
-struct QuietActivityDot: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulsing = false
-
-    var body: some View {
-        Circle()
-            .fill(Color.primary.opacity(0.55))
-            .frame(width: AlertDot.size, height: AlertDot.size)
-            .opacity(pulsing ? 0.22 : 1.0)
-            .onAppear { updatePulse(active: scenePhase == .active) }
-            .onDisappear { pulsing = false }
-            .onChange(of: scenePhase) { _, phase in updatePulse(active: phase == .active) }
-            .accessibilityLabel(L10n.t("home.runningA11y"))
-    }
-
-    private func updatePulse(active: Bool) {
-        // Reduce Motion: a still dot.
-        if active && !reduceMotion {
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
-                pulsing = true
-            }
-        } else {
-            withAnimation(.linear(duration: 0.1)) {
-                pulsing = false
-            }
         }
     }
 }

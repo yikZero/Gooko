@@ -36,7 +36,10 @@ export interface Launch {
 }
 
 /** What a conversation's owner knows of it beyond its row (src/gooko/listed.ts). */
-export type ListedExtras = Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "ownModel" | "runningJobs" | "pendingJobs" | "waiting">>;
+export type ListedExtras = Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "ownModel" | "runningJobs" | "pendingJobs">> & {
+  /** Gooko or an assistant that goes no further until its person answers: a question, an update to agree to, a secret to give. */
+  readonly waiting?: boolean;
+};
 
 /** What the layer above the host (Gooko: main conversation, sessions) plugs in. */
 export interface HostHooks {
@@ -64,10 +67,14 @@ export interface HostHooks {
   dockNotices?(id: string): readonly DockNotice[];
   /** Called when a conversation's running state transitions (for status tracking). */
   runningChanged?(id: string): void;
+  /** Whether a background command is sure to start this conversation's next turn: its process, and the cache it keeps, goes last. */
+  awaitsJob?(id: string): boolean;
   /** Called on background delivery release events (`send_message_error`, `settled`, `exit`). */
   backgroundRelease?(id: string, reason: "send_message_error" | "settled" | "exit"): void;
   /** Called whenever a session of `userId` gives up a concurrency slot so `BackgroundPump` can scan waiting sessions. */
   slotFreed?(userId: string, excludeConversationId?: string): void;
+  /** A session's message began to wait for a free slot, or was given up while it waited. */
+  slotWaitChanged?(): void;
   /** An `ask_user` card waiting in its turn is still open after a grace: its person is told now, not at the turn's end. */
   askPushDue?(id: string, callId: string): void;
 }

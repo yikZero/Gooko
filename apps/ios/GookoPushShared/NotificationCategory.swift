@@ -4,3 +4,9 @@ enum NotificationCategory {
     static let conversation = "conversation"
     static let reply = "reply"
 }
+
+/// The inbox, where a notification names a conversation: one about several tasks at once opens the list of them
+/// (`INBOX_ID` in src/shared/conversation-ids.ts).
+enum InboxNotice {
+    static let id = "@inbox"
+}

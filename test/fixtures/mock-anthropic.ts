@@ -163,6 +163,8 @@ export interface WireReply {
 
 export class MockAnthropic {
   readonly requests: WireRequest[] = [];
+  /** The requests `aside` answered, kept apart: small ones Gooko makes beside a turn, which are no part of what it says. */
+  readonly asides: WireRequest[] = [];
   #server: Server | undefined;
   #url = "";
   /** Prefix hashes the cache holds, per model. */
@@ -170,6 +172,8 @@ export class MockAnthropic {
   #calls = 0;
   /** Answers a request with this text when it returns one, instead of the scripted reply (a summary request's checkpoint). */
   reply: ((request: WireRequest) => string | WireReply | undefined) | undefined;
+  /** Asked first: what it answers goes to `asides`, not to `requests`, and never uses up a `reply`. */
+  aside: ((request: WireRequest) => WireReply | undefined) | undefined;
   readonly #inflate = new Map<string, number>();
   readonly #waiters = new Set<() => void>();
 
@@ -317,8 +321,11 @@ export class MockAnthropic {
     );
     const conversation = headers[CONVERSATION_HEADER];
     const request: WireRequest = { n: this.requests.length + 1, ...(conversation ? { conversation } : {}), path, headers, body, blocks, cache };
-    this.requests.push(request);
+    const aside = this.aside?.(request);
+    (aside ? this.asides : this.requests).push(request);
     for (const check of [...this.#waiters]) check();
+
+    if (aside) return this.#planned(request, aside, res);
 
     const { text, afterToolResult, toolResults } = newestUser(body);
     const planned = this.reply?.(request);

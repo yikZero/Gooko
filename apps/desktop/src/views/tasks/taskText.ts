@@ -1,28 +1,38 @@
 // The words and the mark of a task wherever one shows: a row on the task page or in the sidebar, the pill in its
 // conversation's header. One place, so they say the same thing.
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import type { RpcParams } from "../../../../../src/shared/rpc-contracts.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
-import { useT } from "../../i18n.ts";
+import { language, useT } from "../../i18n.ts";
 import { formatMessageTime } from "../../time.ts";
+import { formatMinutes } from "../../turnFolding.ts";
+import { getRelativeClockTick, subscribeRelativeClock } from "../../visibility.ts";
 import { finishBlocked } from "./taskFinish.ts";
-import { rowText, wordText } from "./taskReasons.ts";
+import { markWord, rowText, wordText } from "./taskReasons.ts";
 
 export type DismissReason = "irrelevant" | "handled" | "later";
 
 /** What a task says about itself, in the interface language. `listName`: the assistant whose list it is on. */
 export function useTaskText(listName: (list: string) => string) {
   const t = useT();
-  const opts = { when: (at: number) => formatMessageTime(at), listName };
-  /** Where it stands, in a few words (the mark in the sidebar, the pill in its conversation's header). */
+  useSyncExternalStore(subscribeRelativeClock, getRelativeClockTick); // how long a task has waited moves on by itself
+  const opts = { when: (at: number) => formatMessageTime(at), sinceText: (at: number) => formatMinutes(Date.now() - at, language()), listName };
+  /** Where it stands, in a few words (the pill in its conversation's header). */
   const label = (task: TaskInfo): string => wordText(task, task.word, t, opts);
   /** The one muted line of its row: the question, the to-do, the reply, why it is set aside. */
   const rowLine = (task: TaskInfo): string => rowText(task, t, opts);
-  return { label, rowLine };
+  /** What its mark says, in words. */
+  const markLabel = (task: TaskInfo): string | undefined => {
+    const word = markWord(task);
+    return word && wordText(task, word, t, opts);
+  };
+  /** The same line, led by what its mark says where a row has only the mark. */
+  const markedLine = (task: TaskInfo): string => rowText(task, t, opts, markWord(task));
+  return { label, rowLine, markLabel, markedLine };
 }
 
 /** Resolves a task/suggestion list id to its assistant name, the person's Gooko, or "Removed assistant". */

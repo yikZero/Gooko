@@ -67,16 +67,20 @@ export interface WrapUpCall {
   readonly closes: boolean;
 }
 
+/** Calls that put a card before the person: that is what comes next for them, and the reply after their answer must not carry a line from before it. */
+const ASKING: ReadonlySet<unknown> = new Set(["ask_user", "request_secret", "request_update"]);
+
 /**
- * Whether the `wrap_up` call `callId` in an assistant message's blocks stands: the message's only tool call (a batch
- * with other calls goes on to another request), with valid arguments. The bridge refuses a call that does not; the
- * server reads only one that does.
+ * Whether the `wrap_up` call `callId` in an assistant message's blocks stands: the message's only `wrap_up`, beside no
+ * call that asks the person (`ASKING`), with valid arguments. The bridge refuses a call that does not; the server reads
+ * only one that does.
  *
  * Two forms stand. The call comes first and the closing message after it, in a message of its own that makes no tool
  * call (`closes: false`): what the turn's last reply has to be, since a model may hand back the text it writes before a
  * tool call only as a summary in a thinking block (Claude Opus 5.5's progress updates), which the person never reads in
  * full. Or the message's own text came first and the call closes it (`closes: true`): what replies stored before that
- * change do, and still a reply the person read in full, since its text is a text block.
+ * change do, and still a reply the person read in full, since its text is a text block. Beside other tool calls it is
+ * always the first form, whatever the message says: their results go to the model, which answers once more.
  */
 export function wrapUpCheck(
   content: unknown,
@@ -85,11 +89,12 @@ export function wrapUpCheck(
   const blocks = blocksOf(content);
   const call = blocks.find((block) => block?.type === "toolCall" && block.id === callId);
   if (!call) return { ok: false, error: "This call is not in your last message." };
-  if (blocks.some((block) => block?.type === "toolCall" && block !== call)) {
-    return { ok: false, error: "Call wrap_up alone, as the only tool call of its message." };
-  }
+  const others = blocks.filter((block) => block?.type === "toolCall" && block !== call);
+  if (others.some((block) => block.name === WRAP_UP_TOOL)) return { ok: false, error: "Call wrap_up once in a message." };
+  const asking = others.find((block) => ASKING.has(block.name));
+  if (asking) return { ok: false, error: `You asked your person something with ${asking.name} in the same message: that is what comes next for them.` };
   const parsed = parseWrapUp(call.arguments);
-  return parsed.ok ? { ...parsed, closes: Boolean(hasText(blocks)) } : parsed;
+  return parsed.ok ? { ...parsed, closes: others.length === 0 && Boolean(hasText(blocks)) } : parsed;
 }
 
 /** The standing `wrap_up` call of an assistant message (`wrapUpCheck`), in either form. */
@@ -109,37 +114,43 @@ const messageOf = (entry: unknown): Message | undefined => {
 /**
  * The wrap-up the assistant message at `index` of a run of stored entries carries as its turn's reply: its own call
  * when its text came first (`closes`), else the call of the assistant message right before it, when it makes no tool
- * call itself and only that call's result lies between them. `entries` are raw Pi entries, oldest first.
+ * call itself and only the results of that message's calls lie between them. `entries` are raw Pi entries, oldest
+ * first; `before` gives those before them back to the assistant message there (`Store.roundBefore`), asked for only
+ * when `entries` start within the round.
  */
-export function replyWrapUp(entries: readonly unknown[], index: number): { readonly callId: string; readonly value: WrapUp } | undefined {
+export function replyWrapUp(
+  entries: readonly unknown[],
+  index: number,
+  before?: () => readonly unknown[],
+): { readonly callId: string; readonly value: WrapUp } | undefined {
   const reply = messageOf(entries[index]);
   if (reply?.role !== "assistant") return undefined;
   const own = wrapUpCallOf(reply.content);
   if (own?.closes) return own;
   if (hasCalls(blocksOf(reply.content))) return undefined;
-  const result = messageOf(entries[index - 1]);
-  const before = messageOf(entries[index - 2]);
-  if (result?.role !== "toolResult" || result.isError === true || before?.role !== "assistant") return undefined;
-  if (before.stopReason === "aborted" || before.stopReason === "error") return undefined;
-  const call = wrapUpCallOf(before.content);
-  return call && !call.closes && call.callId === result.toolCallId ? call : undefined;
+  let at = index - 1;
+  while (messageOf(entries[at])?.role === "toolResult") at -= 1;
+  if (at < 0 && before) {
+    const run = [...before(), ...entries.slice(0, index + 1)];
+    return replyWrapUp(run, run.length - 1);
+  }
+  const caller = messageOf(entries[at]);
+  if (caller?.role !== "assistant" || caller.stopReason === "aborted" || caller.stopReason === "error") return undefined;
+  const call = wrapUpCallOf(caller.content);
+  if (!call || call.closes) return undefined;
+  const result = entries
+    .slice(at + 1, index)
+    .map(messageOf)
+    .find((message) => message?.toolCallId === call.callId);
+  return result && result.isError !== true ? call : undefined;
 }
 
 /**
  * For each of a run of stored entries (oldest first), the wrap-up it carries from the message before it
- * (`replyWrapUp`, not a reply's own closing call). `before` gives the two entries before the run, asked for only when a
- * reply at its start needs them.
+ * (`replyWrapUp`, not a reply's own closing call). `before` is `replyWrapUp`'s.
  */
 export function carriedWrapUps(entries: readonly unknown[], before: () => readonly unknown[]): (WrapUp | undefined)[] {
-  let earlier: readonly unknown[] | undefined;
-  return entries.map((entry, index) => {
-    const reply = messageOf(entry);
-    if (reply?.role !== "assistant" || hasCalls(blocksOf(reply.content))) return undefined;
-    if (index >= 2) return replyWrapUp(entries.slice(index - 2, index + 1), 2)?.value;
-    earlier ??= before();
-    const run = [...earlier, ...entries.slice(0, index + 1)].slice(-3);
-    return replyWrapUp(run, run.length - 1)?.value;
-  });
+  return entries.map((entry, index) => (hasCalls(blocksOf(messageOf(entry)?.content)) ? undefined : replyWrapUp(entries, index, before)?.value));
 }
 
 /** Whether every tool call the message made is a `wrap_up`: then it ended the turn as a plain reply does. */

@@ -43,6 +43,7 @@ export function extractSearchIndexFields(entry: unknown, fallbackSeq: number): S
       role = "user";
       const parts: string[] = [];
       if (typeof projected.text === "string" && projected.text) parts.push(projected.text);
+      for (const words of Array.isArray(projected.said) ? projected.said : []) if (typeof words === "string") parts.push(words);
       const fileNames = collectFileNames(projected.files);
       if (fileNames.length > 0) parts.push(fileNames.join(" "));
       rawText = parts.join("\n");

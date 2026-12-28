@@ -13,7 +13,7 @@ export const TASK_FILTERS = ["waiting", "parked", "done"] as const;
 export type TaskFilter = (typeof TASK_FILTERS)[number];
 
 /** The sections of the "For you" filter, top to bottom. */
-export type WaitingZone = "waiting" | "news";
+export type WaitingZone = "waiting" | "finished" | "news";
 
 /**
  * Whether "Later" is offered: on an open task that is neither stopped on the person (a park would end at once, and the
@@ -24,10 +24,11 @@ export const canPark = (task: Pick<TaskInfo, "attention">): boolean => task.atte
 /** Suggestions shown before "N more suggestions". */
 export const SUGGESTIONS_SHOWN = 3;
 
-/** The sections that have tasks: what waits on the person (what is stopped on them first), then new replies. */
+/** The sections that have tasks: what waits on the person (what is stopped on them first), what is finished and only to be looked at, then new replies. */
 export function waitingSections(tasks: readonly TaskInfo[]): { readonly zone: WaitingZone; readonly tasks: readonly TaskInfo[] }[] {
   const sections = [
-    { zone: "waiting" as const, tasks: tasks.filter(waitsOnPerson) },
+    { zone: "waiting" as const, tasks: tasks.filter((task) => waitsOnPerson(task) && task.reason !== "ready") },
+    { zone: "finished" as const, tasks: tasks.filter((task) => task.reason === "ready") },
     { zone: "news" as const, tasks: tasks.filter((task) => task.attention === "news") },
   ];
   return sections.filter((section) => section.tasks.length > 0);

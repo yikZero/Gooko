@@ -3,7 +3,6 @@
 // What is set aside is on the inbox page, as what is done is: it comes back here by itself.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
-import { WithDot } from "@/components/ui/Dot";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -22,8 +21,8 @@ import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
 import { styles } from "./Sidebar.styles.ts";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
-import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
-import { ALERT_TONE, TaskMark } from "./tasks/TaskRow.tsx";
+import { folderMarked, tasksByProject } from "./tasks/sidebarTasks.ts";
+import { RowMarkSlot } from "./tasks/TaskRow.tsx";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
 
 /** Tasks a project folder shows before "N more". */
@@ -71,7 +70,7 @@ export function SidebarTasks({
   const { isLocal, onRevealInFinder } = menu;
   const t = useT();
   const listName = useTaskListName(assistants, homeId);
-  const { rowLine, label } = useTaskText(listName);
+  const { markLabel, markedLine } = useTaskText(listName);
   const treeRef = useRef<HTMLElement>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [showAllIn, setShowAllState] = useState<readonly string[]>(unfolded.showAllIn);
@@ -162,20 +161,23 @@ export function SidebarTasks({
   const taskRow = (task: TaskInfo, parentId: string, interactive: boolean) => {
     const session = sessionOf.get(task.id);
     const current = isCurrent(task);
-    const mark = markOf(task);
-    const says = rowLine(task);
+    const says = markedLine(task);
     const settled = session?.setup !== "preparing" && session?.setup !== "failed";
     const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
 
-    const meta = hasDraft ? (
-      <span {...stylex.props(styles.navMeta, styles.sessionMeta, styles.navDraftMeta, menuOpen && styles.sessionMetaHidden)}>{t("nav.draft")}</span>
+    // One thing at the end of the row, where "…" takes its place under the pointer: its mark, before what can wait.
+    const end = task.mark ? (
+      <RowMarkSlot mark={task.mark} label={markLabel(task)} />
+    ) : hasDraft ? (
+      <span {...stylex.props(styles.navDraftMeta)}>{t("nav.draft")}</span>
     ) : pr ? (
-      <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+      <span title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
         <PrMark number={pr.number} tone={pr.tone} iconOnly />
       </span>
     ) : null;
+    const meta = end && <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)}>{end}</span>;
 
     return (
       <div
@@ -196,10 +198,7 @@ export function SidebarTasks({
             aria-current={current ? "page" : undefined}
             onClick={() => onPage({ kind: "conversation", id: task.id })}
           >
-            <span {...stylex.props(local.mark)} role="img" aria-label={label(task)}>
-              <TaskMark mark={mark} />
-            </span>
-            <span {...stylex.props(styles.navTitle)}>{task.title}</span>
+            <span {...stylex.props(styles.navTitle, local.taskTitle)}>{task.title}</span>
             {meta}
           </button>
         </Tooltip>
@@ -221,7 +220,8 @@ export function SidebarTasks({
     const has = rows.length + here.length > 0;
     const open = has ? !folded.includes(id) : emptyIn.includes(id);
     const menuOpen = openMenu === id;
-    const mark = open ? "none" : folderMark(rows);
+    const marked = open ? undefined : folderMarked(rows);
+    const says = marked && markLabel(marked);
     const holdsCurrent = !open && [...rows, ...here].some(isCurrent);
     const all = showAllIn.includes(id) || rows.length <= TASKS_SHOWN + 1;
     const shown = all ? rows : rows.filter((task, i) => i < TASKS_SHOWN || isCurrent(task));
@@ -240,27 +240,26 @@ export function SidebarTasks({
           data-empty={!has || undefined}
           data-menu-open={menuOpen || undefined}
         >
-          <button
-            type="button"
-            data-tree-item=""
-            data-tree-group={id}
-            {...stylex.props(styles.folderToggle)}
-            aria-expanded={open}
-            aria-description={mark !== "none" && rows[0] ? label(rows[0]) : undefined}
-            onClick={() => (has ? onFold(id) : toggleEmpty(id))}
-          >
-            <span {...stylex.props(styles.folderLead)} aria-hidden="true">
-              <WithDot icon tone={ALERT_TONE[mark]}>
+          <Tooltip content={says} side="right" delay={300} disabled={menuOpen}>
+            <button
+              type="button"
+              data-tree-item=""
+              data-tree-group={id}
+              {...stylex.props(styles.folderToggle)}
+              aria-expanded={open}
+              aria-description={says}
+              onClick={() => (has ? onFold(id) : toggleEmpty(id))}
+            >
+              <span {...stylex.props(styles.folderLead)} aria-hidden="true">
                 <Icon icon={open ? IconFolderOpen : IconFolder1} className={stylex.props(styles.folderIcon).className} />
-              </WithDot>
-            </span>
-            <span {...stylex.props(styles.folderTitle)}>{title}</span>
-          </button>
-          {/* An open folder shows its tasks; a folded one their count and the most urgent mark among them (a dot on its icon). */}
+              </span>
+              <span {...stylex.props(styles.folderTitle)}>{title}</span>
+            </button>
+          </Tooltip>
+          {/* An open folder shows its tasks; a folded one the mark that asks for the person among them, else their count. */}
           {!open && rows.length > 0 && (
             <span {...stylex.props(styles.folderMeta, menuOpen && styles.folderMetaHidden)} aria-hidden="true">
-              {mark === "running" && <TaskMark mark={mark} />}
-              <span {...stylex.props(styles.folderCount)}>{rows.length}</span>
+              {marked ? <RowMarkSlot mark={marked.mark} /> : <span {...stylex.props(styles.folderCount)}>{rows.length}</span>}
             </span>
           )}
           {project && (
@@ -366,7 +365,8 @@ const local = stylex.create({
   },
   actionsOpen: { opacity: 1, pointerEvents: "auto" },
   spin: { display: "grid", placeItems: "center", width: 24, height: 24 },
-  mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 16, height: 16 },
+  // In line with the project's name: nothing stands before a task's title.
+  taskTitle: { paddingLeft: 24 },
   // An open project without tasks: a word, not a row to press, in line with the task titles.
   emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted },
   addFirst: { color: colors.muted },

@@ -355,7 +355,6 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 4,
     onlineDevices: () => [],
     assistants: () => [],
     saveAssistant: async () => {
@@ -370,7 +369,6 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -379,6 +377,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     },
     mcp: {} as never,
     jobs: {} as never,
+    room: {} as never,
     tasks: {} as never,
   };
 
@@ -392,7 +391,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
 
   // save_project (update folders: promote docs to primary)
   const updated = (await handleGookoDialog(dialogCtx, mainRow, "save_project", {
-    project: created.id,
+    id: created.id,
     folders: [docs, repoA],
   })) as { changed: string[]; folders: { path: string; primary: boolean }[] };
   assert.ok(updated.changed.includes("folders"));
@@ -404,7 +403,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const sessionRow = store.conversation("s-own")!;
   const own = (await handleGookoDialog(dialogCtx, sessionRow, "get_project", {})) as { id: string };
   assert.equal(own.id, created.id);
-  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "get_project", { project: "other" }), zhError(/自己所在的项目/));
+  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "get_project", { id: "other" }), zhError(/自己所在的项目/));
   await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "save_project", { folders: [repoA] }), /folders/);
   const edited = (await handleGookoDialog(dialogCtx, sessionRow, "save_project", {
     folder: repoA,
@@ -412,5 +411,21 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     env_set: { FOO: "1" },
   })) as { changed: string[] };
   assert.deepEqual(edited.changed.sort(), ["env", "setupScript"]);
-  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "create_session", {}), /only for Gooko's assistants/);
+
+  // A short script comes with its text; of a long one the agent gets the file to read, not the text, after a save neither.
+  const long = `#!/bin/bash\n${"echo a long setup step\n".repeat(100)}`;
+  type Script = { path: string; lines: number; content?: string };
+  type Answer = { folders: { path: string; scripts: { setup?: Script; archive?: Script } }[] };
+  const setupIn = (answer: unknown) => (answer as Answer).folders.find((folder) => folder.path === repoA)!.scripts;
+  const short = setupIn(await handleGookoDialog(dialogCtx, sessionRow, "get_project", {}));
+  assert.deepEqual([short.setup?.content, short.setup?.lines, short.archive], ["#!/bin/bash\necho ok\n", 2, undefined]);
+  const saved = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { folder: repoA, setup_script: long });
+  const read = await handleGookoDialog(dialogCtx, sessionRow, "get_project", {});
+  for (const answer of [saved, read]) {
+    assert.doesNotMatch(JSON.stringify(answer), /long setup step/);
+    const { setup } = setupIn(answer);
+    assert.equal(setup?.lines, 101);
+    assert.equal(readFileSync(setup.path, "utf8"), long);
+  }
+  await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "create_task", {}), /only for Gooko's assistants/);
 });

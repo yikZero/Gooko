@@ -186,6 +186,8 @@ export interface DesktopBridge {
   onPresence?(listener: (state: ClientPresenceState) => void): () => void;
   getNotifications?(): Promise<boolean | undefined>;
   setNotifications?(on: boolean): void;
+  /** The inbox is the page shown, or no longer is: what the host tells of several tasks at once is seen there. */
+  setInboxOpen?(open: boolean): void;
   setMediaOverlayOpen?(depth: number): void;
   onDismissMediaOverlay?(listener: () => void): () => void;
   cacheNotificationAvatar?(key: string, dataUrl: string): void;
@@ -270,6 +272,7 @@ export interface IpcSendMap {
   "gooko:theme": Tells<"setTheme">;
   "gooko:language": Tells<"setLanguage">;
   "gooko:setNotifications": Tells<"setNotifications">;
+  "gooko:inboxOpen": Tells<"setInboxOpen">;
   "gooko:mediaOverlay": Tells<"setMediaOverlayOpen">;
   "gooko:cacheAvatar": [payload: { key: string; dataUrl: string }];
   "gooko:selected": Tells<"selected">;

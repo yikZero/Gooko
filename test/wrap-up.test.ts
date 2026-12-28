@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { AgentEvent } from "../src/agent/channel.ts";
 import { projectLiveEvent, reduceLiveDraft } from "../src/conversation-fit.ts";
-import { dockNextOf } from "../src/dock-next.ts";
+import { DOCK_NEXT_REACH, dockNextOf } from "../src/dock-next.ts";
 import { projectEntry } from "../src/entry-projection.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { lastAssistantFromEntries } from "../src/gooko/helpers.ts";
@@ -18,6 +18,7 @@ import type { EntryRow } from "../src/store.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const call = (args: unknown, id = "w1") => ({ type: "toolCall", id, name: "wrap_up", arguments: args });
+const other = (name: string, id = "b") => ({ type: "toolCall", id, name, arguments: {} });
 const said = (text = "Done.") => ({ type: "text", text });
 const assistant = (content: unknown[], stopReason = "toolUse") => ({ type: "message", message: { role: "assistant", content, stopReason } });
 const result = (toolCallId = "w1", isError = false) => ({
@@ -58,7 +59,7 @@ describe("wrap_up arguments", () => {
     }
   });
 
-  it("stands as its message's one call with valid arguments; it closes that message's text when there is one", () => {
+  it("stands with valid arguments; it closes its message's text when it is the one call there", () => {
     // Called first, alone: the closing message comes after it, in a message of its own.
     assert.deepEqual(wrapUpCheck([call({ todo: "看看" })], "w1"), { ok: true, value: { todo: "看看", replies: [] }, closes: false });
     // The progress-update form (Claude Opus 5.5): a thinking block, no text: still not a reply the person read.
@@ -66,10 +67,13 @@ describe("wrap_up arguments", () => {
     assert.equal(narrated.ok && narrated.closes, false);
     // Stored before the change: the text came first and the call closed it.
     assert.equal(wrapUpCheck(OFFER, "w1").ok && (wrapUpCheck(OFFER, "w1") as { closes: boolean }).closes, true);
-    assert.match(
-      (wrapUpCheck([said(), call({ todo: "看看" }), { type: "toolCall", id: "b", name: "bash", arguments: {} }], "w1") as { error: string }).error,
-      /alone/,
-    );
+    // Beside other calls the turn goes on to their results, so the message's text is not its last word.
+    assert.deepEqual(wrapUpCheck([said(), other("bash"), call({ todo: "看看" })], "w1"), { ok: true, value: { todo: "看看", replies: [] }, closes: false });
+    // Not beside a question: that is what comes next, and the answer would come under a line written before it.
+    for (const name of ["ask_user", "request_secret", "request_update"]) {
+      assert.match((wrapUpCheck([other(name), call({ todo: "看看" })], "w1") as { error: string }).error, new RegExp(name));
+    }
+    assert.equal(wrapUpCheck([call({ todo: "看看" }), call({ todo: "合并" }, "w2")], "w1").ok, false, "two lines for one reply");
     assert.equal(wrapUpCheck([call({ todo: "" })], "w1").ok, false);
     assert.equal(wrapUpCheck(OFFER, "nope").ok, false);
   });
@@ -94,6 +98,13 @@ describe("the reply written after its wrap_up", () => {
     assert.equal(replyWrapUp([assistant(CALL_FIRST), result("w1", true), closing], 2), undefined);
     assert.equal(replyWrapUp([assistant(CALL_FIRST), result(), bash], 2), undefined);
     assert.equal(replyWrapUp([assistant(CALL_FIRST, "aborted"), result(), closing], 2), undefined);
+  });
+
+  it("carries a call made beside others past all their results, wherever its own stands; not once more work follows", () => {
+    const round = [assistant([said("Pushing."), other("bash", "b1"), ...CALL_FIRST, other("read", "b2")]), result("b1", true), result(), result("b2")];
+    assert.equal(replyWrapUp([user, ...round, closing], 5)?.callId, "w1");
+    assert.equal(replyWrapUp([user, ...round.toSpliced(2, 1, result("w1", true)), closing], 5), undefined);
+    assert.equal(replyWrapUp([user, ...round, assistant([other("bash", "b3")]), result("b3"), closing], 7), undefined);
   });
 
   it("gives the reply its to-do (projection, task watch) and the dock its buttons", () => {
@@ -129,6 +140,16 @@ describe("the reply written after its wrap_up", () => {
       assert.deepEqual(todoOf(projectEntries(home, store, TEST_MAIN, all)), ["看看 PR"]);
       assert.deepEqual(todoOf(projectEntries(home, store, TEST_MAIN, all.slice(-1))), ["看看 PR"], "the reply alone, as when it is stored");
       assert.deepEqual(todoOf(projectEntries(home, store, TEST_MAIN, all.slice(-2))), ["看看 PR"]);
+      // A round with more results than any page or look-back holds.
+      const ids = Array.from({ length: 20 }, (_, i) => `b${i}`);
+      const wide = [user, assistant([...ids.map((id) => other("bash", id)), ...CALL_FIRST]), ...ids.map((id) => result(id)), result(), closing];
+      store.appendEntries(
+        TEST_MAIN,
+        wide.map((entry, i) => ({ id: `w${i + 1}`, ...entry }) as { id: string }),
+      );
+      const last = store.entries(TEST_MAIN, DOCK_NEXT_REACH);
+      assert.deepEqual(todoOf(projectEntries(home, store, TEST_MAIN, last)), ["看看 PR"]);
+      assert.deepEqual(dockNextOf(last, () => store.roundBefore(TEST_MAIN, last[0]!.seq).map((row) => row.entry))?.replies, ["继续", "先停"]);
     } finally {
       store.close();
       rmSync(dir, { recursive: true, force: true });

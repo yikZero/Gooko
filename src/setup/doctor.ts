@@ -106,7 +106,10 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
             level: "ok",
             info: true,
             title: "GitHub CLI",
-            detail: l("Optional, not signed in: PR follow-up is off and assistants can’t open pull requests", "可选，尚未登录：不会跟进 PR，助手也无法开 PR"),
+            detail: l(
+              "Optional, not signed in: PRs aren’t handled automatically, and assistants can’t open them",
+              "可选，尚未登录：不会自动处理 PR，助手也无法开 PR",
+            ),
             hint: l("Run gh auth login in Terminal", "在终端运行 gh auth login"),
           }
         : {
@@ -114,7 +117,10 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
             level: "ok",
             info: true,
             title: "GitHub CLI",
-            detail: l("Optional, not installed: PR follow-up is off and assistants can’t open pull requests", "可选，尚未安装：不会跟进 PR，助手也无法开 PR"),
+            detail: l(
+              "Optional, not installed: PRs aren’t handled automatically, and assistants can’t open them",
+              "可选，尚未安装：不会自动处理 PR，助手也无法开 PR",
+            ),
             hint: l(`Install gh (https://cli.github.com), run gh auth login, ${restart}`, `安装 gh（https://cli.github.com）并运行 gh auth login，${restart}`),
           };
   const computer = line(

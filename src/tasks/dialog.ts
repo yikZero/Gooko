@@ -2,16 +2,20 @@
 // assistant reads and keeps its list, a session keeps its own task, and either closes a task only on its person's word.
 // Assistants and routines also hang out suggestions: work they noticed, or that their person asked to note for later.
 
-import { clientError } from "../client-errors.ts";
+import { type ClientError, clientError } from "../client-errors.ts";
+import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cutLine, safeSlice } from "../shared/message-format.ts";
+import { STANDS, type Stand } from "../shared/task-standing.ts";
+import { ATTENTIONS } from "../shared/task-view.ts";
 import type { ConversationRow } from "../store.ts";
+import { lastMoved } from "./cleanup.ts";
 import { checkSetAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { TaskResource } from "./store.ts";
 import type { SuggestionRow, Suggestions } from "./suggestions.ts";
-import type { TaskFieldsInput, Tasks, TaskView } from "./tasks.ts";
+import { RESOURCES_MAX, type TaskFieldsInput, type Tasks, type TaskView } from "./tasks.ts";
 
 export interface TaskDialogContext {
   readonly tasks: Tasks;
@@ -22,14 +26,18 @@ export interface TaskDialogContext {
   readonly routineOf: (row: ConversationRow) => string | undefined;
   /** Whether the turn a conversation is in began with its person's own message. */
   readonly personStartedTurn: (conversationId: string) => boolean;
+  /** Whether a session whose turn ends has not stopped for good: a card or a command it waits for takes it on. */
+  readonly goesOn: (row: ConversationRow) => boolean;
+  /** A task's session as the apps list it. */
+  readonly sessionOf: (id: string) => ConversationInfo | undefined;
+  /** Whether a session is in a turn that does not itself wait on its person's answer. */
+  readonly atWork: (id: string) => boolean;
   /** Whether a session is in a turn or being set up. */
   readonly isBusy: (conversationId: string) => boolean;
   /** The person's assistants' conversations, by id or name (`main` for their own Gooko): to move a task to another list. */
   readonly listOf: (row: ConversationRow, assistant: string) => string;
   /** The name a list goes by (the assistant's). */
   readonly listName: (list: string) => string;
-  /** Whether a project is this person's (what they note may be about one). */
-  readonly ownsProject: (row: ConversationRow, project: string) => boolean;
 }
 
 const MARKED_BY = {
@@ -50,6 +58,8 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
     reason: status.reason,
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
+    ...(status.nextCheck ? { next_check: new Date(status.nextCheck).toISOString() } : {}),
+    ...(status.since ? { waiting_since: new Date(status.since).toISOString() } : {}),
     ...(task.waitingOn && !task.doneAt ? { waiting_on: task.waitingOn } : {}),
     ...(status.attention === "parked" && task.parkUntil
       ? { ...(task.parkNote ? { park_note: task.parkNote } : {}), park_until: new Date(task.parkUntil).toISOString() }
@@ -68,6 +78,44 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
   };
 }
 
+/** The words of a task in the list stay this short: every one of them is there, and `get_task` has them whole. */
+const LISTED_SUMMARY_MAX = 100;
+const LISTED_LINE_MAX = 160;
+
+/** A task in the list: short, and with what is known of its session without looking into it. */
+function listedForModel(task: TaskView, session: ConversationInfo | undefined, atWork: boolean, listName?: string): Record<string, unknown> {
+  // Its pages are for whoever looks at this one; a line that only repeats what it waits on is said once.
+  const { resources: _resources, summary, line, waiting_on, ...rest } = taskForModel(task, listName) as Record<string, string | undefined>;
+  const short = (key: string, text: string | undefined, max: number) => (text ? { [key]: cutLine(text, max) } : {});
+  const { pr } = session ?? {};
+  return {
+    ...rest,
+    ...short("summary", summary, LISTED_SUMMARY_MAX),
+    ...short("line", line === waiting_on ? undefined : line, LISTED_LINE_MAX),
+    ...short("waiting_on", waiting_on, LISTED_LINE_MAX),
+    // Set aside, or with a question open beside its work: where it stands does not say that it runs.
+    ...(atWork && task.status.attention !== "running" ? { running: true } : {}),
+    ...(session?.origin === "owner" ? { opened_by_person: true } : {}),
+    ...(session?.branch ? { branch: session.branch } : {}),
+    ...(pr
+      ? { pr: { number: pr.number, url: pr.url, state: pr.state, ...(pr.draft ? { draft: true } : {}), ...(pr.checks ? { checks: pr.checks } : {}) } }
+      : {}),
+    last_active: `${new Date(lastActive(task, session)).toISOString().slice(0, 16)}Z`,
+  };
+}
+
+const lastActive = (task: TaskView, session: ConversationInfo | undefined): number => lastMoved(task, { lastActivity: session?.updatedAt });
+
+/** What a `list_tasks` call narrows the list to. One it cannot read is refused, not taken as none. */
+function narrowedTo(input: Record<string, unknown>): { readonly places?: readonly string[]; readonly since?: number } {
+  const { attention } = input;
+  if (attention !== undefined && !(Array.isArray(attention) && attention.every((one) => ATTENTIONS.includes(one))))
+    throw new Error(`attention is a list of: ${ATTENTIONS.join(", ")}`);
+  const since = timeOf(input.active_since);
+  if (input.active_since !== undefined && since === undefined) throw new Error("active_since is a time: ISO-8601 with its offset");
+  return { ...(attention?.length ? { places: attention } : {}), ...(since === undefined ? {} : { since }) };
+}
+
 /** A waiting suggestion as the one that may take it back reads it. */
 export function suggestionForModel(suggestion: SuggestionRow, now: number, routineId?: string, listName?: string): Record<string, unknown> {
   return {
@@ -84,6 +132,10 @@ export function suggestionForModel(suggestion: SuggestionRow, now: number, routi
     ...(routineId && suggestion.routineId === routineId ? { from_this_routine: true } : {}),
   };
 }
+
+export const noSuchTask = (id: string): ClientError =>
+  clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found", "list_tasks lists them with their ids.");
+export const WAITING_SUGGESTIONS_HINT = "list_tasks with suggestions: true lists those that wait.";
 
 /** A time a tool gave: ISO-8601 or epoch milliseconds. */
 function timeOf(raw: unknown): number | undefined {
@@ -105,7 +157,7 @@ function sourceInput(raw: unknown): SourceInput | string | undefined {
 }
 
 /**
- * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_owner` with one), on the caller's list: a
+ * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_user` with one), on the caller's list: a
  * routine's goes on the list of the conversation it runs for. A person's Gooko and its routines may name the assistant
  * whose work it is (`list`), so the session that starts on it is that assistant's. The answer says what became of it, in
  * the caller's words. A person who turned suggestions off gets only those they asked for.
@@ -189,48 +241,64 @@ function field(input: Record<string, unknown>, key: string): string | null | und
 /** A link longer than this is not kept (a card shows it, an app opens it). */
 const LINK_MAX = 2000;
 
-function resourcesOf(raw: unknown): TaskResource[] | undefined {
+/** What was left out of a call is put in `not`, in words for the model: unsaid, the answer would read as if it stood there. */
+function resourcesOf(raw: unknown, not: string[]): TaskResource[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  return raw.flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
-    const { kind, name, link } = item as { kind?: unknown; name?: unknown; link?: unknown };
-    if (typeof name !== "string" || !name.trim()) return [];
+  if (raw.length > RESOURCES_MAX) not.push(`resources after the first ${RESOURCES_MAX}`);
+  return raw.slice(0, RESOURCES_MAX).flatMap((item) => {
+    const { kind, name, link } = (item ?? {}) as { kind?: unknown; name?: unknown; link?: unknown };
+    if (typeof name !== "string" || !name.trim()) {
+      not.push("a resource without a name");
+      return [];
+    }
+    const opens = typeof link === "string" && link.length <= LINK_MAX && /^https?:\/\/\S+$/.test(link.trim());
+    if (link && !opens) not.push(`the link of ${JSON.stringify(name)} (only an http or https address of up to ${LINK_MAX} characters is kept)`);
     return [
       {
         kind: typeof kind === "string" && kind.trim() ? safeSlice(kind.trim(), 0, 20) : "other",
         name: safeSlice(name.trim(), 0, 60),
-        ...(typeof link === "string" && link.length <= LINK_MAX && /^https?:\/\/\S+$/.test(link.trim()) ? { link: link.trim() } : {}),
+        ...(opens ? { link: link.trim() } : {}),
       },
     ];
   });
 }
 
-/** The marks and fields of a call, as `Tasks.update` takes them. */
-function fieldsOf(input: Record<string, unknown>): TaskFieldsInput {
+/** The marks and fields of a call, as `Tasks.update` takes them, and what of it cannot be written on `task`. */
+function fieldsOf(input: Record<string, unknown>, task: TaskView): { fields: TaskFieldsInput; not: string[] } {
   const needs = field(input, "needs_you");
   if (needs !== undefined && needs !== null && needs !== "input" && needs !== "review") throw new Error("needs_you is input, review or none");
-  const resources = resourcesOf(input.resources);
+  const not: string[] = [];
+  const resources = resourcesOf(input.resources, not);
   const waitingOn = field(input, "waiting_on");
   const needsText = field(input, "needs_text");
   const doneNote = field(input, "done_note");
+  const ready = typeof input.ready_to_close === "boolean" ? input.ready_to_close : undefined;
+  if (needsText && !needs) not.push("needs_text (it goes with needs_you: input or review)");
+  if (doneNote && !ready) not.push("done_note (it goes with ready_to_close: true)");
+  // In the order `Tasks` takes them. With later_until, waiting_on is why the task is set aside, beside a to-do.
+  const waits = waitingOn && input.later_until === undefined;
+  const marks = [ready && "ready_to_close", needs && "needs_you", waits && "waiting_on"].filter((mark) => typeof mark === "string");
+  if (task.doneAt && marks.length) not.push(`${marks.join(", ")} (the task is finished; send_to_task opens it again when your person asks for more)`);
+  else if (marks.length > 1) not.push(`${marks.slice(1).join(", ")} (a task stops for one reason: ${marks[0]} was written)`);
   // A title is whatever it says: `none` clears other fields, but is a word like any other here.
   const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : undefined;
   const summary = field(input, "summary");
-  return {
+  const fields = {
     ...(title ? { title } : {}),
     ...(summary !== undefined ? { summary: summary ?? "" } : {}),
     ...(waitingOn !== undefined ? { waitingOn } : {}),
     ...(needs !== undefined ? { needsKind: needs as "input" | "review" | null, ...(needsText !== undefined ? { needsText } : {}) } : {}),
-    ...(typeof input.ready_to_close === "boolean" ? { proposedDone: input.ready_to_close, ...(doneNote !== undefined ? { doneNote } : {}) } : {}),
+    ...(ready !== undefined ? { proposedDone: ready, ...(doneNote !== undefined ? { doneNote } : {}) } : {}),
     ...(resources ? { resources } : {}),
   };
+  return { fields, not };
 }
 
 export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): unknown {
   const { tasks } = ctx;
   const own = (id: string): TaskView => {
     const task = tasks.get(id);
-    if (!task || task.userId !== row.userId) throw clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found");
+    if (!task || task.userId !== row.userId) throw noSuchTask(id);
     return task;
   };
   /** A task an assistant may change: one on its own list; a person's Gooko reaches the lists of their other assistants too. */
@@ -265,28 +333,50 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     return tasks.park(task.id, until, waitingOn ?? undefined);
   };
 
+  /** The task as it stands after a call, what of the call is not on it, and how to look for what it waits on. */
+  const written = (task: TaskView, fields: TaskFieldsInput, not: readonly string[], watchHint: string) => {
+    const notes = [
+      ...(not.length ? [`Not written: ${not.join("; ")}.`] : []),
+      ...(!not.length && !Object.keys(fields).length && input.later_until === undefined ? ["Nothing to change was given: the task is as it was."] : []),
+      ...(fields.waitingOn && task.waitingOn && !task.parkedAt ? [watchHint] : []),
+    ];
+    return { task: taskForModel(task), ...(notes.length ? { note: notes.join(" ") } : {}) };
+  };
+
   switch (method) {
     case "list_tasks": {
-      // Their Gooko sees every assistant's list unless it asks for its own: people ask it about work another assistant holds.
-      const all = isMainId(row.id) ? input.list !== "mine" : false;
-      // A routine reads the list of the conversation it runs for (every list when that is their Gooko).
+      // A routine reads the list of the conversation it runs for.
       const list = row.kind === "run" ? row.ownerConversation : row.id;
-      const everything = all || (row.kind === "run" && isMainId(list));
-      // With a project: only its open ones, to see before create_session whether one of them is this work already.
-      const project = row.kind === "run" ? undefined : text("project");
+      // Their Gooko sees every assistant's list unless it asks for its own: people ask it about work another assistant
+      // holds. Another assistant sees its own unless it asks for every one.
+      const everything = isMainId(list) ? input.list !== "mine" : input.list === "all";
       const listed = tasks.list(row.userId, everything ? {} : { list });
-      const found = project ? listed.filter((task) => !task.doneAt && task.projectId === project) : listed;
+      const { places, since } = narrowedTo(input);
+      const project = text("project");
+      const found = listed
+        .filter((task) => !project || task.projectId === project)
+        // Finished ones only when they are asked for: they are most of a busy list.
+        .filter((task) => (places ? places.includes(task.status.attention) || (places.includes("running") && ctx.atWork(task.id)) : !task.doneAt))
+        .map((task) => ({ task, session: ctx.sessionOf(task.id) }))
+        .filter(({ task, session }) => since === undefined || lastActive(task, session) >= since);
+      const leftOut = listed.length - found.length;
+      const names = new Map<string, string>();
+      const nameOf = (of: string) => {
+        if (!everything) return undefined;
+        const name = names.get(of) ?? ctx.listName(of);
+        names.set(of, name);
+        return name;
+      };
       const waiting = input.suggestions === true ? ctx.suggestions.waiting(row.userId, everything ? {} : { list }) : undefined;
       return {
-        tasks: found.map((task) => taskForModel(task, everything ? ctx.listName(task.list) : undefined)),
-        ...(waiting
-          ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), everything ? ctx.listName(s.list) : undefined)) }
-          : {}),
+        tasks: found.map(({ task, session }) => listedForModel(task, session, ctx.atWork(task.id), nameOf(task.list))),
+        // So that an empty answer is not read as "there are none".
+        ...(leftOut > 0 ? { left_out: leftOut } : {}),
+        ...(waiting ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), nameOf(s.list))) } : {}),
       };
     }
     case "suggest_task": {
       const project = text("project");
-      if (project && !ctx.ownsProject(row, project)) throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`, "not_found");
       // A routine's words are never its person's.
       const asked = input.asked_by_person === true && row.kind !== "run" ? { ...(project ? { project } : {}) } : undefined;
       return hangSuggestion(ctx, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant), asked);
@@ -295,7 +385,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const suggestion = ctx.suggestions.get(text("id") ?? "");
       const mine = row.kind === "run" ? row.ownerConversation : row.id;
       if (!suggestion || suggestion.userId !== row.userId || (suggestion.list !== mine && !isMainId(mine)))
-        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`, "not_found");
+        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`, "not_found", WAITING_SUGGESTIONS_HINT);
       if (suggestion.state !== "waiting") return { withdrawn: false, note: `It is no longer waiting (${suggestion.state}).` };
       if (suggestion.asked && !ctx.personStartedTurn(row.id))
         return { withdrawn: false, note: "Your person asked to have this noted: it goes when they start it, remove it or tell you to." };
@@ -303,17 +393,18 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       return { withdrawn: true };
     }
     case "update_task": {
-      const target = reachable(text("task") ?? "");
-      const fields = fieldsOf(input);
+      const target = reachable(text("id") ?? "");
+      const { fields: allowed, not } = fieldsOf(input, target);
       const moveTo = text("list");
       const list = moveTo ? ctx.listOf(row, moveTo) : undefined;
       if (list && list !== row.id && !isMainId(row.id))
         throw clientError("Only Gooko moves a task to another assistant’s list", "只有 Gooko 能把任务移到别的助手的列表");
-      const task = write(target, { ...fields, ...(list ? { list } : {}) });
-      return { task: taskForModel(task), ...(fields.waitingOn && task.waitingOn && !task.parkedAt ? { note: WATCH_HINT } : {}) };
+      const fields = { ...allowed, ...(list ? { list } : {}) };
+      const task = write(target, fields);
+      return written(task, fields, not, WATCH_HINT);
     }
     case "close_task": {
-      const task = row.kind === "session" ? own(row.id) : reachable(text("task") ?? "");
+      const task = row.kind === "session" ? own(row.id) : reachable(text("id") ?? "");
       // Delivered is not finished: a task is its person's to close. Their own message has to be what this turn answers.
       if (!ctx.personStartedTurn(row.id)) {
         throw clientError(
@@ -323,18 +414,27 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       }
       if (task.id !== row.id && ctx.isBusy(task.id))
         throw clientError(
-          "This task is still working. Stop it first (stop_session), or close it once it is done.",
-          "这个任务还在进行，请先停止（stop_session），或等它结束后再关闭",
+          "This task is still working. Stop it first (stop_task), or close it once it is done.",
+          "这个任务还在进行，请先停止（stop_task），或等它结束后再关闭",
         );
       return { task: taskForModel(tasks.close(task.id, row.id)), closed: true };
     }
     case "update_own_task": {
       const task = own(row.id);
-      const fields = fieldsOf(input);
+      const { fields, not } = fieldsOf(input, task);
       // A session keeps its own task's standing; whose it is, where it is filed and what it is called stay its assistant's.
       const { title: _title, needsKind: _needs, needsText: _needsText, ...allowed } = fields;
       const updated = write(task, allowed, ctx.personStartedTurn(row.id) ? "session_person" : "session");
-      return { task: taskForModel(updated), ...(allowed.waitingOn && updated.waitingOn && !updated.parkedAt ? { note: SESSION_WATCH_HINT } : {}) };
+      return written(updated, allowed, not, SESSION_WATCH_HINT);
+    }
+    case "own_task_standing": {
+      const task = own(row.id);
+      const stands = text("stands");
+      const line = text("line");
+      if (stands === undefined) return { unsaid: tasks.unsaid(task.id) && !ctx.goesOn(row), title: task.title };
+      if (!STANDS.includes(stands as Stand) || !line) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line`);
+      tasks.standingRead(task.id, { stands: stands as Stand, line });
+      return { ok: true };
     }
     default:
       throw new Error(`unknown task method ${method}`);

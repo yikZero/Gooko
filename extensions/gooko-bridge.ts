@@ -1,7 +1,7 @@
 // Gooko's own tools and turn hooks, in every agent it starts (src/agent/worker.ts). They ask the server over host.ts.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
@@ -15,6 +15,7 @@ import {
   lastClientSignature,
   replyLanguageLine,
 } from "./client-context.ts";
+import { defineTool } from "./define-tool.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
 import { hintAtHistory, lastOf } from "./history-hint.ts";
@@ -34,10 +35,11 @@ import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
-import { settleCheck } from "./settle-check.ts";
+import { recordRun, settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
-import { createTaskTools } from "./task-tools.ts";
+import { readStanding } from "./task-standing.ts";
+import { createTaskTools, TITLE_RULE } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
 
 /** Said when it matters, with the result, not in the tool's description, which every request carries. */
@@ -48,7 +50,6 @@ const ASKED_NEXT =
 
 const askUserTool = defineTool({
   name: "ask_user",
-  label: "Ask your person",
   // Only the model calls it, never a codemode script: the apps find its card in the transcript's tool calls, where a
   // script's calls never are (Pi: `model-only` is for tools that ask the user).
   exposure: "model-only",
@@ -58,10 +59,10 @@ const askUserTool = defineTool({
     "Keep `question` to one short, direct sentence (the decision itself; do not repeat `header` or write 'multi-select', which the UI labels automatically). " +
     "Put what they need to decide in the card itself: background, risks, or constraints (1–2 short sentences) in `context` or structured `facts`, each option's consequence in its `description`. Text you write before calling it may reach them only as a short summary; when the decision needs more explanation than the card holds, end your turn with that explanation and the question as your message instead of calling `ask_user`. " +
     "Never include 'Other' or 'Skip' as options. Call it alone, and write nothing after it in that message: no repeat of the options, no pointer to the card. " +
-    "Your person may answer hours later. When part of the work does not depend on the answer, ask as soon as the question is clear and set `keepWorking`: you get `asked` at once and go on with that part. " +
+    "Your person may answer hours later. When part of the work does not depend on the answer, ask as soon as the question is clear and set `keep_working`: you get `asked` at once and go on with that part. " +
     "Without it the call waits: with `answered`, go on with what was chosen; with `superseded`, your person wrote instead, so read their message; with `awaiting_owner_response`, end your turn right away without writing anything (the card stays, and the answer comes as a new message).",
   parameters: Type.Object({
-    keepWorking: Type.Optional(
+    keep_working: Type.Optional(
       Type.Boolean({ description: "true: go on now with the work that does not depend on the answer (default: wait for it, when everything left does)" }),
     ),
     questions: Type.Array(
@@ -74,7 +75,7 @@ const askUserTool = defineTool({
             description: "decision (default), or approval for approve/decline",
           }),
         ),
-        multiSelect: Type.Optional(Type.Boolean({ description: "Several options may be chosen (default false; labeled automatically)" })),
+        multi_select: Type.Optional(Type.Boolean({ description: "Several options may be chosen (default false; labeled automatically)" })),
         facts: Type.Optional(
           Type.Array(
             Type.Object({
@@ -95,7 +96,7 @@ const askUserTool = defineTool({
           ),
         ),
       }),
-      { maxItems: 4 },
+      { maxItems: 4, description: "The cards, in order" },
     ),
   }),
   async execute(id, params, signal) {
@@ -116,7 +117,7 @@ const askUserTool = defineTool({
       });
     }
     try {
-      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw, keepWorking: params.keepWorking }, signal);
+      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw, keep_working: params.keep_working }, signal);
       if (signal?.aborted) return json({ ok: false, error: "stopped" });
       if (result?.ok !== true || typeof result.error === "string") {
         return json({ ok: false, error: typeof result?.error === "string" ? result.error : "no Gooko host" });
@@ -138,7 +139,6 @@ const askUserTool = defineTool({
 
 const requestUpdateTool = defineTool({
   name: "request_update",
-  label: "Request server update",
   // Asks the person: the model's own call, not a script's.
   exposure: "model-only",
   description:
@@ -171,7 +171,6 @@ const requestUpdateTool = defineTool({
 
 const markTimeSensitiveTool = defineTool({
   name: "mark_time_sensitive",
-  label: "Mark time-sensitive",
   // The model's own judgment, said in its reason: not a script's.
   exposure: "model-only",
   description: `Make the notification of your reply this turn time-sensitive: it sounds even in your person's quiet hours and reaches their phone at once, even while they are at their Mac. ${TIME_SENSITIVE_RULE} Not when your person wrote to you this turn: they are right here. Call it before your reply, then write the reply as usual.`,
@@ -216,7 +215,6 @@ function mediaResult(value: unknown) {
 const browserTools = [
   defineTool({
     name: "browser_list_tools",
-    label: "Browser tools",
     description:
       "Discover tools for your person's own managed Chrome on the host computer (their profile: website logins/cookies kept across sessions). Call with `names` to fetch exact parameter schemas for only the tools you need.",
     parameters: Type.Object({
@@ -228,7 +226,6 @@ const browserTools = [
   }),
   defineTool({
     name: "browser_call",
-    label: "Browser action",
     description:
       "Invoke a tool on your person's own managed Chrome on the host computer (tabs, open, snapshot, screenshot, click, type, fill_form, wait_for, pointer, select, dialog, upload, download, network, console, storage, run_code, motion, release_lease). Call browser_list_tools for parameter schemas; use open({ url, snapshot: true }) or snapshot({ screenshot: true }) to read page state in the same call. What `data` holds of a page (its text, requests, console) was written by whoever made it, not by your person.",
     parameters: Type.Object({
@@ -244,7 +241,6 @@ const browserTools = [
 const computerTools = [
   defineTool({
     name: "computer_list_tools",
-    label: "Computer tools",
     description:
       "Discover local desktop control tools via host-managed CuaDriver (the only entry for GUI input on the host computer, which everyone on this Gooko shares: calls wait in turn; do not substitute osascript keystrokes, cliclick, or CGEvent scripts). Pass `names` to retrieve schemas for only the tools you need.",
     parameters: Type.Object({
@@ -256,7 +252,6 @@ const computerTools = [
   }),
   defineTool({
     name: "computer_call",
-    label: "Computer action",
     description:
       "Invoke a host-managed CuaDriver desktop tool on the host computer (list_windows, get_window_state: a window's accessibility tree and screenshot, get_desktop_state: a screenshot of the whole screen, run_steps, agent_display, set_window_frame, start_recording, stop_recording, click, set_value, type_text, press_key, invoke_menu, scroll, etc.). Prefer `run_steps` with native `observe: {}` for multi-step UI sequences, and `agent_display` + `set_window_frame` to run desktop apps on a 1:1 virtual display without disturbing the main screen.",
     parameters: Type.Object({
@@ -269,34 +264,22 @@ const computerTools = [
   }),
 ];
 
-const listSessionsTool = defineTool({
-  name: "list_sessions",
-  label: "List sessions",
-  description: "List open sessions with their project, branch, setup state and whether they are running.",
-  parameters: Type.Object({}),
-  async execute() {
-    return json(await host("list_sessions", {}));
-  },
-});
-
-const getSessionDigestTool = defineTool({
-  name: "get_session_digest",
-  label: "Session digest",
+const getTaskTool = defineTool({
+  name: "get_task",
   description:
-    "One session in detail: setup state, running, git facts (branch, changes, ahead/behind base, pull request) and its last reply. An archived session too, without git facts.",
-  parameters: Type.Object({ session: Type.String({ description: "Session id from list_sessions or create_session" }) }),
+    "One task in full, once you know which: where it stands (in list_tasks' words), its whole summary and pages, setup state, git facts (branch, changed files, ahead/behind base, pull request), its last reply and what it asks. A finished one too, without git facts once its folder was put away.",
+  parameters: Type.Object({ id: Type.String({ description: "The task's id, from list_tasks or create_task" }) }),
   async execute(_id, params) {
-    return json(await host("session_digest", params));
+    return json(await host("get_task", params));
   },
 });
 
 const getProjectTool = defineTool({
   name: "get_project",
-  label: "Get project settings",
   description:
-    "Read a project's full settings: Git/worktree defaults, each source folder's copyFiles patterns and setup/archive scripts (with sharedWith when a script file is used elsewhere), the start script, env variables, instructions, and project notes metadata.",
+    "Read a project's full settings: Git/worktree defaults, each source folder's copy_files patterns and setup/archive scripts, the start script (of each script its path and number of lines, a short one's text, and shared_with when the file is used elsewhere; read a longer one at its path), env variables, instructions, and project notes metadata.",
   parameters: Type.Object({
-    project: Type.String({ description: "Project id (see <gooko-projects>)" }),
+    id: Type.String({ description: "The project's id (see <gooko-projects>)" }),
   }),
   async execute(_id, params) {
     return json(await host("get_project", params));
@@ -314,19 +297,18 @@ const includeRecentMessages = Type.Integer({
 
 const sessionTools = [
   defineTool({
-    name: "create_session",
-    label: "Create session",
+    name: "create_task",
     description:
-      "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns its id at once; the session is a task on your list, and to your person you call it a task (任务), never a session. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
+      "Hand out a piece of work (coding, research, testing): a new task on your list, with a session of its own that starts on `message` at once. Returns its id. To your person you call it a task (任务), never a session. For work to note and start later, suggest_task. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
       title: Type.String({
-        description:
-          "What the work is about in a few words, in the language you speak with your person, with its issue number when it has one. It is the task's name in their list, on its results and in what you tell them",
+        description: `The task's name in your person's list, on its results and in what you tell them: ${TITLE_RULE} (that goes in \`slug\`)`,
       }),
       slug: Type.Optional(
         Type.String({
-          description: "The same in 2 to 5 English words, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
+          description:
+            "The same in 2 to 5 English words, with its issue number when it has one, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
         }),
       ),
       message: Type.String({
@@ -352,7 +334,7 @@ const sessionTools = [
       separate: Type.Optional(
         Type.Boolean({
           description:
-            "In a project: this is a goal of its own, apart from your open tasks there. Look first with list_tasks and that project (once a turn is enough), and carry one of them on with send_to_session when it is the same work. Left out where you have open tasks, the call is refused once with the list",
+            "In a project: this is a goal of its own, apart from your open tasks there. Look first with list_tasks and that project (once a turn is enough), and carry one of them on with send_to_task when it is the same work. Left out where you have open tasks, the call is refused once with the list",
         }),
       ),
       suggestion: Type.Optional(
@@ -361,31 +343,28 @@ const sessionTools = [
       extra_dirs: Type.Optional(Type.Array(Type.String(), { description: "More project ids or folders to attach" })),
       follow_up_on_complete: Type.Optional(
         Type.Boolean({
-          description: "Wake this conversation with the result when the session stops (default false; true when you will review or build on it)",
+          description: "Wake this conversation with the result when the task's session stops (default false; true when you will review or build on it)",
         }),
       ),
     }),
     async execute(_id, params) {
-      return json(await host("create_session", params));
+      return json(await host("create_task", params));
     },
   }),
-  listSessionsTool,
-  getSessionDigestTool,
+  getTaskTool,
   defineTool({
-    name: "send_to_session",
-    label: "Message session",
+    name: "send_to_task",
     description:
-      "Send a message to a session. Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress. A finished one is carried on in the same conversation, its folder set up again if it was put away; only when your person asked for more of it.",
+      "Send a message to a task's session. A finished one is carried on in the same conversation, its folder set up again if it was put away; only when your person asked for more of it.",
     parameters: Type.Object({
-      session: Type.String({ description: "Session id from list_sessions or create_session" }),
+      id: Type.String({ description: "The task's id, from list_tasks or create_task" }),
       message: Type.String({
-        description:
-          "Prompt or steering instruction for the session. Say which parts are what your person asked for and which are your own guess or suggestion",
+        description: "Prompt or steering instruction for it. Say which parts are what your person asked for and which are your own guess or suggestion",
       }),
       include_recent_messages: Type.Optional(includeRecentMessages),
       mode: Type.Optional(
         Type.Union([Type.Literal("prompt"), Type.Literal("steer")], {
-          description: "prompt (default): queue a new turn; steer: inject into the running turn",
+          description: "prompt (default): a new turn, after its current one if it is busy; steer: into the turn in progress",
         }),
       ),
       follow_up_on_complete: Type.Optional(
@@ -397,25 +376,24 @@ const sessionTools = [
       only_if_running: Type.Optional(
         Type.Boolean({
           description:
-            "When true, only send if the session is currently running a turn; otherwise return { sent: false, reason: 'not_running' } without starting a new turn",
+            "When true, only send if the task is currently running a turn; otherwise return { sent: false, reason: 'not_running' } without starting a new turn",
         }),
       ),
     }),
     async execute(_id, params) {
-      return json(await host("send_to_session", params));
+      return json(await host("send_to_task", params));
     },
   }),
   defineTool({
-    name: "stop_session",
-    label: "Stop session",
+    name: "stop_task",
     description:
-      "Stop a running session (abort its active turn). Use when your person asks to stop or cancel a session. Refuses if your person is directly driving the current turn unless force=true.",
+      "Stop what a task is doing right now (abort its active turn). The task stays open and can be carried on: close_task is what marks it done. Use when your person asks to stop or cancel its work. Refuses if your person is directly driving the current turn unless force=true.",
     parameters: Type.Object({
-      session: Type.String({ description: "Session id to stop" }),
+      id: Type.String({ description: "The task's id" }),
       force: Type.Optional(Type.Boolean({ description: "Stop even if your person started the current turn (only when they explicitly asked you to stop it)" })),
     }),
     async execute(_id, params) {
-      return json(await host("stop_session", params));
+      return json(await host("stop_task", params));
     },
   }),
   getProjectTool,
@@ -424,7 +402,6 @@ const sessionTools = [
 
 const saveUserContextTool = defineTool({
   name: "save_user_context",
-  label: "Update USER.md",
   description:
     "Update your person's global profile (USER.md, shown in Settings → Profile and injected into both assistants and coding sessions). Preserve existing lines from <gooko-person> unless updating or removing them. Keep it concise and durable (<= 60 lines: role, tech stack, coding style, reply style); store topic/project/date-specific notes in memory/ instead. Never store secrets.",
   parameters: Type.Object({
@@ -443,11 +420,10 @@ const saveUserContextTool = defineTool({
 
 const saveAssistantTool = defineTool({
   name: "save_assistant",
-  label: "Save assistant",
   description:
-    "Create a new assistant, or update an existing one other than Gooko: its name, description, SOUL.md persona, model, or thinking level (its avatar: set_assistant_avatar). Leave `id` out to create one (Gooko gives it an id, which never changes and is not its name); pass the `id` of an existing one to update only the supplied fields. One person's assistants each have their own name. Returns `{ assistant, created, dir }` (its isolated home directory).",
+    "Create a new assistant, or update an existing one other than Gooko: its name, description, SOUL.md persona, model, or thinking level (its avatar: set_assistant_avatar). Leave `id` out to create one (Gooko gives it an id, which never changes and is not its name); pass the `id` of an existing one to update only the supplied fields. One person's assistants each have their own name. Returns its `id`, `name`, whether it was `created`, and `dir`, its own home directory.",
   parameters: Type.Object({
-    id: Type.Optional(Type.String({ description: "Id of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
+    id: Type.Optional(Type.String({ description: "Id or name of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
     name: Type.Optional(Type.String({ description: "Display name (required when creating; optional when updating an existing id)" })),
     description: Type.Optional(Type.String({ description: "Short role summary shown in sidebar/settings (<= 240 chars)" })),
     soul: Type.Optional(Type.String({ description: "Full Markdown content for the assistant's SOUL.md persona (<= 20,000 chars)" })),
@@ -465,11 +441,10 @@ const assistantTools = [
   markTimeSensitiveTool,
   defineTool({
     name: "save_project",
-    label: "Save project",
     description:
-      "Create a project (omit `project`, pass `folders`) or change parts of one (omitted fields stay as they are). Folder 0 is Primary (the sessions' working directory, warm pool and default worktree); the others are attached as reference context unless `worktree: true`. copy_files, setup_script and archive_script are per folder (`folder`; default Primary). Follow the project-setup skill: it has what the scripts may rely on. When updating, read with get_project first and confirm with your person before editing a shared script. Never store secrets in env or scripts.",
+      "Create a project (omit `id`, pass `folders`) or change parts of one (omitted fields stay as they are). Folder 0 is Primary (the sessions' working directory, warm pool and default worktree); the others are attached as reference context unless `worktree: true`. copy_files, setup_script and archive_script are per folder (`folder`; default Primary). Follow the project-setup skill: it has what the scripts may rely on. When updating, read with get_project first and confirm with your person before editing a shared script. Never store secrets in env or scripts.",
     parameters: Type.Object({
-      project: Type.Optional(Type.String({ description: "Project to update; omit to create one" })),
+      id: Type.Optional(Type.String({ description: "Id of the project to change; leave out to create one" })),
       title: Type.Optional(Type.String({ description: "Display title" })),
       folders: Type.Optional(
         Type.Array(
@@ -521,7 +496,6 @@ const assistantTools = [
   }),
   defineTool({
     name: "save_skill",
-    label: "Save skill",
     description:
       "Create or update a reusable skill in the unified skill library following agentskills.io (discovered automatically via progressive disclosure on the next turn across assistants). Default scope is assistant (all assistants + routines); pass scope='shared' for skills coding sessions should also use. Ask your person before overwriting an existing skill unless they asked for it.",
     parameters: Type.Object({
@@ -543,7 +517,6 @@ const assistantTools = [
   }),
   defineTool({
     name: "delete_skill",
-    label: "Delete skill",
     description: "Delete a skill from the unified assistant or shared skills directory. Confirm with your person first unless they asked for it.",
     parameters: Type.Object({
       name: Type.String({ description: "Skill name to delete" }),
@@ -554,28 +527,30 @@ const assistantTools = [
     },
   }),
   defineTool({
-    name: "get_assistant_digest",
-    label: "Assistant digest",
+    name: "get_assistant",
     description:
       "Inspect another assistant by its id or name ('main' for your person's own Gooko): description, running state, last reply, error, and any pending ask_user questions.",
-    parameters: Type.Object({ assistant: Type.String({ description: "Peer assistant id or name (see <gooko-assistants>)" }) }),
+    parameters: Type.Object({ id: Type.String({ description: "Its id or name (see <gooko-assistants>)" }) }),
     async execute(_id, params) {
-      return json(await host("assistant_digest", params));
+      return json(await host("get_assistant", params));
     },
   }),
   defineTool({
     name: "send_to_assistant",
-    label: "Message assistant",
     description:
-      "Send a message, delegation, or hand-off to another assistant by its id or name ('main' for your person's own Gooko). Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress. Gooko delegating to another assistant defaults to follow_up_on_complete=true; an assistant handing off to Gooko defaults to false.",
+      "Send a message, delegation, or hand-off to another assistant by its id or name ('main' for your person's own Gooko). Gooko delegating to another assistant defaults to follow_up_on_complete=true; an assistant handing off to Gooko defaults to false.",
     parameters: Type.Object({
-      assistant: Type.String({ description: "Peer assistant id or name (see <gooko-assistants>)" }),
+      id: Type.String({ description: "Its id or name (see <gooko-assistants>)" }),
       message: Type.String({
         description:
           "Clear, self-contained instruction or hand-off note. Say which parts are what your person asked for and which are your own guess or suggestion",
       }),
       include_recent_messages: Type.Optional(includeRecentMessages),
-      mode: Type.Optional(Type.Union([Type.Literal("prompt"), Type.Literal("steer")])),
+      mode: Type.Optional(
+        Type.Union([Type.Literal("prompt"), Type.Literal("steer")], {
+          description: "prompt (default): a new turn, after its current one if it is busy; steer: into the turn in progress",
+        }),
+      ),
       follow_up_on_complete: Type.Optional(
         Type.Boolean({
           description:
@@ -599,11 +574,10 @@ const assistantTools = [
 /** A session's own way to an assistant; an assistant's `send_to_assistant` leads a turn there and can wait for its result. */
 const notifyAssistantTool = defineTool({
   name: "send_to_assistant",
-  label: "Message assistant",
   description:
     "Pass something on to one of your person's assistants (see <gooko-assistants>) that it has to act on: your person says to let it do it, or it is that assistant's to do (open a ticket, take something over). It starts a turn there. Whether something needs passing on is yours to judge: not a mention, nor the result of work an assistant handed you (that is your final reply), unless your person asks. Say you passed something on only after this succeeded.",
   parameters: Type.Object({
-    assistant: Type.String({ description: "Its id or name" }),
+    id: Type.String({ description: "The assistant's id or name" }),
     message: Type.String({
       description: "What it should do and what it needs for that (links, paths, what your person decided); it does not see this conversation",
     }),
@@ -613,7 +587,7 @@ const notifyAssistantTool = defineTool({
   },
 });
 
-const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
+const runTools = [routineTools.notifyUser, routineTools.reportProblem, ...routineTools.read, getProjectTool, getTaskTool];
 
 /** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
 const FLUSH_REMINDER = "gooko-memory-flush";
@@ -712,7 +686,7 @@ const NOT_UNASKED =
 /**
  * Every conversation's prompt for this turn: the skills, without the ones the person turned off in Settings (a skill
  * turned off while a conversation runs is gone from its next turn), a session's other worktrees, and an assistant's
- * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
+ * slow-changing sections (live session state is fetched on demand via list_tasks and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
   // A turn whose context did not come back keeps the last list of skills turned off.
@@ -829,7 +803,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
     compactAfterRuns(pi);
     hintAtHistory(pi);
     // A second read of a run that changed something, before it settles (off unless the owner turned it on).
-    settleCheck(pi, host);
+    const run = recordRun(pi);
+    settleCheck(pi, host, run);
+    // Then whose move it is, when the session did not say.
+    readStanding(pi, host, run);
   }
 
   let lastClientSig: string | undefined;

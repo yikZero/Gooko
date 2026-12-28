@@ -78,19 +78,7 @@ struct RootTabsView: View {
             withAnimation(.easeOut(duration: 0.15)) { isSettled = true }
         }
         .environment(\.openNewTask) { newTaskSeed = $0 }
-        .environment(\.openTab) { target in
-            // Leaving a chat for another tab leaves it: back on this tab is its list. And the inbox opens on itself,
-            // not on a conversation left open in its stack.
-            withTransaction(\.disablesAnimations, true) {
-                switch tab {
-                case .home: homePath = HomeRoute.leavingConversations(homePath)
-                case .inbox: inboxPath = HomeRoute.leavingConversations(inboxPath)
-                case .search: searchPath = HomeRoute.leavingConversations(searchPath)
-                }
-                if target == .inbox { inboxPath = [] }
-            }
-            tab = target
-        }
+        .environment(\.openTab) { open($0) }
         .onChange(of: appState.launchConversationId) { _, id in
             // Also in place of what the launch opened, when that assistant turns out to be gone.
             guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
@@ -139,8 +127,12 @@ struct RootTabsView: View {
             guard let target else { return }
             showSettings = false
             newTaskSeed = nil
-            let conversation = appState.conversations.first { $0.id == target }
-            openOnHome(target, project: conversation?.project, isSession: conversation?.kind == "session")
+            if target == InboxNotice.id {
+                open(.inbox)
+            } else {
+                let conversation = appState.conversations.first { $0.id == target }
+                openOnHome(target, project: conversation?.project, isSession: conversation?.kind == "session")
+            }
             appState.pendingDeepLinkConversationId = nil
         }
         .onChange(of: appState.pendingNewTask, initial: true) { _, asked in
@@ -149,6 +141,20 @@ struct RootTabsView: View {
             showSettings = false
             if newTaskSeed == nil { newTaskSeed = NewTaskSeed() }
         }
+    }
+
+    /// Leaving a chat for another tab leaves it: back on this tab is its list. And the inbox opens on itself, not on a
+    /// conversation left open in its stack.
+    private func open(_ target: AppTab) {
+        withTransaction(\.disablesAnimations, true) {
+            switch tab {
+            case .home: homePath = HomeRoute.leavingConversations(homePath)
+            case .inbox: inboxPath = HomeRoute.leavingConversations(inboxPath)
+            case .search: searchPath = HomeRoute.leavingConversations(searchPath)
+            }
+            if target == .inbox { inboxPath = [] }
+        }
+        tab = target
     }
 
     private func openOnHome(_ id: String, project: String?, isSession: Bool) {

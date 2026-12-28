@@ -188,7 +188,7 @@ test("a form is filled in one call, and a call waits for a text to come or to go
   await call("click", { ref: await ref('"Send"') });
   assert.equal((await call("wait_for", { text: "All done" })).ok, true);
   assert.equal((await call("wait_for", { gone: "Waiting" })).ok, true);
-  assert.equal((await call("wait_for", { gone: "All done", timeout_s: 1 })).code, "TIMEOUT");
+  assert.equal((await call("wait_for", { gone: "All done", timeout_seconds: 1 })).code, "TIMEOUT");
 });
 
 test("requests, console and storage can be read, with sign-in tokens only when they are asked for", async () => {
@@ -234,7 +234,7 @@ test("requests, console and storage can be read, with sign-in tokens only when t
 test("code runs on the tab, and neither an endless loop nor a crash in it stops the browser or its downloads", async () => {
   const { dir, call, ref, said } = use(browserOf("jack"), "code");
   await call("open", { url: `${address}/form` });
-  const run = (code: string, timeout_s?: number) => call("run_code", { code, timeout_s });
+  const run = (code: string, timeout_seconds?: number) => call("run_code", { code, timeout_seconds });
   assert.deepEqual(
     (await run("await page.getByLabel('Name').fill('Zoe'); console.log('typed'); return { name: await page.getByLabel('Name').inputValue() }")).data,
     {
@@ -273,7 +273,7 @@ test("a response that never ends, a page that never answers and code that leaves
 
   // Its own group and the output held open: neither ends with the code's process.
   const spawns = "process.getBuiltinModule('node:child_process').spawn('sleep', ['61.7'], { detached: true, stdio: 'inherit' });";
-  assert.equal((await call("run_code", { code: `${spawns} await new Promise(() => {})`, timeout_s: 2 })).code, "TIMEOUT");
+  assert.equal((await call("run_code", { code: `${spawns} await new Promise(() => {})`, timeout_seconds: 2 })).code, "TIMEOUT");
   assert.equal(spawnSync("pgrep", ["-f", "sleep 61.7"], { encoding: "utf8" }).stdout, "");
 
   const { tab } = (await call("open", { url: `${address}/stuck` })).data as { tab: string };

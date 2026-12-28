@@ -92,6 +92,7 @@ const bridge: Required<DesktopBridge> = {
   /** Whether this Mac shows notification popups (the Dock badge counts unread either way). */
   getNotifications: () => ask("gooko:notifications"),
   setNotifications: (on) => tell("gooko:setNotifications", Boolean(on)),
+  setInboxOpen: (open) => tell("gooko:inboxOpen", open),
   setMediaOverlayOpen: (depth) => tell("gooko:mediaOverlay", depth),
   onDismissMediaOverlay: (listener) => hear("gooko:dismissMediaOverlay", listener),
   cacheNotificationAvatar: (key, dataUrl) => tell("gooko:cacheAvatar", { key, dataUrl }),

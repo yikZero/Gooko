@@ -18,6 +18,8 @@ struct HomeProjectItem: Identifiable, Equatable {
     var count: Int { tasks.count + parked.count }
     /// The task that most needs the person, if any is not set aside.
     var lead: TaskInfo? { tasks.first }
+    /// At the end of its row: what its tasks ask for.
+    var mark: RowMark? { RowMark.of(tasks.map(\.mark)) }
     /// When any of its tasks last changed (ms); 0 without one. Those set aside do not count: they are out of the way.
     var updatedAt: Double { tasks.map(\.updatedAt).max() ?? 0 }
 
@@ -54,7 +56,7 @@ struct HomeProjectItem: Identifiable, Equatable {
 }
 
 /// A project row on Home, shaped like an assistant's: a folder badge the size of its avatar, the name, then the task
-/// that most needs the person: its dot (on the badge), its time and its title.
+/// that most needs the person (its time and its title), and at the end the project's mark.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
     /// The assistant whose list the task it speaks for is on.
@@ -69,7 +71,6 @@ struct HomeProjectRow: View {
                 .frame(width: ConversationRow.avatarSize, height: ConversationRow.avatarSize)
                 .background(Color(uiColor: ChatPalette.assistantBubbleFill), in: Circle())
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
-                .alertDot(item.lead?.alert, diameter: ConversationRow.avatarSize)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
 
@@ -87,11 +88,12 @@ struct HomeProjectRow: View {
                     .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .endingIn(item.mark)
             }
         }
         .contentShape(Rectangle())
-        // The dot is drawn only: where the task it speaks for stands is said.
-        .accessibilityValue(item.lead.map { TaskText.word($0, listName: listName) } ?? "")
+        // The mark is drawn only: what it says, or where the task the row speaks for stands, is said.
+        .accessibilityValue(item.mark?.word ?? item.lead.map { TaskText.word($0, listName: listName) } ?? "")
     }
 
     /// The task that most needs the person (the list is in that order); with all of it set aside, how many are.

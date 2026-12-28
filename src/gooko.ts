@@ -5,7 +5,7 @@
 // How the main conversation hears about sessions (two tiers):
 // - A session Gooko opened with follow_up_on_complete wakes it when it settles (`/gooko-wake`, a bridge command that
 //   injects the notes as a custom message and starts a turn), and so does what a session sends it (`send_to_assistant`).
-// - Other sessions report nothing when they stop: Gooko looks one up (list_sessions, get_session_digest) when it needs
+// - Other sessions report nothing when they stop: Gooko looks one up (list_tasks, get_task) when it needs
 //   to. Notes that do not wake (a session it made failed to start, a stop it was waiting on) reach Gooko at the start of
 //   the owner's next message.
 
@@ -51,7 +51,6 @@ import {
   prSummaryFromInfo,
   resolveExtraDirs,
   shouldAutoGreetConversation,
-  summarizeSessionList,
   updatePrSummary,
 } from "./gooko/helpers.ts";
 import { buildLaunch } from "./gooko/launch.ts";
@@ -60,7 +59,14 @@ import { ensureEveryonesGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
 import { settingsSnapshot, settleModels } from "./gooko/settings-requests.ts";
-import { hasOtherActiveFollowUp, reportAssistantSettlement, reportSessionSettlement, type SettlementReportDeps, stopJobFor } from "./gooko/settled.ts";
+import {
+  hasOtherActiveFollowUp,
+  reportAssistantSettlement,
+  reportSessionSettlement,
+  type SettlementReportDeps,
+  stopJobFor,
+  toldSessions,
+} from "./gooko/settled.ts";
 import { ConversationTeardown } from "./gooko/teardown.ts";
 import { UpkeepCoordinator } from "./gooko/upkeep.ts";
 import { WakeGate } from "./gooko/wake-gate.ts";
@@ -68,6 +74,7 @@ import type { GookoHome } from "./home.ts";
 import { HostActivity } from "./host-activity.ts";
 import { hostDisplayName } from "./hostname.ts";
 import { Jobs } from "./jobs/jobs.ts";
+import { type CommandRoom, roomOnHost } from "./jobs/room.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
 import { MacApps } from "./mac-apps/helper.ts";
@@ -166,7 +173,7 @@ export class Gooko {
   readonly reads = createReadGate({ hostActivity: this.hostActivity, presence: () => this.#presence, host: () => this.#host, push: () => this.push });
   readonly tasks: TaskWatch; // what was handed to assistants, kept in step with its sessions (src/tasks/watch.ts)
   #presence: PushClientPresence = { devicesForUser: () => [] };
-  readonly #maxRunningSessions: number;
+  readonly #room: CommandRoom;
   readonly #activeRuns = new Map<string, ActiveRoutineRun>();
   readonly #setupTrackers = new Map<string, SetupTracker>();
   #setupAttemptSeq = 0;
@@ -201,7 +208,8 @@ export class Gooko {
     store: Store,
     host: ConversationHost,
     options: {
-      maxRunningSessions?: number;
+      /** Load average for each core from which builds and tests wait (src/host-load.ts). */
+      maxLoadPerCore?: number;
       scheduler?: boolean;
       autoGreet?: boolean;
       wakeDebounceMs?: number;
@@ -328,7 +336,6 @@ export class Gooko {
     ensureSharedGit(home);
     ensureProjectsGit(home);
     loadPrSummaries(store, this.#prCache);
-    this.#maxRunningSessions = options.maxRunningSessions ?? 3;
     // Everyone's own Gooko (src/gooko/person.ts), on the model the settings give it.
     const people = ensureEveryonesGooko(home, store, host);
     const mains = people.map(mainOf);
@@ -417,6 +424,11 @@ export class Gooko {
         ...this.#mcp.notices(id).map((n) => ({ kind: "mcp_signin" as const, ...n })),
       ],
       runningChanged: (id) => this.#recomputeStatus(id),
+      slotWaitChanged: () => this.tasks.later(),
+      awaitsJob: (id) => {
+        const row = this.#store.conversation(id);
+        return row !== undefined && this.#background.awaited(row);
+      },
       backgroundRelease: (id, reason) => this.#pump.releaseUnpersisted(id, reason),
       slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
@@ -472,6 +484,8 @@ export class Gooko {
     this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
+    this.#room = roomOnHost(host, this.#background, options.maxLoadPerCore);
+    this.tasks.commands = this.#background;
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
     // Wire attention callbacks & start expiry timer BEFORE background sources start or boot-reconcile.
@@ -754,6 +768,7 @@ export class Gooko {
       thinking: request.thinking ?? settings.thinkingLevel,
       createKey: request.key,
       firstMessage: request.message || undefined,
+      firstSaid: request.said,
       firstFiles: request.files,
     });
     if (request.client) this.#host.setLastClient(id, request.client);
@@ -1081,6 +1096,7 @@ export class Gooko {
       if (this.#store.pendingScheduleRunTargets().includes(row.id)) this.#flushDeliveries(row.id);
       void commitAssistantHome(row.cwd, "conversation");
       if (continuing) return;
+      for (const id of toldSessions(this.#store, row, run)) this.reads.told(row.userId, id);
       this.#upkeep.capture.conversationSettled(row);
       const repliedToOwner = this.#batches.takeReplied(row.id, row.ownerConversation);
       reportAssistantSettlement(this.#reportDeps(), row, run, { manualAbort, pendingSecret, repliedToOwner });
@@ -1111,7 +1127,6 @@ export class Gooko {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
         ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
         dreams: this.#upkeep.dreams,
-        maxRunningSessions: this.#maxRunningSessions,
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
         onlineDevices: () => this.#onlineDevicesProvider(),
         assistants: () => this.assistants(),
@@ -1120,12 +1135,11 @@ export class Gooko {
         routineTargetConversation: (schedule) => routineTargetConversation(this.#home, schedule),
         noteTo: (targetConversationId, subject, text, options) => this.#noteTo(targetConversationId, subject, text, options),
         ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
-        sessionList: () => summarizeSessionList(this.#host.list()),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         saveSchedule: (input) => this.#saveSchedule(input),
-        ...{ mcp: this.#mcp, jobs: this.#background, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
+        ...{ mcp: this.#mcp, jobs: this.#background, room: this.#room, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,

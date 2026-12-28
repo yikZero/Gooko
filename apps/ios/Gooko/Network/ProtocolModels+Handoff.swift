@@ -9,6 +9,8 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
     public let text: String
     public let files: [FileObject]?
     public let sender: QueuedSender?
+    /// As on the entry it will be (`ProjectedUserEntry.said`).
+    public var said: [String]? = nil
     public let intent: String?
     public let details: InputDetails?
     public let answers: [AnsweredItem]?
