@@ -112,6 +112,14 @@ test("a long question's title is cut without halving an emoji", () => {
   }
 });
 
+test("a question that begins with a link to a long address still says what is asked", () => {
+  const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
+  const [question] = SAMPLE_QUESTION_PAYLOAD.questions;
+  const asked = `See [the design](https://example.com/${"d".repeat(150)}): merge it?`;
+  attn.open({ id: "ask-1", conversationId: "c1", kind: "question", payload: { callId: "ask-1", questions: [{ ...question!, header: "", question: asked }] } });
+  assert.deepEqual(attn.questionSummaries("c1"), ["See the design: merge it?"]);
+});
+
 test("input to a conversation with open cards: the owner's resolves them, other assistants' is held, secrets stay apart, and resolving twice changes nothing", () => {
   const changes: string[] = [];
   const unblocked: string[] = [];

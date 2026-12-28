@@ -4,6 +4,7 @@
 
 import type { AttentionItem, AttentionKind, AttentionResolution, PendingSecretRequest, PendingUpdateCard, QuestionAttentionPayload } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
+import { plainPreview } from "../shared/plain-preview.ts";
 import type { AttentionBackend, StoredAttentionRecord } from "./backend.ts";
 
 export type AttentionPayload = QuestionAttentionPayload | PendingUpdateCard | PendingSecretRequest;
@@ -276,7 +277,8 @@ export class AttentionStore {
     const q = rows.find((r) => r.kind === "question");
     if (!q) return [];
     const payload = q.payload as QuestionAttentionPayload;
-    return payload.questions.slice(0, 4).map((item) => cutLine(item.header ? `${item.header}：${item.question}` : item.question, 140));
+    // Without its Markdown first: cut through a link, its end would be gone and what is asked after it too.
+    return payload.questions.slice(0, 4).map((item) => cutLine([item.header, plainPreview(item.question)].filter(Boolean).join("："), 140));
   }
 
   /** Returns the first open `secret` payload (with `more` count if others wait behind it). */

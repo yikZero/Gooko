@@ -80,7 +80,7 @@ export function sessionFactsOf(
     const lastError = say(clientUiLanguage(store, row.userId), "The first message wasn’t sent", "第一条消息未能发出");
     return sessionFacts({ exists: true, running: false, lastError });
   }
-  const askQuestions = store.attention.questionSummaries(id).map(plainPreview); // a row says it on a line
+  const askQuestions = store.attention.questionSummaries(id);
   const secret = store.attention.firstOpenSecret(id);
   const secretLabel = secret?.label || secret?.name;
   const pendingQuestions =

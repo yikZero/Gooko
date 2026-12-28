@@ -1248,6 +1248,8 @@ test("a reply's notification says its opening, not the whole reply flattened int
   // Pictures give way to the words about them; a reply of pictures alone still says something.
   assert.equal(told("![Home: Beside, Cursor](/tmp/a.png)\n\nOnly these are left: [Beside](https://a.com)."), "Only these are left: Beside.");
   assert.equal(told("![Home page](/tmp/a.png)\n![](/tmp/b.png)"), "Home page Image");
+  // Nothing a person could read is nothing to say: what the turn waits for, or how it failed, is told instead.
+  for (const mute of ["```sh\n```", "[](https://example.com)", "> "]) assert.equal(replyOpening(mute, "Image"), "", mute);
 });
 
 test("the app icon's count is the unread chats with the person's Gooko and assistants plus their tasks stopped on them; a change in those tasks is synced silently", async () => {

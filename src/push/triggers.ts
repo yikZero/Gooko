@@ -134,11 +134,15 @@ const LEAD_IN_CHARS = 40;
 export function replyOpening(raw: string | undefined, unnamed = ""): string {
   if (!raw) return "";
   const text = stripGookoComments(raw, { unclosed: true });
-  const paragraphs = withoutCode(text)
+  const [first, second] = withoutCode(text)
     .split(/\r?\n\s*\r?\n/)
-    .filter((paragraph) => plainPreview(withoutImages(paragraph)));
-  const [first, second] = paragraphs;
-  if (first === undefined) return imagesAsWords(text, unnamed).trim();
+    .values()
+    .filter((paragraph) => plainPreview(withoutImages(paragraph)))
+    .take(2);
+  if (first === undefined) {
+    const rest = imagesAsWords(text, unnamed).trim();
+    return plainPreview(rest) ? rest : "";
+  }
   return second && plainPreview(first).length < LEAD_IN_CHARS ? `${first}\n${second}` : first;
 }
 
@@ -244,7 +248,7 @@ export function notifyPushForInTurnAsk(options: {
   // Answered already: the answer waits for the running turn to take it.
   if (item?.kind !== "question" || item.submitting) return;
   const first = item.payload.questions[0];
-  const body = first?.question || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
+  const body = plainPreview(first?.question ?? "") || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
   const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };
   const card = store.attention.get(callId);
   const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running", card });
