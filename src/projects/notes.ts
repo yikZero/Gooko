@@ -72,7 +72,10 @@ export function saveProjectNote(home: Pick<GookoHome, "root">, projectId: string
     throw clientError("Project note must be a single line", "项目笔记必须是单行");
   }
   if (trimmed.length > MAX_PROJECT_NOTE_CHARS) {
-    throw clientError(`Project note can be at most ${MAX_PROJECT_NOTE_CHARS} characters`, `项目笔记最多 ${MAX_PROJECT_NOTE_CHARS} 字`);
+    throw clientError(
+      `Project note is ${trimmed.length} characters long; it can be at most ${MAX_PROJECT_NOTE_CHARS}`,
+      `项目笔记现在有 ${trimmed.length} 字，最多 ${MAX_PROJECT_NOTE_CHARS} 字`,
+    );
   }
   if (SECRET_LIKE.some((pattern) => pattern.test(trimmed))) {
     throw clientError("Project notes cannot contain secrets or tokens", "项目笔记不能包含密钥或凭证");

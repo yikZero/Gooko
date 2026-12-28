@@ -118,7 +118,7 @@ test("note_project enforces ownership, role scope, line validation, secret guard
   // Validation rejects empty, multiline, oversized (>300 chars), and secret-like lines.
   await assert.rejects(() => call("sess-a", { note: "   " }), zhError(/不能为空/));
   await assert.rejects(() => call("sess-a", { note: "line one\nline two" }), zhError(/单行/));
-  await assert.rejects(() => call("sess-a", { note: "x".repeat(301) }), zhError(/最多 300 字/));
+  await assert.rejects(() => call("sess-a", { note: "x".repeat(342) }), zhError(/342 字.*300 字/));
   await assert.rejects(() => call("sess-a", { note: `Use token ghp_${"a".repeat(36)} for staging` }), zhError(/密钥/));
 
   // Duplicate check ignores extra whitespace and optional bullet/date prefix.
