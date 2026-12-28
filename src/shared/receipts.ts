@@ -239,9 +239,15 @@ export function joinReceipts(prev: ToolReceipt | undefined, next: ToolReceipt): 
 
 /**
  * The receipts a turn shows, of its results' in order: one for each thing changed, at the place of its first call. The
- * last one given stands for them all: the server joined those before it (`joinReceipts`).
+ * last one given stands for them all: the server joined those before it (`joinReceipts`). Of something saved and then
+ * deleted only the deletion is left.
  */
 export function latestReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
   // A key set again keeps its place in a Map.
-  return [...new Map(receipts.map((receipt) => [receipt.key, receipt])).values()];
+  const latest = new Map<string, ToolReceipt>();
+  for (const receipt of receipts) {
+    if (receipt.kind.endsWith("-delete")) latest.delete(receipt.key.replace("-delete:", ":"));
+    latest.set(receipt.key, receipt);
+  }
+  return [...latest.values()];
 }

@@ -34,9 +34,10 @@ function sectionOf(receipt: ToolReceipt): SettingsSection | undefined {
 }
 
 /** Whether a turn's strip shows a receipt: not the memory notes the assistant keeps as it goes (a line under nearly every
- * turn is noise). iOS leaves them out too (`ChatRowLayout` `receipts`). */
+ * turn is noise), nor what it deleted (nothing is left to open, and its steps say so). iOS leaves them out too
+ * (`ToolReceipt.isShownInTurn`). */
 export function isShownInTurn(receipt: ToolReceipt): boolean {
-  return receipt.kind !== "memory";
+  return receipt.kind !== "memory" && !receipt.kind.endsWith("-delete");
 }
 
 /** A turn's receipts (one for each thing, `latestReceipts`) as shown: a changed project by its name, an action with its project's name. */

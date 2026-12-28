@@ -198,3 +198,11 @@ test("a turn's strip leaves out the memory notes the assistant keeps as it goes,
   const profile: ToolReceipt = { key: "profile", kind: "profile", target: "USER.md" };
   assert.deepEqual([memory, skill, profile].filter(isShownInTurn), [skill, profile]);
 });
+
+test("something saved and deleted in one turn is not said to be saved; saved again after it, it is", () => {
+  const saved: ToolReceipt = { key: "schedule:daily", kind: "schedule", target: "Daily" };
+  const gone: ToolReceipt = { key: "schedule-delete:daily", kind: "schedule-delete", target: "daily" };
+  const other: ToolReceipt = { key: "schedule:weekly", kind: "schedule", target: "Weekly" };
+  assert.deepEqual(latestReceipts([saved, other, gone]).filter(isShownInTurn), [other]);
+  assert.deepEqual(latestReceipts([gone, saved]).filter(isShownInTurn), [saved]);
+});
