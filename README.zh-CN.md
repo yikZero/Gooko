@@ -4,89 +4,109 @@
 
 # Gooko
 
-**你来交代，AI 动手。**
+**你的 AI，一直在。**
+
+住在你自己的电脑上，写代码，也管日常琐事。
 
 [下载](https://github.com/yikZero/gooko/releases/latest) · [安装说明](docs/install.md) · [安全](SECURITY.md) · [English](README.md) · 简体中文
+
+<sub>macOS 15+（Apple 芯片）· Linux 服务端 · iPhone（准备中）· Apache 2.0</sub>
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/home-dark.webp">
-    <img src=".github/readme/zh-CN/home-light.webp" alt="Mac 上的 Gooko：左边是助手和项目，右边的对话里，Gooko 早上主动汇报进展，白天把家里的变化也安排好了" width="960">
+    <img src=".github/readme/zh-CN/home-light.webp" alt="Mac 上的 Gooko：晚上交代的 bug 早上已经修好，还有一件事等你定，接着又帮忙找好了周六的蛋糕" width="960">
   </picture>
 </p>
 
-Gooko 是住在你自己电脑上的 AI 助手。早上，它告诉你昨晚做完了什么；白天，它盯着该跟进的事；要你拿主意时，它才来找你。
-
-它能写代码、提 PR，也管生活里的琐事。只要电脑开着，关掉应用它也照样干活。Gooko 基于 [Pi](https://github.com/earendil-works/pi)，用你已有的模型账号。
+晚上交代一件事，早上来看结果。只要电脑开着，关掉应用它也照样干活，要你拿主意时才来找你。Gooko 基于 [Pi](https://github.com/earendil-works/pi)，用你已有的模型账号。
 
 ## 能做什么
 
 ### 记得住事的助手
 
-一段一直聊下去的对话，不用每次重新开始。Gooko 的性格可以自己改，重要的事会记下来，夜里自动整理。你还可以为生活的其他方面添加更多助手，每个都有自己的记忆。
+一段对话一直聊下去，不用每次从头讲起。重要的事它会记下来，夜里自己整理。你还可以再加几个助手，比如一个管调研、一个管家里，性格和记忆各是各的。
 
 ### 从一句话到一个 PR
 
-把 bug 或者想法交给它，它会在单独的 Git worktree 里动手。你可以看改动、回答它的问题，再让它自动处理 PR：检查没过、有人提了意见，它都会接着改，直到合并。PR 功能目前支持 GitHub。
+说清楚 bug 或者想法，Gooko 就在一份单独的代码副本里动手，做完在 GitHub 上提 PR。检查没过、有人提了意见，它会接着改。什么时候合并，你说了算。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/coding-dark.webp">
+    <img src=".github/readme/zh-CN/coding-light.webp" alt="一个做完的任务：Safari 导出为什么没反应、怎么修的，旁边是改动的文件和合并 PR 的按钮" width="880">
+  </picture>
+</p>
 
 ### 要你处理的，都在一处
 
-等你回答的问题、等你合并的 PR、等你看的草稿，都在同一个列表里。正在进行的不会打扰你，暂时不想管的可以放到指定的那天再说。
+等你回答的问题、等你合并的 PR、等你看的草稿，都在收件箱里。其他的事说一声就行：“每周五十点整理反馈”，它到点就做；“审核过了告诉我”，它会一直留意到有结果。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/tasks-dark.webp">
-    <img src=".github/readme/zh-CN/tasks-light.webp" alt="收件箱：三件事等你，两条新回复，两条建议，一个任务正在进行" width="880">
+    <img src=".github/readme/zh-CN/tasks-light.webp" alt="收件箱：三件事等你，两条新回复，一条建议，一个任务正在进行" width="880">
+  </picture>
+</p>
+
+### 在 iPhone 上接着用
+
+出门也是同样的对话。可以直接说话输入，在通知里回复，也可以从别的 App 分享给它。iPhone 应用还没有上架，目前需要[自己构建](apps/ios/README.md)。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/ios-dark.webp">
+    <img src=".github/readme/zh-CN/ios-light.webp" alt="两台 iPhone：一台是首页的助手和项目，另一台是和 Mac 上同一段的 Gooko 对话" width="880">
   </picture>
 </p>
 
 ### 还有这些
 
-- **定时任务。** “每天早上”“每周五十点”，用平常的话说就行。它在后台运行，做完向你汇报。
-- **聊过的都找得到。** 每段对话里的消息、图片、文件和链接，都可以按关键词或日期查找。
-- **文件就地打开。** 图片、视频、Markdown、表格和代码直接在对话里预览。选中任意一段就能引用回复。
-- **换台设备接着用。** 在自己的网络里，用另一台 Mac 也能连上。几个人可以共用一台主机，助手和数据各归各的。
-- **操作电脑和浏览器。** 在你允许之后，它可以操作主机上的应用和网页。
-- **在 iPhone 上。** 从系统分享菜单发给任意助手，在通知里直接回复，用接力继续 Mac 上的对话。iOS 应用还没有上架，需要[自己构建](apps/ios/README.md)。
+- **接上你的工具。** 可以连接 MCP 服务、添加技能。你允许之后，它还能操作浏览器和 Mac 应用。
+- **随时插话。** 它干到一半你也可以发消息，它会先看完再继续。
+- **在 Mac 上随手就用。** 在通知里直接回复，或者把文件拖到程序坞的图标上。
+- **收好你的密钥。** API key 加密保存，不会出现在聊天记录里。
+- **和家人一起用。** 几个人可以共用一台电脑，助手、记忆和对话各归各的。
 
 ## 安装
 
-**在 Mac 上**，需要 Apple 芯片和 macOS 15 或更高版本：
+**装在你的 Mac 上**，需要 Apple 芯片和 macOS 15 或更高版本：
 
 1. 从 [Releases](https://github.com/yikZero/gooko/releases/latest) 下载 `Gooko.dmg`，把 Gooko 拖进“应用程序”。
-2. 打开后点**开始使用**，再点**安装**，服务会作为后台程序装在这台 Mac 上。
-3. 登录一家模型服务：Anthropic、OpenAI、Google，或者 Pi 支持的其他服务。
+2. 打开后点**开始使用**，再点**安装**。
+3. 登录一家模型服务，比如 Anthropic、OpenAI 或 Google，也可以沿用电脑上已有的 Pi。
 
-应用会自动更新。
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/welcome-dark.webp">
-    <img src=".github/readme/zh-CN/welcome-light.webp" alt="第一次打开 Gooko 的欢迎页，点「开始使用」就能设置" width="880">
-  </picture>
-</p>
-
-**在常开的 Linux 机器或 Mac 上**，可以只装服务，再用 Mac 和 iPhone 连接它：
+**装在一台常开的电脑上**，比如 Mac mini 或 Linux 机器，只装服务端就行：
 
 ```bash
 curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-server.sh | sh
 ```
 
-后面的步骤见 [docs/server.md](docs/server.md)。有些功能要用到 Git、GitHub CLI 等工具，见[工具清单](docs/install.md#tools-some-features-need)。
+再用平时的 Mac 和 iPhone 连上它，在家里的网络或 Tailscale 这样的私有网络里都可以，步骤见 [docs/server.md](docs/server.md)。有些功能要用到 Git、GitHub CLI 等[其他工具](docs/install.md#tools-some-features-need)。
 
-登录方式和 Pi 一样：在浏览器里登录账号、填 API key，或者沿用电脑上已经配置好的 Pi。订阅能不能在 Gooko 这类第三方应用里使用，由各家服务的条款决定，请先确认你的账号是否允许。
+订阅账号能不能在 Gooko 这类第三方应用里使用，由各家服务的条款决定，请先确认。
 
-## 使用前请先了解
-
-Gooko 里的智能体对运行它的系统账号有**完全访问权限**，包括文件、命令和已登录的服务，和在终端里运行编程智能体一样，没有沙盒。对话和记忆保存在你自己的电脑上，每次请求需要的内容会发给你选择的模型服务。请先读 [SECURITY.md](SECURITY.md)。
-
-Gooko 还在早期开发阶段，变化会比较频繁。
+> [!IMPORTANT]
+> Gooko 里的智能体对运行它的系统账号有**完全访问权限**，包括文件、命令和已登录的服务，没有沙盒。
+> 对话和记忆保存在你自己的电脑上，每次请求需要的内容会发给你选择的模型服务。
+> 安装前请先读 [SECURITY.md](SECURITY.md)。Gooko 还在早期开发阶段，变化会比较频繁。
 
 ## 它是怎么工作的
 
-**服务**运行在那台常开的电脑上，保存对话、记忆和项目，每段对话都有一个自己的 Pi 智能体。Mac 和 iPhone 上的**应用**只是看它的窗口，关掉应用，工作不会停。应用在你自己的网络里连接服务，全程加密，每台设备配对一次就行。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/map-dark.webp">
+    <img src=".github/readme/zh-CN/map-light.webp" alt="Mac 和 iPhone 应用连接 Gooko 服务端，服务端保存对话、记忆、任务和定时任务，并使用你的模型账号、GitHub 和工具" width="880">
+  </picture>
+</p>
+
+干活的是服务端，应用只是看它的窗口。服务端可以就装在你用的这台 Mac 上，也可以放在另一台常开的电脑上。连接全程加密，每台设备配对一次就行。
+
+## 由来
+
+最初我只是每天在用 Grok Bot 的主助手。有天夜里在巴厘岛听见大壁虎（gecko）叫，就有了 Gooko 这个名字。后来受够了云端助手不稳定、不能换模型、聊天记录也不归自己，便基于 Pi，把私人助手和写代码合成了自己电脑上的一套循环。它自己往前推进的方式，受了 [dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) 的启发。我自己每天用它干活，边用边改了一个月，现在分享出来。
 
 ## 文档
 

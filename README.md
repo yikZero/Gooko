@@ -4,105 +4,121 @@
 
 # Gooko
 
-**Put your AI to work.**
+**Your AI, always on.**
+
+Lives on your own computer, for code and everyday life.
 
 [Download](https://github.com/yikZero/gooko/releases/latest) · [Install guide](docs/install.md) · [Security](SECURITY.md) · English · [简体中文](README.zh-CN.md)
+
+<sub>macOS 15+ on Apple silicon · Linux server · iPhone (in preparation) · Apache 2.0</sub>
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/home-dark.webp">
-    <img src=".github/readme/en/home-light.webp" alt="Gooko on the Mac: assistants and projects on the left; on the right, Gooko reports in the morning and takes care of a change at home during the day" width="960">
+    <img src=".github/readme/en/home-light.webp" alt="Gooko on the Mac: a bug handed over in the evening is fixed by the morning, with one question left to answer, and then Gooko finds a cake for Saturday" width="960">
   </picture>
 </p>
 
-Gooko is an AI assistant that lives on your own computer. In the morning it tells you what got done overnight. During the
-day it follows up on what is still open, and comes to you when a decision is yours.
-
-It writes code and opens pull requests, and looks after everyday errands too. As long as the computer is on,
-the work goes on with the app closed. Gooko is built on [Pi](https://github.com/earendil-works/pi) and uses the model
-accounts you already have.
+Ask for something in the evening, and read how it went in the morning. Gooko keeps working with its apps closed, as long as
+the computer is on, and comes to you when a decision is yours. It is built on [Pi](https://github.com/earendil-works/pi)
+and uses the model accounts you already have.
 
 ## What you get
 
 ### An assistant that remembers
 
-One long conversation, not a new chat every time. Gooko has a personality you can edit, keeps notes on what matters and
-tidies them at night. Add more assistants for other parts of your life, each with its own memory.
+You have one long conversation instead of a new chat every time. Gooko writes down what matters and tidies its notes at
+night. You can add more assistants, for research or for things at home, each with its own personality and memory.
 
-### Coding sessions that end in a pull request
+### From a sentence to a pull request
 
-Hand over a bug or an idea, and a session works on it in its own Git worktree. Read the changes, answer its questions,
-and let it follow the pull request until it is merged, through failing checks and review comments. Pull requests work
-with GitHub.
+Describe a bug or an idea, and Gooko works on it in a separate copy of your code. It opens a pull request on GitHub, fixes
+checks that fail and answers review comments. You decide when to merge.
 
-### One list of what needs you
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/coding-dark.webp">
+    <img src=".github/readme/en/coding-light.webp" alt="A finished task: what was wrong in Safari and how it was fixed, with the changed files beside it and a button to merge the pull request" width="880">
+  </picture>
+</p>
 
-A question to answer, a pull request to merge, a draft to read: everything that waits for you is in one place. What is
-still running stays out of the way, and the rest can wait until the day you choose.
+### What needs you, in one place
+
+The Inbox holds the questions to answer, the pull requests to merge and the drafts to read. For the rest, say “every Friday
+at ten” or “tell me when the app is approved”, and Gooko does it on time or keeps checking until it has an answer.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/tasks-dark.webp">
-    <img src=".github/readme/en/tasks-light.webp" alt="The Inbox: three things waiting for you, two new replies, two suggestions, one task running" width="880">
+    <img src=".github/readme/en/tasks-light.webp" alt="The Inbox: three things waiting for you, two new replies, one suggestion, and one task running" width="880">
+  </picture>
+</p>
+
+### On your iPhone too
+
+It’s the same conversations, wherever you are. Speak instead of typing, reply from a notification, or share something from
+another app. The iPhone app is not in the App Store yet, so for now you [build it yourself](apps/ios/README.md).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/ios-dark.webp">
+    <img src=".github/readme/en/ios-light.webp" alt="Two iPhones: Home with the assistants and projects, and the same conversation with Gooko as on the Mac" width="880">
   </picture>
 </p>
 
 ### And also
 
-- **Routines.** “Every morning”, “every Friday at ten”: ask in plain words. It runs in the background and reports back.
-- **Everything findable.** Search a chat’s messages, pictures, files and links, by word or by day.
-- **Files where you talk.** Pictures, video, Markdown, tables and code open in place. Quote any passage to reply to it.
-- **Your other devices.** Work from another Mac over your own network. Several people can share one host, each with
-  their own assistants and data.
-- **Computer and browser control** on the host, if you allow it.
-- **On the iPhone.** Share to any assistant, reply from a notification, and pick up a chat from your Mac with Handoff.
-  The iOS app is not distributed yet: you [build it yourself](apps/ios/README.md).
+- **Your tools.** Connect MCP servers and add skills. With your permission, Gooko can use your browser and Mac apps.
+- **Change your mind.** Write while Gooko is working, and it reads that before it goes on.
+- **Close at hand on the Mac.** Reply in a notification, or drop a file on the Dock icon.
+- **Your keys.** Save API keys encrypted, so that they stay out of your chats.
+- **Your family.** Several people can share one computer, each with their own assistants, memory and conversations.
 
 ## Install
 
-**On a Mac** with Apple silicon and macOS 15 or later:
+**On your Mac**, with Apple silicon and macOS 15 or later:
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases/latest) and drag Gooko to Applications.
-2. Open it, choose **Get started**, then **Install**. This sets up the server as a background service.
-3. Sign in to a model provider: Anthropic, OpenAI, Google or another that Pi supports.
+2. Open it, choose **Get started**, then **Install**.
+3. Sign in to a model provider, such as Anthropic, OpenAI or Google, or keep using the Pi you already have.
 
-The app keeps itself up to date.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/welcome-dark.webp">
-    <img src=".github/readme/en/welcome-light.webp" alt="Gooko’s welcome page, with a Get started button" width="880">
-  </picture>
-</p>
-
-**On a machine that stays on**, Linux or a Mac, the server runs without the app, and your Mac and iPhone
-connect to it:
+**On a computer that stays on**, such as a Mac mini or a Linux machine, install only the server:
 
 ```bash
 curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-server.sh | sh
 ```
 
-See [docs/server.md](docs/server.md) for the next steps. Some features use tools of their own, such as Git or the GitHub
-CLI: [the list](docs/install.md#tools-some-features-need).
+Then connect your Mac and iPhone to it, at home or through a private network such as Tailscale. [docs/server.md](docs/server.md)
+has the steps. Some features need [other tools](docs/install.md#tools-some-features-need), such as Git or the GitHub CLI.
 
-Gooko signs in the ways Pi offers: your account in the browser, an API key, or a Pi already set up on the computer.
-Whether a subscription may be used from an app like Gooko is up to each provider; check the terms of yours.
+Whether a subscription may be used from an app like Gooko is up to each provider, so check the terms of yours.
 
-## Before you run it
-
-Agents in Gooko have **full access** to the files, commands and logins of the account they run as, as a coding agent in
-a terminal does. There is no sandbox. Your conversations and memory stay on your computer; what a request needs is sent
-to the model provider you chose. Read [SECURITY.md](SECURITY.md) first.
-
-Gooko is in early development and changes often.
+> [!IMPORTANT]
+> Agents in Gooko have **full access** to the files, commands and logins of the account they run as. There is no sandbox.
+> Your conversations and memory stay on your computer, and what a request needs is sent to the model provider you chose.
+> Read [SECURITY.md](SECURITY.md) before you install it. Gooko is in early development and changes often.
 
 ## How it fits together
 
-The **server** runs on the computer you keep on. It holds the conversations, memory and projects, and gives every
-conversation its own Pi agent. The **apps** for Mac and iPhone are windows onto it: close them and the work goes on. They
-connect over your own network, encrypted, and each device is paired once.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/map-dark.webp">
+    <img src=".github/readme/en/map-light.webp" alt="The Mac and iPhone apps connect to the Gooko server, which keeps chats, memory, tasks and schedules, and works with your model account, GitHub and your tools" width="880">
+  </picture>
+</p>
+
+The server does the work, and the apps are windows onto it. It can run on the Mac you use, or on another computer that you
+leave on. Connections are encrypted, and each device is paired once.
+
+## Why Gooko
+
+It began with the main assistant of Grok Bot, which I used every day. The name came one night in Bali, with the geckos
+calling. But the cloud assistants I tried were unreliable, tied me to their models and kept my chats. So I put a personal assistant and
+coding into one loop on my own computer, on top of Pi. The way it keeps itself going was inspired by
+[dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype). After a month of using it for
+everything and changing it as I went, I’m sharing it.
 
 ## Documentation
 
