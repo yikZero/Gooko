@@ -388,6 +388,7 @@ const peerEntry = {
   kind: "user",
   text: "Please check the diff",
   peer: { id: "a1", conversationId: "assistant_u1_a1", name: "Alice" },
+  said: ["Does the diff look right?", "Only the tests, please"],
 } satisfies ProjectedEntry;
 const prFollowEntry = {
   seq: 9,

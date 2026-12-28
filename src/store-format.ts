@@ -13,6 +13,7 @@ import type {
   SessionWorkspace,
 } from "./protocol.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { withoutModelIntro } from "./shared/person-words.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import type { ConversationRow, EntryRow, Kind, Origin, SetupStatus } from "./store.ts";
 
@@ -137,7 +138,8 @@ export function extractPreview(entry: unknown, commandMessage?: string): { role:
   if (message?.role === "user" || message?.role === "assistant") {
     role = message.role;
     // Unified projection: command-bound user entries read clean text from `commands.command`, never Pi's attachment paths.
-    raw = role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content);
+    const said = role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content);
+    raw = role === "user" ? withoutModelIntro(said) : said;
   } else {
     return undefined;
   }

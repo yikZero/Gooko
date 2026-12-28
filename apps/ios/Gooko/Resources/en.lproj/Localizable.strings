@@ -418,6 +418,7 @@
 "queue.followUpPending" = "Sends after this turn";
 "queue.edit" = "Edit";
 "queue.fromSender" = "From %@";
+"chat.forwardedFrom" = "From your chat with %@";
 "queue.editing" = "Editing";
 "queue.emptyMessage" = "(Empty)";
 "queue.steerNowA11y" = "Send now";

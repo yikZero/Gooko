@@ -207,6 +207,11 @@ export type ProjectedEntry =
       readonly files?: readonly FileObject[];
       readonly quote?: MessageQuote;
       readonly peer?: { readonly id: string; readonly conversationId: string; readonly name: string };
+      /**
+       * On a message of `peer`: what the person wrote to it that led to this, a text for each of their messages, word
+       * for word. `files` came with those then, `text` is the assistant's own. Empty when they sent only files.
+       */
+      readonly said?: readonly string[];
       readonly answers?: readonly AnswerItem[];
     })
   | (ProjectedEntryBase & {
@@ -1534,6 +1539,8 @@ export interface QueuedMessage {
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
+  /** As on the entry it will be (`ProjectedEntry.said`). */
+  readonly said?: readonly string[];
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
@@ -1556,6 +1563,7 @@ export interface HandoffMessage {
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
+  readonly said?: readonly string[];
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];

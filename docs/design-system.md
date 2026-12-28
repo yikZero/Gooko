@@ -344,6 +344,11 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: a single row, with the pictures its report shows in one row of small ones under it; standing open only when it waits on a decision. Screenshots the report does not show stay in its task. Once the assistant has replied to it, its preview goes: the reply says it) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
 
+**Whose words they are.** A dark bubble is the person's, a grey one an assistant's. What stands right-aligned over a
+bubble says where it comes from: `From {name}` with the assistant's picture for what it wrote, the quoted passage for a
+reply, `From your chat with {name}` without a picture for the person's own words an assistant sent along with its brief.
+Those come first, as they were sent, with their files; the brief follows as a message of its own.
+
 **Each thing once.** The result’s line says which task, its pictures show the outcome, the reply says what to
 make of it. How the work went (`Worked for 52s ›`) stands over every reply and opens there: one place for it, and
 nothing moves when a newer turn begins.

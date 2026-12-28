@@ -27,12 +27,13 @@ import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./share
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { markdownText } from "./shared/markdown-text.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { withoutModelIntro } from "./shared/person-words.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
-export const SEARCH_INDEX_VERSION = "6";
+export const SEARCH_INDEX_VERSION = "7";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";
 
@@ -503,10 +504,12 @@ export function extractSearchArtifacts(
   if (role === "user") {
     const raw = textOfContent(e.message.content);
     collectFileRefEntities(options?.files, entityMap);
-    const body = projectUserText(raw, options?.commandMessage, {
-      stripCommandKey: Boolean(options?.commandKey),
-      hasFiles: Boolean(options?.files?.length),
-    });
+    const body = withoutModelIntro(
+      projectUserText(raw, options?.commandMessage, {
+        stripCommandKey: Boolean(options?.commandKey),
+        hasFiles: Boolean(options?.files?.length),
+      }),
+    );
     const clean = indexedText(body, 16_384);
     if (clean) {
       docs.push({ docKind: "user", plainText: clean, tokens: buildSearchTokens(clean) });

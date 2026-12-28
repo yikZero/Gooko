@@ -7,6 +7,7 @@ public struct SendingMessage: Sendable, Equatable {
     public let files: [FileObject]
     /// An assistant's message the host holds (`HandoffMessage.sender`).
     var sender: QueuedSender? = nil
+    var said: [String]? = nil
     var details: InputDetails? = nil
     /// Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`).
     var trigger: SystemTrigger? = nil
@@ -23,7 +24,8 @@ public struct SendingMessage: Sendable, Equatable {
                     id: "sending-\(key)", line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
                     absorbable: false))
         }
-        return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender, quote: quote)
+        return .user(
+            id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender, quote: quote, said: said)
     }
 }
 
@@ -63,8 +65,8 @@ extension ConversationViewModel {
         let host = handoff.filter { $0.mode == "prompt" }.map { item in
             mine[item.key]
                 ?? SendingMessage(
-                    key: item.key, text: item.text, files: item.files ?? [], sender: item.sender, details: item.details,
-                    trigger: item.trigger, answers: item.answers ?? [], quote: item.quote)
+                    key: item.key, text: item.text, files: item.files ?? [], sender: item.sender, said: item.said,
+                    details: item.details, trigger: item.trigger, answers: item.answers ?? [], quote: item.quote)
         }
         let there = Set(queuedMessages.map(\.id)).union(rawState.entries.compactMap(\.commandKey))
         return (host + sending.filter { !listed.contains($0.key) }).filter { !there.contains($0.key) }

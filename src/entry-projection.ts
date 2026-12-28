@@ -30,6 +30,7 @@ import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
 import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
+import { handedOut } from "./shared/person-words.ts";
 import { firstSentence, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
@@ -561,7 +562,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       ...base,
       ...sent,
       kind: "user",
-      text,
+      ...(peer ? handedOut(text, userFiles.length > 0) : { text }),
       ...(userFiles.length > 0 ? { files: userFiles } : {}),
       ...(ctx.cmdMeta?.quote ? { quote: ctx.cmdMeta.quote } : {}),
       ...(peer ? { peer } : {}),
