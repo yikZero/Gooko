@@ -34,7 +34,7 @@ const styles = stylex.create({
   // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
   // The shadow is the edge of a white one on the white card.
   appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
-  trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 },
+  trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, minWidth: 0, maxWidth: "100%" },
 });
 
 function AppRow({

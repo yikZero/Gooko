@@ -35,7 +35,7 @@ export function EmptyState({ title, text, error, action, icon = IconFileText, ba
       )}
       <p {...stylex.props(styles.title, hasIcon && styles.titleAfterIcon)}>{title}</p>
       {hasContent(text) && <p {...stylex.props(styles.text)}>{text}</p>}
-      {error != null && <p {...stylex.props(styles.text, styles.error)}>{error}</p>}
+      {hasContent(error) && <p {...stylex.props(styles.text, styles.error)}>{error}</p>}
       {hasContent(action) && <div {...stylex.props(styles.action)}>{action}</div>}
     </div>
   );

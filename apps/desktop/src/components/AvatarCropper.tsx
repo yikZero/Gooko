@@ -170,7 +170,8 @@ export function AvatarCropper({ file, onCancel, onDone }: { file: File; onCancel
 }
 
 const styles = stylex.create({
-  root: { display: "flex", alignItems: "center", gap: 20 },
+  // Beside the picture there is just room for the two buttons, in the narrowest place this stands (AssistantLookPicker).
+  root: { display: "flex", alignItems: "center", gap: 12 },
   stage: {
     flex: "none",
     display: "grid",
