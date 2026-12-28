@@ -79,7 +79,6 @@ export const colors = stylex.defineConsts({
   switchOffHover: "var(--gooko-switch-off-hover)",
   /** A switch's or slider's thumb. */
   knob: "var(--gooko-knob)",
-  /** A scroll area's thumb, and under the pointer. */
   /** Hover of a solid (primary) control. */
   buttonHover: "color-mix(in srgb, var(--gooko-button) 91%, transparent)",
   checkEdge: "var(--gooko-check-edge)",

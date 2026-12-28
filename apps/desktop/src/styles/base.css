@@ -36,9 +36,8 @@
   html {
     overflow: hidden;
   }
-  /* One look for every scroll bar: the system's own, thin, a wash of ink with nothing behind it (docs/design-system.md
-     §8). When it shows is the system's to say, or `electron/scroll-bars.ts` for a Mac with a mouse. Any `scrollbar-*`
-     property makes Chromium ignore `::-webkit-scrollbar`. */
+  /* One look for every scroll bar (docs/design-system.md §8); when it shows: electron/scroll-bars.ts. With these set,
+     Chromium ignores `::-webkit-scrollbar`. */
   html {
     scrollbar-color: var(--gooko-scroll-thumb) transparent;
   }

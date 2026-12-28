@@ -45,7 +45,7 @@ export function ScrollArea({ children, orientation = "vertical", fade = false, m
 }
 
 const styles = stylex.create({
-  root: { position: "relative", display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflow: "hidden" },
+  root: { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflow: "hidden" },
   viewport: {
     flex: "1 1 auto",
     minWidth: 0,
