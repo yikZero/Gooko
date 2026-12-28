@@ -11,7 +11,7 @@ export function useRefusedFiles() {
   const t = useT();
   const [refused, setRefused] = useState<readonly DraftAttachment[]>([]);
   const refuse = useCallback(
-    (files: readonly File[], limits: UploadLimits) => {
+    (files: readonly { readonly name: string; readonly size: number }[], limits: UploadLimits) => {
       if (files.length === 0) return;
       const chips = files.map(
         (file): DraftAttachment => ({

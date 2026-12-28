@@ -27,6 +27,7 @@ import type {
   LocalCacheSearchResult,
   LocalInstallStep,
   LocalServerStatus,
+  NewTaskAsk,
   PairByCode,
   SafePairLink,
   UnpairResult,
@@ -99,6 +100,8 @@ export interface DesktopBridge {
         onlineDevices?: OnlineDeviceInfo[];
         select?: string;
         pairLink?: SafePairLink;
+        /** A new task to write into its dialog: a link asked for it, or the Dock. */
+        newTask?: NewTaskAsk;
       }
     | undefined
   >;
@@ -192,6 +195,9 @@ export interface DesktopBridge {
   onDismissMediaOverlay?(listener: () => void): () => void;
   cacheNotificationAvatar?(key: string, dataUrl: string): void;
   selected?(conversation: string): void;
+  onNewTask?(listener: (task: NewTaskAsk) => void): () => void;
+  /** The dialog has what `onNewTask` or `state` gave. */
+  newTaskTaken?(): void;
   getUpdateState?(): Promise<DesktopUpdateState | undefined>;
   /** `quiet`: as the periodic check, with nothing on screen while it runs or when it fails. */
   checkForUpdate?(quiet?: boolean): Promise<DesktopUpdateState | undefined>;
@@ -276,6 +282,7 @@ export interface IpcSendMap {
   "gooko:mediaOverlay": Tells<"setMediaOverlayOpen">;
   "gooko:cacheAvatar": [payload: { key: string; dataUrl: string }];
   "gooko:selected": Tells<"selected">;
+  "gooko:newTaskTaken": Tells<"newTaskTaken">;
 }
 
 /** What the main process pushes to the window (`webContents.send`), by channel. */
@@ -286,6 +293,7 @@ export interface IpcEventMap {
   "gooko:presence": [state: ClientPresenceState];
   "gooko:select": [conversation: string];
   "gooko:pairLink": [payload: SafePairLink];
+  "gooko:newTask": [task: NewTaskAsk];
   "gooko:updateState": [state: DesktopUpdateState];
   "gooko:localInstallProgress": [step: LocalInstallStep];
   "gooko:uploadProgress": [payload: UploadProgress];

@@ -293,16 +293,31 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   // The inbox on screen is told, as the open conversation is by following it: what came back to it is seen there.
   const inboxOpen = page.kind === "tasks";
   useEffect(() => window.gooko?.setInboxOpen?.(inboxOpen), [inboxOpen]);
-  // A notification click: open that conversation, or the inbox (also in a window opened for it).
+  // A notification click, a link or the Dock: open that conversation, or the inbox (also in a window opened for it).
   const pendingSelect = useClient(client, () => client.pendingSelect);
   useEffect(() => {
     if (!pendingSelect) return;
-    // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
-    showLatest(pendingSelect);
-    setCommandOpen(false);
-    setPage(pendingSelect === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id: pendingSelect });
-    client.consumeSelect();
-  }, [pendingSelect, setPage]);
+    const open = () => {
+      // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
+      showLatest(pendingSelect);
+      setCommandOpen(false);
+      setPage(pendingSelect === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id: pendingSelect });
+      client.consumeSelect();
+    };
+    if (pendingSelect === INBOX_ID || client.conversations.some((c) => c.id === pendingSelect)) return open();
+    // One that is not in the list was finished a while ago, or a link names what is not there or not this person's.
+    if (!connected) return;
+    let over = false;
+    void client.hasConversation(pendingSelect).then((there) => {
+      if (over) return;
+      if (there) return open();
+      client.consumeSelect();
+      toast.info(t("nav.linkGone"));
+    });
+    return () => {
+      over = true;
+    };
+  }, [pendingSelect, connected, setPage, t]);
   // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.
   useEffect(() => window.gooko?.onOpenSettings?.((section) => setPage({ kind: "settings", section })), [setPage]);
   // Before the list arrives there is no page; then it is the person's own Gooko.
@@ -372,6 +387,13 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     [setPage, onNewTask, onOpenAddProject],
   );
   const closeNewTask = useCallback(() => setNewTask(null), []);
+  // Asked for by a link or the Dock: the dialog takes what is to be in it, also when it is open already.
+  const newTaskAsked = useClient(client, () => client.pendingNewTask !== undefined);
+  useEffect(() => {
+    if (!newTaskAsked || !homeId || newTask) return;
+    setCommandOpen(false);
+    setNewTask({ who: homeId });
+  }, [newTaskAsked, homeId, newTask]);
   const onRevealInFinder = useCallback((path: string) => {
     void client.revealInFinder(path);
   }, []);

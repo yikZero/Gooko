@@ -47,8 +47,10 @@ import type {
   ConnectionInfo,
   ConnectionStatus,
   ConversationView,
+  LocalFile,
   LocalInstallStep,
   LocalServerStatus,
+  NewTaskAsk,
   PairByCode,
   SafePairLink,
   SearchRequestParams,
@@ -59,7 +61,7 @@ import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
-import type { Failure } from "./requestError.ts";
+import { type Failure, RequestError } from "./requestError.ts";
 import { sameRows } from "./sameRows.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
@@ -121,6 +123,8 @@ export class GookoClient {
   onlineDevices: readonly OnlineDeviceInfo[] = [];
   pendingSelect?: string;
   pendingPairLink?: SafePairLink;
+  /** Asked for outside the window (a link, the Dock), until the new-task dialog takes it. */
+  pendingNewTask?: NewTaskAsk;
   /** Set while `localConnect` runs: a pairing link must not open a second way in beside it. */
   #whileLocal?: { pairLink?: SafePairLink };
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
@@ -189,6 +193,11 @@ export class GookoClient {
       this.#emit();
     });
     if (unsubPairLink) this.#unsubs.push(unsubPairLink);
+    const unsubNewTask = this.#bridge.onNewTask?.((task) => {
+      this.pendingNewTask = task;
+      this.#emit();
+    });
+    if (unsubNewTask) this.#unsubs.push(unsubNewTask);
     // The window may open (or reload) after the connection is up: take the current state now,
     // without overwriting fresher live events that arrived before this async IPC resolved.
     void this.#bridge.state().then((state) => {
@@ -212,6 +221,7 @@ export class GookoClient {
       }
       if (state.select && !this.pendingSelect) this.pendingSelect = state.select;
       if (state.pairLink && !this.pendingPairLink) this.pendingPairLink = state.pairLink;
+      this.pendingNewTask ??= state.newTask;
       if (!this.#receivedLiveStatus) {
         this.isLocal = state.isLocal;
         this.#setStatus(state.status);
@@ -264,6 +274,16 @@ export class GookoClient {
     return this.views.get(id) ?? EMPTY;
   }
 
+  /** Whether the server has `id` for this person; also when it cannot say. */
+  async hasConversation(id: string): Promise<boolean> {
+    try {
+      await this.request("conversations.history.getAround", { id, seq: 0, before: 0, after: 1 }, undefined, 10_000);
+      return true;
+    } catch (reason) {
+      return !(reason instanceof RequestError && reason.code === "not_found");
+    }
+  }
+
   consumeSelect(): void {
     const id = this.pendingSelect;
     if (!id) return;
@@ -271,6 +291,12 @@ export class GookoClient {
     this.#bridge?.selected?.(id);
     // It opens at its latest: left at an old message a search had jumped to, it holds the history around that one only.
     this.exitAnchorMode(id);
+    this.#emit();
+  }
+
+  consumeNewTask(): void {
+    this.pendingNewTask = undefined;
+    this.#bridge?.newTaskTaken?.();
     this.#emit();
   }
 
@@ -380,8 +406,8 @@ export class GookoClient {
     return (await this.#bridge?.machineAccess?.(on)) ?? null;
   }
 
-  /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
-  uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
+  /** Uploads a file over pinned-TLS binary HTTPS (`POST /v1/files`). */
+  uploadFile(conversation: string, file: File | LocalFile, options?: UploadOptions): Promise<FileObject> {
     return uploadFileViaBridge(this.#bridge, conversation, file, options);
   }
 
@@ -787,6 +813,7 @@ export class GookoClient {
       this.selfInfo = undefined;
       this.onlineDevices = [];
       this.pendingSelect = undefined;
+      this.pendingNewTask = undefined;
       this.#liveFields.clear();
       this.views.clear();
       this.#earlier.clear();

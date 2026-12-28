@@ -1,5 +1,6 @@
 // Shared protocol re-exports and renderer-side client interfaces for GookoClient.
 import type { ConversationInfo, ConversationState, LiveDraft, ProjectedEntry, QueuedMessage, SearchResultKind } from "../../../src/protocol.ts";
+import type { NewTaskLink } from "../../../src/shared/gooko-uri.ts";
 
 export type {
   AssistantInfo,
@@ -232,4 +233,18 @@ export interface DesktopUpdateState {
   readonly installBlockReason?: DesktopInstallBlockReason;
   readonly error?: string;
   readonly lastCheckedAt?: number;
+}
+
+/** A file of this computer known by its path alone, as one dropped on the Dock icon is. */
+export interface LocalFile {
+  readonly path: string;
+  readonly name: string;
+  readonly size: number;
+  /** Not known, as a browser says it of a `File`: the server looks into the file. */
+  readonly type: "";
+}
+
+/** A new task to write into its dialog: a link's words, or files dropped on the Dock icon. */
+export interface NewTaskAsk extends NewTaskLink {
+  readonly files?: readonly LocalFile[];
 }

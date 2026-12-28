@@ -89,6 +89,7 @@ const TEXT = {
   menuFront: { en: "Bring All to Front", "zh-CN": "前置全部窗口" },
   menuHelp: { en: "Help", "zh-CN": "帮助" },
   menuRepository: (app: string) => ({ en: `${app} on GitHub`, "zh-CN": `${app} 的 GitHub 仓库` }),
+  menuNewTask: { en: "New task", "zh-CN": "新建任务" },
   menuReportIssue: { en: "Report an Issue…", "zh-CN": "报告问题…" },
 };
 
