@@ -154,11 +154,17 @@ export function shouldCollapseUserMessageHeight(scrollHeight: number): boolean {
   return Number.isFinite(scrollHeight) && scrollHeight > USER_MESSAGE_COLLAPSE_THRESHOLD;
 }
 
+const MAX_THOUGHT_LINE = 400;
+/** A first sentence still being written that is this long shows as it grows: it says enough by then. */
+const LONG_ENOUGH = 80;
+
 /**
  * One line for a thought: its heading when it opens with one (`**Checking the layout**`), else its first sentence,
- * without Markdown. What a thought row and the live status line say instead of "thought for 2 s".
+ * without Markdown. What a thought row and the live status line say instead of "thought for 2 s". Their styles cut it
+ * where the line ends, and resting on it shows the rest: `MAX_THOUGHT_LINE` is only for a thought that never ends a sentence.
+ * `streaming`: nothing until its heading or first sentence is complete or long, so it is not seen half-typed.
  */
-export function thoughtLine(text: string, max = 80, whole = false): string {
+export function thoughtLine(text: string, streaming = false): string {
   const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(text)?.[1];
   const plain = (heading ?? text)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -168,10 +174,9 @@ export function thoughtLine(text: string, max = 80, whole = false): string {
     .trim();
   // CJK sentences end in full-width marks with no space after them.
   const end = heading === undefined ? /[.?!]["'”’)]?(?=\s)|[。！？]["'”’）」』]?/.exec(plain) : null;
-  // A thought still streaming has a line once its heading or first sentence is complete, not while it is half-typed.
-  if (whole && heading === undefined && !end && plain.length < max) return "";
+  if (streaming && heading === undefined && !end && plain.length < LONG_ENOUGH) return "";
   const line = end ? plain.slice(0, end.index + end[0].length) : plain;
-  return cut(line, max);
+  return cut(line, MAX_THOUGHT_LINE);
 }
 
 interface FoldableThought {

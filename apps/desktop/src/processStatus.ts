@@ -60,7 +60,7 @@ export function processStatus(steps: readonly StatusStep[], active: boolean, now
   const live = steps.find((step) => step.kind === "thinking" && step.streaming === true);
   if (live?.kind === "thinking") {
     // The thought's heading or first sentence once there is one; how long until then.
-    const text = thoughtLine(live.text, 80, true);
+    const text = thoughtLine(live.text, true);
     if (text) return { kind: "thought", text };
     const forMs = live.startedAt === undefined ? 0 : now - live.startedAt;
     return forMs >= 1000 ? { kind: "thinking", forMs } : { kind: "thinking" };
