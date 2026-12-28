@@ -200,13 +200,24 @@ scenario("settle/wrap-up-with-a-todo-alone", {}, async (lab) => {
   assert.equal(reply.todo, "看看 PR", "the line stands under the reply");
 });
 
+scenario("settle/wrap-up-beside-other-calls", {}, async (lab) => {
+  const id = await lab.session();
+  lab.plan(id, [{ text: "One last look.", calls: [{ name: "bash", input: { command: "echo hi" } }, wrap()] }, "P0 is done. Shall I go on?"]);
+  await lab.settles(id, () => lab.send(id, { type: "prompt", message: "do P0" }));
+  assert.equal(lab.requests(id).length, 2, "the line stands at once: no request for a call made again");
+  assert.deepEqual((await offered(lab, id)).replies, ["Go on with P1", "Pause"]);
+  const reply = lab.host.history(id, Number.MAX_SAFE_INTEGER, 10).at(-1);
+  assert.ok(reply?.kind === "assistant");
+  assert.equal(reply.todo, "Check the PR", "under the closing message, not the one before it");
+});
+
 scenario("settle/wrap-up-that-does-not-stand", {}, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [
     { calls: [wrap({})] },
     { calls: [wrap({ todo: "x".repeat(60) })] },
     { calls: [wrap({ replies: [{ label: "Yes" }, { label: "Yes" }] })] },
-    { text: "Two at once.", calls: [{ name: "bash", input: { command: "echo hi" } }, wrap()] },
+    { text: "Two at once.", calls: [wrap(), wrap()] },
     "I give up on the buttons.",
   ]);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "wrap up badly" }));
