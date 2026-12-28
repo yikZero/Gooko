@@ -32,8 +32,8 @@ extension ChatHistoryController {
         return press
     }
 
-    private func copyAction(_ title: String, symbol: String, _ text: @escaping @MainActor () -> String) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
+    private func copyAction(_ title: String, icon: AppIcon, _ text: @escaping @MainActor () -> String) -> UIAction {
+        UIAction(title: title, image: UIImage(icon: icon)) { [weak self] _ in
             UIPasteboard.general.string = text()
             self?.notifyCopied()
         }
@@ -64,11 +64,11 @@ extension ChatHistoryController {
         UIMenu(
             options: .displayInline,
             children: [
-                UIAction(title: L10n.t("queue.edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                UIAction(title: L10n.t("queue.edit"), image: UIImage(icon: .pencil)) { [weak self] _ in
                     self?.onEditSteer(item)
                 },
                 UIAction(
-                    title: L10n.t("common.delete"), image: UIImage(systemName: "trash"), attributes: .destructive
+                    title: L10n.t("common.delete"), image: UIImage(icon: .trashCan), attributes: .destructive
                 ) { [weak self] _ in
                     self?.onDeleteSteer(item)
                 },
@@ -84,15 +84,15 @@ extension ChatHistoryController {
         _ target: ChatTextSelection.Target?
     ) -> [UIAction] {
         let seq = viewModel.quotedSeq(itemId: row.id)
-        var actions = [copyAction(L10n.t("common.copy"), symbol: "doc.on.doc", copying)]
+        var actions = [copyAction(L10n.t("common.copy"), icon: .squareBehindSquare1, copying)]
         if let onQuote {
             actions.append(
-                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
+                UIAction(title: L10n.t("chat.quote"), image: UIImage(icon: .textQuote)) { _ in
                     onQuote(MessageQuote(text: quoting, seq: seq))
                 })
         }
         actions.append(
-            UIAction(title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")) {
+            UIAction(title: L10n.t("chat.selectText"), image: UIImage(icon: .textSelect)) {
                 [weak self] _ in
                 // VoiceOver cannot take hold of the handles over drawn text; the sheet's text view it can.
                 if let target, !UIAccessibility.isVoiceOverRunning {

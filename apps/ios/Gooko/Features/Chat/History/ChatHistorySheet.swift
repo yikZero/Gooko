@@ -47,7 +47,7 @@ struct ChatHistorySheet: View {
                         Button {
                             isPickingDay = true
                         } label: {
-                            Image(systemName: "calendar")
+                            Image(icon: .calendar1)
                         }
                         .accessibilityLabel(L10n.t("chat.history.byDay"))
                         .popover(isPresented: $isPickingDay) { dayPicker }
@@ -96,7 +96,7 @@ struct ChatHistorySheet: View {
                 } label: {
                     HStack(spacing: 5) {
                         Text(day.formatted(.dateTime.year().month().day().locale(L10n.currentLocale)))
-                        Image(systemName: "xmark")
+                        Image(icon: .crossLarge)
                             .font(GookoFont.badgeMedium)
                             .foregroundStyle(.secondary)
                     }
@@ -203,12 +203,12 @@ struct ChatHistorySheet: View {
                 Button {
                     actions.saveToFiles(HostFile(file))
                 } label: {
-                    Label(L10n.t("chat.file.saveToFiles"), systemImage: "square.and.arrow.down")
+                    Label(L10n.t("chat.file.saveToFiles"), icon: .arrowInbox)
                 }
                 Button {
                     actions.share(HostFile(file))
                 } label: {
-                    Label(L10n.t("common.share"), systemImage: "square.and.arrow.up")
+                    Label(L10n.t("common.share"), icon: .shareOs)
                 }
                 goToButton(record.seq)
             }
@@ -219,7 +219,7 @@ struct ChatHistorySheet: View {
                     Button {
                         UIPasteboard.general.string = link.url
                     } label: {
-                        Label(L10n.t("search.copyLink"), systemImage: "doc.on.doc")
+                        Label(L10n.t("search.copyLink"), icon: .squareBehindSquare1)
                     }
                     goToButton(record.seq)
                 }
@@ -250,11 +250,11 @@ struct ChatHistorySheet: View {
                 LateProgressView()
             } else if model.isOffline && (search.kind != .message || search.query.isEmpty) {
                 ContentUnavailableView(
-                    L10n.t("common.offline"), systemImage: "wifi.slash",
+                    L10n.t("common.offline"), icon: .wifiOff,
                     description: Text(L10n.t("chat.history.offlineHint")))
             } else if let errorMessage = model.errorMessage {
                 ContentUnavailableView {
-                    Label(L10n.t("chat.history.failed"), systemImage: "exclamationmark.triangle")
+                    Label(L10n.t("chat.history.failed"), icon: .exclamationTriangle)
                 } description: {
                     Text(errorMessage)
                 } actions: {
@@ -263,7 +263,7 @@ struct ChatHistorySheet: View {
             } else if !search.query.isEmpty {
                 ContentUnavailableView.search(text: search.query)
             } else {
-                ContentUnavailableView(Self.emptyTitle(search), systemImage: Self.symbol(search.kind))
+                ContentUnavailableView(Self.emptyTitle(search), icon: Self.icon(search.kind))
             }
         }
     }
@@ -278,12 +278,12 @@ struct ChatHistorySheet: View {
         }
     }
 
-    private static func symbol(_ kind: RecordKind) -> String {
+    private static func icon(_ kind: RecordKind) -> AppIcon {
         switch kind {
-        case .message: "bubble.left"
-        case .media: "photo"
-        case .file: "doc"
-        case .link: "link"
+        case .message: .bubble2
+        case .media: .images
+        case .file: .fileBend
+        case .link: .chainLink1
         }
     }
 
@@ -291,7 +291,7 @@ struct ChatHistorySheet: View {
         Button {
             goTo(seq)
         } label: {
-            Label(L10n.t("search.jumpToMessage"), systemImage: "bubble.left")
+            Label(L10n.t("search.jumpToMessage"), icon: .bubble2)
         }
     }
 

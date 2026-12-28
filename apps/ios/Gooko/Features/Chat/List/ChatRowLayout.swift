@@ -462,7 +462,7 @@ enum ChatLabelStyle: Sendable {
 enum ChatNode: @unchecked Sendable {
     case fill(CGRect, color: UIColor, radius: CGFloat, stroke: UIColor? = nil)
     case text(CGRect, ChatTextLayout)
-    case symbol(CGRect, name: String, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor)
+    case symbol(CGRect, name: AppIcon, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor)
     /// The mark of a file, drawn at its frame's size.
     case fileMark(CGRect, ChatLinkIcon)
     case spinner(CGRect)
@@ -691,7 +691,7 @@ enum ChatRowLayoutEngine {
                 let startX = contentRight - totalW
                 nodes.append(
                     .symbol(
-                        CGRect(x: startX, y: y + 1, width: 14, height: 14), name: "sparkles", size: 10.5,
+                        CGRect(x: startX, y: y + 1, width: 14, height: 14), name: .sparkles, size: 10.5,
                         weight: .semibold, color: .secondaryLabel))
                 nodes.append(
                     labelNode(CGRect(x: startX + 18, y: y, width: tw + 2, height: 16), label, .captionSecondary))
@@ -807,7 +807,7 @@ enum ChatRowLayoutEngine {
                             CGRect(
                                 x: chip.minX + 12 + titleWidth + 4, y: chip.minY + (chip.height - 12) / 2, width: 12,
                                 height: 12),
-                            name: expanded ? "chevron.up" : "chevron.down", size: 10, weight: .bold,
+                            name: expanded ? .chevronTopMedium : .chevronDownMedium, size: 10, weight: .bold,
                             color: chipInk.fading(0.8)
                         ))
                     // The chip, and the faded lines above it, toggle.
@@ -957,7 +957,7 @@ enum ChatRowLayoutEngine {
                     nodes.append(
                         .symbol(
                             CGRect(x: textFrame.maxX + 4, y: y + (rowHeight - 12) / 2, width: 12, height: 12),
-                            name: errOpen ? "chevron.down" : "chevron.right", size: 9.5, weight: .medium,
+                            name: errOpen ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
                             color: .tertiaryLabel))
                     nodes.append(
                         .tap(

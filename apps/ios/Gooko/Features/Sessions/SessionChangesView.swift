@@ -115,14 +115,14 @@ private struct FileChangesView: View {
                     Button {
                         index -= 1
                     } label: {
-                        Image(systemName: "chevron.up")
+                        Image(icon: .chevronTopMedium)
                     }
                     .disabled(index == 0)
                     .accessibilityLabel(L10n.t("changes.previousFile"))
                     Button {
                         index += 1
                     } label: {
-                        Image(systemName: "chevron.down")
+                        Image(icon: .chevronDownMedium)
                     }
                     .disabled(index == files.count - 1)
                     .accessibilityLabel(L10n.t("changes.nextFile"))

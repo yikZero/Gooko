@@ -91,7 +91,7 @@ extension ChatRowLayoutEngine.Builder {
             )
             nodes.append(
                 .symbol(
-                    CGRect(x: pill.minX + 10, y: iconY, width: 13, height: 13), name: "questionmark.circle", size: 12,
+                    CGRect(x: pill.minX + 10, y: iconY, width: 13, height: 13), name: .questionmarkCircle, size: 12,
                     weight: .regular, color: .secondaryLabel))
             nodes.append(
                 .text(CGRect(x: pill.minX + 27, y: textY, width: layout.size.width, height: layout.size.height), layout)
@@ -179,7 +179,7 @@ extension ChatRowLayoutEngine.Builder {
                 .symbol(
                     CGRect(
                         x: card.minX + padH, y: cy + max(0, (palette.typography.caption.lineHeight - 12) / 2),
-                        width: 12, height: 12), name: "questionmark.circle", size: 11, weight: .regular,
+                        width: 12, height: 12), name: .questionmarkCircle, size: 11, weight: .regular,
                     color: .secondaryLabel))
             nodes.append(
                 .text(

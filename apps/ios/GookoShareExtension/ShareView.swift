@@ -33,13 +33,13 @@ struct ShareView: View {
         switch model.phase {
         case .saved(let name):
             ContentUnavailableView(
-                L10n.t("share.saved", name), systemImage: "checkmark.circle",
+                L10n.t("share.saved", name), icon: .checkCircle2,
                 description: Text(L10n.t("share.savedHint")))
         case .failed:
-            ContentUnavailableView(L10n.t("share.failed"), systemImage: "exclamationmark.circle")
+            ContentUnavailableView(L10n.t("share.failed"), icon: .exclamationCircle)
         case .choosing where model.assistants.isEmpty:
             ContentUnavailableView(
-                L10n.t("share.noAssistants"), systemImage: "bubble.left.and.bubble.right",
+                L10n.t("share.noAssistants"), icon: .bubbles,
                 description: Text(L10n.t("share.noAssistantsHint")))
         case .choosing:
             assistantList

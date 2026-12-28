@@ -51,7 +51,7 @@ struct HomeBar: View {
         .allowsHitTesting(false)
         .background {
             HomeBarLens(
-                symbols: AppTab.allCases.map { ($0.title, $0.symbol, $0.openSymbol) },
+                symbols: AppTab.allCases.map { ($0.title, $0.icon(isOpen: false), $0.icon(isOpen: true)) },
                 selected: AppTab.allCases.firstIndex(of: shown) ?? 0, pill: Self.pill, step: Self.step,
                 touchRoom: Self.touchRoom, slack: Self.slack,
                 onPick: { pick(AppTab.allCases[$0]) })
@@ -72,7 +72,7 @@ struct HomeBar: View {
     private func icon(_ item: AppTab) -> some View {
         let isOpen = item == shown
         // Drawn under it (`HomeBarLens`); here for its size, its dot and VoiceOver.
-        return Image(systemName: item.symbol)
+        return Image(icon: item.icon(isOpen: false))
             .font(GookoFont.bodyMedium)
             .hidden()
             .overlay(alignment: .topTrailing) {
@@ -110,14 +110,12 @@ extension AppTab {
         }
     }
 
-    fileprivate var symbol: String {
+    fileprivate func icon(isOpen: Bool) -> AppIcon {
         switch self {
-        case .home: "house"
-        case .inbox: "tray"
+        case .home: isOpen ? .homeRoundDoorFill : .homeRoundDoor
+        case .inbox: isOpen ? .inboxFill : .inbox
         }
     }
-
-    fileprivate var openSymbol: String { symbol + ".fill" }
 }
 
 /// The page's own ground under the bar, so what scrolls by fades out before it reaches the icons.

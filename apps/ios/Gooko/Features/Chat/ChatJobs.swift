@@ -73,7 +73,7 @@ private struct ChatJobsSheet: View {
             .listStyle(.insetGrouped)
             .overlay {
                 if let jobs, jobs.isEmpty {
-                    ContentUnavailableView(L10n.t("jobs.empty"), systemImage: "terminal")
+                    ContentUnavailableView(L10n.t("jobs.empty"), icon: .console)
                 } else if jobs == nil && errorMessage == nil {
                     ProgressView()
                 }
@@ -91,7 +91,7 @@ private struct ChatJobsSheet: View {
                     ChatJobDetail(
                         job: job, stopping: stopping.contains(id), errorMessage: stopError, onStop: { stop(id) })
                 } else {
-                    ContentUnavailableView(L10n.t("jobs.empty"), systemImage: "terminal")
+                    ContentUnavailableView(L10n.t("jobs.empty"), icon: .console)
                 }
             }
         }

@@ -9,7 +9,7 @@ struct HomeBarTests {
     func lettingGo() {
         let bar = HomeBarLens.LensControl(
             HomeBarLens(
-                symbols: [("Home", "house", "house.fill"), ("Inbox", "tray", "tray.fill")], selected: 0,
+                symbols: [("Home", .homeRoundDoor, .homeRoundDoorFill), ("Inbox", .inbox, .inboxFill)], selected: 0,
                 pill: CGSize(width: 66, height: 41), step: 86, touchRoom: 6, slack: 28, onPick: { _ in }))
         bar.frame = CGRect(x: 0, y: 0, width: 156, height: 45)
         #expect(bar.index(under: CGPoint(x: 33, y: 20)) == 0)

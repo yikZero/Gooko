@@ -59,7 +59,10 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 - Every interactive control meets the 44×44pt accessibility floor: `.glass` / `.glassProminent` buttons add system
   padding, while `.plain` / `.borderless` inline pills and icon buttons must wrap their visual shape in a `44pt` frame
   with `.contentShape(Rectangle())` (negative vertical padding is fine when keeping row height compact).
-- Every icon-only button carries an `.accessibilityLabel`. Decorative icons in list rows carry `.accessibilityHidden(true)`.
+- Icons are Central Icons, from `AppIcon`: `Image(icon:)`, `Label(_, icon:)`, `UIImage(icon:)`, never `systemName` (the guard
+  rejects it). VoiceOver does not read them. How to add one is in `App/AppIcon.swift`, their sizes and which are solid in
+  `docs/design-system.md` §4.
+- Every icon-only button carries an `.accessibilityLabel`.
 - Cropped thumbnails (`Image(...).resizable().scaledToFill()`): `.clipShape` only clips drawing, not hit-testing — a
   wide landscape photo will silently steal taps from its left neighbor in an `HStack`. Always place the image inside a
   fixed-size base's `.overlay` with `.allowsHitTesting(false)`, followed by `.clipShape(shape).contentShape(shape)`.

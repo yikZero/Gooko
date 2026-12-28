@@ -71,7 +71,7 @@ struct RoutinesView: View {
                 ProgressView()
             } else if routines?.isEmpty == true {
                 ContentUnavailableView(
-                    L10n.t("routines.empty"), systemImage: "clock", description: Text(L10n.t("routines.emptyHint")))
+                    L10n.t("routines.empty"), icon: .clock, description: Text(L10n.t("routines.emptyHint")))
             }
         }
         .navigationTitle(L10n.t("routines.title"))

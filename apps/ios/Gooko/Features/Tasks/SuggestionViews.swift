@@ -46,7 +46,7 @@ struct SuggestionsSection: View {
         Button {
             desk.start(appState, suggestion, onOpen: onOpen)
         } label: {
-            Label(L10n.t("tasks.startAction"), systemImage: "play")
+            Label(L10n.t("tasks.startAction"), icon: .play)
         }
     }
 }
@@ -61,7 +61,7 @@ struct SuggestionAnswers: View {
             Button(role: .destructive) {
                 dismiss(["id": .string(suggestion.id)])
             } label: {
-                Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
+                Label(L10n.t("tasks.remove"), icon: .circleMinus)
             }
         } else {
             answer("irrelevant", L10n.t("tasks.suggestion.irrelevant"))
@@ -133,10 +133,9 @@ struct SuggestionDetailSheet: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                                     Text(suggestion.sourceLabel ?? link).font(GookoFont.secondary)
                                         .multilineTextAlignment(.leading)
-                                    Image(systemName: "arrow.up.right").font(GookoFont.badgeSemibold).foregroundStyle(
+                                    Image(icon: .arrowUpRight).font(GookoFont.badgeSemibold).foregroundStyle(
                                         .secondary
                                     )
-                                    .accessibilityHidden(true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())

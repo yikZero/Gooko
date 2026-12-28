@@ -54,10 +54,10 @@ struct HomeShellView: View {
                     if appState.connectionStatus.isTerminalError {
                         EmptyView()  // the banner above says what to do
                     } else if appState.presentedStatus == .connected {
-                        ContentUnavailableView(L10n.t("home.empty.noProjects"), systemImage: "tray")
+                        ContentUnavailableView(L10n.t("home.empty.noProjects"), icon: .inbox)
                     } else {
                         ContentUnavailableView(
-                            L10n.t("home.empty.connecting"), systemImage: "antenna.radiowaves.left.and.right")
+                            L10n.t("home.empty.connecting"), icon: .liveFull)
                     }
                 }
             }
@@ -73,7 +73,7 @@ struct HomeShellView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape")
+                        Image(icon: .settingsGear2)
                     }
                     .accessibilityLabel(L10n.t("settings.title"))
                 }
@@ -105,7 +105,7 @@ struct HomeShellView: View {
                     Button {
                         path.append(.search())
                     } label: {
-                        Image(systemName: "magnifyingglass")
+                        Image(icon: .magnifyingGlass)
                     }
                     .accessibilityLabel(L10n.t("common.search"))
                 }
@@ -132,7 +132,7 @@ struct HomeShellView: View {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             appState.markRead(conversation: conv.id)
                         } label: {
-                            Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
+                            Label(L10n.t("home.markRead"), icon: .bubbleCheck)
                         }
                         .tint(.gray)
                     }
@@ -177,7 +177,7 @@ struct HomeShellView: View {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             appState.markAllRead(conversations: unread)
                         } label: {
-                            Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
+                            Label(L10n.t("home.markRead"), icon: .bubbleCheck)
                         }
                         .tint(.gray)
                     }
@@ -192,7 +192,7 @@ struct HomeShellView: View {
     /// Shown only for states automatic reconnects cannot fix (revoked, bad credential, certificate changed).
     private var connectionBanner: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(appState.connectionStatus.displayLabel, systemImage: "exclamationmark.triangle.fill")
+            Label(appState.connectionStatus.displayLabel, icon: .exclamationTriangleFill)
                 .font(GookoFont.secondarySemibold)
                 .foregroundStyle(AlertTone.unpaired.ink)
             Text(L10n.t("home.terminalBanner"))

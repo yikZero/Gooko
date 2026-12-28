@@ -77,7 +77,7 @@ struct ChatSecretInjectSheet: View {
                                 }
                                 Spacer(minLength: 8)
                                 if alreadyAuthorized {
-                                    Label(L10n.t("secrets.inject.authorized"), systemImage: "checkmark.circle.fill")
+                                    Label(L10n.t("secrets.inject.authorized"), icon: .checkCircle2Fill)
                                         .font(GookoFont.metaMedium)
                                         .foregroundStyle(.secondary)
                                 } else {

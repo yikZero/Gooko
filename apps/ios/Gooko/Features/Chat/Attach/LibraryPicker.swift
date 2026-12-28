@@ -47,7 +47,7 @@ struct LibraryPicker: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     let confirmed = result
-                    ConfirmButton(title: L10n.t("common.add"), systemImage: "checkmark") { onAdd(confirmed) }
+                    ConfirmButton(title: L10n.t("common.add"), icon: .checkmark1) { onAdd(confirmed) }
                         .disabled(confirmed.confirmationTitle == nil)
                 }
             }

@@ -2,25 +2,23 @@ import SwiftUI
 
 /// The icon at the start of a settings row, as wide for each, so the words after it stand in one column.
 struct RowIcon: View {
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
-        Image(systemName: systemImage)
+        Image(icon: icon)
             .font(GookoFont.body)
             .foregroundStyle(.secondary)
-            .symbolVariant(.none)
             .frame(width: 22, alignment: .center)
-            .accessibilityHidden(true)
     }
 }
 
 struct SettingsRowLabel: View {
     let title: String
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
         HStack(spacing: 12) {
-            RowIcon(systemImage: systemImage)
+            RowIcon(icon: icon)
             Text(title)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)
@@ -53,10 +51,10 @@ struct RowText: View {
 
 /// The icon of a row in the column of marks (`GookoList.markWidth`).
 struct ListRowIcon: View {
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
-        Image(systemName: systemImage)
+        Image(icon: icon)
             .font(GookoFont.row)
             .foregroundStyle(.secondary)
             // The column stays as wide as it is.
@@ -104,7 +102,7 @@ struct ListRowText: View {
             if !line.isEmpty || pr != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     if let pr {
-                        Image(systemName: pr == .merged ? "arrow.triangle.merge" : "arrow.triangle.pull")
+                        Image(icon: pr == .merged ? .merged : .pullRequest)
                             .foregroundStyle(pr.color)
                             .accessibilityHidden(true)
                     }

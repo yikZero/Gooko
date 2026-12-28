@@ -73,7 +73,7 @@ struct RecentThumbnail: View {
                         .scaledToFill()
                         .allowsHitTesting(false)
                 } else {
-                    Image(systemName: "photo")
+                    Image(icon: .images)
                         .foregroundStyle(.secondary)
                         .allowsHitTesting(false)
                 }

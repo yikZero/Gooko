@@ -1,6 +1,6 @@
-// Rules of scripts/guard.mjs that one line of Swift shows, each from a bug that shipped: nothing here lints Swift by our
-// own rules (TypeScript's are in scripts/biome). Every rule carries a line it must refuse and one it must let through: guard checks
-// both on every run, so an edit cannot leave a rule that never fires.
+// Rules of scripts/guard.mjs that one line of Swift shows, each from a bug that shipped or a set that must stay whole:
+// nothing here lints Swift by our own rules (TypeScript's are in scripts/biome). Every rule carries a line it must refuse
+// and one it must let through: guard checks both on every run, so an edit cannot leave a rule that never fires.
 export const LINE_RULES = [
   {
     // An optional call evaluates no argument when it is nil: the request itself was never sent.
@@ -25,6 +25,14 @@ export const LINE_RULES = [
     say: "a load that was stopped is not a failure to show; use error.textUnlessCancelled (LoadFailure.swift)",
     refuses: "errorMessage = error.localizedDescription",
     allows: "errorMessage = error.textUnlessCancelled",
+  },
+  {
+    // Two icon sets side by side. The system's own back arrow is the one exception, marked where it stands.
+    files: /^apps\/ios\/.*\.swift$/,
+    line: /\bsystem(?:Name|Image):(?!.*guard: system-icon)/,
+    say: "an SF Symbol among Central Icons; use Image(icon:), Label(_, icon:) or UIImage(icon:) with an AppIcon (AppIcon.swift)",
+    refuses: 'Image(systemName: "plus")',
+    allows: "Image(icon: .plusLarge)",
   },
 ];
 

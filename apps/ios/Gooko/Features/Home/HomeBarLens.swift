@@ -10,7 +10,7 @@ import UIKit
 ///
 /// After https://github.com/sunniekapar/tabs (MIT, © Sunnie Kapar), without its menus, labels and pages.
 struct HomeBarLens: UIViewRepresentable {
-    let symbols: [(title: String, outline: String, filled: String)]
+    let symbols: [(title: String, outline: AppIcon, filled: AppIcon)]
     let selected: Int
     let pill: CGSize
     let step: CGFloat
@@ -77,13 +77,13 @@ struct HomeBarLens: UIViewRepresentable {
                 let named = UIView(frame: segment(index))
                 named.showsLargeContentViewer = true
                 named.largeContentTitle = symbol.title
-                named.largeContentImage = UIImage(systemName: symbol.outline)
+                named.largeContentImage = UIImage(icon: symbol.outline)
                 large.append(named)
-                for (row, name, tint) in [
+                for (row, symbol, tint) in [
                     (outlines, symbol.outline, UIColor.secondaryLabel), (lifted, symbol.filled, .label),
                     (resting, symbol.filled, .label),
                 ] {
-                    let icon = UIImageView(image: UIImage(systemName: name))
+                    let icon = UIImageView(image: UIImage(icon: symbol))
                     icon.contentMode = .center
                     icon.tintColor = tint
                     icon.frame = segment(index)

@@ -8,7 +8,7 @@ struct ChatNoticeToast: View {
 
     var body: some View {
         Button(action: onDismiss) {
-            Label(message, systemImage: "info.circle")
+            Label(message, icon: .circleInfo)
                 .font(GookoFont.meta)
                 .lineLimit(2)
                 .padding(.horizontal, 12)
@@ -197,7 +197,7 @@ public struct ChatQueueDockView: View {
                 Text(rank.map { L10n.t("queue.rank", $0) } ?? L10n.t("queue.followUpPending"))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             } icon: {
-                Image(systemName: "clock").imageScale(.small)
+                Image(icon: .clock).imageScale(.small)
             }
             .labelStyle(QueueStatusLabelStyle())
             .layoutPriority(1)
@@ -292,7 +292,7 @@ public struct ChatQueueDockView: View {
             Menu {
                 rowMenuItems(item, isEditing: isEditing)
             } label: {
-                Image(systemName: "ellipsis")
+                Image(icon: .dotGrid1x3Horizontal)
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
@@ -305,7 +305,7 @@ public struct ChatQueueDockView: View {
             Button {
                 onSteerNow(item)
             } label: {
-                Image(systemName: "arrow.up")
+                Image(icon: .arrowUp)
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
                     .frame(width: 30, height: 30)
@@ -325,18 +325,18 @@ public struct ChatQueueDockView: View {
         Button {
             onSteerNow(item)
         } label: {
-            Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
+            Label(L10n.t("queue.steerNowA11y"), icon: .arrowUp)
         }
         Button {
             if isEditing { onCancelEdit() } else { onEdit(item) }
         } label: {
-            Label(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.edit"), systemImage: "pencil")
+            Label(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.edit"), icon: .pencil)
         }
         .disabled(isAnotherEdited(item))
         Button(role: .destructive) {
             onDelete(item)
         } label: {
-            Label(L10n.t("common.delete"), systemImage: "trash")
+            Label(L10n.t("common.delete"), icon: .trashCan)
         }
     }
 }
@@ -369,7 +369,7 @@ private struct QueueThumbButton: View {
                             .scaledToFill()
                             .allowsHitTesting(false)
                     } else {
-                        Image(systemName: "photo")
+                        Image(icon: .images)
                             .font(GookoFont.badge)
                             .foregroundStyle(.secondary)
                             .allowsHitTesting(false)

@@ -64,7 +64,7 @@ struct HomeProjectRow: View {
     var body: some View {
         HStack(spacing: GookoList.markGap) {
             // "No project" is not the inbox (a tray): loose things, stacked.
-            ListRowIcon(systemImage: item.isProject ? "folder" : "rectangle.stack")
+            ListRowIcon(icon: item.isProject ? .folder1 : .layersTwo)
             Text(item.title)
                 .font(GookoFont.row)
                 .foregroundStyle(.primary)

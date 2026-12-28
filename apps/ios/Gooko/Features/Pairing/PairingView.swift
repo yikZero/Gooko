@@ -102,7 +102,7 @@ public struct PairingView: View {
             Spacer()
 
             VStack(spacing: 8) {
-                WideButton(title: L10n.t("pairing.scanQR"), systemImage: "qrcode.viewfinder", hero: true) {
+                WideButton(title: L10n.t("pairing.scanQR"), icon: .qrCode, hero: true) {
                     localError = nil
                     showScanner = true
                 }
@@ -131,7 +131,7 @@ public struct PairingView: View {
 
     private var terminalErrorCard: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(icon: .exclamationTriangleFill)
                 .foregroundStyle(AlertTone.unpaired.color)
             VStack(alignment: .leading, spacing: 4) {
                 Text(appState.connectionStatus.displayLabel)

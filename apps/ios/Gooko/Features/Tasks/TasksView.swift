@@ -129,7 +129,7 @@ struct TasksView: View {
             }
             if sections.isEmpty {
                 // A row, not over the list: the four rows are still there to go to.
-                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
+                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), icon: .checkCircle2)
                     .listRowSeparator(.hidden)
             }
             Section {
@@ -139,7 +139,7 @@ struct TasksView: View {
                     .accessibilityHidden(true)
                 shelfRow(.running, count: TaskInbox.running(tasks).count)
                 row(
-                    L10n.t("tasks.section.asked"), icon: "lightbulb", count: appState.suggestions.count, opens: .toStart
+                    L10n.t("tasks.section.asked"), icon: .play, count: appState.suggestions.count, opens: .toStart
                 )
                 shelfRow(.parked, count: TaskInbox.parked(tasks).count)
                 // How many were ever done says nothing.
@@ -157,19 +157,19 @@ struct TasksView: View {
     }
 
     private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {
-        let icon =
+        let icon: AppIcon =
             switch shelf {
-            case .running: "circle.dotted"
-            case .parked: "clock"
-            case .done: "checkmark.circle"
+            case .running: .circleDashed
+            case .parked: .clock
+            case .done: .checkCircle2
             }
         return row(TaskText.shelfTitle(shelf), icon: icon, count: count, opens: .tasks(shelf))
     }
 
-    private func row(_ title: String, icon: String, count: Int, opens route: HomeRoute) -> some View {
+    private func row(_ title: String, icon: AppIcon, count: Int, opens route: HomeRoute) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: GookoList.markGap) {
-                ListRowIcon(systemImage: icon)
+                ListRowIcon(icon: icon)
                 Text(title)
                     .font(GookoFont.row)
                     .foregroundStyle(.primary)
@@ -205,7 +205,7 @@ struct ToStartView: View {
         .gookoList()
         .overlay {
             if appState.suggestions.isEmpty {
-                ContentUnavailableView(L10n.t("tasks.toStartEmpty"), systemImage: "checkmark.circle")
+                ContentUnavailableView(L10n.t("tasks.toStartEmpty"), icon: .checkCircle2)
             }
         }
         .refreshable { await appState.refresh() }
@@ -248,9 +248,9 @@ struct TaskShelfView: View {
                 .overlay {
                     if tasks.isEmpty {
                         if shelf == .running {
-                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), systemImage: "checkmark.circle")
+                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), icon: .checkCircle2)
                         } else {
-                            ContentUnavailableView(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
+                            ContentUnavailableView(L10n.t("tasks.parkedEmpty"), icon: .sleep)
                         }
                     }
                 }
@@ -309,12 +309,12 @@ private struct DoneTasksList: View {
         .overlay {
             if groups.isEmpty {
                 if !more {
-                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), icon: .checkCircle2)
                 } else if appState.presentedStatus == .offline {
-                    ContentUnavailableView(L10n.t("common.offline"), systemImage: "wifi.slash")
+                    ContentUnavailableView(L10n.t("common.offline"), icon: .wifiOff)
                 } else if failed {
                     ContentUnavailableView {
-                        Label(L10n.t("tasks.done.failed"), systemImage: "exclamationmark.circle")
+                        Label(L10n.t("tasks.done.failed"), icon: .exclamationCircle)
                     } actions: {
                         Button(L10n.t("common.retry")) { Task { await load(fromStart: true) } }
                     }

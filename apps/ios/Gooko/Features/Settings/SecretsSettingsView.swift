@@ -37,7 +37,7 @@ public struct SecretsSettingsView: View {
                 Button {
                     showAddSheet = true
                 } label: {
-                    Image(systemName: "plus")
+                    Image(icon: .plusLarge)
                 }
                 .disabled(appState.connectionStatus != .connected || busy)
                 .accessibilityLabel(L10n.t("secrets.addLongTermA11y"))

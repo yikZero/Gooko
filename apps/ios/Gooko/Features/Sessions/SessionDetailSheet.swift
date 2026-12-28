@@ -77,10 +77,9 @@ public struct SessionDetailSheet: View {
                                     .font(GookoFont.body)
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "arrow.up.right")
+                                Image(icon: .arrowUpRight)
                                     .font(GookoFont.metaMedium)
                                     .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
                             }
                         }
                     }
@@ -110,7 +109,7 @@ public struct SessionDetailSheet: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
+                        Image(icon: .crossLarge)
                     }
                     .accessibilityLabel(L10n.t("common.close"))
                 }
@@ -130,7 +129,7 @@ public struct SessionDetailSheet: View {
             Button {
                 desk.askName(conversation.id, now: conversation.title)
             } label: {
-                Label(L10n.t("tasks.rename"), systemImage: "pencil")
+                Label(L10n.t("tasks.rename"), icon: .pencil)
             }
             if let task = appState.tasks.first(where: { $0.id == conversation.id }) {
                 TaskParkButton(task: task, appState: appState, desk: desk)
@@ -139,17 +138,17 @@ public struct SessionDetailSheet: View {
                 Button {
                     desk.done(appState, conversation.id)
                 } label: {
-                    Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
+                    Label(L10n.t("tasks.markDone"), icon: .checkmark1)
                 }
             } else {
                 Button {
                     desk.act(appState, .tasksReopen, conversation.id)
                 } label: {
-                    Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
+                    Label(L10n.t("tasks.reopen"), icon: .undo)
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            Image(icon: .dotGrid1x3Horizontal)
         }
         .accessibilityLabel(L10n.t("common.more"))
         .disabled(!isConnected)

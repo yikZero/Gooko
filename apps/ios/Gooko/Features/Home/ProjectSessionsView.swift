@@ -40,15 +40,14 @@ struct ProjectSessionsView: View {
                         }
                     } label: {
                         HStack(spacing: GookoList.markGap) {
-                            ListRowIcon(systemImage: "clock")
+                            ListRowIcon(icon: .clock)
                             Text(L10n.plural("home.project.parked", count: item.parked.count))
                                 .font(GookoFont.row)
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 4)
-                            Image(systemName: showParked ? "chevron.down" : "chevron.right")
+                            Image(icon: showParked ? .chevronDownMedium : .chevronRightMedium)
                                 .font(GookoFont.badgeSemibold)
                                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                                .accessibilityHidden(true)
                         }
                     }
                     .gookoLinedRow()
@@ -63,7 +62,7 @@ struct ProjectSessionsView: View {
         .gookoList()
         .overlay {
             if item.count == 0 {
-                ContentUnavailableView(L10n.t("home.project.empty"), systemImage: "folder")
+                ContentUnavailableView(L10n.t("home.project.empty"), icon: .folder1)
             }
         }
         .refreshable { await appState.refresh() }
@@ -76,7 +75,7 @@ struct ProjectSessionsView: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         appState.markAllRead(conversations: item.unreadTaskIds)
                     } label: {
-                        Image(systemName: "text.badge.checkmark")
+                        Image(icon: .checklist)
                     }
                     .disabled(appState.connectionStatus != .connected)
                     .accessibilityLabel(L10n.t("home.markAllRead"))
@@ -84,7 +83,7 @@ struct ProjectSessionsView: View {
                 Button {
                     openNewTask(NewTaskSeed(project: project?.id))
                 } label: {
-                    Image(systemName: "plus")
+                    Image(icon: .plusLarge)
                 }
                 .accessibilityLabel(L10n.t("tasks.new"))
             }

@@ -57,22 +57,22 @@ struct HostFileActions {
     func menu(for file: HostFile, open: (() -> Void)? = nil) -> UIMenu {
         let kind = FilePreviewRules.kind(forName: file.name)
         var items: [UIMenuElement] = []
-        func add(_ title: String, _ symbol: String, _ action: @escaping () -> Void) {
-            items.append(UIAction(title: title, image: UIImage(systemName: symbol)) { _ in action() })
+        func add(_ title: String, _ icon: AppIcon, _ action: @escaping () -> Void) {
+            items.append(UIAction(title: title, image: UIImage(icon: icon)) { _ in action() })
         }
-        if let open { add(L10n.t("chat.file.open"), file.isDir ? "folder" : "eye", open) }
+        if let open { add(L10n.t("chat.file.open"), file.isDir ? .folder1 : .eyeOpen, open) }
         if !file.isDir {
-            if kind == "image" { add(L10n.t("media.copyImage"), "doc.on.doc") { copyImage(file) } }
+            if kind == "image" { add(L10n.t("media.copyImage"), .squareBehindSquare1) { copyImage(file) } }
             if kind == "image" || kind == "video" {
-                add(L10n.t("media.saveToPhotos"), "photo.badge.plus") {
+                add(L10n.t("media.saveToPhotos"), .addImage) {
                     saveToPhotos(file, as: kind == "image" ? .photo : .video)
                 }
             }
-            add(L10n.t("chat.file.saveToFiles"), "folder.badge.plus") { saveToFiles(file) }
-            add(L10n.t("common.share"), "square.and.arrow.up") { share(file) }
+            add(L10n.t("chat.file.saveToFiles"), .folderAddRight) { saveToFiles(file) }
+            add(L10n.t("common.share"), .shareOs) { share(file) }
         }
         if let path = file.sourcePath {
-            add(L10n.t("chat.file.copyPath"), "link") {
+            add(L10n.t("chat.file.copyPath"), .chainLink1) {
                 UIPasteboard.general.string = path
                 done(L10n.t("common.copied"))
             }

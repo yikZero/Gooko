@@ -158,7 +158,7 @@ extension ChatRowLayoutEngine.Builder {
         if let mark {
             target.append(.fileMark(iconFrame, mark))
         } else {
-            target.append(.symbol(iconFrame, name: "folder", size: 12, weight: .regular, color: .label))
+            target.append(.symbol(iconFrame, name: .folder1, size: 12, weight: .regular, color: .label))
         }
         target.append(
             labelNode(

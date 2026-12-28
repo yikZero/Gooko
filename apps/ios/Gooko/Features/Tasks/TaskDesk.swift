@@ -178,7 +178,7 @@ struct TaskRows: View {
                     Button {
                         desk.askName(task.id, now: task.title)
                     } label: {
-                        Label(L10n.t("tasks.rename"), systemImage: "pencil")
+                        Label(L10n.t("tasks.rename"), icon: .pencil)
                     }
                 }
             }
@@ -204,8 +204,8 @@ struct TaskRows: View {
             if task.isDone { desk.act(appState, .tasksReopen, task.id) } else { desk.done(appState, task.id) }
         } label: {
             task.isDone
-                ? Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
-                : Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
+                ? Label(L10n.t("tasks.reopen"), icon: .undo)
+                : Label(L10n.t("tasks.markDone"), icon: .checkmark1)
         }
     }
 
@@ -229,13 +229,13 @@ struct TaskParkButton: View {
                 if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                 desk.act(appState, .tasksUnpark, task.id)
             } label: {
-                Label(L10n.t("tasks.unpark"), systemImage: "eye")
+                Label(L10n.t("tasks.unpark"), icon: .eyeOpen)
             }
         } else if !task.isDone && task.attention != .blocked {
             Button {
                 desk.toPark = task
             } label: {
-                Label(L10n.t("tasks.park"), systemImage: "clock")
+                Label(L10n.t("tasks.park"), icon: .clock)
             }
         }
     }
