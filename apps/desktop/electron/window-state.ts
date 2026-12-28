@@ -54,8 +54,15 @@ function finiteNumber(value: unknown): number | undefined {
 }
 
 function isUnsentReply(value: unknown): value is UnsentReply {
-  const { key, conversationId, text }: { key?: unknown; conversationId?: unknown; text?: unknown } = value && typeof value === "object" ? value : {};
-  return typeof key === "string" && typeof conversationId === "string" && typeof text === "string";
+  if (!value || typeof value !== "object") return false;
+  const { key, conversationId, text, question }: { [field in keyof UnsentReply]?: unknown } = value;
+  return typeof key === "string" && typeof conversationId === "string" && typeof text === "string" && (question === undefined || isAsked(question));
+}
+
+function isAsked(value: unknown): value is UnsentReply["question"] {
+  if (!value || typeof value !== "object") return false;
+  const { request, header, question, options }: { request?: unknown; header?: unknown; question?: unknown; options?: unknown } = value;
+  return typeof request === "string" && typeof question === "string" && (header === undefined || typeof header === "string") && Array.isArray(options);
 }
 
 export function parseWindowState(input: unknown): WindowState {

@@ -97,7 +97,10 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   (I12) and the `welcome` counts the icon without it (I14). It repeats the message under one key until the server answers, never under a new one.
   The Mac app (`apps/desktop/electron/notification-replies.ts`) uses the connection it has, tells its presence and the read first, and sends
   nothing written while the Mac is locked. Written text is on disk until the server took it: whatever fails, it ends in
-  that conversation's input box and a notification says so. Never drop one without a word.
+  that conversation's input box and a notification says so. Never drop one without a word. One that was sent may have
+  arrived although no answer came: it is asked about again under its key, after a restart too, and only the server's
+  refusal makes it unsent. It goes in the input box behind the draft the server has now (`apps/desktop/src/replyPlacing.ts`),
+  so it covers nothing written on another device. A Mac without a server takes none, and forgets all when it is paired.
 - **I15a What can be sent from a Mac's notification is the server's decision** (`pushEvent` in `src/push/notice.ts`; an
   iPhone offers a message on every one but the inbox's): a message, or the answer to a card of one question with choices
   when the notification says that question. An approval, a server update, a secret, a confirmation the server asks for

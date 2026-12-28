@@ -59,6 +59,7 @@ const TEXT = {
   replyPlaceholder: { en: "Message", "zh-CN": "消息" },
   replyNotSent: { en: "Couldn’t send your reply", "zh-CN": "回复没有发出" },
   replyNotSentHint: { en: "Open Gooko to look it over and send it from the input box", "zh-CN": "已放进输入框，打开 Gooko 查看并发送" },
+  replyNotSentLater: { en: "It will be in the input box once Gooko is connected again", "zh-CN": "重新连接后会放进输入框" },
   choiceNotSentHint: { en: "Open Gooko to answer", "zh-CN": "打开 Gooko 回答" },
   // The application menu (menu.ts).
   menuAbout: (app: string) => ({ en: `About ${app}`, "zh-CN": `关于 ${app}` }),

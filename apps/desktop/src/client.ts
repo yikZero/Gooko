@@ -42,19 +42,20 @@ import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
 import { offlineSearch } from "./clientOfflineSearch.ts";
-import type {
-  CommandResult,
-  ConnectionInfo,
-  ConnectionStatus,
-  ConversationView,
-  LocalFile,
-  LocalInstallStep,
-  LocalServerStatus,
-  NewTaskAsk,
-  PairByCode,
-  SafePairLink,
-  SearchRequestParams,
-  UnpairResult,
+import {
+  type CommandResult,
+  type ConnectionInfo,
+  type ConnectionStatus,
+  type ConversationView,
+  isUnpaired,
+  type LocalFile,
+  type LocalInstallStep,
+  type LocalServerStatus,
+  type NewTaskAsk,
+  type PairByCode,
+  type SafePairLink,
+  type SearchRequestParams,
+  type UnpairResult,
 } from "./clientTypes.ts";
 import { whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
@@ -202,9 +203,7 @@ export class GookoClient {
     // without overwriting fresher live events that arrived before this async IPC resolved.
     void this.#bridge.state().then((state) => {
       if (this.#disposed || !state) return;
-      const terminal =
-        this.#receivedLiveStatus &&
-        (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
+      const terminal = this.#receivedLiveStatus && isUnpaired(this.status);
       if (!terminal) {
         if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
@@ -213,10 +212,6 @@ export class GookoClient {
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
-        if (!this.#liveFields.has("drafts") && state.drafts) {
-          if (this.#onDrafts) this.#onDrafts(state.drafts);
-          else this.#pendingDrafts = state.drafts;
-        }
         this.connection = state.connection;
       }
       if (state.select && !this.pendingSelect) this.pendingSelect = state.select;
@@ -226,6 +221,10 @@ export class GookoClient {
         this.isLocal = state.isLocal;
         this.#setStatus(state.status);
       } else this.#emit();
+      // After the status: they are the server's current ones only while connected (replyPlacing.ts).
+      if (terminal || this.#liveFields.has("drafts") || !state.drafts) return;
+      if (this.#onDrafts) this.#onDrafts(state.drafts);
+      else this.#pendingDrafts = state.drafts;
     });
   }
 
@@ -803,7 +802,7 @@ export class GookoClient {
   #setStatus(status: ConnectionStatus): void {
     this.status = status;
     this.#flushDirtyViews();
-    if (status === "unpaired" || status === "revoked" || status === "unauthorized" || status === "fingerprint") {
+    if (isUnpaired(status)) {
       this.conversations = [];
       this.projects = [];
       this.assistants = [];

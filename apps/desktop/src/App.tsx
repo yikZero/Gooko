@@ -25,7 +25,7 @@ import { ContextMenu } from "@/components/ui/Menu";
 import { Toaster, toast } from "@/components/ui/Toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { IconSidebarSimpleLeftWide } from "@/icons/central";
-import { type ConnectionStatus, GookoClient, useClient } from "./client.ts";
+import { type ConnectionStatus, GookoClient, isUnpaired, useClient } from "./client.ts";
 import { modalIsOpen } from "./components/focusTrap.ts";
 import { GookoIdentityContext, gookoIdentityOf } from "./components/GookoIdentity.tsx";
 import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
@@ -36,6 +36,7 @@ import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
 import { lazyView, useViewsAhead } from "./lazyView.ts";
+import { usePendingSelect } from "./linkHooks.ts";
 import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
@@ -47,6 +48,7 @@ import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
 import { queryClient } from "./queryClient.ts";
+import { createReplyPlacing } from "./replyPlacing.ts";
 import { failureOf } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
@@ -88,30 +90,29 @@ export function App() {
   const hasConnection = useClient(client, () => Boolean(client.connection));
   const status = useClient(client, () => client.status);
   const pendingPairLink = useClient(client, () => client.pendingPairLink);
-  const unpaired = status === "unpaired" || status === "revoked" || status === "unauthorized" || status === "fingerprint";
+  const unpaired = isUnpaired(status);
   useEffect(() => {
     const onOnline = () => window.gooko?.notifyOnline?.();
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, []);
+  const sayNoRoom = useEffectEvent(() => toast.info(t("composer.replyNoRoom")));
   useEffect(() => {
     initWindowPauseSync();
     draftStore.setCloudPusher(async (conversation, text, updatedAt, files, quote) => {
       const fileIds = files.map((f) => ({ id: f.id, name: f.name }));
       await client.request("conversations.draft.save", { id: conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
     });
+    const replies = createReplyPlacing({ client, drafts: draftStore, bridge: window.gooko, onNoRoom: sayNoRoom });
     client.setDraftHandlers(
-      (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
+      (snapshot) => {
+        draftStore.applyRemoteSnapshot(snapshot);
+        replies.draftsCame();
+      },
       (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files, msg.quote),
     );
-    // Written on a notification and not sent: it waits in that conversation's input box.
-    const takeReplies = async () => {
-      for (const reply of (await window.gooko?.takeUnsentReplies?.()) ?? []) draftStore.putBack(reply.conversationId, [reply]);
-    };
-    const offReplies = window.gooko?.onUnsentReplies?.(() => void takeReplies());
-    void takeReplies();
     return () => {
-      offReplies?.();
+      replies.stop();
       draftStore.setCloudPusher(undefined);
       client.setDraftHandlers(undefined, undefined);
     };
@@ -301,30 +302,15 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const inboxOpen = page.kind === "tasks";
   useEffect(() => window.gooko?.setInboxOpen?.(inboxOpen), [inboxOpen]);
   // A notification click, a link or the Dock: open that conversation, or the inbox (also in a window opened for it).
-  const pendingSelect = useClient(client, () => client.pendingSelect);
-  useEffect(() => {
-    if (!pendingSelect) return;
-    const open = () => {
+  usePendingSelect(client, {
+    open: (id) => {
       // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
-      showLatest(pendingSelect);
+      showLatest(id);
       setCommandOpen(false);
-      setPage(pendingSelect === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id: pendingSelect });
-      client.consumeSelect();
-    };
-    if (pendingSelect === INBOX_ID || client.conversations.some((c) => c.id === pendingSelect)) return open();
-    // One that is not in the list was finished a while ago, or a link names what is not there or not this person's.
-    if (!connected) return;
-    let over = false;
-    void client.hasConversation(pendingSelect).then((there) => {
-      if (over) return;
-      if (there) return open();
-      client.consumeSelect();
-      toast.info(t("nav.linkGone"));
-    });
-    return () => {
-      over = true;
-    };
-  }, [pendingSelect, connected, setPage, t]);
+      setPage(id === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id });
+    },
+    gone: () => toast.info(t("nav.linkGone")),
+  });
   // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.
   useEffect(() => window.gooko?.onOpenSettings?.((section) => setPage({ kind: "settings", section })), [setPage]);
   // Before the list arrives there is no page; then it is the person's own Gooko.

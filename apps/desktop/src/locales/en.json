@@ -518,6 +518,7 @@
   "composer.pastedFileN": "Pasted text {n}.txt",
   "composer.pastedAsFile": "Long text attached as a file",
   "composer.pasteInline": "Paste as text",
+  "composer.replyNoRoom": "The input box is full. Your reply from the notification goes in once there is room.",
   "composer.tooManyFiles": "Attach up to {max} files per message",
   "composer.fileTooLarge": "Over {max}",
   "composer.uploadIncomplete": "Upload didn’t finish. Try again.",

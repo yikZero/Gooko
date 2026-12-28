@@ -287,11 +287,20 @@ export function createNotificationController(deps: {
         reply,
       );
     },
-    /** Says that an answer from a notification was not sent, and where it is now. Also with notifications off: it follows what the person just did. */
-    showNotSent({ conversationId, chosen }: NotificationAnswer, reason?: string): void {
-      const hint = say(chosen ? "choiceNotSentHint" : "replyNotSentHint");
+    /**
+     * Says that an answer from a notification was not sent, and where it is: in the input box, or on its way there while
+     * the server cannot be reached (`offline`). Also with notifications off: it follows what the person just did.
+     */
+    showNotSent({ conversationId, chosen }: NotificationAnswer, reason?: string, offline = false): void {
+      const hint = say(chosen ? "choiceNotSentHint" : offline ? "replyNotSentLater" : "replyNotSentHint");
       const body = chosen ? (reason ?? hint) : [reason, hint].filter(Boolean).join("\n");
       present(conversationId, { title: say("replyNotSent"), body });
+    },
+    /** This Mac is no longer that person's: nothing of theirs stays to be read or answered. */
+    clear(): void {
+      for (const note of shown) note.close();
+      shown.clear();
+      if (deps.onAnswer) deps.Notification.removeAll();
     },
     /** What an earlier run left in Notification Center answers here, and so does the one that started the app (`launch`). */
     async takeOver(launch: unknown): Promise<void> {

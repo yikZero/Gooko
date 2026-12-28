@@ -518,6 +518,7 @@
   "composer.pastedFileN": "粘贴的文本 {n}.txt",
   "composer.pastedAsFile": "长文本已转成附件",
   "composer.pasteInline": "直接粘贴文本",
+  "composer.replyNoRoom": "输入框已满，通知里写的回复会在腾出位置后放进来",
   "composer.tooManyFiles": "单条消息最多附加 {max} 个文件",
   "composer.fileTooLarge": "超过 {max}",
   "composer.uploadIncomplete": "上传未完成，再试一次",

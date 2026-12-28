@@ -10,7 +10,7 @@ import type * as Electron from "electron";
 import type { BrowserWindow } from "electron";
 import { findServers } from "../../../src/pairing-beacon.ts";
 import type { ClientSelfInfo, DraftRecord, HostInfo, OnlineDeviceInfo, ServerMessage } from "../../../src/protocol.ts";
-import type { ConnectionInfo, ConnectionStatus } from "../src/clientTypes.ts";
+import { type ConnectionInfo, type ConnectionStatus, isUnpaired } from "../src/clientTypes.ts";
 import { createAppLinks } from "./app-links.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy, keepOnOwnPage } from "./desktop-policy.ts";
 import { createDockMenu } from "./dock-menu.ts";
@@ -199,10 +199,12 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   });
   const replies = createNotificationReplies({
     connection: () => connection,
+    paired: () => !isUnpaired(status),
     someoneHere: () => presenceTracker.someoneHere(),
     windowState,
     onNotSent: (answer, reason) => {
-      notifications.showNotSent(answer, reason);
+      if (isUnpaired(status)) return notifications.showNotSent({ ...answer, chosen: true }, say("notConnected"));
+      notifications.showNotSent(answer, reason, status !== "connected");
       toRenderer("gooko:unsentReplies");
     },
   });
@@ -243,6 +245,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
 
   function clearLocalCaches() {
     replies.forget();
+    notifications.clear();
     try {
       historyCache?.clearAll();
     } catch {}
@@ -360,7 +363,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     machineAccess.paired({ deviceId: pairing.deviceId, fp: pairing.fp, token: pairing.token, urls: () => conn.candidateUrls });
     conn.on("status", (next) => {
       if (connection !== conn) return;
-      if (next === "revoked" || next === "unauthorized" || next === "fingerprint") {
+      if (isUnpaired(next)) {
         connection = undefined;
         connectionInfo = undefined;
         machineAccess.paired(undefined);
@@ -449,6 +452,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     try {
       const pairing = await redeem();
       await pairingStore.save(pairing);
+      // Maybe another person's, or another server's: what was written before is not for it.
+      replies.forget();
       windowAsks.taken("pairLink");
       connect(pairing);
       return { deviceId: pairing.deviceId };
@@ -487,7 +492,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         ...windowAsks.waiting(),
       };
     },
-    "gooko:takeUnsentReplies": (event) => (trusted(event) ? replies.takeUnsent() : []),
+    "gooko:getUnsentReplies": (event) => (trusted(event) ? replies.unsent() : []),
     "gooko:pair": (event, target) => pairThrough(event, () => pair(target, localDeviceName())),
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
@@ -540,6 +545,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     },
     "gooko:newTaskTaken": (event) => {
       if (trusted(event)) windowAsks.taken("newTask");
+    },
+    "gooko:repliesPlaced": (event, keys) => {
+      if (trusted(event) && Array.isArray(keys)) replies.placed(keys);
     },
   });
   const notificationChannels = notifications.registerIpc({

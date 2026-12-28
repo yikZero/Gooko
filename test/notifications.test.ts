@@ -22,6 +22,7 @@ const { createAvatarStore, createNotificationController, describeAssistant, fnv1
       lists?: { conversations?: readonly Record<string, unknown>[]; assistants?: readonly Record<string, unknown>[] },
     ) => void;
     takeOver: (launch: unknown) => Promise<void>;
+    clear: () => void;
   };
   createAvatarStore: (opts: {
     presetDir: string;
@@ -210,6 +211,14 @@ describe("long-term assistant desktop notifications", () => {
     await controller.takeOver({ identifier, actionIdentifier: "default" });
     assert.deepEqual(opened, ["s1", "main_u1"]);
   });
+
+  it("leaves nothing of a person in Notification Center once this Mac is not theirs, from an earlier run neither", () => {
+    const { controller, center } = macNotifications([new EventEmitter()]);
+    controller.show({ conversationId: "main_u1", title: "Gooko", body: "Done", reply: {} });
+    assert.equal(center.length, 2);
+    controller.clear();
+    assert.deepEqual(center, []);
+  });
 });
 
 interface MacOptions {
@@ -225,9 +234,11 @@ function macNotifications(left: EventEmitter[] = []) {
   const shown: (EventEmitter & { options: MacOptions })[] = [];
   const answers: unknown[] = [];
   const opened: string[] = [];
+  const center = [...left];
   class FakeNotification extends EventEmitter {
     static isSupported = () => true;
     static getHistory = async () => left;
+    static removeAll = () => void center.splice(0);
     readonly options: MacOptions;
     constructor(options: MacOptions) {
       super();
@@ -235,6 +246,10 @@ function macNotifications(left: EventEmitter[] = []) {
     }
     show() {
       shown.push(this);
+      center.push(this);
+    }
+    close() {
+      this.emit("close");
     }
   }
   const controller = createNotificationController({
@@ -246,5 +261,5 @@ function macNotifications(left: EventEmitter[] = []) {
     onOpenConversation: (id: string) => opened.push(id),
     onAnswer: (answer: unknown) => answers.push(answer),
   });
-  return { shown, answers, opened, controller };
+  return { shown, center, answers, opened, controller };
 }

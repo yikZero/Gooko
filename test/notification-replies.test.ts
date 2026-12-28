@@ -10,11 +10,12 @@ import { loadWindowState, saveWindowState } from "../apps/desktop/electron/windo
 import type { ClientMessage } from "../src/protocol.ts";
 
 function setup({ online = true, locked = false, giveUpMs = 60_000 } = {}) {
-  const state = { online, locked, kept: [] as readonly UnsentReply[] };
+  const state = { online, locked, paired: true, kept: [] as readonly UnsentReply[] };
   const sent: ClientMessage[] = [];
   const notSent: unknown[] = [];
   const replies = createNotificationReplies({
     connection: () => ({ send: (message) => state.online && sent.push(message) > 0, reconnectNow() {} }),
+    paired: () => state.paired,
     someoneHere: () => !state.locked,
     windowState: {
       get: () => ({ unsentReplies: state.kept }),
@@ -27,7 +28,13 @@ function setup({ online = true, locked = false, giveUpMs = 60_000 } = {}) {
     giveUpMs,
   });
   const commands = () => sent.filter((message) => message.t === "command");
-  return { state, sent, notSent, replies, commands };
+  /** As the window does: it puts them in the input boxes, and says so. */
+  const takeUnsent = () => {
+    const unsent = replies.unsent();
+    replies.placed(unsent.map(({ key }) => key));
+    return unsent;
+  };
+  return { state, sent, notSent, replies: { ...replies, takeUnsent }, commands };
 }
 const question = { request: "ask-1", header: "Git", question: "Which branch?", options: ["main", "dev"] };
 
@@ -121,4 +128,61 @@ test("a reply still on its way when the app ends is there at the next start; non
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("what was sent is asked about under its key, not called unsent: the answer was lost with the connection, or the app ended", async () => {
+  const { state, commands, notSent, replies } = setup({ giveUpMs: 5 });
+  replies.deliver({ conversationId: "main_u1", text: "Go on" });
+  replies.deliver({ conversationId: "s1", text: "release", question });
+  state.online = false;
+  replies.connected(false);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual([notSent, replies.takeUnsent()], [[], []], "the server may have both");
+
+  const dir = mkdtempSync(join(tmpdir(), "gooko-replies-"));
+  try {
+    const file = join(dir, "window-state.json");
+    saveWindowState(file, { unsentReplies: state.kept });
+    const next = setup();
+    next.state.kept = loadWindowState(file).unsentReplies ?? [];
+    assert.deepEqual(next.replies.takeUnsent(), []);
+    next.replies.connected(true);
+    const sent = commands().map(({ key, command }) => ({ key, command }));
+    assert.deepEqual(
+      next.commands().map(({ key, command }) => ({ key, command })),
+      sent,
+    );
+    assert.equal(next.sent.length, 2, "what came since was not read");
+    next.replies.acked({ t: "ack", key: sent[0]!.key, status: "duplicate" });
+    next.replies.acked({ t: "ack", key: sent[1]!.key, status: "failed", error: "Already answered" });
+    assert.deepEqual(next.notSent, [["s1", "release", "Already answered"]]);
+    assert.deepEqual(
+      next.replies.takeUnsent().map(({ text }) => text),
+      ["release"],
+    );
+    assert.deepEqual(next.state.kept, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("what is written while this Mac has no server never goes to the one it is paired with next", () => {
+  const { state, sent, notSent, replies } = setup({ online: false });
+  state.paired = false;
+  replies.deliver({ conversationId: "main_u1", text: "Go on" });
+  Object.assign(state, { paired: true, online: true });
+  replies.connected(true);
+  assert.deepEqual([sent, state.kept, notSent], [[], [], [["main_u1", "Go on", undefined]]]);
+});
+
+test("a reply stays kept until the window says that it is in the input box", () => {
+  const { commands, replies } = setup();
+  replies.deliver({ conversationId: "s1", text: "Go on" });
+  const { key } = commands()[0]!;
+  replies.placed([key]);
+  replies.acked({ t: "ack", key, status: "failed", error: "Busy" });
+  assert.equal(replies.unsent().length, 1, "a window cannot let go of one still on its way");
+  assert.equal(replies.unsent().length, 1);
+  replies.placed([key]);
+  assert.deepEqual(replies.unsent(), []);
 });

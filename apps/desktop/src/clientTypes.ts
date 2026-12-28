@@ -169,6 +169,10 @@ export interface CachedHistorySlice {
 
 export type ConnectionStatus = "unpaired" | "connecting" | "connected" | "offline" | "revoked" | "unauthorized" | "fingerprint" | "no-bridge";
 
+/** No server knows this device (any more): not a connection that is only down. */
+export const isUnpaired = (status: ConnectionStatus): boolean =>
+  status === "unpaired" || status === "revoked" || status === "unauthorized" || status === "fingerprint";
+
 export interface ConnectionInfo {
   readonly deviceId?: string;
   readonly urls: readonly string[];
