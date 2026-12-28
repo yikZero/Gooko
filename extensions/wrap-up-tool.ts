@@ -3,9 +3,10 @@
 // It asks the server nothing: the call's arguments, stored with the message, are the data (src/shared/wrap-up.ts reads
 // them back). The check is the server's own, so a call the bridge lets through is one the server shows.
 
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { WRAP_UP_MAX_COLUMNS, WRAP_UP_TOOL, wrapUpCheck } from "../src/shared/wrap-up.ts";
+import { defineTool } from "./define-tool.ts";
 import type { JsonWrap } from "./host.ts";
 
 /** The blocks of the assistant message whose call runs now: the branch's last one (a message's tools all run before the next). */
@@ -26,7 +27,6 @@ const CLOSING_NEXT =
 export function createWrapUpTool(json: JsonWrap) {
   return defineTool({
     name: WRAP_UP_TOOL,
-    label: "Wrap up",
     // The model's own call: a script's calls are not in the message it would close.
     exposure: "model-only",
     description:

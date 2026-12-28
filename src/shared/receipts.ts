@@ -165,7 +165,8 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       };
     }
     case "save_project": {
-      const project = str(args.project);
+      // `project`: a call from before the tools' own thing was always `id`.
+      const project = str(args.id) || str(args.project);
       if (!project) return undefined;
       if (Array.isArray(parsed?.changed) && parsed.changed.length === 0) return undefined;
       return {

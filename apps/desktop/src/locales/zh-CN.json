@@ -158,8 +158,6 @@
   "chat.step.done.script": "运行脚本 {target}",
   "chat.step.running.findTool": "正在查找工具 {target}",
   "chat.step.done.findTool": "查找工具 {target}",
-  "chat.step.running.listSessions": "正在查看任务列表",
-  "chat.step.done.listSessions": "查看任务列表",
   "chat.step.running.checkSession": "正在查看任务{target}",
   "chat.step.done.checkSession": "查看任务{target}",
   "chat.step.running.createSession": "正在开始任务{target}",

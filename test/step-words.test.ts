@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { labelText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText } from "../apps/desktop/src/components/stepWords.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
@@ -70,16 +70,16 @@ describe("a tool step's wording", () => {
       [{ id: "p_1", title: "Gooko app" }],
     );
     const target = (name: string, args: unknown, known: StepNames = names) => stepTarget(say(zh), describeToolStep(name, args), known);
-    assert.equal(target("send_to_session", { session: "s_1" }), "「Fix login flow」");
-    assert.equal(target("send_to_session", { session: "s_1" }, {}), "「s_1」");
-    assert.equal(target("send_to_session", { session: "s_2" }), "「s_2」");
-    assert.equal(target("send_to_assistant", { assistant: "main" }), "「Gooko」");
-    assert.equal(target("send_to_assistant", { assistant: "biscuit" }), "「Biscuit」");
-    assert.equal(target("get_project", { project: "p_1" }), "Gooko app");
+    assert.equal(target("send_to_task", { id: "s_1" }), "「Fix login flow」");
+    assert.equal(target("send_to_task", { id: "s_1" }, {}), "「s_1」");
+    assert.equal(target("send_to_task", { id: "s_2" }), "「s_2」");
+    assert.equal(target("send_to_assistant", { id: "main" }), "「Gooko」");
+    assert.equal(target("send_to_assistant", { id: "biscuit" }), "「Biscuit」");
+    assert.equal(target("get_project", { id: "p_1" }), "Gooko app");
     assert.equal(target("run_schedule", { id: "daily" }), "「daily」");
     assert.equal(target("run_schedule", { id: "daily" }, { routine: { daily: "每日巡检" } }), "「每日巡检」");
-    assert.equal(stepTarget(say(en), describeToolStep("send_to_session", { session: "s_1" }), names), "“Fix login flow”");
-    const long = target("create_session", { title: "x".repeat(80) });
+    assert.equal(stepTarget(say(en), describeToolStep("send_to_task", { id: "s_1" }), names), "“Fix login flow”");
+    const long = target("create_task", { title: "x".repeat(80) });
     assert.equal(long, `「${"x".repeat(59)}…」`);
     assert.ok(target("bash", { command: `./run.sh ${"a".repeat(80)}` }).length <= 60);
   });
@@ -95,28 +95,4 @@ describe("a tool step's wording", () => {
     assert.equal(row("mcp__github__listPullRequests", { repo: "x" }), "调用 Github · listPullRequests");
     assert.equal(row("mcp__slack__slack", {}), "调用 Slack · slack");
   });
-});
-
-describe("every tool Gooko registers", () => {
-  // A tool added to extensions/*.ts or extensions/*/index.ts needs a label of its own: it must not fall back to "Using tool <raw name>".
-  const dir = new URL("../extensions/", import.meta.url);
-  const files = readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isFile() && entry.name.endsWith(".ts")) return [entry.name];
-    if (entry.isDirectory()) {
-      const subDir = new URL(`${entry.name}/`, dir);
-      return readdirSync(subDir).includes("index.ts") ? [`${entry.name}/index.ts`] : [];
-    }
-    return [];
-  });
-  const names = files.flatMap((file) => [...readFileSync(new URL(file, dir), "utf8").matchAll(/^\s+name: "([a-z_]+)",$/gm)].map((match) => match[1]!));
-
-  it("is found in the extensions", () => {
-    assert.ok(names.length >= 35, `${names.length} tools`);
-    for (const name of ["ask_user", "run_schedule", "send_to_session", "create_session", "run_with_secrets", "add_worktree", "subagent"])
-      assert.ok(names.includes(name), name);
-  });
-
-  for (const name of new Set(names)) {
-    it(`${name} has a label`, () => assert.notEqual(describeToolStep(name, {}).verb, "tool"));
-  }
 });

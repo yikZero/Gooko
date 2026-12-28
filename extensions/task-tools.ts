@@ -1,9 +1,9 @@
 // Pi bridge tools for tasks. Every session is one: an assistant reads and keeps the ones on its list, a session keeps
 // itself. Nobody sets where a task stands: the server works it out from the session's facts, these marks and whether its
 // person set it aside.
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ATTENTIONS } from "../src/shared/task-view.ts";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 /** How a task is named: its line under the title says what is to be done now, so the title only says what the work is. */
@@ -39,7 +39,7 @@ const sourceParam = Type.Optional(
   ),
 );
 
-/** A suggestion's own fields, the same for suggest_task and for the one a routine's notify_owner may carry. */
+/** A suggestion's own fields, the same for suggest_task and for the one a routine's notify_user may carry. */
 const suggestionFields = {
   title: Type.String({ description: `The work, as the task it becomes is named: ${TITLE_RULE}` }),
   why: Type.Optional(Type.String({ description: "Why now, at most 100 characters" })),
@@ -99,8 +99,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const listTasksOf = (run: boolean) =>
     defineTool({
       name: "list_tasks",
-      label: "List tasks",
-      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes" : " and send_to_session take"}. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
+      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes" : " and send_to_task take"}. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
       parameters: Type.Object({
         list: Type.Optional(
           Type.Union([Type.Literal("mine"), Type.Literal("all")], {
@@ -117,7 +116,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         ),
         project: Type.Optional(
           Type.String({
-            description: `Only this project's tasks${run ? "" : ": look before create_session in a project, as one of them may be this work already"}`,
+            description: `Only this project's tasks${run ? "" : ": look before create_task in a project, as one of them may be this work already"}`,
           }),
         ),
         suggestions,
@@ -130,11 +129,10 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
     listTasksOf(false),
     defineTool({
       name: "update_task",
-      label: "Update task",
       description:
-        "Change a task on your list. create_session makes one; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
+        "Change a task on your list. create_task makes one and starts on it; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
       parameters: Type.Object({
-        task: Type.String({ description: "The task's id" }),
+        id: Type.String({ description: "The task's id" }),
         title: Type.Optional(Type.String({ description: `Its name: ${TITLE_RULE}` })),
         summary: Type.Optional(Type.String({ description: "One or two sentences on where it stands, for someone who opens it fresh" })),
         needs_you: Type.Optional(
@@ -155,9 +153,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const closeTask = (session: boolean) =>
     defineTool({
       name: "close_task",
-      label: "Close task",
       description: `Mark ${session ? "this session's task" : "a task"} done, on your person's own word: it is refused unless their message started this turn, and is for when they say it is done or asks you to close it, or drops the work. Finished work that they have not called done is shown with ready_to_close instead. Nothing is deleted: ${session ? "this session stays, and your person writing here again opens the task again" : "its session stays, and your person writing there again opens the task again"}.`,
-      parameters: session ? Type.Object({}) : Type.Object({ task: Type.String({ description: "The task's id" }) }),
+      parameters: session ? Type.Object({}) : Type.Object({ id: Type.String({ description: "The task's id" }) }),
       async execute(_id, params) {
         return json(await host("close_task", params));
       },
@@ -165,7 +162,6 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const session = [
     defineTool({
       name: "update_task",
-      label: "Update task",
       description:
         "Keep this session's task true where the server cannot see it. Whether you are running, stopped on a question (ask_user) or on a `wrap_up` todo, or failed, it sees by itself; say here that the work waits on someone else or is stuck (waiting_on), or is finished, and which pages it rests on. A new turn clears these marks, so say again where things stand before you stop.",
       parameters: Type.Object({
@@ -182,8 +178,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const suggestTask = (run: boolean) =>
     defineTool({
       name: "suggest_task",
-      label: "Suggest task",
-      description: `Suggest a piece of work for your person to start or leave: it shows among their suggestions without a notification, and becomes a task when they start it. For something you noticed that is worth doing and can wait until they next look. Not for what cannot wait (a routine notifies with notify_owner, which may carry a suggestion), and not for what they asked you to do now, which is a task. The server keeps each source to one waiting suggestion; its answer says when nothing was added, and why.${run ? "" : " Asked in a conversation what else is worth doing, suggest at most three. When they ask you to note something to do later, that is this too, with `asked_by_person`."}`,
+      description: `Suggest a piece of work for your person to start or leave: it shows among their suggestions without a notification, and becomes a task when they start it. For something you noticed that is worth doing and can wait until they next look. Not for what cannot wait (a routine notifies with notify_user, which may carry a suggestion), and not for what they asked you to do now, which is a task. The server keeps each source to one waiting suggestion; its answer says when nothing was added, and why.${run ? "" : " Asked in a conversation what else is worth doing, suggest at most three. When they ask you to note something to do later, that is this too, with `asked_by_person`."}`,
       parameters: run
         ? Type.Object(suggestionFields)
         : Type.Object({
@@ -202,7 +197,6 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const takeBack = [
     defineTool({
       name: "dismiss_suggestion",
-      label: "Take back suggestion",
       description:
         "Take back a waiting suggestion that no longer holds: the message was answered, the bill was paid, the pull request was merged. A routine that suggests reads the ones it made before (list_tasks with `suggestions`) and takes back those. Not a way to decide for your person: one that still holds stays until they answer it.",
       parameters: Type.Object({ id: Type.String({ description: "The suggestion's id" }) }),

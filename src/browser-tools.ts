@@ -52,7 +52,7 @@ export const BROWSER_TOOLS: readonly BrowserToolDef[] = [
   {
     name: "wait_for",
     description: "Wait until `text` shows on the page, or until `gone` no longer does.",
-    params: { text: "string", gone: "string", timeout_s: "number (default 10, at most 60)", ...TAB },
+    params: { text: "string", gone: "string", timeout_seconds: "number (default 10, at most 60)", ...TAB },
   },
   {
     name: "pointer",
@@ -121,7 +121,7 @@ export const BROWSER_TOOLS: readonly BrowserToolDef[] = [
     description:
       "Run Playwright code (JavaScript) on the tab, for what the other tools cannot do or would take many calls for. `code` is the body of an async function with `page`, `context` and `browser`; what it returns comes back as JSON, what it prints as `output`. Relative paths are in this conversation's folder.",
     mutating: true,
-    params: { code: "string (required)", timeout_s: "number (default 30, at most 100)", ...TAB },
+    params: { code: "string (required)", timeout_seconds: "number (default 30, at most 100)", ...TAB },
   },
   {
     name: "motion",

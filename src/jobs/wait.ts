@@ -1,4 +1,4 @@
-// A turn that can only go on with a background command's result waits for it (`job_status` with `wait_seconds`), instead
+// A turn that can only go on with a background command's result waits for it (`list_jobs` with `wait_seconds`), instead
 // of sleeping in bash and looking at the log. Memory only: nothing waits across a restart.
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ConversationRow } from "../store.ts";

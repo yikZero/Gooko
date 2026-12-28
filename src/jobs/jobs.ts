@@ -1,4 +1,4 @@
-// Background commands (`start_job`, `job_status`, `stop_job`): a conversation's shell command that outlives its turn,
+// Background commands (`start_job`, `list_jobs`, `stop_job`): a conversation's shell command that outlives its turn,
 // its Pi process and Gooko's own restarts, and wakes the conversation when it ends.
 //
 // - The server starts it, detached (a process group of its own), with the environment of the conversation's Pi. Its
@@ -341,7 +341,7 @@ export class Jobs implements BackgroundSource {
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
     if (!job || job.conversationId !== row.id || job.userId !== row.userId)
-      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "job_status without an id lists this conversation's.");
+      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "list_jobs without an id lists this conversation's.");
     return job;
   }
 
@@ -376,7 +376,7 @@ export class Jobs implements BackgroundSource {
     while (groups.some((group) => isAlive(-group)) && Date.now() < end) await sleep(100);
   }
 
-  /** Refreshes a single job on-demand so `job_status` sees an exit immediately without waiting for the 2 s poll. */
+  /** Refreshes a single job on-demand so `list_jobs` sees an exit immediately without waiting for the 2 s poll. */
   refresh(job: JobRecord): JobRecord {
     if (!this.#stopped && job.state === "running") {
       try {
@@ -396,7 +396,7 @@ export class Jobs implements BackgroundSource {
     }
   }
 
-  /** Marks finished jobs as already observed by the conversation (via `job_status` or reading their finished log). */
+  /** Marks finished jobs as already observed by the conversation (via `list_jobs` or reading their finished log). */
   acknowledge(conversationId: string, jobIds: readonly string[]): number {
     if (!jobIds.length) return 0;
     const wanted = new Set(jobIds);

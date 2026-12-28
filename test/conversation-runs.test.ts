@@ -574,7 +574,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     }
   });
 
-  it("supports optional only_if_running on send_to_session and send_to_assistant (including dispatch-time TOCTOU)", async () => {
+  it("supports optional only_if_running on send_to_task and send_to_assistant (including dispatch-time TOCTOU)", async () => {
     const dir = scratch("runs-only-if-running");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
@@ -638,8 +638,8 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       } as unknown as GookoDialogContext;
 
       // 1. Idle target + only_if_running=true -> returns not_running, sends nothing, leaves followUp untouched!
-      const idleSession = (await handleGookoDialog(ctx, mainRow, "send_to_session", {
-        session: "s-target",
+      const idleSession = (await handleGookoDialog(ctx, mainRow, "send_to_task", {
+        id: "s-target",
         message: "check branch",
         mode: "steer",
         only_if_running: true,
@@ -650,7 +650,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(store.conversation("s-target")?.followUp, false);
 
       const idlePeer = (await handleGookoDialog(ctx, mainRow, "send_to_assistant", {
-        assistant: "scout",
+        id: "scout",
         message: "adjust scope",
         mode: "steer",
         only_if_running: true,
@@ -663,8 +663,8 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
 
       // 2. Running target + only_if_running=true -> delivers normally!
       running.add("s-target").add(scout.conversationId);
-      const runningSession = (await handleGookoDialog(ctx, mainRow, "send_to_session", {
-        session: "s-target",
+      const runningSession = (await handleGookoDialog(ctx, mainRow, "send_to_task", {
+        id: "s-target",
         message: "check branch",
         mode: "steer",
         only_if_running: true,
@@ -673,7 +673,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(runningSession.disposition, "steered");
 
       const runningPeer = (await handleGookoDialog(ctx, mainRow, "send_to_assistant", {
-        assistant: "scout",
+        id: "scout",
         message: "adjust scope",
         mode: "steer",
         only_if_running: true,
@@ -696,8 +696,8 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
         assistants: () => [scout],
         tasks: { finishedOf: () => undefined },
       } as unknown as GookoDialogContext;
-      const toctouRes = (await handleGookoDialog(toctouCtx, mainRow, "send_to_session", {
-        session: "s-target",
+      const toctouRes = (await handleGookoDialog(toctouCtx, mainRow, "send_to_task", {
+        id: "s-target",
         message: "too late",
         mode: "steer",
         only_if_running: true,

@@ -50,7 +50,7 @@ export function buildJobsEndedMessage(details: readonly JobOutcomeDetail[], inRe
   return `${inResult ? "[From Gooko, not part of the result above] " : ""}${head} ${whose} Read its whole log with read when the last lines are not enough.\n\n${items.join("\n\n")}`;
 }
 
-/** One line of a job: what `job_status` lists, and what `stop_job` says. */
+/** One line of a job: what `list_jobs` lists, and what `stop_job` says. */
 export function jobRow(job: JobRecord, now: number): Record<string, unknown> {
   return {
     id: job.id,
@@ -62,7 +62,7 @@ export function jobRow(job: JobRecord, now: number): Record<string, unknown> {
   };
 }
 
-/** One job in full, with its last lines (`job_status` with its id). */
+/** One job in full, with its last lines (`list_jobs` with its id). */
 export function jobView(job: JobRecord, now: number): Record<string, unknown> {
   return {
     ...jobRow(job, now),

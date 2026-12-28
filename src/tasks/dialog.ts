@@ -156,7 +156,7 @@ function sourceInput(raw: unknown): SourceInput | string | undefined {
 }
 
 /**
- * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_owner` with one), on the caller's list: a
+ * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_user` with one), on the caller's list: a
  * routine's goes on the list of the conversation it runs for. A person's Gooko and its routines may name the assistant
  * whose work it is (`list`), so the session that starts on it is that assistant's. The answer says what became of it, in
  * the caller's words. A person who turned suggestions off gets only those they asked for.
@@ -277,7 +277,7 @@ function fieldsOf(input: Record<string, unknown>, task: TaskView): { fields: Tas
   // In the order `Tasks` takes them. With later_until, waiting_on is why the task is set aside, beside a to-do.
   const waits = waitingOn && input.later_until === undefined;
   const marks = [ready && "ready_to_close", needs && "needs_you", waits && "waiting_on"].filter((mark) => typeof mark === "string");
-  if (task.doneAt && marks.length) not.push(`${marks.join(", ")} (the task is finished; send_to_session opens it again when your person asks for more)`);
+  if (task.doneAt && marks.length) not.push(`${marks.join(", ")} (the task is finished; send_to_task opens it again when your person asks for more)`);
   else if (marks.length > 1) not.push(`${marks.slice(1).join(", ")} (a task stops for one reason: ${marks[0]} was written)`);
   // A title is whatever it says: `none` clears other fields, but is a word like any other here.
   const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : undefined;
@@ -392,7 +392,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       return { withdrawn: true };
     }
     case "update_task": {
-      const target = reachable(text("task") ?? "");
+      const target = reachable(text("id") ?? "");
       const { fields: allowed, not } = fieldsOf(input, target);
       const moveTo = text("list");
       const list = moveTo ? ctx.listOf(row, moveTo) : undefined;
@@ -403,7 +403,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       return written(task, fields, not, WATCH_HINT);
     }
     case "close_task": {
-      const task = row.kind === "session" ? own(row.id) : reachable(text("task") ?? "");
+      const task = row.kind === "session" ? own(row.id) : reachable(text("id") ?? "");
       // Delivered is not finished: a task is its person's to close. Their own message has to be what this turn answers.
       if (!ctx.personStartedTurn(row.id)) {
         throw clientError(
@@ -413,8 +413,8 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       }
       if (task.id !== row.id && ctx.isBusy(task.id))
         throw clientError(
-          "This task is still working. Stop it first (stop_session), or close it once it is done.",
-          "这个任务还在进行，请先停止（stop_session），或等它结束后再关闭",
+          "This task is still working. Stop it first (stop_task), or close it once it is done.",
+          "这个任务还在进行，请先停止（stop_task），或等它结束后再关闭",
         );
       return { task: taskForModel(tasks.close(task.id, row.id)), closed: true };
     }

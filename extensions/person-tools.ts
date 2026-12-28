@@ -1,7 +1,7 @@
 // Gooko's tools about people (docs/multi-user.md): its own name and impression (D12), and messages to the Gooko of
 // another person on this server (D15, only when there is one).
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 /** Another person on this server and the name of their Gooko. */
@@ -15,7 +15,6 @@ export function createPersonTools(host: HostCall, json: JsonWrap, members: strin
   /** Your person may give you a name and an impression (docs/multi-user.md D12); the look is set_assistant_avatar's. */
   const setIdentity = defineTool({
     name: "set_identity",
-    label: "Set your name and impression",
     description:
       "Save the name and impression your person chose for you. Give only what changes. The impression is your SOUL.md: who you are to them and how you speak, in Markdown. Your avatar is set_assistant_avatar's.",
     parameters: Type.Object({
@@ -45,10 +44,9 @@ export function createPersonTools(host: HostCall, json: JsonWrap, members: strin
     const who = members.map((m) => `${m.name} (their Gooko is called ${m.assistant})`).join(", ");
     return defineTool({
       name: "send_to_member",
-      label: "Message another person's Gooko",
       description: `Pass a message to the Gooko of another person who uses this server: ${who}. It arrives as a note in their Gooko's conversation, signed with your person's name and your name; their Gooko may answer the same way. Send only what your person asked you to pass on or clearly wants shared: never their private conversations, files, memory or secrets. Plain text only.`,
       parameters: Type.Object({
-        member: Type.String({ description: `Who, by the person's name: ${names}` }),
+        name: Type.String({ description: `Who, by the person's name: ${names}` }),
         message: Type.String({ description: "The message, self-contained" }),
       }),
       async execute(_id, params) {

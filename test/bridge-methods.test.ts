@@ -3,8 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { type ExtensionAPI, loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
-import gookoBridge from "../extensions/gooko-bridge.ts";
+import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import { connectHost } from "../extensions/host.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { gookoHome } from "../src/home.ts";
@@ -19,61 +18,12 @@ import {
   READ_ONLY_BRIDGE_TOOLS,
 } from "../src/shared/bridge-methods.ts";
 import { Store } from "../src/store.ts";
+import { AUDIENCES, inspectBridge, LAUNCH } from "./bridge-tools.ts";
 
-const AUDIENCES: readonly BridgeAudience[] = ["main", "assistant", "session", "run"];
 const everyBridgeTool = new Set(AUDIENCES.flatMap(bridgeTools));
 
-/** The tools and event handlers the bridge registers in a conversation launched with `env`. */
-function inspectBridge(env: Record<string, string>): {
-  tools: Set<string>;
-  handlers: Map<string, ((event: unknown, ctx: unknown) => unknown)[]>;
-} {
-  const tools = new Set<string>();
-  const handlers = new Map<string, ((event: unknown, ctx: unknown) => unknown)[]>();
-  const nothing = () => undefined;
-  const pi = new Proxy(
-    {
-      registerTool: (tool: { name: string }) => tools.add(tool.name),
-      on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => {
-        const list = handlers.get(event) ?? [];
-        list.push(handler);
-        handlers.set(event, list);
-      },
-      getAllTools: () => [],
-      getActiveTools: () => [],
-    } as Record<string, unknown>,
-    {
-      get: (target, key: string) => target[key] ?? nothing,
-    },
-  ) as unknown as ExtensionAPI;
-  const keys = Object.keys(process.env).filter((key) => key.startsWith("GOOKO_"));
-  const before = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-  for (const key of keys) delete process.env[key];
-  Object.assign(process.env, env);
-  try {
-    gookoBridge(pi);
-  } finally {
-    for (const key of Object.keys(env)) delete process.env[key];
-    Object.assign(process.env, before);
-  }
-  return { tools, handlers };
-}
-
-/** The tools the bridge registers in a conversation launched with `env`. */
-const registered = (env: Record<string, string>): Set<string> => inspectBridge(env).tools;
-
-/** Reminders and Calendar turned on (they are off by default, and never a member's: test/mac-apps.test.ts). */
-const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar,shortcuts" };
-
-/** Another computer the person's agents may use (none by default: test/machines.test.ts). */
-const MACHINES = { GOOKO_MACHINES: JSON.stringify([{ id: "there", name: "Laptop" }]) };
-
-const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
-  main: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
-  assistant: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "assistant" },
-  session: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
-  run: { ...MAC_APPS, GOOKO_KIND: "run", GOOKO_ROUTINE_SECRETS: "1" },
-};
+/** The names of the tools the bridge registers in a conversation launched with `env`. */
+const registered = (env: Record<string, string>): Set<string> => new Set(inspectBridge(env).tools.keys());
 
 test("the bridge registers exactly the tools the table gives each kind of conversation", () => {
   for (const audience of AUDIENCES) {
@@ -108,7 +58,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "close_task",
     "computer_call",
     "computer_list_tools",
-    "create_session",
+    "create_task",
     "delete_calendar_event",
     "delete_reminder",
     "delete_schedule",
@@ -116,11 +66,11 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "dismiss_suggestion",
     "draw_avatar",
     "follow_pr",
-    "job_status",
-    "list_available_secrets",
     "list_calendar_events",
+    "list_jobs",
     "list_mcp_servers",
     "list_reminders",
+    "list_secrets",
     "list_shortcuts",
     "machine_bash",
     "machine_copy",
@@ -129,8 +79,8 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "machine_write",
     "mark_time_sensitive",
     "note_project",
-    "notify_owner",
-    "report_routine_issue",
+    "notify_user",
+    "report_problem",
     "request_secret",
     "request_update",
     "run_schedule",
@@ -146,12 +96,12 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "save_user_context",
     "send_to_assistant",
     "send_to_member",
-    "send_to_session",
+    "send_to_task",
     "set_assistant_avatar",
     "set_identity",
     "start_job",
     "stop_job",
-    "stop_session",
+    "stop_task",
     "suggest_task",
     "unfollow_pr",
     "update_project",
@@ -164,7 +114,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     assert.ok("readOnly" in spec || "parentOnly" in spec, `${method} is neither readOnly nor parentOnly`);
   }
   assert.deepEqual([...READ_ONLY_BRIDGE_TOOLS].sort(), [
-    "get_assistant_digest",
+    "get_assistant",
     "get_project",
     "get_task",
     "list_schedules",

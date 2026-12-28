@@ -1,6 +1,6 @@
-// Pi bridge tools for routines: managing them from Gooko's conversations, reading their runs, and a run's notify_owner.
-import { defineTool } from "@earendil-works/pi-coding-agent";
+// Pi bridge tools for routines: managing them from Gooko's conversations, reading their runs, and a run's notify_user.
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 /** When an agent may make a notification time-sensitive on its own judgment. */
@@ -10,7 +10,6 @@ export const TIME_SENSITIVE_RULE =
 export function createRoutineTools(host: HostCall, json: JsonWrap) {
   const listSchedulesTool = defineTool({
     name: "list_schedules",
-    label: "List routines",
     description:
       "Your background routines and how they went. Alone: each routine with its settings, next run and last outcome. With `id`: that one whole (prompt and precheck script, to read before changing them) and its recent runs. With `run`: one run's full result and the steps it took (what it said, which tools it called, which failed). A run's status (ok, notified, skipped, blocked, error) says how it ended, not whether the work got done: read the run to explain what happened. Specialists (and their routines) see their own routines; main sees all.",
     parameters: Type.Object({
@@ -28,9 +27,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     listSchedulesTool,
     defineTool({
       name: "save_schedule",
-      label: "Save routine",
       description:
-        "Create a background routine, or update one (`id`). Each run starts fresh and isolated. Before creating one, settle with your person where its results go (`delivery`). Specialists manage their own routines; main can manage any. Which secrets a routine may use is granted by your person (Settings → Schedules, or the card of request_secret called with `routine`), never here.",
+        "Create a background routine, or update one (`id`). Each run starts fresh and isolated. Before creating one, settle with your person where its results go (`delivery`). Specialists manage their own routines; main can manage any. Which secrets a routine may use is granted by your person (Settings → Schedules, or the card of request_secret called with `schedule`), never here.",
       parameters: Type.Object({
         id: Type.Optional(Type.String({ description: "Id of the routine to update; leave out to create a new one (it gets an id, which the answer returns)" })),
         name: Type.Optional(Type.String({ description: "Short display name (required when creating)" })),
@@ -39,19 +37,19 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
         kind: Type.Optional(
           Type.Union([Type.Literal("cron"), Type.Literal("once"), Type.Literal("manual"), Type.Literal("watch")], {
             description:
-              "cron: on a schedule; once: one run at run_at; manual: only when started by hand; watch: a follow-up on something that has not happened yet (a reply, a review, a release, a delivery): checked from run_at on, then again after 1, 2 and then every 3 days, until a run calls notify_owner (which ends it) or `until` passes",
+              "cron: on a schedule; once: one run at run_at; manual: only when started by hand; watch: a follow-up on something that has not happened yet (a reply, a review, a release, a delivery): checked from run_at on, then again after 1, 2 and then every 3 days, until a run calls notify_user (which ends it) or `until` passes",
           }),
         ),
         cron_expr: Type.Optional(Type.String({ description: '5-field cron, e.g. "0 10 * * 1-5" (kind=cron)' })),
         run_at: Type.Optional(
-          Type.Union([Type.Number(), Type.String()], {
+          Type.String({
             description:
-              'When to run once (kind=once), or the earliest the watched thing can have happened (kind=watch): ISO-8601 (e.g. "2026-12-02T09:00:00Z") or epoch ms',
+              "When to run once (kind=once), or the earliest the watched thing can have happened (kind=watch): ISO-8601 with the offset (2026-12-02T09:00+08:00)",
           }),
         ),
         until: Type.Optional(
-          Type.Union([Type.Number(), Type.String()], {
-            description: "kind=watch: when to stop looking if nothing came of it, ISO-8601 or epoch ms (default 14 days after run_at, at most 60)",
+          Type.String({
+            description: "kind=watch: when to stop looking if nothing came of it, ISO-8601 with the offset (default 14 days after run_at, at most 60)",
           }),
         ),
         task: Type.Optional(
@@ -83,7 +81,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
         delivery: Type.Optional(
           Type.Union([Type.Literal("conversation"), Type.Literal("findings"), Type.Literal("record")], {
             description:
-              "conversation: every result is posted into the routine's conversation; findings (default): a note only when it calls notify_owner; record: run history only",
+              "conversation: every result is posted into the routine's conversation; findings (default): a note only when it calls notify_user; record: run history only",
           }),
         ),
         timeout_minutes: Type.Optional(Type.Number({ description: "Stop a run after this many minutes, 1..30 (default 10)" })),
@@ -106,7 +104,6 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "delete_schedule",
-      label: "Delete routine",
       description: "Delete a background routine. Confirm with your person first unless they asked for it.",
       parameters: Type.Object({
         id: Type.String({ description: "Routine id to delete" }),
@@ -117,9 +114,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "run_schedule",
-      label: "Run routine now",
       description:
-        "Run a background routine right now. One that is over within seconds answers with its outcome; for a longer one you get a message when it is over. Pass precheck_only=true to dry-run only its precheck_script against an isolated temporary copy of $GOOKO_ROUTINE_DIR (0 tokens, GOOKO_PRECHECK_DRY_RUN=1, state changes discarded; returns status, exitCode, output).",
+        "Run a background routine right now. One that is over within seconds answers with its outcome; for a longer one you get a message when it is over. Pass precheck_only=true to dry-run only its precheck_script against an isolated temporary copy of $GOOKO_ROUTINE_DIR (0 tokens, GOOKO_PRECHECK_DRY_RUN=1, state changes discarded; returns status, exit_code, output).",
       parameters: Type.Object({
         id: Type.String({ description: "Routine id to run" }),
         precheck_only: Type.Optional(
@@ -135,9 +131,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     }),
   ];
 
-  const notifyOwner = defineTool({
-    name: "notify_owner",
-    label: "Notify your person",
+  const notifyUser = defineTool({
+    name: "notify_user",
     description:
       "Deliver a concise, actionable finding from this background routine to your person's conversation, and notify them. Two separate choices: `wake` (should the conversation act on it now) and `time_sensitive` (how loud the notification is).",
     parameters: Type.Object({
@@ -157,7 +152,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       reason: Type.Optional(Type.String({ description: "With time_sensitive: one sentence on what happens if this waits until your person next looks" })),
       suggestion: Type.Optional(
         Type.Object(
-          { title: Type.String() },
+          { title: Type.String({ description: "The work, one line, as in suggest_task" }) },
           {
             additionalProperties: true,
             description:
@@ -167,13 +162,12 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       ),
     }),
     async execute(_id, params) {
-      return json(await host("notify_owner", params));
+      return json(await host("notify_user", params));
     },
   });
 
-  const reportRoutineIssue = defineTool({
-    name: "report_routine_issue",
-    label: "Report routine issue",
+  const reportProblem = defineTool({
+    name: "report_problem",
     description:
       "Report that this background routine is blocked and cannot finish reliably (missing sign-in or permission, environment/tool problem, upstream outage, ambiguous instructions, or time budget). Marks the run as `blocked`, keeps `$GOOKO_CURSOR_NEXT` uncommitted, and does not consume the daily notification limit.",
     parameters: Type.Object({
@@ -185,9 +179,9 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       retryable: Type.Optional(Type.Boolean({ description: "Whether the next scheduled run may succeed on its own without user action (default true)" })),
     }),
     async execute(_id, params) {
-      return json(await host("report_routine_issue", params));
+      return json(await host("report_problem", params));
     },
   });
 
-  return { read, manage, notifyOwner, reportRoutineIssue };
+  return { read, manage, notifyUser, reportProblem };
 }

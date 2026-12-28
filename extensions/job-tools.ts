@@ -1,10 +1,11 @@
 // Pi bridge tools for background commands (src/jobs/jobs.ts): the server runs them, so they outlive the turn, this Pi
 // process and Gooko's restarts, and their end wakes the conversation.
-import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { ToolResultGiven } from "../src/agent/tool-calls.ts";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
 import { waitForRoom } from "./command-room.ts";
+import { defineTool } from "./define-tool.ts";
 import { askUntil, type HostCall, type JsonWrap } from "./host.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
@@ -59,13 +60,12 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
   return [
     defineTool({
       name: "start_job",
-      label: "Start background command",
       description:
         "Run a shell command in the background and get on with other work, or end your turn: for builds, test suites, installs, downloads or anything that takes more than a minute or two, and for a dev server or watcher you leave running (notify: none). " +
         "Returns at once with its id and log_path; its output goes to that file as it comes (read it with read). When it ends you are told its exit code and last lines: with your next tool result if you are still working, else in a message. " +
         "It runs like bash (same shell, environment and folder), outlives this turn and Gooko's restarts, and is stopped at its time limit, by stop_job, or when this conversation is archived. " +
         "A command that needs secrets this conversation may use names them in `secrets`, as run_with_secrets does (for one longer than its 5 minutes): they are in its environment, and its log shows them redacted. " +
-        "Use bash for anything quick. To wait for something (CI, a dev server getting ready, a line in another job's log), start a job whose command loops until it happens or has failed, then end your turn (the message that it ended starts you again) or, for a few minutes at most, wait with job_status. Not for commands that wait for input. Only you can start one; a subagent cannot.",
+        "Use bash for anything quick. To wait for something (CI, a dev server getting ready, a line in another job's log), start a job whose command loops until it happens or has failed, then end your turn (the message that it ended starts you again) or, for a few minutes at most, wait with list_jobs. Not for commands that wait for input. Only you can start one; a subagent cannot.",
       parameters: Type.Object({
         command: Type.String({ description: "Shell command (bash -c), as you would give bash" }),
         description: Type.String({ description: "What it does in a few words, shown to your person (e.g. 'Run the test suite')" }),
@@ -74,12 +74,12 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
         secrets: Type.Optional(
           Type.Array(Type.String(), {
             maxItems: 8,
-            description: "Exact names of authorized secrets to put in its environment (as run_with_secrets; list_available_secrets shows them)",
+            description: "Exact names of authorized secrets to put in its environment (as run_with_secrets; list_secrets shows them)",
           }),
         ),
         notify: Type.Optional(
           Type.Union([Type.Literal("on_complete"), Type.Literal("on_failure"), Type.Literal("none")], {
-            description: "When its end wakes you: on_complete (default), on_failure (non-zero exit, time limit, lost), none (check with job_status)",
+            description: "When its end wakes you: on_complete (default), on_failure (non-zero exit, time limit, lost), none (check with list_jobs)",
           }),
         ),
       }),
@@ -91,8 +91,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       },
     }),
     defineTool({
-      name: "job_status",
-      label: "Check background commands",
+      name: "list_jobs",
       description:
         "Background commands started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
         "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
@@ -102,13 +101,12 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       }),
       async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
         const note = seconds && seconds > 0 ? await wait(host, ctx, id, seconds, signal) : undefined;
-        const status = await host<Record<string, unknown>>("job_status", { id, ...(callId.includes("/") ? {} : { callId }) });
+        const status = await host<Record<string, unknown>>("list_jobs", { id, ...(callId.includes("/") ? {} : { callId }) });
         return json(note ? { note, ...status } : status);
       },
     }),
     defineTool({
       name: "stop_job",
-      label: "Stop background command",
       description: "Stop a running background command and everything it started. Its log stays: read its log_path if you need what it printed.",
       parameters: Type.Object({
         id: Type.String({ description: "A job id from start_job" }),

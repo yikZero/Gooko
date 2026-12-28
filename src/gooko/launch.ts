@@ -41,7 +41,7 @@ export function buildAssistantsSummary(assistants: readonly AssistantInfo[], exc
   if (entries.length === 0) return "";
   const lines = entries.map((e) => `- ${e.id} (${e.name})${e.description ? ` — ${e.description}` : ""}`);
   const manageHint = isMainId(excludeConversationId) ? " You can also create or update the other assistants via save_assistant." : "";
-  return `${lines.join("\n")}\n(Each line: id (name). Use send_to_assistant to hand off or delegate tasks to another assistant, or get_assistant_digest to inspect its status/reply.${manageHint})`;
+  return `${lines.join("\n")}\n(Each line: id (name). Use send_to_assistant to hand off or delegate tasks to another assistant, or get_assistant to inspect its status/reply.${manageHint})`;
 }
 
 /** Whom a session can pass something on to (its `send_to_assistant`). */
@@ -140,26 +140,26 @@ function whereResultsGo(schedule: Pick<ScheduleInfo, "delivery" | "kind" | "unti
     const until = schedule.untilAt ? ` (until ${new Date(schedule.untilAt).toLocaleDateString("en-CA", { timeZone: schedule.timezone })})` : "";
     return [
       "- This is a follow-up: your person is waiting to hear whether the thing below has happened. Check it the way the instructions say (when watching for someone's reply, check other connected channels they use too, not only the original thread). Only look; change nothing.",
-      "- When it has happened, or there is news your person would want now, call `notify_owner` once with what you found and where you saw it (a link, ticket or output from this run; nothing you did not see in this run). That ends the follow-up.",
-      "- When you find it cannot be checked from here (a missing integration, sign-in or permission), call `notify_owner` and say so plainly. That ends it too, rather than looking in vain.",
-      `- Otherwise finish with one line on what you saw, without calling \`notify_owner\`: you will look again later${until}.`,
+      "- When it has happened, or there is news your person would want now, call `notify_user` once with what you found and where you saw it (a link, ticket or output from this run; nothing you did not see in this run). That ends the follow-up.",
+      "- When you find it cannot be checked from here (a missing integration, sign-in or permission), call `notify_user` and say so plainly. That ends it too, rather than looking in vain.",
+      `- Otherwise finish with one line on what you saw, without calling \`notify_user\`: you will look again later${until}.`,
     ];
   }
   if (delivery === "conversation") {
     return [
-      "- Your final reply is posted to your person's conversation as this routine's result: write it as the report itself, concise Markdown. Do not call `notify_owner`.",
+      "- Your final reply is posted to your person's conversation as this routine's result: write it as the report itself, concise Markdown. Do not call `notify_user`.",
       "- If there is nothing to report, say so in one line.",
     ];
   }
   if (delivery === "record") {
     return [
-      "- Nothing is sent to your person; your final reply is kept in the routine's run history. Finish with a concise summary. Do not call `notify_owner`.",
+      "- Nothing is sent to your person; your final reply is kept in the routine's run history. Finish with a concise summary. Do not call `notify_user`.",
     ];
   }
   return [
-    "- Call `notify_owner` only for concrete, actionable results worth reading (each one notifies your person); `wake: true` when the target conversation should act on it now, otherwise it is a note for its next turn." +
+    "- Call `notify_user` only for concrete, actionable results worth reading (each one notifies your person); `wake: true` when the target conversation should act on it now, otherwise it is a note for its next turn." +
       TIME_SENSITIVE_JUDGMENT,
-    "- If there is nothing noteworthy or no action needed, finish with a 1-sentence summary without calling `notify_owner`.",
+    "- If there is nothing noteworthy or no action needed, finish with a 1-sentence summary without calling `notify_user`.",
   ];
 }
 
@@ -411,8 +411,8 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         : undefined,
       ...routineDeliveryRules(schedule),
       schedule?.kind === "watch"
-        ? "- For a temporary failure (upstream outage, network error, or time budget), call `report_routine_issue` so the follow-up retries next time instead of ending."
-        : "- If a missing sign-in, permission, environment problem, upstream outage, or time budget blocks a reliable check, call `report_routine_issue` instead of guessing or ending quietly.",
+        ? "- For a temporary failure (upstream outage, network error, or time budget), call `report_problem` so the follow-up retries next time instead of ending."
+        : "- If a missing sign-in, permission, environment problem, upstream outage, or time budget blocks a reliable check, call `report_problem` instead of guessing or ending quietly.",
       language ? `- Your person's language: ${language}.` : undefined,
     ]
       .filter(Boolean)

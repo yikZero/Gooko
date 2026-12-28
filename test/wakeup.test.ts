@@ -278,7 +278,7 @@ test("replays the 8-turn incident + manual demo stop: wakes drop to only the 2 d
   if (d.wake) wakes += 1;
   assert.equal(d.wake, false);
 
-  // 4. 21:27 owner chats AND assistant steers mid-run (re-arming followUp via send_to_session) -> wake #2
+  // 4. 21:27 owner chats AND assistant steers mid-run (re-arming followUp via send_to_task) -> wake #2
   followUp = true;
   d = evaluateSessionSettlement({
     ownerConversation: MAIN,

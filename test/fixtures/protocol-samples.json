@@ -2088,7 +2088,7 @@
             "callId": "step-2",
             "name": "note_project",
             "args": {
-              "project": "acme-app",
+              "id": "acme-app",
               "note": "Postgres listens on 5433."
             },
             "step": {

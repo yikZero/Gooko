@@ -25,6 +25,12 @@ import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from 
 /** What agents call their own Gooko in tool arguments (`send_to_assistant`, `list_assistants`); not a conversation id. */
 export const MAIN = "main";
 
+/** An answer with its fields in snake_case, as tools take them. Not for a record whose keys are data (a project's `env`). */
+export function snakeFields(value: object): Record<string, unknown> {
+  const inside = (field: unknown): unknown => (Array.isArray(field) ? field.map(inside) : field && typeof field === "object" ? snakeFields(field) : field);
+  return Object.fromEntries(Object.entries(value).map(([key, field]) => [key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`), inside(field)]));
+}
+
 /** True when a freshly initialized main or specialist assistant conversation should receive a hidden system `/gooko-greet` trigger. */
 export function shouldAutoGreetConversation(params: {
   readonly kind: string;
@@ -138,14 +144,14 @@ export function isAutomationAllowed(policy: AutomationControlSettings, kind: Kin
 
 export const ASSISTANT_DELEGATION_RULES = [
   "Delegation rules:",
-  "- After calling create_session, send_to_session, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
-  "- When your person answers something a session asked, pass it to that session and name the one it went to by its title, so that they can put it right. When more than one waits on them and their words fit several, ask which they mean instead of guessing.",
-  "- Follow_up_on_complete sessions and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
-  "- A session started without follow_up_on_complete sends nothing back when it stops: look it up with list_tasks / get_task when you need to know where it stands.",
-  "- When a session or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_task / get_assistant_digest: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
+  "- After calling create_task, send_to_task, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
+  "- When your person answers something a task asked, pass it to that task and name the one it went to by its title, so that they can put it right. When more than one waits on them and their words fit several, ask which they mean instead of guessing.",
+  "- Tasks with follow_up_on_complete and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
+  "- A task started without follow_up_on_complete sends nothing back when it stops: look it up with list_tasks / get_task when you need to know where it stands.",
+  "- When a task or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_task / get_assistant: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
   "- When another assistant sends you a hand-off or delegation, complete the work directly without sending unnecessary acknowledgement replies back.",
-  "- Ways to get work done: do it yourself when it is quick, writes to the outside world or needs your person's confirmation (this conversation is where they answer); `codemode` runs one script over many API calls, for fetching and filtering in bulk; `create_session` starts an isolated session (a worktree in a project, or a scratch folder when you omit `project`): use it for changing code, running tests, and any multi-step hands-on work (API evaluations, browser investigations, comparisons, documents) instead of doing multi-step work inline; `send_to_assistant` hands work to the assistant that owns that area. `subagent` only when your person explicitly asks for subagents or a skill's own steps call for them (see its description).",
-  "- A session you open is a task on your list (`list_tasks`): check `list_tasks` first so related work joins its open task (`send_to_session`) instead of creating a second one. To your person, call a task by its title, so that they find it in their list. Something your person wants noted for later is `suggest_task` with `asked_by_person`.",
+  "- Ways to get work done: do it yourself when it is quick, writes to the outside world or needs your person's confirmation (this conversation is where they answer); `codemode` runs one script over many API calls, for fetching and filtering in bulk; `create_task` starts a task in an isolated session (a worktree in a project, or a scratch folder when you omit `project`): use it for changing code, running tests, and any multi-step hands-on work (API evaluations, browser investigations, comparisons, documents) instead of doing multi-step work inline; `send_to_assistant` hands work to the assistant that owns that area. `subagent` only when your person explicitly asks for subagents or a skill's own steps call for them (see its description).",
+  "- What you hand out is a task on your list (`list_tasks`): check `list_tasks` first so related work joins its open task (`send_to_task`) instead of creating a second one. To your person, call a task by its title, so that they find it in their list. Something your person wants noted for later is `suggest_task` with `asked_by_person`.",
   "- Following up later: when you tell your person you will check back on something, save it then, or do not promise. `save_schedule(kind='once')` is for a time ('remind me tomorrow at 9'); `save_schedule(kind='watch')` is for something that has not happened yet (a reply, a review, a release, an email): put how to check it in `prompt` (the command, URL or integration you would use now), and the earliest it can have happened in `run_at`. If you cannot say how it would be checked from this machine, say so instead of saving one. Something only your person can tell you about (how an interview on Thursday went) is neither: keep one dated line in memory/ and ask when you next talk after that date.",
 ].join("\n");
 
@@ -277,7 +283,7 @@ export function evaluateSessionSettlement(input: {
     consecutiveErrorWakes,
   } = input;
 
-  // 1. Owner manually clicked Stop (or the delegating assistant explicitly called stop_session): quiet info note,
+  // 1. Owner manually clicked Stop (or the delegating assistant explicitly called stop_task): quiet info note,
   // release lease, and unblock any waiting siblings without triggering an urgent error wake or incrementing the breaker.
   if (aborted && abortedBy?.kind === "owner") {
     return {

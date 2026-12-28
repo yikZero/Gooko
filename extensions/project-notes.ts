@@ -1,7 +1,7 @@
 // Pi bridge tool for adding and replacing durable project-scoped notes (`~/.gooko/projects/<id>/memory/notes.md`).
 
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 const NOTE_PROJECT_DESCRIPTION =
@@ -27,7 +27,6 @@ export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: 
   if (options?.isSession) {
     return defineTool({
       name: "note_project",
-      label: "Note project",
       description: NOTE_PROJECT_DESCRIPTION,
       parameters: Type.Object(NOTE),
       async execute(_id, params) {
@@ -37,10 +36,9 @@ export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: 
   }
   return defineTool({
     name: "note_project",
-    label: "Note project",
     description: NOTE_PROJECT_DESCRIPTION,
     parameters: Type.Object({
-      project: Type.String({ description: "Project id (see <gooko-projects>)" }),
+      id: Type.String({ description: "The project's id (see <gooko-projects>)" }),
       ...NOTE,
     }),
     async execute(_id, params) {

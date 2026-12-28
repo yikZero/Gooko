@@ -371,3 +371,20 @@ included.
 
 Size on 24 made-up tasks, 10 of them finished: 12,500 characters before, and 2,700 more for `list_sessions`; 6,850 now,
 3,000 for only what waits on the person. No model run.
+
+### 2026-12-28: one standard for the tools' names and fields
+
+`docs/tools.md` says how a tool is named and what it takes and answers, and `test/tool-rules.test.ts` holds it. The tools
+said session and task, routine and schedule, owner and person for the same things, and the thing a tool is about was
+`session`, `task`, `project`, `assistant`, `target` or `id`.
+
+- Renamed: `create_session` → `create_task`, `send_to_session` → `send_to_task`, `stop_session` → `stop_task`,
+  `get_assistant_digest` → `get_assistant`, `job_status` → `list_jobs`, `list_available_secrets` → `list_secrets`,
+  `notify_owner` → `notify_user`, `report_routine_issue` → `report_problem`. A call under an old name is answered with the
+  new one.
+- The thing a tool is about is `id` everywhere. `keepWorking`, `multiSelect`, `suggestedScope`, `timeoutSec`, `timeout_s`
+  and the fields of `oauth` are `snake_case` with their unit; `get_project` answers in the words `save_project` takes.
+- `create_task` says that work starts at once and `stop_task` that the task stays open: beside `suggest_task` and
+  `close_task` the names alone could be mixed up.
+
+No model run.

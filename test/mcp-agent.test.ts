@@ -92,7 +92,11 @@ test("credentials never go into the config as text; an update keeps what it leav
   assert.deepEqual(merged.oauth, { clientId: "id", clientSecret: "!security find-generic-password -s svc -a S -w", scope: "read" });
   // OAuth with a saved client secret.
   const oauth = agentMcpInput(
-    { name: "gmail", url: "https://gmailmcp.googleapis.com/mcp/v1", oauth: { clientId: "id", clientSecret: { secret: "GMAIL_SECRET" }, callbackPort: 8765 } },
+    {
+      name: "gmail",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      oauth: { client_id: "id", client_secret: { secret: "GMAIL_SECRET" }, callback_port: 8765 },
+    },
     undefined,
     "svc",
     has(["GMAIL_SECRET"]),
@@ -380,7 +384,7 @@ test("save_mcp_server writes the person's own layer and the file Pi reads, relau
       url: "https://mcp.cloudflare.com/mcp",
       headers: { Authorization: { secret: "CF", prefix: "Bearer " } },
       hidden_tools: ["submit_feedback"],
-      in_sessions: false,
+      in_tasks: false,
       resume: true,
     })) as { saved: Record<string, unknown>; note: string };
     const own = JSON.parse(readFileSync(join(personDir(home, TEST_USER), "mcp", "mcp.json"), "utf8"));

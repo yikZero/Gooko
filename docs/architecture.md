@@ -135,7 +135,7 @@ of asking a model.
   shows as finished, its process may end, and the card stays open. When the question was all that was left to do, the
   call stays open in the conversation's store and the answer, however late, is still its result: the same turn goes on
   (`src/agent/rests.ts`). When something else comes first, or other calls of the round still run, the call returns
-  `terminate: true` like the others, and an answer after that starts a new turn. With `keepWorking` the call does not
+  `terminate: true` like the others, and an answer after that starts a new turn. With `keep_working` the call does not
   wait at all: the agent goes on with what does not depend on the answer, any number of such cards stay open, and each
   answer is steered into the running turn or starts one. No answer is ever assumed for a person. Stop cancels open
   `question`/`update` items, and a restart keeps `question`/`secret` while retiring `update`. Input-vs-attention rules
@@ -149,7 +149,7 @@ of asking a model.
   sources into one custom-message turn; unpersisted claims release on `send_message` error, settle, process exit, or
   boot reconciliation. A background command that ends while a turn runs does not wait for that: the turn's next tool
   result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
-  with `job_status` (`wait_seconds`, `src/jobs/wait.ts`).
+  with `list_jobs` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
   running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which
@@ -157,7 +157,7 @@ of asking a model.
   that do not wake (a session failed to start, a stop it was waiting on) wait for the person's next message. A note on
   how a run ended also carries a card for the person, a line that opens on the run's reply with the pictures the reply
   shows under it, so the assistant says only what they need without opening it (`src/sessions/result-cards.ts`). Notes are brought up to date
-  when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_session` holds a
+  when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_task` holds a
   message once to show what the person said there (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the
   built-in daily routines).
 - **Settle check** (opt-in, each person's own `settleCheck` switch, Settings → Memory & tasks): before a session's run that
