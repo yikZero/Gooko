@@ -58,6 +58,7 @@ import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
 import type { Failure } from "./requestError.ts";
+import { sameRows } from "./sameRows.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -692,8 +693,8 @@ export class GookoClient {
 
   /** One that is open and leaves the list (its folder was put away, its assistant removed) keeps saying what it was. */
   #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
-    this.tasks = board.tasks ?? [];
-    this.suggestions = board.suggestions ?? [];
+    this.tasks = sameRows(this.tasks, board.tasks ?? []);
+    this.suggestions = sameRows(this.suggestions, board.suggestions ?? []);
     this.taskCounts = board.taskCounts ?? NO_TASKS;
   }
 
@@ -703,7 +704,7 @@ export class GookoClient {
       if (!listed.has(was.id) && this.#subscribed.has(was.id))
         this.#update(was.id, (view) => ({ ...view, info: { ...was, setup: "archived", running: false } }));
     }
-    this.conversations = [...next];
+    this.conversations = sameRows(this.conversations, next);
   }
 
   #emit(): void {
@@ -851,8 +852,8 @@ export class GookoClient {
           Boolean(prevProto && message.host?.protocol && prevProto !== message.host.protocol);
         for (const f of ["conversations", "projects", "assistants", "tasks", "host", "self", "onlineDevices", "drafts"] as const) this.#liveFields.add(f);
         this.#setConversations(message.conversations);
-        this.projects = message.projects;
-        this.assistants = message.assistants ?? [];
+        this.projects = sameRows(this.projects, message.projects);
+        this.assistants = sameRows(this.assistants, message.assistants ?? []);
         this.#setTasks(message);
         this.hostInfo = message.host;
         this.selfInfo = message.self;
@@ -893,13 +894,14 @@ export class GookoClient {
         this.conversations = withChanged(this.conversations, message.conversations);
         this.#emit();
         return;
-      // A list of the person's, sent whole whenever it changes.
+      // A list of the person's, sent whole whenever it changes. The rows that did not change stay the same objects
+      // (sameRows.ts): only what shows the others is drawn again.
       case "projects":
       case "assistants":
       case "tasks":
         this.#liveFields.add(message.t);
-        if (message.t === "projects") this.projects = message.projects;
-        else if (message.t === "assistants") this.assistants = message.assistants;
+        if (message.t === "projects") this.projects = sameRows(this.projects, message.projects);
+        else if (message.t === "assistants") this.assistants = sameRows(this.assistants, message.assistants);
         else this.#setTasks(message);
         this.#emit();
         return;

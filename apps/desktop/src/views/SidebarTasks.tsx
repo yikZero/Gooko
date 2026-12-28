@@ -2,13 +2,12 @@
 // its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
 // What is set aside is on the inbox page, as what is done is: it comes back here by itself.
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 import { WithDot } from "@/components/ui/Dot";
 import { IconButton } from "@/components/ui/IconButton";
-import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconDotGrid1x3Horizontal, IconFolder1, IconFolderAddRight, IconFolderOpen, IconPlusLarge } from "@/icons/central";
+import { IconFolder1, IconFolderAddRight, IconFolderOpen } from "@/icons/central";
 import { folderHoverMarker, projectsSectionMarker, sessionRowMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
 import type { TaskInfo } from "../../../../src/protocol.ts";
@@ -21,7 +20,8 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
 import { styles } from "./Sidebar.styles.ts";
-import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
+import { ProjectRowActions, TaskRowMenu } from "./SidebarRowMenus.tsx";
+import type { TaskMenuHandlers } from "./tasks/sidebarMenus.ts";
 import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
 import { ALERT_TONE, TaskMark } from "./tasks/TaskRow.tsx";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
@@ -89,19 +89,7 @@ export function SidebarTasks({
       return unfolded.emptyIn;
     });
 
-  const rowMenu = (id: string, name: string, items: MenuItem[]) => (
-    <DropdownMenu
-      aria-label={t("nav.rowMenu", { name })}
-      align="end"
-      onOpenChange={(isOpen) => setOpenMenu((prev) => (isOpen ? id : prev === id ? null : prev))}
-      items={items}
-      trigger={({ triggerProps }) => (
-        <Tooltip content={t("session.more")} side="top">
-          <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("nav.rowMenu", { name })} title="" {...triggerProps} />
-        </Tooltip>
-      )}
-    />
-  );
+  const onMenuOpen = useCallback((id: string, isOpen: boolean) => setOpenMenu((prev) => (isOpen ? id : prev === id ? null : prev)), []);
 
   const selected = page.kind === "conversation" ? page.id : undefined;
   const sessionOf = new Map(conversations.filter((c) => c.kind === "session").map((c) => [c.id, c]));
@@ -210,7 +198,7 @@ export function SidebarTasks({
               <Spinner size={12} />
             </span>
           )}
-          {rowMenu(task.id, task.title, taskMenuItems(t, task, session, menu))}
+          <TaskRowMenu task={task} session={session} menu={menu} onOpen={onMenuOpen} />
         </span>
       </div>
     );
@@ -268,19 +256,13 @@ export function SidebarTasks({
           )}
           {project && (
             <span {...stylex.props(styles.folderActions, holdsCurrent && styles.folderActionsCurrent, menuOpen && styles.folderActionsOpen)}>
-              <Tooltip content={t("tasks.new")} side="top">
-                <IconButton icon={IconPlusLarge} size="sm" label={t("tasks.new")} title="" onClick={() => onNewTask(project.id)} />
-              </Tooltip>
-              <DropdownMenu
-                aria-label={t("nav.projectMenu", { project: title })}
-                align="end"
-                onOpenChange={(isOpen) => setOpenMenu((prev) => (isOpen ? id : prev === id ? null : prev))}
-                items={projectMenuItems(t, project, { isLocal, onEditProject, onRevealInFinder })}
-                trigger={({ triggerProps }) => (
-                  <Tooltip content={t("nav.projectMenu", { project: title })} side="top">
-                    <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("nav.projectMenu", { project: title })} title="" {...triggerProps} />
-                  </Tooltip>
-                )}
+              <ProjectRowActions
+                project={project}
+                isLocal={isLocal}
+                onNewTask={onNewTask}
+                onEditProject={onEditProject}
+                onRevealInFinder={onRevealInFinder}
+                onOpen={onMenuOpen}
               />
             </span>
           )}
