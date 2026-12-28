@@ -1,11 +1,18 @@
 import SwiftUI
 
-/// How a small capsule in a row or a card looks: gray, or filled with ink for the one that goes ahead.
+/// How a small capsule in a row or a card looks: gray, filled with ink for the one that goes ahead, or in red words for
+/// the one that destroys something.
 enum PillLook {
-    case quiet, ink
+    case quiet, ink, danger
 
     var fill: Color { self == .ink ? Color(uiColor: ChatPalette.composerActionFill) : Color(.tertiarySystemFill) }
-    var label: Color { self == .ink ? Color(uiColor: ChatPalette.composerActionIcon) : .primary }
+    var label: Color {
+        switch self {
+        case .quiet: .primary
+        case .ink: Color(uiColor: ChatPalette.composerActionIcon)
+        case .danger: Color(uiColor: Palette.danger)
+        }
+    }
 }
 
 extension View {
