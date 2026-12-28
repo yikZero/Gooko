@@ -976,7 +976,6 @@
 "tasks.done.earlier" = "Earlier";
 "tasks.done.failed" = "Couldn’t load finished tasks";
 "share.title" = "Choose an assistant";
-"share.hint" = "It goes in the input box. Nothing is sent until you send it.";
 "share.saved" = "Added to %@’s input box";
 "share.savedHint" = "Open Gooko to look it over and send it";
 "share.failed" = "Couldn’t read what was shared";

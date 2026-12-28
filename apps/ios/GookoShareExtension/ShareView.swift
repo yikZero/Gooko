@@ -4,94 +4,131 @@ import UIKit
 /// The share sheet's page: every assistant, one tap each.
 struct ShareView: View {
     let model: ShareModel
+    let place: SharePlace
     let onCancel: () -> Void
 
     var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle(L10n.t("share.title"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if case .saved = model.phase {
-                        ToolbarItem(placement: .confirmationAction) {
-                            // Ink, as the app's own buttons: an extension does not get the app's accent.
-                            Button(L10n.t("common.done")) { model.finish() }
-                                .tint(Color(uiColor: .label))
-                                .foregroundStyle(Color(uiColor: .systemBackground))
-                        }
-                    } else {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(L10n.t("common.cancel"), action: onCancel)
-                        }
-                    }
-                }
+        if place.coversScreen {
+            ShareCard(title: title, isReady: place.isReady, onClosed: close) { content }
+        } else {
+            VStack(spacing: 0) {
+                ShareHeader(title: title, onClose: close)
+                ScrollView { content }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .background(Color(uiColor: .systemBackground))
         }
+    }
+
+    private var isChoosing: Bool { model.phase == .choosing && !model.assistants.isEmpty }
+
+    private var title: String? { isChoosing ? L10n.t("share.title") : nil }
+
+    private func close() {
+        if case .saved = model.phase { model.finish() } else { onCancel() }
     }
 
     @ViewBuilder
     private var content: some View {
         switch model.phase {
         case .saved(let name):
-            ContentUnavailableView(
-                L10n.t("share.saved", name), systemImage: "checkmark.circle",
-                description: Text(L10n.t("share.savedHint")))
+            message("checkmark.circle", L10n.t("share.saved", name), hint: L10n.t("share.savedHint"))
         case .failed:
-            ContentUnavailableView(L10n.t("share.failed"), systemImage: "exclamationmark.circle")
+            message("exclamationmark.circle", L10n.t("share.failed"))
         case .choosing where model.assistants.isEmpty:
-            ContentUnavailableView(
-                L10n.t("share.noAssistants"), systemImage: "bubble.left.and.bubble.right",
-                description: Text(L10n.t("share.noAssistantsHint")))
+            message(
+                "bubble.left.and.bubble.right", L10n.t("share.noAssistants"), hint: L10n.t("share.noAssistantsHint"))
         case .choosing:
-            assistantList
+            VStack(spacing: 20) {
+                if model.unreadable > 0 {
+                    Text(L10n.plural("share.unreadable", count: model.unreadable))
+                        .font(GookoFont.meta)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                }
+                AssistantGrid(assistants: model.assistants, chosen: model.chosen, onChoose: model.choose)
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 12)
         }
     }
 
-    private var assistantList: some View {
-        List {
-            Section {
-                ForEach(model.assistants) { assistant in
-                    Button {
-                        model.choose(assistant)
-                    } label: {
-                        row(assistant)
-                    }
-                    .foregroundStyle(.primary)
-                }
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if model.unreadable > 0 {
-                        Text(L10n.plural("share.unreadable", count: model.unreadable))
-                            .foregroundStyle(.primary)
-                    }
-                    Text(L10n.t("share.hint"))
-                }
-                .font(GookoFont.meta)
+    /// Not `ContentUnavailableView`, which takes all the height there is: the card is as high as its contents.
+    private func message(_ systemImage: String, _ text: String, hint: String? = nil) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(GookoFont.hero)
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(GookoFont.bodySemibold)
+            if let hint {
+                Text(hint)
+                    .font(GookoFont.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
-        .disabled(model.chosen != nil)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 32)
+        .padding(.bottom, 16)
+    }
+}
+
+/// The assistants side by side, a picture over a name. Up to four share the row's width evenly.
+private struct AssistantGrid: View {
+    let assistants: [SharedAssistant]
+    let chosen: String?
+    let onChoose: (SharedAssistant) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var columns: Int { min(typeSize.isAccessibilitySize ? 2 : 4, assistants.count) }
+
+    var body: some View {
+        Grid(horizontalSpacing: 0, verticalSpacing: 20) {
+            ForEach(Array(stride(from: 0, to: assistants.count, by: columns)), id: \.self) { first in
+                GridRow {
+                    ForEach(assistants[first..<min(first + columns, assistants.count)]) { assistant in
+                        Button {
+                            onChoose(assistant)
+                        } label: {
+                            cell(assistant)
+                        }
+                        .buttonStyle(.borderless)
+                        .opacity(chosen == nil || chosen == assistant.id ? 1 : 0.4)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(chosen == nil)
+        .animation(.easeOut(duration: 0.15), value: chosen)
     }
 
-    private func row(_ assistant: SharedAssistant) -> some View {
-        HStack(spacing: 12) {
+    private func cell(_ assistant: SharedAssistant) -> some View {
+        VStack(spacing: 8) {
             avatar(assistant)
             Text(assistant.name)
-                .font(GookoFont.body)
+                .font(GookoFont.meta)
+                .foregroundStyle(Color(uiColor: .label))
                 .lineLimit(1)
-            Spacer(minLength: 8)
-            if model.chosen == assistant.id {
-                ProgressView()
-            }
+                .padding(.horizontal, 4)
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
 
     private func avatar(_ assistant: SharedAssistant) -> some View {
         Color.clear
-            .frame(width: 40, height: 40)
+            .frame(width: 60, height: 60)
             .overlay {
                 if let image = UIImage(data: assistant.avatar) {
                     Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if chosen == assistant.id {
+                    Color.black.opacity(0.4)
+                    ProgressView().tint(.white)
                 }
             }
             .clipShape(Circle())
