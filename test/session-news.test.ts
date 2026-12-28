@@ -561,6 +561,10 @@ test("work handed out during the person's turn carries their own words; work beg
   assert.equal(personSaidThisTurn(store, TEST_MAIN), undefined, "nothing said yet");
   store.appendEntries(TEST_MAIN, [user(asked, t0), working(t0 + 1000)]);
   assert.equal(personSaidThisTurn(store, TEST_MAIN), asked, "the turn they began is still running");
+  const cutShort = { ...reply("Let me look.", t0 + 1500), id: `g${++n}` };
+  Object.assign(cutShort.message, { diagnostics: [{ type: "gave_way", timestamp: t0 }] });
+  store.appendEntries(TEST_MAIN, [cutShort]);
+  assert.equal(personSaidThisTurn(store, TEST_MAIN), asked, "an answer that gave way did not end it");
   assert.equal(
     briefWithPersonWords("Fix the save button on the settings page in Safari. Do not touch styles.", personWords(store, TEST_MAIN, undefined).said),
     [

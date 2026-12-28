@@ -6,7 +6,7 @@
 
 import type { PreparedCommand } from "./conversation-input.ts";
 import { buildTrackedQueuedItem, publicMessage, type TrackedQueuedItem } from "./conversation-queue.ts";
-import type { Command, HandoffMessage, ServerMessage } from "./protocol.ts";
+import type { Command, HandoffMessage, QueueMode, ServerMessage } from "./protocol.ts";
 
 type MessageCommand = Exclude<Command, { readonly type: "abort" }>;
 
@@ -15,6 +15,8 @@ interface Held {
   readonly mode: HandoffMessage["mode"];
   /** Pi started a run with it: it leaves once that run's user message is stored. */
   started: boolean;
+  /** The agent took it from its queue to read it: the queue shows it until it is stored. */
+  taken?: true;
   /** Its sender was told it is accepted before Pi had it: it no longer keeps the message. */
   answered: boolean;
 }
@@ -23,12 +25,12 @@ export class Handoff {
   #held: Held[] = [];
   readonly #waiters = new Set<() => void>();
 
-  /** The command as Pi gets it (its prompt text) and as a queue shows it. */
-  static track(key: string, command: MessageCommand, prepared: PreparedCommand, fromPerson = false): TrackedQueuedItem {
+  /** The command as Pi gets it (its prompt text) and as a queue shows it. `midTurn`: where a `prompt` waits while a turn runs. */
+  static track(key: string, command: MessageCommand, prepared: PreparedCommand, fromPerson = false, midTurn: QueueMode = "follow_up"): TrackedQueuedItem {
     return buildTrackedQueuedItem({
       commandKey: key,
       // An answer joins the turn that runs at its next step: what waits for it there need not wait for the end.
-      mode: command.type === "steer" || command.type === "answer" ? "steer" : "follow_up",
+      mode: command.type === "answer" ? "steer" : command.type === "prompt" ? midTurn : command.type,
       rawMessage: prepared.rawMessage,
       originalMessage: prepared.displayText,
       files: prepared.files,
@@ -45,8 +47,7 @@ export class Handoff {
   }
 
   /** `busy`: a run is going or starting, so this one is queued (or steered in) rather than starting one. */
-  add(key: string, command: MessageCommand, prepared: PreparedCommand, busy: boolean, fromPerson = false): void {
-    const item = Handoff.track(key, command, prepared, fromPerson);
+  add(item: TrackedQueuedItem, busy: boolean): void {
     // Behind another message Gooko holds, it queues too: that one starts the run.
     const queues = busy || this.#held.length > 0;
     this.#held.push({ item, mode: queues ? item.mode : "prompt", started: false, answered: false });
@@ -84,6 +85,18 @@ export class Handoff {
     return back.map((held) => held.item);
   }
 
+  /** The agent took it from its queue: it stays there for the clients until it is stored, a moment later. */
+  took(item: TrackedQueuedItem): void {
+    const held = this.#held.find((one) => one.item.commandKey === item.commandKey);
+    if (held) Object.assign(held, { item, started: true, taken: true });
+    else this.#held.push({ item, mode: item.mode, started: true, answered: false, taken: true });
+  }
+
+  /** What the agent has taken and not stored yet, oldest first: they stand before what waits in its queue. */
+  get taken(): TrackedQueuedItem[] {
+    return this.#held.filter((held) => held.taken).map((held) => held.item);
+  }
+
   /** The messages of these commands were stored. True if any left. */
   landed(keys: readonly string[]): boolean {
     const before = this.#held.length;
@@ -105,7 +118,7 @@ export class Handoff {
   /** As clients see them; one Pi reported queued meanwhile shows in the queue instead. */
   toPublic(queued: readonly { readonly id: string }[]): HandoffMessage[] {
     return this.#held
-      .filter((held) => !queued.some((item) => item.id === held.item.id))
+      .filter((held) => !held.taken && !queued.some((item) => item.id === held.item.id))
       .slice(0, 20)
       .map(({ item, mode }) => ({ ...publicMessage(item), key: item.commandKey, mode }));
   }

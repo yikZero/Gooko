@@ -4,6 +4,8 @@
 // - notes about a session the person has talked to since, which are no longer what to act on when they arrive;
 // - what the session itself sends an assistant to act on (`send_to_assistant`); an @ in its reply only shows a name.
 
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { gaveWay } from "../agent/giving-way.ts";
 import { type FileRefRow, toFileObject } from "../files/types.ts";
 import { projectUserText } from "../files/user-entry.ts";
 import { coalesceNotes, formatNotes } from "../gooko/helpers.ts";
@@ -140,10 +142,10 @@ function thisTurnMessage(store: Store, conversation: string): EntryRow | undefin
   if (!newest || ownerMessages([newest]).length === 0) return undefined;
   const since = store.entriesAfter(conversation, newest.seq, 500);
   if (since.length >= 500) return undefined;
-  // An assistant message that did not stop to call a tool ended the turn their message began. So did notes or a
+  // An assistant message that did not stop to call a tool, nor for a message they wrote meanwhile, ended the turn their message began. So did notes or a
   // routine's result that woke the assistant after it (that turn may have had no reply, when its run broke off).
   const ended = since.some((row) => {
-    const entry = row.entry as { type?: string; customType?: string; details?: { mode?: string }; message?: { role?: string; stopReason?: string } };
+    const entry = row.entry as { type?: string; customType?: string; details?: { mode?: string }; message?: Partial<AssistantMessage> };
     // Notes that came along with their message (mode "idle") are part of the turn it began.
     if (entry?.type === "custom_message")
       return (
@@ -152,7 +154,7 @@ function thisTurnMessage(store: Store, conversation: string): EntryRow | undefin
         entry.customType === "gooko-job" ||
         entry.customType === "gooko-pr-follow"
       );
-    return entry?.type === "message" && entry.message?.role === "assistant" && entry.message.stopReason !== "toolUse";
+    return entry?.type === "message" && entry.message?.role === "assistant" && entry.message.stopReason !== "toolUse" && !gaveWay(entry.message);
   });
   return ended ? undefined : newest;
 }

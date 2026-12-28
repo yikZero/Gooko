@@ -184,6 +184,25 @@ test("a Stop while the queue is being changed gives back what the change left wa
   }
 });
 
+test("a long message taken out of the queue comes back whole", async () => {
+  const { host, store, frames } = fakeHost("host-take-back");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const message = "words ".repeat(2000).trim();
+    await host.command("k2", "c1", { type: "follow_up", message }, device, undefined, true);
+    const [item] = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
+    const { removed } = await host.updateQueue("c1", { action: "delete", itemId: item!.id });
+    assert.deepEqual(
+      removed?.map(({ text }) => text),
+      [message],
+    );
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("a message edited just before a Stop comes back as it was edited", async () => {
   const { host, store, frames } = fakeHost("host-stop-edited");
   try {

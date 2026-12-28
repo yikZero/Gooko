@@ -1,4 +1,4 @@
-// Stop: ends a conversation's turn and gives the person their waiting messages back (docs/guardrails/runs-and-attention.md, I16).
+// Stop: ends a conversation's turn and gives the person their waiting messages back (docs/guardrails/waiting-messages.md, I1).
 import { type AgentProcess, NoAnswer } from "./agent/process.ts";
 import { type ClientLanguage, errorText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS } from "./command-refusals.ts";

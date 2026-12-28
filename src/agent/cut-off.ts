@@ -56,6 +56,15 @@ export function cutOffResults(messages: readonly AgentMessage[]): EntryDraft[] {
   });
 }
 
+/** What the model reads when its answer gave way to a message that was withdrawn before it got it. */
+export const takenBackNote = (): CustomMessage => ({
+  role: "custom",
+  customType: "gooko-go-on",
+  content: "[Gooko] Your answer was cut short for a message that your person has taken back. Go on from where you were.",
+  display: false,
+  timestamp: Date.now(),
+});
+
 /** What the model reads before it goes on, for the `time`th time in this turn. */
 export function goOnNote(time: number): CustomMessage {
   const lines = [

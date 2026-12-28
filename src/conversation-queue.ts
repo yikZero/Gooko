@@ -176,6 +176,9 @@ export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mod
   };
 }
 
+/** One taken out of the queue: the device that did so may put it where messages are written. */
+export const wholeMessage = (item: TrackedQueuedItem): QueuedMessage => ({ ...publicMessage(item), text: item.text, mode: item.mode });
+
 /** Public wire projection of queued items. */
 export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessage[] {
   return items.slice(0, 50).map((item) => ({ ...publicMessage(item), mode: item.mode }));

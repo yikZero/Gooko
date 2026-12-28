@@ -93,7 +93,7 @@ test("the model gets the brief and the words as one text; people get them apart,
 
 test("a message still on its way is drawn as the stored one will be", () => {
   const handoff = new Handoff();
-  handoff.add("k1", { type: "prompt", message: BRIEF }, prepare("k1", SAID), false);
+  handoff.add(Handoff.track("k1", { type: "prompt", message: BRIEF }, prepare("k1", SAID)), false);
   const [waiting] = handoff.toPublic([]);
   const drawn = sendingEntry(waiting!);
   assert.ok(drawn.kind === "user");

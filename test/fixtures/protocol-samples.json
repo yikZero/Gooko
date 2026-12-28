@@ -312,6 +312,7 @@
           "name": "Alice",
           "role": "owner"
         },
+        "midTurn": "steer",
         "deviceName": "iPhone",
         "isLocal": false,
         "platform": "ios",
@@ -678,6 +679,13 @@
     "message": {
       "t": "badge",
       "badge": 3
+    }
+  },
+  {
+    "name": "mid_turn",
+    "message": {
+      "t": "mid_turn",
+      "mode": "follow_up"
     }
   },
   {

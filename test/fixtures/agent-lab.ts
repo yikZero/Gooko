@@ -26,6 +26,9 @@ export interface Reply {
   readonly tokens?: number;
   /** It never ends by itself. */
   readonly hangs?: true;
+  /** What it has written before it hangs, and how to have it write more. */
+  readonly soFar?: AssistantMessage["content"];
+  readonly writes?: (more: (text: string) => void) => void;
 }
 
 const usage = (input: number): AssistantMessage["usage"] => ({
@@ -125,7 +128,22 @@ export async function agentLab(options: {
               const give = (given: Reply) => {
                 if (request?.signal?.aborted) return;
                 const message = answer(given);
-                if (given.hangs) return;
+                if (given.hangs) {
+                  if (!given.soFar) return;
+                  const partial = { ...message, content: structuredClone(given.soFar) };
+                  stream.push({ type: "start", partial: { ...partial, content: [] } });
+                  const last = partial.content.at(-1);
+                  const update = (delta: string) => {
+                    const at = { contentIndex: partial.content.length - 1, delta, partial: { ...partial, content: structuredClone(partial.content) } };
+                    stream.push({ type: last?.type === "thinking" ? "thinking_delta" : last?.type === "toolCall" ? "toolcall_delta" : "text_delta", ...at });
+                  };
+                  update("");
+                  given.writes?.((text) => {
+                    if (last?.type === "text") last.text += text;
+                    update(text);
+                  });
+                  return;
+                }
                 if (given.error) stream.push({ type: "error", reason: "error", error: message });
                 else stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message });
               };

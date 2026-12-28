@@ -39,7 +39,7 @@ import { conversationLists } from "./server-conversations.ts";
 import { type Listeners, startListeners } from "./server-listen.ts";
 import { pairingDesk } from "./server-pairing.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
-import { type ListenAddress, onlyOnItsMachine } from "./settings.ts";
+import { type ListenAddress, loadPersonSettings, onlyOnItsMachine } from "./settings.ts";
 import { parseQuote } from "./shared/message-quote.ts";
 import type { RequestMethod } from "./shared/methods.ts";
 import type { SettingsSnapshot } from "./shared/rpc-results.ts";
@@ -504,6 +504,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           isLocal: clientCtx.isLocal,
           platform: clientCtx.platform,
           ...(options.gooko ? { push: options.gooko.push.clientPushStatus(clientCtx.deviceId) } : {}),
+          ...(options.homeRoot ? { midTurn: loadPersonSettings({ root: options.homeRoot }, user.id).midTurn } : {}),
         };
         otherVersion = hello?.protocol !== PROTOCOL_VERSION;
         if (otherVersion) return send({ t: "welcome", conversations: [], projects: [], host: buildHostInfo(), self });
@@ -660,6 +661,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // Whoever asked shows it read already, and it is not: that may never come.
             if (message.method === "conversations.markRead" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.id as string);
             if (message.method !== "settings.get" && message.method !== "settings.update") return reply(result);
+            if (params.midTurn !== undefined) {
+              const { midTurn: mode } = result as SettingsSnapshot;
+              const payload = JSON.stringify({ t: "mid_turn", mode } satisfies ServerMessage);
+              for (const [each, ctx] of live) if (ctx.userId === clientCtx.userId && writable(each)) each.send(payload);
+            }
             // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
             if (message.method === "settings.update" && typeof params.listenOnNetwork === "boolean" && options.listen) {
               try {

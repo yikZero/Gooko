@@ -90,6 +90,7 @@ type QueueChange = {
   readonly ok: true;
   readonly alreadySent: boolean;
   readonly queue: readonly QueuedMessage[];
+  /** What was taken out, each with its whole text: a dock's is cut when it is long. */
   readonly removed?: readonly QueuedMessage[];
 };
 type SetupChange = { readonly ok: true; readonly setup: string };

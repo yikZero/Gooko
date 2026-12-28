@@ -1,6 +1,6 @@
 // One conversation's state in the host (src/conversations.ts): its Pi child, two-axis lifecycle (`ProcessPhase` + `Run[]`),
 // live projection, queue, and handoff bookkeeping.
-import type { AgentEvent, AgentState, QueuedId } from "./agent/channel.ts";
+import type { AgentEvent, AgentState, QueueUpdate } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
@@ -318,6 +318,9 @@ export function alignedEntries(store: Store, id: string, limit: number, beforeSe
   return [...store.entriesAfter(id, start - 1, first.seq - start), ...rows];
 }
 
+/** The queue as clients see it: what the model reads leaves it when it is in the conversation. */
+export const publicQueue = ({ handoff, queuedItems }: Runtime) => toPublicQueue([...handoff.taken, ...queuedItems]);
+
 export function buildConversationDock(
   runtime: Runtime | undefined,
   store: Store,
@@ -326,7 +329,7 @@ export function buildConversationDock(
   /** The `ask_user` call waiting in the running turn (src/conversation-asks.ts): its card shows while the turn runs, as do those it goes on without. */
   inTurnCall?: string,
 ): Dock {
-  const queue = runtime ? toPublicQueue(runtime.queuedItems) : [];
+  const queue = runtime ? publicQueue(runtime) : [];
   const handoff = runtime ? runtime.handoff.toPublic(runtime.queuedItems) : [];
   const notes = fitPendingNotes(store.pendingNotes(id), isLongTermId(id));
   const rawAttention = store.attention.openItems(id);
@@ -505,8 +508,10 @@ export function resolveStartedPromptRun(
 }
 
 /** The agent's `queue_update`: a prompt on its way that waits now is bound to the active run, and needs none of its own. */
-export function adoptQueueUpdate(runtime: Runtime, store: Store, waiting: readonly QueuedId[], onRunningChanged?: () => void): void {
+export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, taken }: Omit<QueueUpdate, "type">, onRunningChanged?: () => void): void {
   const { inFlight } = runtime;
+  const read = runtime.queuedItems.find((item) => item.id === taken);
+  if (read && hasActiveRun(runtime.runs)) runtime.handoff.took(read);
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
   if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();

@@ -41,7 +41,9 @@ process.on("unhandledRejection", (error) => console.error("unhandled rejection:"
 let ending = false;
 /** What the extensions ask the server and have no answer to yet. */
 const asked = new Map<string, (answer: unknown) => void>();
+let running: Session | undefined;
 connectHost({
+  steered: () => running?.isSteered ?? false,
   log: (line) => send({ type: "log", line }),
   ask(method, payload, signal) {
     if (ending || signal?.aborted) return Promise.resolve(undefined);
@@ -132,6 +134,7 @@ async function main(): Promise<void> {
       process.exit(1);
     },
   }).catch(discard);
+  running = session;
   await chooseStartModel(session, parts, options).catch(discard);
 
   async function end(exitCode: number): Promise<void> {

@@ -6,6 +6,7 @@ import { Type } from "typebox";
 import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
 import { createAvatarTools } from "./avatar-tools.ts";
+import { STEERED_MS } from "./bash-to-background.ts";
 import { formatBridgeJson, isFailedBridgeDetails, markBridgeDetails, serializeBridgeJson } from "./bridge-format.ts";
 import {
   type ClientContextSnapshot,
@@ -19,7 +20,7 @@ import { defineTool } from "./define-tool.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
 import { hintAtHistory, lastOf } from "./history-hint.ts";
-import { host } from "./host.ts";
+import { host, isSteered } from "./host.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { captures, compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
@@ -734,7 +735,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
   const jobsDir = process.env.GOOKO_DREAM === "1" ? undefined : process.env.GOOKO_JOBS_DIR;
   const foregroundMs = Number(process.env.GOOKO_BASH_FOREGROUND_MS) || undefined;
   if (jobsDir) tellEndedJobs(pi, host);
-  registerDescribedBash(pi, jobsDir ? { dir: jobsDir, host, ...(foregroundMs ? { foregroundMs, steeredMs: Math.min(foregroundMs, 5000) } : {}) } : undefined);
+  registerDescribedBash(
+    pi,
+    jobsDir ? { dir: jobsDir, host, steered: isSteered, ...(foregroundMs ? { foregroundMs, steeredMs: Math.min(foregroundMs, STEERED_MS) } : {}) } : undefined,
+  );
   stopLeakedToolCalls(pi);
   registerMcpLoadout(pi);
   if (process.env.GOOKO_DREAM === "1") confineToCwd(pi);

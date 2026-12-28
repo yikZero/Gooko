@@ -7,7 +7,7 @@ import type { Command, ServerMessage } from "../src/protocol.ts";
 const fakeHome = { root: "/tmp", sessionsDir: "/tmp/sessions" };
 const prompt = (message: string) => ({ type: "prompt", message }) as const;
 const add = (handoff: Handoff, key: string, command: Exclude<Command, { type: "abort" }>, busy: boolean) =>
-  handoff.add(key, command, prepareCommandInput(fakeHome, key, "c", command, { kind: "owner" }), busy);
+  handoff.add(Handoff.track(key, command, prepareCommandInput(fakeHome, key, "c", command, { kind: "owner" })), busy);
 const keys = (handoff: Handoff) => handoff.toPublic([]).map((item) => item.key);
 
 test("a held message starts a run when nothing else is held, and queues behind one that is", () => {
@@ -42,6 +42,20 @@ test("one that started a run stays until its message is stored; the rest leave w
   assert.equal(handoff.landed(["k-other"]), false, "another message was stored");
   assert.equal(handoff.landed(["k1"]), true);
   assert.deepEqual(keys(handoff), []);
+});
+
+test("one the agent takes from its queue to be read stays in the queue, once, until it is stored", () => {
+  const handoff = new Handoff();
+  add(handoff, "k1", prompt("first"), true);
+  const first = handoff.item("k1")!;
+  handoff.took(first);
+  assert.equal(handoff.release("k1"), false, "taken before its sender heard that it was queued");
+  assert.deepEqual([handoff.taken, keys(handoff)], [[first], []]);
+  assert.equal(handoff.landed(["k1"]), true);
+  handoff.took(first);
+  assert.deepEqual(handoff.taken, [first], "queued for a while: nothing was held any more");
+  assert.equal(handoff.landed(["k1"]), true);
+  assert.deepEqual(handoff.taken, []);
 });
 
 test("a settle clears only those started before it, not one a new run started meanwhile", () => {

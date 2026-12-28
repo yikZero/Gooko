@@ -1,12 +1,13 @@
-// The messages that wait for the running turn: steers join it at the next step, follow-ups start when it is done. A
-// person's messages have the id the server gave them, by which it rewords, reorders and withdraws them; an
-// extension's messages and notes (`custom`) wait beside them, unseen by the server.
+// The messages that wait for the running turn: steers join it at the next step, all that wait by then, and follow-ups
+// start one by one when it is done. A person's messages have the id the server gave them, by which it rewords, reorders
+// and withdraws them; an extension's messages and notes (`custom`) wait beside them, unseen by the server.
 //
 // The person's are in the conversation's store too (`keep`), so they outlive this process. Not in Durable's own inbox:
 // Durable hands that over by itself after each answer, a steer and a follow-up at once, before a compaction, a changed
 // system prompt or a waiting `/compact` had their turn. An extension's are not kept: what they tell, their source tells again.
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { type ConversationId, defineDoc, type JsonObject, type Tx } from "@earendil-works/pi-durable";
+import { compactCommand } from "../shared/compact-command.ts";
 import type { AnswerOf, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
 import type { CustomMessage } from "./core.ts";
 import { fromStored, toStored } from "./transcript.ts";
@@ -28,9 +29,12 @@ export const triggerOf = (item: Queued) =>
     ? { messageType: "custom" as const, message: item.custom }
     : { messageType: "user" as const, prompt: item.text, ...(item.images ? { images: [...item.images] } : {}), id: item.id };
 
+/** A `/compact` its person sent meanwhile. */
+export const compactionIn = (item: Queued | undefined) => (isKept(item) && !item.images?.length ? compactCommand(item.text) : undefined);
+
 /** What a message says is kept apart from its place, which changes more often: it may have pictures. */
 type Words = Pick<Kept, "text" | "images" | "shown">;
-type Waiting = { order: { id: string; mode: QueueMode }[]; words: Record<string, JsonObject> };
+type Waiting = { order: { id: string; mode: QueueMode; now?: true }[]; words: Record<string, JsonObject> };
 
 export const WaitingDoc = defineDoc<Waiting>({
   kind: "gooko.waiting",
@@ -46,12 +50,12 @@ export const WaitingDoc = defineDoc<Waiting>({
 export class MessageQueue {
   #items: Queued[] = [];
   /** Taken to be sent, and not in the conversation yet. */
-  #leaving: Queued | undefined;
+  #leaving: Queued[] = [];
   /** The ones in the store, as they are there. */
   #kept: readonly Kept[] = [];
-  readonly #changed: (waiting: QueuedId[]) => void;
+  readonly #changed: (waiting: QueuedId[], taken?: string) => void;
 
-  constructor(changed: (waiting: QueuedId[]) => void) {
+  constructor(changed: (waiting: QueuedId[], taken?: string) => void) {
     this.#changed = changed;
   }
 
@@ -65,6 +69,13 @@ export class MessageQueue {
     return [...kept.filter(({ mode }) => mode === "steer"), ...kept.filter(({ mode }) => mode === "followUp")];
   }
 
+  /** Whether an answer gives way to one of them. What is behind a `/compact` waits for that. */
+  get isUrgent(): boolean {
+    const steers = this.#items.filter(({ mode }) => mode === "steer");
+    const compaction = steers.findIndex((item) => compactionIn(item));
+    return steers.slice(0, compaction < 0 ? undefined : compaction).some((item) => isKept(item) && item.now);
+  }
+
   get waiting(): QueuedId[] {
     return this.places.map(({ id, mode }) => ({ id, mode }));
   }
@@ -75,15 +86,15 @@ export class MessageQueue {
     this.#items = [...this.#kept];
   }
 
-  /** Brings the store in line; `sent`: with what the same commit adds to the conversation, the message taken last is in it. */
+  /** Brings the store in line; `sent`: with what the same commit adds to the conversation, the first of those taken is in it. */
   async keep(tx: Tx, conversation: ConversationId, sent = false): Promise<void> {
-    if (sent) this.#leaving = undefined;
-    const kept = [this.#leaving, ...this.#items].filter(isKept);
+    if (sent) this.#leaving.shift();
+    const kept = [...this.#leaving, ...this.#items].filter(isKept);
     const before = this.#kept;
     this.#kept = kept;
     if (kept.length === before.length && kept.every((item, at) => item === before[at])) return;
     const stored = await tx.doc(WaitingDoc, conversation);
-    stored.order = kept.map(({ id, mode }) => ({ id, mode }));
+    stored.order = kept.map(({ id, mode, now }) => ({ id, mode, ...(now ? { now } : {}) }));
     for (const { id } of before) if (!kept.some((item) => item.id === id)) delete stored.words[id];
     for (const { id, text, images, shown } of kept) {
       const old = before.find((item) => item.id === id);
@@ -103,8 +114,8 @@ export class MessageQueue {
 
   take(item: Queued): void {
     this.#items = this.#items.filter((other) => other !== item);
-    this.#leaving = item;
-    if (idOf(item)) this.#changed(this.waiting);
+    this.#leaving.push(item);
+    if (idOf(item)) this.#changed(this.waiting, compactionIn(item) ? undefined : idOf(item));
   }
 
   /** Withdraws them all; returns the server's. */
@@ -123,7 +134,7 @@ export class MessageQueue {
       const item = before.get(id);
       if (!item) return [];
       if (message === undefined) return [item.mode === mode ? item : { ...item, mode }];
-      return [{ id, mode, text: message, ...(images?.length ? { images } : {}), ...(shown === undefined ? {} : { shown }) }];
+      return [{ id, mode, now: isKept(item) && item.now, text: message, ...(images?.length ? { images } : {}), ...(shown === undefined ? {} : { shown }) }];
     });
     this.#items = [...this.#items.filter((item) => !idOf(item)), ...kept];
     return { waiting: this.waiting, withdrawn };

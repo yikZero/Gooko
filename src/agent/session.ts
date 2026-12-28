@@ -8,32 +8,31 @@ import type { CompactionResult, ExtensionRunner } from "@earendil-works/pi-codin
 import {
   AssistantEntry,
   createRegistry,
-  type EntryDraft,
   type Harness,
   LiveDoc,
   type Registry,
   type Submission,
   type SubmissionId,
   type SubmissionRecord,
-  type Tx,
 } from "@earendil-works/pi-durable";
 import { compactCommand } from "../shared/compact-command.ts";
 import { announce } from "./announce.ts";
 import { Answers, callsOf, failedAnswer, unansweredBecause } from "./answers.ts";
 import { bindExtensions, runCommand } from "./bind-extensions.ts";
 import { Boundaries } from "./boundaries.ts";
-import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
+import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace } from "./channel.ts";
 import { type CompactOptionsGiven, Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS } from "./core.ts";
-import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript } from "./cut-off.ts";
+import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript, takenBackNote } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import type { ToolChoice } from "./loadout.ts";
-import { MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
+import { compactionIn, MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
-import { customEntry, customInput, type Input, inputDraft, noteOf, saidInput } from "./notes.ts";
+import { customEntry, customInput, inputDraft, noteOf, saidInput } from "./notes.ts";
 import { type OpenedStore, observe, openStore } from "./opened-store.ts";
 import { Turn } from "./phase.ts";
+import { type Given, Reading } from "./reading.ts";
 import { withStream } from "./requests.ts";
 import { Rests, restsOn } from "./rests.ts";
 import { Retries } from "./retries.ts";
@@ -43,7 +42,7 @@ import { entryDraft, messageDraft, type Transcript } from "./transcript.ts";
 
 type Trigger = Parameters<ExtensionRunner["emitBeforeAgentStart"]>[0] & { readonly id?: string | undefined };
 /** What the next requests of a run answer; "continue": what is there already. */
-type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue";
+type Start = Given | "continue";
 
 export interface PromptOptionsIn {
   readonly images?: readonly ImageContent[] | undefined;
@@ -92,6 +91,7 @@ export class Session {
   #ends = false;
   isClosing = false;
   readonly #queue: MessageQueue;
+  readonly #reading: Reading;
   readonly #forNextTurn: CustomMessage[] = [];
   /** Notes sent during a turn that ask for no answer: they go in when it ends. */
   readonly #atTurnEnd: CustomMessage[] = [];
@@ -104,7 +104,13 @@ export class Session {
     this.transcript = transcript;
     const core = new Core(root, transcript, options);
     this.#core = core;
-    this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
+    this.#queue = new MessageQueue((waiting, taken) => core.emit({ type: "queue_update", waiting, ...(taken ? { taken } : {}) }));
+    this.#reading = new Reading(core, this.#queue, {
+      stopped: () => this.#stopped,
+      stops: () => this.#stops,
+      compact: (instructions, stops) => this.#compactByHand(instructions, stops),
+      expand: (text) => this.#instructions.expand(text),
+    });
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
     this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle(), options.compactAt);
@@ -112,6 +118,7 @@ export class Session {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
       systemPrompt: () => this.#instructions.replacement,
+      isCalled: () => this.#queue.isUrgent,
       finished: (answer) => this.#gotAnswer(answer),
     });
     this.#retries = new Retries(core, { waitAsked: () => this.#answers.waitAsked, failed: () => this.#failed(), again: () => this.#again() });
@@ -200,6 +207,11 @@ export class Session {
 
   get waiting(): QueuedPlace[] {
     return this.#queue.places;
+  }
+
+  /** Whether somebody wrote something that the model is to read at its next step. */
+  get isSteered(): boolean {
+    return this.#queue.items.some((item) => item.mode === "steer" && !("custom" in item) && !compactionIn(item));
   }
 
   /** The call a turn that rests waits for. */
@@ -306,7 +318,7 @@ export class Session {
       if (!mayBegin()) return taken(this.#run !== undefined);
       return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
     }
-    const left = await this.#nextQueued(["steer", "followUp"]);
+    const left = await this.#reading.peek(["steer", "followUp"]);
     if (left && mayBegin()) await this.#startQueued(left, () => taken(true));
     else taken(this.#run !== undefined);
   }
@@ -315,13 +327,9 @@ export class Session {
   async #wait(message: { readonly text: string; readonly images?: readonly ImageContent[] }, { queue, taken }: PromptOptionsIn): Promise<void> {
     if (!queue) throw new Error("The agent is at work, and the message says nothing of waiting for it.");
     this.#queue.push({ ...queue, ...message });
-    await this.#keepQueue();
+    await this.#reading.keep();
+    this.#answers.giveWay();
     taken?.("queued");
-  }
-
-  /** `sent`: the message taken last is dealt with. */
-  #keepQueue(sent = false): Promise<void> {
-    return this.#core.commit((tx) => this.#queue.keep(tx, this.#core.root.id, sent));
   }
 
   // --- A turn that rests on a question ---
@@ -389,20 +397,6 @@ export class Session {
     if (instructions || !this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
-  /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
-  async #nextQueued(modes: readonly QueueMode[], stops = this.#stops): Promise<Queued | undefined> {
-    for (;;) {
-      const item = this.#stopped ? undefined : this.#queue.peek(modes);
-      const compaction = item && !("custom" in item) && item.id !== undefined && !item.images?.length ? compactCommand(item.text) : undefined;
-      if (!item || !compaction) return item;
-      this.#queue.take(item);
-      await this.#core.written;
-      // The conversation may just have been compacted by itself.
-      if (this.transcript.getLeafEntry()?.type !== "compaction") await this.#compactByHand(compaction.instructions, stops);
-      await this.#keepQueue(true);
-    }
-  }
-
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {
     if (options.deliverAs === "nextTurn") this.#forNextTurn.push(message);
     else if (options.triggerTurn && this.#turn.isEnding) await this.#turn.later(() => this.#sendCustom(message, options));
@@ -418,31 +412,14 @@ export class Session {
     return this.#core.root.submit({ type: "write", entry: entryDraft(customEntry(note), this.transcript) }, ctx);
   }
 
-  async clearQueue(): Promise<QueuedId[]> {
-    const withdrawn = this.#queue.clear();
-    await this.#keepQueue();
-    return withdrawn;
+  clearQueue(): Promise<QueuedId[]> {
+    return this.#reading.clear();
   }
 
   async arrangeQueue(order: readonly QueueChange[]): Promise<AnswerOf<"arrange_queue">> {
-    const expanded = order.map((item) => (item.message === undefined ? item : { ...item, message: this.#instructions.expand(item.message) }));
-    const arranged = this.#queue.arrange(expanded);
-    await this.#keepQueue();
+    const arranged = await this.#reading.arrange(order);
+    this.#answers.giveWay();
     return arranged;
-  }
-
-  /**
-   * The next queued message, made ready to send: `followUp` ones wait until the model has nothing more to do. Whoever
-   * asks for one sees that it is stored, also when the run is stopped meanwhile: nobody else has it any more.
-   */
-  async #dequeue(modes: readonly QueueMode[], prepare?: () => Promise<void>): Promise<Input | undefined> {
-    if (!(await this.#nextQueued(modes))) return undefined;
-    await prepare?.();
-    const item = await this.#nextQueued(modes);
-    if (!item) return undefined;
-    this.#queue.take(item);
-    if ("custom" in item) return customInput(item.custom);
-    return saidInput(await fitPrompt(item.text, item.images ?? [], this.#core), item.id);
   }
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
@@ -452,7 +429,7 @@ export class Session {
     else if (!(await this.#endRest(run))) run.stop.abort();
     this.#retries.reset();
     this.#goesOn = false;
-    let first: Start | LeftRun;
+    let first: Given | LeftRun;
     try {
       if (takesUp) this.#atTurnEnd.push(...(await this.#beforeStart(trigger)));
       first = takesUp ?? (await this.#prepare(trigger));
@@ -467,9 +444,9 @@ export class Session {
     await this.#drive(run, async () => {
       await this.#began();
       // The calls of its last answer have no results yet: nothing goes in between.
-      if (typeof first === "object" && "calls" in first) return this.#goOnWithScript(run, first);
+      if ("calls" in first) return this.#goOnWithScript(run, first);
       await this.#instructions.tell();
-      await this.#go(first);
+      await this.#go(await this.#withSteers(first));
     });
   }
 
@@ -503,7 +480,7 @@ export class Session {
   async #cameLate(): Promise<Start | undefined> {
     await this.#writeNotes();
     await this.#core.told;
-    const late = await this.#dequeue(["steer", "followUp"], () => this.#beforeNextRequest());
+    const late = await this.#reading.take(["steer", "followUp"], () => this.#beforeNextRequest());
     if (late) await this.#began();
     return late;
   }
@@ -522,7 +499,7 @@ export class Session {
     return messages.map(noteOf);
   }
 
-  async #prepare(trigger: Trigger): Promise<Start> {
+  async #prepare(trigger: Trigger): Promise<Given> {
     await this.#endLeft();
     const last = this.#core.lastMessage("assistant");
     if (last) await this.#compactor.check(last, false);
@@ -531,6 +508,13 @@ export class Session {
     const input = trigger.messageType === "custom" ? customInput(trigger.message) : await fitted(trigger.prompt, trigger.images);
     const notes = [...this.#forNextTurn.splice(0), ...said];
     return { ...input, after: notes.map((note) => entryDraft(customEntry(note), this.transcript)) };
+  }
+
+  /** With what was written to be read now while the turn was starting, or before the last process died. */
+  async #withSteers(first: Given): Promise<Start> {
+    if (!this.#reading.hasSteer) return first;
+    await this.#core.commit((tx) => this.#reading.place(tx, first));
+    return (await this.#reading.take(["steer"])) ?? "continue";
   }
 
   /** Has Durable answer until the model has nothing more to do. */
@@ -626,11 +610,11 @@ export class Session {
     // The calls ended by themselves when the run was stopped; now the run does.
     if (this.#stopped || ending) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
     await this.#writeNotes();
-    const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
+    const input = await this.#reading.take(["steer"], () => this.#beforeNextRequest());
     if (!input) await this.#beforeNextRequest();
     else {
       const id = await this.#core.commit(async (tx) => {
-        if (this.#stopped) return this.#place(tx, input);
+        if (this.#stopped) return this.#reading.place(tx, input);
         await this.#queue.keep(tx, this.#core.root.id, true);
         return this.#core.root.admit(tx, { type: "input", ...input, whenBusy: "steer" });
       });
@@ -638,12 +622,6 @@ export class Session {
       if (submission) run.asked.push({ input, submission });
     }
     return undefined;
-  }
-
-  /** The message taken last goes into the conversation as it is, for a request that is made anyway. */
-  async #place(tx: Tx, input: Input): Promise<undefined> {
-    await this.#queue.keep(tx, this.#core.root.id, true);
-    await tx.appendEntry(this.#core.root.id, inputDraft(input));
   }
 
   async #beforeNextRequest(): Promise<void> {
@@ -662,23 +640,26 @@ export class Session {
       const cut = answer.stopReason === "length" ? callsOf(answer) : [];
       if (cut.length > 0) {
         for (const call of cut) await this.#core.append(messageDraft(await this.#tools.calls.refuseCut(call)));
-        const steer = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
+        const steer = await this.#reading.take(["steer"], () => this.#beforeNextRequest());
         if (steer) return steer;
         await this.#beforeNextRequest();
         return "continue";
       }
-      const queued = await this.#dequeue(["steer", "followUp"], () => this.#beforeNextRequest());
+      const { gaveWay } = this.#answers;
+      const queued = await this.#reading.take(gaveWay ? ["steer"] : ["steer", "followUp"], () => this.#beforeNextRequest());
       if (queued) return queued;
       if (goOn) return "continue";
+      // Its person took the message back after the answer had made way for it.
+      if (gaveWay && !this.#stopped) return customInput(takenBackNote());
     }
     this.#ended(false);
     if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
     const compacted = answer && (await this.#compactor.check(answer, true));
-    const next = compacted ? "continue" : ((await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling()));
+    const next = compacted ? "continue" : ((await this.#reading.take(["steer", "followUp"])) ?? (await this.#beforeSettling()));
     if (!next || (next === "continue" && this.#stopped)) return undefined;
     await this.#began();
     // What came meanwhile and may not wait goes with the request.
-    return next === "continue" ? ((await this.#dequeue(["steer"])) ?? next) : next;
+    return next === "continue" ? ((await this.#reading.take(["steer"])) ?? next) : next;
   }
 
   /** An answer failed, and Durable waits to ask for it again. */
@@ -698,15 +679,15 @@ export class Session {
     if (this.#stopped) return;
     this.#answered = undefined;
     await this.#began();
-    const steer = await this.#dequeue(["steer"]);
-    if (steer) await this.#core.commit((tx) => this.#place(tx, steer));
+    const steer = await this.#reading.take(["steer"]);
+    if (steer) await this.#core.commit((tx) => this.#reading.place(tx, steer));
     await this.#core.written;
   }
 
   /** The last word before the run ends: an extension may still object. */
   async #beforeSettling(): Promise<Start | undefined> {
     if (this.#stopped) return undefined;
-    return (await this.#boundaries.beforeSettling(this.#answered)) ? "continue" : this.#dequeue(["steer", "followUp"]);
+    return (await this.#boundaries.beforeSettling(this.#answered)) ? "continue" : this.#reading.take(["steer", "followUp"]);
   }
 
   async #settle(run: Run): Promise<void> {
@@ -728,7 +709,7 @@ export class Session {
       after = this.#turn.ended();
     }
     for (const send of after) await send();
-    const left = this.#goesOn ? await this.#nextQueued(["steer", "followUp"]) : undefined;
+    const left = this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
     // A run begun during a compaction in between takes what waits.
     if (!left || this.#run || this.#turn.isEnding) return this.#becameIdle();
     await this.#startQueued(left);

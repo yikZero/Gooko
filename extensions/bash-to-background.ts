@@ -16,8 +16,8 @@ import { isAlive, killCommand } from "../src/signals.ts";
 
 /** How long a command may hold the conversation. */
 const FOREGROUND_MS = 60_000;
-/** The same once its person has written to be read now. */
-const STEERED_MS = 5_000;
+/** The same once its person has written to be read now: time for a quick one to end, which spares the model a job to follow. */
+export const STEERED_MS = 1_000;
 /** One about to reach its own time limit is left to: a result now is worth more than a message in a moment. */
 const LIMIT_NEAR_MS = 10_000;
 /** After the server left it here (too many run already), it is asked again this much later. */
@@ -60,13 +60,18 @@ export interface MoveCall {
 export class MovedToBackground extends Error {
   readonly id: string;
   readonly text: string;
-  constructor(id: string, logPath: string, ranMs: number, stopsAfter: string | undefined) {
+  constructor(id: string, logPath: string, ranMs: number, stopsAfter: string | undefined, forMessage: boolean) {
     super("moved to the background");
     this.id = id;
     const soFar = logTail(logPath, 40, 4000);
     this.text = [
       `Still running after ${Math.round(ranMs / 1000)} seconds, so it goes on in the background as ${id}: the same process, not started again. It has no result yet.`,
       `You are told its exit code and last lines when it ends${stopsAfter ? ` (it is stopped after ${stopsAfter})` : ""}. Do not run it again or wait for it in bash: go on with work that does not depend on it; with none left, wait with list_jobs (wait_seconds) if it should end within minutes, or end your turn and say what you are waiting for.`,
+      ...(forMessage
+        ? [
+            "It moved this early because a message for you came meanwhile. What it asks for goes first, and an answer to it in words before any wait: nobody sees one while you wait.",
+          ]
+        : []),
       `Log: ${logPath}`,
       soFar ? `Output so far:\n${soFar}` : "No output so far.",
     ].join("\n");
@@ -184,8 +189,8 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
             kill();
             continue;
           }
-          const due = at >= foregroundMs || (at >= steeredMs && call.steered());
-          if (!due || at < askAt || (timeoutMs !== undefined && timeoutMs - at < LIMIT_NEAR_MS)) continue;
+          const forMessage = at < foregroundMs && at >= steeredMs && call.steered();
+          if ((at < foregroundMs && !forMessage) || at < askAt || (timeoutMs !== undefined && timeoutMs - at < LIMIT_NEAR_MS)) continue;
           // From here to the answer the command may end or be stopped: when the server took it, the server tells.
           const answer = await call.handOver({ id, pid, command, cwd, startedAt, ...(timeoutMs !== undefined ? { timeoutMs } : {}) }).catch(() => undefined);
           if (!answer?.adopted && !taken(logPath)) {
@@ -193,7 +198,7 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
             continue;
           }
           moved = true;
-          if (!signal?.aborted) throw new MovedToBackground(id, logPath, ran(), answer?.stopsAfter);
+          if (!signal?.aborted) throw new MovedToBackground(id, logPath, ran(), answer?.stopsAfter, forMessage);
           await call.stop(id).catch(() => undefined);
           throw new Error("aborted");
         }
