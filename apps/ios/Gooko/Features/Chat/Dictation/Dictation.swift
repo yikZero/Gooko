@@ -34,67 +34,67 @@ final class Dictation {
     /// What this wrote last, until it is sent or cleared; empty when there is nothing.
     @ObservationIgnored private var heard = ""
     @ObservationIgnored private var hints = DictationHints()
-    @ObservationIgnored private var run: Run?
+    /// Of the one under way.
+    @ObservationIgnored private var microphone: Microphone?
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     typealias FetchHints = @MainActor @Sendable () async -> DictationHints
-
-    private struct Run {
-        let id = UUID()
-        let microphone = Microphone()
-        var task: Task<Void, Never>?
-    }
 
     /// Writes into `text`, which is empty.
     func start(writing text: Binding<String>, hints fetchHints: @escaping FetchHints) {
         guard !isOn else { return }
         (phase, notice, heard) = (.starting, nil, "")
-        let new = Run()
-        run = new
-        run?.task = Task {
+        let microphone = Microphone()
+        self.microphone = microphone
+        task = Task {
             do {
-                try await listen(new, writing: text, hints: fetchHints)
+                try await listen(to: microphone, writing: text, hints: fetchHints)
             } catch {
                 // Once it is over, only when nothing came of it.
                 if !Task.isCancelled && !error.isCancellation && (phase != .finishing || heard.isEmpty) {
                     notice = .problem(Self.reason(error))
                 }
             }
-            await new.microphone.stop()
-            guard run?.id == new.id else { return }
+            await microphone.stop()
+            guard self.microphone === microphone else { return }
             UIApplication.shared.isIdleTimerDisabled = false
-            (phase, run) = (.idle, nil)
+            end()
         }
     }
 
     /// Done talking: the last words still come. Before it listens, this calls it off.
     func stop() {
-        guard phase == .listening, let run else {
+        guard phase == .listening else {
             if phase != .finishing { cancel() }
             return
         }
         phase = .finishing
-        Task {
-            await run.microphone.stop()
+        Task { [microphone, task] in
+            await microphone?.stop()
             // Words that do not come are not waited for: those on screen stay.
             try? await Task.sleep(for: .seconds(4))
-            run.task?.cancel()
+            task?.cancel()
         }
     }
 
     /// Ends at once, with what is written so far.
     func cancel() {
-        run?.task?.cancel()
+        task?.cancel()
         if phase == .downloading {
             // The download may not stop: it goes on for the next time, without this.
-            (phase, run) = (.idle, nil)
+            end()
         } else if isOn {
             phase = .finishing
         }
     }
 
+    private func end() {
+        (phase, microphone, task) = (.idle, nil, nil)
+    }
+
     /// Another sound, or another microphone, may have stopped this one.
     func audioChanged() async {
-        if phase == .listening, let run, await !run.microphone.isRunning { stop() }
+        if phase == .listening, let microphone, await !microphone.isRunning { stop() }
     }
 
     /// What the composer holds has changed: when not by this, the person writes and dictation gives way.
@@ -111,7 +111,7 @@ final class Dictation {
     }
 
     private func listen(
-        _ run: Run, writing text: Binding<String>, hints fetchHints: @escaping FetchHints
+        to microphone: Microphone, writing text: Binding<String>, hints fetchHints: @escaping FetchHints
     ) async throws {
         async let freshHints = fetchHints()
         guard await AVAudioApplication.requestRecordPermission() else {
@@ -132,7 +132,7 @@ final class Dictation {
             phase = .starting
         }
         // It listens before the words are there: what is said meanwhile waits in the stream.
-        let sound = try await run.microphone.start(for: transcriber)
+        let sound = try await microphone.start(for: transcriber)
         try Task.checkCancellation()
         phase = .listening
         UIApplication.shared.isIdleTimerDisabled = true
