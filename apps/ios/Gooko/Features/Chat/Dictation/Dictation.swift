@@ -37,6 +37,7 @@ final class Dictation {
     /// Of the one under way.
     @ObservationIgnored private var microphone: Microphone?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var silence: Task<Void, Never>?
 
     typealias FetchHints = @MainActor @Sendable () async -> DictationHints
 
@@ -88,7 +89,17 @@ final class Dictation {
         }
     }
 
+    /// Forgotten, it would keep the microphone and the screen on: it stops when nothing was said for a while.
+    private func waitForWords() {
+        silence?.cancel()
+        silence = Task {
+            try? await Task.sleep(for: .seconds(60))
+            if !Task.isCancelled { stop() }
+        }
+    }
+
     private func end() {
+        silence?.cancel()
         (phase, microphone, task) = (.idle, nil, nil)
     }
 
@@ -106,7 +117,7 @@ final class Dictation {
     /// `text` is being sent: a name in it that was heard wrong is offered as a correction.
     func sent(_ text: String) {
         guard !heard.isEmpty else { return }
-        notice = hints.lesson(heard: heard, sent: text, isWord: { EverydayWord.isOne($0) }).map(Notice.offer)
+        notice = hints.lesson(heard: heard, sent: text, isWord: { EverydayWord.isSaid($0) }).map(Notice.offer)
         heard = ""
     }
 
@@ -136,6 +147,7 @@ final class Dictation {
         try Task.checkCancellation()
         phase = .listening
         UIApplication.shared.isIdleTimerDisabled = true
+        waitForWords()
 
         hints = await freshHints
         let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -171,6 +183,7 @@ final class Dictation {
                 cancel()
                 throw CancellationError()
             }
+            if phase == .listening { waitForWords() }
             heard = next
             text.wrappedValue = next
         }

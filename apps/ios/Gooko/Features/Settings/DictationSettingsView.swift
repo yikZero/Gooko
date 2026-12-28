@@ -60,6 +60,7 @@ struct DictationSettingsView: View {
             TextField(L10n.t("dictation.meant"), text: $meant)
             Button(L10n.t("common.cancel"), role: .cancel) {}
             Button(L10n.t("common.add")) {
+                let heard = heard.trimmingCharacters(in: .whitespaces)
                 let correction = DictationCorrection(heard: heard, meant: meant)
                 if EverydayWord.isOne(heard) {
                     problem.changeFailed(L10n.t("dictation.everydayWord", heard))

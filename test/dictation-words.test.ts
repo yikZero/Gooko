@@ -47,6 +47,12 @@ test("the words a tidy-up names are kept until one names others", () => {
   assert.deepEqual(memoryWords(store, "a"), ["李雷", "Priya", "Gooko"]);
   keepMemoryWords(store, "a", "folded 1");
   assert.deepEqual(memoryWords(store, "a"), ["李雷", "Priya", "Gooko"]);
+  // As models write it now and then.
+  for (const line of ["**Words**: 李雷, Vite", "Words：李雷、Vite"]) {
+    keepMemoryWords(store, "a", `folded 1\n\n${line}`);
+    assert.deepEqual(memoryWords(store, "a"), ["李雷", "Vite"]);
+    assert.equal(saidDone(`${line}\nfolded 1`), "folded 1");
+  }
   keepMemoryWords(store, "a", "folded 1\nWords: none");
   assert.deepEqual(memoryWords(store, "a"), []);
   assert.deepEqual(memoryWords(store, "b"), []);

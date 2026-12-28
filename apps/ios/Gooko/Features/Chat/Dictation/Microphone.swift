@@ -20,7 +20,8 @@ actor Microphone {
         try session.setCategory(.record, mode: .default)
         try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         isActive = true
-        try session.setActive(true)
+        // A call has it, and keeps it.
+        do { try session.setActive(true) } catch { throw Failure.noInput }
         // Read after that: before, it is not what the hardware will give.
         let given = engine.inputNode.outputFormat(forBus: 0)
         // A format without a rate (no microphone to be had, as in a call) would crash the tap.

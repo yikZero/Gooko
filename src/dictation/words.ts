@@ -145,7 +145,8 @@ const isLongTerm = (row: ConversationRow) => row.kind === "main" || row.kind ===
  */
 
 const wordsKey = (conversationId: string) => `dictation:words:${conversationId}`;
-const WORDS_LINE = /^\W*Words:\s*(.*)$/im;
+/** Also as `**Words**: …` or with a full-width colon. */
+const WORDS_LINE = /^[^\p{L}\p{N}\n]*Words[*_`]*[ \t]*[:：](.*)$/imu;
 
 /** What a tidy-up is asked for, in its instructions. */
 export const WORDS_RULE = `- After that line, one more, \`Words: …\`: the names in memory/ that speech recognition would get wrong, so that the person can dictate them: people, products, projects, teams, terms of their work, each spelled as they write it, separated by commas, at most ${MAX_MEMORY_WORDS}, the ones they are most likely to say first. No everyday words, nothing longer than two or three words, no paths or ids. Start from <spoken-words> when there is one: keep what memory/ still has, add what is new.`;

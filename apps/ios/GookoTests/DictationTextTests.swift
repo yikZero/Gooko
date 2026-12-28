@@ -39,6 +39,9 @@ struct DictationTextTests {
             ("ask guco about it", "ask Gooko about it", "guco", "Gooko"),
             ("用 cloud code 改", "用 Claude Code 改", "cloud code", "Claude Code"),
             ("部署到维赛尔", "部署到 Vercel", "维赛尔", "Vercel"),
+            ("用guco改", "用 Gooko 改", "guco", "Gooko"),
+            ("用cloud code改", "用 Claude Code 改", "cloud code", "Claude Code"),
+            ("ask guco about it", "ask Gooko, about it", "guco", "Gooko"),
         ])
     func learns(heard: String, sent: String, from: String, to: String) {
         let hints = hints([], words: ["Gooko", "李雷", "Claude Code"])
@@ -56,6 +59,7 @@ struct DictationTextTests {
             ("他说好", "Vercel 说好"),
             ("看一下", "看一下"),
             ("都删掉", ""),
+            ("ask the manager", "ask Gooko"),
         ])
     func ignoresOtherEdits(heard: String, sent: String) {
         #expect(hints([], words: ["Gooko", "李雷"]).lesson(heard: heard, sent: sent, isWord: { _ in false }) == nil)
@@ -81,6 +85,10 @@ struct DictationTextTests {
     @Test("Tells a word people say from one that was only misheard")
     func knowsEverydayWords() {
         for word in ["Google", "google", "cloud", "谷歌", "工具"] { #expect(EverydayWord.isOne(word), "\(word)") }
-        for word in ["guco", "购酷", "cloud code"] { #expect(!EverydayWord.isOne(word), "\(word)") }
+        for word in ["guco", "gükö", "购酷", "cloud code"] { #expect(!EverydayWord.isOne(word), "\(word)") }
+        for words in ["谷歌", "这个项目", "他的项目", "昨天的会"] { #expect(EverydayWord.isSaid(words), "\(words)") }
+        for name in ["购酷", "狗库", "维赛尔", "韦尔塞", "李磊", "张晓明", "克劳德", "cloud code"] {
+            #expect(!EverydayWord.isSaid(name), "\(name)")
+        }
     }
 }

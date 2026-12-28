@@ -157,6 +157,8 @@ public struct ChatComposerBar: View {
         }
         .animation(.snappy(duration: 0.22), value: dictation.notice)
         .modifier(DictationUpkeep(dictation: dictation, text: text))
+        // What is said was not meant for that message, and there the microphone has no button.
+        .onChange(of: isEditingQueue) { dictation.cancel() }
     }
 
     private var bar: some View {

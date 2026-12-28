@@ -55,16 +55,18 @@ struct DictationHints: Codable, Sendable, Equatable {
         let after = Self.pieces(sent)
         let edit = Edit(from: before, to: after)
         var found: [DictationCorrection?] = []
-        for name in words.map(Self.pieces) where !name.isEmpty && name.count <= after.count {
+        for word in words {
+            let name = Self.pieces(word)
+            guard !name.isEmpty, name.count <= after.count else { continue }
             for start in 0...(after.count - name.count) where Array(after[start..<start + name.count]) == name {
                 // Not where only a part of what was heard became the name.
                 guard let from = edit.starts[start], let to = edit.ends[start + name.count], from < to else { continue }
-                found.append(Self.correction(before[from..<to].joined(), name.joined()))
+                found.append(Self.correction(Self.text(of: before[from..<to], in: heard), word))
             }
         }
         for change in edit.changes {
-            let was = before[change.before].joined()
-            let now = after[change.after].joined()
+            let was = Self.text(of: before[change.before], in: heard)
+            let now = Self.text(of: after[change.after], in: sent)
             if now.contains(where: \.isLatinWordPart), now.allSatisfy(\.isASCII),
                 !was.contains(where: \.isLatinWordPart)
             {
@@ -121,13 +123,34 @@ struct DictationHints: Codable, Sendable, Equatable {
         let heard = heard.trimmingCharacters(in: .whitespaces)
         let meant = meant.trimmingCharacters(in: .whitespaces)
         guard (2...20).contains(heard.count), (2...30).contains(meant.count), heard != meant,
-            heard.allSatisfy({ $0.isLetter || $0.isNumber || $0 == " " }),
+            heard.allSatisfy({ $0.isLetter || $0.isNumber || $0 == " " }), Self.soundsAlike(heard, meant),
             meant.allSatisfy({ $0.isLetter || $0.isNumber || " .-+#".contains($0) })
         else { return nil }
         return DictationCorrection(heard: heard, meant: meant)
     }
 
-    /// Words in Latin letters whole, everything else by the character.
+    /// Several words in Latin letters are only a name misheard when they are spelled somewhat like it: "cloud code" for
+    /// "Claude Code", not "the manager".
+    private static func soundsAlike(_ heard: String, _ meant: String) -> Bool {
+        guard heard.contains(" "), (heard + meant).allSatisfy(\.isASCII) else { return true }
+        let letters = { (text: String) in Array(text.lowercased().filter { $0 != " " }) }
+        let (from, to) = (letters(heard), letters(meant))
+        var row = Array(0...to.count)
+        for (i, letter) in from.enumerated() {
+            var next = [i + 1]
+            for j in to.indices { next.append(min(row[j + 1] + 1, next[j] + 1, row[j] + (letter == to[j] ? 0 : 1))) }
+            row = next
+        }
+        return row[to.count] * 2 <= max(from.count, to.count)
+    }
+
+    private static func text(of pieces: ArraySlice<Substring>, in text: String) -> String {
+        guard let first = pieces.first, let last = pieces.last else { return "" }
+        return String(text[first.startIndex..<last.endIndex])
+    }
+
+    /// Words in Latin letters whole, everything else by the character; not the spaces and marks between, which a person
+    /// also puts in beside a name.
     private static func pieces(_ text: String) -> [Substring] {
         var pieces: [Substring] = []
         var start = text.startIndex
@@ -136,7 +159,7 @@ struct DictationHints: Codable, Sendable, Equatable {
             if text[start].isLatinWordPart {
                 while end < text.endIndex, text[end].isLatinWordPart { end = text.index(after: end) }
             }
-            pieces.append(text[start..<end])
+            if !text[start].isWhitespace && !text[start].isPunctuation { pieces.append(text[start..<end]) }
             start = end
         }
         return pieces
