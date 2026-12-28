@@ -52,7 +52,7 @@ export class DelegationBatches {
   }
 
   /**
-   * `delegator` prompted `target`: work handed out when the prompt reports back to it (send_to_session and
+   * `delegator` prompted `target`: work handed out when the prompt reports back to it (send_to_task and
    * send_to_assistant arm that before they send). One steered into the run in progress (`joinsRun`) adds to the work
    * `target` has, which stays in the batch it was handed out in: what is handed out now does not wait for it.
    */

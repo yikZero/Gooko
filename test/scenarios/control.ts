@@ -133,7 +133,7 @@ export function lastSaid(lab: Stage, id: string): string {
 }
 
 /** An `ask_user` call with one question of two choices, or with the questions given; `how`: its other parameters. */
-export const askCall = (questions?: readonly object[], how: { keepWorking?: true } = {}): ScriptedCall => ({
+export const askCall = (questions?: readonly object[], how: { keep_working?: true } = {}): ScriptedCall => ({
   name: "ask_user",
   input: { ...how, questions: questions ?? [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }] },
 });

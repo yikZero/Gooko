@@ -3,8 +3,8 @@
 // chose, for the project or for all of theirs, that PRs are followed without asking (`auto`): Gooko then takes it up
 // itself once the turn ends, and the agent only has to know not to ask.
 
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 const ASK =
@@ -18,31 +18,29 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap, auto = false
   return [
     defineTool({
       name: "follow_pr",
-      label: "Follow pull request",
       // Acts for the person from now on: the model's own call, on their word.
       exposure: "model-only",
       description:
         "Have Gooko follow this session's open pull request: when CI fails, a review or comment arrives or a conflict appears, it wakes this session to fix and push, answer the threads and resolve them, in your person's name. " +
-        `${auto ? AUTO : ASK} Pass pr, the address of the PR they said yes to (its branch may be checked out in another worktree of the session's repositories); without it every open PR of the session's own branches is followed. Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
+        `${auto ? AUTO : ASK} Pass \`url\`, the address of the PR they said yes to (its branch may be checked out in another worktree of the session's repositories); without it every open PR of the session's own branches is followed. Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
       parameters: Type.Object({
-        pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
+        url: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),
       async execute(_id, params) {
-        return json(await host("follow_pr", params.pr ? { pr: params.pr } : {}));
+        return json(await host("follow_pr", params.url ? { url: params.url } : {}));
       },
     }),
     defineTool({
       name: "unfollow_pr",
-      label: "Stop following pull request",
       exposure: "model-only",
       description:
-        "Stop Gooko following this session's pull request: no more wake-ups for its checks, reviews or conflicts. Use it when your person asks to stop, or says a PR should not be followed. Pass pr, its address, to stop only that one of several; without it every PR of the session stops.",
+        "Stop Gooko following this session's pull request: no more wake-ups for its checks, reviews or conflicts. Use it when your person asks to stop, or says a PR should not be followed. Pass `url`, its address, to stop only that one of several; without it every PR of the session stops.",
       parameters: Type.Object({
-        pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
+        url: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),
       async execute(_id, params) {
         // Given, even blank: a blank address stops nothing (only leaving it out stops every PR).
-        return json(await host("unfollow_pr", params.pr === undefined ? {} : { pr: params.pr }));
+        return json(await host("unfollow_pr", params.url === undefined ? {} : { url: params.url }));
       },
     }),
   ];

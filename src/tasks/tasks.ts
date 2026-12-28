@@ -179,7 +179,7 @@ export class Tasks {
 
   /**
    * A new turn of the task's session began: what the last stop concluded no longer stands. That goes for a finished one
-   * too: what is at work is on its person's list (who may write in a finished task is `send_to_session`'s to say).
+   * too: what is at work is on its person's list (who may write in a finished task is `send_to_task`'s to say).
    */
   turnStarted(id: string): void {
     this.#read.delete(id);

@@ -224,7 +224,7 @@ describe("routine secrets", () => {
         origin: "gooko",
         status: "ready",
       });
-      const input = { name: "EXAMPLE_TOKEN", suggestedScope: "permanent", ...(routineId ? { routine: routineId } : {}) };
+      const input = { name: "EXAMPLE_TOKEN", suggested_scope: "permanent", ...(routineId ? { schedule: routineId } : {}) };
       await handleGookoDialog(dialog, store.conversation(conversation)!, "request_secret", input);
       return vault.getPendingRequest(conversation)?.routine;
     };

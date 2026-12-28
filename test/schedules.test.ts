@@ -734,7 +734,7 @@ test("precheck cursors ($GOOKO_CURSOR / $GOOKO_CURSOR_NEXT) follow two-phase com
     assert.equal(readFileSync(cursor, "utf8"), "v2");
     assert.equal(existsSync(cursorNext), false);
 
-    // 5. Model run errors AFTER calling notify_owner: commits cursor.next so we do not notify again.
+    // 5. Model run errors AFTER calling notify_user: commits cursor.next so we do not notify again.
     modelOutcome = { status: "error", notified: true };
     assert.equal((await scheduler.runNow("c-model")).status, "error");
     assert.equal(readFileSync(cursor, "utf8"), "v3");

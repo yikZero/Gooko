@@ -158,8 +158,6 @@
   "chat.step.done.script": "Ran script {target}",
   "chat.step.running.findTool": "Searching tools for {target}",
   "chat.step.done.findTool": "Searched tools for {target}",
-  "chat.step.running.listSessions": "Looking through tasks",
-  "chat.step.done.listSessions": "Looked through tasks",
   "chat.step.running.checkSession": "Checking task {target}",
   "chat.step.done.checkSession": "Checked task {target}",
   "chat.step.running.createSession": "Starting task {target}",

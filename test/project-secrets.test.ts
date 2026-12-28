@@ -277,12 +277,12 @@ describe("project secret grants", () => {
     assert.equal(asked.status, "already_authorized");
     assert.deepEqual(shown, []);
     // Asked for a routine as well: the card comes (for the routine), without offering the project it already has.
-    const withRoutine = (await handleGookoDialog(ctx, mine, "request_secret", { name: "JIRA_TOKEN", routine: "nightly" })) as { status: string };
+    const withRoutine = (await handleGookoDialog(ctx, mine, "request_secret", { name: "JIRA_TOKEN", schedule: "nightly" })) as { status: string };
     assert.equal(withRoutine.status, "awaiting_owner_secret");
     assert.equal(vault.getPendingRequest("sess-acme")?.project, undefined);
     vault.clearPendingRequest("sess-acme");
     shown.length = 0;
-    const listed = (await handleGookoDialog(ctx, mine, "list_available_secrets", {})) as { authorized: { name: string; via?: string }[] };
+    const listed = (await handleGookoDialog(ctx, mine, "list_secrets", {})) as { authorized: { name: string; via?: string }[] };
     assert.deepEqual(listed.authorized, [{ name: "JIRA_TOKEN", scope: "permanent", via: "project" }]);
     const ran = (await handleGookoDialog(ctx, mine, "run_with_secrets", { secrets: ["JIRA_TOKEN"], command: 'printf %s "$JIRA_TOKEN"', cwd: repo })) as {
       ok: boolean;

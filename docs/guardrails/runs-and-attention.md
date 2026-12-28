@@ -22,7 +22,7 @@ and teardown code in `src/gooko.ts`.
   (`src/agent/rests.ts`). For the server and the apps the turn is over; the answer, however late and in whichever
   process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
   messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
-- **A question the agent goes on without** (`keepWorking`). The call returns at once; the answer is a message, steered or a new turn.
+- **A question the agent goes on without** (`keep_working`). The call returns at once; the answer is a message, steered or a new turn.
 - **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
   `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
 - **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
@@ -101,7 +101,7 @@ and teardown code in `src/gooko.ts`.
   after that call's result (`replyStored`). Stored alone is not read: Stop stores the results it cut off. A result no
   reply followed gives it back (`releaseCalls`, on `settled`, `exit` and `retired`), but not on the `settled` of an older
   turn while a newer one runs. What no tool result carried is the pump's, as before.
-- **I15 A wait holds nothing back.** `job_status` with `wait_seconds` ends when a command ends, a message waits in Pi's
+- **I15 A wait holds nothing back.** `list_jobs` with `wait_seconds` ends when a command ends, a message waits in Pi's
   queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
   not wait for it). It lives in memory only. A wait for room (`src/jobs/room.ts`) is no work others wait for.
 - **I16 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in

@@ -1,5 +1,5 @@
-// Session-domain bridge dialog handlers (`create_session`, `get_task`, `send_to_session`,
-// `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
+// Session-domain bridge dialog handlers (`create_task`, `get_task`, `send_to_task`,
+// `stop_task`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { assertOwnExtraDirs } from "../access.ts";
@@ -17,7 +17,7 @@ import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
-const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_session", "get_task", "send_to_session", "stop_session"]);
+const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_task", "get_task", "send_to_task", "stop_task"]);
 
 export function isSessionDialogMethod(method: string): boolean {
   return SESSION_METHODS.has(method);
@@ -34,10 +34,10 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
   const follower = ctx.prFollow;
   if (!follower) throw new Error("PR follow-up is not available on this server");
   /** The PR named: one of the session's several; without it, the session's. */
-  const pr = typeof input.pr === "string" && input.pr.trim() ? input.pr.trim() : undefined;
+  const pr = typeof input.url === "string" && input.url.trim() ? input.url.trim() : undefined;
   if (method === "unfollow_pr") {
-    if (input.pr !== undefined && !pr)
-      return { following: follower.enabled(row.id), note: "No PR address given: nothing changed. Leave pr out to stop following every PR of this session." };
+    if (input.url !== undefined && !pr)
+      return { following: follower.enabled(row.id), note: "No PR address given: nothing changed. Leave url out to stop following every PR of this session." };
     const was = follower.follows(row.id, pr);
     follower.setEnabled(row.id, false, pr);
     // Named, it alone stops: the session's other PRs followed stay followed.
@@ -79,8 +79,8 @@ export async function handleSessionDialog(
 ): Promise<unknown> {
   const { text, ownMain, handedWords } = tools;
   /** One of the person's sessions; an archived one only to read about it. */
-  const session = (key = "session", archived = false) => {
-    const id = text(key)!;
+  const session = (archived = false) => {
+    const id = text("id")!;
     const found = ctx.store.conversation(id);
     if (found?.kind !== "session" || (found.status === "archived" && !archived) || found.userId !== row.userId) throw noSuchTask(id);
     return found;
@@ -95,7 +95,7 @@ export async function handleSessionDialog(
       const result = await ctx.addSessionWorktree(row.id, { repo, base: optional("base"), branch: optional("branch") });
       return worktreeReply(result);
     }
-    case "create_session": {
+    case "create_task": {
       const project = text("project", false);
       // The same check as the apps' (src/access.ts authorize): another person's project or worktree is not there.
       const extraDirs = Array.isArray(input.extra_dirs) ? input.extra_dirs.filter((d): d is string => typeof d === "string") : undefined;
@@ -113,7 +113,7 @@ export async function handleSessionDialog(
         const open = ctx.tasks.list(row.userId, { list: row.id }).filter((task) => !task.doneAt && task.projectId === project);
         if (open.length > 0)
           throw new Error(
-            `Your list already has open tasks in this project: ${open.map((task) => `${task.id} "${task.title}" (${task.status.attention}: ${task.status.reason})`).join("; ")}. Carry one of them on with send_to_session, or pass separate: true when this is a separate goal. Next time, look first with list_tasks and this project.`,
+            `Your list already has open tasks in this project: ${open.map((task) => `${task.id} "${task.title}" (${task.status.attention}: ${task.status.reason})`).join("; ")}. Carry one of them on with send_to_task, or pass separate: true when this is a separate goal. Next time, look first with list_tasks and this project.`,
           );
       }
       const id = ctx.createSession({
@@ -139,7 +139,7 @@ export async function handleSessionDialog(
       ctx.tasks.update(id, { summary: opening(text("message")!, 200), ...(suggestion ? takenFrom(suggestion) : {}) });
       if (suggestion) ctx.store.suggestions.added(suggestion.id, id);
       return {
-        session: id,
+        id,
         note:
           createdRow.status === "preparing"
             ? "Created. Its worktree and setup run in the background (minutes for a large repository); the message is sent once it is ready."
@@ -147,7 +147,7 @@ export async function handleSessionDialog(
       };
     }
     case "get_task": {
-      const found = session("task", true);
+      const found = session(true);
       const project = found.project ? loadProjects(ctx.home).find((p) => p.id === found.project) : undefined;
       const recent = ctx.store.entries(found.id, 30);
       const last = lastAssistantFromEntries(recent);
@@ -198,7 +198,7 @@ export async function handleSessionDialog(
         ...(found.status === "archived"
           ? {
               archived:
-                "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_session carries it on with its folder set up again.",
+                "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_task carries it on with its folder set up again.",
             }
           : {}),
         last_reply: last ? cut(last.text, 3000) : undefined,
@@ -208,10 +208,10 @@ export async function handleSessionDialog(
         ...(pendingSecret ? { pending_secret: { name: pendingSecret.name, ...(pendingSecret.label ? { label: pendingSecret.label } : {}) } } : {}),
       };
     }
-    case "send_to_session": {
-      const found = session("session", true);
+    case "send_to_task": {
+      const found = session(true);
       if (input.only_if_running === true && !ctx.host.isRunning(found.id)) {
-        return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
+        return { sent: false, reason: "not_running", note: "The task is not currently running a turn; nothing was sent." };
       }
       const asked = personSaidThisTurn(ctx.store, row.id) !== undefined;
       // Finished is finished: it is taken up again on its person's word, not by an assistant that was woken or runs on a schedule.
@@ -267,17 +267,17 @@ export async function handleSessionDialog(
       }
       undo();
       if (onlyIfRunning && ack.t === "ack" && ack.error === "not_running") {
-        return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
+        return { sent: false, reason: "not_running", note: "The task is not currently running a turn; nothing was sent." };
       }
       return { sent: false, error: ack.t === "ack" ? ack.error : "unexpected" };
     }
-    case "stop_session": {
+    case "stop_task": {
       const found = session();
       if (found.status === "preparing") {
-        return { stopped: false, preparing: true, error: "Session is still setting up; wait for setup to finish or cancel setup in the app." };
+        return { stopped: false, preparing: true, error: "The task is still setting up; wait for setup to finish or cancel setup in the app." };
       }
       const busy = () => (ctx.host.isBusy ? ctx.host.isBusy(found.id) : ctx.host.isRunning(found.id));
-      if (!busy()) return { stopped: false, already_idle: true, note: "Session is not running." };
+      if (!busy()) return { stopped: false, already_idle: true, note: "The task is not running." };
       if (input.force !== true) {
         const held = holdStopForOwner(
           ctx.store,
@@ -297,7 +297,7 @@ export async function handleSessionDialog(
       // Stopped is what the next call finds idle: a turn that ended is still being stored for a moment.
       while (busy() && Date.now() < deadline) await sleep(100);
       const stillRunning = busy();
-      return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Session stopped." };
+      return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Stopped; the task stays open." };
     }
     default:
       throw new Error(`unknown session dialog method ${method}`);

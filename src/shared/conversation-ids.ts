@@ -9,6 +9,12 @@ export const CONVERSATION_ID = /^[a-z0-9][a-z0-9_-]{0,199}$/;
 
 export const isConversationId = (id: string): boolean => CONVERSATION_ID.test(id);
 
+/**
+ * The inbox, where a notice, a notification or what is on screen names a conversation: a notice about several tasks at
+ * once (src/push/inbox.ts) opens the list of them. Never a conversation's id (`isConversationId`); iOS keeps the same.
+ */
+export const INBOX_ID = "@inbox";
+
 const MAIN_PREFIX = "main_";
 const ASSISTANT_PREFIX = "assistant_";
 

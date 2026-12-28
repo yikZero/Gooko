@@ -17,7 +17,7 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
   `clamp(now − runAt, 1 day, 3 days)` later: days 0, 1, 2, 4, 7, 10 and 13 (`nextWatchCheck`, defined in
   `src/routines/cron.ts` and re-exported from `src/routines/scheduler.ts`).
 - **When it ends**:
-  - A run calls `notify_owner`: on news, or on finding that it cannot be checked from here, it says so with that tool
+  - A run calls `notify_user`: on news, or on finding that it cannot be checked from here, it says so with that tool
     and the follow-up ends.
   - `untilAt` passes (by default 14 days after the first check, at most 60 days): it ends and leaves a line in the
     conversation that created it saying nothing came of it.
@@ -98,7 +98,7 @@ worktrees), or for every PR, which the person chooses once.
 `ScheduleInfo.notifyLimit` is how many notifications one routine may send in a day. An assistant sets it with
 `save_schedule`'s `notify_limit`; the interface has no control for it yet, and a save without it keeps the old value.
 
-Once the limit is reached, `notify_owner` in a run does not send. The note goes into a small file of that person's
+Once the limit is reached, `notify_user` in a run does not send. The note goes into a small file of that person's
 instead (`src/routines/held.ts`: one line each, dropped after 48 hours, at most 20). Every routine run can read it
 through `$GOOKO_HELD_NOTES`. The built-in morning brief takes the whole file when it starts (moves it into this run's
 directory), checks that each note still holds and includes those that do; notes held while it runs wait for the next

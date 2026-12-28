@@ -35,7 +35,7 @@ async function targetOf(page: Page): Promise<string> {
 /** Runs `code` with `page` as the tab, in the folder `dir`. */
 export async function runCode(page: Page, port: number, args: Readonly<Record<string, unknown>>, dir: string): Promise<CodeOutcome> {
   if (typeof args.code !== "string" || !args.code.trim()) throw new BrowserRefusal("INVALID_ARGS", "run_code needs code.");
-  const seconds = Math.min(Math.max(Number(args.timeout_s) || DEFAULT_SECONDS, 1), MAX_SECONDS);
+  const seconds = Math.min(Math.max(Number(args.timeout_seconds) || DEFAULT_SECONDS, 1), MAX_SECONDS);
   const task: CodeTask = { port, target: await targetOf(page), code: args.code };
   mkdirSync(dir, { recursive: true });
   // Nothing of the server's environment, which holds what is the server's alone. A group of its own, to end with it.
@@ -75,7 +75,10 @@ export async function runCode(page: Page, port: number, args: Readonly<Record<st
     const printed = output.trim() ? { output: output.trim() } : {};
     const tail = printed.output ? ` It printed: ${printed.output}` : "";
     if (late)
-      throw new BrowserRefusal("TIMEOUT", `The code was stopped after ${seconds} s (timeout_s, at most ${MAX_SECONDS}). What it had done stays done.${tail}`);
+      throw new BrowserRefusal(
+        "TIMEOUT",
+        `The code was stopped after ${seconds} s (timeout_seconds, at most ${MAX_SECONDS}). What it had done stays done.${tail}`,
+      );
     if (result.error !== undefined) throw new BrowserRefusal("CODE_FAILED", `${result.error}${tail}`);
     return { ...(result.value !== undefined ? { value: result.value } : {}), ...printed };
   } finally {

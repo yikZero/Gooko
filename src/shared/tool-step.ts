@@ -3,8 +3,9 @@
 // and sent with the call as its `step` (src/protocol.ts). test/tool-summary.test.ts runs test/fixtures/tool-steps.json
 // over it; the apps only word a step (apps/desktop/src/components/stepWords.ts, apps/ios/Gooko/Store/ToolStepLabel.swift).
 
-import { describeGookoTool, describeMcp, mcpTitle, readableTarget } from "./gooko-steps.ts";
+import { describeGookoTool, describeMcp, isGookoTool, mcpTitle, readableTarget } from "./gooko-steps.ts";
 import { cut, cutLine } from "./message-format.ts";
+import { renamedTool } from "./renamed-tools.ts";
 import { commandOf, describeShell, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
@@ -129,15 +130,13 @@ export function summarizeToolCall(name: string, args: unknown): string | undefin
 }
 
 const SESSION_TOOLS = new Set([
-  "list_sessions",
-  "get_session_digest",
-  "create_session",
-  "add_session_worktree",
-  "send_to_session",
-  "stop_session",
+  "create_task",
+  "add_worktree",
+  "send_to_task",
+  "stop_task",
   "archive_session",
   "list_assistants",
-  "get_assistant_digest",
+  "get_assistant",
   "send_to_assistant",
   "send_to_member",
 ]);
@@ -235,7 +234,7 @@ const localTool = (name: string) =>
 
 /** Maps a running tool call (name + args) to a human-friendly live activity instead of raw technical names like "bash". */
 export function classifyRunningToolActivity(name: string, args: unknown): RunningToolActivity {
-  const lower = localTool(name);
+  const lower = wordedAs(localTool(name));
   const extractCmd = () => {
     const record = asRecord(args);
     if (record) return stringField(record, ["command", "cmd", "script"]) ?? "";
@@ -259,7 +258,7 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
   if (lower === "subagent") return "research";
   if (lower === "grep" || lower === "find" || lower === "glob") return "search";
   if (lower === "ask_user" || lower === "request_secret") return "ask";
-  if (lower === "notify_owner" || lower === "report_routine_issue" || lower === "mark_time_sensitive") return "notify";
+  if (lower === "notify_user" || lower === "report_problem" || lower === "mark_time_sensitive") return "notify";
   if (SESSION_TOOLS.has(lower)) return "session";
   if (SCHEDULE_TOOLS.has(lower)) return "schedule";
   if (TASK_TOOLS.has(lower)) return "task";
@@ -267,6 +266,8 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
   if (CONFIG_TOOLS.has(lower)) return "config";
   if (lower.includes("browser")) return "browser";
   if (lower.includes("computer")) return "computer";
+  // The guesses below are for tools that are not Gooko's: `list_reminders` browses no folder.
+  if (isGookoTool(lower)) return "generic";
   if (lower.includes("write_") || lower.includes("edit_") || lower.includes("replace") || lower.includes("patch")) return "edit";
   if (lower.includes("search")) return "search";
   if (lower.includes("web") || lower.includes("fetch") || lower.includes("http") || lower.includes("url")) return "web";
@@ -286,7 +287,6 @@ export type StepVerb =
   | "run"
   | "script"
   | "findTool"
-  | "listSessions"
   | "checkSession"
   | "createSession"
   | "addWorktree"
@@ -377,11 +377,14 @@ export interface ToolStepLabel {
   readonly risks?: readonly ShellRisk[];
 }
 
+/** The tool a call is worded as: one Gooko renamed goes by its new name. */
+const wordedAs = (lower: string): string => renamedTool(lower) ?? lower;
+
 const SHELL_NAMES = new Set(["bash", "shell", "exec", "powershell", "run_with_secrets"]);
 
 /** One quiet line for a tool call: a verb and what it acted on, with the raw command left for the expanded view. */
 export function describeToolStep(name: string, args: unknown): ToolStepLabel {
-  const lower = name.trim().toLowerCase();
+  const lower = wordedAs(name.trim().toLowerCase());
   const record = asRecord(args);
   const path = record ? stringField(record, ["path", "file_path", "filePath", "file", "dir", "directory"]) : undefined;
 
@@ -418,7 +421,7 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   }
   // With no questions it takes its cards back: nothing was asked.
   if (lower === "ask_user" && Array.isArray(record?.questions) && record.questions.length === 0) return { verb: "ask", minor: true };
-  if (lower === "job_status" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
+  if (lower === "list_jobs" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
   return describeGookoTool(lower, record) ?? describeMcp(name.trim(), record) ?? { verb: "tool", subject: name.trim(), ...readableTarget(record) };
 }
 

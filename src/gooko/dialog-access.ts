@@ -67,7 +67,8 @@ export function gatePersonDialog(
   // Another person's project is not there for this conversation (a wrong id or a prompt injection could name it).
   // What names a project is marked in the table: reading it or building on it (a session, a routine) would mix its
   // env, instructions and worktrees in. A session names none: it means its own (scopeToOwnProject).
-  const project = (typeof input.project === "string" ? input.project.trim() : "") || (row.kind === "session" ? (row.project ?? "") : "");
+  const named = spec.namesProject ? input[spec.namesProject] : undefined;
+  const project = (typeof named === "string" ? named.trim() : "") || (row.kind === "session" ? (row.project ?? "") : "");
   if (spec.namesProject && project) {
     const owner = projectOwner(home.root, project);
     // A session's own project may be gone, and that it means no other is said after this (scopeToOwnProject).

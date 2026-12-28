@@ -1,4 +1,4 @@
-// The bridge's background-command methods (`start_job`, `job_status`, `stop_job` and those that are no tool of the model), answered for one conversation.
+// The bridge's background-command methods (`start_job`, `list_jobs`, `stop_job` and those that are no tool of the model), answered for one conversation.
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { clientError } from "../client-errors.ts";
@@ -13,7 +13,7 @@ export type ResolveJobSecrets = (
   names: readonly string[],
 ) => { readonly ok: true; readonly resolved: readonly JobSecret[] } | { readonly ok: false; readonly missing: readonly string[] };
 
-/** Of the commands whose end the agent knows, how many `job_status` still lists. */
+/** Of the commands whose end the agent knows, how many `list_jobs` still lists. */
 const ENDED_LISTED = 5;
 
 const NOTIFY = new Set<JobNotify>(["on_complete", "on_failure", "none"]);
@@ -74,7 +74,7 @@ export function handleJobDialog(
       });
       return job ? { adopted: true, stopsAfter: formatDuration(job.timeoutMs) } : { adopted: false };
     }
-    case "job_status": {
+    case "list_jobs": {
       const id = text("id");
       if (id) {
         const job = jobs.refresh(jobs.find(row, id));
@@ -96,7 +96,7 @@ export function handleJobDialog(
         ...(list[0] ? { logs: join(dirname(list[0].logPath), "<id>.log") } : {}),
       };
     }
-    // Not a tool: `job_status` with `wait_seconds` asks this first (extensions/job-tools.ts).
+    // Not a tool: `list_jobs` with `wait_seconds` asks this first (extensions/job-tools.ts).
     case "job_wait": {
       const seconds = typeof input.seconds === "number" && Number.isFinite(input.seconds) ? Math.max(0, input.seconds) : 0;
       return waitForEnd(jobs, row, text("id") || undefined, seconds * 1000).then((outcome) => ({ outcome }));

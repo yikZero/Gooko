@@ -1,4 +1,4 @@
-// Routine blocked status + report_routine_issue bridge channel: cursor protection, notifyLimit isolation, and streak alerts.
+// Routine blocked status + report_problem bridge channel: cursor protection, notifyLimit isolation, and streak alerts.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,7 @@ function makeTempStore() {
   };
 }
 
-test("report_routine_issue records active.blocked without consuming notifyLimit or sending push", async () => {
+test("report_problem records active.blocked without consuming notifyLimit or sending push", async () => {
   const { root, home, store, owner, cleanup } = makeTempStore();
   try {
     const schedule = validateScheduleInput({
@@ -70,7 +70,7 @@ test("report_routine_issue records active.blocked without consuming notifyLimit 
       routineTargetConversation: () => mainOf(owner.id),
     } as never;
 
-    const reply = (await handleGookoDialog(ctx, store.conversation(runConvId)!, "report_routine_issue", {
+    const reply = (await handleGookoDialog(ctx, store.conversation(runConvId)!, "report_problem", {
       category: "auth",
       summary: "GitHub token expired",
       evidence: "HTTP 401 Bad credentials",
@@ -95,7 +95,7 @@ test("report_routine_issue records active.blocked without consuming notifyLimit 
 
     // A run that has already ended is not marked
     activeRuns.delete(runConvId);
-    const late = (await handleGookoDialog(ctx, store.conversation(runConvId)!, "report_routine_issue", {
+    const late = (await handleGookoDialog(ctx, store.conversation(runConvId)!, "report_problem", {
       category: "env",
       summary: "too late",
     })) as Record<string, unknown>;
@@ -105,7 +105,7 @@ test("report_routine_issue records active.blocked without consuming notifyLimit 
     // Rejects invalid category
     await assert.rejects(
       () =>
-        handleGookoDialog(ctx, store.conversation(runConvId)!, "report_routine_issue", {
+        handleGookoDialog(ctx, store.conversation(runConvId)!, "report_problem", {
           category: "invalid",
           summary: "bad",
         }),
@@ -247,9 +247,9 @@ test("a retryable block on a run with no next one (a one-off) is told at once", 
   }
 });
 
-test("Desktop tool step helpers recognize report_routine_issue", () => {
-  assert.equal(classifyRunningToolActivity("report_routine_issue", { summary: "Missing token" }), "notify");
-  const step = describeToolStep("report_routine_issue", { category: "auth", summary: "Missing token" });
+test("Desktop tool step helpers recognize report_problem", () => {
+  assert.equal(classifyRunningToolActivity("report_problem", { summary: "Missing token" }), "notify");
+  const step = describeToolStep("report_problem", { category: "auth", summary: "Missing token" });
   assert.equal(step.verb, "notify");
   assert.equal(step.target, "Missing token");
 });

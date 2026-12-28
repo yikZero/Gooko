@@ -42,6 +42,7 @@ import { resetModels, useModels } from "./models.ts";
 import { ASSISTANT_DETAILS_KEY } from "./views/conversation/detailsPanel.ts";
 import { LocalPausedCard } from "./views/LocalPausedCard.tsx";
 import "./theme.ts";
+import { INBOX_ID } from "../../../src/shared/conversation-ids.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
@@ -285,14 +286,17 @@ function Workspace({ status }: { status: ConnectionStatus }) {
 
   // The open conversation is followed live, also one that is not in the list (a finished task's, a routine's run).
   useEffect(() => (selected ? client.subscribe(selected) : undefined), [selected]);
-  // A notification click: open that conversation (also in a window opened for it).
+  // The inbox on screen is told, as the open conversation is by following it: what came back to it is seen there.
+  const inboxOpen = page.kind === "tasks";
+  useEffect(() => window.gooko?.setInboxOpen?.(inboxOpen), [inboxOpen]);
+  // A notification click: open that conversation, or the inbox (also in a window opened for it).
   const pendingSelect = useClient(client, () => client.pendingSelect);
   useEffect(() => {
     if (!pendingSelect) return;
     // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
     showLatest(pendingSelect);
     setCommandOpen(false);
-    setPage({ kind: "conversation", id: pendingSelect });
+    setPage(pendingSelect === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id: pendingSelect });
     client.consumeSelect();
   }, [pendingSelect, setPage]);
   // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.

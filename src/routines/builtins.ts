@@ -32,6 +32,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "5ce331eaba3eee0b4df2562c14beaa9b87e6ebdff23cf0a338884365af069034",
       "eda5167efe3b8e20f9134baa16c2d6e28bc9d6fdee494ab908a3a31089b6a799",
       "97d236543605d44d814a273c4b7b654418b8cd644c990e0f5e6ee3dcbc8367e8",
+      "4cc0d1b91946a04593e8a44eeebcecfbf4a70d4d0bd60458111358c7d8a92621",
     ],
     supersededDescriptions: {
       "0a929ffe22a28552eeaffd8e1bb5511eea6e4262c7679a265ca202b341e52edb": "zh",
@@ -42,7 +43,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "- Call `list_tasks` with `suggestions` first so you skip PRs already being fixed by an active task unless a newer commit or failure appeared since.",
       "- Check read-only with `gh pr list` / `gh pr view` / `gh pr diff`; never comment on, approve, merge or push to a PR.",
       "- Look only for correctness, security, data loss, breaking changes or important CI failures; list the evidence by severity (PR number, file path, failing case).",
-      "- If something needs attention, call `notify_owner` once with a short summary (attach `suggestion` with the PR link and latest update time when a fix or investigation is worth handing to a session); if there is no real risk, end quietly without calling `notify_owner`.",
+      "- If something needs attention, call `notify_user` once with a short summary (attach `suggestion` with the PR link and latest update time when a fix or investigation is worth handing to a session); if there is no real risk, end quietly without calling `notify_user`.",
     ].join("\n"),
   },
   {
@@ -63,6 +64,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "64fb3b51555261dfb1cfb96b9139659046c91efa1bc6b90ccfae69125e62c2a7",
       "050bd0f496ce84ee0935bd06888dd38c5bb89708dd39f108adc517eac5d9ddee",
       "0a048dfca3fb50f1c683824231e8033f2ba01a069d3101d97d81d02bef7a3bf7",
+      "aa278cc50c252f6d461d8276ee35ebb45bbb51247133f73b3e51dd8734e40e73",
     ],
     prompt: [
       "Do one read-only check-up following `profile-curator` and `project-curator`:",
@@ -70,7 +72,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "- Look through the `memory/` index and recent files for entries that are clearly stale, duplicated or contradict each other.",
       "- For `memory/` lines that spell out how to do something a skill covers, read that skill's file: propose taking out only what the file itself says, never a preference or correction it lacks (propose adding that to the skill).",
       "- Spot-check registered projects with `get_project` for clearly stale settings; when `notes.count > 0`, read `notes.path` for clearly stale or duplicate lines.",
-      "- Only propose short changes and call `notify_owner` to confirm; do not change any file. If all is well, end quietly.",
+      "- Only propose short changes and call `notify_user` to confirm; do not change any file. If all is well, end quietly.",
     ].join("\n"),
   },
   {
@@ -94,6 +96,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "b2570212d3c4390b7ede049a980afde518a21968264d9652770b9b518fe6228d",
       "3f2691f4cc0c5678ac13249132976a058ae9726c4d48b68d4b9d5d4adf7673f7",
       "02ed55f0a692a4ff0593d439b41ec8b80e86e7889d2c483c18f3c9ce10c05d53",
+      "2fb0d9028c8a2c9b0ff22b81143677b90ecaf80c0b35c77ca74251657f9b6ac3",
     ],
     supersededDescriptions: {
       f884d123e8c07ed9e61fc158b3c453d622b18c681b372e198aa18071cfb489a2: "en",
@@ -114,8 +117,8 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       '- Group related threads across apps by the goal or plan they serve, treating personal life and work on equal footing. Keep what truly matters today: upcoming personal plans, appointments, trips, renewals or dated promises; main priorities where acting today changes the outcome (personal projects, learning, home/family, or work); someone waiting on their reply or decision; something due today or overdue; or a task waiting on them / unstuck / stale. Rank by real impact and what waiting costs—not by an outsider\'s "urgent" or repeated chase, and do not let routine work noise crowd out personal plans or goals.',
       "- Where an item comes with work you could do for them, suggest it with `suggest_task` instead of writing a next step into the brief (for an unexpected payment or billing-change notice, ask them to check their own account directly instead of suggesting a task).",
       "- Update `$GOOKO_ROUTINE_DIR/open-items.md` with only still-open leads (goal/plan, date, who is waiting, source id; for sensitive personal items—health, money, legal, family—store only date and source id, and never store secrets). Never send, comment, write or change anything else.",
-      "- If there is something, call `notify_owner` once with `wake: true` so the conversation delivers the brief to your person directly (keep `title` short and do not repeat the routine name in it): when you know today's schedule or plans, open with one short, warm line on the shape of the day (pace, clashes, early start, or something good to look forward to); then up to 6 short lines, most important first, saying clearly what is coming up, stuck or due, your lean and why when a decision is needed, and each item's own link or id from the tool when there is one.",
-      "- If nothing needs them and no personal plan or reminder is coming up (and no connected source failed), end quietly without calling `notify_owner`.",
+      "- If there is something, call `notify_user` once with `wake: true` so the conversation delivers the brief to your person directly (keep `title` short and do not repeat the routine name in it): when you know today's schedule or plans, open with one short, warm line on the shape of the day (pace, clashes, early start, or something good to look forward to); then up to 6 short lines, most important first, saying clearly what is coming up, stuck or due, your lean and why when a decision is needed, and each item's own link or id from the tool when there is one.",
+      "- If nothing needs them and no personal plan or reminder is coming up (and no connected source failed), end quietly without calling `notify_user`.",
     ].join("\n"),
   },
   {
@@ -135,6 +138,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "855f92cb7104bd7e4ced05c819bfb9cecd87e6a88e4d01ab967ac64ce5aa1922",
       "bd4fcbdd42817671c4cfda2b3eded8844904a03085013ef5df91857aea546241",
       "b4fe3f6f6cabed8b6a417f6febb99cbd180dafa655315801b39952e815b9dd42",
+      "2fd03806b28dfdb4ecd991a92c7b1438ab7423ce30f523a20469f171a892b744",
     ],
     supersededDescriptions: {
       e3bb6b4913b5f9470b2d7142458628a6d4a78d8b6ce8bdb49db9d9decd5ad0eb: "en",
@@ -146,7 +150,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "- Look across their connected apps (search your tools for chat, mail, calendar, reminders/notes and issue tracker; read calls only), `gh` for review requests and failing checks on open PRs when signed in, and `list_tasks` with `suggestions` for what already is a task and what you suggested before.",
       "- Open threads and check recent sent messages across channels before suggesting or taking back: skip what your person already answered or settled elsewhere, and take back (`dismiss_suggestion`) waiting suggestions of yours only when confirmed no longer open (never when a source failed or was cut off).",
       "- For each thing that waits on them, call `suggest_task`, with its source and when that last changed (for an unexpected payment or billing-change notice, skip `suggest_task` and tell them to verify in their own account if urgent). The answer says whether they already have it: one that was already waiting, already is a task or was turned down they have seen, so leave it there.",
-      '- Of the ones newly suggested (or newly escalated since they were suggested), notify only for what should not wait for tomorrow morning: someone they owe has been waiting for their reply, something of theirs broke or was escalated, or a deadline today (an outsider\'s "urgent" or repeated chase does not count on its own). Call `notify_owner` once with those (with a brief lean when a decision is needed); otherwise end quietly without calling `notify_owner`.',
+      '- Of the ones newly suggested (or newly escalated since they were suggested), notify only for what should not wait for tomorrow morning: someone they owe has been waiting for their reply, something of theirs broke or was escalated, or a deadline today (an outsider\'s "urgent" or repeated chase does not count on its own). Call `notify_user` once with those (with a brief lean when a decision is needed); otherwise end quietly without calling `notify_user`.',
       "- Never send, comment, write or change anything else.",
     ].join("\n"),
   },

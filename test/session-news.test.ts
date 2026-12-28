@@ -10,6 +10,7 @@ import { type CreateSession, Gooko } from "../src/gooko.ts";
 import type { FileInputSpec } from "../src/protocol.ts";
 import { DelegationBatches } from "../src/sessions/delegation-batches.ts";
 import { ownerMessages, personSaidThisTurn, personWords, refreshNotes, unseenOwnerMessages } from "../src/sessions/news.ts";
+import { assistantConversationId } from "../src/shared/conversation-ids.ts";
 import { briefWithPersonWords, wordsBeside } from "../src/shared/person-words.ts";
 import { shutDown } from "../src/shut-down.ts";
 import type { NoteRow, Store } from "../src/store.ts";
@@ -161,6 +162,12 @@ function harness(root: string) {
   return { store, host, gooko, running, wakes, sent, sentFiles, settle, dialog };
 }
 
+/** An assistant Gooko makes, with the conversation it lives in. */
+async function newAssistant(h: ReturnType<typeof harness>, input: { readonly name: string; readonly description: string }) {
+  const { id } = (await h.dialog(TEST_MAIN, "save_assistant", input)) as { id: string };
+  return { id, conversationId: assistantConversationId(h.store.conversation(TEST_MAIN)!.userId, id) };
+}
+
 const GOOKO: CommandActor = { kind: "assistant", conversationId: TEST_MAIN };
 
 test("delegated results wait only for the work handed out in the same turn", async (t) => {
@@ -172,11 +179,11 @@ test("delegated results wait only for the work handed out in the same turn", asy
   });
   for (const id of ["a", "b", "c"]) session(h.store, id);
   // One turn hands out a and b.
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "a", message: "do a" });
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "b", message: "do b" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "a", message: "do a" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "b", message: "do b" });
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
   // The next turn hands out c.
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "c", message: "do c" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "c", message: "do c" });
   h.running.add("b").add("c");
 
   h.store.appendEntries("a", [reply("a done")]);
@@ -190,9 +197,9 @@ test("delegated results wait only for the work handed out in the same turn", asy
   h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids); // the wake-up's turn
 
   h.store.appendEntries("a", [reply("a again")]);
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "a", message: "and again" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "a", message: "and again" });
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "b", message: "steer b" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "b", message: "steer b" });
   h.running.add("a");
   h.running.delete("b");
   h.store.appendEntries("b", [reply("b done")]);
@@ -202,8 +209,8 @@ test("delegated results wait only for the work handed out in the same turn", asy
   h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids); // the wake-up's turn
 
   // b and c in one turn, a in the next; stopping a does not wake for b while c still runs.
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "b", message: "b3" });
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "c", message: "c3" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "b", message: "b3" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "c", message: "c3" });
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
   h.running.add("b").add("c");
   h.running.delete("b");
@@ -221,15 +228,15 @@ test("a word steered into running work leaves it in the batch it was handed out 
     await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
-  const steer = (id: string) => h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `note for ${id}`, mode: "steer" });
+  const steer = (id: string) => h.dialog(TEST_MAIN, "send_to_task", { id, message: `note for ${id}`, mode: "steer" });
   for (const id of ["long", "idle", "new"]) session(h.store, id);
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "long", message: "do long" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "long", message: "do long" });
   h.running.add("long");
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
 
   // The next turn hands out new, and tells long about it.
   await steer("long");
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "new", message: "do new" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "new", message: "do new" });
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
   h.store.appendEntries("new", [reply("new done")]);
   h.settle("new", { actors: [GOOKO] });
@@ -240,7 +247,7 @@ test("a word steered into running work leaves it in the batch it was handed out 
   // Steering one that does not run starts a turn of it: work of this batch.
   h.store.appendEntries("new", [reply("new again")]);
   await steer("idle");
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "new", message: "do more" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "new", message: "do more" });
   h.running.add("idle");
   h.settle("new", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, [], "new waits for idle");
@@ -260,7 +267,7 @@ test("delegated work that waits for a background command reports once that comma
   const notes = () => h.store.pendingNotes(TEST_MAIN).map((note) => [note.priority, note.text] as const);
   for (const id of ["a", "b"]) {
     session(h.store, id);
-    await h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `do ${id}` });
+    await h.dialog(TEST_MAIN, "send_to_task", { id, message: `do ${id}` });
   }
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
 
@@ -279,7 +286,7 @@ test("delegated work that waits for a background command reports once that comma
   // The command ends and a's next turn, started by Gooko, has the result.
   letGo(root);
   for (let state = "running"; state === "running"; await new Promise((resolve) => setTimeout(resolve, 50)))
-    state = ((await h.dialog("a", "job_status", { id: tests })) as { state: string }).state;
+    state = ((await h.dialog("a", "list_jobs", { id: tests })) as { state: string }).state;
   h.store.appendEntries("a", [reply("a done")]);
   h.settle("a", { actors: [SYSTEM] });
   assert.equal(h.store.conversation("a")?.followUp, false);
@@ -289,13 +296,13 @@ test("delegated work that waits for a background command reports once that comma
   // A server it keeps running is not waited for; one its person stops is reported, as no turn comes.
   h.wakes.length = 0;
   h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids);
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "b", message: "serve" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "b", message: "serve" });
   const server = await start("b", "sleep 30", "on_failure");
   h.settle("b", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, [TEST_MAIN]);
   h.wakes.length = 0;
   h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids);
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "a", message: "again" });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "a", message: "again" });
   const long = await start("a", "sleep 30");
   h.settle("a", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, []);
@@ -423,7 +430,7 @@ test("a wake-up the person overtook starts no turn; the notes wait, brought up t
   assert.doesNotMatch(idle.text, /\[action needed\]/);
 });
 
-test("send_to_session holds a message once when the person has talked to the session since; get_task shows it", async (t) => {
+test("send_to_task holds a message once when the person has talked to the session since; get_task shows it", async (t) => {
   const root = scratch("session-news-send");
   const h = harness(root);
   t.after(async () => {
@@ -435,7 +442,7 @@ test("send_to_session holds a message once when the person has talked to the ses
   h.store.recordCommand("k-plan", "s1", { type: "prompt", message: "plan" }, { origin: `assistant:${TEST_MAIN}`, intent: "peer" });
   h.store.appendEntries("s1", [user(formatCommandKeyMarker("k-plan", "plan"), t0)]);
   h.store.appendEntries("s1", [user("Use a dialog, not a page.", t0 + 1000)]);
-  const held = (await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "stop, wait for confirmation", mode: "steer" })) as {
+  const held = (await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "stop, wait for confirmation", mode: "steer" })) as {
     sent: boolean;
     your_person_said: { said: { text: string }[] };
   };
@@ -446,18 +453,18 @@ test("send_to_session holds a message once when the person has talked to the ses
   );
   assert.equal(h.sent.length, 0);
   assert.deepEqual(
-    await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "go on" }),
+    await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "go on" }),
     { sent: true, disposition: "queued" },
     "sent again, it goes through",
   );
   h.store.appendEntries("s1", [user("And make it green.", Date.now())]);
-  const digest = (await h.dialog(TEST_MAIN, "get_task", { task: "s1" })) as { your_person_said_since_you?: { said: { text: string }[] } };
+  const digest = (await h.dialog(TEST_MAIN, "get_task", { id: "s1" })) as { your_person_said_since_you?: { said: { text: string }[] } };
   assert.deepEqual(
     digest.your_person_said_since_you?.said.map((m) => m.text),
     ["And make it green."],
   );
-  assert.equal("your_person_said_since_you" in ((await h.dialog(TEST_MAIN, "get_task", { task: "s1" })) as object), false);
-  assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "ok" }), { sent: true, disposition: "queued" });
+  assert.equal("your_person_said_since_you" in ((await h.dialog(TEST_MAIN, "get_task", { id: "s1" })) as object), false);
+  assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "ok" }), { sent: true, disposition: "queued" });
 });
 
 test("an @ in a session's reply tells nobody; what the session sends an assistant reaches it, whoever opened the session", async (t) => {
@@ -467,9 +474,7 @@ test("an @ in a session's reply tells nobody; what the session sends an assistan
     await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
-  const { assistant: biscuit } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Biscuit", description: "Ops" })) as {
-    assistant: { id: string; conversationId: string };
-  };
+  const biscuit = await newAssistant(h, { name: "Biscuit", description: "Ops" });
   session(h.store, "s1");
   session(h.store, "mine", { origin: "owner" });
   for (const id of ["s1", "mine"]) {
@@ -479,10 +484,10 @@ test("an @ in a session's reply tells nobody; what the session sends an assistan
   assert.deepEqual(h.wakes, []);
   assert.equal(h.store.pendingNotes(TEST_MAIN).length + h.store.pendingNotes(biscuit.conversationId).length, 0);
 
-  const sent = (await h.dialog("mine", "notify_assistant", { assistant: "@biscuit", message: "Open a ticket for the export bug." })) as { sent: boolean };
+  const sent = (await h.dialog("mine", "notify_assistant", { id: "@biscuit", message: "Open a ticket for the export bug." })) as { sent: boolean };
   assert.equal(sent.sent, true);
   assert.deepEqual(h.wakes, [biscuit.conversationId]);
-  await assert.rejects(async () => h.dialog("mine", "notify_assistant", { assistant: "Nobody", message: "Hi" }), /No such assistant/);
+  await assert.rejects(async () => h.dialog("mine", "notify_assistant", { id: "Nobody", message: "Hi" }), /No such assistant/);
 });
 
 test("what a session sends its assistant waits for no batch, and nothing after it takes its place", async (t) => {
@@ -494,16 +499,16 @@ test("what a session sends its assistant waits for no batch, and nothing after i
   });
   for (const id of ["a", "b"]) {
     session(h.store, id);
-    await h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `do ${id}` });
+    await h.dialog(TEST_MAIN, "send_to_task", { id, message: `do ${id}` });
   }
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
   h.running.add("b");
   h.store.appendEntries("a", [reply("a done")]);
   h.settle("a", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, [], "the result of a waits for b");
-  await h.dialog("a", "notify_assistant", { assistant: "main", message: "Fix the German text." });
+  await h.dialog("a", "notify_assistant", { id: "main", message: "Fix the German text." });
   assert.deepEqual(h.wakes, [TEST_MAIN], "what a asks for does not");
-  await h.dialog("a", "notify_assistant", { assistant: "main", message: "Tell the team." });
+  await h.dialog("a", "notify_assistant", { id: "main", message: "Tell the team." });
   h.store.appendEntries("a", [user("Thanks, that is all.", Date.now() + 1000)]);
 
   const handed = (await h.dialog(TEST_MAIN, "notes", {})) as { text: string; cards?: { conversationId: string; reply: string }[] };
@@ -533,7 +538,7 @@ test("work handed out without asking to hear back reports nothing; the first mes
 
   session(h.store, "mine", { origin: "owner" });
   h.store.appendEntries("mine", [user("Build the settings page.", Date.now() - 1000)]);
-  assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_session", { session: "mine", message: "also add a toggle" }), {
+  assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_task", { id: "mine", message: "also add a toggle" }), {
     sent: true,
     disposition: "queued",
   });
@@ -627,11 +632,11 @@ test("work handed out can carry the person's last messages and the files they up
   ]);
 
   // Another assistant's message began this turn: what the person said before it is not about this work.
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Fix the crash." });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "Fix the crash." });
   assert.equal(h.sent.at(-1)?.files, undefined);
   assert.equal(h.sent.at(-1)!.said, undefined);
 
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Fix the crash.", include_recent_messages: 99 });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "Fix the crash.", include_recent_messages: 99 });
   const handed = h.sent.at(-1)!;
   assert.equal(handed.message, "Fix the crash.");
   assert.deepEqual(handed.said, ["The crash looks like this.", "And it only happens on iPhone."]);
@@ -646,19 +651,19 @@ test("work handed out can carry the person's last messages and the files they up
     user(formatCommandKeyMarker("k-pasted", "See the attached images.\n\nAttached images saved on host:\n- pasted.png: /tmp/pasted.png"), t0 + 7000),
   ]);
   // ... and with a message to work already under way.
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Another picture of it." });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "Another picture of it." });
   assert.deepEqual(h.sent.at(-1)?.files, ["pasted.png"]);
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Carry on.", include_recent_messages: 0 });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "s1", message: "Carry on.", include_recent_messages: 0 });
   assert.equal(h.sent.at(-1)?.files, undefined);
   const created: CreateSession[] = [];
   h.gooko.createSession = (request: CreateSession) => {
     created.push(request);
     return "s1";
   };
-  await h.dialog(TEST_MAIN, "create_session", { title: "Crash", message: "Fix the crash in the picture." });
+  await h.dialog(TEST_MAIN, "create_task", { title: "Crash", message: "Fix the crash in the picture." });
   assert.equal(created[0]?.message, "Fix the crash in the picture.");
   assert.deepEqual(created[0]?.files, [pasted]);
-  await h.dialog(TEST_MAIN, "create_session", { title: "Crash", message: "Fix it.", include_recent_messages: 0 });
+  await h.dialog(TEST_MAIN, "create_task", { title: "Crash", message: "Fix it.", include_recent_messages: 0 });
   assert.equal(created[1]?.files, undefined);
   assert.deepEqual(personWords(h.store, TEST_MAIN, 0), { files: [] });
 });
@@ -690,17 +695,13 @@ test("delegated assistant skips duplicate completion card when it already replie
     await shutDown(h, 20_000);
     rmSync(root, { recursive: true, force: true });
   });
-  const { assistant: biscuit } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Biscuit", description: "Ops" })) as {
-    assistant: { id: string; conversationId: string };
-  };
-  const { assistant: nova } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Nova", description: "QA" })) as {
-    assistant: { id: string; conversationId: string };
-  };
+  const biscuit = await newAssistant(h, { name: "Biscuit", description: "Ops" });
+  const nova = await newAssistant(h, { name: "Nova", description: "QA" });
 
   // 1. Gooko delegates to Biscuit and a sibling session in the same turn; Biscuit replies directly to Gooko via send_to_assistant.
   session(h.store, "sib");
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Clean up memory", follow_up_on_complete: true });
-  await h.dialog(TEST_MAIN, "send_to_session", { session: "sib", message: "Run checks", follow_up_on_complete: true });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Clean up memory", follow_up_on_complete: true });
+  await h.dialog(TEST_MAIN, "send_to_task", { id: "sib", message: "Run checks", follow_up_on_complete: true });
   h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
   h.running.add(biscuit.conversationId);
 
@@ -710,7 +711,7 @@ test("delegated assistant skips duplicate completion card when it already replie
   assert.deepEqual(h.wakes, [], "sibling waits on Biscuit");
 
   // Biscuit sends its result directly back to main, then settles cleanly -> no duplicate Biscuit receipt, followUp disarmed, sibling unblocked.
-  await h.dialog(biscuit.conversationId, "send_to_assistant", { assistant: "main", message: "Done and committed (abc1234)." });
+  await h.dialog(biscuit.conversationId, "send_to_assistant", { id: "main", message: "Done and committed (abc1234)." });
   h.running.delete(biscuit.conversationId);
   h.store.appendEntries(biscuit.conversationId, [reply("Done and committed (abc1234), also replied to @Gooko.")]);
   h.settle(biscuit.conversationId, { actors: [GOOKO] });
@@ -725,8 +726,8 @@ test("delegated assistant skips duplicate completion card when it already replie
   h.wakes.length = 0;
 
   // 2. Biscuit only messages a third assistant (Nova), NOT Gooko -> completion receipt to Gooko still arrives.
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Coordinate with Nova", follow_up_on_complete: true });
-  await h.dialog(biscuit.conversationId, "send_to_assistant", { assistant: nova.id, message: "FYI" });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Coordinate with Nova", follow_up_on_complete: true });
+  await h.dialog(biscuit.conversationId, "send_to_assistant", { id: nova.id, message: "FYI" });
   h.store.appendEntries(biscuit.conversationId, [reply("Coordinated with Nova.")]);
   h.settle(biscuit.conversationId, { actors: [GOOKO] });
   assert.deepEqual(
@@ -738,8 +739,8 @@ test("delegated assistant skips duplicate completion card when it already replie
   h.wakes.length = 0;
 
   // 3. Biscuit replies to Gooko mid-turn, then crashes (exited=true) -> urgent error wake still arrives.
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Run deploy", follow_up_on_complete: true });
-  await h.dialog(biscuit.conversationId, "send_to_assistant", { assistant: "main", message: "Starting deploy..." });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Run deploy", follow_up_on_complete: true });
+  await h.dialog(biscuit.conversationId, "send_to_assistant", { id: "main", message: "Starting deploy..." });
   h.settle(biscuit.conversationId, { actors: [GOOKO], exited: true });
   assert.deepEqual(
     h.store.pendingNotes(TEST_MAIN).map((n) => n.subject),
@@ -751,9 +752,9 @@ test("delegated assistant skips duplicate completion card when it already replie
   h.wakes.length = 0;
 
   // 4. Biscuit replies to Gooko mid-turn, then Gooko sends a NEW follow-up delegation before Biscuit settles -> receipt NOT suppressed.
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Task 1", follow_up_on_complete: true });
-  await h.dialog(biscuit.conversationId, "send_to_assistant", { assistant: "main", message: "Task 1 done." });
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Task 2", follow_up_on_complete: true });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Task 1", follow_up_on_complete: true });
+  await h.dialog(biscuit.conversationId, "send_to_assistant", { id: "main", message: "Task 1 done." });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Task 2", follow_up_on_complete: true });
   h.store.appendEntries(biscuit.conversationId, [reply("Task 2 done.")]);
   h.settle(biscuit.conversationId, { actors: [GOOKO] });
   assert.deepEqual(
@@ -765,9 +766,9 @@ test("delegated assistant skips duplicate completion card when it already replie
 
   // 5. client_context advertises delegatedFollowUp only while a peer delegation with follow_up_on_complete is active.
   assert.equal(((await h.dialog(biscuit.conversationId, "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, undefined);
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Handoff only", follow_up_on_complete: false });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Handoff only", follow_up_on_complete: false });
   assert.equal(((await h.dialog(biscuit.conversationId, "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, undefined);
-  await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Check and return", follow_up_on_complete: true });
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: biscuit.id, message: "Check and return", follow_up_on_complete: true });
   assert.equal(((await h.dialog(biscuit.conversationId, "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, "Gooko");
   // Coding sessions do not get delegatedFollowUp (they report with their final reply).
   h.store.setFollowUp("sib", true);

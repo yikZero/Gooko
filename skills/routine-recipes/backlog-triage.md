@@ -19,7 +19,7 @@ Surface newly opened issues, stale unowned PRs, and unclaimed CI failures on the
 ## Defaults
 
 - **Cadence**: weekday mornings (`0 10 * * 1-5` or staggered e.g. `15 10 * * 1-5`).
-- **Delivery**: `findings` (`notify_owner` only when something needs attention; leave `wake` off and set `time_sensitive: true` with a concrete `reason` only if default-branch CI or a release is broken).
+- **Delivery**: `findings` (`notify_user` only when something needs attention; leave `wake` off and set `time_sensitive: true` with a concrete `reason` only if default-branch CI or a release is broken).
 
 ## Reference `precheck_script`
 
@@ -72,5 +72,5 @@ Rules:
   1. Needs your decision (stale PRs, ready reviews, failing main CI)
   2. Likely flaky CI
   3. Unanswered issues
-- Call `notify_owner` only if there is something worth your person's attention (set `time_sensitive: true` with `reason` only if the default branch build/release is broken). Otherwise end quietly without calling `notify_owner`.
+- Call `notify_user` only if there is something worth your person's attention (set `time_sensitive: true` with `reason` only if the default branch build/release is broken). Otherwise end quietly without calling `notify_user`.
 ```
