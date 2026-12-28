@@ -139,6 +139,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
       drop its `seq`.
 - [ ] Changed the cache tables, what is extracted into their columns, or a field of a cached entry the app cannot
       draw without? Raise both `CACHE_SCHEMA_VERSION` (desktop) and `cacheSchemaVersion` (iOS).
+- [ ] Changed what the desktop keeps of the lists (`Lists` in `apps/desktop/electron/kept-lists.ts`, stored as `lists` in
+      the cache's `meta`)? Raise `CACHE_SCHEMA_VERSION`, unless an older app's copy can still be shown.
 - [ ] Changed command acknowledgement? `previousCommandAck` (`src/conversation-input.ts`) must still answer
       `duplicate` for `sent`, `delivered`, and `pending` while the key is in flight.
 
