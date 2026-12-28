@@ -86,7 +86,7 @@ struct HomeBar: View {
 
     private func icon(_ item: AppTab) -> some View {
         let isOpen = item == tab
-        return Image(systemName: isOpen ? item.openSymbol : item.symbol)
+        return Image(icon: item.icon(isOpen: isOpen))
             .font(GookoFont.bodyMedium)
             .foregroundStyle(isOpen ? .primary : .secondary)
             .overlay(alignment: .topTrailing) {
@@ -99,7 +99,7 @@ struct HomeBar: View {
             .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { settle(on: item, isTap: true) }
             .accessibilityShowsLargeContentViewer {
-                Label(item.title, systemImage: item.symbol)
+                Label(item.title, icon: item.icon(isOpen: false))
             }
     }
 
@@ -157,14 +157,12 @@ extension AppTab {
         }
     }
 
-    fileprivate var symbol: String {
+    fileprivate func icon(isOpen: Bool) -> AppIcon {
         switch self {
-        case .home: "house"
-        case .inbox: "tray"
+        case .home: isOpen ? .homeRoundDoorFill : .homeRoundDoor
+        case .inbox: isOpen ? .inboxFill : .inbox
         }
     }
-
-    fileprivate var openSymbol: String { symbol + ".fill" }
 }
 
 /// The page's own ground under the bar, so what scrolls by fades out before it reaches the icons.

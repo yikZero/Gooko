@@ -23,9 +23,9 @@ final class CodeCopyButton: UIControl {
         addSubview(container)
 
         Self.configureRow(
-            idleView, label: idleLabel, symbol: "doc.on.doc", text: L10n.t("common.copy"), color: .secondaryLabel)
+            idleView, label: idleLabel, icon: .squareBehindSquare1, text: L10n.t("common.copy"), color: .secondaryLabel)
         Self.configureRow(
-            copiedView, label: copiedLabel, symbol: "checkmark", text: L10n.t("common.copied"), color: .label)
+            copiedView, label: copiedLabel, icon: .checkmark1, text: L10n.t("common.copied"), color: .label)
         copiedView.alpha = 0
         copiedView.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
 
@@ -57,7 +57,7 @@ final class CodeCopyButton: UIControl {
         return CGSize(width: width, height: height)
     }
 
-    private static func configureRow(_ stack: UIStackView, label: UILabel, symbol: String, text: String, color: UIColor)
+    private static func configureRow(_ stack: UIStackView, label: UILabel, icon: AppIcon, text: String, color: UIColor)
     {
         stack.axis = .horizontal
         stack.alignment = .center
@@ -65,12 +65,12 @@ final class CodeCopyButton: UIControl {
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: symbolConfig))
-        icon.contentMode = .scaleAspectFit
-        icon.tintColor = color
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.widthAnchor.constraint(equalToConstant: 12).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 12).isActive = true
+        let mark = UIImageView(image: UIImage(icon: icon, with: symbolConfig))
+        mark.contentMode = .scaleAspectFit
+        mark.tintColor = color
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.widthAnchor.constraint(equalToConstant: 12).isActive = true
+        mark.heightAnchor.constraint(equalToConstant: 12).isActive = true
 
         label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
             for: .systemFont(ofSize: 12, weight: .medium), maximumPointSize: 19)
@@ -78,7 +78,7 @@ final class CodeCopyButton: UIControl {
         label.textColor = color
         label.text = text
 
-        stack.addArrangedSubview(icon)
+        stack.addArrangedSubview(mark)
         stack.addArrangedSubview(label)
     }
 

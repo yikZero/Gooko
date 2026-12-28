@@ -241,7 +241,7 @@ public struct ChatView: View {
                 {
                     ContentUnavailableView(
                         conversationInfo?.title ?? L10n.t("chat.startConversation"),
-                        systemImage: "bubble.left.and.bubble.right"
+                        icon: .bubbles
                     )
                 }
             }
@@ -252,7 +252,7 @@ public struct ChatView: View {
                         Button {
                             viewModel.dismissCompactionError()
                         } label: {
-                            Label(L10n.t("chat.compactionError", error), systemImage: "exclamationmark.circle")
+                            Label(L10n.t("chat.compactionError", error), icon: .exclamationCircle)
                                 .font(GookoFont.meta)
                                 .lineLimit(2)
                                 .padding(.horizontal, 12)
@@ -274,7 +274,7 @@ public struct ChatView: View {
                             if queueEditor.noticeMessage == shown { queueEditor.noticeMessage = nil }
                         }
                     } else if let doneToast {
-                        Label(doneToast, systemImage: "checkmark")
+                        Label(doneToast, icon: .checkmark1)
                             .font(GookoFont.metaMedium)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -314,7 +314,7 @@ public struct ChatView: View {
                             scrollToBottomTick += 1
                         } label: {
                             HStack(spacing: 5) {
-                                Image(systemName: "arrow.down")
+                                Image(icon: .arrowDown)
                                     .font(GookoFont.badgeSemibold)
                                 Text(L10n.t("chat.jumpLatest"))
                                     .font(GookoFont.metaMedium)
@@ -372,14 +372,14 @@ public struct ChatView: View {
                     if appState.presentedStatus != .connected {
                         HStack(spacing: 10) {
                             if appState.presentedStatus.isTerminalError {
-                                Image(systemName: "exclamationmark.triangle.fill")
+                                Image(icon: .exclamationTriangleFill)
                                     .font(GookoFont.meta)
                                     .foregroundStyle(AlertTone.unpaired.color)
                             } else if appState.presentedStatus == .connecting {
                                 ProgressView()
                                     .controlSize(.mini)
                             } else {
-                                Image(systemName: "wifi.slash")
+                                Image(icon: .wifiOff)
                                     .font(GookoFont.badgeMedium)
                                     .foregroundStyle(.secondary)
                             }
@@ -388,7 +388,7 @@ public struct ChatView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if !appState.presentedStatus.isTerminalError {
-                                PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise") {
+                                PillButton(title: L10n.t("common.retry"), icon: .arrowRotateClockwise) {
                                     appState.reconnectNow()
                                 }
                             }
@@ -427,7 +427,7 @@ public struct ChatView: View {
                             showDecisionSheet = true
                         } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: "questionmark.circle")
+                                Image(icon: .questionmarkCircle)
                                     .font(GookoFont.secondaryMedium)
                                     .foregroundStyle(.secondary)
                                 Text(batch.questions.first?.header ?? L10n.t("chat.decisionPending"))
@@ -442,7 +442,7 @@ public struct ChatView: View {
                                 )
                                 .font(GookoFont.metaMedium)
                                 .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.up")
+                                Image(icon: .chevronTopMedium)
                                     .font(GookoFont.badgeSemibold)
                                     .foregroundStyle(.secondary)
                             }
@@ -466,7 +466,7 @@ public struct ChatView: View {
 
                     if isReadOnly {
                         HStack(spacing: 6) {
-                            Image(systemName: "eye")
+                            Image(icon: .eyeOpen)
                                 .font(GookoFont.meta)
                             Text(L10n.t("chat.removedAssistant"))
                                 .font(GookoFont.meta)
@@ -596,7 +596,7 @@ public struct ChatView: View {
                         }
                     } else {
                         Button(action: openHistory) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+                            Image(icon: .magnifyingGlass).foregroundStyle(Color(uiColor: .secondaryLabel))
                         }
                         .accessibilityLabel(L10n.t("chat.history.title"))
                     }
@@ -790,7 +790,7 @@ public struct ChatView: View {
     private var unsentBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
+                Label(L10n.t("chat.undeliveredSteer"), icon: .exclamationCircle)
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()

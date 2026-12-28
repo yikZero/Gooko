@@ -237,8 +237,8 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     private func configureFailureView() {
         let icon = UIImageView(
             image: UIImage(
-                systemName: "photo.badge.exclamationmark",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 32, weight: .regular)))
+                icon: .imageAlert,
+                with: UIImage.SymbolConfiguration(pointSize: 32, weight: .regular)))
         icon.tintColor = .white.withAlphaComponent(0.85)
 
         let label = UILabel()

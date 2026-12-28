@@ -211,9 +211,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         topBar.alpha = 0
         view.addSubview(topBar)
 
-        configureCircleGlassButton(closeButton, symbol: "xmark", accessibility: L10n.t("common.close"))
+        configureCircleGlassButton(closeButton, icon: .crossLarge, accessibility: L10n.t("common.close"))
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        configureCircleGlassButton(moreButton, symbol: "ellipsis", accessibility: L10n.t("common.more"))
+        configureCircleGlassButton(moreButton, icon: .dotGrid1x3Horizontal, accessibility: L10n.t("common.more"))
         moreButton.showsMenuAsPrimaryAction = true
 
         var pillConfig = UIButton.Configuration.glass()
@@ -229,13 +229,13 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         view.addSubview(counterPill)
     }
 
-    private static func buttonSymbol(_ name: String) -> UIImage? {
-        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+    private static func buttonSymbol(_ icon: AppIcon) -> UIImage? {
+        UIImage(icon: icon, with: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
     }
 
-    private func configureCircleGlassButton(_ button: UIButton, symbol: String, accessibility: String) {
+    private func configureCircleGlassButton(_ button: UIButton, icon: AppIcon, accessibility: String) {
         var config = UIButton.Configuration.glass()
-        config.image = Self.buttonSymbol(symbol)
+        config.image = Self.buttonSymbol(icon)
         config.baseForegroundColor = .white
         config.cornerStyle = .capsule
         config.contentInsets = .zero
@@ -668,7 +668,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     private func setMoreButtonIcon(done: Bool) {
         guard var config = moreButton.configuration else { return }
-        config.image = Self.buttonSymbol(done ? "checkmark" : "ellipsis")
+        config.image = Self.buttonSymbol(done ? .checkmark1 : .dotGrid1x3Horizontal)
         moreButton.configuration = config
     }
 }

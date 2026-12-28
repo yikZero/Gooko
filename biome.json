@@ -15,6 +15,8 @@
       "!apps/desktop/src/assets/brands",
       "!apps/desktop/src/assets/providers",
       "!apps/desktop/src/locales/*.json",
+      "!apps/ios/icons.svg",
+      "!apps/ios/Gooko/Resources/Icons.xcassets",
       "!docs",
       "!evals/probes",
       "!**/*.md",

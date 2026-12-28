@@ -163,12 +163,12 @@ struct HomeSearchResults: View {
             Button {
                 UIPasteboard.general.string = link
             } label: {
-                Label(L10n.t("search.copyLink"), systemImage: "doc.on.doc")
+                Label(L10n.t("search.copyLink"), icon: .squareBehindSquare1)
             }
             Button {
                 openURL(url)
             } label: {
-                Label(L10n.t("search.openInBrowser"), systemImage: "safari")
+                Label(L10n.t("search.openInBrowser"), icon: .compassRound)
             }
         } else {
             Button {
@@ -176,7 +176,7 @@ struct HomeSearchResults: View {
             } label: {
                 Label(
                     entity.kind == "file" ? L10n.t("search.copyPath") : L10n.t("search.copyId"),
-                    systemImage: "doc.on.doc")
+                    icon: .squareBehindSquare1)
             }
         }
     }
@@ -260,7 +260,7 @@ struct SearchHitRow: View {
                     Button {
                         openURL(url)
                     } label: {
-                        Image(systemName: "arrow.up.right")
+                        Image(icon: .arrowUpRight)
                             .font(GookoFont.metaMedium)
                             .foregroundStyle(.secondary)
                             .frame(width: 44, height: 44, alignment: .trailing)

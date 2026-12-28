@@ -11,6 +11,7 @@ import { renamedTool } from "../src/shared/renamed-tools.ts";
 import { isVersion } from "../src/shared/version.ts";
 
 import { COLOR_FILES, colorProblems } from "./colors.mjs";
+import { iconProblems, isIconFile } from "./ios-icons.mjs";
 
 import { brokenRules, codeLines, lineProblems } from "./line-rules.mjs";
 
@@ -197,6 +198,9 @@ if (touchesAny((p) => p === "src/protocol.ts" || p === "apps/ios/Gooko/App/AppId
 if (touchesAny((p) => COLOR_FILES.includes(p) || p === "scripts/colors.mjs")) {
   for (const problem of colorProblems()) fail(`colors: ${problem}`);
 }
+
+// The iPhone's symbols are drawn from the desktop's icons and its own.
+if (touchesAny(isIconFile)) for (const problem of iconProblems()) fail(`icons: ${problem}`);
 
 // Handoff matches the two apps by the activity's type: the desktop's, the one the iOS app offers, and its Info.plist's.
 if (touchesAny((p) => p === "apps/desktop/electron/identity.json" || p === "apps/ios/project.yml" || p.endsWith("/HandoffActivity.swift"))) {

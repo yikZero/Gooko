@@ -82,7 +82,7 @@ struct ChatHistoryLinkRow: View {
                     // Many marks in one list: their colors would be all one sees.
                     ChatLinkBrandView(icon: brand, size: 18).grayscale(1)
                 } else {
-                    Image(systemName: "globe")
+                    Image(icon: .globe2)
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)
                 }
@@ -111,7 +111,7 @@ struct ChatHistoryMediaGrid: View {
                                     Button {
                                         onGoTo(record.seq)
                                     } label: {
-                                        Label(L10n.t("search.jumpToMessage"), systemImage: "bubble.left")
+                                        Label(L10n.t("search.jumpToMessage"), icon: .bubble2)
                                     }
                                 }
                         }
@@ -169,14 +169,14 @@ private struct ChatHistoryMediaCell: View {
                             .scaledToFill()
                             .allowsHitTesting(false)
                     } else {
-                        Image(systemName: file.isVideo ? "video" : "photo")
+                        Image(icon: file.isVideo ? .video : .images)
                             .foregroundStyle(.tertiary)
                     }
                 }
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
                     if file.isVideo {
-                        Label(ChatVideoInfo(file).lengthLabel ?? "", systemImage: "play.fill")
+                        Label(ChatVideoInfo(file).lengthLabel ?? "", icon: .playFill)
                             .font(GookoFont.badgeDigits)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)

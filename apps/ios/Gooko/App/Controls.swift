@@ -46,7 +46,7 @@ struct PillButtonStyle: ButtonStyle {
 /// The usual small capsule: a word or two, with an icon that gives way to a spinner while `busy`.
 struct PillButton: View {
     let title: String
-    var systemImage: String? = nil
+    var icon: AppIcon? = nil
     var look = PillLook.quiet
     /// What it asked for is under way: a tap does nothing, and it does not fade.
     var busy = false
@@ -59,8 +59,8 @@ struct PillButton: View {
             HStack(spacing: 5) {
                 if busy {
                     ProgressView().controlSize(.mini)
-                } else if let systemImage {
-                    Image(systemName: systemImage)
+                } else if let icon {
+                    Image(icon: icon)
                 }
                 Text(title)
             }
@@ -72,7 +72,7 @@ struct PillButton: View {
 /// The button across the bottom of a sheet or a page, filled with ink: the one thing the page is for.
 struct WideButton: View {
     let title: String
-    var systemImage: String? = nil
+    var icon: AppIcon? = nil
     /// On a page of its own, not in a sheet.
     var hero = false
     var busy = false
@@ -85,8 +85,8 @@ struct WideButton: View {
             Group {
                 if busy {
                     ProgressView().tint(label)
-                } else if let systemImage {
-                    Label(title, systemImage: systemImage)
+                } else if let icon {
+                    Label(title, icon: icon)
                 } else {
                     Text(title)
                 }
@@ -121,7 +121,7 @@ struct SheetButtonLabel: View {
 
 /// A quiet icon to tap, 44 pt for the finger. Where that makes a row too tall, pad it back.
 struct IconButton: View {
-    let systemImage: String
+    let icon: AppIcon
     /// Read by VoiceOver.
     let label: String
     var font = GookoFont.badgeMedium
@@ -130,7 +130,7 @@ struct IconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
+            Image(icon: icon)
                 .font(font)
                 .foregroundStyle(.secondary)
                 .opacity(isEnabled ? 1 : 0.45)
@@ -179,7 +179,7 @@ struct SecretValueField: View {
             .autocorrectionDisabled()
 
             IconButton(
-                systemImage: revealed ? "eye.slash" : "eye",
+                icon: revealed ? .eyeSlash : .eyeOpen,
                 label: L10n.t(revealed ? "secrets.card.hideA11y" : "secrets.card.showA11y"),
                 font: GookoFont.secondaryMedium
             ) { revealed.toggle() }
@@ -190,7 +190,7 @@ struct SecretValueField: View {
 
 /// A line over the composer that waits on the person: why, what to do about it, and a cross where it can be put away.
 struct ComposerNotice<Actions: View>: View {
-    let systemImage: String
+    let icon: AppIcon
     /// Of the image: orange for what went wrong or waits on the person.
     var tint = AlertTone.waiting.color
     let text: String
@@ -201,10 +201,9 @@ struct ComposerNotice<Actions: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage)
+            Image(icon: icon)
                 .font(GookoFont.meta)
                 .foregroundStyle(tint)
-                .accessibilityHidden(true)
             Text(text)
                 .font(GookoFont.meta)
                 .foregroundStyle(.primary)
@@ -215,7 +214,7 @@ struct ComposerNotice<Actions: View>: View {
                 if isClosing {
                     ProgressView().controlSize(.mini).frame(width: 44, height: 44)
                 } else {
-                    IconButton(systemImage: "xmark", label: closeLabel, action: onClose)
+                    IconButton(icon: .crossLarge, label: closeLabel, action: onClose)
                 }
             }
         }

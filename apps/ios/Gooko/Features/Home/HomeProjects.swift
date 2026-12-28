@@ -64,14 +64,13 @@ struct HomeProjectRow: View {
     var body: some View {
         HStack(spacing: AssistantRow.avatarGap) {
             // "No project" is not the inbox (a tray): loose things, stacked.
-            Image(systemName: item.isProject ? "folder" : "rectangle.stack")
+            Image(icon: item.isProject ? .folder1 : .layersTwo)
                 .font(GookoFont.body)
                 .imageScale(.large)
                 .foregroundStyle(.secondary)
                 // In the column of pictures, which stay as large as they are.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: AssistantRow.avatarSize)
-                .accessibilityHidden(true)
             Text(item.title)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)

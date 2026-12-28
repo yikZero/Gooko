@@ -15,16 +15,16 @@ struct DictationNotice: View {
         case nil:
             EmptyView()
         case .microphoneOff:
-            ComposerNotice(systemImage: "mic.slash", text: L10n.t("dictation.accessOff"), onClose: close) {
+            ComposerNotice(icon: .microphoneOff, text: L10n.t("dictation.accessOff"), onClose: close) {
                 PillButton(title: L10n.t("attach.openSettings")) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             }
         case .problem(let text):
-            ComposerNotice(systemImage: "exclamationmark.circle.fill", text: text, onClose: close, actions: {})
+            ComposerNotice(icon: .exclamationCircleFill, text: text, onClose: close, actions: {})
         case .offer(let correction):
             ComposerNotice(
-                systemImage: "mic", tint: .secondary,
+                icon: .microphone, tint: .secondary,
                 text: L10n.t("dictation.offer", correction.heard, correction.meant), onClose: close
             ) {
                 PillButton(title: L10n.t("common.add"), busy: isSaving) { save(correction) }

@@ -125,7 +125,7 @@ final class HostDirListController: UITableViewController {
         config.text = entry.name
         config.textProperties.lineBreakMode = .byTruncatingMiddle
         if entry.isDirectory {
-            config.image = UIImage(systemName: "folder")
+            config.image = UIImage(icon: .folder1)
             config.secondaryText = nil
             cell.accessoryType = .disclosureIndicator
         } else {

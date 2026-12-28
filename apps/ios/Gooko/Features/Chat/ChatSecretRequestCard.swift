@@ -104,7 +104,7 @@ struct ChatSecretRequestCard: View {
             Button {
                 Task { await cancelRequest() }
             } label: {
-                Image(systemName: "xmark")
+                Image(icon: .crossLarge)
                     .font(GookoFont.badgeSemibold)
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 24)
@@ -126,7 +126,7 @@ struct ChatSecretRequestCard: View {
                 allowRoutine.toggle()
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: allowRoutine ? "checkmark.square.fill" : "square")
+                    Image(icon: allowRoutine ? .squareCheckFill : .formSquare)
                         .font(GookoFont.bodyMedium)
                         .foregroundStyle(allowRoutine ? .primary : .secondary)
                     Text(L10n.t("secrets.card.allowRoutine", routine.name))
@@ -157,7 +157,7 @@ struct ChatSecretRequestCard: View {
                 Spacer(minLength: 4)
 
                 PillButton(
-                    title: L10n.t("secrets.card.authorize"), systemImage: "checkmark.shield.fill", look: .ink,
+                    title: L10n.t("secrets.card.authorize"), icon: .shieldCheckFill, look: .ink,
                     busy: busy
                 ) {
                     Task { await authorizeExisting() }
@@ -170,7 +170,7 @@ struct ChatSecretRequestCard: View {
     private var inputSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "lock.fill")
+                Image(icon: .lockFill)
                     .font(GookoFont.badgeMedium)
                     .foregroundStyle(.secondary)
 

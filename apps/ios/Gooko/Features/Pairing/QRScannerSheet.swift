@@ -33,7 +33,7 @@ public struct QRScannerSheet: View {
                 } else {
                     ContentUnavailableView(
                         L10n.t("pairing.qr.unavailableTitle"),
-                        systemImage: "qrcode.viewfinder",
+                        icon: .qrCode,
                         description: Text(L10n.t("pairing.qr.unavailableDesc"))
                     )
                 }
@@ -53,7 +53,7 @@ public struct QRScannerSheet: View {
                             torchOn.toggle()
                             setTorch(torchOn)
                         } label: {
-                            Image(systemName: torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                            Image(icon: torchOn ? .torchFill : .torch)
                         }
                         .accessibilityLabel(L10n.t(torchOn ? "pairing.qr.torchOffA11y" : "pairing.qr.torchOnA11y"))
                     }

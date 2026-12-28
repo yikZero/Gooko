@@ -223,7 +223,7 @@ struct PairingCodeSheet: View {
                         Text(server.name).font(GookoFont.body).foregroundStyle(.primary)
                         Spacer()
                         if server == chosen {
-                            Image(systemName: "checkmark").foregroundStyle(.secondary)
+                            Image(icon: .checkmark1).foregroundStyle(.secondary)
                         }
                     }
                     .contentShape(Rectangle())

@@ -17,7 +17,7 @@ struct OtherVersionView: View {
         ContentUnavailableView {
             Label(
                 L10n.t(isAppOlder ? "compat.appOlder" : "compat.serverOlder"),
-                systemImage: "arrow.triangle.2.circlepath")
+                icon: .arrowRotateRightLeft)
         } description: {
             Text(detail)
         } actions: {

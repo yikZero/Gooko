@@ -44,15 +44,15 @@ enum GookoButton {
 struct ConfirmButton: View {
     let title: String
     /// Drawn in place of the title, which VoiceOver still reads.
-    var systemImage: String? = nil
+    var icon: AppIcon? = nil
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             Group {
-                if let systemImage {
-                    Image(systemName: systemImage)
+                if let icon {
+                    Image(icon: icon)
                 } else {
                     Text(title)
                 }

@@ -2,25 +2,23 @@ import SwiftUI
 
 /// The icon at the start of a settings row, as wide for each, so the words after it stand in one column.
 struct RowIcon: View {
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
-        Image(systemName: systemImage)
+        Image(icon: icon)
             .font(GookoFont.body)
             .foregroundStyle(.secondary)
-            .symbolVariant(.none)
             .frame(width: 22, alignment: .center)
-            .accessibilityHidden(true)
     }
 }
 
 struct SettingsRowLabel: View {
     let title: String
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
         HStack(spacing: 12) {
-            RowIcon(systemImage: systemImage)
+            RowIcon(icon: icon)
             Text(title)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)

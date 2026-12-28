@@ -31,7 +31,7 @@ public struct ConnectionSettingsView: View {
                 ComputerSettingsView(appState: appState)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    RowIcon(systemImage: "desktopcomputer")
+                    RowIcon(icon: .imac)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Self.computerName(appState))
@@ -59,25 +59,25 @@ public struct ConnectionSettingsView: View {
             NavigationLink {
                 NotificationSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("notify.title"), systemImage: "bell")
+                SettingsRowLabel(title: L10n.t("notify.title"), icon: .bell)
             }
 
             NavigationLink {
                 AutomaticSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("automatic.title"), systemImage: "checkmark.rectangle.portrait")
+                SettingsRowLabel(title: L10n.t("automatic.title"), icon: .noteCheck)
             }
 
             NavigationLink {
                 RoutinesView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
+                SettingsRowLabel(title: L10n.t("routines.title"), icon: .clock)
             }
 
             NavigationLink {
                 DictationSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("dictation.title"), systemImage: "mic")
+                SettingsRowLabel(title: L10n.t("dictation.title"), icon: .microphone)
             }
 
             if let midTurn = appState.selfInfo?.midTurn {
@@ -86,7 +86,7 @@ public struct ConnectionSettingsView: View {
                     Text(L10n.t("composer.queueButton")).tag("follow_up")
                 } label: {
                     SettingsRowLabel(
-                        title: L10n.t("settings.midTurn"), systemImage: "bubble.left.and.text.bubble.right")
+                        title: L10n.t("settings.midTurn"), icon: .bubbleText)
                 }
                 if let midTurnError {
                     ProblemText(midTurnError)
@@ -124,7 +124,7 @@ public struct ConnectionSettingsView: View {
                     Text(option.label).tag(option)
                 }
             } label: {
-                SettingsRowLabel(title: L10n.t("settings.appearance"), systemImage: "sun.max")
+                SettingsRowLabel(title: L10n.t("settings.appearance"), icon: .sun)
             }
 
             Picker(selection: $language.setting) {
@@ -132,7 +132,7 @@ public struct ConnectionSettingsView: View {
                     Text(option.displayName).tag(option)
                 }
             } label: {
-                SettingsRowLabel(title: L10n.t("settings.language"), systemImage: "globe")
+                SettingsRowLabel(title: L10n.t("settings.language"), icon: .globe2)
             }
         }
     }
@@ -149,20 +149,20 @@ public struct ConnectionSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } label: {
-                    SettingsRowLabel(title: L10n.t("devices.title"), systemImage: "laptopcomputer.and.iphone")
+                    SettingsRowLabel(title: L10n.t("devices.title"), icon: .devices)
                 }
             }
 
             NavigationLink {
                 SecretsSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("settings.secrets"), systemImage: "key")
+                SettingsRowLabel(title: L10n.t("settings.secrets"), icon: .key1)
             }
 
             NavigationLink {
                 DataExportView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("export.title"), systemImage: "square.and.arrow.up")
+                SettingsRowLabel(title: L10n.t("export.title"), icon: .shareOs)
             }
         }
     }
@@ -178,14 +178,14 @@ public struct ConnectionSettingsView: View {
             ? Color(uiColor: Palette.ok) : appState.connectionStatus.alert?.color ?? .secondary
     }
 
-    static func platformSymbol(_ platform: DevicePlatform) -> String {
+    static func platformSymbol(_ platform: DevicePlatform) -> AppIcon {
         switch platform {
-        case .ios: "iphone"
-        case .macos: "laptopcomputer"
-        case .android: "smartphone"
-        case .windows, .linux: "desktopcomputer"
-        case .web: "globe"
-        case .unknown: "display"
+        case .ios: .phone
+        case .macos: .macbook
+        case .android: .phone
+        case .windows, .linux: .imac
+        case .web: .globe2
+        case .unknown: .studioDisplay
         }
     }
 

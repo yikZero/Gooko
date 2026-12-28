@@ -120,7 +120,8 @@ struct ChatBackButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "chevron.left")
+                // The system's own, as on every other page.
+                Image(systemName: "chevron.left")  // guard: system-icon
                     .font(GookoFont.bodySemibold)
                 Text(unread > 99 ? "99+" : "\(unread)")
                     .font(GookoFont.badgeSemibold)

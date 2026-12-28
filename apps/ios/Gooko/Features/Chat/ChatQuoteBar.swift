@@ -8,16 +8,15 @@ struct ChatQuoteBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "quote.closing")
+            Image(icon: .textQuote)
                 .font(GookoFont.badgeMedium)
-                .accessibilityHidden(true)
             Text(quote.line)
                 .font(GookoFont.meta)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(L10n.t("composer.replyingToA11y", quote.line))
             if let onRemove {
-                IconButton(systemImage: "xmark", label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
+                IconButton(icon: .crossLarge, label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
                     .padding(.vertical, -6)
             }
         }
@@ -38,7 +37,7 @@ struct QueuedQuoteLine: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "quote.closing").imageScale(.small)
+            Image(icon: .textQuote).imageScale(.small)
             Text(quote.line).lineLimit(1)
         }
         .font(GookoFont.badge)

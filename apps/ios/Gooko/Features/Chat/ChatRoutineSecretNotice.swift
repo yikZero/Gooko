@@ -11,7 +11,7 @@ struct ChatRoutineSecretNotice: View {
 
     var body: some View {
         ComposerNotice(
-            systemImage: "key.fill",
+            icon: .keyFill,
             text: errorMessage ?? L10n.t("secrets.routineNotice", notice.name, notice.secrets.joined(separator: ", ")),
             actions: {
                 PillButton(title: L10n.t("secrets.routineAllow"), look: .ink, busy: busy) {

@@ -61,7 +61,7 @@ struct DevicesSettingsView: View {
                 Button {
                     showPair = true
                 } label: {
-                    Label(L10n.t("devices.pairNew"), systemImage: "qrcode")
+                    Label(L10n.t("devices.pairNew"), icon: .qrCode)
                 }
                 .disabled(appState.connectionStatus != .connected)
             }
@@ -111,7 +111,7 @@ struct DevicesSettingsView: View {
 
     private func row(_ device: PairedDevice) -> some View {
         HStack(spacing: 12) {
-            RowIcon(systemImage: ConnectionSettingsView.platformSymbol(device.platform))
+            RowIcon(icon: ConnectionSettingsView.platformSymbol(device.platform))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(ConnectionSettingsView.friendlyDeviceName(device.name))
@@ -137,7 +137,7 @@ struct DevicesSettingsView: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             IconButton(
-                systemImage: "pencil", label: L10n.t("settings.renameDevice.title"), font: GookoFont.secondary
+                icon: .pencil, label: L10n.t("settings.renameDevice.title"), font: GookoFont.secondary
             ) {
                 renameDraft = ConnectionSettingsView.friendlyDeviceName(device.name)
                 renaming = device

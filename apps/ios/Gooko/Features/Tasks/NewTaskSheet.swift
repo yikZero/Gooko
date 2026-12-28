@@ -65,7 +65,7 @@ struct NewTaskSheet: View {
                                     worktree = false
                                 } label: {
                                     if project == nil {
-                                        Label(L10n.t("tasks.newNoProject"), systemImage: "checkmark")
+                                        Label(L10n.t("tasks.newNoProject"), icon: .checkmark1)
                                     } else {
                                         Text(L10n.t("tasks.newNoProject"))
                                     }
@@ -75,7 +75,7 @@ struct NewTaskSheet: View {
                                         pick(item)
                                     } label: {
                                         if item.id == projectId {
-                                            Label(item.title, systemImage: "checkmark")
+                                            Label(item.title, icon: .checkmark1)
                                         } else {
                                             Text(item.title)
                                         }
@@ -84,7 +84,7 @@ struct NewTaskSheet: View {
                             } label: {
                                 propertyPill(
                                     project?.title ?? L10n.t("newSession.project"),
-                                    systemImage: project != nil ? "folder.fill" : "folder",
+                                    icon: project != nil ? .folder1Fill : .folder1,
                                     active: project != nil)
                             }
 
@@ -94,7 +94,7 @@ struct NewTaskSheet: View {
                                 } label: {
                                     propertyPill(
                                         L10n.t("newSession.worktreeToggle"),
-                                        systemImage: "arrow.triangle.branch",
+                                        icon: .branch,
                                         active: worktree)
                                 }
                                 .buttonStyle(.pressable)
@@ -105,7 +105,7 @@ struct NewTaskSheet: View {
                     .contentMargins(.horizontal, 20, for: .scrollContent)
 
                     if appState.connectionStatus != .connected {
-                        Label(L10n.t("tasks.offlineDraftHint"), systemImage: "wifi.slash")
+                        Label(L10n.t("tasks.offlineDraftHint"), icon: .wifiOff)
                             .font(GookoFont.meta)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
@@ -154,8 +154,8 @@ struct NewTaskSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func propertyPill(_ title: String, systemImage: String, active: Bool) -> some View {
-        Label(title, systemImage: systemImage)
+    private func propertyPill(_ title: String, icon: AppIcon, active: Bool) -> some View {
+        Label(title, icon: icon)
             .font(GookoFont.secondaryMedium)
             .padding(.horizontal, 12)
             .frame(minHeight: GookoButton.pillMinHeight)

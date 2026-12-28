@@ -106,9 +106,9 @@ struct AttachSheet: View {
     }
 
     /// A secondary action of the bar (Files).
-    private func barButton(_ title: String, icon: String, fills: Bool, perform: @escaping () -> Void) -> some View {
+    private func barButton(_ title: String, icon: AppIcon, fills: Bool, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: icon)
+            Label(title, icon: icon)
                 .labelStyle(BarLabelStyle())
                 .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.primary)
@@ -124,7 +124,7 @@ struct AttachSheet: View {
     /// Files, and once photos are chosen, the button that adds them: one row, so choosing never changes the height.
     private func actionBar(confirmationTitle: String?) -> some View {
         HStack(spacing: 8) {
-            barButton(L10n.t("common.files"), icon: "folder", fills: confirmationTitle == nil) { open(.files) }
+            barButton(L10n.t("common.files"), icon: .folder1, fills: confirmationTitle == nil) { open(.files) }
                 .disabled(initialStagedFull)
             if let confirmationTitle {
                 confirmation(confirmationTitle)
@@ -256,7 +256,7 @@ struct AttachSheet: View {
         return Button {
             open(.camera)
         } label: {
-            Image(systemName: "camera")
+            Image(icon: .camera1)
                 .font(.title2)
                 .foregroundStyle(.primary.opacity(0.85))
                 .frame(width: side, height: side)
