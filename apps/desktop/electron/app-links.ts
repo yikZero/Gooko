@@ -10,8 +10,12 @@ import type { LocalFile, NewTaskAsk, SafePairLink } from "../src/clientTypes.ts"
 const DROP_SETTLE_MS = 100;
 
 function localFile(file: string): LocalFile | undefined {
-  const stat = fs.statSync(file, { throwIfNoEntry: false });
-  return stat?.isFile() ? { path: file, name: path.basename(file), size: stat.size, type: "" } : undefined;
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() ? { path: file, name: path.basename(file), size: stat.size, type: "" } : undefined;
+  } catch {
+    return undefined; // gone, a link that leads to itself, or in a folder this app may not read
+  }
 }
 
 export interface AppLinksDeps {

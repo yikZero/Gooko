@@ -21,14 +21,26 @@ export function createWindowAsks(deps: {
   toRenderer: <K extends keyof IpcEventMap>(channel: K, ...payload: IpcEventMap[K]) => void;
 }) {
   const asks: Asks = {};
-  function ask<K extends keyof Asks>(kind: K, what: NonNullable<Asks[K]>, tell: (asked: NonNullable<Asks[K]>) => void): void {
-    asks[kind] = what;
+  function tell({ select, pairLink, newTask }: Asks): void {
+    if (select !== undefined) deps.toRenderer("gooko:select", select);
+    if (pairLink) deps.toRenderer("gooko:pairLink", pairLink);
+    if (newTask) deps.toRenderer("gooko:newTask", newTask);
+  }
+  /** The page that will be told, once it has loaded, of all it has not taken by then. */
+  let loading: object | undefined;
+  function ask(what: Asks): void {
+    Object.assign(asks, what);
     const shown = deps.reveal();
     if (!shown) return;
-    whenLoaded(shown, () => {
-      const asked = asks[kind];
-      if (asked) tell(asked);
-    });
+    const page = shown.webContents;
+    if (!page.isLoading()) tell(what);
+    else if (loading !== page) {
+      loading = page;
+      whenLoaded(shown, () => {
+        loading = undefined;
+        tell(asks);
+      });
+    }
   }
   /** Asked for last while there was no server: the app is still starting, or not paired. */
   let held: (() => void) | undefined;
@@ -52,8 +64,8 @@ export function createWindowAsks(deps: {
     taken(kind: keyof Asks): void {
       delete asks[kind];
     },
-    openConversation: (id: string): void => whenPaired(() => ask("select", id, (asked) => deps.toRenderer("gooko:select", asked))),
-    openPairLink: (link: SafePairLink): void => ask("pairLink", link, (asked) => deps.toRenderer("gooko:pairLink", asked)),
-    openNewTask: (task: NewTaskAsk): void => whenPaired(() => ask("newTask", task, (asked) => deps.toRenderer("gooko:newTask", asked))),
+    openConversation: (id: string): void => whenPaired(() => ask({ select: id })),
+    openPairLink: (link: SafePairLink): void => ask({ pairLink: link }),
+    openNewTask: (task: NewTaskAsk): void => whenPaired(() => ask({ newTask: task })),
   };
 }

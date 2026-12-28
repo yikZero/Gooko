@@ -14,13 +14,14 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
-import { LINK_PROMPT_MAX, projectNamed } from "../../../../../src/shared/gooko-uri.ts";
+import { LINK_PROMPT_MAX } from "../../../../../src/shared/gooko-uri.ts";
 import { reportsProgress, sortIncoming } from "../../attachments.ts";
 import { type FileObject, type GookoClient, type LocalFile, useClient } from "../../client.ts";
 import { joinDraft } from "../../drafts.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useNamedProject } from "../../linkHooks.ts";
 import { type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
@@ -118,6 +119,7 @@ export function NewTaskDialog({
     setBusy(false);
     setProjectSearch("");
     setProjectId(named);
+    findProject(undefined);
     setRunOptions(initialRunOptions(projects.find((p) => p.id === named)));
     setModel(undefined);
     setThinking(undefined);
@@ -138,6 +140,13 @@ export function NewTaskDialog({
   }, [isOpen]);
 
   const follower = lists.includes(lead) ? lead : homeId;
+  // Its words are in at once; its project may only come with the connection.
+  const findProject = useNamedProject(client, {
+    found: ({ id }) => {
+      if (!projectId) pickProject(id);
+    },
+    missing: () => setError((said) => said || t("tasks.newLinkProject")),
+  });
   // What a link or the Dock asks for goes under what is written already, and changes no project chosen by hand.
   const asked = useClient(client, () => client.pendingNewTask);
   // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when it comes or this can take it
@@ -152,10 +161,8 @@ export function NewTaskDialog({
       // To write on after it.
       requestAnimationFrame(() => textareaRef.current?.setSelectionRange(-1, -1));
     }
-    const named = name ? projectNamed(projects, name) : undefined;
-    if (named && !projectId) pickProject(named.id);
+    findProject(name);
     if (cut) setError(t("tasks.newLinkCut", { max: LINK_PROMPT_MAX.toLocaleString() }));
-    else if (name && !named) setError(t("tasks.newLinkProject"));
   }, [isOpen, opened, ready, busy, asked]);
 
   const uploading = uploads.some((u) => !u.ref && !u.error);

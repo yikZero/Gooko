@@ -23,6 +23,8 @@ struct NewTaskSheet: View {
     @State private var worktree = false
     @State private var busy = false
     @State private var errorText: String?
+    /// The link whose project is still to be found: it may only come with the connection.
+    @State private var unplaced: NewTaskLink?
     @FocusState private var typing: Bool
 
     init(
@@ -43,12 +45,8 @@ struct NewTaskSheet: View {
         seed.who.flatMap { lists.contains($0) ? $0 : nil } ?? appState.homeConversationId
     }
     private var project: ProjectInfo? { appState.projects.first { $0.id == projectId } }
-    /// What a link asks for, once this can take it: a project it does not know may come with the connection.
-    private var asked: NewTaskLink? {
-        guard !busy, let link = appState.pendingNewTask else { return nil }
-        let known = link.project == nil || link.project(in: appState.projects) != nil
-        return known || appState.hostInfo != nil ? link : nil
-    }
+    /// What a link asks for, unless a task is being started: then it waits.
+    private var asked: NewTaskLink? { busy ? nil : appState.pendingNewTask }
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSubmit: Bool { !typed.isEmpty && !busy && appState.connectionStatus == .connected }
 
@@ -181,6 +179,9 @@ struct NewTaskSheet: View {
             .onChange(of: asked, initial: true) { _, link in
                 if let link { take(link) }
             }
+            .onChange(of: unplaced?.namedProject(in: appState.projects, all: appState.hostInfo != nil)) { _, named in
+                if let named { place(named) }
+            }
             .onChange(of: text) { _, value in
                 appState.draftStore.setText(value, for: ComposerDraftStore.newSessionMessageKey)
             }
@@ -212,12 +213,17 @@ struct NewTaskSheet: View {
     private func take(_ link: NewTaskLink) {
         appState.pendingNewTask = nil
         text = ComposerDraftStore.joined(text, link.prompt)
-        let named = link.project(in: appState.projects)
-        if let named, project == nil { pick(named) }
-        if link.cut {
-            errorText = L10n.t("tasks.newLinkCut", NewTaskLink.promptMax)
-        } else if link.project != nil, named == nil {
-            errorText = L10n.t("tasks.newLinkProject")
+        unplaced = link
+        if link.cut { errorText = L10n.t("tasks.newLinkCut", NewTaskLink.promptMax) }
+    }
+
+    private func place(_ named: NewTaskLink.NamedProject) {
+        unplaced = nil
+        switch named {
+        case .found(let id):
+            if project == nil, let found = appState.projects.first(where: { $0.id == id }) { pick(found) }
+        case .missing:
+            if errorText == nil { errorText = L10n.t("tasks.newLinkProject") }
         }
     }
 

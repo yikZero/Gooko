@@ -134,5 +134,10 @@ struct LinkRulesTests {
         #expect(NewTaskLink(prompt: nil, project: "p2").project(in: projects)?.id == "p2")
         #expect(NewTaskLink(prompt: nil, project: "acme app").project(in: projects)?.id == "p2")
         #expect(NewTaskLink(prompt: nil, project: "other").project(in: projects) == nil)
+        // Before the server's own list is here, one that is not among the kept ones is not missing.
+        let other = NewTaskLink(prompt: nil, project: "other")
+        #expect(other.namedProject(in: projects, all: false) == nil)
+        #expect(other.namedProject(in: projects, all: true) == .missing)
+        #expect(NewTaskLink(prompt: "x", project: nil).namedProject(in: projects, all: true) == nil)
     }
 }

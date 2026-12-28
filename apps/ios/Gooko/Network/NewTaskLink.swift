@@ -29,6 +29,17 @@ public struct NewTaskLink: Sendable, Equatable {
             ?? projects.first { $0.title.lowercased() == project.lowercased() }
     }
 
+    enum NamedProject: Equatable {
+        case found(String)
+        case missing
+    }
+
+    /// Nil when it names none, or when it may still come: `projects` are the last connection's until the server's are here (`all`).
+    func namedProject(in projects: [ProjectInfo], all: Bool) -> NamedProject? {
+        if let found = project(in: projects) { return .found(found.id) }
+        return project != nil && all ? .missing : nil
+    }
+
     private static func clipped(_ text: String) -> String {
         guard text.utf16.count > promptMax else { return text }
         let units = text.utf16

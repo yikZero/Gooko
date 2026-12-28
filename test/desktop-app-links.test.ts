@@ -1,7 +1,7 @@
 // What reaches the desktop app from outside its window: `gooko://` links, and the Dock's menu.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { createAppLinks } from "../apps/desktop/electron/app-links.ts";
@@ -44,7 +44,9 @@ test("files dropped on the Dock icon together make one new task, and a folder am
   const dir = scratch("gooko-dock-");
   mkdirSync(join(dir, "folder"));
   for (const name of ["a.txt", "b.pdf"]) writeFileSync(join(dir, name), "hello");
-  for (const name of ["a.txt", "folder", "b.pdf", "gone"]) drop(join(dir, name));
+  // An alias that leads to itself is an error to look at, not a file that is missing.
+  symlinkSync(join(dir, "loop"), join(dir, "loop"));
+  for (const name of ["a.txt", "folder", "loop", "b.pdf", "gone"]) drop(join(dir, name));
   ctx.mock.timers.tick(1_000);
   assert.deepEqual(did, [{ prompt: "", files: ["a.txt", "b.pdf"].map((name) => ({ path: join(dir, name), name, size: 5, type: "" })) }]);
   drop(join(dir, "folder"));
@@ -66,7 +68,7 @@ test("a window that is still loading is told what was asked for last, and nothin
   assert.deepEqual(asks.waiting(), { select: "s_2", newTask: { prompt: "Fix it" } });
   asks.taken("newTask");
   webContents.emit("did-finish-load");
-  assert.deepEqual([...new Set(told.map((entry) => JSON.stringify(entry)))], ['["gooko:select","s_2"]']);
+  assert.deepEqual(told, [["gooko:select", "s_2"]]);
 });
 
 test("what is asked for before there is a server brings the window forward and waits: the last one only, and it opens once", () => {
