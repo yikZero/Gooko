@@ -39,7 +39,7 @@ extension ChatHistoryController {
         case .file(let id, _, _):
             fileObject(id: id, inRowId: rowId).map { HostFile($0) } ?? HostFile(fileId: id, name: id)
         case .fs(let path, let kind, _, _): HostFile(path: path, isDir: kind == "dir")
-        case .task, .pending, .unknown: nil
+        case .task, .assistant, .new, .pending, .unknown: nil
         }
     }
 
