@@ -89,7 +89,7 @@ export interface ToolReceipt {
   readonly project?: string;
   readonly detail?: string;
   readonly preview?: ReceiptPreview;
-  /** What changed, field by field (src/receipt-changes.ts). Results from before 0.10.3 have none. */
+  /** What changed, field by field (src/receipt-changes.ts). Results from before 0.11.0 have none. */
   readonly changes?: readonly ReceiptChange[];
 }
 
