@@ -71,6 +71,8 @@ struct ChatHeaderTitlePill: View {
     /// What it is called until its own title is known.
     let title: String?
     var onTap: (() -> Void)? = nil
+    /// Over a second line, and smaller than any other name for it: the two leave air in the height of the bar's buttons.
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
     var body: some View {
         let branch = info?.branch.flatMap { $0.isEmpty ? nil : $0 }
@@ -78,27 +80,27 @@ struct ChatHeaderTitlePill: View {
         let pr = info?.pr
         let hasSubtitle = isDone || pr != nil || branch != nil
 
-        let pill = VStack(spacing: 1) {
+        let pill = VStack(spacing: 0) {
             Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
-                .font(hasSubtitle ? GookoFont.secondarySemibold : GookoFont.bodySemibold)
+                .font(hasSubtitle ? .system(size: titleSize, weight: .semibold) : GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             if isDone {
                 Text(L10n.t("tasks.reason.done"))
-                    .font(GookoFont.badgeMedium)
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else if let pr {
-                PrNumberLabel(pr: pr)
+                PrNumberLabel(pr: pr, font: .caption2.monospacedDigit().weight(.medium))
             } else if let branch {
                 Text(branch)
-                    .font(GookoFont.badgeMono)
+                    .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .frame(height: 44)
         .glassEffect(onTap != nil ? .regular.interactive() : .regular, in: .capsule)
         .overlay(
