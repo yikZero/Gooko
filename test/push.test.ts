@@ -1227,24 +1227,27 @@ test("deferred pushes persist in SQLite across server restarts and honor the rec
 });
 
 test("a reply's notification says its opening, not the whole reply flattened into one line", async () => {
-  const { replyPreview } = await import("../src/push/triggers.ts");
+  const { replyOpening } = await import("../src/push/triggers.ts");
+  const { plainPreview } = await import("../src/shared/plain-preview.ts");
+  const told = (reply: string | undefined) => plainPreview(replyOpening(reply, "Image")); // as `pushEvent` words it
   // The first paragraph; the rest is a tap away.
   assert.equal(
-    replyPreview("The deploy finished and every check is green, so the release is live now.\n\nDetails:\n- api: ok\n- web: ok"),
+    told("The deploy finished and every check is green, so the release is live now.\n\nDetails:\n- api: ok\n- web: ok"),
     "The deploy finished and every check is green, so the release is live now.",
   );
   // A first paragraph that only leads in brings the next one along, list numbers and all.
   assert.equal(
-    replyPreview("## Three things changed\n\n1. **Search** is faster.\n2. Links work.\n\nMore below."),
+    told("## Three things changed\n\n1. **Search** is faster.\n2. Links work.\n\nMore below."),
     "Three things changed 1. Search is faster. 2. Links work.",
   );
-  // Markers, code and a follow-up tag never show; nothing left means nothing to say.
-  assert.equal(
-    replyPreview("[主动跟进 12/15]\n\n```sh\nrm -rf x\n```\n\nDone: [the PR](https://example.com/pr/1) is merged.<!--gooko:todo look-->"),
-    "[code] Done: the PR is merged.",
-  );
-  assert.equal(replyPreview("<!--gooko:todo only-->"), "");
-  assert.equal(replyPreview(undefined), "");
+  // Markers and code never show beside words; nothing left means nothing to say.
+  assert.equal(told("```sh\nrm -rf x\n\ny\n```\n\nDone: [the PR](https://example.com/pr/1) is merged.<!--gooko:todo look-->"), "Done: the PR is merged.");
+  assert.equal(told("```sh\nmake -j\n```"), "make -j");
+  assert.equal(told("<!--gooko:todo only-->"), "");
+  assert.equal(told(undefined), "");
+  // Pictures give way to the words about them; a reply of pictures alone still says something.
+  assert.equal(told("![Home: Beside, Cursor](/tmp/a.png)\n\nOnly these are left: [Beside](https://a.com)."), "Only these are left: Beside.");
+  assert.equal(told("![Home page](/tmp/a.png)\n![](/tmp/b.png)"), "Home page Image");
 });
 
 test("the app icon's count is the unread chats with the person's Gooko and assistants plus their tasks stopped on them; a change in those tasks is synced silently", async () => {

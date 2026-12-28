@@ -51,6 +51,15 @@ struct PushCryptoTests {
         }
     }
 
+    @Test("Learns from the Node server that nothing can be sent from a notification (an approval)")
+    func decryptsNodeOpensOnlyVector() throws {
+        let key = Self.hexData("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        let nodeCiphertext =
+            "oKGio6SlpqeoqaqrnToKD3/6Lp0WDPO/Ylj6/DfDNnv9lW5O/mFC/12RV0W3GiKLygI6SWC+KOpqFe2PImk1KRa5dRAIOilkhh3k2drj8F4SicaTkYybff2HqJj3KcbFrK+7VsweV/TVuHe27vdA9Hbd6um89yQ/9e2DW2s+Ddf8D+9OWqqjdmobPct8QghrafEie3wJhw=="
+        let payload = try PushCrypto.decrypt(encBase64: nodeCiphertext, kv: 1, key: key, deviceId: "dev_test_1")
+        #expect(payload.opensOnly == true)
+    }
+
     @Test("Dual-slot PushKeyRecord decrypts both current and previous key versions during rotation")
     func dualSlotKeyRotation() throws {
         let key1 = PushCrypto.generateKey()

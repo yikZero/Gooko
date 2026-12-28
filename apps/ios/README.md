@@ -46,7 +46,7 @@ builds, which expire after 7 days.
 | --- | --- |
 | Share sheet | `GookoShareExtension`: every assistant, and the ones written to in the sheet's first row (`AssistantDonation`) |
 | Handoff | The conversation on screen, to and from the desktop app (`HandoffActivity`) |
-| Notifications | The assistant's picture (`NotificationService`), and a reply field that sends without opening the app (`NotificationReply`) |
+| Notifications | The assistant's picture (`NotificationService`; not Gooko's default one, which is the app's icon), and a reply field that sends without opening the app (`NotificationReply`), unless something has to be looked at first (an approval) |
 | Links | `gooko://new`, `gooko://tasks/<id>`, `gooko://assistants/<id>` (`docs/links.md`, `AppState.handleDeepLink`): a new task is only filled in, a conversation is asked for before it opens (`LinkedConversation`) |
 | Siri, Spotlight, Shortcuts, Action button | Open an assistant, start a task, add text and files to an assistant's input box (`GookoShortcuts`) |
 

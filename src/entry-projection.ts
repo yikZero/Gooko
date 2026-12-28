@@ -32,7 +32,7 @@ import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
 import { handedWith } from "./shared/person-words.ts";
-import { firstSentence, plainPreview } from "./shared/plain-preview.ts";
+import { firstSentence, imagesAsWords, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
 import { systemTriggerOf } from "./shared/system-trigger.ts";
@@ -55,15 +55,16 @@ const SLUG_BEFORE_PUNCT_RE = /[ \t]*\([a-z0-9][a-z0-9-]*-[0-9a-f]{6}\)(?=[ \t]*(
 const SLUG_INLINE_RE = /[ \t]*\([a-z0-9][a-z0-9-]*-[0-9a-f]{6}\)[ \t]*/gi;
 const SINGLE_STAMP_STRIP_RE = /(^|\n)\[(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}\s+)?\d{1,2}:\d{2}(?::\d{2})?\][ \t]*/g;
 const MULTI_STAMP_BOLD_RE = /(^|\n)\[(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}\s+)?(\d{1,2}:\d{2})(?::\d{2})?\][ \t]*/g;
-const MD_IMAGE_RE = /!\[[^\]]*\]\([^)]*\)/g;
 
 function stripSessionSlugs(raw: string): string {
   return raw.replace(SLUG_BEFORE_PUNCT_RE, "").replace(SLUG_INLINE_RE, " ");
 }
 
-/** Strips internal session slugs and Markdown image syntax from a pending note line for `Dock.notes`. */
+/** A pending note's line for `Dock.notes`: without internal session slugs, its pictures as words. */
 export function cleanPendingNoteText(raw: string): string {
-  return humanizeGookoUris(stripSessionSlugs(raw)).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
+  return imagesAsWords(humanizeGookoUris(stripSessionSlugs(raw)))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** What `formatNotes` (src/gooko/helpers.ts) puts before each note. */

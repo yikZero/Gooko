@@ -9,7 +9,7 @@ import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { INBOX_ID } from "../shared/conversation-ids.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { imagesAsWords, plainPreview, withoutCode, withoutImages } from "../shared/plain-preview.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { SecretVaults } from "../vault/vaults.ts";
 import { type NoticeSources, pushEvent } from "./notice.ts";
@@ -119,37 +119,27 @@ export function notifyPushForFailureStreak(
   target: string,
   summary: string,
 ): void {
-  const event = pushEvent(sources, schedule.userId, target, { title: schedule.name, body: safeSlice(summary, 0, 240), kind: "routine" });
+  const event = pushEvent(sources, schedule.userId, target, { title: schedule.name, body: summary, kind: "routine" });
   void push.notify(event).catch(() => undefined);
-}
-
-function cleanBody(raw: string | undefined): string {
-  if (!raw) return "";
-  return stripGookoComments(raw, { unclosed: true })
-    .replace(/^\[主动跟进[^\]]*\][^\n]*(?:\r?\n+|$)/, "")
-    .replace(/```[\s\S]*?```/g, "[code]")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[*_`~#>]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** Below this, a reply's first paragraph is only a lead-in ("Three things changed:") and the next one comes with it. */
 const LEAD_IN_CHARS = 40;
 
 /**
- * What a reply's notification says: its opening, not the whole reply flattened into one line. The first paragraph,
- * with the next one when the first only leads into it; the rest is one tap away.
+ * What a reply's notification says, still as Markdown: its opening, not the whole reply flattened into one line. The
+ * first paragraph, with the next one when the first only leads into it; the rest is one tap away. Pictures and code
+ * give way to the words around them; with no words at all it is the pictures' descriptions (`unnamed` for one without).
  */
-export function replyPreview(raw: string | undefined): string {
+export function replyOpening(raw: string | undefined, unnamed = ""): string {
   if (!raw) return "";
-  const paragraphs = stripGookoComments(raw, { unclosed: true })
-    .replace(/```[\s\S]*?```/g, "[code]")
+  const text = stripGookoComments(raw, { unclosed: true });
+  const paragraphs = withoutCode(text)
     .split(/\r?\n\s*\r?\n/)
-    .map(cleanBody)
-    .filter(Boolean);
-  const [first = "", second] = paragraphs;
-  return second && first.length < LEAD_IN_CHARS ? `${first} ${second}` : first;
+    .filter((paragraph) => plainPreview(withoutImages(paragraph)));
+  const [first, second] = paragraphs;
+  if (first === undefined) return imagesAsWords(text, unnamed).trim();
+  return second && plainPreview(first).length < LEAD_IN_CHARS ? `${first}\n${second}` : first;
 }
 
 /** Dispatches an encrypted iOS push after a conversation turn settles and its entries are in SQLite. */
@@ -191,9 +181,9 @@ export function notifyPushForSettled(options: {
     // Delegated specialist turns that are about to wake the owner conversation would double-notify; let the owner notify
     // (an emergency goes out now all the same).
     if (row.followUp && row.ownerConversation !== row.id && !marked) return;
-    const textBody = run.exited ? "" : replyPreview(last?.text); // what it said before its agent died is no reply
-    const hasAsk = questions.length > 0 || hasPendingUpdate || Boolean(pendingSecret);
     const lang = clientUiLanguage(store, row.userId);
+    const textBody = run.exited ? "" : replyOpening(last?.text, say(lang, "Image", "图片")); // what it said before its agent died is no reply
+    const hasAsk = questions.length > 0 || hasPendingUpdate || Boolean(pendingSecret);
     const secretLabel = pendingSecret?.label || pendingSecret?.name;
     const waitText = secretLabel
       ? say(lang, `Waiting for secret “${secretLabel}”`, `等待授权密钥「${secretLabel}」`)
@@ -206,7 +196,7 @@ export function notifyPushForSettled(options: {
       : last?.error || run.exited
         ? say(lang, "The reply did not finish", "这次回复没有完成")
         : "";
-    const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;
+    const body = hasAsk && !textBody ? questions[0] || waitText : textBody || failedText;
     if (!body) return;
     const event = pushEvent(sources, row.userId, row.id, {
       body,
@@ -225,7 +215,7 @@ export function notifyPushForSettled(options: {
     const lang = clientUiLanguage(store, row.userId);
     const secretLabel = pendingSecret?.label || pendingSecret?.name;
     const body =
-      cleanBody(questions[0]) ||
+      questions[0] ||
       (secretLabel
         ? say(lang, `Waiting for secret “${secretLabel}”`, `等待授权密钥「${secretLabel}」`)
         : say(lang, "Waiting for your decision", "等待你的确认"));
@@ -254,7 +244,7 @@ export function notifyPushForInTurnAsk(options: {
   // Answered already: the answer waits for the running turn to take it.
   if (item?.kind !== "question" || item.submitting) return;
   const first = item.payload.questions[0];
-  const body = cleanBody(first?.question) || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
+  const body = first?.question || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
   const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };
   const card = store.attention.get(callId);
   const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running", card });
@@ -273,16 +263,19 @@ export function notifyPushForStored(options: {
   if (row.kind !== "main" && row.kind !== "assistant") return;
   for (const runId of runs) {
     const run = store.getScheduleRun(runId);
-    const body = cleanBody(run?.summary ?? run?.result ?? undefined);
+    const body = run?.summary ?? run?.result;
     if (!body) continue;
+    const schedule = run && store.getSchedule(run.scheduleId);
     // A routine its person asked to hear from at once (ScheduleInfo.timeSensitive).
-    const agreed = run ? store.getSchedule(run.scheduleId)?.timeSensitive === true : false;
+    const agreed = schedule?.timeSensitive === true;
     const event = pushEvent({ home, store }, row.userId, row.id, {
+      title: schedule?.name, // which routine it is, as when it tells of a finding (notify_user)
       body,
       kind: "routine",
       subject: `run:${runId}`,
       ...(agreed ? { timeSensitive: "agreed" as const } : {}),
     });
+    if (!event.body) continue; // nothing in it is for the person
     void push.notify(event).catch(() => undefined);
   }
 }

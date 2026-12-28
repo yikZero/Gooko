@@ -17,6 +17,7 @@ import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { plainPreview } from "../shared/plain-preview.ts";
 import type { Kind, Store } from "../store.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
@@ -79,7 +80,7 @@ export function sessionFactsOf(
     const lastError = say(clientUiLanguage(store, row.userId), "The first message wasn’t sent", "第一条消息未能发出");
     return sessionFacts({ exists: true, running: false, lastError });
   }
-  const askQuestions = store.attention.questionSummaries(id);
+  const askQuestions = store.attention.questionSummaries(id).map(plainPreview); // a row says it on a line
   const secret = store.attention.firstOpenSecret(id);
   const secretLabel = secret?.label || secret?.name;
   const pendingQuestions =

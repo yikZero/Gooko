@@ -16,6 +16,9 @@ struct SharedAssistant: Codable, Sendable, Equatable, Identifiable {
     let name: String
     /// A square PNG.
     let avatar: Data
+    /// The picture is the app's own icon (`AvatarFace.isAppIcon`), which a notification shows anyway. Nil in a file an
+    /// earlier version of the app left.
+    var avatarIsAppIcon: Bool?
 }
 
 /// What the app leaves for its share extension and for Shortcuts, which run without a connection: the assistants, the

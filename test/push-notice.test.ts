@@ -10,7 +10,7 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import { pushEvent } from "../src/push/notice.ts";
 import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
 import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
-import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
+import { notifyPushForInTurnAsk, notifyPushForSettled, notifyPushForStored } from "../src/push/triggers.ts";
 import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
 import type { TaskView } from "../src/tasks/tasks.ts";
 import { parkNotification } from "../src/tasks/watch.ts";
@@ -174,6 +174,9 @@ test("the builder takes kind, sender and title from the conversation's row, and 
       subject: "run:3",
       reply: {},
     });
+    // The words are Markdown as they were written, whoever tells them.
+    const written = "**Down:** ![the graph](/tmp/a.png), see [the log](https://example.com/log).";
+    assert.equal(pushEvent(sources, TEST_USER, TEST_MAIN, { body: written, kind: "routine" }).body, "Down: the graph, see the log.");
     // No row: told by its id, the main conversation as the person's Gooko.
     const other = "main_u-without-row";
     const event = pushEvent(sources, "u-without-row", other, { body: "Hi.", kind: "reply" });
@@ -259,6 +262,47 @@ test("a task whose time came takes a message, but none beside an open approval, 
     store.attention.open({ id: "ask-1", conversationId: ASSISTANT, kind: "question", payload });
     assert.equal(back({ attention: "blocked", reason: "question", line: "Delete the branch?" }).reply, undefined);
     assert.equal(back({ attention: "yours", reason: "todo" }).reply, undefined);
+  } finally {
+    cleanup();
+  }
+});
+
+test("an iPhone offers a message on a question, but not on an approval, which the message would put away", async () => {
+  const { home, store, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
+  try {
+    const row = store.conversation(ASSISTANT)!;
+    const ask = async (id: string, question: object) => {
+      store.attention.open({ id, conversationId: ASSISTANT, kind: "question", payload: { callId: id, questions: normalizeAskQuestions(id, [question]) } });
+      notifyPushForInTurnAsk({ home, store, push, row, callId: id });
+      await settle();
+    };
+    await ask("ask-1", { question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] });
+    await ask("ask-2", { question: "Delete the branch?", kind: "approval" });
+    assert.deepEqual(
+      alerts.map(({ body, takesMessage }) => [body, takesMessage]),
+      [
+        ["Which branch?", true],
+        ["Delete the branch?", false],
+      ],
+    );
+  } finally {
+    close();
+    cleanup();
+  }
+});
+
+test("a routine's result is told under the routine's name, not the assistant's whose chat it is in", () => {
+  const { home, store, push, pushed, cleanup } = setup();
+  try {
+    store.upsertSchedule({
+      ...{ id: "brief", userId: TEST_USER, name: "Morning brief", description: "", enabled: true, kind: "cron", cron: "0 9 * * *" },
+      ...{ timezone: "UTC", prompt: "Write it", delivery: "conversation", timeoutMinutes: 10, nextRunAt: null },
+    });
+    const runId = store.insertScheduleRun("brief", 1);
+    store.finishScheduleRun(runId, { finishedAt: 2, status: "ok", summary: "Three mails to answer." });
+    notifyPushForStored({ home, store, push, row: store.conversation(ASSISTANT)!, runs: [runId] });
+    assert.deepEqual([pushed[0]?.title, pushed[0]?.body], ["Morning brief", "Three mails to answer."]);
   } finally {
     cleanup();
   }

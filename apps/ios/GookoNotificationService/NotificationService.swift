@@ -23,8 +23,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         mutable.title = decrypted.title
         mutable.body = decrypted.body
         mutable.threadIdentifier = decrypted.conversationId
-        // The inbox is no one to reply to.
-        if decrypted.conversationId != InboxNotice.id {
+        // The reply field: not where a message would put away what has to be looked at first (an approval).
+        if decrypted.opensOnly != true {
             mutable.categoryIdentifier = NotificationCategory.conversation
         }
         var updatedInfo = mutable.userInfo
@@ -34,8 +34,10 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         mutable.userInfo = updatedInfo
         lock.withLock { content = mutable }
 
-        // A task's notification keeps the app's icon: it has no picture of its own.
-        guard let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == decrypted.conversationId })
+        // A task's notification keeps the app's icon: it has no picture of its own. So does Gooko's while its picture is
+        // that icon: the system would put the icon on the icon.
+        guard let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == decrypted.conversationId }),
+            assistant.avatarIsAppIcon != true
         else { return deliver() }
         // The picture shows only once the system has been told of the message (Apple, "Implementing communication
         // notifications").
