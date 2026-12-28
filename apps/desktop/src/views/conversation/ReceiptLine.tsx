@@ -8,7 +8,7 @@ import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../../navigation.ts";
-import { type MaintenanceReceipt, receiptLabel } from "../../receipts.ts";
+import { type MaintenanceReceipt, receiptCard, receiptLabel } from "../../receipts.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { ReceiptPreviewContent, receiptIcon } from "./PreviewCards.tsx";
 
@@ -24,7 +24,7 @@ export function ReceiptLine({
   const t = useT();
   const { section } = receipt;
   const open = section && onOpenSettings ? () => onOpenSettings(section) : undefined;
-  const hasCard = Boolean(receipt.changes?.length || receipt.preview);
+  const hasCard = receiptCard(receipt) !== undefined;
   const words = (
     <>
       <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptLineIcon).className} />

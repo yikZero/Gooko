@@ -17,6 +17,8 @@ export interface ReceiptPreview {
   readonly mode: "write" | "edit";
   readonly content?: string;
   readonly changes?: readonly ReceiptDiffChunk[];
+  /** How many changes there were beyond those in `changes`. */
+  readonly more?: number;
 }
 
 /** What of a thing changed; a client words it. */
@@ -28,6 +30,8 @@ export type ReceiptField =
   | "timezone"
   | "description"
   | "project"
+  | "assistant"
+  | "task"
   | "delivery"
   | "model"
   | "thinking"
@@ -37,6 +41,7 @@ export type ReceiptField =
   | "prompt"
   | "precheck"
   | "body"
+  | "manualOnly"
   | "profile"
   | "replyLanguage"
   | "title"
@@ -67,6 +72,8 @@ export interface ReceiptChange {
   readonly when?: { readonly from?: ReceiptWhen; readonly to: ReceiptWhen };
   /** For a longer text that was there before: the pieces that changed, to show in place of `to`. */
   readonly pieces?: readonly ReceiptDiffChunk[];
+  /** How many pieces there were beyond those in `pieces`. */
+  readonly more?: number;
 }
 
 /** Where the server's answer to a tool keeps what only the person sees: it is stored with the result, not sent to the model. */
@@ -143,7 +150,13 @@ function diffEditPair(oldRaw: string | undefined, newRaw: string | undefined): R
   };
 }
 
-function extractEditChanges(args: Record<string, unknown>): ReceiptDiffChunk[] {
+/** As many of the changes as a card shows, and how many it leaves out (`more` were left out already). */
+function firstChunks(chunks: readonly ReceiptDiffChunk[], more = 0): { readonly shown: readonly ReceiptDiffChunk[]; readonly more?: number } {
+  const left = more + Math.max(0, chunks.length - MAX_CHUNKS);
+  return { shown: chunks.slice(0, MAX_CHUNKS), ...(left ? { more: left } : {}) };
+}
+
+function extractEditPreview(args: Record<string, unknown>): ReceiptPreview | undefined {
   const chunks: ReceiptDiffChunk[] = [];
   if (Array.isArray(args.edits)) {
     for (const rawEdit of args.edits) {
@@ -159,7 +172,9 @@ function extractEditChanges(args: Record<string, unknown>): ReceiptDiffChunk[] {
     const chunk = diffEditPair(oldText, newText);
     if (chunk) chunks.push(chunk);
   }
-  return chunks.slice(0, MAX_CHUNKS);
+  if (chunks.length === 0) return undefined;
+  const { shown, ...more } = firstChunks(chunks);
+  return { mode: "edit", changes: shown, ...more };
 }
 
 function extractWritePreview(args: Record<string, unknown>): ReceiptPreview | undefined {
@@ -229,8 +244,8 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       };
     }
     case "save_project": {
-      // `project`: a call from before the tools' own thing was always `id`.
-      const project = str(args.id) || str(args.project);
+      // `project`: a call from before the tools' own thing was always `id`. A new one's id is only in the answer.
+      const project = str(args.id) || str(args.project) || str(parsed?.id);
       if (!project) return undefined;
       if (Array.isArray(parsed?.changed) && parsed.changed.length === 0) return undefined;
       return {
@@ -249,14 +264,14 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       const kind = toolName === "save_action" ? "action" : "action-delete";
       return { key: `${kind}:${project}:${name}`, kind, target: `/${name}`, project };
     }
-    case "save_skill": {
-      const name = str(args.name);
-      if (!name) return undefined;
-      return { key: `skill:${name}`, kind: "skill", target: name, ...(typeof args.description === "string" ? { detail: args.description } : {}) };
-    }
+    case "save_skill":
     case "delete_skill": {
       const name = str(args.name);
-      return name ? { key: `skill-delete:${name}`, kind: "skill-delete", target: name } : undefined;
+      if (!name) return undefined;
+      const kind = toolName === "save_skill" ? "skill" : "skill-delete";
+      const detail = kind === "skill" && typeof args.description === "string" ? { detail: args.description } : {};
+      // An assistant's own and the shared one of a name are two skills.
+      return { key: `${kind}:${args.scope === "shared" ? "shared" : "assistant"}:${name}`, kind, target: name, ...detail };
     }
     case "save_schedule": {
       const schedule = parseObject(parsed?.schedule);
@@ -272,8 +287,7 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
     case "edit": {
       const path = extractMemoryPath(args.path);
       if (!path) return undefined;
-      const changes = toolName === "edit" ? extractEditChanges(args) : [];
-      const preview: ReceiptPreview | undefined = toolName === "write" ? extractWritePreview(args) : changes.length > 0 ? { mode: "edit", changes } : undefined;
+      const preview = toolName === "write" ? extractWritePreview(args) : extractEditPreview(args);
       return { key: `memory:${path}`, kind: "memory", target: path, ...(preview ? { preview } : {}) };
     }
     default:
@@ -285,7 +299,8 @@ function mergePreview(prev: ReceiptPreview | undefined, next: ReceiptPreview | u
   if (!next) return prev;
   if (!prev) return next;
   if (prev.mode === "edit" && next.mode === "edit") {
-    return { mode: "edit", changes: [...(prev.changes ?? []), ...(next.changes ?? [])].slice(0, MAX_CHUNKS) };
+    const { shown, ...more } = firstChunks([...(prev.changes ?? []), ...(next.changes ?? [])], (prev.more ?? 0) + (next.more ?? 0));
+    return { mode: "edit", changes: shown, ...more };
   }
   // A whole write replaces what was shown before it; an edit after a write shows only the edit.
   return next;
@@ -309,7 +324,10 @@ function mergeChange(prev: ReceiptChange, next: ReceiptChange): ReceiptChange | 
   if (field === "envValues") return { ...about, to: [...new Set([prev.to, to].flatMap((names) => names?.split(", ") ?? []))].join(", ") };
   if (prev.pieces) {
     const pieces = next.pieces ?? (to !== undefined ? [{ added: to }] : []);
-    return takenBack(prev.pieces, pieces) ? undefined : { ...about, ...now, pieces: [...prev.pieces, ...pieces].slice(0, MAX_CHUNKS) };
+    const left = (prev.more ?? 0) + (next.more ?? 0);
+    if (!left && takenBack(prev.pieces, pieces)) return undefined;
+    const { shown, ...more } = firstChunks([...prev.pieces, ...pieces], left);
+    return { ...about, ...now, pieces: shown, ...more };
   }
   // There was nothing before the first call (a text without pieces, a value without `from`), or `from`.
   return prev.from === to ? undefined : { ...about, ...(prev.from !== undefined ? { from: prev.from } : {}), ...now };
@@ -340,6 +358,9 @@ export function joinReceipts(prev: ToolReceipt | undefined, next: ToolReceipt): 
   return { ...prev, ...(next.detail ? { detail: next.detail } : {}), ...(preview ? { preview } : {}), ...(changes ? { changes } : {}) };
 }
 
+/** Of a deletion's receipt: the key of what was saved and is gone with it. */
+export const deletedKey = ({ kind, key }: ToolReceipt): string | undefined => (kind.endsWith("-delete") ? key.replace("-delete:", ":") : undefined);
+
 /**
  * The receipts a turn shows, of its results' in order: one for each thing changed, at the place of its first call. The
  * last one given stands for them all: the server joined those before it (`joinReceipts`). Of something saved and then
@@ -349,7 +370,8 @@ export function latestReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] 
   // A key set again keeps its place in a Map.
   const latest = new Map<string, ToolReceipt>();
   for (const receipt of receipts) {
-    if (receipt.kind.endsWith("-delete")) latest.delete(receipt.key.replace("-delete:", ":"));
+    const gone = deletedKey(receipt);
+    if (gone) latest.delete(gone);
     latest.set(receipt.key, receipt);
   }
   return [...latest.values()];

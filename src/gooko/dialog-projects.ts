@@ -2,6 +2,7 @@
 import { clientError } from "../client-errors.ts";
 import { serverEnv } from "../home.ts";
 import { projectDifferences, summarizeProjectChanges } from "../projects/changes.ts";
+import { canonicalPath } from "../projects/common.ts";
 import {
   commitProjectsHome,
   getProjectDetail,
@@ -15,6 +16,7 @@ import {
 } from "../projects.ts";
 import type { ProjectFolderDetail, ProjectScriptDetail } from "../protocol.ts";
 import { projectChanges, skillChanges } from "../receipt-changes.ts";
+import { expandPath } from "../settings.ts";
 import { FOR_PERSON } from "../shared/receipts.ts";
 import { carrySkillChoices, deleteSkill, makeSkillId, readSkillText, saveSkill } from "../skills.ts";
 import type { ConversationRow } from "../store.ts";
@@ -170,7 +172,9 @@ export async function handleProjectDialog(
         await invalidateWarmWorktree(savedProject, serverEnv(ctx.home), prevProject ? [prevProject.repo] : []);
       }
       const after = getProjectDetail(ctx.home, id);
-      const differences = projectDifferences(before, after);
+      const basesGiven = (folders ?? []).flatMap((folder) => (typeof folder !== "string" && folder.base ? [canonicalPath(expandPath(folder.path))] : []));
+      if (optStr("base")) basesGiven.push(after.path);
+      const differences = projectDifferences(before, after, new Set(basesGiven));
       const diff = before
         ? summarizeProjectChanges(differences)
         : { changed: ["created"], summary: `created ${after.title} (${after.folders.length} folder(s))` };

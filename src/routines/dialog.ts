@@ -242,6 +242,7 @@ export async function handleRoutineDialog(
       // say so (in the app), else it would be a way around the switch and the daily cap.
       const wantsTimeSensitive = input.time_sensitive === true && !existing?.timeSensitive;
       const timeSensitiveRefused = wantsTimeSensitive && !loadPersonSettings(ctx.home, row.userId).aiTimeSensitive;
+      const taskBefore = existing && ctx.store.scheduleTask(existing.id);
       const schedule = ctx.saveSchedule({
         id,
         userId: row.userId,
@@ -295,7 +296,7 @@ export async function handleRoutineDialog(
         schedule: scheduleForModel(schedule, task),
         ...(missing.length ? { missing_secrets: missing } : {}),
         note: notes.length ? `Saved. ${notes.join(" ")}` : "Saved. Your person can view or adjust it anytime in Settings → Schedules.",
-        [FOR_PERSON]: { changes: scheduleChanges(existing, schedule) },
+        [FOR_PERSON]: { changes: scheduleChanges(existing, schedule, { before: taskBefore, after: task }) },
       };
     }
     case "delete_schedule": {

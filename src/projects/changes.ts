@@ -22,12 +22,20 @@ export type ProjectDifference = {
   | { readonly kind: "env"; readonly field: "env"; readonly before: readonly string[]; readonly after: readonly string[]; readonly updated: readonly string[] }
 );
 
-/** `before` undefined: a new project, of which only what is not as usual is in it. */
-export function projectDifferences(before: ProjectDetail | undefined, after: ProjectDetail): ProjectDifference[] {
+/**
+ * `before` undefined: a new project, of which only what is not as usual is in it, as of a folder that came to one; its
+ * name is not (what is said of a new project names it). `basesGiven`: the folders whose base branch was asked for, not
+ * found out as usual.
+ */
+export function projectDifferences(before: ProjectDetail | undefined, after: ProjectDetail, basesGiven: ReadonlySet<string> = new Set()): ProjectDifference[] {
   const found: ProjectDifference[] = [];
   const add = (difference: ProjectDifference, same = String(difference.before ?? "") === String(difference.after ?? "")) => {
     if (!same) found.push(difference);
   };
+  type Value = string | boolean | undefined;
+  /** `was` undefined: there was none, and `now` is compared with what is usual. */
+  const value = (field: Extract<ProjectDifference, { kind: "value" }>["field"], was: Value, now: Value, usual: Value, folder?: string) =>
+    add({ kind: "value", field, before: was, after: now, folder }, String(was ?? usual ?? "") === String(now ?? ""));
   const list = (field: "folders" | "copyFiles", was: readonly string[], now: readonly string[], folder?: string) =>
     add({ kind: "list", field, before: was, after: now, folder }, JSON.stringify(was) === JSON.stringify(now));
   const script = (field: "setupScript" | "archiveScript" | "startScript", was: ProjectScriptDetail | undefined, now: ProjectScriptDetail, folder?: string) =>
@@ -42,17 +50,16 @@ export function projectDifferences(before: ProjectDetail | undefined, after: Pro
     before?.folders.map((folder) => folder.path) ?? [],
     after.folders.map((folder) => folder.path),
   );
-  if (before) {
-    add({ kind: "value", field: "branchPrefix", before: before.branchPrefix, after: after.branchPrefix });
-    add({ kind: "value", field: "warmPool", before: before.warmPool, after: after.warmPool });
-  }
+  value("branchPrefix", before?.branchPrefix, after.branchPrefix, "");
+  value("warmPool", before?.warmPool, after.warmPool, false);
   for (const now of after.folders) {
     const was = before?.folders.find((other) => other.path === now.path);
     const folder = after.folders.filter((other) => other.name === now.name).length > 1 ? now.path : now.name;
-    if (was) {
-      add({ kind: "value", field: "worktree", before: was.defaultWorktree, after: now.defaultWorktree, folder });
-      add({ kind: "value", field: "base", before: was.base, after: now.base, folder });
-    }
+    // The project's own choice is its main folder's, and stands for the others also while that one is no Git repository.
+    const main = now === after.folders[0];
+    if (!main || now.git) value("worktree", was?.defaultWorktree, now.defaultWorktree, main, folder);
+    else if (after.hasGit) value("worktree", before?.hasGit ? before.worktree : undefined, after.worktree, true, folder);
+    value("base", was?.base, now.base, was || basesGiven.has(now.path) ? undefined : now.base, folder);
     list("copyFiles", was?.copyFiles ?? [], now.copyFiles, folder);
     script("setupScript", was?.scripts.setup, now.scripts.setup, folder);
     script("archiveScript", was?.scripts.archive, now.scripts.archive, folder);
