@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, controlHeight, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
+import { colors, controlHeight, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 
 export const routineStyles = stylex.create({
   proStack: {
@@ -34,13 +34,7 @@ export const routineStyles = stylex.create({
     boxShadow: shadows.hairlineInset,
     backgroundColor: colors.tray,
   },
-  row: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-    paddingBlock: 10,
-    paddingInline: 12,
-  },
+  row: { alignItems: "flex-start" },
   // Level with the first line of controls, also when they wrap.
   rowLabel: {
     flexShrink: 0,
@@ -115,40 +109,7 @@ export const routineStyles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
   },
-  foldWrap: {
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairlineInset,
-    overflow: "hidden",
-  },
-  foldToggle: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    paddingBlock: 12,
-    paddingInline: 12,
-    borderWidth: 0,
-    borderRadius: {
-      default: null,
-      ":focus-visible": radii.md,
-    },
-    backgroundColor: "transparent",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    textAlign: "left",
-    outlineOffset: focusRing.inside,
-  },
-  // Rows like the card above.
-  foldBody: {
-    display: "flex",
-    flexDirection: "column",
-  },
+  foldHead: { paddingBlock: 12 },
   // Ended one-time routines, folded under the list.
   owners: { alignSelf: "flex-start", maxWidth: "100%" },
   endedToggle: {

@@ -16,9 +16,11 @@ import { AlertDialog, Dialog } from "@/components/ui/Dialog";
 import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
+import { FoldBox } from "@/components/ui/FoldBox";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
+import { Notice } from "@/components/ui/Notice";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { Progress } from "@/components/ui/Progress";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -233,6 +235,7 @@ function Marks() {
 }
 
 function Cards() {
+  const [open, setOpen] = useState(true);
   return (
     <div {...stylex.props(styles.columns)}>
       <Card>
@@ -258,6 +261,13 @@ function Cards() {
         </CardRow>
       </Card>
       <Card quiet>Calm and short. Says what is stuck first.</Card>
+      <FoldBox title="Advanced" open={open} onToggle={() => setOpen((v) => !v)}>
+        <CardRow>What most people leave as it is</CardRow>
+      </FoldBox>
+      <Notice>This folder is not under Git, so there are no branches to choose from.</Notice>
+      <Notice problem detail="connect ECONNREFUSED 192.168.1.4:8080">
+        The proxy did not answer.
+      </Notice>
       <EmptyState title="Nothing here yet" text="What it finds will be listed here." action={<Button variant="secondary">Look again</Button>} />
     </div>
   );

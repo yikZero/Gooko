@@ -394,11 +394,12 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                     <span {...stylex.props(sessionStyles.inspectorValIcons)}>
                       <Tooltip content={t("session.syncBase")} side="top">
                         <IconButton
-                          icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(syncingBase && sessionStyles.spinIcon).className} />}
+                          icon={IconArrowRotateClockwise}
                           size="sm"
                           label={t("session.syncBase")}
                           title=""
-                          disabled={controlsDisabled || syncingBase}
+                          loading={syncingBase}
+                          disabled={controlsDisabled}
                           onClick={() => void syncBase()}
                         />
                       </Tooltip>

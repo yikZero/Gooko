@@ -9,6 +9,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu } from "@/components/ui/Menu";
+import { Notice } from "@/components/ui/Notice";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -325,9 +326,9 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       {owner && <MacAppsSection client={client} only={macApps} />}
 
       {probeErrors.map((text) => (
-        <p key={text} role="status" {...stylex.props(settingsStyles.noteBox)}>
+        <Notice key={text} role="status" icon={null} xstyle={settingsStyles.notice}>
           {text}
-        </p>
+        </Notice>
       ))}
 
       {loading ? (

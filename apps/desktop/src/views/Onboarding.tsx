@@ -8,9 +8,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Fold } from "@/components/ui/Fold";
+import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextButton } from "@/components/ui/TextButton";
-import { IconArrowRotateClockwise, IconChainLink1, IconClock, IconExclamationTriangle, IconLock, IconProcessor, IconStorage } from "@/icons/central";
+import { IconArrowRotateClockwise, IconChainLink1, IconClock, IconLock, IconProcessor, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, PairByCode as PairTarget, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
@@ -247,12 +248,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
         />
       )}
 
-      {PAIR_STATUS[status] && (
-        <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-          <span>{t(PAIR_STATUS[status]!)}</span>
-        </div>
-      )}
+      {PAIR_STATUS[status] && <Notice problem>{t(PAIR_STATUS[status]!)}</Notice>}
 
       {step === "choose" && (
         <div key="choose" {...stylex.props(styles.choices, stepAnim)}>
@@ -299,12 +295,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             </button>
           </p>
 
-          {localError && (
-            <div {...stylex.props(styles.alert)} role="alert">
-              <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-              <span>{localError}</span>
-            </div>
-          )}
+          {localError && <Notice problem>{localError}</Notice>}
         </div>
       )}
 
@@ -317,10 +308,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             </div>
           ) : !local && localError ? (
             <div {...stylex.props(styles.statusPanel)}>
-              <div {...stylex.props(styles.alert)} role="alert">
-                <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-                <span>{localError}</span>
-              </div>
+              <Notice problem>{localError}</Notice>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
@@ -446,12 +434,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
               </div>
             </div>
           )}
-          {local && localError && (
-            <div {...stylex.props(styles.alert)} role="alert">
-              <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-              <span>{localError}</span>
-            </div>
-          )}
+          {local && localError && <Notice problem>{localError}</Notice>}
         </div>
       )}
 
@@ -529,12 +512,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 </div>
               </dl>
 
-              {remoteError && (
-                <div {...stylex.props(styles.alert)} role="alert">
-                  <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-                  <span>{remoteError}</span>
-                </div>
-              )}
+              {remoteError && <Notice problem>{remoteError}</Notice>}
               {showNetworkTip && <p {...stylex.props(styles.networkTip)}>{t("onboarding.remoteTailscaleTip")}</p>}
 
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>

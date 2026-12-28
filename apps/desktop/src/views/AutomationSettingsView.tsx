@@ -9,10 +9,11 @@ import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
+import { Notice } from "@/components/ui/Notice";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
+import { IconArrowRotateClockwise, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { RpcParams } from "../../../../src/shared/rpc-contracts.ts";
 import { type AutomationControlSettings, type GookoClient, useClient } from "../client.ts";
@@ -150,13 +151,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         description={!owner ? t("settings.ownerManaged") : undefined}
         action={
           <Tooltip content={t("automation.refresh")} side="bottom">
-            <IconButton
-              icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(refreshing && settingsStyles.spinIcon).className} />}
-              label={t("automation.refresh")}
-              title=""
-              disabled={refreshing}
-              onClick={load}
-            />
+            <IconButton icon={IconArrowRotateClockwise} label={t("automation.refresh")} title="" loading={refreshing} onClick={load} />
           </Tooltip>
         }
       />
@@ -293,10 +288,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                   )}
                 </Card>
 
-                <p {...stylex.props(settingsStyles.noteBox)}>
-                  <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />
-                  <span>{t(hasOthers ? "automation.guardrailsSummary" : "automation.guardrailsSummarySolo")}</span>
-                </p>
+                <Notice xstyle={settingsStyles.notice}>{t(hasOthers ? "automation.guardrailsSummary" : "automation.guardrailsSummarySolo")}</Notice>
               </>
             )
           )}

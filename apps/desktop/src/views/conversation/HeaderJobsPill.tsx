@@ -1,13 +1,11 @@
 // Transient header pill for running background commands: appears only while one or more commands run (or while its
 // popover stays open), showing live elapsed time, recent log tail, and an in-place Stop control.
 
-import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
-import { away, floatingStyles } from "@/components/ui/floating";
-import { sx } from "@/components/ui/sx";
+import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { colors, controlHeight, fontSize, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
@@ -296,19 +294,15 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
           {pillLabel}
         </Popover.Trigger>
       </Tooltip>
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Popover.Popup data-menu="" className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}>
-            <div {...stylex.props(styles.popupHead)}>
-              <span>{t("chat.fromJobs")}</span>
-              {statusSummary ? <span>{statusSummary}</span> : null}
-            </div>
-            <div {...stylex.props(styles.list)}>
-              <JobList client={client} conversationId={conversationId} />
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Popover.Panel align="end" data-menu="" xstyle={styles.popup}>
+        <div {...stylex.props(styles.popupHead)}>
+          <span>{t("chat.fromJobs")}</span>
+          {statusSummary ? <span>{statusSummary}</span> : null}
+        </div>
+        <div {...stylex.props(styles.list)}>
+          <JobList client={client} conversationId={conversationId} />
+        </div>
+      </Popover.Panel>
     </Popover.Root>
   );
 });

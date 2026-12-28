@@ -4,10 +4,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { cardLine } from "@/components/ui/card.styles";
+import { CardRow } from "@/components/ui/Card";
 import { DateField } from "@/components/ui/DateField";
 import { Dialog } from "@/components/ui/Dialog";
-import { FoldChevron } from "@/components/ui/Fold";
+import { FoldBox } from "@/components/ui/FoldBox";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -50,22 +50,18 @@ type Mode = "agent" | "script";
 /** One setting in the card at the top: its name on the left, the control after it. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div {...stylex.props(cardLine.row, styles.row)}>
+    <CardRow xstyle={styles.row}>
       <span {...stylex.props(styles.rowLabel)}>{label}</span>
       <div {...stylex.props(styles.rowControl)}>{children}</div>
-    </div>
+    </CardRow>
   );
 }
 
 function Fold({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <div {...stylex.props(styles.foldWrap)}>
-      <button type="button" {...stylex.props(styles.foldToggle)} aria-expanded={open} onClick={onToggle}>
-        <span>{title}</span>
-        <FoldChevron open={open} down />
-      </button>
-      {open && <div {...stylex.props(cardLine.row, styles.foldBody)}>{children}</div>}
-    </div>
+    <FoldBox title={title} open={open} onToggle={onToggle} headXstyle={styles.foldHead}>
+      <CardRow flush>{children}</CardRow>
+    </FoldBox>
   );
 }
 

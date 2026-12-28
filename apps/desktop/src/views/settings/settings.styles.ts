@@ -1,12 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
 
-const spinAnim = stylex.keyframes({
-  to: { transform: "rotate(360deg)" },
-});
-
 const MOBILE = "@media (max-width: 900px)" as const;
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+const _REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 export const settingsStyles = stylex.create({
   settings: {
@@ -244,26 +240,8 @@ export const settingsStyles = stylex.create({
     textAlign: { default: "right", [MOBILE]: "left" },
     maxWidth: { default: 340, [MOBILE]: "none" },
   },
-  noteBox: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 0,
-    marginInline: 0,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairlineInset,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-  },
-  noteBoxIcon: {
-    flexShrink: 0,
-    color: colors.faint,
-  },
+  /** A `Notice` under a card or a heading. */
+  notice: { marginTop: 12 },
   errorText: {
     userSelect: "text",
     color: colors.ink,
@@ -276,12 +254,6 @@ export const settingsStyles = stylex.create({
   rowChevron: {
     flexShrink: 0,
     color: colors.faint,
-  },
-  spinIcon: {
-    animationName: { default: spinAnim, [REDUCED_MOTION]: "none" },
-    animationDuration: "850ms",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
   },
   capBar: {
     marginBottom: 16,

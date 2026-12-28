@@ -9,13 +9,14 @@ import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { cardLine } from "@/components/ui/card.styles";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ContextMenu, type MenuItem } from "@/components/ui/Menu";
+import { Notice } from "@/components/ui/Notice";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Select } from "@/components/ui/Select";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBranch, IconCircleInfo, IconCrossMedium, IconFolder1, IconMagnifyingGlass, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconBranch, IconCrossMedium, IconFolder1, IconMagnifyingGlass, IconSquareBehindSquare1 } from "@/icons/central";
 import { menuRowMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import { AddSourceFolderRow, SourceFolderRow } from "@/views/project-settings/SourceFolderRows";
@@ -460,10 +461,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
               </CardRow>
             </Card>
           ) : (
-            <p {...stylex.props(settingsStyles.noteBox)}>
-              <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />
-              <span>{t("project.notGit")}</span>
-            </p>
+            <Notice xstyle={settingsStyles.notice}>{t("project.notGit")}</Notice>
           )}
         </>,
       )}
