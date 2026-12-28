@@ -174,5 +174,21 @@ struct GookoForm<Content: View>: View {
         // The rows' own ground, so none of them stands out as a card.
         .scrollContentBackground(.hidden)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background { NotRaised() }
+    }
+}
+
+/// In the dark the system draws the colors of a sheet a step lighter, as it stands over a page. With that step a whole
+/// page of them looks gray, so the page this is in has the colors of one that stands over nothing: rows, ground and all.
+private struct NotRaised: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            parent?.traitOverrides.userInterfaceLevel = .base
+        }
     }
 }
