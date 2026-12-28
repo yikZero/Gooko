@@ -139,6 +139,10 @@ export const TurnProcess = memo(function TurnProcess({
     );
     return groupStepRuns(shown, (step) => (step.kind === "tool" && step.status === "success" ? step.label.group : undefined));
   }, [steps]);
+  // A live thought, or the one the next step is being written after, is told by the status line: as a row it would turn
+  // into that step's row in place the moment the step arrives.
+  const inStatusLine = (step: ProcessStep, index: number) => step.kind === "thinking" && (step.streaming || (active && index === runs.length - 1));
+  const hasRows = runs.some((run, index) => !inStatusLine(run.items[0]!, index));
   const stick = useRef(true);
   const [fade, setFade] = useState({ top: false, bottom: false });
   const measure = () => {
@@ -265,11 +269,13 @@ export const TurnProcess = memo(function TurnProcess({
         <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
         <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
       </button>
-      <Fold open={open}>
+      {/* Without a row yet, its line down the side would stand there alone. */}
+      <Fold open={open && hasRows}>
         {everOpened && (
           <div ref={windowRef} onScroll={onWindowScroll} {...stylex.props(styles.timeline, styles.window, styles.windowFade(fade.top, fade.bottom))}>
             {runs.map((run, index) => {
               const step = run.items[0]!;
+              if (inStatusLine(step, index)) return null;
               if (step.kind === "trigger") {
                 // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
                 if (!active && !hasOtherSteps && triggerSteps.length === 1) {
@@ -277,12 +283,7 @@ export const TurnProcess = memo(function TurnProcess({
                 }
                 return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               }
-              if (step.kind === "thinking") {
-                // A live thought, or the one the next step is being written after, is told by the status line: as a
-                // row it would turn into that step's row in place the moment the step arrives.
-                if (step.streaming || (active && index === runs.length - 1)) return null;
-                return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
-              }
+              if (step.kind === "thinking") return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
               if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               const tools = run.items as readonly ToolStep[];
               const images = tools.flatMap((tool) => tool.images ?? []);
