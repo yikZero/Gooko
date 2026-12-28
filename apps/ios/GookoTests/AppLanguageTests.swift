@@ -100,7 +100,7 @@ struct AppLanguageTests {
         #expect(defaults.string(forKey: AppLanguage.defaultsKey) == "en")
         L10n.withLanguage(manager.resolved) {
             #expect(L10n.t("settings.title") == "Settings")
-            #expect(L10n.t("settings.section.connection") == "Connection")
+            #expect(L10n.t("settings.connection.route") == "Connection")
             #expect(L10n.plural("process.usedTools", count: 1) == "Used 1 tool")
             #expect(L10n.plural("process.usedTools", count: 3) == "Used 3 tools")
             #expect(MessageParser.formatTurnDuration(75_000) == "1m 15s")
@@ -117,7 +117,7 @@ struct AppLanguageTests {
         #expect(defaults.string(forKey: AppLanguage.defaultsKey) == "zh-Hans")
         L10n.withLanguage(manager.resolved) {
             #expect(L10n.t("settings.title") == "设置")
-            #expect(L10n.t("settings.section.connection") == "当前连接")
+            #expect(L10n.t("settings.connection.route") == "连接方式")
             #expect(L10n.plural("process.usedTools", count: 3) == "使用了 3 个工具")
             #expect(MessageParser.formatTurnDuration(75_000) == "1 分 15 秒")
             #expect(ModelErrorText.describe(kind: .network, message: "Connection error.") == "连不上模型服务")

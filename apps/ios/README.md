@@ -108,4 +108,4 @@ is not available yet. You need:
    shown with them unless the app finds the Mac by itself.
 
 On the LAN the app connects to the host's local address; away from it, it races the remote addresses and keeps the
-first that answers. **Advanced & diagnostics** in the app's settings shows the current route, latency and recent events.
+first that answers. The computer's row in the app's settings shows the current route, latency and recent events.
