@@ -37,8 +37,9 @@ export function dictationAnswers(ctx: GookoRequestContext, { client }: RequestCa
     },
     "dictation.corrections.save": ({ need }) => {
       const [heard, meant] = [need("heard").trim(), need("meant").trim()];
-      if (!heard || !meant || heard === meant || /[\r\n]/.test(heard + meant))
-        throw clientError("Enter what is heard and what to write instead", "请填写听错的词和要写成的词", "invalid_params");
+      if (!heard || !meant || /[\r\n]/.test(heard + meant))
+        throw clientError("Enter what is heard and what to replace it with", "请填写听错的词和要替换成的词", "invalid_params");
+      if (heard === meant) throw clientError("Enter two different words", "请填写两个不同的词", "invalid_params");
       if (heard.length > MAX_HEARD_CHARS || meant.length > MAX_MEANT_CHARS) throw clientError("That’s too long for a word", "这个词太长了", "invalid_params");
       const others = without(heard);
       if (others.length >= MAX_DICTATION_CORRECTIONS)

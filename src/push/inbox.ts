@@ -1,5 +1,5 @@
 // Several tasks that come back to their person at the same moment (parks that end at nine) are told as one notice, which
-// opens the inbox: "3 tasks: time’s up", with their titles. It stands where a conversation's notice does, under
+// opens the inbox: "3 tasks are back", with their titles. It stands where a conversation's notice does, under
 // `INBOX_ID`, and names the tasks still to be looked at: one that was read, finished or set aside again leaves it
 // (`InboxNotice`), and a phone that shows more than are left is corrected without a sound (`isBehind`).
 import type { ClientLanguage } from "../client-errors.ts";
@@ -15,7 +15,7 @@ function inboxWords(tasks: readonly NoticeTask[], language: ClientLanguage | und
   const [only] = tasks;
   if (only && tasks.length === 1) return { title: only.title, body: only.body };
   return {
-    title: say(language, `${tasks.length} tasks: time’s up`, `${tasks.length} 个任务到时间了`),
+    title: say(language, `${tasks.length} tasks are back`, `${tasks.length} 个任务到时间了`),
     body: tasks.map((task) => task.title).join(say(language, ", ", "、")),
   };
 }

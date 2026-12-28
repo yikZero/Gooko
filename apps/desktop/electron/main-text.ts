@@ -58,7 +58,7 @@ const TEXT = {
   // Answering a notification (notifications.ts); iOS says the same (`push.reply…`).
   replyPlaceholder: { en: "Message", "zh-CN": "消息" },
   replyNotSent: { en: "Couldn’t send your reply", "zh-CN": "回复没有发出" },
-  replyNotSentHint: { en: "Open Gooko to look it over and send it from the input box", "zh-CN": "已放进输入框，打开 Gooko 查看并发送" },
+  replyNotSentHint: { en: "Saved to the input box. Open Gooko to review and send.", "zh-CN": "已放进输入框，打开 Gooko 查看并发送" },
   replyNotSentLater: { en: "It will be in the input box once Gooko is connected again", "zh-CN": "重新连接后会放进输入框" },
   choiceNotSentHint: { en: "Open Gooko to answer", "zh-CN": "打开 Gooko 回答" },
   // The application menu (menu.ts).
@@ -95,7 +95,7 @@ const TEXT = {
   menuFront: { en: "Bring All to Front", "zh-CN": "前置全部窗口" },
   menuHelp: { en: "Help", "zh-CN": "帮助" },
   menuRepository: (app: string) => ({ en: `${app} on GitHub`, "zh-CN": `${app} 的 GitHub 仓库` }),
-  menuNewTask: { en: "New task", "zh-CN": "新建任务" },
+  menuNewTask: { en: "New Task", "zh-CN": "新建任务" },
   menuReportIssue: { en: "Report an Issue…", "zh-CN": "报告问题…" },
 };
 

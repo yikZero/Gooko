@@ -288,14 +288,14 @@ test("tasks that come back together are one notification, which names only those
     s.fixture.push.onPresenceChanged(TEST_USER);
     await s.settle();
     const shown = () => s.alerts.map((a) => [a.conversationId, a.title, a.body, a.level]);
-    const three = [INBOX_ID, "3 tasks: time’s up", "Title task-2, Title task-3, Title task-4", "active"];
+    const three = [INBOX_ID, "3 tasks are back", "Title task-2, Title task-3, Title task-4", "active"];
     assert.deepEqual(shown(), [three]);
 
     // Finished on the Mac, then one that asks something of its own: the phone's notification is corrected in silence.
     waiting.delete("task-2");
     s.fixture.push.onTasksChanged(TEST_USER, waiting);
     await s.settle();
-    const two = [INBOX_ID, "2 tasks: time’s up", "Title task-3, Title task-4", "passive"];
+    const two = [INBOX_ID, "2 tasks are back", "Title task-3, Title task-4", "passive"];
     assert.deepEqual(shown(), [three, two]);
     await s.fixture.push.notify(s.event("task-3", { kind: "ask_user", body: "Which one?" }));
     await s.settle();
