@@ -10,11 +10,13 @@ import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
+import { inboxEvent } from "../push/inbox.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { waitsOnPerson } from "../shared/task-view.ts";
 import type { Kind, Store } from "../store.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
@@ -125,8 +127,16 @@ function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string
   return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: "reply" });
 }
 
-/** What keeps the app icon's count: how many tasks stop on each person, and when that number moved. */
-type AppBadge = { countBlockedTasks(count: (userId: string) => number): void; syncBadge(userId: string): void };
+/**
+ * What follows the tasks: the app icon's count (how many stop on each person, and when that number moved), and the
+ * inbox's notice (which of its tasks still wait on their person).
+ */
+type AppBadge = {
+  countBlockedTasks(count: (userId: string) => number): void;
+  syncBadge(userId: string): void;
+  taskWaits(waits: (taskId: string) => boolean): void;
+  onTasksChanged(userId: string): void;
+};
 
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
 
@@ -191,6 +201,10 @@ export class TaskWatch {
       reopened: () => host.listChanged?.(),
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
+    badge?.taskWaits((id) => {
+      const task = this.tasks.get(id);
+      return Boolean(task && waitsOnPerson(task.status));
+    });
     host.watchList((conversations) => this.listChanged(conversations));
     store.suggestions.onChange = () => this.later();
     // Stock is taken now, at the start: what happens first after it (a pull request merged, a turn that fails) is then
@@ -388,6 +402,7 @@ export class TaskWatch {
       const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
       const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
       this.#suggested.set(userId, shown);
+      if (seen.changed) this.#badge?.onTasksChanged(userId);
       if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
@@ -410,11 +425,12 @@ export class TaskWatch {
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);
       }
-      for (const task of woke) {
-        const event = parkNotification(this.#home, this.#store, task);
-        if (event.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
-        this.#notify(event);
-      }
+      // Set aside until the same moment (most often a morning's nine o'clock), they come back as one notification.
+      const back = woke
+        .map((task) => parkNotification(this.#home, this.#store, task))
+        .filter((event) => event.conversationKind !== "session" || loadPersonSettings(this.#home, userId).push.sessionAskUser !== false);
+      if (back.length > 1) this.#notify(inboxEvent(userId, back, clientUiLanguage(this.#store, userId)));
+      else for (const event of back) this.#notify(event);
     }
     for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
     this.#armParkTimer();

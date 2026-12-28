@@ -15,6 +15,9 @@ Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts
 - **Notice** (`push_notices`, `src/push/ledger.ts`): one row per conversation with something its person has not seen.
   `rev` grows by one for each new thing to tell; `words` are the latest revision's; `subjects` remember what was told
   (`ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`); `urgentRev` is the revision that was an emergency.
+- **The inbox's notice** (`INBOX_ID`, `src/push/inbox.ts`): tasks whose parks end at the same moment are one notice,
+  which stands where a conversation's does and opens the inbox. `tasks` are the ones still to be looked at; `named` says
+  how many of them each phone's notification names.
 - **Told** (`Notice.told`): device -> the revision it has. A desktop has it once it showed it or had Gooko in front
   when it came; a phone once APNs took it. A phone with `told < rev` is still to be told; nothing else says so.
 - **Ack wait** (`ACK_WAIT_MS`, 45 s): how long the phone waits for a read from someone looking at the conversation
@@ -92,6 +95,14 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` on that conversation, so its `conversations.markRead` counts
   (I12) and the `welcome` counts the icon without it (I14). It repeats the message under one key until the server answers, never under a new one.
 
+- **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
+  or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go
+  into the list silently (`rang` in `level`), each still the notification of its own conversation. An emergency always
+  rings.
+- **I17 The inbox's notice never says more than is left.** A task leaves it when it was seen, no longer waits on its
+  person (`taskWaits`) or raises a notice of its own; a phone that names more is corrected silently (`isBehind`), and
+  the last one to leave settles it. It is seen as a whole while the inbox is on screen (`inbox` in `client.setState`).
+
 ## Before you change it
 
 - [ ] Changed the envelope fields, the AAD or the collapse id? Change `src/push/crypto.ts` and
@@ -128,7 +139,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 ## Tests
 
 - `pnpm verify`: `test/push.test.ts`, `test/push-plan.test.ts` (I3, I4: `plan()` against the earlier routing over
-  every small device set), `test/push-notices.test.ts` (I5, I7, I10, F8), `test/push-notice.test.ts` (I11),
+  every small device set), `test/push-notices.test.ts` (I5, I7, I10, I16, I17, F8), `test/push-notice.test.ts` (I11),
   `test/in-turn-ask.test.ts` (I10), `test/push-reads.test.ts` (I12), `test/time-zone.test.ts` (I13),
   `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/server-badges.test.ts` (I14), `test/pairing.test.ts` (I9)
 - `pnpm test:tear`: `test/models/push-routing.tear.ts` (an unread notice reaches the phone once nobody is at a

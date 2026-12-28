@@ -15,6 +15,13 @@ export interface NoticeText {
   readonly conversationKind: "main" | "assistant" | "session";
 }
 
+/** A task the inbox's notice names, with what its own notification would say. */
+export interface NoticeTask {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+}
+
 export interface Notice {
   readonly userId: string;
   readonly conversationId: string;
@@ -36,6 +43,10 @@ export interface Notice {
   readonly notBefore?: number;
   /** Device -> the revision it has: a desktop that showed it or had Gooko in front, a phone APNs took it for. */
   readonly told: Readonly<Record<string, number>>;
+  /** The inbox's notice (src/push/inbox.ts): the tasks still to be looked at. */
+  readonly tasks?: readonly NoticeTask[];
+  /** Phone -> how many tasks the notification it was last sent names (within a revision they only get fewer). */
+  readonly named?: Readonly<Record<string, number>>;
 }
 
 export interface NoticePersistence {
@@ -117,6 +128,12 @@ export class PushLedger {
     const next = { ...notice, told, ...(desktops ? { deskRev: Math.max(notice.deskRev, rev) } : {}) };
     this.put(next);
     return next;
+  }
+
+  /** The notification a phone was just sent named this many tasks. */
+  recordNamed(userId: string, conversationId: string, deviceId: string, tasks: number): void {
+    const notice = this.get(userId, conversationId);
+    if (notice) this.put({ ...notice, named: { ...notice.named, [deviceId]: tasks } });
   }
 
   delete(userId: string, conversationId: string): void {

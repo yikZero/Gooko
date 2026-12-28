@@ -7,6 +7,7 @@ import { say } from "../local-text.ts";
 import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
+import { INBOX_ID } from "../shared/conversation-ids.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -41,7 +42,8 @@ export function applyClientStateParams(
   if (!nextState) throw invalidParams("state must be focused, present, or away");
   const conversationId = typeof params.conversationId === "string" && params.conversationId.length <= 200 ? params.conversationId.trim() : "";
   target.state = nextState;
-  target.activeConversationId = nextState === "focused" && conversationId ? conversationId : null;
+  const onScreen = conversationId || (params.inbox === true ? INBOX_ID : null);
+  target.activeConversationId = nextState === "focused" ? onScreen : null;
   if (typeof params.canNotify === "boolean") target.canNotify = params.canNotify;
   return { stateChanged: prevState !== nextState, state: nextState };
 }

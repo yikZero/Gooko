@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gookoHome, prepareHome } from "../src/home.ts";
+import { inboxEvent } from "../src/push/inbox.ts";
 import type { ClientPresenceSnapshot, PushNotifyEvent } from "../src/push/service.ts";
+import { INBOX_ID } from "../src/shared/conversation-ids.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 import { type PhonePushOptions, phonePush } from "./push-fixture.ts";
 
@@ -226,6 +228,105 @@ test("a card held for a desktop, in a conversation no turn's end has flagged unr
     s.fixture.push.onPresenceChanged(TEST_USER);
     await s.settle();
     assert.equal(s.alerts.length, 1, "seen, nothing left to tell");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("what piled up while the Mac was in use rings once on the phone, for the question; each is still its own notification", async () => {
+  const s = setup();
+  try {
+    const ids = ["task-1", "task-2", "task-3"];
+    for (const id of ids) s.store.upsertConversation({ id, kind: "session", cwd: "/", title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
+    for (const id of [...ids, TEST_MAIN, OTHER]) s.store.setUnread(id, true);
+    s.state.devices = [mac("present")];
+    await s.fixture.push.notify(s.event("task-1"));
+    await s.fixture.push.notify(s.event("task-2", { kind: "ask_user", body: "Which one?" }));
+    await s.fixture.push.notify(s.event("task-3"));
+    await s.fixture.push.notify(s.event(TEST_MAIN));
+    assert.equal(s.alerts.length, 0, "held for the Mac");
+
+    s.state.devices = [mac("away")];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    await s.settle();
+    assert.deepEqual(s.alerts.map((a) => a.conversationId).sort(), [...ids, TEST_MAIN].sort());
+    assert.deepEqual(
+      s.alerts.filter((a) => a.level !== "passive").map((a) => [a.conversationId, a.level]),
+      [["task-2", "active"]],
+    );
+    // Something new later rings again, and an emergency is never the quiet one.
+    await s.fixture.push.notify(s.event(OTHER));
+    assert.equal(s.alerts.at(-1)?.level, "active");
+    s.state.devices = [mac("present")];
+    await s.fixture.push.notify(s.event("task-2", { kind: "ask_user", body: "And now?" }));
+    s.state.devices = [];
+    await s.fixture.push.notify(s.event(TEST_MAIN, { timeSensitive: "agreed" }));
+    await s.settle();
+    assert.deepEqual(
+      s.alerts.slice(-2).map((a) => [a.conversationId, a.level]),
+      [
+        [TEST_MAIN, "time-sensitive"],
+        ["task-2", "passive"],
+      ],
+    );
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("tasks that come back together are one notification, which names only those still to be looked at and goes with the last", async () => {
+  const s = setup();
+  try {
+    const waiting = new Set(["task-1", "task-2", "task-3", "task-4"]);
+    s.fixture.push.taskWaits((id) => waiting.has(id));
+    for (const id of waiting) s.store.upsertConversation({ id, kind: "session", cwd: "/", title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
+    const due = [...waiting].map((id) => s.event(id, { title: `Title ${id}`, body: `Time’s up: ${id}` }));
+    s.state.devices = [mac("present")];
+    await s.fixture.push.notify(inboxEvent(TEST_USER, due, "en"));
+    // Read on the Mac before it is left: the phone never hears of that one.
+    s.read("task-1", "mac");
+    s.state.devices = [mac("away")];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    await s.settle();
+    const shown = () => s.alerts.map((a) => [a.conversationId, a.title, a.body, a.level]);
+    const three = [INBOX_ID, "3 tasks: time’s up", "Title task-2, Title task-3, Title task-4", "active"];
+    assert.deepEqual(shown(), [three]);
+
+    // Finished on the Mac, then one that asks something of its own: the phone's notification is corrected in silence.
+    waiting.delete("task-2");
+    s.fixture.push.onTasksChanged(TEST_USER);
+    await s.settle();
+    const two = [INBOX_ID, "2 tasks: time’s up", "Title task-3, Title task-4", "passive"];
+    assert.deepEqual(shown(), [three, two]);
+    await s.fixture.push.notify(s.event("task-3", { kind: "ask_user", body: "Which one?" }));
+    await s.settle();
+    assert.deepEqual(shown().slice(2).sort(), [
+      [INBOX_ID, "Title task-4", "Time’s up: task-4", "passive"],
+      ["task-3", "Gooko", "Which one?", "active"],
+    ]);
+    assert.deepEqual(s.clears, []);
+    s.read("task-4", "mac");
+    await s.settle();
+    assert.deepEqual(s.clears, [[INBOX_ID]]);
+    assert.equal(s.alerts.length, 4);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("the inbox on screen is where tasks that came back together are seen", async () => {
+  const s = setup();
+  try {
+    for (const id of ["task-1", "task-2"])
+      s.store.upsertConversation({ id, kind: "session", cwd: "/", title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
+    s.state.devices = [mac("present")];
+    await s.fixture.push.notify(inboxEvent(TEST_USER, [s.event("task-1"), s.event("task-2")], "en"));
+    s.state.devices = [mac("focused", INBOX_ID)];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    s.state.devices = [];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    await s.settle();
+    assert.deepEqual(s.alerts, []);
   } finally {
     s.cleanup();
   }

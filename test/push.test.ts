@@ -592,6 +592,8 @@ test("Presence edge cases: null vs legacy undefined conversationId, multi-socket
     assert.equal(target.activeConversationId, mainConvId);
     assert.deepEqual(applyClientStateParams(target, { state: "focused", conversationId: null }), { stateChanged: false, state: "focused" });
     assert.equal(target.activeConversationId, null);
+    applyClientStateParams(target, { state: "focused", conversationId: null, inbox: true });
+    assert.equal(target.activeConversationId, "@inbox");
     assert.deepEqual(applyClientStateParams(target, { state: "away", conversationId: mainConvId }), { stateChanged: true, state: "away" });
     assert.equal(target.activeConversationId, null);
     assert.throws(() => applyClientStateParams(target, { active: true }), /state must be/);

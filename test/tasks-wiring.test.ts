@@ -1032,6 +1032,36 @@ test("a park's time comes: back on its person's list and told once, not while it
   store.close();
 });
 
+test("tasks set aside until the same moment come back as one notification, a lone one as its own", async () => {
+  const { tasks, watch, sent, session, add, store, biscuit } = setup("task-parks-together");
+  const ids = ["续费提醒", "发布说明", "整理相册"].map((title) => {
+    const id = session(biscuit.id);
+    tasks.update(id, { title });
+    add(id, person("提醒我"), said("好的。"));
+    return id;
+  });
+  const [first, second, third] = ids as [string, string, string];
+  watch.sync();
+  const until = Date.now() + 20;
+  tasks.park(first, until, "等财务");
+  tasks.park(second, until);
+  tasks.park(third, until + 100);
+  await new Promise((done) => setTimeout(done, 40));
+  watch.sync();
+  assert.deepEqual(
+    sent.map((e) => [e.conversationId, e.title, e.tasks?.map((task) => task.id).sort()]),
+    [["@inbox", "2 tasks: time’s up", [first, second].sort()]],
+  );
+  await new Promise((done) => setTimeout(done, 100));
+  watch.sync();
+  assert.deepEqual(
+    sent.slice(1).map((e) => [e.conversationId, e.title]),
+    [[third, "整理相册"]],
+  );
+  watch.stop();
+  store.close();
+});
+
 test("finishing deletes nothing: the person writing in the session again opens the task, and what it waited on goes with the new turn", () => {
   const { tasks, watch, running, session, add, store, biscuit } = setup("task-done-reopens");
   const id = session(biscuit.id);

@@ -12,6 +12,7 @@ import { SecretVaults } from "../src/vault/vaults.ts";
 
 export interface WireAlert {
   readonly conversationId: string;
+  readonly title: string;
   readonly body: string;
   readonly kind: string;
   readonly level: string;
@@ -52,7 +53,13 @@ export function phonePush(home: GookoHome, store: Store, options: PhonePushOptio
           if (!state.result.ok) return state.result;
           const envelope = JSON.parse(msg.payloadJson) as EncryptedApnsPayload;
           const plain = decryptPushPayload(key, device.id, envelope.kv, envelope.enc);
-          alerts.push({ conversationId: plain.conversationId, body: plain.body, kind: plain.kind, level: envelope.aps["interruption-level"] ?? "active" });
+          alerts.push({
+            conversationId: plain.conversationId,
+            title: plain.title,
+            body: plain.body,
+            kind: plain.kind,
+            level: envelope.aps["interruption-level"] ?? "active",
+          });
           return state.result;
         },
         close: () => undefined,
