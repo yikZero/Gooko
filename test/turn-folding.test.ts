@@ -214,8 +214,15 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(thoughtLine("**Checking the cabinet hint**\n\nThe hint sits below…"), "Checking the cabinet hint");
     assert.equal(thoughtLine("先确认柜子坐标。然后重新出图"), "先确认柜子坐标。");
     assert.equal(thoughtLine("Let me look at `layout.ts` first. Then build."), "Let me look at layout.ts first.");
-    assert.equal(thoughtLine("Let me look at", 80, true), "");
-    assert.equal(thoughtLine("**Measuring draw", 80, true), "");
-    assert.equal(thoughtLine("**Measuring draw calls**\n", 80, true), "Measuring draw calls");
+    assert.equal(thoughtLine("Let me look at", true), "");
+    assert.equal(thoughtLine("**Measuring draw", true), "");
+    assert.equal(thoughtLine("**Measuring draw calls**\n", true), "Measuring draw calls");
+  });
+
+  it("leaves a long sentence whole, for the line to cut where it ends, also while it is written", () => {
+    const long = "I'm clearing out four items and checking that the files are gone from the container, then I'll compare what is left with the list.";
+    assert.equal(thoughtLine(`${long} Next, the logs.`), long);
+    assert.equal(thoughtLine(long.slice(0, 100), true), long.slice(0, 100));
+    assert.ok(thoughtLine("word ".repeat(200)).length <= 400);
   });
 });
