@@ -150,13 +150,16 @@ struct TaskRows: View {
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
+        let prTones = appState.conversations.reduce(into: [String: PrTone]()) { $0[$1.id] = $1.pr?.tone }
         ForEach(tasks) { task in
             NavigationLink(value: HomeRoute.conversation(task.id, title: task.title)) {
                 // How long it has waited moves on by itself.
                 if task.row?.since != nil {
-                    TimelineView(.everyMinute) { context in row(task, now: max(context.date, Date())) }
+                    TimelineView(.everyMinute) { context in
+                        row(task, pr: prTones[task.id], now: max(context.date, Date()))
+                    }
                 } else {
-                    row(task)
+                    row(task, pr: prTones[task.id])
                 }
             }
             .dimmed(whileWaiting: task.id, on: desk)
@@ -185,11 +188,10 @@ struct TaskRows: View {
         }
     }
 
-    private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
+    private func row(_ task: TaskInfo, pr: PrTone?, now: Date = Date()) -> some View {
         let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
         return TaskRow(
-            task: task, line: line.isEmpty ? filed(task) ?? "" : line,
-            pr: appState.conversations.first { $0.id == task.id }?.pr?.tone)
+            task: task, line: line.isEmpty ? filed(task) ?? "" : line, pr: pr)
     }
 
     private func spoken(_ task: TaskInfo) -> String {

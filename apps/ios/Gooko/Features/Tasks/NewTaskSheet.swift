@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Optional starting values when opening `NewTaskSheet`.
+/// One opening of `NewTaskSheet`.
 struct NewTaskSeed: Identifiable, Equatable {
     let id = UUID()
-    var project: String?
 }
 
 /// A task started by hand, which only a link, a shortcut or the icon's menu opens: a spacious composer, one flat inline property pill bar (project, worktree), and the
@@ -133,11 +132,6 @@ struct NewTaskSheet: View {
                 .padding(.bottom, 12)
             }
             .onAppear {
-                if let presetProject = seed.project,
-                    let found = appState.projects.first(where: { $0.id == presetProject })
-                {
-                    pick(found)
-                }
                 typing = true
             }
             .onChange(of: asked, initial: true) { _, link in

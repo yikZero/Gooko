@@ -173,7 +173,9 @@ struct TasksView: View {
                 Text(L10n.plural("tasks.moreReplies", count: count))
                     .font(GookoFont.row)
                     .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
         }
         .gookoLinedRow()
     }
