@@ -364,10 +364,9 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 </Badge>
               </div>
               {local.waitingMount ? (
-                <div {...stylex.props(styles.mountNote)}>
-                  <Icon icon={IconStorage} className={stylex.props(styles.mountNoteIcon).className} />
-                  <span>{t("onboarding.localWaitingMount", { mount: local.waitingMount })}</span>
-                </div>
+                <Notice problem role="status" icon={IconStorage}>
+                  {t("onboarding.localWaitingMount", { mount: local.waitingMount })}
+                </Notice>
               ) : (
                 <p {...stylex.props(styles.desc)}>{t(local.recentLog ? "onboarding.localNotReadyHint" : "onboarding.localNotReadyNoLogHint")}</p>
               )}

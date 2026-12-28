@@ -4,11 +4,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { colors, controlHeight, fontSize, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, radii, typography } from "@/theme/tokens.stylex";
 import type { BackgroundJobInfo } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
@@ -98,39 +99,6 @@ const styles = stylex.create({
   metaFailed: {
     color: colors.ink,
   },
-  stopBtn: {
-    flexShrink: 0,
-    height: controlHeight.sm,
-    paddingBlock: 0,
-    paddingInline: 8,
-    borderRadius: radii.xs,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: {
-      default: colors.line,
-      ":hover": colors.lineStrong,
-      ":disabled": colors.line,
-    },
-    backgroundColor: {
-      default: colors.panel,
-      ":hover": colors.hover,
-      ":disabled": colors.panel,
-    },
-    color: {
-      default: colors.text,
-      ":hover": colors.ink,
-      ":disabled": colors.muted,
-    },
-    opacity: {
-      default: 1,
-      ":disabled": 0.6,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    transitionProperty: "background-color, border-color, color, opacity",
-    transitionDuration: motion.fast,
-  },
   cmd: {
     margin: 0,
     fontFamily: typography.mono,
@@ -216,9 +184,9 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
         <span {...stylex.props(styles.desc)}>{job.description}</span>
         <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
         {running && (
-          <button type="button" {...stylex.props(styles.stopBtn)} disabled={stop.isPending} onClick={() => stop.mutate()}>
+          <Button size="sm" variant="secondary" loading={stop.isPending} onClick={() => stop.mutate()}>
             {t("composer.stop")}
-          </button>
+          </Button>
         )}
       </div>
       <div {...stylex.props(styles.cmd)}>{job.command}</div>

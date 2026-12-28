@@ -6,10 +6,10 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconClock, IconDotGrid1x3Horizontal, IconPause, IconPlusLarge } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../client.ts";
@@ -190,11 +190,10 @@ function Folded({ title, count, startsOpen = false, children }: { title: string;
   const [open, setOpen] = useState(startsOpen);
   return (
     <div>
-      <button type="button" {...stylex.props(styles.endedToggle)} aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+      <TextButton open={open} xstyle={styles.endedToggle} onClick={() => setOpen((was) => !was)}>
         <span>{title}</span>
         <span {...stylex.props(styles.endedCount)}>{count}</span>
-        <FoldChevron open={open} />
-      </button>
+      </TextButton>
       {open && (
         <Card flush>
           <ScheduleList label={title}>{children}</ScheduleList>

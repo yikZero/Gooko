@@ -87,19 +87,6 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 6,
   },
-  healthChip: {
-    display: "inline-flex",
-    alignItems: "center",
-    paddingBlock: 2,
-    paddingInline: 6,
-    borderRadius: radii.sm,
-    backgroundColor: colors.chip,
-    color: colors.muted,
-    fontSize: fontSize.caption,
-    lineHeight: lineHeight.caption,
-  },
-  healthOk: { backgroundColor: colors.okSoft, color: colors.ok },
-  healthWarn: { backgroundColor: colors.warnSoft, color: colors.warn },
   foot: {
     display: "flex",
     alignItems: "center",
@@ -218,9 +205,9 @@ export function HeaderPrPill({
           {healthItems.length > 0 && (
             <span {...stylex.props(styles.health)}>
               {healthItems.map((item) => (
-                <span key={item.key} {...stylex.props(styles.healthChip, item.tone === "ok" && styles.healthOk, item.tone === "warn" && styles.healthWarn)}>
+                <Badge key={item.key} tone={item.tone === "ok" ? "success" : item.tone === "warn" ? "warning" : "neutral"}>
                   {item.text}
-                </span>
+                </Badge>
               ))}
             </span>
           )}

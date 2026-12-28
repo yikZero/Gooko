@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
+import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolder1, IconKey1, IconSparkles } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -355,25 +356,14 @@ export function RoutineEditor({
             )}
             {(clock || cadence.frequency === "custom") && zoneNote && <small {...stylex.props(styles.fieldHint)}>{zoneNote}</small>}
             {cadence.frequency === "weekly" && (
-              <fieldset {...stylex.props(styles.days)} aria-label={t("routines.weekdaysPick")}>
-                {weekDays(system.firstDay).map((day) => {
-                  const on = cadence.days.includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      aria-pressed={on}
-                      {...stylex.props(styles.day, on && styles.dayOn)}
-                      // At least one day stays picked.
-                      onClick={() =>
-                        on ? cadence.days.length > 1 && patch({ days: cadence.days.filter((d) => d !== day) }) : patch({ days: [...cadence.days, day] })
-                      }
-                    >
-                      {days[day]}
-                    </button>
-                  );
-                })}
-              </fieldset>
+              <ToggleGroup
+                xstyle={styles.days}
+                aria-label={t("routines.weekdaysPick")}
+                items={weekDays(system.firstDay).map((day) => ({ value: String(day), label: days[day] }))}
+                value={cadence.days.map(String)}
+                // At least one day stays picked.
+                onChange={(picked) => picked.length > 0 && patch({ days: picked.map(Number) })}
+              />
             )}
             {watching && <small {...stylex.props(styles.fieldHint)}>{t("routines.watchHint")}</small>}
             {cadence.frequency === "custom" && (

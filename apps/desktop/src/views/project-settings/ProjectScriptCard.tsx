@@ -5,14 +5,13 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Card, RowText } from "@/components/ui/Card";
-import { IconExclamationTriangle } from "@/icons/central";
+import { Notice } from "@/components/ui/Notice";
 import { sharedStyles } from "@/theme/shared.styles";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
 export interface ProjectScriptCardProps {
@@ -112,10 +111,9 @@ export function ProjectScriptCard({
         </div>
       )}
       {script.sharedWith.length > 0 && (
-        <div {...stylex.props(projectSettingsStyles.warnBanner)} role="status">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
-          <span>{t("project.scriptSharedWarn", { projects: script.sharedWith.join(t("common.listJoin")) })}</span>
-        </div>
+        <Notice problem role="status">
+          {t("project.scriptSharedWarn", { projects: script.sharedWith.join(t("common.listJoin")) })}
+        </Notice>
       )}
       <CodeEditor
         ariaLabel={title}

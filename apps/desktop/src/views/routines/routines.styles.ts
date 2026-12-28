@@ -8,12 +8,6 @@ export const routineStyles = stylex.create({
     gap: 20,
     marginTop: 12,
   },
-  formRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 10,
-    flexWrap: "wrap",
-  },
   formField: {
     display: "flex",
     flexDirection: "column",
@@ -51,38 +45,7 @@ export const routineStyles = stylex.create({
     flex: 1,
     minWidth: 0,
   },
-  days: {
-    display: "flex",
-    flexBasis: "100%",
-    gap: 4,
-    margin: 0,
-    padding: 0,
-    borderWidth: 0,
-  },
-  day: {
-    minWidth: 36,
-    height: controlHeight.md,
-    paddingInline: 6,
-    borderWidth: 0,
-    borderRadius: radii.pill,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    boxShadow: shadows.hairlineInset,
-    color: colors.muted,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-  },
-  dayOn: {
-    backgroundColor: {
-      default: colors.button,
-      ":hover": colors.button,
-    },
-    boxShadow: "none",
-    color: colors.onButton,
-    fontWeight: 500,
-  },
+  days: { flexBasis: "100%" },
   labelRow: {
     display: "flex",
     alignItems: "center",
@@ -112,23 +75,7 @@ export const routineStyles = stylex.create({
   foldHead: { paddingBlock: 12 },
   // Ended one-time routines, folded under the list.
   owners: { alignSelf: "flex-start", maxWidth: "100%" },
-  endedToggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 32,
-    paddingInline: 2,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    fontFamily: "inherit",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-  },
+  endedToggle: { minHeight: 32, paddingInline: 2 },
   endedCount: {
     color: colors.muted,
   },
