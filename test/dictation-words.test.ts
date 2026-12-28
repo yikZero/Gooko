@@ -11,6 +11,12 @@ test("terms are what a person may say, not the code and addresses around them", 
   assert.deepEqual(termsIn("Please ask Priya about the rollout. Tomorrow works. We ship on iOS."), ["Priya", "iOS"]);
 });
 
+test("a picture or a log pasted as one long run does not hold the server up", () => {
+  const started = performance.now();
+  assert.deepEqual(termsIn(`看这个 ${"QmFzZTY0aaaa".repeat(8000)} 用 Grafana`), ["Grafana"]);
+  assert.ok(performance.now() - started < 2000);
+});
+
 test("what is said often, and by the person, comes first", () => {
   const said = [
     { text: "先看 Grafana", weight: 1 },

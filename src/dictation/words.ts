@@ -21,8 +21,18 @@ const RECENT_MESSAGES = 20;
 const MAX_MEMORY_WORDS = 60;
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-/** What is never said out loud, longest first: code, addresses, paths, snake_case. */
-const UNSPOKEN = [/```[\s\S]*?(?:```|$)/g, /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>)\]]+/gi, /[\w.+-]+@[\w-]+\.[\w.-]+/g, /[\w.@~-]*(?:\/[\w.@~-]+)+\/?/g, /\w*_\w*/g];
+/**
+ * What is never said out loud, longest first: code, a run of anything without a space (a key, a picture as text: the
+ * patterns after it would take minutes over one), addresses, paths, snake_case.
+ */
+const UNSPOKEN = [
+  /```[\s\S]*?(?:```|$)/g,
+  /[!-~]{100,}/g,
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>)\]]+/gi,
+  /[\w.+-]+@[\w-]+\.[\w.-]+/g,
+  /[\w.@~-]*(?:\/[\w.@~-]+)+\/?/g,
+  /\w*_\w*/g,
+];
 const LATIN_WORD = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[-.+#][A-Za-z0-9]+)*/g;
 
 /** Whether a word is spelled like a name: `GitHub`, `iOS`, `GPT-6`, `CI`; not like code (`conversationId`, `main.ts`, a hash). */
@@ -43,8 +53,7 @@ export function termsIn(text: string): string[] {
     const word = match[0];
     if (word.length < 2 || word.length > MAX_CHARS || COMMON_WORDS.has(word.toLowerCase())) continue;
     if (word.includes(".") && !/^[A-Z]/.test(word)) continue;
-    const before = spoken.slice(0, match.index).trimEnd();
-    const insideSentence = /[\p{L}\p{N},;]$/u.test(before) && !/\n\s*$/.test(spoken.slice(0, match.index));
+    const insideSentence = /[\p{L}\p{N},;][^\S\n]*$/u.test(spoken.slice(Math.max(0, match.index - 8), match.index));
     if (spelledLikeName(word) || (mixed && word.length > 2 && !/^[a-z]+[A-Z]/.test(word)) || (insideSentence && /^[A-Z][a-z]/.test(word))) found.add(word);
   }
   return [...found];
@@ -74,7 +83,7 @@ const phrasesOf = (name: string): string[] => {
 };
 
 const speakable = (phrase: string) =>
-  phrase.length >= 2 && phrase.length <= MAX_CHARS && phrase.split(" ").length <= MAX_PARTS && /[\p{L}]/u.test(phrase) && !/[/_\\]/.test(phrase);
+  phrase.length >= 2 && phrase.length <= MAX_CHARS && phrase.split(" ").length <= MAX_PARTS && /\p{L}/u.test(phrase) && !/[/_\\]/.test(phrase);
 
 /**
  * At most `max` words of all groups, each once: of every group its first `atLeast`, then more of them in the order the
@@ -90,13 +99,9 @@ export function fitWords(groups: readonly { readonly words: readonly string[]; r
   return [...chosen.values()];
 }
 
-interface SpokenEntry {
-  readonly message?: { readonly content?: unknown };
-}
-
 /** What was said last in a conversation, newest first on either side; what its person wrote counts more. */
 function recentlySaid(store: Store, conversationId: string): { text: string; weight: number }[] {
-  const said = (entry: unknown) => textOf((entry as SpokenEntry)?.message?.content);
+  const said = (entry: unknown) => textOf((entry as { message?: { content?: unknown } })?.message?.content);
   const asked = store
     .latestUserMessages(conversationId, RECENT_MESSAGES)
     .filter((row) => row.origin !== "system")
