@@ -113,6 +113,43 @@ scenario("settle/a-message-during-the-check", ON, async (lab) => {
   assert.equal(shown(lab, id).filter((line) => line === "user: one more thing").length, 1);
 });
 
+// --- The closing message, read for the task's list ---------------------------------------------------------------------
+
+/** A turn that ended on "It is done.", with the reading of that message held until `answer` lets it go on. */
+async function beingRead(lab: Stage, id: string, answer: Promise<void>) {
+  const { aside } = lab.api;
+  lab.api.aside = (request) => aside?.(request) && { text: ["STANDS: person", "\nLINE: Check the file"], hold: answer };
+  lab.plan(id, ["It is done."]);
+  await lab.send(id, { type: "prompt", message: "write the file" });
+  await lab.until(() => lab.api.asides.length === 1, "the reading to start");
+}
+
+const task = (lab: Stage, id: string) => lab.store.tasks.get(id);
+
+scenario("settle/stopped-while-its-closing-message-is-read", {}, async (lab) => {
+  const id = await lab.session();
+  await beingRead(lab, id, new Promise(() => {}));
+  const at = Date.now();
+  await lab.send(id, { type: "abort" });
+  await idle(lab, id);
+  assert.ok(Date.now() - at < 15_000, "Stop does not wait for the reading");
+  assert.equal(shown(lab, id).at(-1), "assistant: It is done.", "the reply stays");
+  assert.equal(task(lab, id)?.needsText, null);
+});
+
+scenario("settle/a-message-while-its-closing-message-is-read", {}, async (lab) => {
+  const id = await lab.session();
+  const reading = gate();
+  await beingRead(lab, id, reading.opened);
+  const before = lab.seen(id, "agent_settled");
+  assert.equal(taken(await lab.send(id, { type: "follow_up", message: "one more thing" })), "queued");
+  reading.open();
+  await settled(lab, id, before);
+  assert.equal(shown(lab, id).at(-1), "assistant: echo: one more thing");
+  assert.equal(shown(lab, id).filter((line) => line === "user: one more thing").length, 1);
+  await lab.until(() => task(lab, id)?.needsText === "Check the file", "the line of the run's real end");
+});
+
 // --- wrap_up ----------------------------------------------------------------------------------------------------------
 
 const REPLIES = { todo: "Check the PR", replies: [{ label: "Go on with P1" }, { label: "Pause" }] };
@@ -163,13 +200,24 @@ scenario("settle/wrap-up-with-a-todo-alone", {}, async (lab) => {
   assert.equal(reply.todo, "看看 PR", "the line stands under the reply");
 });
 
+scenario("settle/wrap-up-beside-other-calls", {}, async (lab) => {
+  const id = await lab.session();
+  lab.plan(id, [{ text: "One last look.", calls: [{ name: "bash", input: { command: "echo hi" } }, wrap()] }, "P0 is done. Shall I go on?"]);
+  await lab.settles(id, () => lab.send(id, { type: "prompt", message: "do P0" }));
+  assert.equal(lab.requests(id).length, 2, "the line stands at once: no request for a call made again");
+  assert.deepEqual((await offered(lab, id)).replies, ["Go on with P1", "Pause"]);
+  const reply = lab.host.history(id, Number.MAX_SAFE_INTEGER, 10).at(-1);
+  assert.ok(reply?.kind === "assistant");
+  assert.equal(reply.todo, "Check the PR", "under the closing message, not the one before it");
+});
+
 scenario("settle/wrap-up-that-does-not-stand", {}, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [
     { calls: [wrap({})] },
     { calls: [wrap({ todo: "x".repeat(60) })] },
     { calls: [wrap({ replies: [{ label: "Yes" }, { label: "Yes" }] })] },
-    { text: "Two at once.", calls: [{ name: "bash", input: { command: "echo hi" } }, wrap()] },
+    { text: "Two at once.", calls: [wrap(), wrap()] },
     "I give up on the buttons.",
   ]);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "wrap up badly" }));

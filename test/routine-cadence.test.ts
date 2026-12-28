@@ -9,7 +9,7 @@ const labels = {
   weekly: (days: string, time: string) => `每${days} ${time}`,
   monthly: (day: string, time: string) => `每月 ${day} 日 ${time}`,
   once: (time: string) => `一次 ${time}`,
-  watch: (until: string) => `跟进到 ${until}`,
+  watch: (until: string) => `等结果，到 ${until}`,
   manual: "手动",
   every: (minutes: number) => (minutes % 60 ? `每 ${minutes} 分钟` : `每 ${minutes / 60} 小时`),
   between: (from: string, to: string, every: string) => `${from}–${to}，${every}`,
@@ -63,7 +63,10 @@ test("a follow-up is picked as a first check and a last day, and reads as how lo
   assert.equal(form.until, "2026-12-20");
   assert.deepEqual(cadenceFields(form), { kind: "watch", runAt: first, untilAt: new Date(2026, 11, 20, 23, 59).getTime() });
   assert.deepEqual(cadenceFields({ ...form, until: "" }), { kind: "watch", runAt: first, untilAt: undefined });
-  assert.equal(describeCadence({ kind: "watch", runAt: first, untilAt: new Date(2026, 11, 20, 23, 59).getTime() }, labels, "zh-CN", h23Monday), "跟进到 12/20");
+  assert.equal(
+    describeCadence({ kind: "watch", runAt: first, untilAt: new Date(2026, 11, 20, 23, 59).getTime() }, labels, "zh-CN", h23Monday),
+    "等结果，到 12/20",
+  );
 });
 
 test("a one-time routine is not saved for a time that is over, but one that has run can still be edited", () => {
@@ -144,7 +147,7 @@ test("a one-off and a follow-up write their day as the region does, the day firs
   assert.equal(describeCadence({ kind: "once", runAt }, labels, "zh-CN", h23Monday), "一次 01/05 09:30");
   assert.equal(describeCadence({ kind: "once", runAt }, labels, "en-US", h23Monday), "一次 01/05 09:30");
   assert.equal(describeCadence({ kind: "once", runAt }, labels, "en-GB", h23Monday), "一次 05/01 09:30");
-  assert.equal(describeCadence({ kind: "watch", runAt, untilAt }, labels, "en-GB", h23Monday), "跟进到 20/12");
+  assert.equal(describeCadence({ kind: "watch", runAt, untilAt }, labels, "en-GB", h23Monday), "等结果，到 20/12");
 });
 
 test("every time zone the system knows is offered after this Mac's and the routine's own, each zone once", () => {

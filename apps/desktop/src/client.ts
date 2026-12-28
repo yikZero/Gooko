@@ -2,6 +2,7 @@
 // `seq` or a new `epoch` asks for a fresh snapshot. The connection itself (TLS pinning, device token, reconnects) is
 // in Electron's main process; the renderer talks to it through window.gooko (electron/preload.ts).
 
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
@@ -19,6 +20,7 @@ import type {
   OnlineDeviceInfo,
   ProjectInfo,
   RequestMethod,
+  RowMark,
   SearchResponse,
   SecretScope,
   SecretsSnapshot,
@@ -514,7 +516,9 @@ export class GookoClient {
   /** The unread mark goes here at once; the host's next list says the same. */
   markRead(conversation: string): void {
     if (this.conversations.some((c) => c.id === conversation && c.unread)) {
-      this.conversations = this.conversations.map((c) => (c.id === conversation ? { ...c, unread: false } : c));
+      const opened = <T extends { readonly mark?: RowMark }>(row: T): T => (row.mark === "new" ? { ...row, mark: undefined } : row);
+      this.conversations = this.conversations.map((c) => (c.id === conversation ? { ...opened(c), unread: false } : c));
+      this.tasks = this.tasks.map((task) => (task.id === conversation ? opened(task) : task));
       this.#emit();
     }
     void this.request("conversations.markRead", { id: conversation }).catch(() => undefined);
@@ -695,7 +699,7 @@ export class GookoClient {
   #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
     this.tasks = sameRows(this.tasks, board.tasks ?? []);
     this.suggestions = sameRows(this.suggestions, board.suggestions ?? []);
-    this.taskCounts = board.taskCounts ?? NO_TASKS;
+    this.taskCounts = replaceEqualDeep(this.taskCounts, board.taskCounts ?? NO_TASKS);
   }
 
   #setConversations(next: readonly ConversationInfo[]): void {

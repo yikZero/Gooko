@@ -3,9 +3,10 @@
 // and sent with the call as its `step` (src/protocol.ts). test/tool-summary.test.ts runs test/fixtures/tool-steps.json
 // over it; the apps only word a step (apps/desktop/src/components/stepWords.ts, apps/ios/Gooko/Store/ToolStepLabel.swift).
 
-import { describeGookoTool, describeMcp, mcpTitle, readableTarget } from "./gooko-steps.ts";
+import { describeGookoTool, describeMcp, isGookoTool, mcpTitle, readableTarget } from "./gooko-steps.ts";
 import { cut, cutLine } from "./message-format.ts";
-import { describeShell, primaryShellCommand, type ShellRisk, shellRisks, shortPath } from "./shell-steps.ts";
+import { renamedTool } from "./renamed-tools.ts";
+import { commandOf, describeShell, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
 
@@ -129,21 +130,19 @@ export function summarizeToolCall(name: string, args: unknown): string | undefin
 }
 
 const SESSION_TOOLS = new Set([
-  "list_sessions",
-  "get_session_digest",
-  "create_session",
-  "add_session_worktree",
-  "send_to_session",
-  "stop_session",
+  "create_task",
+  "add_worktree",
+  "send_to_task",
+  "stop_task",
   "archive_session",
   "list_assistants",
-  "get_assistant_digest",
+  "get_assistant",
   "send_to_assistant",
   "send_to_member",
 ]);
 
 const SCHEDULE_TOOLS = new Set(["list_schedules", "save_schedule", "delete_schedule", "run_schedule"]);
-const TASK_TOOLS = new Set(["list_tasks", "save_task", "update_task", "close_task", "archive_task", "suggest_task", "dismiss_suggestion"]);
+const TASK_TOOLS = new Set(["list_tasks", "get_task", "save_task", "update_task", "close_task", "archive_task", "suggest_task", "dismiss_suggestion"]);
 const SKILL_TOOLS = new Set(["save_skill", "delete_skill"]);
 const CONFIG_TOOLS = new Set([
   "save_user_context",
@@ -157,20 +156,23 @@ const CONFIG_TOOLS = new Set([
   "delete_action",
 ]);
 
-function classifyShellActivity(command: string): RunningToolActivity {
-  const normalized = primaryShellCommand(command);
-  if (!normalized) return "command";
-  const parts = normalized.split(/\s+/).map((p) => p.toLowerCase());
-  const head = parts[0];
-  if (!head) return "command";
-  const slashIdx = head.lastIndexOf("/");
-  const cmd = slashIdx >= 0 ? head.slice(slashIdx + 1) : head;
-  const rest = parts.slice(1);
-  const fullLower = parts.join(" ");
+/** Scripts and tools a package manager runs: `pnpm test:unit`, `yarn jest`. */
+const TEST_SCRIPTS = new Set(["test", "verify", "check", "lint", "jest", "vitest", "playwright", "eslint"]);
+const BUILD_SCRIPTS = new Set(["build", "install", "ci", "typecheck", "tsc"]);
+
+const classifyShellActivity = (line: string): RunningToolActivity => activityOf(shellCommands(line)[0] ?? "");
+
+/** Whether a command line builds, tests or installs something: the work that takes a whole computer. */
+export const runsBuildOrTests = (line: string): boolean => shellCommands(line).some((command) => ["test", "build"].includes(activityOf(command)));
+
+function activityOf(command: string): RunningToolActivity {
+  const [first = "", ...words] = command.toLowerCase().split(/\s+/);
+  if (!first) return "command";
+  const { head: cmd, rest } = commandOf(first, words);
 
   if (cmd === "git") return "git";
   if (cmd === "gh") return "github";
-  if (cmd === "pytest" || cmd === "vitest" || cmd === "jest" || cmd === "playwright") return "test";
+  if (cmd === "pytest" || cmd === "vitest" || cmd === "jest" || cmd === "playwright" || cmd === "eslint" || cmd === "detox" || cmd === "maestro") return "test";
   if (cmd === "xcodebuild") {
     return rest.includes("test") || rest.includes("test-without-building") ? "test" : "build";
   }
@@ -179,11 +181,15 @@ function classifyShellActivity(command: string): RunningToolActivity {
     if (rest[0] === "build" || rest[0] === "run") return "build";
   }
   if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
-    if (rest.some((p) => p === "test" || p === "verify" || p === "check" || p === "lint" || p.startsWith("test:"))) return "test";
-    if (rest.some((p) => p === "build" || p === "install" || p === "ci" || p === "typecheck" || p.startsWith("build:"))) return "build";
+    const runs = (scripts: ReadonlySet<string>) => rest.some((p) => scripts.has(p.split(":")[0]!));
+    if (runs(TEST_SCRIPTS)) return "test";
+    if (runs(BUILD_SCRIPTS)) return "build";
   }
-  if (cmd === "node" && (rest.includes("--test") || fullLower.includes(" test"))) return "test";
-  if (cmd === "tsc" || cmd === "vite" || cmd === "make" || cmd === "cmake") return "build";
+  if (cmd === "node" && (rest.includes("--test") || rest.some((p) => p.startsWith("test")))) return "test";
+  if (cmd.startsWith("python") && rest[0] === "-m" && rest[1] === "pytest") return "test";
+  if ((cmd === "expo" || cmd === "react-native") && rest.some((p) => /^(run|build)[:-]/.test(p))) return "build";
+  if (cmd === "gradle" || cmd === "gradlew") return rest.some((p) => p.includes("test")) ? "test" : "build";
+  if (cmd === "tsc" || cmd === "vite" || cmd === "make" || cmd === "cmake" || cmd === "ninja" || cmd === "pod") return "build";
   if (
     cmd === "rg" ||
     cmd === "grep" ||
@@ -212,7 +218,7 @@ function classifyShellActivity(command: string): RunningToolActivity {
     cmd === "sqlite3" ||
     cmd === "awk" ||
     cmd === "perl" ||
-    head.startsWith("./")
+    first.startsWith("./")
   ) {
     return "script";
   }
@@ -228,7 +234,7 @@ const localTool = (name: string) =>
 
 /** Maps a running tool call (name + args) to a human-friendly live activity instead of raw technical names like "bash". */
 export function classifyRunningToolActivity(name: string, args: unknown): RunningToolActivity {
-  const lower = localTool(name);
+  const lower = wordedAs(localTool(name));
   const extractCmd = () => {
     const record = asRecord(args);
     if (record) return stringField(record, ["command", "cmd", "script"]) ?? "";
@@ -252,7 +258,7 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
   if (lower === "subagent") return "research";
   if (lower === "grep" || lower === "find" || lower === "glob") return "search";
   if (lower === "ask_user" || lower === "request_secret") return "ask";
-  if (lower === "notify_owner" || lower === "report_routine_issue" || lower === "mark_time_sensitive") return "notify";
+  if (lower === "notify_user" || lower === "report_problem" || lower === "mark_time_sensitive") return "notify";
   if (SESSION_TOOLS.has(lower)) return "session";
   if (SCHEDULE_TOOLS.has(lower)) return "schedule";
   if (TASK_TOOLS.has(lower)) return "task";
@@ -260,6 +266,8 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
   if (CONFIG_TOOLS.has(lower)) return "config";
   if (lower.includes("browser")) return "browser";
   if (lower.includes("computer")) return "computer";
+  // The guesses below are for tools that are not Gooko's: `list_reminders` browses no folder.
+  if (isGookoTool(lower)) return "generic";
   if (lower.includes("write_") || lower.includes("edit_") || lower.includes("replace") || lower.includes("patch")) return "edit";
   if (lower.includes("search")) return "search";
   if (lower.includes("web") || lower.includes("fetch") || lower.includes("http") || lower.includes("url")) return "web";
@@ -279,7 +287,6 @@ export type StepVerb =
   | "run"
   | "script"
   | "findTool"
-  | "listSessions"
   | "checkSession"
   | "createSession"
   | "addWorktree"
@@ -370,11 +377,14 @@ export interface ToolStepLabel {
   readonly risks?: readonly ShellRisk[];
 }
 
+/** The tool a call is worded as: one Gooko renamed goes by its new name. */
+const wordedAs = (lower: string): string => renamedTool(lower) ?? lower;
+
 const SHELL_NAMES = new Set(["bash", "shell", "exec", "powershell", "run_with_secrets"]);
 
 /** One quiet line for a tool call: a verb and what it acted on, with the raw command left for the expanded view. */
 export function describeToolStep(name: string, args: unknown): ToolStepLabel {
-  const lower = name.trim().toLowerCase();
+  const lower = wordedAs(name.trim().toLowerCase());
   const record = asRecord(args);
   const path = record ? stringField(record, ["path", "file_path", "filePath", "file", "dir", "directory"]) : undefined;
 
@@ -411,7 +421,7 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   }
   // With no questions it takes its cards back: nothing was asked.
   if (lower === "ask_user" && Array.isArray(record?.questions) && record.questions.length === 0) return { verb: "ask", minor: true };
-  if (lower === "job_status" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
+  if (lower === "list_jobs" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
   return describeGookoTool(lower, record) ?? describeMcp(name.trim(), record) ?? { verb: "tool", subject: name.trim(), ...readableTarget(record) };
 }
 

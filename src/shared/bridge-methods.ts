@@ -7,7 +7,7 @@
 export type BridgeAudience = "main" | "assistant" | "session" | "run";
 
 /** Which handler answers (src/gooko/dialog.ts hands the call over). */
-export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps" | "machines";
+export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "room" | "tasks" | "macApps" | "machines";
 
 export interface BridgeMethodSpec {
   readonly for: readonly BridgeAudience[];
@@ -26,8 +26,8 @@ export interface BridgeMethodSpec {
   readonly changesFiles?: true;
   /** Changes the shared setup, which is the owner's (docs/multi-user.md §0.1). */
   readonly ownerOnly?: true;
-  /** Names a project: another person's is not there for this conversation. */
-  readonly namesProject?: true;
+  /** The field that names a project: another person's is not there for this conversation. */
+  readonly namesProject?: "id" | "project";
 }
 
 const MAIN = ["main"] as const;
@@ -53,7 +53,7 @@ export const BRIDGE_METHODS = {
   save_assistant: { for: MAIN, area: "core", parentOnly: true },
   set_identity: { for: MAIN, area: "core", parentOnly: true },
   send_to_member: { for: MAIN, area: "core", parentOnly: true },
-  assistant_digest: { for: ASSISTANTS, area: "core", tool: "get_assistant_digest", readOnly: true },
+  get_assistant: { for: ASSISTANTS, area: "core", readOnly: true },
   send_to_assistant: { for: ASSISTANTS, area: "core", parentOnly: true },
   // A session tells an assistant what it has to act on: a note that wakes it, not a turn the session leads.
   notify_assistant: { for: SESSION, area: "core", tool: "send_to_assistant", parentOnly: true },
@@ -64,14 +64,14 @@ export const BRIDGE_METHODS = {
   mark_time_sensitive: { for: ASSISTANTS, area: "core", parentOnly: true },
 
   // Coding sessions and projects.
-  create_session: { for: ASSISTANTS, area: "core", namesProject: true, parentOnly: true },
-  list_sessions: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
-  session_digest: { for: [...ASSISTANTS, ...RUN], area: "core", tool: "get_session_digest", readOnly: true },
-  send_to_session: { for: ASSISTANTS, area: "core", parentOnly: true },
-  stop_session: { for: ASSISTANTS, area: "core", parentOnly: true },
-  get_project: { for: WORKING, area: "core", readOnly: true, namesProject: true },
-  save_project: { for: INTERACTIVE, area: "core", tool: { session: "update_project" }, namesProject: true, parentOnly: true },
-  note_project: { for: INTERACTIVE, area: "core", namesProject: true, parentOnly: true },
+  create_task: { for: ASSISTANTS, area: "core", namesProject: "project", parentOnly: true },
+  // One task in full: its session is read, so it is answered with them.
+  get_task: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
+  send_to_task: { for: ASSISTANTS, area: "core", parentOnly: true },
+  stop_task: { for: ASSISTANTS, area: "core", parentOnly: true },
+  get_project: { for: WORKING, area: "core", readOnly: true, namesProject: "id" },
+  save_project: { for: INTERACTIVE, area: "core", tool: { session: "update_project" }, namesProject: "id", parentOnly: true },
+  note_project: { for: INTERACTIVE, area: "core", namesProject: "id", parentOnly: true },
   add_own_worktree: { for: SESSION, area: "core", tool: "add_worktree", parentOnly: true },
   // Following the session's PR (src/sessions/pr-follow.ts): only when its person asked; the bridge asks for the state
   // by itself after a PR is opened, to know whether to ask them.
@@ -85,19 +85,19 @@ export const BRIDGE_METHODS = {
   update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
-  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
+  // Whether a session's task says why it stops, and what its closing message says (extensions/task-standing.ts).
+  own_task_standing: { for: SESSION, area: "tasks", tool: false },
+  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", namesProject: "project", parentOnly: true },
   dismiss_suggestion: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
 
   // Routines.
   list_schedules: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
-  save_schedule: { for: ASSISTANTS, area: "routines", namesProject: true, parentOnly: true },
+  save_schedule: { for: ASSISTANTS, area: "routines", namesProject: "project", parentOnly: true },
   delete_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
   run_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
-  routine_runs: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
-  routine_run: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
   routine_deliveries: { for: ASSISTANTS, area: "routines", tool: false },
-  notify_owner: { for: RUN, area: "routines", parentOnly: true },
-  report_routine_issue: { for: RUN, area: "routines", parentOnly: true },
+  notify_user: { for: RUN, area: "routines", parentOnly: true },
+  report_problem: { for: RUN, area: "routines", parentOnly: true },
 
   // Memory.
   recall_history: { for: ASSISTANTS, area: "memory", readOnly: true },
@@ -110,15 +110,17 @@ export const BRIDGE_METHODS = {
 
   // Background commands: they outlive the turn and wake the conversation, which a subagent or a run is not there for.
   start_job: { for: INTERACTIVE, area: "jobs", parentOnly: true, changesFiles: true },
-  job_status: { for: INTERACTIVE, area: "jobs", parentOnly: true },
+  list_jobs: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   stop_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   job_wait: { for: INTERACTIVE, area: "jobs", tool: false },
   jobs_ended: { for: INTERACTIVE, area: "jobs", tool: false },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
   adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
+  // Before a build or test run starts (src/jobs/room.ts). Not a run's, which has a time budget.
+  command_room: { for: INTERACTIVE, area: "room", tool: false },
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
-  list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },
+  list_secrets: { for: WORKING, area: "secrets", parentOnly: true },
   run_with_secrets: { for: WORKING, area: "secrets", parentOnly: true, changesFiles: true },
   request_secret: { for: INTERACTIVE, area: "secrets", parentOnly: true },
 

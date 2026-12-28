@@ -39,7 +39,7 @@ import { createUpdateNet } from "./http-download.ts";
 import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
-import { createKeptLists, listMessages, type TaskBoard } from "./kept-lists.ts";
+import { createKeptLists, type Lists, listMessages, type TaskBoard } from "./kept-lists.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { macAppIcons } from "./mac-app-icons.ts";
@@ -322,6 +322,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       for (const conv of subscribedConversations) connection?.send({ t: "unsubscribe", conversation: conv });
     }
     subscribedConversations.clear();
+    presenceTracker.setInboxOpen(false);
     handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
@@ -346,10 +347,14 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     prev?.close();
     messageBatcher.clear();
     clearServerState();
+    let kept: Lists | undefined;
     try {
-      if (pairing.deviceId) getHistoryCache().bindDevice(pairing.deviceId);
+      if (pairing.deviceId) {
+        getHistoryCache().bindDevice(pairing.deviceId);
+        // Only once bound: before, they can be another device's.
+        kept = keptLists.restore();
+      }
     } catch {}
-    const kept = pairing.deviceId ? keptLists.restore() : undefined;
     if (kept) ({ conversations, projects, assistants, taskBoard } = kept);
     connectionInfo = { deviceId: pairing.deviceId, urls: pairing.urls ?? [] };
     place.paired(pairing.fp);

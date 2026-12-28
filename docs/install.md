@@ -114,6 +114,7 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
 | `GOOKO_MAX_RUNNING_SESSIONS` | coding sessions running at once, per person; more wait their turn | `3` |
+| `GOOKO_MAX_LOAD_PER_CORE` | load average for each CPU core from which an agent's builds and tests wait while other work runs, when the CPUs are fully taken; at most 10 minutes | `4` |
 | `GOOKO_MODEL` | model (`provider/model`) used instead of the one chosen in Settings | none |
 | `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Computer & devices → Advanced → Remote access URLs does the same | none |
 | `GOOKO_SERVER_FEED` | another feed than the latest release's for a packaged server to update from (`https://…/server.json`) | none |

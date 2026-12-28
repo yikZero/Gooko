@@ -26,6 +26,7 @@ import type {
   ServerMessage,
 } from "./protocol.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
+import { briefWithPersonWords } from "./shared/person-words.ts";
 import type { CommandRecordMeta } from "./store.ts";
 
 export interface CommandInputMeta {
@@ -33,6 +34,8 @@ export interface CommandInputMeta {
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly sender?: QueuedSender;
+  /** The person's own words that go along with an assistant's message (src/shared/person-words.ts). */
+  readonly said?: readonly string[];
   /** True when Pi should receive `[From assistant X]\n` before the peer prompt body. */
   readonly includeAssistantPrefix?: boolean;
   /** If true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
@@ -49,6 +52,7 @@ export interface PreparedCommand {
   readonly answers?: readonly AnswerItem[];
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
+  readonly said?: readonly string[];
   /** Clean display text (without key marker or `[From assistant X]` prefix). */
   readonly displayText: string;
   /** The prompt as the agent gets it, with the paths of its files. Plain-text owner chat carries no marker. */
@@ -123,8 +127,11 @@ export function prepareCommandInput(
     };
   }
 
+  const said = meta?.said;
   const bodyForPi =
-    intent === "peer" && sender ? formatPeerPromptBody(command.message, sender.name, meta?.includeAssistantPrefix) : stripCommandKeyMarker(command.message);
+    intent === "peer" && sender
+      ? formatPeerPromptBody(briefWithPersonWords(command.message, said), sender.name, meta?.includeAssistantPrefix)
+      : stripCommandKeyMarker(command.message);
   const withPaths = files ? formatFilesForPiPrompt(home, conversationId, bodyForPi, files) : bodyForPi;
   const rawMessage = formatCommandKeyMarker(key, withPaths);
   const displayText = intent === "peer" ? stripAssistantPrefix(stripCommandKeyMarker(command.message)) : stripCommandKeyMarker(command.message);
@@ -134,6 +141,7 @@ export function prepareCommandInput(
     ...(details ? { details } : {}),
     ...(sender ? { sender } : {}),
     ...(files ? { files } : {}),
+    ...(said ? { said } : {}),
     displayText,
     rawMessage,
     ...(meta?.includeAssistantPrefix ? { includeAssistantPrefix: true } : {}),

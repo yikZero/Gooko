@@ -113,24 +113,28 @@ A color is added only when it says one of these, and it always says the same thi
 - What iOS draws by itself keeps the system's colors: a switch, a `.destructive` menu item or swipe, the badge of a tab
   and of the app icon. Other swipe actions are gray.
 
-What asks for the person, as a dot or a mark:
+A row of an assistant, a session or a project has room for one mark, or none:
 
-| It says | Color | Desktop | iOS |
-|---|---|---|---|
-| Something to look at: not read yet, or their turn (`yours`) | ink | `Dot` `new` | `AlertTone.new` |
-| It has stopped on them (`blocked`) | amber | `Dot` `wait` | `AlertTone.waiting` |
-| The server no longer knows this device: pair it again | red | the banner | `AlertTone.unpaired` |
+| It says | Mark | `RowMark` | Desktop | iOS |
+|---|---|---|---|---|
+| It goes no further until they act: a question, a failure | amber dot | `needs` | `Dot` `wait` | `AlertTone.waiting` |
+| It is at work | gray spinner | `running` | `Spinner` | `RunningSpinner` |
+| A new reply, until it is opened or the assistant that got it has told them | ink dot | `new` | `Dot` `new` | `AlertTone.new` |
 
-- Everything else stays neutral: what runs (a spinner, a breathing dot), reconnecting by itself, a draft, what is set aside
-  or done. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
-- Where it sits: before the title, in the row's leading slot; on the top right corner of the picture when the row starts
-  with one (an avatar, a folder, a button), cut out of the picture (`WithDot`, `.alertDot`). Never in the column of times
-  and counts at the end, which is uneven: dots down a list stand in one line. What runs shows in the leading slot too,
-  but at the end of a row that starts with a picture, so that row can say both.
-- One signal a row: the dot. The title beside it keeps its weight and color, and no second mark at the end of the row
-  repeats it. A pull request's icon in the sidebar is gray; its state has its color in the conversation.
+- A mark is there only when seeing it changes what the person does next. The server picks it, in the order of the table
+  (`rowMark`); an app only draws it. The rest has none: their turn (`yours`, which is in the inbox), what is set aside, what is
+  done, a draft. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
+- Where it sits: at the end of the row, in one column down the list; on a row of two lines at the end of the second, under
+  the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
+  row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
+  has a new reply (on the desktop in place of the count); not what only runs. A picture has a dot on its corner only where it is a button with no words beside it (`.alertDot`).
+- One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
+  the end only when there is no mark. In the inbox, where every row waits on the person,
+  iOS says it in words instead.
+- What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
+- Lost pairing (the server no longer knows this device) is red: the banner on the desktop, `AlertTone.unpaired` on iOS.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
-  (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
+  (6 px, 7 pt on iOS), whatever the color; a larger one on a picture.
 - A count is plain muted digits, one number a row: beside the inbox, the tasks stopped on the person, the same ones that have
   an amber dot. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.
@@ -248,7 +252,7 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
 ## 6. Loading
 
 A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A view in a file
-of its own is a `lazyView` (`apps/desktop/src/lazyView.tsx`), not React's `lazy`, which holds its fallback for 300 ms
+of its own is a `lazyView` (`apps/desktop/src/lazyView.ts`), not React's `lazy`, which holds its fallback for 300 ms
 even for code already here; its `fallback` is the same skeleton as its own loading state. Skeletons live in
 `apps/desktop/src/views/settings/`: `SettingsSkeletons.tsx` (rows, cards, lists) and `PageSkeletons.tsx` (whole lazy
 pages). They appear after 150 ms, so fast loads don't flash.
@@ -352,6 +356,11 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
 | `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: a single row, with the pictures its report shows in one row of small ones under it; standing open only when it waits on a decision. Screenshots the report does not show stay in its task. Once the assistant has replied to it, its preview goes: the reply says it) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
+
+**Whose words they are.** A dark bubble is the person's, a grey one an assistant's. What stands right-aligned over a
+bubble says where it comes from: `From {name}` with the assistant's picture for what it wrote, the quoted passage for a
+reply, `From your chat with {name}` without a picture for the person's own words an assistant sent along with its brief.
+Those come first, as they were sent, with their files; the brief follows as a message of its own.
 
 **Each thing once.** The result’s line says which task, its pictures show the outcome, the reply says what to
 make of it. How the work went (`Worked for 52s ›`) stands over every reply and opens there: one place for it, and

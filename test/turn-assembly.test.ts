@@ -672,12 +672,12 @@ const written: readonly WrittenCase[] = [
   (() => {
     const edits = (from: number) => ({ edits: [0, 1, 2, 3, 4].map((i) => ({ oldText: `- old ${from + i}`, newText: `- new ${from + i}` })) });
     const first = kept(T + 500, "m1", "edit", { path: "memory/preferences.md", oldText: "- Tabs", newText: "- Spaces" });
-    const project = kept(T + 600, "p1", "save_project", { project: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" }));
+    const project = kept(T + 600, "p1", "save_project", { id: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" }));
     const second = kept(T + 700, "m2", "edit", { path: "/Users/me/.gooko/assistants/gooko/memory/preferences.md", oldText: "- Vim", newText: "- Helix" });
     const noted = kept(T + 800, "m3", "edit", { path: "memory/notes.md", oldText: "# Notes", newText: "# Notes\n- Ship on Fridays" });
     const failed: ToolResultEntry = result(T + 900, "m4", { toolName: "write", isError: true, durationMs: 5, output: "EACCES" });
     const rewritten = kept(T + 2000, "m5", "write", { path: "memory/notes.md", content: "# Notes\n- Never ship on Fridays" });
-    const again = kept(T + 2100, "p2", "save_project", { project: "acme-app" }, JSON.stringify({ changed: ["setup"], summary: "setup: pnpm install" }));
+    const again = kept(T + 2100, "p2", "save_project", { id: "acme-app" }, JSON.stringify({ changed: ["setup"], summary: "setup: pnpm install" }));
     const many = kept(T + 2200, "m6", "edit", { path: "memory/habits.md", ...edits(0) });
     const more = kept(T + 2300, "m7", "edit", { path: "memory/habits.md", ...edits(5) });
     const changes = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ removed: `- old ${from + i}`, added: `- new ${from + i}` }));

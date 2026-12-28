@@ -38,7 +38,7 @@
         "登录态",
         "巡检",
         "结案",
-        "待跟进线索",
+        "跟进",
         "回收站",
         "基线分支",
         "证书指纹",
@@ -384,24 +384,39 @@
           "排程"
         ]
       },
-      "note": "Never expose internal word 'routine' in UI; the settings page is 'Schedules' / '定时任务'."
+      "note": "Never expose internal word 'routine' in UI; the settings page is 'Schedules' / '定时任务'. Never shortened to '任务' in Chinese, on that page too: that word is a task in the Inbox."
     },
-    "follow-up": {
-      "pos": "noun",
-      "zh-CN": "跟进",
+    "wait for a result": {
+      "pos": "verb",
+      "zh-CN": "等结果",
       "avoid": {
         "en": [
+          "follow-up",
           "open loop",
           "open loops",
           "watch"
         ],
         "zh-CN": [
-          "待跟进线索",
+          "跟进",
           "线索",
           "盯梢"
         ]
       },
-      "note": "A scheduled task that keeps checking on one thing until it has news or its last day passes (the Schedules page's 'Follow-up' / '跟进' kind). Internal name: watch."
+      "note": "A scheduled task that keeps checking on one thing until it has news or its last day passes (a kind on the Schedules page). Internal name: watch."
+    },
+    "handle PRs automatically": {
+      "pos": "verb",
+      "zh-CN": "自动处理 PR",
+      "avoid": {
+        "en": [
+          "follow PRs",
+          "PR follow-up"
+        ],
+        "zh-CN": [
+          "跟进 PR"
+        ]
+      },
+      "note": "Gooko goes on with a task by itself when its pull request has failing checks, reviews or conflicts. Internal name: follow."
     },
     "check": {
       "pos": "verb",
@@ -414,7 +429,7 @@
           "巡检"
         ]
       },
-      "note": "What a follow-up or a scheduled task does when it looks ('First check' / '第一次检查')."
+      "note": "What a scheduled task does when it looks ('First check' / '第一次检查')."
     },
     "quiet hours": {
       "pos": "noun",
@@ -666,8 +681,8 @@
     "decision.later": "Short button to collapse the confirmation card for now without declining",
     "decision.own": "Placeholder for typing a custom answer instead of picking an option",
     "common.breadcrumb": "Accessibility aria-label for a breadcrumb trail",
-    "routines.freqWatch": "Schedule kind option (1 word): a follow-up that keeps checking until it has news",
-    "routines.watchUntil": "Date field label: the last day a follow-up keeps checking",
+    "routines.freqWatch": "Schedule kind option, beside Daily and Once: keeps checking one thing until it has news",
+    "routines.watchUntil": "Date field label: the last day a “Wait for a result” scheduled task keeps checking",
     "tasks.suggestion.later": "Reason for dismissing a suggestion: not now, it may be suggested again in a few days",
     "tasks.suggestion.start": "Button: start on this now (a suggestion, or something the person asked to note); it becomes a task",
     "tasks.suggestion.noticed": "Small heading in a suggestion's card: what the assistant saw that led to the suggestion",
@@ -675,6 +690,7 @@
     "tasks.park.action": "Button on a task: set it aside until a time picked next, or with no time; it comes back by itself (Chinese: 稍后)",
     "tasks.tab.parked": "Filter in the Inbox: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
+    "tasks.section.finished": "Heading in the Inbox: tasks whose work is finished, only waiting for the person to look and mark them done (Chinese: 做完待看)",
     "tasks.section.asked": "Heading: things the person asked an assistant to note, not started yet (Chinese: 待开始)",
     "tasks.saveFromMessage": "Menu item on selected text: open the new task dialog with its text"
   },

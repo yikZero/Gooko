@@ -3,7 +3,7 @@
 // (`seen`). src/push/service.ts carries the decision out.
 import type { ClientPresenceState, DesktopNotification, DevicePlatform } from "../protocol.ts";
 import type { AlertLevel, PushNotificationKind } from "./crypto.ts";
-import type { Notice } from "./ledger.ts";
+import type { Notice, NoticeTask } from "./ledger.ts";
 
 /** Where an emergency came from: a routine its person asked to hear from at once, or an agent's own judgment (capped). */
 export type TimeSensitiveSource = "agreed" | "judged";
@@ -26,6 +26,8 @@ export interface PushNotifyEvent {
   readonly subject?: string;
   /** The cards a turn's end parked on (`ask:<callId>`): nothing new when all of them were told (src/push/routing.ts `raise`). */
   readonly covers?: readonly string[];
+  /** The tasks an event about the inbox names (src/push/inbox.ts). */
+  readonly tasks?: readonly NoticeTask[];
 }
 
 export interface ClientPresenceSnapshot {
@@ -59,7 +61,7 @@ const desktopInUse = (devices: readonly ClientPresenceSnapshot[]): boolean =>
   devices.some((d) => isDesktopPlatform(d.platform) && (d.state === "focused" || (d.state === "present" && d.canNotify)));
 
 /** Someone has the conversation on screen, on any device. */
-const anyoneLooking = (devices: readonly ClientPresenceSnapshot[], conversationId: string): boolean =>
+export const anyoneLooking = (devices: readonly ClientPresenceSnapshot[], conversationId: string): boolean =>
   devices.some((d) => isFocusedOnConversation(d, conversationId));
 
 /** How long the phone waits for a read from someone looking at the conversation (D4). */
@@ -88,13 +90,27 @@ export function isUrgent(notice: Notice, phones: readonly string[]): boolean {
   return urgentRev === notice.rev || phones.some((id) => (notice.told[id] ?? 0) < urgentRev);
 }
 
+/** Whether a phone is still to be told: it does not have this revision, or names tasks that have left the notice since. */
+export const isBehind = (notice: Notice, deviceId: string): boolean =>
+  (notice.told[deviceId] ?? 0) < notice.rev || (notice.tasks !== undefined && notice.named?.[deviceId] !== notice.tasks.length);
+
 /**
  * How loud a device is told: an emergency until that device has had it, at any hour; anything else silent in the
- * person's quiet hours. Loudness never decides where a notice goes.
+ * person's quiet hours, and when it only corrects what the device shows. `rang`: another notice of the same pass is
+ * already ringing on it, so what piled up while its person was at a desktop rings once and the rest is quietly in the
+ * list. Loudness never decides where a notice goes.
  */
-export function level(notice: Notice, deviceId: string, quiet: boolean): AlertLevel {
-  if (notice.urgentRev !== undefined && (notice.told[deviceId] ?? 0) < notice.urgentRev) return "time-sensitive";
-  return quiet ? "passive" : "active";
+export function level(notice: Notice, deviceId: string, quiet: boolean, rang = false): AlertLevel {
+  const told = notice.told[deviceId] ?? 0;
+  if (notice.urgentRev !== undefined && told < notice.urgentRev) return "time-sensitive";
+  const corrects = notice.tasks !== undefined && told >= notice.rev;
+  return quiet || rang || corrects ? "passive" : "active";
+}
+
+/** The order the notices of one pass are told in, which is who rings: an emergency, a question, then the newest. */
+export function byPress(phones: readonly string[]): (a: Notice, b: Notice) => number {
+  const press = (notice: Notice) => (isUrgent(notice, phones) ? 2 : notice.words.kind === "ask_user" ? 1 : 0);
+  return (a, b) => press(b) - press(a) || b.raisedAt - a.raisedAt;
 }
 
 /**
@@ -215,6 +231,7 @@ export function raise(prev: Notice | undefined, event: PushNotifyEvent, now: num
     deskRev: prev?.deskRev ?? 0,
     ...(prev?.notBefore !== undefined ? { notBefore: prev.notBefore } : {}),
     told: prev?.told ?? {},
+    ...(event.tasks ? { tasks: [...(prev?.tasks ?? []).filter((task) => !event.tasks?.some((t) => t.id === task.id)), ...event.tasks] } : {}),
   };
 }
 

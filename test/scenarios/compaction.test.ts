@@ -85,6 +85,23 @@ scenario("compaction/of-a-session", TIME, async (lab) => {
   );
 });
 
+scenario("compaction/of-a-session-at-work", TIME, async (lab) => {
+  const id = await lab.session();
+  await long(lab, id);
+  const bash = (command: string): WireReply => ({ calls: [{ name: "bash", input: { command } }] });
+  lab.plan(id, [bash("echo LAB-ONE"), slow("## Goal\nLAB-SUMMARY in the middle"), bash("echo LAB-TWO"), "Worked."]);
+  const before = lab.requests(id).length;
+  await grown(lab, id, COMPACT_AT, "work");
+  const [, summary, next, last, ...more] = lab.requests(id).slice(before);
+  assert.deepEqual(summaries(lab, id), [summary], "between two steps, once");
+  assert.ok(said(next).includes("LAB-SUMMARY in the middle") && said(next).includes("LAB-ONE") && !said(next).includes("ALPHA"));
+  assert.equal(said(next).split("This conversation was compacted").length, 2, "it hears at once where the messages from before are");
+  assert.ok(said(last).includes("LAB-TWO"), "the work goes on");
+  assert.equal(said(last).split("This conversation was compacted").length, 2);
+  assert.deepEqual(more, []);
+  assert.equal(shown(lab, id).at(-1), "assistant: Worked.");
+});
+
 scenario("compaction/not-below-its-size", TIME, async (lab) => {
   const id = await lab.session();
   await long(lab, id);

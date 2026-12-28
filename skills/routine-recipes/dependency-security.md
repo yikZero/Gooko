@@ -11,7 +11,7 @@ Monitor a project's lockfile and GitHub Dependabot alerts for newly introduced h
 ## Defaults
 
 - **Cadence**: twice weekly (`0 9 * * 1,4`) or weekly (`0 9 * * 1`).
-- **Delivery**: `findings` (`notify_owner` only on actionable risk, leaving `wake` off and `time_sensitive` unset unless a critical runtime exposure is actively exploited, in which case pass `time_sensitive: true` with a concrete `reason`).
+- **Delivery**: `findings` (`notify_user` only on actionable risk, leaving `wake` off and `time_sensitive` unset unless a critical runtime exposure is actively exploited, in which case pass `time_sensitive: true` with a concrete `reason`).
 
 ## Reference `precheck_script`
 
@@ -99,6 +99,6 @@ Review the dependency advisories in <precheck-output> for this project (read-onl
 Rules:
 - Read project notes if listed in your brief, plus package.json / lockfile / Cargo.toml, to see whether each affected package is actually in a runtime/production path or only a dev/build tool.
 - Ignore advisories with no reachable exposure or already mitigated per project notes; do not edit lockfiles or push changes.
-- Only if there is an actionable high/critical risk, call `notify_owner` (leave `wake` off; set `time_sensitive: true` with `reason` only for an actively exploited runtime exposure) with: affected package & severity, whether it is runtime or dev-only, exact upgrade/mitigation command, and a suggestion to open a coding session if needed.
-- If all items are false positives or dev-only noise, finish quietly without calling `notify_owner`.
+- Only if there is an actionable high/critical risk, call `notify_user` (leave `wake` off; set `time_sensitive: true` with `reason` only for an actively exploited runtime exposure) with: affected package & severity, whether it is runtime or dev-only, exact upgrade/mitigation command, and a suggestion to open a coding session if needed.
+- If all items are false positives or dev-only noise, finish quietly without calling `notify_user`.
 ```

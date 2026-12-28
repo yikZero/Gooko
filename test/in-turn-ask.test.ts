@@ -270,7 +270,7 @@ test("a card the agent goes on without is pushed on its own, and the end of the 
       askedMeanwhile: (id: string, callId: string) => asks.pushLater(id, callId),
     };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
-    const input = { callId: "ask-1", keepWorking: true, questions };
+    const input = { callId: "ask-1", keep_working: true, questions };
     assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked");
     assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked", "asked again by the next agent: still one card");
     await new Promise((resolve) => setTimeout(resolve, 30));

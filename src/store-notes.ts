@@ -159,6 +159,21 @@ export function reconcileNoteRows(db: DatabaseSync, conversationId: string): voi
   }
 }
 
+/** The sessions' runs whose results a conversation was handed after `afterSeq` (the notes its stored entries carry). */
+export function handedSessionRunRows(db: DatabaseSync, conversationId: string, afterSeq: number): RunNoteDetails[] {
+  // CROSS JOIN: each id is looked up in `notes`, instead of every note of the conversation in the ids.
+  const rows = db
+    .prepare(
+      `SELECT notes.details FROM entries, json_each(entries.entry, '$.details.noteIds') AS handed CROSS JOIN notes ON notes.id = handed.value
+        WHERE entries.conversation_id = ? AND entries.seq > ? AND entries.custom_type = 'gooko-notes' AND notes.conversation_id = entries.conversation_id`,
+    )
+    .all(conversationId, afterSeq) as { details: string | null }[];
+  return rows.flatMap((row) => {
+    const details = parseDetails(row.details);
+    return details?.kind === "session" ? [details] : [];
+  });
+}
+
 export function hasUnclaimedActionNoteRows(db: DatabaseSync, conversationId: string, expireMs: number): boolean {
   const row = db
     .prepare(

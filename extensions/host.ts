@@ -1,5 +1,6 @@
 // How Gooko's own extensions reach its server. The process of a conversation's agent (src/agent/worker.ts) connects this
 // to its channel; the commands an agent runs cannot reach it.
+import { setTimeout as sleep } from "node:timers/promises";
 
 export interface HostChannel {
   ask(method: string, payload: unknown, signal: AbortSignal | undefined): Promise<unknown>;
@@ -18,6 +19,34 @@ export function connectHost(to: HostChannel): void {
  * one that may wait long (Stop would otherwise wait for the server's answer).
  */
 export type HostCall = <T>(method: string, payload: unknown, signal?: AbortSignal) => Promise<T | undefined>;
+
+const LOOK_MS = 200;
+
+/**
+ * Asks for something that may take long, until the call is stopped (throws) or `steered`: its person wrote something the
+ * model is to read (`undefined`). The server is told either way.
+ */
+export async function askUntil<T>(
+  ask: (signal: AbortSignal) => Promise<T>,
+  { signal, steered }: { readonly signal?: AbortSignal | undefined; readonly steered: () => boolean },
+): Promise<{ readonly answer: T } | undefined> {
+  const stop = new AbortController();
+  let settled = false;
+  const done = ask(stop.signal).finally(() => {
+    settled = true;
+  });
+  done.catch(() => undefined);
+  try {
+    while (!settled) {
+      if (signal?.aborted) throw new Error("aborted");
+      if (steered()) return undefined;
+      await Promise.race([done, sleep(LOOK_MS)]);
+    }
+    return { answer: await done };
+  } finally {
+    stop.abort();
+  }
+}
 
 export const host: HostCall = async <T>(method: string, payload: unknown, signal?: AbortSignal) =>
   (await channel?.ask(method, payload ?? null, signal)) as T | undefined;

@@ -46,6 +46,7 @@ import type {
 } from "./protocol.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
+import { rowMark } from "./shared/task-view.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Store } from "./store.ts";
@@ -119,7 +120,7 @@ export interface Runtime {
   inFlight?: InFlight;
   /** Client connection that most recently sent a user prompt/steer/follow-up to this conversation. */
   lastClient?: ClientContext;
-  /** Most recent non-abort actor that settled a turn in this conversation (for session_digest & PR follow-up). */
+  /** Most recent non-abort actor that settled a turn in this conversation (for get_task & PR follow-up). */
   lastTurnActor?: CommandActor;
   /** Command keys whose input-vs-attention effect already ran (prevents double application across handoff + entry sync). */
   readonly appliedAttentionKeys: Set<string>;
@@ -227,7 +228,9 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
 }
 
 export function buildConversationInfo(row: ConversationRow, runtime: Runtime | undefined, extra?: ListedExtras): ConversationInfo {
-  const active = activeRunOf(runtime?.runs);
+  const running = activeRunOf(runtime?.runs) !== undefined;
+  const { waiting, ...shown } = extra ?? {};
+  const mark = row.kind === "main" || row.kind === "assistant" ? rowMark({ needs: waiting, running, unread: row.unread }) : undefined;
   return {
     id: row.id,
     kind: row.kind,
@@ -240,7 +243,7 @@ export function buildConversationInfo(row: ConversationRow, runtime: Runtime | u
     setup: row.status,
     error: row.error ?? undefined,
     ...(row.doneAt ? { doneAt: row.doneAt } : {}),
-    running: active !== undefined,
+    running,
     createdAt: row.createdAt,
     extraDirs: row.extraDirs,
     ...(row.workspaces.length ? { workspaces: row.workspaces } : {}),
@@ -251,7 +254,8 @@ export function buildConversationInfo(row: ConversationRow, runtime: Runtime | u
     preview: row.lastPreview === null ? undefined : plainPreview(row.lastPreview),
     ...(row.firstMessage !== null ? { unsentMessage: row.firstMessage, unsentFiles: row.firstFiles } : {}),
     ...(runtime?.lastClient ? { lastClientDeviceId: runtime.lastClient.deviceId } : {}),
-    ...(extra ?? {}),
+    ...shown,
+    ...(mark ? { mark } : {}),
   };
 }
 
@@ -341,7 +345,8 @@ export function buildConversationDock(
 /** `Dock.next` (src/dock-next.ts): only while nothing runs (a settling run is done) and nothing is queued, handed over or open. */
 function dockNext(runtime: Runtime | undefined, store: Store, id: string, waiting: number): DockNext | undefined {
   if (waiting > 0 || hasStreamingRun(runtime?.runs) || hasStartingRun(runtime?.runs)) return undefined;
-  return dockNextOf(store.entries(id, DOCK_NEXT_REACH));
+  const rows = store.entries(id, DOCK_NEXT_REACH);
+  return dockNextOf(rows, () => store.roundBefore(id, rows[0]!.seq).map((row) => row.entry));
 }
 
 /** Whether `Dock.next` changed since the dock was last broadcast (a turn ended on quick replies, or they went). */
@@ -379,9 +384,20 @@ export function buildHistoryAround(
   };
 }
 
+/** Whether one of these conversations other than `id` and `except` is running a turn now. */
+export function othersRun(runtimes: Iterable<Runtime>, id: string, except: ReadonlySet<string>): boolean {
+  return [...runtimes].some((r) => r.id !== id && !except.has(r.id) && hasActiveRun(r.runs));
+}
+
 /** Whether a conversation's process can be stopped now: idle, nothing queued, not starting or closing. */
 export function isReclaimable(r: Runtime): boolean {
   return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
+}
+
+/** The conversations whose process may be stopped for room: the least recently used first, one a command will wake (`awaitsJob`) last. */
+export function reclaimOrder(alive: readonly (readonly [string, Runtime])[], awaitsJob: (id: string) => boolean): string[] {
+  const idle = alive.filter(([, r]) => isReclaimable(r)).map(([id, r]) => ({ id, at: r.lastActive, awaits: Number(awaitsJob(id)) }));
+  return idle.sort((a, b) => a.awaits - b.awaits || a.at - b.at).map(({ id }) => id);
 }
 
 /** Sets the model (provider/id) and the thinking level, each where given; what Pi made of them. */

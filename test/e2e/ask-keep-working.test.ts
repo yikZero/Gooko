@@ -1,4 +1,4 @@
-// `ask_user` with `keepWorking` (src/conversation-asks.ts): the agent goes on without the answer, which joins the turn
+// `ask_user` with `keep_working` (src/conversation-asks.ts): the agent goes on without the answer, which joins the turn
 // that runs, or starts one. The whole of Gooko with a stand-in for the model (prompt-lab.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { askCall, DEV, dock, idle, lastSaid } from "../scenarios/control.ts";
 import { openStage } from "../scenarios/stage.ts";
 import type { LabOptions } from "./prompt-lab.ts";
 
-const ask = (question?: string) => askCall(question ? [{ question, options: [{ label: "main" }, { label: "dev" }] }] : undefined, { keepWorking: true });
+const ask = (question?: string) => askCall(question ? [{ question, options: [{ label: "main" }, { label: "dev" }] }] : undefined, { keep_working: true });
 const bash = (command: string) => ({ name: "bash", input: { command, description: "Works" } });
 
 async function asking(name: string, replies: WireReply[], options?: LabOptions) {

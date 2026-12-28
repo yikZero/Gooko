@@ -12,12 +12,12 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
   `save_schedule(kind: "watch")`, writes how to check into `prompt` (the command, link or integration it would use
   then) and the earliest time a result could exist into `run_at`. If it cannot say how to check on this machine, it
   creates nothing and promises nothing. Gooko and every assistant can create one; the nightly memory tidy-up cannot. A
-  person can create one too in Settings → Schedules, with the type **Follow-up**.
+  person can create one too in Settings → Schedules, with the type **Wait for a result**.
 - **When it checks**: from `runAt` on. After a check that finds nothing, the next one comes
   `clamp(now − runAt, 1 day, 3 days)` later: days 0, 1, 2, 4, 7, 10 and 13 (`nextWatchCheck`, defined in
   `src/routines/cron.ts` and re-exported from `src/routines/scheduler.ts`).
 - **When it ends**:
-  - A run calls `notify_owner`: on news, or on finding that it cannot be checked from here, it says so with that tool
+  - A run calls `notify_user`: on news, or on finding that it cannot be checked from here, it says so with that tool
     and the follow-up ends.
   - `untilAt` passes (by default 14 days after the first check, at most 60 days): it ends and leaves a line in the
     conversation that created it saying nothing came of it.
@@ -26,7 +26,7 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
 - **Attached to a task**: when `save_schedule` carries `task` (a task id; one of the person's tasks that is
   not done), the result, or "nothing came by the last day", becomes that task's to-do, and a task set aside for
   later comes back with it. While the follow-up is on, the server does not finish the task by itself, neither after a
-  week nor for a merged PR. Finishing the task turns the follow-up off. `task: "none"` detaches
+  week nor for a merged PR, and a quiet task says when it looks next. Finishing the task turns the follow-up off. `task: "none"` detaches
   it.
 - **Permissions**: the same as any other routine, with no extra read-only restriction. The run's prompt asks it to
   check and change nothing; a secret still needs the person's approval one by one (`src/routines/secrets.ts`).
@@ -41,9 +41,9 @@ Separate from routines: a coding session can have Gooko follow its open pull req
 opt-in: per pull request (saying yes to one PR does not follow another opened later in another of the session's
 worktrees), or for every PR, which the person chooses once.
 
-- **Turning it on**: the person flips **Follow this PR** in the session's details (`sessions.pr.setFollowed`), or tells the
+- **Turning it on**: the person flips **Handle this PR automatically** in the session's details (`sessions.pr.setFollowed`), or tells the
   agent, which calls `follow_pr`. When the agent has opened a PR, the tool's description has it end that turn by asking,
-  with `wrap_up` quick replies such as "Follow this PR" / "Not now" in the person's language; on yes it calls
+  with `wrap_up` quick replies such as "Handle this PR automatically" / "Not now" in the person's language; on yes it calls
   `follow_pr`. It asks once per PR, not after later pushes. Gooko does not watch the agent's commands for a PR: one the
   agent forgot to ask about is not followed until the person says so.
   `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so. The PRs chosen
@@ -54,8 +54,9 @@ worktrees), or for every PR, which the person chooses once.
 - **Every PR, without asking**: a switch in Settings → Memory & tasks (each person's own, `autoFollowPrs`, off by default), and
   in a project's settings "Default / On / Off" (`prFollow.auto` in `project.json`, which wins). Then, after each turn,
   Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
-  open is taken up when the badge is read: so also the PRs open when it was switched on, and a draft once it is ready
-  for review. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
+  open is taken up when the badge is read: so also the PRs open when it was switched on. A draft is taken up too: its
+  failing checks and conflicts are handed over, what people wrote on it once it is ready for review. A task can so end
+  its turn after a push and need not wait for CI, which the tools' descriptions tell it. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
   following (`declined`: by the switch or `unfollow_pr`) until they turn it on again; `unfollow_pr` without an address
   is a no to all of the session's (`declinedAll`), as the PR may have been opened a moment ago. What is on a PR a day old at most
   is news, as reviews may have come while the turn that opened it ran. The agent is told not to ask
@@ -65,11 +66,15 @@ worktrees), or for every PR, which the person chooses once.
   thread (`stalledFeedback`). One that only waits for a review or a merge wakes nobody; the morning brief says whom or
   what it waits for, and does so for the person's open PRs that no session follows too.
 - **What it watches**: from the moment it is turned on (what is on the PR already is not news), a failing check, a
-  merge conflict, reviews and comments of the repository's people, and review threads. A round is handed over when the
-  head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its first item
-  (`src/projects/pr-watch.ts`). The session is woken with one message to handle it as the `pr-feedback` skill says: at
-  most 8 times a day, 15 minutes apart; rounds of bots' threads alone at most twice per PR. A project adds its rules
+  merge conflict, reviews and comments of the repository's people, review threads, and the approval it needs. A round
+  is handed over when the head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its
+  first item (`src/projects/pr-watch.ts`). The session is woken with one message to handle it as the `pr-feedback` skill
+  says: at most 8 times a day, 15 minutes apart; rounds of bots' threads alone at most twice per PR. A project adds its rules
   in `project.json` `prFollow`.
+- **An approval** is told once, when the PR has the reviews it needs: GitHub's review decision, or, where the repository
+  requires none, one person's approval with nobody still asking for changes. The session then says anew where the work
+  stands, since what its task waits on is a free line only an agent can judge: usually a to-do to merge. It merges only
+  when its person asked for that. An approval lost (a push dismissed it) and given again is told again.
 - **Cost**: only followed sessions are looked at: every 3 minutes, and a followed session without a known open PR is
   asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
   but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
@@ -93,7 +98,7 @@ worktrees), or for every PR, which the person chooses once.
 `ScheduleInfo.notifyLimit` is how many notifications one routine may send in a day. An assistant sets it with
 `save_schedule`'s `notify_limit`; the interface has no control for it yet, and a save without it keeps the old value.
 
-Once the limit is reached, `notify_owner` in a run does not send. The note goes into a small file of that person's
+Once the limit is reached, `notify_user` in a run does not send. The note goes into a small file of that person's
 instead (`src/routines/held.ts`: one line each, dropped after 48 hours, at most 20). Every routine run can read it
 through `$GOOKO_HELD_NOTES`. The built-in morning brief takes the whole file when it starts (moves it into this run's
 directory), checks that each note still holds and includes those that do; notes held while it runs wait for the next

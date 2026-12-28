@@ -390,8 +390,11 @@ scenario("mcp/who-has-which-server", { timeout: 180_000 }, async (lab) => {
   await say(lab, nova, "hello Nova");
   const id = await lab.session();
   await say(lab, id, "hello session");
-  const routine = { id: "lab-routine", name: "Lab routine", kind: "manual", prompt: "check the thing", project: lab.project };
-  lab.plan(lab.main, [{ calls: [call("save_schedule", routine)] }, { calls: [call("run_schedule", { id: "lab-routine" })] }, { text: "Started." }]);
+  const routine = { name: "Lab routine", kind: "manual", prompt: "check the thing", project: lab.project };
+  lab.plan(lab.main, [{ calls: [call("save_schedule", routine)] }, { text: "Saved." }]);
+  await say(lab, lab.main, "save a routine");
+  const { id: saved } = lab.store.listSchedules().find((s) => s.name === routine.name)!;
+  lab.plan(lab.main, [{ calls: [call("run_schedule", { id: saved })] }, { text: "Started." }]);
   const run = await lab.started("run", () => say(lab, lab.main, "run a routine"));
   const has = {
     main: serversOf(lab.requests(lab.main)[0]),

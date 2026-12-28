@@ -23,7 +23,10 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         mutable.title = decrypted.title
         mutable.body = decrypted.body
         mutable.threadIdentifier = decrypted.conversationId
-        mutable.categoryIdentifier = NotificationCategory.conversation
+        // The inbox is no one to reply to.
+        if decrypted.conversationId != InboxNotice.id {
+            mutable.categoryIdentifier = NotificationCategory.conversation
+        }
         var updatedInfo = mutable.userInfo
         updatedInfo["conversationId"] = decrypted.conversationId
         updatedInfo["senderId"] = decrypted.senderId

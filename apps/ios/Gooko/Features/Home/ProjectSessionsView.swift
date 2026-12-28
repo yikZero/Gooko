@@ -56,7 +56,7 @@ struct ProjectSessionsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
-                    .gookoListRow(leading: TaskRow.leadingInset + TaskRow.textLeadingOffset)
+                    .gookoListRow()
                     if showParked {
                         TaskRows(
                             tasks: item.parked, appState: appState, desk: desk, filed: filed,

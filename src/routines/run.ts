@@ -21,7 +21,14 @@ import { cut } from "../shared/message-format.ts";
 import type { Store } from "../store.ts";
 import { withAutomation } from "../tools.ts";
 import { redactSecrets, type SecretVault } from "../vault/secrets.ts";
-import { clearRoutineFailureStreak, nextRunOnSave, type RoutineRunContext, type ScheduleInput, validateScheduleInput } from "./scheduler.ts";
+import {
+  clearRoutineFailureStreak,
+  nextRunOnSave,
+  type RoutineRunContext,
+  type RoutineScheduler,
+  type ScheduleInput,
+  validateScheduleInput,
+} from "./scheduler.ts";
 
 export interface RoutineContext {
   readonly home: GookoHome;
@@ -63,8 +70,8 @@ export function routineRunMessage(
   const budget =
     schedule.timeoutMinutes !== undefined
       ? schedule.kind === "watch"
-        ? `\nTime budget: ${schedule.timeoutMinutes} minutes. For a temporary failure (upstream outage, network error, or time budget), call report_routine_issue so the follow-up retries next time instead of ending.`
-        : `\nTime budget: ${schedule.timeoutMinutes} minutes. If a missing sign-in, permission, environment problem, or upstream failure prevents a reliable result, call report_routine_issue instead of guessing or ending quietly.`
+        ? `\nTime budget: ${schedule.timeoutMinutes} minutes. For a temporary failure (upstream outage, network error, or time budget), call report_problem so the follow-up retries next time instead of ending.`
+        : `\nTime budget: ${schedule.timeoutMinutes} minutes. If a missing sign-in, permission, environment problem, or upstream failure prevents a reliable result, call report_problem instead of guessing or ending quietly.`
       : "";
   const parts = [schedule.prompt, `<routine-run>\n${when}${budget}\n</routine-run>`];
   if (run.precheckOutput) {
@@ -307,4 +314,44 @@ export async function executeRoutineRun(
     removeScratch(ctx.home, runId);
     ctx.store.setStatus(runId, "archived");
   }
+}
+
+/** How a run started by hand ended, or a try of its pre-check. */
+export type RunEnd = Awaited<ReturnType<RoutineScheduler["runNow" | "runPrecheckOnly"]>>;
+
+/** How a run started by hand ended, as `run_schedule` answers it: `run` is the number `list_schedules` takes. */
+export function endForModel(ended: RunEnd): Record<string, unknown> {
+  if ("output" in ended) return { status: ended.status, exit_code: ended.exitCode, output: ended.output };
+  const { runId, ...rest } = ended;
+  return { run: runId, ...rest };
+}
+
+const OVER = {
+  running: { en: "Running", zh: "运行中" },
+  ok: { en: "Done", zh: "完成" },
+  notified: { en: "Done", zh: "完成" },
+  proceed: { en: "Done", zh: "完成" },
+  skipped: { en: "Skipped", zh: "已跳过" },
+  skip: { en: "Skipped", zh: "已跳过" },
+  blocked: { en: "Blocked", zh: "受阻" },
+  error: { en: "Failed", zh: "失败" },
+} as const satisfies Record<RunEnd["status"], { en: string; zh: string }>;
+
+/**
+ * What the assistant that ran a routine by hand is told once a run that outlasted its call is over. The first line is the
+ * one its person sees (see above). `here`: the routine's results go to that assistant's conversation.
+ */
+export function runOverNote(schedule: ScheduleInfo, ended: RunEnd, here: boolean, language: ClientLanguage | undefined): string {
+  const over = OVER[ended.status];
+  if ("output" in ended) {
+    const line = pick({ en: `Pre-check tried: ${over.en}`, zh: `前置检查试运行：${over.zh}` }, language);
+    return `${line}\nThe precheck of routine ${schedule.id} you tried is over: ${ended.status}, exit code ${ended.exitCode ?? "none"}.\n${cut(ended.output, 4000)}`;
+  }
+  const went = ended.status === "ok" || ended.status === "notified";
+  const shown = here && went && (schedule.delivery === "conversation" || ended.status === "notified");
+  return [
+    pick({ en: `Run by hand: ${over.en}`, zh: `手动运行：${over.zh}` }, language),
+    `The run of routine ${schedule.id} you started is over: ${ended.status}.${ended.runId ? ` list_schedules with run: ${ended.runId} reads all of it.` : ""}`,
+    ...(shown ? ["What it found is in this conversation already: do not repeat it to your person."] : ended.summary ? [cut(ended.summary, 1000)] : []),
+  ].join("\n");
 }

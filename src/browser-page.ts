@@ -217,7 +217,7 @@ export async function fillForm(page: Page, args: Args): Promise<void> {
 export async function waitFor(page: Page, args: Args): Promise<void> {
   const [text, gone] = [args.text, args.gone].map((value) => (typeof value === "string" && value ? value : undefined));
   if ((text === undefined) === (gone === undefined)) throw invalid("wait_for needs text or gone, one of them.");
-  const seconds = Math.min(Math.max(Number(args.timeout_s) || 10, 1), 60);
+  const seconds = Math.min(Math.max(Number(args.timeout_seconds) || 10, 1), 60);
   const there = async () => {
     const counts = page.frames().map((frame) =>
       frame

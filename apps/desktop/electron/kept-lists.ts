@@ -19,6 +19,13 @@ export interface Lists {
 /** A task at work changes its row every few seconds; the file only has to be about right. */
 const SAVE_EVERY_MS = 10_000;
 
+const has = <K extends string>(value: unknown, ...lists: K[]): value is Record<K, unknown> =>
+  typeof value === "object" && value !== null && lists.every((name) => Array.isArray((value as Partial<Record<K, unknown>>)[name]));
+
+/** Whether they can be shown at all. Their rows are as this protocol has them: a cache of another was cleared as it was bound. */
+const isLists = (value: unknown): value is Lists =>
+  has(value, "conversations", "projects", "assistants") && "taskBoard" in value && has(value.taskBoard, "tasks", "suggestions");
+
 export function createKeptLists(getHistoryCache: () => Pick<HistoryCache, "loadLists" | "saveLists">, current: () => Lists) {
   let timer: NodeJS.Timeout | undefined;
   const drop = () => {
@@ -35,9 +42,8 @@ export function createKeptLists(getHistoryCache: () => Pick<HistoryCache, "loadL
     /** What was kept for the device the cache is bound to. */
     restore(): Lists | undefined {
       try {
-        const kept = getHistoryCache().loadLists();
-        // Written by `save`; a cache of another protocol was cleared as it was bound.
-        return kept === undefined ? undefined : (JSON.parse(kept) as Lists);
+        const kept: unknown = JSON.parse(getHistoryCache().loadLists() ?? "null");
+        return isLists(kept) ? kept : undefined;
       } catch {
         return undefined;
       }

@@ -127,7 +127,7 @@ export function mayReadPath(store: Store, homeRoot: string, userId: string, path
 
 /**
  * Throws unless every extra folder (a project id or a folder) is the person's or no one's: the same check for the
- * apps (`authorize`) and for an agent opening a session (`create_session`'s `extra_dirs`).
+ * apps (`authorize`) and for an agent opening a session (`create_task`'s `extra_dirs`).
  */
 export function assertOwnExtraDirs(store: Store, homeRoot: string, userId: string, dirs: unknown): void {
   for (const dir of Array.isArray(dirs) ? dirs : []) {

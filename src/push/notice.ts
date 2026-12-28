@@ -37,7 +37,7 @@ export interface NoticeWords {
   readonly subject?: string;
   /** The cards a turn's end parked on (`ask:<callId>`), when it parked only on cards. */
   readonly covers?: readonly string[];
-  /** An emergency known without a turn: a routine its person asked to hear from at once, a run's judged notify_owner. */
+  /** An emergency known without a turn: a routine its person asked to hear from at once, a run's judged notify_user. */
   readonly timeSensitive?: TimeSensitiveSource;
   readonly turn?: NoticeTurn;
 }

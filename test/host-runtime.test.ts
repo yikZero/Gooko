@@ -11,7 +11,7 @@ import { scratch, TEST_MAIN, TEST_USER, testStore, until } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
-function fakeHost(name: string, options: { compactionWaitMs?: number; stopTimeoutMs?: number; env?: Record<string, string> } = {}) {
+function fakeHost(name: string, options: { compactionWaitMs?: number; maxProcesses?: number; stopTimeoutMs?: number; env?: Record<string, string> } = {}) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -317,6 +317,26 @@ test("recycling a conversation mid-run stops its process once the run settles", 
     // The next message starts a fresh process.
     assert.equal((await host.command("k3", "c1", { type: "prompt", message: "again" })).t, "ack");
     await until(() => host.pgid("c1") !== undefined && host.pgid("c1") !== pid, "a new process");
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("the process of a conversation that a command will wake is the last to be closed for another, but does not keep it out", async () => {
+  const { host, store } = fakeHost("host-room", { maxProcesses: 2 });
+  host.setHooks({ awaitsJob: (id) => id !== "c2" });
+  const says = async (id: string) => {
+    if (id !== "c1") host.create(id, "session", scratch("host-room"), "", TEST_USER);
+    assert.equal((await host.command(`k-${id}`, id, { type: "prompt", message: "hi" })).t, "ack");
+    await until(() => !host.isRunning(id), `${id} to be done`);
+  };
+  const open = () => ["c1", "c2", "c3", "c4"].filter((id) => host.pgid(id) !== undefined);
+  try {
+    for (const id of ["c1", "c2", "c3"]) await says(id);
+    assert.deepEqual(open(), ["c1", "c3"], "c1 was used longest ago, but waits");
+    await says("c4");
+    assert.deepEqual(open(), ["c3", "c4"]);
   } finally {
     await host.drainAll(1000);
     store.close();

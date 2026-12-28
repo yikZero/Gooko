@@ -75,10 +75,10 @@ scenario("subagent/of-the-assistant", {}, async (lab) => {
     "General work": [
       {
         calls: [
-          call("list_sessions"),
+          call("list_tasks"),
           call("recall_history", { query: "LAB-MEMORY-BODY" }),
-          call("create_session", { title: "x", message: "x" }),
-          call("notify_owner", { text: "x" }),
+          call("create_task", { title: "x", message: "x" }),
+          call("notify_user", { text: "x" }),
         ],
       },
       say("Done."),
@@ -94,7 +94,7 @@ scenario("subagent/of-the-assistant", {}, async (lab) => {
     ["edit", "write"],
   );
   const [list, recalled, ...refusals] = newResults(general[1]);
-  assert.match(list!, /"sessions"/);
+  assert.match(list!, /"tasks"/);
   assert.match(recalled!, /LAB-MEMORY-BODY/, "it may look up what the assistant knows");
   for (const refusal of [...refusals, newResults(explore[1])[1]!]) assert.match(refusal, /not available/, "but not act for it");
   assert.match(newResults(explore[1])[0]!, /LAB-MEMORY/, "and works in the assistant's folder");

@@ -90,6 +90,8 @@ struct ChatRow: Sendable, Equatable {
     var stored: [TurnSegment] = []
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
     var pendingNote: String? = nil
+    /// Set when these are the person's own words an assistant handed on, a row for each message (`userRows`).
+    var handedOn: HandedOn? = nil
 
     /// Shows images whose box may depend on sizes learned later (`ChatImageSizes`).
     var showsImages: Bool {
@@ -221,12 +223,17 @@ struct ChatRow: Sendable, Equatable {
             previousRendered = item
             previousHadDecisionReceipt = !mergedAnswers.isEmpty
             switch item {
-            case .user(let id, let text, let files, let answers, let sender, let timestampMs, let quote):
-                rows.append(
-                    ChatRow(
-                        id: id,
-                        kind: .user(text: text, files: files, answers: answers, sender: sender, quote: quote),
-                        gapAbove: gap, timestampMs: timestampMs))
+            case .user(
+                let id, let text, let files, let answers, let sender, let timestampMs, let quote, let said):
+                var kind = ChatRow.Kind.user(text: text, files: files, answers: answers, sender: sender, quote: quote)
+                var gap = gap
+                if let said, let sender {
+                    rows += handedOnRows(
+                        id: id, said: said, files: files, from: sender.name, gapAbove: gap, timestampMs: timestampMs)
+                    kind = .user(text: text, files: [], answers: answers, sender: sender, quote: quote)
+                    gap = 18
+                }
+                rows.append(ChatRow(id: id, kind: kind, gapAbove: gap, timestampMs: timestampMs))
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
                 let timestampMs, _):
@@ -563,8 +570,11 @@ enum ChatRowLayoutEngine {
         var builder = Builder(context: context)
         switch row.kind {
         case .user(let text, let files, let answers, let sender, let quote):
-            builder.user(rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote)
-            if let note = row.pendingNote { builder.pendingNote(note) }
+            builder.user(
+                rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote,
+                handedOn: row.handedOn)
+            // Said once, under the brief the words above it belong to.
+            if let note = row.pendingNote, row.handedOn == nil { builder.pendingNote(note) }
         case .assistant(
             let segments, let toolImages, let stop, let files, let streaming, let durationMs, let folded,
             let triggers):
@@ -661,7 +671,7 @@ enum ChatRowLayoutEngine {
 
         mutating func user(
             rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
-            quote: MessageQuote? = nil
+            quote: MessageQuote? = nil, handedOn: ChatRow.HandedOn? = nil
         ) {
             let maxBubble = contentRight - contentLeft - ChatMetrics.userLeadingInset
             var first = true
@@ -682,6 +692,16 @@ enum ChatRowLayoutEngine {
                 nodes.append(
                     labelNode(CGRect(x: startX + 18, y: y, width: tw + 2, height: 16), label, .captionSecondary))
                 y += 16
+            }
+
+            if let handedOn, handedOn.first {
+                let label = L10n.t("chat.forwardedFrom", handedOn.from)
+                let width = min(maxBubble, Self.measureWidth(label, font: palette.typography.caption) + 2)
+                nodes.append(
+                    labelNode(CGRect(x: contentRight - width, y: y, width: width, height: 16), label, .captionSecondary)
+                )
+                y += 16
+                first = false
             }
 
             if let quote {

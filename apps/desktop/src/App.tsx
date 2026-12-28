@@ -34,13 +34,14 @@ import { draftStore } from "./drafts.ts";
 import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
-import { lazyView, useViewsAhead } from "./lazyView.tsx";
+import { lazyView, useViewsAhead } from "./lazyView.ts";
 import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
 import { ASSISTANT_DETAILS_KEY } from "./views/conversation/detailsPanel.ts";
 import { LocalPausedCard } from "./views/LocalPausedCard.tsx";
 import "./theme.ts";
+import { INBOX_ID } from "../../../src/shared/conversation-ids.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
@@ -66,7 +67,7 @@ import { initWindowPauseSync } from "./visibility.ts";
 
 const AssistantDialog = lazyView(() => import("./views/AssistantDialog.tsx").then((m) => m.AssistantDialog));
 const CommandPalette = lazyView(() => import("./components/CommandPalette.tsx").then((m) => m.CommandPalette));
-const Onboarding = lazyView(() => import("./views/Onboarding.tsx").then((m) => m.Onboarding));
+const Onboarding = lazyView(() => import("./views/Onboarding.tsx").then((m) => m.Onboarding), { ahead: false });
 const ProjectDialog = lazyView(() => import("./views/ProjectDialog.tsx").then((m) => m.ProjectDialog));
 const RenameTaskDialog = lazyView(() => import("./views/tasks/RenameTaskDialog.tsx").then((m) => m.RenameTaskDialog));
 const SettingsPage = lazyView(() => import("./views/SettingsPage.tsx").then((m) => m.SettingsPage));
@@ -77,6 +78,7 @@ const client = new GookoClient();
 /** Its messages, and what a session's header and changes start from, unless this window has them. */
 const prefetchConversation = (id: string) => {
   client.prefetch(id);
+  if (client.status !== "connected") return;
   const info = sessionInfoQuery(client, id);
   const session = client.conversations.some((c) => c.id === id && c.kind === "session");
   if (session && queryClient.getQueryData(info.queryKey) === undefined) void queryClient.prefetchQuery(info);
@@ -290,14 +292,17 @@ function Workspace({ status }: { status: ConnectionStatus }) {
 
   // The open conversation is followed live, also one that is not in the list (a finished task's, a routine's run).
   useEffect(() => (selected ? client.subscribe(selected) : undefined), [selected]);
-  // A notification click: open that conversation (also in a window opened for it).
+  // The inbox on screen is told, as the open conversation is by following it: what came back to it is seen there.
+  const inboxOpen = page.kind === "tasks";
+  useEffect(() => window.gooko?.setInboxOpen?.(inboxOpen), [inboxOpen]);
+  // A notification click: open that conversation, or the inbox (also in a window opened for it).
   const pendingSelect = useClient(client, () => client.pendingSelect);
   useEffect(() => {
     if (!pendingSelect) return;
     // What it told of is the latest reply, wherever the reader was in this conversation. The palette would cover it.
     showLatest(pendingSelect);
     setCommandOpen(false);
-    setPage({ kind: "conversation", id: pendingSelect });
+    setPage(pendingSelect === INBOX_ID ? { kind: "tasks" } : { kind: "conversation", id: pendingSelect });
     client.consumeSelect();
   }, [pendingSelect, setPage]);
   // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.

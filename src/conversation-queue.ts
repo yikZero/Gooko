@@ -26,6 +26,7 @@ import type {
 import { parseFileInputs } from "./server-parse.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
+import { briefWithPersonWords, handedWith } from "./shared/person-words.ts";
 import { waitingTrigger } from "./shared/system-trigger.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 import type { Store } from "./store.ts";
@@ -43,6 +44,8 @@ export interface TrackedQueuedItem {
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
+  /** The person's words that go along with an assistant's `text`. */
+  readonly said?: readonly string[];
   readonly origin?: InputOrigin;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
@@ -83,6 +86,7 @@ export function buildTrackedQueuedItem(
     ...(input.files?.length ? { files: [...input.files] } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
     ...(input.sender ? { sender: input.sender } : {}),
+    ...(input.said ? { said: input.said } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.intent ? { intent: input.intent } : {}),
     ...(input.details ? { details: input.details } : {}),
@@ -105,7 +109,10 @@ export function arrangeAs(waiting: readonly QueuedId[], known: readonly TrackedQ
 function serializeItemPrompt(item: TrackedQueuedItem, home: Pick<GookoHome, "root" | "sessionsDir"> | undefined, conversationId: string | undefined): string {
   const isPlainOwnerChat = !item.sender && (!item.intent || item.intent === "chat");
   if (isPlainOwnerChat && !item.files?.length && !item.quote) return item.text;
-  const body = item.intent === "peer" && item.sender ? formatPeerPromptBody(item.text, item.sender.name, item.hadAssistantPrefix) : item.text;
+  const body =
+    item.intent === "peer" && item.sender
+      ? formatPeerPromptBody(briefWithPersonWords(item.text, item.said), item.sender.name, item.hadAssistantPrefix)
+      : item.text;
   const withPaths = item.files?.length && home && conversationId ? formatFilesForPiPrompt(home, conversationId, body, item.files) : body;
   return formatCommandKeyMarker(item.commandKey, quoteForModel(item.quote, withPaths));
 }
@@ -153,12 +160,14 @@ const PUBLIC_TEXT_CHARS = 8000;
 /** What the queue and the hand-off both send of a waiting message: long texts capped, to keep a dock frame small. */
 export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mode"> {
   const trigger = waitingTrigger(item);
+  const { said } = item.intent === "peer" ? handedWith(item.said, item.files) : {};
   return {
     id: item.id,
     text: cut(item.text, PUBLIC_TEXT_CHARS),
     ...(item.files?.length ? { files: item.files } : {}),
     ...(item.quote ? { quote: item.quote } : {}),
     ...(item.sender ? { sender: item.sender } : {}),
+    ...(said ? { said: said.map((words) => cut(words, PUBLIC_TEXT_CHARS)) } : {}),
     ...(item.intent ? { intent: item.intent } : {}),
     ...(item.details ? { details: item.details } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),

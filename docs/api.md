@@ -3,8 +3,8 @@
 How the apps ask the server for something: names, params, answers and errors. Read this before adding or changing a
 request. The other frames (`snapshot`, `entry_updated`, `command`, pairing …) are described in `src/protocol.ts`, and what
 holds for all of them in `docs/guardrails/protocol-and-projection.md`. The agents' own tools
-(`src/shared/bridge-methods.ts`) are another interface with its own names: some look alike, and a change here never
-renames one there.
+(`src/shared/bridge-methods.ts`) are another interface with its own names (`docs/tools.md`): some look alike, and a
+change here never renames one there.
 
 ## One request
 
