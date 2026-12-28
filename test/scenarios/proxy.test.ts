@@ -622,9 +622,11 @@ for (const sockets of [true, false]) {
       const id = await lab.session();
       await say(lab, id, "hello Codex");
       await say(lab, id, "and again");
-      assert.deepEqual({ sockets: codex.sockets > 0, streams: codex.streams > 0 }, { sockets, streams: !sockets });
+      assert.deepEqual({ sockets: codex.sockets > 0, streams: codex.streams.length > 0 }, { sockets, streams: !sockets });
       assert.ok(proxy.count(CODEX) > 0);
-      if (!sockets) assert.equal(codex.streams, 2, "each message is asked once");
+      // Beside them, the reading of each closing message (extensions/task-standing.ts).
+      const said = codex.streams.filter((body) => !body.includes("You read how a run of an agent ended"));
+      if (!sockets) assert.deepEqual([said.length, codex.streams.length], [2, 4], "each message is asked once");
     } finally {
       await codex.close();
     }

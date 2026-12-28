@@ -2,6 +2,7 @@
 // as an event stream for a client that falls back to a plain request. It says one line and counts who came which way.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { zstdDecompressSync } from "node:zlib";
 import { WebSocketServer } from "ws";
 
 /** A token as ChatGPT gives them, of an account that does not exist: three parts, the middle one names the account. */
@@ -14,15 +15,19 @@ export class LabCodex {
   /** Turns away the WebSocket's opening request. */
   refuseSockets = false;
   sockets = 0;
-  streams = 0;
+  /** The body of each request answered as a stream. */
+  readonly streams: string[] = [];
   readonly #server: Server;
   readonly #sockets = new WebSocketServer({ noServer: true });
   #answers = 0;
 
   constructor() {
     this.#server = createServer((req, res) => {
-      req.resume().on("end", () => {
-        this.streams += 1;
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        this.streams.push((req.headers["content-encoding"] === "zstd" ? zstdDecompressSync(body) : body).toString("utf8"));
         res.writeHead(200, { "content-type": "text/event-stream" });
         for (const event of this.#answer("as a stream")) res.write(`data: ${JSON.stringify(event)}\n\n`);
         res.end();
