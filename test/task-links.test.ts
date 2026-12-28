@@ -45,6 +45,17 @@ test("a link to another person's task or to none leaves only the model's words, 
   assert.doesNotMatch(reply("<gooko://tasks/s-theirs> ![x](gooko://tasks/s-theirs)"), /Secret|\]\(gooko/);
 });
 
+test("a link to a task takes no more than itself, whatever stands right behind it", (t) => {
+  const { reply } = setup(t);
+  const defined = (id: string) => `\n\n[1]: gooko://tasks/${id}`;
+  assert.match(reply(`![alt][1][more](https://example.com)${defined("s-theirs")}`), /^alt\[more\]\(https:\/\/example\.com\)/);
+  const next = '<a href="https://example.com">b</a>';
+  assert.ok(reply(`<a href="gooko://tasks/s-own">a ${next}`).endsWith(next));
+  assert.ok(reply(`<a href="gooko://tasks/s-theirs">a ${next}`).endsWith(next));
+  const twice = '<a href="https://example.com" href="gooko://tasks/s-own">text</a>';
+  assert.equal(reply(twice), twice);
+});
+
 test("a link to a task counts however it is written: a name of its own, HTML, an image, an address in disguise", (t) => {
   const { store, reply } = setup(t);
   const link = "[\\[ios\\] Fix a\\|b \\*now\\*](gooko://tasks/s-own)";

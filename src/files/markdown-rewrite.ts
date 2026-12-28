@@ -121,7 +121,7 @@ function shownOf(source: string, node: MdastNode, destination?: Span): Shown | u
     return { start, end, words };
   }
   // An image's description is no node of its own: from after `![` to the `]` before the address or the name.
-  const last = destination ? source.lastIndexOf("](", destination.start) : node.referenceType === "shortcut" ? end - 1 : source.lastIndexOf("][", end);
+  const last = destination ? source.lastIndexOf("](", destination.start - 2) : node.referenceType === "shortcut" ? end - 1 : source.lastIndexOf("][", end - 3);
   return { start, end, words: { start: start + 2, end: Math.max(start + 2, last) } };
 }
 
@@ -133,12 +133,13 @@ function rewritable(raw: string): Pick<MarkdownTargetHit, "target" | "gookoUri">
   return gookoUri || isLocalTarget(target) ? { target, gookoUri } : undefined;
 }
 
-/** An `<a>` with its closing tag, before `limit`: what is between them are its words. */
+/** An `<a>` with its closing tag, before `limit` and the next `<a>`: what is between them are its words. */
 function anchorElement(source: string, start: number, tagEnd: number, limit: number): Shown[] {
-  const close = /<\/a\s*>/i.exec(source.slice(tagEnd, limit));
-  if (!close) return [];
-  const wordsEnd = tagEnd + close.index;
-  return [{ start, end: wordsEnd + close[0].length, words: { start: tagEnd, end: wordsEnd } }];
+  const tags = /<\/a\s*>|<a(?=[\s/>])/gi;
+  tags.lastIndex = tagEnd;
+  const next = tags.exec(source);
+  if (!next?.[0].endsWith(">") || tags.lastIndex > limit) return [];
+  return [{ start, end: tags.lastIndex, words: { start: tagEnd, end: next.index } }];
 }
 
 /**
@@ -162,6 +163,8 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
 
     let found: Pick<MarkdownTargetHit, "target" | "gookoUri" | "start" | "end"> | undefined;
     let alt: Span | undefined;
+    // The first of a name counts, as in a browser.
+    const seen = new Set<string>();
     // Parse attributes up to closing `>`, respecting quoted values that may contain `>`.
     while (i < sliceEnd) {
       while (i < sliceEnd && /\s/.test(source[i]!)) i += 1;
@@ -205,12 +208,13 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
         valEnd = i;
       }
 
+      if (seen.has(attrName)) continue;
+      seen.add(attrName);
       if (valEnd <= valStart) continue;
       if (tag === "img" && attrName === "alt") alt = { start: valStart, end: valEnd };
       if (attrName !== wantAttr) continue;
       const target = rewritable(decodeHtmlEntities(source.slice(valStart, valEnd)).trim());
-      // The first of a name counts, as in a browser.
-      if (target) found ??= { ...target, start: valStart, end: valEnd };
+      if (target) found = { ...target, start: valStart, end: valEnd };
     }
     if (!found) continue;
     if (tag === "img") hits.push({ ...found, role: "markdown_media", syntax: "html", shown: [{ start: lt, end: i, words: alt }] });
