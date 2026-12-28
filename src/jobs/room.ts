@@ -5,8 +5,11 @@
 //
 // The bash and start_job tools ask before they start one (extensions/command-room.ts).
 import { setTimeout as sleep } from "node:timers/promises";
+import type { ConversationHost } from "../conversations.ts";
+import { hostOverloaded } from "../host-load.ts";
 import { type ClientLanguage, say } from "../local-text.ts";
 import type { ConversationRow } from "../store.ts";
+import type { Jobs } from "./jobs.ts";
 
 /** After this long it starts anyway: work that is slow is better than work that never comes. */
 const MAX_WAIT_MS = 10 * 60_000;
@@ -65,6 +68,15 @@ export class CommandRoom {
     if (last && last.conversationId !== conversationId && Date.now() - last.at < (this.#deps.apartMs ?? APART_MS)) return false;
     return !(await this.#deps.overloaded());
   }
+}
+
+/** The room on this computer: what else runs is another conversation's turn or a background command. */
+export function roomOnHost(host: Pick<ConversationHost, "othersRun">, jobs: Pick<Jobs, "atWork" | "waitOver">, maxLoadPerCore?: number): CommandRoom {
+  return new CommandRoom({
+    overloaded: () => hostOverloaded(maxLoadPerCore),
+    othersWork: (id, waiting) => jobs.atWork() || host.othersRun(id, waiting),
+    over: (id) => jobs.waitOver(id),
+  });
 }
 
 /** The bridge's `command_room`: `{}` when the command may start, else what to show its person; with `wait`, answered once it may. */

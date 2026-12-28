@@ -72,10 +72,9 @@ import { UpkeepCoordinator } from "./gooko/upkeep.ts";
 import { WakeGate } from "./gooko/wake-gate.ts";
 import type { GookoHome } from "./home.ts";
 import { HostActivity } from "./host-activity.ts";
-import { hostOverloaded } from "./host-load.ts";
 import { hostDisplayName } from "./hostname.ts";
 import { Jobs } from "./jobs/jobs.ts";
-import { CommandRoom } from "./jobs/room.ts";
+import { type CommandRoom, roomOnHost } from "./jobs/room.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
 import { MacApps } from "./mac-apps/helper.ts";
@@ -426,6 +425,10 @@ export class Gooko {
       ],
       runningChanged: (id) => this.#recomputeStatus(id),
       slotWaitChanged: () => this.tasks.later(),
+      awaitsJob: (id) => {
+        const row = this.#store.conversation(id);
+        return row !== undefined && this.#background.awaited(row);
+      },
       backgroundRelease: (id, reason) => this.#pump.releaseUnpersisted(id, reason),
       slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
@@ -481,11 +484,7 @@ export class Gooko {
     this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
-    this.#room = new CommandRoom({
-      overloaded: () => hostOverloaded(options.maxLoadPerCore),
-      othersWork: (id, waiting) => this.#background.atWork() || host.othersRun(id, waiting),
-      over: (id) => this.#background.waitOver(id),
-    });
+    this.#room = roomOnHost(host, this.#background, options.maxLoadPerCore);
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
     // Wire attention callbacks & start expiry timer BEFORE background sources start or boot-reconcile.

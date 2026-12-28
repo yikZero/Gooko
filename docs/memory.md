@@ -382,6 +382,10 @@ Long-term conversations use the one-hour prompt cache (`PI_CACHE_RETENTION=long`
 it, and coming back later meets a context that has already been tidied small. Pi's compaction call serializes the
 conversation into text and does not use the cache itself, so there is no need to compact before the cache expires.
 
+Sessions use the five-minute cache, which costs less to write, and Pi's cache warming (`src/agent/cache-warmer.ts`):
+while a turn runs, and for half an hour after it where that is expected to pay, the last request is sent again before
+the cache expires. `scripts/usage-report.mjs` counts these requests as `cache_warm`.
+
 Nor does an assistant otherwise know today's date: the first message of each day carries a hidden note on the
 environment (date, weekday, time, time zone) together with the device information, appended at the end of the
 conversation so the cache is not broken.

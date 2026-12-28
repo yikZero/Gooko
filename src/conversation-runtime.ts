@@ -394,6 +394,12 @@ export function isReclaimable(r: Runtime): boolean {
   return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
 }
 
+/** The conversations whose process may be stopped for room: the least recently used first, one a command will wake (`awaitsJob`) last. */
+export function reclaimOrder(alive: readonly (readonly [string, Runtime])[], awaitsJob: (id: string) => boolean): string[] {
+  const idle = alive.filter(([, r]) => isReclaimable(r)).map(([id, r]) => ({ id, at: r.lastActive, awaits: Number(awaitsJob(id)) }));
+  return idle.sort((a, b) => a.awaits - b.awaits || a.at - b.at).map(({ id }) => id);
+}
+
 /** Sets the model (provider/id) and the thinking level, each where given; what Pi made of them. */
 export async function setAgentModel(agent: AgentProcess, model?: string, thinking?: string): Promise<AgentState> {
   const [provider = "", ...rest] = model?.split("/") ?? [];

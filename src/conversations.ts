@@ -930,8 +930,7 @@ export class ConversationHost {
         this.#admitted.add(except);
         return;
       }
-      const idle = alive.filter(([, r]) => rt.isReclaimable(r)).sort(([, a], [, b]) => a.lastActive - b.lastActive);
-      for (const [id] of idle) {
+      for (const id of rt.reclaimOrder(alive, (id) => this.#hooks.awaitsJob?.(id) ?? false)) {
         if (await this.#reclaim(id)) {
           this.#admitted.add(except);
           return;

@@ -67,6 +67,8 @@ export interface HostHooks {
   dockNotices?(id: string): readonly DockNotice[];
   /** Called when a conversation's running state transitions (for status tracking). */
   runningChanged?(id: string): void;
+  /** Whether a background command is sure to start this conversation's next turn: its process, and the cache it keeps, goes last. */
+  awaitsJob?(id: string): boolean;
   /** Called on background delivery release events (`send_message_error`, `settled`, `exit`). */
   backgroundRelease?(id: string, reason: "send_message_error" | "settled" | "exit"): void;
   /** Called whenever a session of `userId` gives up a concurrency slot so `BackgroundPump` can scan waiting sessions. */
