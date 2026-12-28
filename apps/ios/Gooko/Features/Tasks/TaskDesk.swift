@@ -35,8 +35,8 @@ final class TaskDesk {
     /// Whether something asked of this task or suggestion is under way: its row is dimmed.
     func isWaiting(_ id: String) -> Bool { inFlight.contains { $0.id == id } }
 
-    /// The list itself comes back from the server (`tasks`), a moment after the answer: the request is under way until
-    /// then. Only a refusal is said here. `then`: with the answer.
+    /// The list itself comes back from the server (`tasks`): the request is under way until it says something new. Only a
+    /// refusal is said here. `then`: with the answer.
     func request(
         _ appState: AppState, _ method: RpcMethod, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
     ) {

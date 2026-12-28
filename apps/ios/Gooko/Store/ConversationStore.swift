@@ -12,8 +12,8 @@ public final class ConversationViewModel {
     /// True while showing disk-cached history before a live snapshot arrives on the current connection.
     public private(set) var isFromCache = false
     public private(set) var displayItems: [DisplayItem] = []
-    /// Messages sent from this device that the host has not answered for yet: drawn at the tail at once, so a send never
-    /// waits on the round trip to appear (`outgoing`).
+    /// Messages sent from this device that the host has not answered for yet: drawn at once, so a send never waits on the
+    /// round trip to appear (`outgoing`, `queueing`).
     public internal(set) var sending: [SendingMessage] = []
     public private(set) var draftSegments: [TurnSegment] = []
     public private(set) var state: ConversationState = .idle
@@ -24,6 +24,9 @@ public final class ConversationViewModel {
     public private(set) var pendingDecisions: PendingDecisionBatch?
     /// What the person has filled in of a question card and not sent (`decisionDraft(for:)`).
     var decisionDraft: DecisionDraft?
+    /// The card whose answers are on their way, which can be long while offline: not asked again meanwhile, also when the
+    /// chat was left and opened again.
+    var answeringCallId: String?
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []
@@ -57,6 +60,22 @@ public final class ConversationViewModel {
     /// shows only while something waits on it, and so does Stop.
     var canStop: Bool {
         state.isTurnGoing || !handoff.isEmpty || (state.isCompacting && !isLongTerm)
+    }
+
+    /// The turn stopped from here, by its `turnStartedAt` (0: something else that Stop ends).
+    private var stoppingTurn: Double?
+
+    /// Stop was pressed here and what it ends has not ended yet, which for a slow one is well after the host's answer.
+    var isStopping: Bool { stoppingTurn != nil && stoppingTurn == state.turnStartedAt ?? 0 }
+
+    /// Stop was pressed: shown until the turn has ended (`stopAnswered`).
+    func beginStopping() {
+        stoppingTurn = state.turnStartedAt ?? 0
+    }
+
+    /// The host answered a Stop. One that failed, or that ended no turn, has nothing more to wait for.
+    func stopAnswered(failed: Bool) {
+        if failed || stoppingTurn == 0 { stoppingTurn = nil }
     }
 
     /// Whether the message at `seq` is among those in memory.

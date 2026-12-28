@@ -22,14 +22,23 @@ import { makeTask, type TaskInput } from "./task-rows.ts";
 
 const ASSISTANT = "assistant_u-test_a1";
 
-function setup(name: string) {
+/** `watched`: the tasks are the ones a real `TaskWatch` follows, which sends the apps their list. */
+function setup(name: string, watched = false) {
   const root = scratch(name);
   const store = testStore(join(root, "app.sqlite"));
   let signedIn = true;
-  const tasks = new Tasks({ store: store.tasks, facts: () => ({ phase: "idle" }) });
+  const running = new Set<string>();
+  const host = {
+    isRunning: (id: string) => running.has(id),
+    listChanged: () => undefined,
+    conversationInfo: () => undefined,
+    watchList: () => () => undefined,
+  };
+  const notified: string[] = [];
+  const watch = watched ? new TaskWatch(testHome(root), store, host as never, (event) => notified.push(event.title)) : undefined;
+  const tasks = watch?.tasks ?? new Tasks({ store: store.tasks, facts: () => ({ phase: "idle" }) });
   const sessions: CreateSession[] = [];
   let sessionFails = false;
-  const running = new Set<string>();
   const revived: string[] = [];
   let refusal: { en: string; zh: string } | undefined;
   const ctx = {
@@ -54,7 +63,7 @@ function setup(name: string) {
       { id: "a1", userId: TEST_USER, conversationId: ASSISTANT },
       { id: "a2", userId: "u-other", conversationId: "assistant_u-other_a2" },
     ],
-    host: { isRunning: (id: string) => running.has(id), listChanged: () => undefined },
+    host,
   } as never;
   let n = 0;
   const ask = async (method: string, params: Record<string, unknown>, userId = TEST_USER) =>
@@ -64,6 +73,8 @@ function setup(name: string) {
     root,
     store,
     tasks,
+    watch,
+    notified,
     ask,
     request,
     make: (input: Partial<TaskInput> = {}) => makeTask(store, tasks, { userId: TEST_USER, list: TEST_MAIN, ...input }),
@@ -168,6 +179,69 @@ test("the apps are sent a person's tasks whole when a card changes, and not when
     [["One", "Two"]],
   );
   other.stop();
+});
+
+test("what a person does to a task or a suggestion has reached their apps by the time it is answered, once", async () => {
+  const { store, watch, ask, make } = setup("task-requests-at-once", true);
+  assert.ok(watch);
+  const { id } = make({ title: "One" });
+  const suggested = (title: string) => {
+    const hung = store.suggestions.suggest({ userId: TEST_USER, list: TEST_MAIN, title, sourceKind: "routine" });
+    assert.ok("suggestion" in hung);
+    return hung.suggestion.id;
+  };
+  const toTake = suggested("Take");
+  const toDrop = suggested("Drop");
+  watch.sync();
+  const sent: string[] = [];
+  watch.watch((_, tasks, suggestions) => {
+    const task = tasks.find((t) => t.id === id);
+    sent.push([task?.title, task?.status.attention, ...suggestions.map((s) => s.title).sort()].join(" "));
+  });
+  const until = Date.now() + 86_400_000;
+  const steps: [method: string, params: Record<string, unknown>, shows: string][] = [
+    ["sessions.rename", { id, title: "Two" }, "Two quiet Drop Take"],
+    ["tasks.park", { id, until }, "Two parked Drop Take"],
+    ["tasks.unpark", { id }, "Two quiet Drop Take"],
+    ["tasks.complete", { id }, "Two done Drop Take"],
+    ["tasks.reopen", { id }, "Two quiet Drop Take"],
+    ["suggestions.accept", { id: toTake }, "Two quiet Drop"],
+    ["suggestions.dismiss", { id: toDrop, reason: "handled" }, "Two quiet"],
+  ];
+  for (const [method, params, shows] of steps) {
+    sent.length = 0;
+    await ask(method, params);
+    assert.deepEqual(sent, [shows], method);
+    watch.sync();
+    assert.equal(sent.length, 1, `${method}: the look that follows has nothing new`);
+  }
+  watch.stop();
+});
+
+test("what a person did to a task is not reported as failed when their apps could not be told of it", async () => {
+  const { tasks, watch, ask, make } = setup("task-requests-not-told", true);
+  assert.ok(watch);
+  const { id } = make({ title: "One" });
+  watch.show = () => {
+    throw new Error("the list could not be read");
+  };
+  await ask("tasks.complete", { id });
+  assert.equal(tasks.get(id)?.status.attention, "done");
+  watch.stop();
+});
+
+test("a task that came to need its person just before they renamed it is still told to their phone", async () => {
+  const { tasks, watch, notified, ask, make, running } = setup("task-requests-still-told", true);
+  assert.ok(watch);
+  const { id } = make({ title: "One" });
+  running.add(id);
+  watch.sync();
+  running.delete(id);
+  tasks.turnEnded(id, "Look at the result");
+  await ask("sessions.rename", { id, title: "Two" });
+  watch.sync();
+  assert.deepEqual(notified, ["Two"]);
+  watch.stop();
 });
 
 test("a task as the apps get it: what its card shows, nothing that is not set", () => {

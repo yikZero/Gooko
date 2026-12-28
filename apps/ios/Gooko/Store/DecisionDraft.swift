@@ -7,6 +7,8 @@ struct DecisionDraft: Equatable {
     let callId: String
     /// The question it was left at.
     var index = 0
+    /// Why the answers did not go when they were last sent.
+    var notSent: String?
     private var options: [String: Set<String>] = [:]
     private var approvals: [String: Bool] = [:]
     private var notes: [String: String] = [:]

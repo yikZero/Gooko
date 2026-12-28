@@ -72,6 +72,8 @@ export interface TasksDeps {
   readonly now?: () => number;
   /** A task was written: whoever keeps the apps and notifications in step looks again. */
   readonly changed?: () => void;
+  /** Sends a person's apps their tasks and suggestions now (`TaskWatch.show`). */
+  readonly show?: (userId: string) => void;
   /** A task was finished: what goes on for it (its commands, its follow-ups, its pull requests) stops. */
   readonly ended?: (id: string) => void;
   /** A finished task was opened again. */
@@ -98,13 +100,17 @@ export class Tasks {
   readonly #changed: () => void;
   readonly #ended: (id: string) => void;
   readonly #reopened: () => void;
-  /** Each person's tasks as last looked at (`changes`): id to what a card shows. */
-  readonly #seen = new Map<string, Map<string, { place: TaskPlace; shown: string }>>();
-  /** Tasks their person moved since the last look (`changes`): the change is theirs, not news to them. */
+  /** After what a person did to a task or a suggestion themselves: their apps have it before the answer, not at the next look. */
+  readonly show: (userId: string) => void;
+  /** What a card shows of each of a person's tasks, as last looked at (`shown`). */
+  readonly #shown = new Map<string, Map<string, string>>();
+  /** Where each of a person's tasks stood when last looked at (`transitions`). */
+  readonly #places = new Map<string, Map<string, TaskPlace>>();
+  /** Tasks their person moved since the last look (`transitions`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
   /** What the closing message of a turn that is about to end was read to say (`standingRead`), until the turn has ended. */
   readonly #read = new Map<string, TaskStanding>();
-  /** Tasks moved since the last look by something that told their person itself (`changes`). */
+  /** Tasks moved since the last look by something that told their person itself (`transitions`). */
   readonly #told = new Set<string>();
 
   constructor(deps: TasksDeps) {
@@ -112,6 +118,7 @@ export class Tasks {
     this.#facts = deps.facts;
     this.#now = deps.now ?? Date.now;
     this.#changed = deps.changed ?? (() => undefined);
+    this.show = deps.show ?? (() => undefined);
     this.#ended = deps.ended ?? (() => undefined);
     this.#reopened = deps.reopened ?? (() => undefined);
   }
@@ -378,53 +385,58 @@ export class Tasks {
     return task;
   }
 
-  /**
-   * What changed for a person since this was last called: whether anything a card shows did, and the tasks whose place
-   * (`attention` and `reason`) did. The first call after a start only takes stock (nothing is reported for what was
-   * already so, nor for where tasks stand the first time this is worked out after an update).
-   */
-  changes(userId: string): { readonly changed: boolean; readonly transitions: TaskTransition[]; readonly tasks: TaskView[] } {
+  /** A person's tasks, and whether anything a card shows changed since this was last called. */
+  shown(userId: string): { readonly changed: boolean; readonly tasks: TaskView[] } {
     const tasks = this.list(userId);
-    const before = this.#seen.get(userId);
-    const now = new Map<string, { place: TaskPlace; shown: string }>();
+    const before = this.#shown.get(userId);
+    const now = new Map(
+      tasks.map((task) => [
+        task.id,
+        JSON.stringify([
+          task.status,
+          task.title,
+          task.summary,
+          task.list,
+          task.resources,
+          task.parkedAt,
+          task.parkUntil,
+          task.parkNote,
+          task.doneNote,
+          task.doneBy,
+          task.projectId,
+        ]),
+      ]),
+    );
+    this.#shown.set(userId, now);
+    return { changed: before?.size !== now.size || [...now].some(([id, shown]) => before.get(id) !== shown), tasks };
+  }
+
+  /**
+   * Which of a person's `tasks` changed place (`attention` and `reason`) since this was last called. The first call after
+   * a start only takes stock (nothing is reported for what was already so, nor for where tasks stand the first time this
+   * is worked out after an update).
+   */
+  transitions(userId: string, tasks: readonly TaskView[]): TaskTransition[] {
+    const before = this.#places.get(userId);
     const transitions: TaskTransition[] = [];
-    let changed = before === undefined || before.size !== tasks.length;
     for (const task of tasks) {
-      const shown = JSON.stringify([
-        task.status,
-        task.title,
-        task.summary,
-        task.list,
-        task.resources,
-        task.parkedAt,
-        task.parkUntil,
-        task.parkNote,
-        task.doneNote,
-        task.doneBy,
-        task.projectId,
-      ]);
-      const place = { attention: task.status.attention, reason: task.status.reason };
-      now.set(task.id, { place, shown });
       const was = before?.get(task.id);
-      if (was?.shown !== shown) changed = true;
-      if (before && (was?.place.attention !== place.attention || was.place.reason !== place.reason))
+      if (before && (was?.attention !== task.status.attention || was.reason !== task.status.reason))
         transitions.push({
           task,
-          ...(was ? { from: was.place } : {}),
+          ...(was ? { from: was } : {}),
           ...(this.#movedByPerson.has(task.id) ? { byPerson: true } : {}),
           ...(this.#told.has(task.id) ? { told: true } : {}),
         });
-    }
-    for (const task of tasks) {
       this.#movedByPerson.delete(task.id);
       this.#told.delete(task.id);
     }
-    this.#seen.set(userId, now);
-    return { changed, transitions, tasks };
+    this.#places.set(userId, new Map(tasks.map((task) => [task.id, { attention: task.status.attention, reason: task.status.reason }])));
+    return transitions;
   }
 
   /** Everyone with tasks, and everyone whose list was looked at before (their last task may just have gone). */
   owners(): string[] {
-    return [...new Set([...this.#store.owners(), ...this.#seen.keys()])];
+    return [...new Set([...this.#store.owners(), ...this.#shown.keys()])];
   }
 }

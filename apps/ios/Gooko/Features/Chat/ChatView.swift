@@ -51,6 +51,8 @@ public struct ChatView: View {
     @State private var showDecisionSheet = false
     @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
+    /// The answers were sent and the card's sheet slides away.
+    @State private var isDecisionSheetClosing = false
     @State private var inFlightDecisionCallId: String?
     @State var queueEditor = ChatQueueEditor()
 
@@ -105,15 +107,15 @@ public struct ChatView: View {
 
     private var isGenerating: Bool { viewModel.state.isTurnGoing }
 
-    /// Whether a message sent now is the next turn here, not one that waits behind something: drawn in the conversation
-    /// at once. (What waits, the host shows in the dock.)
-    private var startsTurnNow: Bool {
-        !isGenerating && viewModel.outgoing.isEmpty && viewModel.handoff.isEmpty && !viewModel.anchorHasNewer
+    /// Whether a message sent now shows before the host has it: not one that belongs at the tail while an older part of the
+    /// conversation is on screen.
+    private var showsSendsAtOnce: Bool {
+        !viewModel.sendStartsTurn || !viewModel.anchorHasNewer
     }
 
     private var showsQueue: Bool {
         !isReadOnly
-            && (!viewModel.queuedMessages.isEmpty || viewModel.handoff.contains { $0.mode != "prompt" })
+            && (!viewModel.queuedMessages.isEmpty || !viewModel.queueing.isEmpty)
     }
 
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
@@ -133,7 +135,7 @@ public struct ChatView: View {
             let batch = viewModel.pendingDecisions,
             !isGenerating || batch.inTurn,
             (!batch.submitting || inFlightDecisionCallId == batch.callId),
-            batch.callId != submittingDecisionCallId
+            batch.callId != submittingDecisionCallId, batch.callId != viewModel.answeringCallId
         else { return nil }
         return batch
     }
@@ -429,7 +431,7 @@ public struct ChatView: View {
                         ChatQueueDockView(
                             appState: appState,
                             queue: viewModel.queuedMessages,
-                            waiting: viewModel.handoff.filter { $0.mode != "prompt" }.map(\.asQueued),
+                            waiting: viewModel.queueing,
                             waitingLabel: viewModel.state.isCompacting
                                 ? L10n.t("queue.afterCompaction") : L10n.t("queue.sending"),
                             editingId: queueEditor.editingItem?.id,
@@ -543,6 +545,7 @@ public struct ChatView: View {
                             maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
                             canStop: viewModel.canStop,
+                            isStopping: viewModel.isStopping,
                             isConnected: appState.connectionStatus == .connected,
                             isSending: isSending || queueEditor.busyItemId != nil,
                             editingQueueItem: queueEditor.editingItem,
@@ -659,13 +662,12 @@ public struct ChatView: View {
                     )
                 }
             }
-            .sheet(isPresented: $showDecisionSheet) {
+            .sheet(isPresented: $showDecisionSheet, onDismiss: decisionSheetClosed) {
                 if let batch = activePendingDecisions {
-                    DecisionSheetView(batch: batch, draft: decisionDraft(for: batch.callId)) { answers in
-                        await submitDecisionAnswer(request: batch.callId, answers: answers)
-                    } onApproveUpdate: {
-                        await submitDecisionAnswer(request: $0, answers: nil)
-                    }
+                    DecisionSheetView(
+                        batch: batch, draft: decisionDraft(for: batch.callId),
+                        onSubmit: { sendDecisionAnswers($0, to: batch.callId) },
+                        onApproveUpdate: { await approveUpdate($0) })
                 }
             }
             .onChange(
@@ -861,7 +863,7 @@ public struct ChatView: View {
         let key = retryKey ?? UUID().uuidString
         // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
         // the conversation compacts it is drawn waiting.
-        let showsAtOnce = mode == .prompt && retryKey == nil && startsTurnNow && !trimmed.hasPrefix("/")
+        let showsAtOnce = retryKey == nil && showsSendsAtOnce && !trimmed.hasPrefix("/")
         if viewModel.anchorHasNewer {
             appState.exitAnchorMode(conversation: conversationId)
         }
@@ -924,12 +926,13 @@ public struct ChatView: View {
         guard !trimmed.isEmpty, !isSendingQuickPrompt else { return }
         isSendingQuickPrompt = true
         defer { isSendingQuickPrompt = false }
-        await sendAlone(trimmed, retry: $quickPromptRetry, showsAtOnce: startsTurnNow)
+        await sendAlone(trimmed, retry: $quickPromptRetry)
     }
 
     /// Sends `message` without touching what the person is typing in the composer: a message from there that is still on
     /// its way does not hold it back.
-    private func sendAlone(_ message: String, retry: Binding<RetryKey>, showsAtOnce: Bool) async {
+    private func sendAlone(_ message: String, retry: Binding<RetryKey>) async {
+        let showsAtOnce = showsSendsAtOnce
         appState.exitAnchorMode(conversation: conversationId)
         sendError = nil
         let seq = viewModel.latestSeq
@@ -954,7 +957,7 @@ public struct ChatView: View {
         guard !isSendingContinue else { return }
         isSendingContinue = true
         defer { isSendingContinue = false }
-        await sendAlone(L10n.t("common.continue"), retry: $continueRetry, showsAtOnce: false)
+        await sendAlone(L10n.t("common.continue"), retry: $continueRetry)
     }
 
     private func decisionDraft(for callId: String) -> Binding<DecisionDraft> {
@@ -963,12 +966,69 @@ public struct ChatView: View {
             get: { viewModel.decisionDraft(for: callId) }, set: { viewModel.decisionDraft = $0 })
     }
 
-    /// Sends structured answers, or starts the update an update card asks for (nil); returns the error for the sheet.
-    private func submitDecisionAnswer(request: String, answers: [AnsweredItem]?) async -> String? {
+    /// Sends the answers to a card, whose sheet closes meanwhile: they show in the conversation as a message does. The card
+    /// comes back with them if they did not go. False when they cannot be sent now.
+    private func sendDecisionAnswers(_ answers: [AnsweredItem], to request: String) -> Bool {
+        guard appState.connectionStatus == .connected else {
+            errorHapticTick += 1
+            viewModel.decisionDraft?.notSent = L10n.t("error.notConnected")
+            return false
+        }
+        let key = UUID().uuidString
+        // An answer to a turn that runs is that turn's to take in: no message of its own.
+        let startsTurn = viewModel.sendStartsTurn && !viewModel.anchorHasNewer
         if viewModel.anchorHasNewer { appState.exitAnchorMode(conversation: conversationId) }
+        sendError = nil
+        viewModel.decisionDraft?.notSent = nil
+        (submittingDecisionCallId, isDecisionSheetClosing) = (request, showDecisionSheet)
+        viewModel.answeringCallId = request
+        if startsTurn { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
+        sendHapticTick += 1
+        scrollToBottomTick += 1
+        isSending = true
+        Task {
+            defer { isSending = false }
+            let result = await appState.sendCommand(
+                conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
+            viewModel.removeSending(key: key)
+            if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
+            guard let reason = result.failure else { return }
+            errorHapticTick += 1
+            if submittingDecisionCallId == request { submittingDecisionCallId = nil }
+            guard viewModel.decisionDraft?.callId == request else { return sendError = reason }
+            viewModel.decisionDraft?.notSent = reason
+            // One sheet at a time: while the card's own still slides away, it opens again once that is done.
+            if !isDecisionSheetClosing { reopenDecisionSheet() }
+        }
+        return true
+    }
+
+    /// The card again, as it was filled in, with why its answers did not go. Not over what is being written, nor when the
+    /// card is gone: then the reason stands above the composer.
+    private func reopenDecisionSheet() {
+        guard let draft = viewModel.decisionDraft, let reason = draft.notSent else { return }
+        if activePendingDecisions?.callId == draft.callId && !isInputFocused {
+            showDecisionSheet = true
+        } else {
+            sendError = reason
+        }
+    }
+
+    private func decisionSheetClosed() {
+        if isDecisionSheetClosing {
+            isDecisionSheetClosing = false
+            reopenDecisionSheet()
+        } else {
+            // Put away by the person, who has read the reason.
+            viewModel.decisionDraft?.notSent = nil
+        }
+    }
+
+    /// The sheet waits for this one: an update may well not start, and that is said on the card.
+    private func approveUpdate(_ request: String) async -> String? {
         (isSending, inFlightDecisionCallId, sendError) = (true, request, nil)
         defer { (inFlightDecisionCallId, isSending) = (nil, false) }
-        let result = await appState.answerDecision(conversation: conversationId, request: request, answers: answers)
+        let result = await appState.startServerUpdate(request: request)
         if let reason = result.failure {
             errorHapticTick += 1
             if !showDecisionSheet { sendError = reason }
@@ -995,8 +1055,10 @@ public struct ChatView: View {
                 appState: appState, conversationId: conversationId, draftText: $draftText,
                 stagedAttachments: $stagedAttachments)
         }
+        viewModel.beginStopping()
         let key = UUID().uuidString
         let result = await appState.sendCommand(conversation: conversationId, command: .abort, key: key)
+        viewModel.stopAnswered(failed: result.failure != nil)
         // What was still waiting went with the run: back into the input, not lost.
         takeBack(appState.takeDropped(byStop: key))
         // Ended meanwhile, it needs no Stop any more, whatever became of this one.
