@@ -206,8 +206,8 @@ public final class TaskBoard {
         Row(task: tasks.first { $0.id == id }, suggestion: suggestions.first { $0.id == id })
     }
 
-    /// Waits until the list says something else of `id` than `row`: the server sends it a moment after it answered the
-    /// request that changed it. Not for longer than `limit`, should there be nothing to send.
+    /// Waits until the list says something else of `id` than `row`: the server sends it ahead of its answer to the
+    /// request that changed it, or a moment after. Not for longer than `limit`, should there be nothing to send.
     public func moved(_ id: String, from row: Row, within limit: Duration = .seconds(2)) async {
         let deadline = ContinuousClock.now + limit
         while self.row(id) == row, ContinuousClock.now < deadline, !Task.isCancelled {
