@@ -264,7 +264,7 @@ const stepsEntry = {
   expectingTools: true,
 } satisfies ProjectedEntry;
 // Results of maintenance calls as the server sends them: every field a receipt can carry is on one of these.
-const receiptCalls: readonly [string, unknown, string][] = [
+const receiptCalls: readonly [string, unknown, string, unknown?][] = [
   [
     "edit",
     {
@@ -280,9 +280,23 @@ const receiptCalls: readonly [string, unknown, string][] = [
   ["save_user_context", { content: "# Owner\n- Prefers short answers" }, JSON.stringify({ chars: 31 })],
   ["save_project", { id: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
   ["delete_action", { project: "acme-app", name: "review" }, JSON.stringify({ deleted: true })],
+  [
+    "save_schedule",
+    { id: "daily" },
+    JSON.stringify({ schedule: { id: "daily", name: "Daily PR check" } }),
+    {
+      for_person: {
+        changes: [
+          { field: "when", when: { from: { kind: "cron", cronExpr: "0 9 * * *" }, to: { kind: "cron", cronExpr: "0 10 * * *" } } },
+          { field: "delivery", from: "findings", to: "conversation" },
+          { field: "prompt", pieces: [{ removed: "List five.", added: "List three." }], more: 2 },
+        ],
+      },
+    },
+  ],
 ];
 const receiptEntries = receiptCalls.map(
-  ([toolName, args, output], at) =>
+  ([toolName, args, output, details], at) =>
     ({
       seq: 18 + at,
       id: `e-receipt-${at}`,
@@ -293,7 +307,7 @@ const receiptEntries = receiptCalls.map(
       isError: false,
       durationMs: 20,
       turnMs: 30_000 + at,
-      receipt: receiptOf(toolName, args, { text: output })!,
+      receipt: receiptOf(toolName, args, { text: output, details })!,
       output,
     }) satisfies ProjectedEntry,
 );

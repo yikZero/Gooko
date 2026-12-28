@@ -3,6 +3,7 @@
 // (`tool_result.receipt`), joined with what the same turn changed of the same thing before (`joinReceipts`); a client
 // words the last one of each thing.
 
+import type { ScheduleInfo } from "../protocol.ts";
 import { safeSlice } from "./message-format.ts";
 
 export type ReceiptKind = "profile" | "memory" | "project" | "action" | "action-delete" | "skill" | "skill-delete" | "schedule" | "schedule-delete";
@@ -16,7 +17,67 @@ export interface ReceiptPreview {
   readonly mode: "write" | "edit";
   readonly content?: string;
   readonly changes?: readonly ReceiptDiffChunk[];
+  /** How many changes there were beyond those in `changes`. */
+  readonly more?: number;
 }
+
+/** What of a thing changed; a client words it. */
+export type ReceiptField =
+  | "name"
+  | "enabled"
+  | "when"
+  | "firstCheck"
+  | "timezone"
+  | "description"
+  | "project"
+  | "assistant"
+  | "task"
+  | "delivery"
+  | "model"
+  | "thinking"
+  | "timeout"
+  | "notifyLimit"
+  | "timeSensitive"
+  | "prompt"
+  | "precheck"
+  | "body"
+  | "manualOnly"
+  | "profile"
+  | "replyLanguage"
+  | "title"
+  | "folders"
+  | "worktree"
+  | "base"
+  | "branchPrefix"
+  | "warmPool"
+  | "copyFiles"
+  | "setupScript"
+  | "archiveScript"
+  | "startScript"
+  | "env"
+  | "envValues"
+  | "instructions";
+
+/** When a scheduled task runs. */
+export type ReceiptWhen = Pick<ScheduleInfo, "kind" | "cronExpr" | "runAt" | "untilAt">;
+
+export interface ReceiptChange {
+  readonly field: ReceiptField;
+  /** The source folder it is about, in a project of several: its name, or its path when another has the same name. */
+  readonly folder?: string;
+  /** The value before (none: it was not set) and now (none: it was taken away); of a longer text only how it begins now. */
+  readonly from?: string;
+  readonly to?: string;
+  /** The same for `when`. */
+  readonly when?: { readonly from?: ReceiptWhen; readonly to: ReceiptWhen };
+  /** For a longer text that was there before: the pieces that changed, to show in place of `to`. */
+  readonly pieces?: readonly ReceiptDiffChunk[];
+  /** How many pieces there were beyond those in `pieces`. */
+  readonly more?: number;
+}
+
+/** Where the server's answer to a tool keeps what only the person sees: it is stored with the result, not sent to the model. */
+export const FOR_PERSON = "for_person";
 
 export interface ToolReceipt {
   /** The same for two calls that changed the same thing: a turn shows them as one. */
@@ -28,6 +89,8 @@ export interface ToolReceipt {
   readonly project?: string;
   readonly detail?: string;
   readonly preview?: ReceiptPreview;
+  /** What changed, field by field (src/receipt-changes.ts). Results from before 0.10.3 have none. */
+  readonly changes?: readonly ReceiptChange[];
 }
 
 const MAX_PREVIEW_CHARS = 1600;
@@ -87,7 +150,13 @@ function diffEditPair(oldRaw: string | undefined, newRaw: string | undefined): R
   };
 }
 
-function extractEditChanges(args: Record<string, unknown>): ReceiptDiffChunk[] {
+/** As many of the changes as a card shows, and how many it leaves out (`more` were left out already). */
+function firstChunks(chunks: readonly ReceiptDiffChunk[], more = 0): { readonly shown: readonly ReceiptDiffChunk[]; readonly more?: number } {
+  const left = more + Math.max(0, chunks.length - MAX_CHUNKS);
+  return { shown: chunks.slice(0, MAX_CHUNKS), ...(left ? { more: left } : {}) };
+}
+
+function extractEditPreview(args: Record<string, unknown>): ReceiptPreview | undefined {
   const chunks: ReceiptDiffChunk[] = [];
   if (Array.isArray(args.edits)) {
     for (const rawEdit of args.edits) {
@@ -103,7 +172,9 @@ function extractEditChanges(args: Record<string, unknown>): ReceiptDiffChunk[] {
     const chunk = diffEditPair(oldText, newText);
     if (chunk) chunks.push(chunk);
   }
-  return chunks.slice(0, MAX_CHUNKS);
+  if (chunks.length === 0) return undefined;
+  const { shown, ...more } = firstChunks(chunks);
+  return { mode: "edit", changes: shown, ...more };
 }
 
 function extractWritePreview(args: Record<string, unknown>): ReceiptPreview | undefined {
@@ -132,9 +203,17 @@ export const leavesReceipt = (toolName: string): boolean => RECEIPT_TOOLS.has(to
  * The receipt of one finished call, from its whole arguments and its result's whole text; none for a tool that keeps
  * nothing, a call that failed (the result says so, or its JSON carries an `error`) or one that changed nothing.
  */
-export function receiptOf(toolName: string, rawArgs: unknown, result: { readonly isError?: boolean; readonly text: string }): ToolReceipt | undefined {
-  const receipt = wholeReceiptOf(toolName, rawArgs, result);
-  if (!receipt) return undefined;
+export function receiptOf(
+  toolName: string,
+  rawArgs: unknown,
+  result: { readonly isError?: boolean; readonly text: string; readonly details?: unknown },
+): ToolReceipt | undefined {
+  const whole = wholeReceiptOf(toolName, rawArgs, result);
+  if (!whole) return undefined;
+  const changes = parseObject(parseObject(result.details)[FOR_PERSON]).changes as ReceiptChange[] | undefined;
+  // What changed says it better than the whole text, or a line about it.
+  const { preview: _preview, detail: _detail, ...bare } = whole;
+  const receipt: ToolReceipt = changes?.length ? { ...bare, changes } : whole;
   // Its words come from the arguments: cut, so a receipt never outgrows the entry it rides on (the preview is cut where it is made).
   const short = (text: string, max = MAX_NAME_CHARS) => (text.length > max ? clipText(text, max) : text);
   return {
@@ -165,8 +244,8 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       };
     }
     case "save_project": {
-      // `project`: a call from before the tools' own thing was always `id`.
-      const project = str(args.id) || str(args.project);
+      // `project`: a call from before the tools' own thing was always `id`. A new one's id is only in the answer.
+      const project = str(args.id) || str(args.project) || str(parsed?.id);
       if (!project) return undefined;
       if (Array.isArray(parsed?.changed) && parsed.changed.length === 0) return undefined;
       return {
@@ -185,14 +264,14 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       const kind = toolName === "save_action" ? "action" : "action-delete";
       return { key: `${kind}:${project}:${name}`, kind, target: `/${name}`, project };
     }
-    case "save_skill": {
-      const name = str(args.name);
-      if (!name) return undefined;
-      return { key: `skill:${name}`, kind: "skill", target: name, ...(typeof args.description === "string" ? { detail: args.description } : {}) };
-    }
+    case "save_skill":
     case "delete_skill": {
       const name = str(args.name);
-      return name ? { key: `skill-delete:${name}`, kind: "skill-delete", target: name } : undefined;
+      if (!name) return undefined;
+      const kind = toolName === "save_skill" ? "skill" : "skill-delete";
+      const detail = kind === "skill" && typeof args.description === "string" ? { detail: args.description } : {};
+      // An assistant's own and the shared one of a name are two skills.
+      return { key: `${kind}:${args.scope === "shared" ? "shared" : "assistant"}:${name}`, kind, target: name, ...detail };
     }
     case "save_schedule": {
       const schedule = parseObject(parsed?.schedule);
@@ -208,8 +287,7 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
     case "edit": {
       const path = extractMemoryPath(args.path);
       if (!path) return undefined;
-      const changes = toolName === "edit" ? extractEditChanges(args) : [];
-      const preview: ReceiptPreview | undefined = toolName === "write" ? extractWritePreview(args) : changes.length > 0 ? { mode: "edit", changes } : undefined;
+      const preview = toolName === "write" ? extractWritePreview(args) : extractEditPreview(args);
       return { key: `memory:${path}`, kind: "memory", target: path, ...(preview ? { preview } : {}) };
     }
     default:
@@ -221,10 +299,52 @@ function mergePreview(prev: ReceiptPreview | undefined, next: ReceiptPreview | u
   if (!next) return prev;
   if (!prev) return next;
   if (prev.mode === "edit" && next.mode === "edit") {
-    return { mode: "edit", changes: [...(prev.changes ?? []), ...(next.changes ?? [])].slice(0, MAX_CHUNKS) };
+    const { shown, ...more } = firstChunks([...(prev.changes ?? []), ...(next.changes ?? [])], (prev.more ?? 0) + (next.more ?? 0));
+    return { mode: "edit", changes: shown, ...more };
   }
   // A whole write replaces what was shown before it; an edit after a write shows only the edit.
   return next;
+}
+
+/** Whether `next` takes back what `prev` did to a text. */
+const takenBack = (prev: readonly ReceiptDiffChunk[], next: readonly ReceiptDiffChunk[]): boolean =>
+  prev.length === next.length && prev.every(({ removed, added }, at) => removed === next[at]!.added && added === next[at]!.removed);
+
+/** What two changes of one field come to, from before the first to after the second; none when it is as it was. */
+function mergeChange(prev: ReceiptChange, next: ReceiptChange): ReceiptChange | undefined {
+  const { field, folder, to } = next;
+  const about = { field, ...(folder !== undefined ? { folder } : {}) };
+  const now = to !== undefined ? { to } : {};
+  if (next.when) {
+    const from = prev.when?.from;
+    if (from && JSON.stringify(from) === JSON.stringify(next.when.to)) return undefined;
+    return { ...about, when: { ...(from ? { from } : {}), to: next.when.to } };
+  }
+  // Names, not a value: both calls' count.
+  if (field === "envValues") return { ...about, to: [...new Set([prev.to, to].flatMap((names) => names?.split(", ") ?? []))].join(", ") };
+  if (prev.pieces) {
+    const pieces = next.pieces ?? (to !== undefined ? [{ added: to }] : []);
+    const left = (prev.more ?? 0) + (next.more ?? 0);
+    if (!left && takenBack(prev.pieces, pieces)) return undefined;
+    const { shown, ...more } = firstChunks([...prev.pieces, ...pieces], left);
+    return { ...about, ...now, pieces: shown, ...more };
+  }
+  // There was nothing before the first call (a text without pieces, a value without `from`), or `from`.
+  return prev.from === to ? undefined : { ...about, ...(prev.from !== undefined ? { from: prev.from } : {}), ...now };
+}
+
+/** From what each field was before the first call to what it is after the last. */
+function mergeChanges(prev: readonly ReceiptChange[] | undefined, next: readonly ReceiptChange[] | undefined): readonly ReceiptChange[] | undefined {
+  if (!prev || !next) return next ?? prev;
+  const keyOf = ({ field, folder = "" }: ReceiptChange) => `${field}:${folder}`;
+  const fields = new Map(prev.map((change) => [keyOf(change), change]));
+  for (const change of next) {
+    const was = fields.get(keyOf(change));
+    const merged = was ? mergeChange(was, change) : change;
+    if (merged) fields.set(keyOf(change), merged);
+    else fields.delete(keyOf(change));
+  }
+  return [...fields.values()];
 }
 
 /**
@@ -234,14 +354,25 @@ function mergePreview(prev: ReceiptPreview | undefined, next: ReceiptPreview | u
 export function joinReceipts(prev: ToolReceipt | undefined, next: ToolReceipt): ToolReceipt {
   if (!prev) return next;
   const preview = mergePreview(prev.preview, next.preview);
-  return { ...prev, ...(next.detail ? { detail: next.detail } : {}), ...(preview ? { preview } : {}) };
+  const changes = mergeChanges(prev.changes, next.changes);
+  return { ...prev, ...(next.detail ? { detail: next.detail } : {}), ...(preview ? { preview } : {}), ...(changes ? { changes } : {}) };
 }
+
+/** Of a deletion's receipt: the key of what was saved and is gone with it. */
+export const deletedKey = ({ kind, key }: ToolReceipt): string | undefined => (kind.endsWith("-delete") ? key.replace("-delete:", ":") : undefined);
 
 /**
  * The receipts a turn shows, of its results' in order: one for each thing changed, at the place of its first call. The
- * last one given stands for them all: the server joined those before it (`joinReceipts`).
+ * last one given stands for them all: the server joined those before it (`joinReceipts`). Of something saved and then
+ * deleted only the deletion is left.
  */
 export function latestReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
   // A key set again keeps its place in a Map.
-  return [...new Map(receipts.map((receipt) => [receipt.key, receipt])).values()];
+  const latest = new Map<string, ToolReceipt>();
+  for (const receipt of receipts) {
+    const gone = deletedKey(receipt);
+    if (gone) latest.delete(gone);
+    latest.set(receipt.key, receipt);
+  }
+  return [...latest.values()];
 }

@@ -188,7 +188,8 @@ of asking a model.
   in `Dock.next` while a tap still answers them, `src/dock-next.ts`, and the apps show them in place of the to-do line), deduplicated tool images, nested tool call traces, each tool call's step label (the verb,
   what it acted on and what it risks, worked out from the whole arguments by `src/shared/tool-step.ts`),
   and what an entry takes from the entries before it: how long a tool call and a message's thinking
-  took (`src/shared/step-time.ts`), what a maintenance call changed for good (`src/shared/receipts.ts`, protocol `v13`)
+  took (`src/shared/step-time.ts`), what a maintenance call changed for good (`src/shared/receipts.ts`, protocol `v13`;
+  field by field for the card over it: `src/receipt-changes.ts` (of a project from the comparison the agent's answer is made of too, `src/projects/changes.ts`), kept in the result's `details.for_person`, which the model is not sent)
   what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
   `v14`)
   and what its turn has come to at it: how long it has taken (`turnMs`), its receipts joined and the calls a stop broke

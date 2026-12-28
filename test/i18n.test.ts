@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { formatMessage, matchLanguage, regionalLocale } from "../apps/desktop/src/i18nFormat.ts";
+import { formatMessage, hanWriting, matchLanguage, regionalLocale } from "../apps/desktop/src/i18nFormat.ts";
 
 const table = (lang: string) =>
   JSON.parse(readFileSync(new URL(`../apps/desktop/src/locales/${lang}.json`, import.meta.url), "utf8")) as Record<string, string>;
@@ -177,4 +177,13 @@ test("Chinese copy has no space between a Chinese name and the words around it, 
   assert.equal(formatMessage(zh, en, "chat.step.calls", { count: 3 }), "调用了 3 个工具");
   assert.equal(formatMessage(zh, en, "chat.step.done.read", { target: "预算.md" }), "读取 预算.md");
   assert.equal(formatMessage(en, en, "chat.fromAssistant", { name: "小夏" }), "From 小夏");
+});
+
+test("Han characters are written as in the interface language, else as in the system's languages", () => {
+  // English over Chinese: what the system would pick by itself is drawn smaller than in a Chinese interface.
+  assert.equal(hanWriting("en", ["en-SG", "zh-Hans-SG"]), "zh-Hans");
+  assert.equal(hanWriting("en", ["en-US", "zh-TW", "ja-JP"]), "zh-Hant");
+  assert.equal(hanWriting("en", ["en-US", "ja-JP", "zh-CN"]), "ja");
+  assert.equal(hanWriting("zh-CN", ["ja-JP"]), "zh-Hans");
+  assert.equal(hanWriting("en", ["not a tag", "en-US", "fr-FR"]), undefined);
 });

@@ -1,9 +1,8 @@
 // The words around routines: how a schedule reads, when a run is ("Tomorrow 09:45", "in 19 hr") and how it went.
 import { useCallback, useMemo } from "react";
-import type { ScheduleInfo } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { useRegionLocale, useT } from "../../i18n.ts";
-import { type CadenceLabels, describeCadence } from "../../routineCadence.ts";
+import { type CadenceFields, type CadenceLabels, describeCadence } from "../../routineCadence.ts";
 import type { RunOutcome } from "./schedule.ts";
 
 const DAY = 86_400_000;
@@ -27,7 +26,7 @@ export function useRoutineText() {
     }),
     [t],
   );
-  const cadence = useCallback((schedule: ScheduleInfo) => describeCadence(schedule, cadenceLabels, locale, system), [cadenceLabels, locale, system]);
+  const cadence = useCallback((schedule: CadenceFields) => describeCadence(schedule, cadenceLabels, locale, system), [cadenceLabels, locale, system]);
 
   const time = useMemo(() => {
     const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });

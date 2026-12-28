@@ -199,7 +199,7 @@ test("a call that failed or changed nothing leaves no receipt", (t) => {
   ]);
   const page = project(TEST_MAIN);
   for (const id of ["r1", "r2", "r3", "r4"]) assert.equal(resultOf(page.get(id)).receipt, undefined, id);
-  assert.deepEqual(resultOf(page.get("r5")).receipt, { key: "skill:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup" });
+  assert.deepEqual(resultOf(page.get("r5")).receipt, { key: "skill:assistant:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup" });
 });
 
 test("news of a background command after a tool's own output changes neither its receipt nor that it failed", (t) => {

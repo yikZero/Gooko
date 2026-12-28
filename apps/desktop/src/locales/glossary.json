@@ -138,7 +138,7 @@
     "dataExport": "Settings → Updates & about: exporting the person's own data as a ZIP",
     "project": "Project settings page and add-project dialog (Git, scripts, env vars, actions, secrets)",
     "queue": "Message queue panel above the composer while the assistant is busy",
-    "receipt": "Compact receipt pill under assistant replies showing background updates it saved",
+    "receipt": "Quiet line under assistant replies saying what it saved, and the hover card listing what changed (field labels, values)",
     "recovery": "Renderer crash recovery fallback screen",
     "routines": "Settings → Schedules: recurring or one-time background scheduled tasks",
     "row": "Status badge in a sidebar task row",

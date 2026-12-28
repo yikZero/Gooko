@@ -400,8 +400,13 @@ test("a follow-up is refused a task that is not there, not its person's, finishe
   assert.equal(store.listSchedules().length, 0, "nothing refused was saved");
   // "none" lets go of a task.
   const tied = (await save({ task: mine.id })) as { schedule: { id: string } };
-  await save({ id: tied.schedule.id, task: "none" });
+  const loose = (await save({ id: tied.schedule.id, task: "none" })) as { for_person: { changes: { field: string }[] } };
   assert.equal(store.scheduleTask(tied.schedule.id), undefined);
+  assert.deepEqual(
+    loose.for_person.changes.filter(({ field }) => field === "task"),
+    [{ field: "task", from: mine.id }],
+    "its person's card says so",
+  );
   watch.stop();
   store.close();
 });
