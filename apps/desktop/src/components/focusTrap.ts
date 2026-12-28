@@ -35,5 +35,8 @@ export function handleFocusTrapTab(e: KeyboardEvent, root: HTMLElement | null): 
 /** A dialog that owns the keyboard is open (one on its way out doesn't count). The drawer of a narrow page keeps
  *  the focus but leaves the app's shortcuts working, so it is not marked as one. The dialogs in
  *  `components/ui/Dialog.tsx`, the palette and the video player are marked `data-modal`; the lightbox `aria-modal`. */
-export const modalIsOpen = () =>
-  Boolean(document.querySelector("[data-modal]:not([data-ending-style]), [role='dialog'][aria-modal='true']:not([data-ending-style])"));
+export const modalIsOpen = () => openModal() !== undefined;
+
+/** The dialog on top. */
+export const openModal = (): Element | undefined =>
+  [...document.querySelectorAll("[data-modal]:not([data-ending-style]), [role='dialog'][aria-modal='true']:not([data-ending-style])")].at(-1);

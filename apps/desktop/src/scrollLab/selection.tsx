@@ -79,7 +79,45 @@ export const selectionScenarios = ({ root, view, history, mount, box, sleep, tru
       `${lost.length} of ${answers.length} missing: ${lost[0]?.textContent.slice(0, 80)}`,
     );
     truthy("the window's own words are not", !text.includes(label.textContent), "");
-    const chrome = [...box().querySelectorAll<HTMLElement>("time, button")].map((el) => getComputedStyle(el).userSelect);
+    const chrome = [...box().querySelectorAll<HTMLElement>("time, button:not([data-selectable])")].map((el) => getComputedStyle(el).userSelect);
     truthy("nor the times and buttons", chrome.length > 0 && chrome.every((value) => value === "none"), chrome.join(" "));
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.dataset.modal = "";
+    getSelection()!.collapse(answers.at(-1)!.firstChild, 0);
+    truthy("nothing behind an open dialog", all() === "", getSelection()!.toString().slice(0, 80));
+    dialog.remove();
+  },
+
+  /** What a message shows in a button (a file, a quote) is copied with the words around it. */
+  async copyWordsInButtons() {
+    await mount([
+      {
+        seq: 1,
+        id: "lab-1",
+        timestamp: Date.UTC(2026, 0, 5, 9),
+        kind: "user",
+        text: "See this.",
+        quote: { text: "the quoted words", seq: 1 },
+        files: [{ id: "file-1", name: "report.pdf", mediaType: "application/pdf", size: 1200 }],
+      } as ProjectedEntry,
+    ]);
+    getSelection()!.selectAllChildren(box());
+    const text = getSelection()!.toString();
+    for (const words of ["See this.", "the quoted words", "report.pdf"]) truthy(`${words} is in it`, text.includes(words), text);
+  },
+
+  /** A click beside the text drops the selection; a press on a scroll bar, to read on, keeps it. */
+  async scrollBarKeepsTheSelection() {
+    watchSelection();
+    const page = document.body.appendChild(document.createElement("div"));
+    page.style.cssText = "position: fixed; inset: 0 auto auto 0; width: 300px; height: 100px; overflow: auto";
+    page.innerHTML = '<p style="user-select: text; margin: 20px">Words</p><div style="height: 500px"></div>';
+    const press = (x: number) => page.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: x, clientY: 90 }));
+    getSelection()!.selectAllChildren(page.querySelector("p")!);
+    press(296);
+    truthy("kept by the scroll bar", getSelection()!.toString() === "Words", getSelection()!.toString());
+    press(100);
+    truthy("dropped beside the text", getSelection()!.isCollapsed, getSelection()!.toString());
+    page.remove();
   },
 });

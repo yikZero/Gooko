@@ -278,10 +278,11 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - **What can be selected.** As in a native app, dragging, a double click or ⌘A colors no part of the interface: titles, labels,
   hints, rows, times and states can't be selected (`body` in `base.css`). What a person may want to copy says so with
   `userSelect: "text"`: the conversation, code and changes, a preview, a path, a branch, a version, an address, an error.
-  Most of it already does, through what shows it: a field, `code`, `pre`, `role="alert"`, `Markdown`, `HoverCard`,
+  Most of it already does, through what shows it: a field, `code`, `pre`, `role="alert"`, `Markdown`, `HoverCard`, `EmptyState error`,
   `sharedStyles.mono`, `noteError`, `settingsStyles.errorText`. For the rest there is `sharedStyles.selectable`.
   When in doubt, let it be selected: words that can't be copied annoy more than a label that can.
-  `userSelect: "none"` is only for what is no words inside such text (line numbers, times); a button never can be.
+  `userSelect: "none"` is only for what is no words inside such text (line numbers, times). A button can't be selected, but
+  for one whose words belong to the text around it, a file or an error: `data-selectable`.
   Behind selected words is `--gooko-selection`, ink at some strength, not the system's blue.
 - A picture and a video open in one kind of dark viewer (`ImageLightbox`, `VideoViewer`): name on the left, close on the right,
   one bar at the bottom, all gone while the pointer rests (`useIdleChrome.ts`). Its pixels and bytes head the "···" menu. The

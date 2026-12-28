@@ -144,7 +144,13 @@ export function TurnEndLine({
   return (
     <div>
       {details ? (
-        <button type="button" {...stylex.props(styles.line, styles.lineButton, turnHeadMarker)} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <button
+          type="button"
+          data-selectable=""
+          {...stylex.props(styles.line, styles.lineButton, turnHeadMarker)}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
           {body}
         </button>
       ) : (
@@ -248,6 +254,5 @@ const styles = stylex.create({
     color: colors.muted,
     overflowWrap: "anywhere",
     whiteSpace: "pre-wrap",
-    userSelect: "text",
   },
 });
