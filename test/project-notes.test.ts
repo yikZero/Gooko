@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { saveAssistant } from "../src/assistant.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
 import { mainOf } from "../src/people.ts";
-import { ensureProjectsGit, getProjectDetail, loadProjects, projectCommitsSettled, projectNotesMeta, projectNotesPath, saveProject } from "../src/projects.ts";
+import {
+  ensureProjectsGit,
+  getProjectDetail,
+  loadProjects,
+  projectCommitsSettled,
+  projectNotesMeta,
+  projectNotesPath,
+  saveProject,
+  saveProjectNote,
+} from "../src/projects.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 test("note_project enforces ownership, role scope, line validation, secret guard, deduplication, and concurrency", async () => {
@@ -249,6 +258,44 @@ test("a note reaches the project's other sessions already under way, at their ne
   // Not the one that wrote it, one that will read the notes when it starts, nor a session of another project.
   for (const id of ["s-writer", "s-idle", "s-elsewhere"]) assert.deepEqual(notes(id), [], id);
   assert.deepEqual(changed, ["s-live"]);
+
+  // One that is replaced: a session that read the old one would go by it otherwise.
+  await handleGookoDialog(ctx, store.conversation("s-writer")!, "note_project", {
+    ...{ project, note: "The API mock needs port 4020 free.", replaces: "The API mock needs port 4010 free." },
+  });
+  assert.match(notes("s-live")[1]!, /4010 free\.\n.*4020 free\.$/);
   await projectCommitsSettled();
   store.close?.();
+});
+
+test("a note takes the place of the one it replaces, and never of one that says something else by now", async () => {
+  const home = testHome(scratch("project-notes-replace"));
+  const project = await saveProject(home, { userId: TEST_USER, path: scratch("replace-repo"), title: "Replace" });
+  const save = (note: string, replaces?: string) => saveProjectNote(home, project, note, replaces);
+  const path = save("Postgres listens on 5432.").path;
+  save("The mock needs port 4010.");
+  // As a person may have written it by hand: with a line that belongs to it.
+  writeFileSync(path, `${readFileSync(path, "utf8")}- 2026-01-02 Builds need Xcode 26.\n  Xcode 27 fails on the icons.\n`);
+  const facts = () =>
+    readFileSync(path, "utf8")
+      .split("\n")
+      .slice(2)
+      .map((line) => line.replace(/^- \d{4}-\d\d-\d\d /, "- "));
+
+  const { line } = save("Postgres listens on 5433.", "Postgres listens on 5432.");
+  assert.deepEqual(facts(), ["- Postgres listens on 5433.", "- The mock needs port 4010.", "- Builds need Xcode 26.", "  Xcode 27 fails on the icons.", ""]);
+  // Another session read the notes before that: what it wants to replace is gone, and the newer note stays.
+  const before = readFileSync(path, "utf8");
+  assert.throws(() => save("Postgres listens on 5434.", "Postgres listens on 5432."), zhError(/重新读/));
+  assert.throws(() => save("Builds need Xcode 27.", "Builds need Xcode 26."), zhError(/重新读/), "not the whole note: its second line would be lost unseen");
+  assert.equal(readFileSync(path, "utf8"), before);
+
+  // Named as it stands in the file, date and all; the indented line goes with it.
+  save("Builds need Xcode 27.", "- 2026-01-02 Builds need Xcode 26.\n  Xcode 27 fails on the icons.");
+  assert.deepEqual(facts(), ["- Postgres listens on 5433.", "- The mock needs port 4010.", "- Builds need Xcode 27.", ""]);
+  // Another note says it already: that one stays, once.
+  assert.equal(save("Postgres listens on 5433.", "The mock needs port 4010.").line, line);
+  assert.deepEqual(facts(), ["- Postgres listens on 5433.", "- Builds need Xcode 27.", ""]);
+  assert.equal(projectNotesMeta(home, project).count, 2);
+  await projectCommitsSettled();
 });
