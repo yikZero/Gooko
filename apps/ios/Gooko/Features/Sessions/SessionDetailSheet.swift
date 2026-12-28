@@ -20,6 +20,7 @@ public struct SessionDetailSheet: View {
     /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
     @State private var prFollow: Bool?
     @State private var prFollowBusy = false
+    @State private var showsMerge = false
 
     @State private var desk = TaskDesk()
     @State private var successHapticTick = 0
@@ -43,30 +44,26 @@ public struct SessionDetailSheet: View {
         NavigationStack {
             GookoForm {
                 Section {
-                    heading(pr)
+                    SessionHeading(
+                        conversation: conversation, pr: pr, isLoading: loadingInfo && info == nil)
                     if let errorMessage = problem.text {
                         ProblemText(errorMessage)
                     }
                     if let action {
-                        mainButton(action.title) {
+                        WideButton(title: action.title) {
                             dismiss()
                             onSendPrompt?(action.prompt)
                         }
+                        .disabled(actionBusy)
                     } else if canMerge {
-                        NavigationLink {
-                            mergePage
-                        } label: {
-                            mainLabel(L10n.t("session.detail.merge"))
-                        }
-                        .navigationLinkIndicatorVisibility(.hidden)
-                        .buttonStyle(.plain)
+                        WideButton(title: L10n.t("session.detail.merge")) { showsMerge = true }
                     }
                 }
                 setupSection
                 Section {
                     if action != nil, canMerge {
                         NavigationLink {
-                            mergePage
+                            mergePage(pr)
                         } label: {
                             Text(L10n.t("session.detail.merge")).font(GookoFont.body)
                         }
@@ -105,6 +102,7 @@ public struct SessionDetailSheet: View {
             .refreshable {
                 await loadOverview()
             }
+            .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -126,26 +124,6 @@ public struct SessionDetailSheet: View {
     }
 
     // MARK: - Parts
-
-    /// What the pull request is called (without one, the task), over one line of where it stands.
-    @ViewBuilder
-    private func heading(_ pr: SessionPullRequest?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(pr?.title ?? conversation.title)
-                .font(GookoFont.bodySemibold)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let pr {
-                Text(pr.status)
-                    .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .secondary)
-            } else if conversation.pr != nil, loadingInfo, info == nil {
-                SkeletonBar(width: 200, height: 13).padding(.vertical, 3)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
 
     private var taskMenu: some View {
         Menu {
@@ -177,27 +155,11 @@ public struct SessionDetailSheet: View {
         .disabled(!isConnected)
     }
 
-    private var mergePage: some View {
-        SessionMergeView(appState: appState, conversationId: conversation.id) {
+    private func mergePage(_ pr: SessionPullRequest?) -> some View {
+        SessionMergeView(appState: appState, conversation: conversation, pr: pr) {
             successHapticTick += 1
             await loadOverview()
         }
-    }
-
-    private func mainButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { mainLabel(title) }
-            .buttonStyle(.pressable)
-            .disabled(actionBusy)
-    }
-
-    /// The one thing to do next, in ink across the page.
-    private func mainLabel(_ title: String) -> some View {
-        Text(title)
-            .font(GookoFont.bodySemibold)
-            .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Color(uiColor: ChatPalette.composerActionFill), in: Capsule())
-            .contentShape(Capsule())
     }
 
     /// Its folder is being set up, or that failed.
@@ -397,6 +359,31 @@ public struct SessionDetailSheet: View {
         case "failed": L10n.t("session.setup.failed")
         default: raw
         }
+    }
+}
+
+/// What the pull request is called (without one, the task), over one line of its number and where it stands.
+struct SessionHeading: View {
+    let conversation: ConversationInfo
+    let pr: SessionPullRequest?
+    var isLoading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(pr?.title ?? conversation.title)
+                .font(GookoFont.bodySemibold)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let pr {
+                Text(pr.status)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .secondary)
+            } else if conversation.pr != nil, isLoading {
+                SkeletonBar(width: 200, height: 13).padding(.vertical, 3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

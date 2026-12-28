@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Merging a task's pull request, a page behind its details: how, whether the branch on GitHub goes with it, and the
-/// button that does it.
+/// Merging a task's pull request, a page behind its details: which one it is and where it stands, how it is merged,
+/// whether the branch on GitHub goes with it, and the button that does it.
 struct SessionMergeView: View {
     let appState: AppState
-    let conversationId: String
+    let conversation: ConversationInfo
+    let pr: SessionPullRequest?
     let onMerged: () async -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -28,6 +29,7 @@ struct SessionMergeView: View {
 
     var body: some View {
         GookoForm {
+            Section { SessionHeading(conversation: conversation, pr: pr) }
             Section {
                 Picker(L10n.t("session.detail.merge"), selection: $method) {
                     ForEach(Method.allCases, id: \.self) { Text($0.title).font(GookoFont.body) }
@@ -66,7 +68,7 @@ struct SessionMergeView: View {
             _ = try await appState.request(
                 method: .sessionsPrMerge,
                 params: [
-                    "id": .string(conversationId),
+                    "id": .string(conversation.id),
                     "method": .string(method.rawValue),
                     "deleteBranch": .bool(deletesBranch),
                 ],

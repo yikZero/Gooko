@@ -69,7 +69,17 @@ struct ProjectSessionsView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !item.unreadTaskIds.isEmpty {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        appState.markAllRead(conversations: item.unreadTaskIds)
+                    } label: {
+                        Image(systemName: "text.badge.checkmark")
+                    }
+                    .disabled(appState.connectionStatus != .connected)
+                    .accessibilityLabel(L10n.t("home.markAllRead"))
+                }
                 Button {
                     openNewTask(NewTaskSeed(project: project?.id))
                 } label: {

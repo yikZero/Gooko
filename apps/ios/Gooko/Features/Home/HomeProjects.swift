@@ -68,6 +68,8 @@ struct HomeProjectRow: View {
                 .font(GookoFont.body)
                 .imageScale(.large)
                 .foregroundStyle(.secondary)
+                // In the column of pictures, which stay as large as they are.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: AssistantRow.avatarSize)
                 .accessibilityHidden(true)
             Text(item.title)
