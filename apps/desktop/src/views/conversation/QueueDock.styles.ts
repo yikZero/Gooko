@@ -4,15 +4,18 @@ import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/th
 
 export const queueDockStyles = stylex.create({
   // Rows on the composer's gray shelf (`composerStyles.shelf`), which gives the room around them.
-  // As tall as a row, so a message alone and "editing" in its place are the same height.
   header: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
     minHeight: controlHeight.md,
-    paddingLeft: 8,
-    paddingRight: 6,
+    paddingLeft: 16,
+    paddingRight: 10,
+  },
+  // In the place of the rows: as tall as one, so opening a message that waits alone moves nothing.
+  headerEditing: {
+    minHeight: controlHeight.lg,
   },
   headerTitle: {
     fontSize: fontSize.body,
@@ -23,7 +26,7 @@ export const queueDockStyles = stylex.create({
   list: {
     display: "flex",
     flexDirection: "column",
-    paddingInline: 4,
+    paddingInline: 6,
     maxHeight: 216,
     overflowY: "auto",
     scrollbarWidth: "thin",
@@ -34,10 +37,11 @@ export const queueDockStyles = stylex.create({
     alignItems: "center",
     gap: 8,
     flexShrink: 0,
-    height: controlHeight.md,
-    paddingLeft: 4,
-    paddingRight: 2,
-    borderRadius: radii.sm,
+    height: controlHeight.lg,
+    // As much to the right of a button as over and under it.
+    paddingLeft: 10,
+    paddingRight: 4,
+    borderRadius: radii.md,
   },
   rowOwn: {
     backgroundColor: {
@@ -55,7 +59,7 @@ export const queueDockStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    paddingRight: 2,
+    paddingRight: 6,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.muted,

@@ -40,16 +40,13 @@ export const composerStyles = stylex.create({
     flexDirection: "column",
   },
   // What goes with the box (what waits to be sent, no account to answer with) sits on a quiet gray shelf: narrower than
-  // the card, behind its top edge, so the white card stays the one thing with a lift. It holds rows of 28 px, 6 px from
-  // the top and from the card, and each starts 8 px in: with this border, that is where the card's words start.
+  // the card, behind its top edge, so the white card stays the one thing with a lift. It holds rows of 32 px, 6 px from
+  // its edges and the card, whose words start 16 px in, as the card's own do from its edge.
   shelf: {
     marginInline: 8,
     marginBottom: -10,
     paddingTop: 6,
     paddingBottom: 16,
-    borderInlineWidth: 1,
-    borderInlineStyle: "solid",
-    borderInlineColor: "transparent",
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     backgroundColor: colors.composerTray,

@@ -26,9 +26,9 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    minHeight: controlHeight.md,
-    paddingLeft: 8,
-    paddingRight: 6,
+    minHeight: controlHeight.lg,
+    paddingLeft: 16,
+    paddingRight: 10,
   },
   text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.ink },
 });

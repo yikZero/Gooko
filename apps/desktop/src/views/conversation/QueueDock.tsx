@@ -1,6 +1,6 @@
 // Queue shelf inside the composer's gray shell: one quiet row per queued follow-up (one line of text, attachment chip,
 // and on hover edit / delete / send now / drag), then the ones still on their way to the agent (nothing to edit yet).
-// Every row starts where the words in the input box below start. One message alone has no title over it.
+// One message alone has no title over it.
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
@@ -151,7 +151,7 @@ export const QueueDock = memo(function QueueDock({
   return (
     <section aria-label={t("queue.regionLabel")}>
       {(editingId || count > 1) && (
-        <div {...stylex.props(styles.header)}>
+        <div {...stylex.props(styles.header, Boolean(editingId) && styles.headerEditing)}>
           <span {...stylex.props(styles.headerTitle)}>{editingId ? t("queue.editingTitle") : t("queue.title", { count })}</span>
           {onClearAll && !editingId && ownItems.length > 1 && (
             <IconButton size="sm" iconSize={14} icon={IconCrossMedium} label={t("queue.clearAll")} disabled={Boolean(busyItemId)} onClick={onClearAll} />
