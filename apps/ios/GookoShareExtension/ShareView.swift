@@ -9,7 +9,7 @@ struct ShareView: View {
 
     var body: some View {
         if place.coversScreen {
-            ShareCard(title: title, isReady: place.isReady, onClosed: close) { content }
+            ShareCard(title: title, isReady: place.isReady, onClosing: model.abandon, onClosed: close) { content }
         } else {
             VStack(spacing: 0) {
                 ShareHeader(title: title, onClose: close)

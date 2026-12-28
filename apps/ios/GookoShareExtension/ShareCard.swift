@@ -16,6 +16,8 @@ final class SharePlace {
 struct ShareCard<Content: View>: View {
     let title: String?
     let isReady: Bool
+    /// It starts to leave.
+    let onClosing: () -> Void
     let onClosed: () -> Void
     @ViewBuilder let content: Content
 
@@ -117,6 +119,7 @@ struct ShareCard<Content: View>: View {
 
     private func close() {
         guard isUp else { return }
+        onClosing()
         withAnimation(.snappy) {
             isLeaving = true
         } completion: {
