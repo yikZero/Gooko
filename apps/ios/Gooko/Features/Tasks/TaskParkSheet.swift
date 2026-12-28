@@ -83,16 +83,8 @@ struct TaskParkSheet: View {
         Button {
             park(date)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(GookoFont.body)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Text(TaskText.time(TaskParkTimes.millis(date)))
-                    .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
+            ValueRow(title: title, value: TaskText.time(TaskParkTimes.millis(date)))
+                .contentShape(Rectangle())
         }
     }
 

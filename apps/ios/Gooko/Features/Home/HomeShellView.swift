@@ -205,15 +205,7 @@ struct HomeShellView: View {
             Text(L10n.t("home.terminalBanner"))
                 .font(GookoFont.meta)
                 .foregroundStyle(.secondary)
-            Button(action: onOpenSettings) {
-                Text(L10n.t("home.repairAction"))
-                    .font(GookoFont.metaMedium)
-                    .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Color(uiColor: ChatPalette.composerActionFill))
-            .controlSize(.small)
+            PillButton(title: L10n.t("home.repairAction"), look: .ink, action: onOpenSettings)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)

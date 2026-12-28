@@ -45,25 +45,13 @@ struct NotificationSettingsView: View {
         GookoForm {
             if let errorText = problem.text {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(errorText)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
-                        Button(L10n.t("common.retry")) { Task { await askAgain() } }
-                            .font(GookoFont.metaMedium)
-                    }
+                    ProblemText(errorText) { Task { await askAgain() } }
                 }
             }
 
             if !loaded && loading && problem.text == nil {
                 Section {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.t("common.loading"))
-                            .font(GookoFont.secondary)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 24)
+                    LoadingRow()
                 }
             } else {
                 // Before the computer has said what it can send, it would read as not set up.
@@ -175,9 +163,7 @@ struct NotificationSettingsView: View {
             }
         } footer: {
             if let pushError = pm.lastError {
-                Text(pushError)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.primary)
+                ProblemText(pushError)
             } else if pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized,
                 let push = settings.push, push.enabled
             {
@@ -196,12 +182,7 @@ struct NotificationSettingsView: View {
 
     private func pushStatusRow(_ text: String, systemImage: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(GookoFont.body)
-                .foregroundStyle(.secondary)
-                .symbolVariant(.none)
-                .frame(width: 22, alignment: .center)
-                .accessibilityHidden(true)
+            RowIcon(systemImage: systemImage)
             Text(text)
                 .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
@@ -222,9 +203,7 @@ struct NotificationSettingsView: View {
                         Text($0).font(GookoFont.bodyDigits).tag($0)
                     }
                 } label: {
-                    Text(L10n.t("notify.quietStart"))
-                        .font(GookoFont.body)
-                        .frame(minHeight: 24)
+                    RowText(title: L10n.t("notify.quietStart"))
                 }
                 .disabled(!canInteract)
 
@@ -233,9 +212,7 @@ struct NotificationSettingsView: View {
                         Text($0).font(GookoFont.bodyDigits).tag($0)
                     }
                 } label: {
-                    Text(L10n.t("notify.quietEnd"))
-                        .font(GookoFont.body)
-                        .frame(minHeight: 24)
+                    RowText(title: L10n.t("notify.quietEnd"))
                 }
                 .disabled(!canInteract)
             }

@@ -109,9 +109,7 @@ struct NewTaskSheet: View {
                     }
 
                     if let errorText {
-                        Label(errorText, systemImage: "exclamationmark.circle")
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(errorText)
                             .padding(.horizontal, 20)
                     }
                 }
@@ -124,26 +122,9 @@ struct NewTaskSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheetClose(L10n.t("common.cancel"), busy: busy) { dismiss() }
             .safeAreaInset(edge: .bottom) {
-                let fill = Color(uiColor: ChatPalette.composerActionFill)
-                let label = Color(uiColor: ChatPalette.composerActionIcon)
-                Button {
+                WideButton(title: L10n.t("tasks.startAction"), busy: busy) {
                     Task { await submit() }
-                } label: {
-                    Group {
-                        if busy {
-                            ProgressView().tint(label)
-                        } else {
-                            Text(L10n.t("tasks.startAction"))
-                                .font(GookoFont.secondarySemibold)
-                                .foregroundStyle(canSubmit ? label : label.opacity(0.45))
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: GookoButton.sheetMinHeight)
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.glassProminent)
-                .tint(fill)
                 .disabled(!canSubmit)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)

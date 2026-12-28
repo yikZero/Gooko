@@ -7,7 +7,6 @@ struct ChatSecretRequestCard: View {
     let request: PendingSecretRequest
 
     @State private var value = ""
-    @State private var revealed = false
     @State private var scope: SecretScope
     @State private var overwriteMode = false
     @State private var busy = false
@@ -48,9 +47,7 @@ struct ChatSecretRequestCard: View {
             }
 
             if let errorMessage {
-                Text(errorMessage)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.primary)
+                ProblemText(errorMessage)
             }
         }
         .padding(14)
@@ -59,7 +56,7 @@ struct ChatSecretRequestCard: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
     }
 
     private var headerRow: some View {
@@ -89,13 +86,7 @@ struct ChatSecretRequestCard: View {
                             .truncationMode(.middle)
                     }
                     if request.existsInKeychain {
-                        Text(L10n.t("secrets.card.savedBadge"))
-                            .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                            .fixedSize()
+                        TagLabel(text: L10n.t("secrets.card.savedBadge"))
                     }
                 }
             }
@@ -157,50 +148,21 @@ struct ChatSecretRequestCard: View {
             routineToggle
 
             HStack(spacing: 8) {
-                Button {
+                PillButton(title: L10n.t("secrets.card.enterNew")) {
                     errorMessage = nil
                     overwriteMode = true
-                } label: {
-                    Text(L10n.t("secrets.card.enterNew"))
-                        .font(GookoFont.metaMedium)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: GookoButton.pillMinHeight)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -7)
                 .disabled(busy)
 
                 Spacer(minLength: 4)
 
-                Button {
+                PillButton(
+                    title: L10n.t("secrets.card.authorize"), systemImage: "checkmark.shield.fill", look: .ink,
+                    busy: busy
+                ) {
                     Task { await authorizeExisting() }
-                } label: {
-                    HStack(spacing: 5) {
-                        if busy {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Image(systemName: "checkmark.shield.fill")
-                                .font(GookoFont.badgeSemibold)
-                        }
-                        Text(L10n.t("secrets.card.authorize"))
-                            .font(GookoFont.metaMedium)
-                    }
-                    .foregroundStyle(Color(.systemBackground))
-                    .tint(Color(.systemBackground))
-                    .padding(.horizontal, 13)
-                    .frame(minHeight: GookoButton.pillMinHeight)
-                    .background(Color(uiColor: ChatPalette.composerActionFill), in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -7)
-                .disabled(busy || appState.connectionStatus != .connected)
+                .disabled(appState.connectionStatus != .connected)
             }
         }
     }
@@ -212,35 +174,13 @@ struct ChatSecretRequestCard: View {
                     .font(GookoFont.badgeMedium)
                     .foregroundStyle(.secondary)
 
-                Group {
-                    if revealed {
-                        TextField(L10n.t("secrets.card.valuePlaceholder"), text: $value)
-                    } else {
-                        SecureField(L10n.t("secrets.card.valuePlaceholder"), text: $value)
+                SecretValueField(placeholder: L10n.t("secrets.card.valuePlaceholder"), text: $value)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        if canSubmitValue {
+                            Task { await submitNewValue() }
+                        }
                     }
-                }
-                .font(GookoFont.secondaryMono)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit {
-                    if canSubmitValue {
-                        Task { await submitNewValue() }
-                    }
-                }
-
-                Button {
-                    revealed.toggle()
-                } label: {
-                    Image(systemName: revealed ? "eye.slash" : "eye")
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(-8)
-                .accessibilityLabel(revealed ? L10n.t("secrets.card.hideA11y") : L10n.t("secrets.card.showA11y"))
             }
             .padding(.horizontal, 12)
             .frame(height: 38)
@@ -267,44 +207,20 @@ struct ChatSecretRequestCard: View {
 
             HStack(spacing: 8) {
                 if request.existsInKeychain {
-                    Button(L10n.t("common.back")) {
+                    PillButton(title: L10n.t("common.back")) {
                         value = ""
                         errorMessage = nil
                         overwriteMode = false
                     }
-                    .font(GookoFont.metaMedium)
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.plain)
                     .disabled(busy)
                 }
 
                 Spacer(minLength: 4)
 
-                Button {
+                PillButton(title: L10n.t("common.submit"), look: .ink, busy: busy) {
                     Task { await submitNewValue() }
-                } label: {
-                    HStack(spacing: 5) {
-                        if busy {
-                            ProgressView()
-                                .controlSize(.mini)
-                        }
-                        Text(L10n.t("common.submit"))
-                            .font(GookoFont.metaMedium)
-                    }
-                    .foregroundStyle(Color(.systemBackground))
-                    .tint(Color(.systemBackground))
-                    .padding(.horizontal, 13)
-                    .frame(minHeight: GookoButton.pillMinHeight)
-                    .background(
-                        canSubmitValue ? Color(uiColor: ChatPalette.composerActionFill) : Color(.tertiaryLabel),
-                        in: Capsule()
-                    )
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -7)
-                .disabled(!canSubmitValue)
+                .disabled(!busy && !canSubmitValue)
             }
         }
     }

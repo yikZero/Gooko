@@ -10,42 +10,15 @@ struct ChatRoutineSecretNotice: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "key.fill")
-                .font(GookoFont.badgeMedium)
-                .foregroundStyle(AlertTone.waiting.color)
-            Text(errorMessage ?? L10n.t("secrets.routineNotice", notice.name, notice.secrets.joined(separator: ", ")))
-                .font(GookoFont.meta)
-                .foregroundStyle(errorMessage == nil ? Color.primary : Color.secondary)
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            Button {
-                Task { await allow() }
-            } label: {
-                HStack(spacing: 5) {
-                    if busy {
-                        ProgressView()
-                            .controlSize(.mini)
-                    }
-                    Text(L10n.t("secrets.routineAllow"))
-                        .font(GookoFont.metaMedium)
+        ComposerNotice(
+            systemImage: "key.fill",
+            text: errorMessage ?? L10n.t("secrets.routineNotice", notice.name, notice.secrets.joined(separator: ", ")),
+            actions: {
+                PillButton(title: L10n.t("secrets.routineAllow"), look: .ink, busy: busy) {
+                    Task { await allow() }
                 }
-                .foregroundStyle(Color(.systemBackground))
-                .tint(Color(.systemBackground))
-                .padding(.horizontal, 13)
-                .frame(minHeight: GookoButton.pillMinHeight)
-                .background(Color(uiColor: ChatPalette.composerActionFill), in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -7)
-            .disabled(busy || appState.connectionStatus != .connected)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 14)
+                .disabled(appState.connectionStatus != .connected)
+            })
     }
 
     private func allow() async {

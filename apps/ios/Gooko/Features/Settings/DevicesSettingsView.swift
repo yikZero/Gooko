@@ -41,15 +41,12 @@ struct DevicesSettingsView: View {
         GookoForm {
             if let errorText {
                 Section {
-                    Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
+                    ProblemText(errorText)
                 }
             }
             Section {
                 if loading && devices.isEmpty {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.t("common.loading")).font(GookoFont.secondary).foregroundStyle(.secondary)
-                    }
+                    LoadingRow()
                 }
                 ForEach(devices) { device in
                     row(device)
@@ -114,11 +111,7 @@ struct DevicesSettingsView: View {
 
     private func row(_ device: PairedDevice) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: ConnectionSettingsView.platformSymbol(device.platform))
-                .font(GookoFont.body)
-                .foregroundStyle(.secondary)
-                .frame(width: 22, alignment: .center)
-                .accessibilityHidden(true)
+            RowIcon(systemImage: ConnectionSettingsView.platformSymbol(device.platform))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(ConnectionSettingsView.friendlyDeviceName(device.name))
@@ -134,7 +127,7 @@ struct DevicesSettingsView: View {
                 }
                 HStack(spacing: 5) {
                     if device.online {
-                        Circle().fill(Color(uiColor: Palette.ok)).frame(width: 6, height: 6).accessibilityHidden(true)
+                        StatusDot(color: Color(uiColor: Palette.ok))
                     }
                     Text(status(device))
                 }
@@ -143,19 +136,13 @@ struct DevicesSettingsView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button {
+            IconButton(
+                systemImage: "pencil", label: L10n.t("settings.renameDevice.title"), font: GookoFont.secondary
+            ) {
                 renameDraft = ConnectionSettingsView.friendlyDeviceName(device.name)
                 renaming = device
-            } label: {
-                Image(systemName: "pencil")
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
             .disabled(!canAct)
-            .accessibilityLabel(L10n.t("settings.renameDevice.title"))
             .accessibilityInputLabels([
                 L10n.t("settings.renameDevice.title"), ConnectionSettingsView.friendlyDeviceName(device.name),
             ])
@@ -254,7 +241,7 @@ private struct PairNewDeviceSheet: View {
                     }
                     .frame(width: 232, height: 232)
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary).multilineTextAlignment(.center)
+                        ProblemText(errorText).multilineTextAlignment(.center)
                     } else if link != nil {
                         Text(
                             expired
@@ -265,11 +252,7 @@ private struct PairNewDeviceSheet: View {
                         .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
                     }
                     if expired || errorText != nil {
-                        Button(L10n.t("devices.pairRefresh")) { Task { await generate() } }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                            .font(GookoFont.secondaryMedium)
-                            .disabled(loading)
+                        PillButton(title: L10n.t("devices.pairRefresh"), busy: loading) { Task { await generate() } }
                     } else if let link {
                         otherWays(link)
                     }

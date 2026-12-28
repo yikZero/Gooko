@@ -377,20 +377,9 @@ public struct ChatView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if !appState.presentedStatus.isTerminalError {
-                                Button {
+                                PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise") {
                                     appState.reconnectNow()
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "arrow.clockwise")
-                                        Text(L10n.t("common.retry"))
-                                    }
-                                    .font(GookoFont.metaMedium)
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.leading, 14)
@@ -417,7 +406,6 @@ public struct ChatView: View {
                         ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
                             if stopError != nil { stopError = nil } else { sendError = nil }
                         }
-                        .padding(.horizontal, 16)
                     }
                     if showsQueue {
                         ChatQueueDockView(

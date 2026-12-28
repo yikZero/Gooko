@@ -29,9 +29,6 @@ struct AlertDot: View {
     var size = AlertDot.size
 
     var body: some View {
-        Circle()
-            .fill(tone.color)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        StatusDot(color: tone.color, size: size)
     }
 }

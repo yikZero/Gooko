@@ -56,9 +56,7 @@ struct RoutinesView: View {
         let ended = all.filter { $0.hasEnded }
         GookoForm {
             if let errorMessage {
-                Text(errorMessage)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.primary)
+                ProblemText(errorMessage)
             }
             section(
                 all.filter { $0.enabled || $0.isRunning },
@@ -172,7 +170,7 @@ private struct RoutineDetailView: View {
                 .disabled(isRunning || runs == nil)
             } footer: {
                 if let errorMessage {
-                    Text(errorMessage).font(GookoFont.meta).foregroundStyle(.primary)
+                    ProblemText(errorMessage)
                 } else if routine.enabled && allPaused {
                     Text(L10n.t("routines.allPaused")).font(GookoFont.meta)
                 } else if routine.enabled, let upcoming = routine.upcoming, !upcoming.isEmpty {

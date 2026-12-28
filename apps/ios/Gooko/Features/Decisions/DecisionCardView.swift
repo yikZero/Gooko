@@ -160,16 +160,12 @@ public struct DecisionSheetView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                let actionFill = Color(uiColor: ChatPalette.composerActionFill)
-                let actionLabel = Color(uiColor: ChatPalette.composerActionIcon)
                 let canAdvance = draft.answer(to: currentQuestion) != nil
                 let canSubmit = !isSubmitting && allAnswered
 
                 VStack(spacing: 8) {
                     if let failure = updateError ?? draft.notSent {
-                        Text(failure)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(failure)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     HStack(spacing: 10) {
@@ -177,11 +173,7 @@ public struct DecisionSheetView: View {
                             Button {
                                 navigate(to: currentIndex - 1)
                             } label: {
-                                Text(L10n.t("decision.prev"))
-                                    .font(GookoFont.secondarySemibold)
-                                    .frame(minHeight: GookoButton.sheetMinHeight)
-                                    .padding(.horizontal, 14)
-                                    .contentShape(Capsule())
+                                SheetButtonLabel(title: L10n.t("decision.prev"))
                             }
                             .buttonStyle(.glass)
                             .disabled(isSubmitting)
@@ -191,52 +183,19 @@ public struct DecisionSheetView: View {
                         Button {
                             skipCurrentQuestion()
                         } label: {
-                            Text(isSkipped ? L10n.t("decision.skipped") : L10n.t("common.skip"))
-                                .font(GookoFont.secondarySemibold)
+                            SheetButtonLabel(title: isSkipped ? L10n.t("decision.skipped") : L10n.t("common.skip"))
                                 .foregroundStyle(isSkipped ? .primary : .secondary)
-                                .frame(minHeight: GookoButton.sheetMinHeight)
-                                .padding(.horizontal, 14)
-                                .contentShape(Capsule())
                         }
                         .buttonStyle(.glass)
                         .disabled(isSubmitting)
                         .accessibilityAddTraits(isSkipped ? .isSelected : [])
 
                         if currentIndex < batch.questions.count - 1 {
-                            Button {
-                                navigate(to: currentIndex + 1)
-                            } label: {
-                                Text(L10n.t("decision.next"))
-                                    .font(GookoFont.secondarySemibold)
-                                    .foregroundStyle(canAdvance ? actionLabel : actionLabel.opacity(0.45))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(minHeight: GookoButton.sheetMinHeight)
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(actionFill)
-                            .disabled(!canAdvance || isSubmitting)
+                            WideButton(title: L10n.t("decision.next")) { navigate(to: currentIndex + 1) }
+                                .disabled(!canAdvance || isSubmitting)
                         } else {
-                            Button {
-                                submitAll()
-                            } label: {
-                                Group {
-                                    if isSubmitting {
-                                        ProgressView()
-                                            .tint(actionLabel)
-                                    } else {
-                                        Text(L10n.t("decision.submit"))
-                                            .font(GookoFont.secondarySemibold)
-                                            .foregroundStyle(canSubmit ? actionLabel : actionLabel.opacity(0.45))
-                                    }
-                                }
-                                .frame(maxWidth: .infinity)
-                                .frame(minHeight: GookoButton.sheetMinHeight)
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(actionFill)
-                            .disabled(!canSubmit)
+                            WideButton(title: L10n.t("decision.submit"), busy: isSubmitting) { submitAll() }
+                                .disabled(!canSubmit)
                         }
                     }
                 }
@@ -267,57 +226,38 @@ public struct DecisionSheetView: View {
         .presentationDragIndicator(.visible)
     }
 
-    @ViewBuilder
     private func approvalControls(for question: AskQuestion) -> some View {
-        let choice = draft.approval(of: question)
         HStack(spacing: 10) {
-            Button {
-                draft.approve(true, question)
-                selectionTick += 1
-            } label: {
-                Label(
-                    L10n.t("decision.approve"),
-                    systemImage: choice == true ? "checkmark.circle.fill" : "checkmark.circle"
-                )
+            approvalButton(L10n.t("decision.approve"), icon: "checkmark.circle", approves: true, question)
+            approvalButton(L10n.t("decision.decline"), icon: "xmark.circle", approves: false, question)
+        }
+    }
+
+    private func approvalButton(
+        _ title: String, icon: String, approves: Bool, _ question: AskQuestion
+    ) -> some View {
+        let isChosen = draft.approval(of: question) == approves
+        return Button {
+            draft.approve(approves, question)
+            selectionTick += 1
+        } label: {
+            Label(title, systemImage: isChosen ? "\(icon).fill" : icon)
                 .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
                 .background(
-                    choice == true ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
+                    isChosen ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
                     in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(choice == true ? Color.primary.opacity(0.45) : .clear, lineWidth: 1.5)
+                        .strokeBorder(isChosen ? Color.primary.opacity(0.45) : .clear, lineWidth: 1.5)
                 )
-            }
-            .buttonStyle(.pressable)
-            .disabled(isSubmitting)
-            .accessibilityAddTraits(choice == true ? .isSelected : [])
-
-            Button {
-                draft.approve(false, question)
-                selectionTick += 1
-            } label: {
-                Label(L10n.t("decision.decline"), systemImage: choice == false ? "xmark.circle.fill" : "xmark.circle")
-                    .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-                    .background(
-                        choice == false ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(choice == false ? Color.primary.opacity(0.45) : .clear, lineWidth: 1.5)
-                    )
-            }
-            .buttonStyle(.pressable)
-            .disabled(isSubmitting)
-            .accessibilityAddTraits(choice == false ? .isSelected : [])
         }
+        .buttonStyle(.pressable)
+        .disabled(isSubmitting)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -343,14 +283,14 @@ public struct DecisionSheetView: View {
                                             .font(GookoFont.secondaryMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: true, vertical: false)
-                                        recommendedBadge(isSelected: isSelected)
+                                        TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
                                     }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(option.title)
                                             .font(GookoFont.secondaryMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                        recommendedBadge(isSelected: isSelected)
+                                        TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
                                     }
                                 }
                             } else {
@@ -386,19 +326,6 @@ public struct DecisionSheetView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-    }
-
-    private func recommendedBadge(isSelected: Bool) -> some View {
-        Text(L10n.t("decision.recommended"))
-            .font(GookoFont.badgeMedium)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                isSelected ? Color(.secondarySystemBackground) : Color(.tertiarySystemFill),
-                in: Capsule()
-            )
-            .fixedSize()
     }
 
     private func selectionIcon(selected: Bool, multi: Bool) -> String {

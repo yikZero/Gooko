@@ -496,6 +496,12 @@ for (const path of activeFiles) {
     if (/\.(?:ultraThin|thin|regular|thick|ultraThick)Material\b|\bMaterial\.bar\b/.test(line)) {
       fail(`${path}:${idx + 1}: legacy SwiftUI Material blurs diverge from iOS 26 Liquid Glass; use .glassEffect(.regular, in: ...) or .buttonStyle(.glass)`);
     }
+    if (!path.startsWith("apps/ios/Gooko/App/")) {
+      if (/\.glassProminent\b/.test(line)) {
+        fail(`${path}:${idx + 1}: a filled button drawn by hand; use WideButton (App/Controls.swift) or, in a toolbar, ConfirmButton (App/Interaction.swift)`);
+      }
+      if (/"common\.loading"/.test(line)) fail(`${path}:${idx + 1}: a loading row drawn by hand; use LoadingRow (App/ScreenLoading.swift)`);
+    }
     if (/\.presentationBackground\b/.test(line) && !/guard:\s*solid-sheet/.test(line)) {
       fail(`${path}:${idx + 1}: .presentationBackground overrides iOS 26 native Liquid Glass sheets; omit it or mark \`// guard: solid-sheet\``);
     }

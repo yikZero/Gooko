@@ -12,42 +12,14 @@ struct ChatMcpSignInNotice: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "key.fill")
-                .font(GookoFont.badgeMedium)
-                .foregroundStyle(AlertTone.waiting.color)
-                .accessibilityHidden(true)
-            Text(errorMessage ?? L10n.t(notice.resumes ? "mcp.signInOnMacResumes" : "mcp.signInOnMac", notice.server))
-                .font(GookoFont.meta)
-                .foregroundStyle(errorMessage == nil ? Color.primary : Color.secondary)
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            Button {
-                Task { await dismiss() }
-            } label: {
-                Group {
-                    if busy {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else {
-                        Image(systemName: "xmark")
-                            .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -10)
-            .disabled(busy || appState.connectionStatus != .connected)
-            .accessibilityLabel(L10n.t("mcp.signInLater"))
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 2)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 14)
+        ComposerNotice(
+            systemImage: "key.fill",
+            text: errorMessage ?? L10n.t(notice.resumes ? "mcp.signInOnMacResumes" : "mcp.signInOnMac", notice.server),
+            closeLabel: L10n.t("mcp.signInLater"), isClosing: busy,
+            onClose: { Task { await dismiss() } },
+            actions: {}
+        )
+        .disabled(appState.connectionStatus != .connected)
     }
 
     private func dismiss() async {

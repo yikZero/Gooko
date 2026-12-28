@@ -38,7 +38,7 @@ struct SessionMergeView: View {
             Section {
                 Toggle(L10n.t("session.detail.deleteBranch"), isOn: $deletesBranch).font(GookoFont.body)
                 if let errorText {
-                    Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
+                    ProblemText(errorText)
                 }
             }
         }

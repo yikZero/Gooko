@@ -17,15 +17,8 @@ struct ChatQuoteBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(L10n.t("composer.replyingToA11y", quote.line))
             if let onRemove {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark")
-                        .font(GookoFont.badgeMedium)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -6)
-                .accessibilityLabel(L10n.t("composer.removeQuoteA11y"))
+                IconButton(systemImage: "xmark", label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
+                    .padding(.vertical, -6)
             }
         }
         .foregroundStyle(.secondary)

@@ -14,13 +14,7 @@ struct AutomaticSettingsView: View {
         GookoForm {
             if let errorText = problem.text {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(errorText)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
-                        Button(L10n.t("common.retry")) { Task { await askAgain() } }
-                            .font(GookoFont.metaMedium)
-                    }
+                    ProblemText(errorText) { Task { await askAgain() } }
                 }
             }
 
@@ -28,22 +22,16 @@ struct AutomaticSettingsView: View {
                 Section {
                     rows(AutomaticSettings.Feature.memory)
                 } header: {
-                    settingsSectionHeader(L10n.t("automatic.memory"))
+                    gookoSectionHeader(L10n.t("automatic.memory"))
                 }
                 Section {
                     rows(AutomaticSettings.Feature.tasks)
                 } header: {
-                    settingsSectionHeader(L10n.t("automatic.tasks"))
+                    gookoSectionHeader(L10n.t("automatic.tasks"))
                 }
             } else if problem.text == nil {
                 Section {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.t("common.loading"))
-                            .font(GookoFont.secondary)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 24)
+                    LoadingRow()
                 }
             }
         }
@@ -62,18 +50,7 @@ struct AutomaticSettingsView: View {
                     set: { save(.init(feature: feature, isOn: $0)) }
                 )
             ) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(feature.title)
-                        .font(GookoFont.body)
-                        .foregroundStyle(.primary)
-                    if let hint = feature.hint {
-                        Text(hint)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(minHeight: 24)
+                RowText(title: feature.title, hint: feature.hint)
             }
             .disabled(!isConnected)
         }

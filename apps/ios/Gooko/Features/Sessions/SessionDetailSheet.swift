@@ -45,9 +45,7 @@ public struct SessionDetailSheet: View {
                 Section {
                     heading(pr)
                     if let errorMessage = problem.text {
-                        Text(errorMessage)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(errorMessage)
                     }
                     if let action {
                         mainButton(action.title) {
@@ -216,9 +214,7 @@ public struct SessionDetailSheet: View {
                         .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
                 }
                 if let setupErr, !setupErr.isEmpty {
-                    Text(setupErr)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.primary)
+                    ProblemText(setupErr)
                 }
                 if conversation.setup == "failed" {
                     setupButton(L10n.t("session.detail.retrySetup"), .sessionsSetupRetry)
@@ -274,13 +270,7 @@ public struct SessionDetailSheet: View {
                 get: { prFollow ?? info?["prFollow"]?.boolValue ?? false },
                 set: { on in Task { await setPrFollow(on) } })
         ) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.t("session.detail.autoFollowUp"))
-                    .font(GookoFont.body)
-                Text(L10n.t("session.detail.autoFollowUpDesc"))
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
-            }
+            RowText(title: L10n.t("session.detail.autoFollowUp"), hint: L10n.t("session.detail.autoFollowUpDesc"))
         }
         .disabled(actionBusy || prFollowBusy || !isConnected)
     }
@@ -293,9 +283,7 @@ public struct SessionDetailSheet: View {
             if loadingDiff && changes.isEmpty {
                 infoRow(L10n.t("changes.title")) { SkeletonBar(width: 96, height: 13) }
             } else if changes.count == 2, changes.values.allSatisfy(\.files.isEmpty) {
-                infoRow(L10n.t("changes.title")) {
-                    Text(L10n.t("changes.none")).font(GookoFont.secondary).foregroundStyle(.secondary)
-                }
+                ValueRow(title: L10n.t("changes.title"), value: L10n.t("changes.none"))
             } else {
                 changesRow(.branch, title: L10n.t("changes.title"))
                 changesRow(.working, title: L10n.t("changes.uncommitted"))

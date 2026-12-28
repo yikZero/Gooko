@@ -31,7 +31,7 @@ struct ChatJobsPill: View {
             .buttonStyle(.plain)
             .padding(.vertical, -7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
             .sheet(isPresented: $showJobs) {
                 ChatJobsSheet(appState: appState, conversationId: conversationId)
@@ -59,9 +59,7 @@ private struct ChatJobsSheet: View {
         NavigationStack {
             List {
                 if let errorMessage = stopError ?? errorMessage {
-                    Text(errorMessage)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.primary)
+                    ProblemText(errorMessage)
                 }
                 ForEach(jobs ?? []) { job in
                     NavigationLink(value: job.id) { ChatJobRow(job: job) }
@@ -213,7 +211,7 @@ private struct ChatJobDetail: View {
                         .font(GookoFont.body)
                         .disabled(stopping)
                 } footer: {
-                    if let errorMessage { Text(errorMessage).font(GookoFont.meta).foregroundStyle(.primary) }
+                    if let errorMessage { ProblemText(errorMessage) }
                 }
             }
         }

@@ -100,13 +100,8 @@ struct ChatHistorySheet: View {
                             .font(GookoFont.badgeMedium)
                             .foregroundStyle(.secondary)
                     }
-                    .font(GookoFont.metaMedium)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 30)
-                    .background(Color(.secondarySystemFill), in: Capsule())
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PillButtonStyle())
                 .accessibilityHint(L10n.t("chat.history.clearDayA11y"))
             }
             if let indexing = model.indexing {

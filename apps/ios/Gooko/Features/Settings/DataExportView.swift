@@ -43,10 +43,7 @@ struct DataExportView: View {
 
     private func filesToggle(_ bytes: Int64) -> some View {
         Toggle(isOn: $withFiles) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.t("export.withFiles")).font(GookoFont.body)
-                Text(FileSize.text(bytes)).font(GookoFont.secondary).foregroundStyle(.secondary)
-            }
+            RowText(title: L10n.t("export.withFiles"), hint: FileSize.text(bytes))
         }
     }
 

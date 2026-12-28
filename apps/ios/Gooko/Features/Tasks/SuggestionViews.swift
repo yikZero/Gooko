@@ -80,23 +80,12 @@ struct SuggestionAnswers: View {
 struct SuggestionRow: View {
     let suggestion: SuggestionInfo
     var who: String?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let second = [suggestion.why, suggestion.noticed, who].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        VStack(alignment: .leading, spacing: 3) {
-            Text(suggestion.title)
-                .font(GookoFont.bodyMedium)
-                .foregroundStyle(.primary)
-            if !second.isEmpty {
-                Text(second)
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        ListRowText(title: suggestion.title, line: second)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }
 
@@ -153,21 +142,21 @@ struct SuggestionDetailSheet: View {
                     }
                     // A refusal is said here, where the person is looking.
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
+                        ProblemText(errorText)
                     }
                     HStack(spacing: 10) {
                         if suggestion.asked == true {
                             Button {
                                 send(.suggestionsDismiss, ["id": .string(opened.id)])
                             } label: {
-                                answerLabel(L10n.t("tasks.remove"))
+                                SheetButtonLabel(title: L10n.t("tasks.remove"))
                             }
                             .buttonStyle(.glass)
                         } else {
                             Menu {
                                 SuggestionAnswers(suggestion: suggestion) { send(.suggestionsDismiss, $0) }
                             } label: {
-                                answerLabel(L10n.t("tasks.suggestion.dismiss"))
+                                SheetButtonLabel(title: L10n.t("tasks.suggestion.dismiss"))
                             }
                             .buttonStyle(.glass)
                         }
@@ -197,13 +186,6 @@ struct SuggestionDetailSheet: View {
         .onChange(of: appState.suggestions.contains { $0.id == opened.id }) { _, waiting in
             if !waiting && !busy { dismiss() }
         }
-    }
-
-    private func answerLabel(_ title: String) -> some View {
-        Text(title)
-            .font(GookoFont.secondarySemibold)
-            .padding(.horizontal, 8)
-            .frame(minHeight: GookoButton.sheetMinHeight)
     }
 
     @ViewBuilder

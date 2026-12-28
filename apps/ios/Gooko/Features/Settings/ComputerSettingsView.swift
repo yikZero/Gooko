@@ -13,17 +13,17 @@ struct ComputerSettingsView: View {
         let isConnected = appState.connectionStatus == .connected
         GookoForm {
             Section {
-                valueRow(
-                    L10n.t("settings.connection.status"), appState.connectionStatus.displayLabel,
+                ValueRow(
+                    title: L10n.t("settings.connection.status"), value: appState.connectionStatus.displayLabel,
                     color: appState.connectionStatus.alert?.ink)
                 if isConnected, let kind = appState.activeRouteKind {
-                    valueRow(
-                        L10n.t("settings.connection.route"),
-                        appState.rttMs.map { L10n.t("settings.connection.routeSpeed", kind.displayName, $0) }
+                    ValueRow(
+                        title: L10n.t("settings.connection.route"),
+                        value: appState.rttMs.map { L10n.t("settings.connection.routeSpeed", kind.displayName, $0) }
                             ?? kind.displayName)
                 }
                 if let user = appState.selfInfo?.user {
-                    valueRow(L10n.t("settings.signedInAs"), user.name)
+                    ValueRow(title: L10n.t("settings.signedInAs"), value: user.name)
                 }
                 if !appState.connectionStatus.isTerminalError {
                     Button(L10n.t("settings.reconnect")) {
@@ -38,15 +38,15 @@ struct ComputerSettingsView: View {
                 NavigationLink {
                     CandidateURLsView(appState: appState)
                 } label: {
-                    label(L10n.t("settings.candidateUrls"))
+                    RowText(title: L10n.t("settings.candidateUrls"))
                 }
                 NavigationLink {
                     DiagnosticsLogView(logs: appState.diagnosticsLog)
                 } label: {
-                    label(L10n.t("settings.diagnosticsLogs"))
+                    RowText(title: L10n.t("settings.diagnosticsLogs"))
                 }
                 if proxyLoaded {
-                    valueRow(L10n.t("settings.httpProxy"), proxyURL ?? L10n.t("settings.httpProxyDirect"))
+                    ValueRow(title: L10n.t("settings.httpProxy"), value: proxyURL ?? L10n.t("settings.httpProxyDirect"))
                 }
             }
 
@@ -74,25 +74,6 @@ struct ComputerSettingsView: View {
             guard let snapshot = try? await appState.request(method: .settingsGet) else { return }
             proxyURL = snapshot["httpProxy"]?.stringValue
             proxyLoaded = true
-        }
-    }
-
-    private func label(_ title: String) -> some View {
-        Text(title)
-            .font(GookoFont.body)
-            .foregroundStyle(.primary)
-            .frame(minHeight: 24)
-    }
-
-    private func valueRow(_ title: String, _ value: String, color: Color? = nil) -> some View {
-        LabeledContent {
-            Text(value)
-                .font(GookoFont.secondaryDigits)
-                .foregroundStyle(color ?? .secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        } label: {
-            label(title)
         }
     }
 }
@@ -133,7 +114,7 @@ private struct CandidateURLsView: View {
                         }
                     }
                 } header: {
-                    settingsSectionHeader(L10n.t("settings.urls.current"))
+                    gookoSectionHeader(L10n.t("settings.urls.current"))
                 }
 
                 Section {
@@ -151,12 +132,10 @@ private struct CandidateURLsView: View {
                         .disabled(newURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if let urlError {
-                        Text(urlError)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(urlError)
                     }
                 } header: {
-                    settingsSectionHeader(L10n.t("settings.urls.addSection"))
+                    gookoSectionHeader(L10n.t("settings.urls.addSection"))
                 }
 
                 Section {
@@ -165,7 +144,7 @@ private struct CandidateURLsView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
-                    settingsSectionHeader(L10n.t("settings.fingerprint"))
+                    gookoSectionHeader(L10n.t("settings.fingerprint"))
                 }
             }
         }

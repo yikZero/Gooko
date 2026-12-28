@@ -93,9 +93,7 @@ public struct PairingView: View {
             }
 
             if let error = localError ?? appState.pairingError, !showCodeSheet {
-                Text(error)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.primary)
+                ProblemText(error)
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
                     .padding(.horizontal, 28)
@@ -104,24 +102,10 @@ public struct PairingView: View {
             Spacer()
 
             VStack(spacing: 8) {
-                let actionFill = Color(uiColor: ChatPalette.composerActionFill)
-                let actionLabel = Color(uiColor: ChatPalette.composerActionIcon)
-                Button {
+                WideButton(title: L10n.t("pairing.scanQR"), systemImage: "qrcode.viewfinder", hero: true) {
                     localError = nil
                     showScanner = true
-                } label: {
-                    Label(L10n.t("pairing.scanQR"), systemImage: "qrcode.viewfinder")
-                        .font(GookoFont.bodySemibold)
-                        .foregroundStyle(appState.isPairing ? actionLabel.opacity(0.45) : actionLabel)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .frame(minHeight: GookoButton.heroMinHeight)
-                        .contentShape(Capsule())
                 }
-                .buttonStyle(.glassProminent)
-                .tint(actionFill)
                 .disabled(appState.isPairing)
 
                 Button {
@@ -209,14 +193,7 @@ private struct PairingConfirmSheet: View {
                 // The name the link's address carries: a hint, not proof (the security code is the proof).
                 if let hostName {
                     Section {
-                        LabeledContent {
-                            Text(hostName)
-                                .font(GookoFont.secondary)
-                                .foregroundStyle(.secondary)
-                        } label: {
-                            Text(L10n.t("pairing.hostName"))
-                                .font(GookoFont.body)
-                        }
+                        ValueRow(title: L10n.t("pairing.hostName"), value: hostName)
                     }
                 }
                 Section {
@@ -246,22 +223,13 @@ private struct PairingConfirmSheet: View {
                             }
                         }
                     } label: {
-                        LabeledContent {
-                            Text("\(link.urls.count)")
-                                .font(GookoFont.secondaryDigits)
-                                .foregroundStyle(.secondary)
-                        } label: {
-                            Text(L10n.t("pairing.urlsSection"))
-                                .font(GookoFont.body)
-                        }
+                        ValueRow(title: L10n.t("pairing.urlsSection"), value: "\(link.urls.count)")
                     }
                 }
 
                 if let error {
                     Section {
-                        Text(error)
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.primary)
+                        ProblemText(error)
                     }
                 }
             }
@@ -274,28 +242,9 @@ private struct PairingConfirmSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                let actionFill = Color(uiColor: ChatPalette.composerActionFill)
-                let actionLabel = Color(uiColor: ChatPalette.composerActionIcon)
-                Button(action: onConfirm) {
-                    Group {
-                        if isPairing {
-                            ProgressView()
-                                .tint(actionLabel)
-                        } else {
-                            Text(L10n.t("pairing.confirmConnect"))
-                                .font(GookoFont.secondarySemibold)
-                                .foregroundStyle(actionLabel)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: GookoButton.sheetMinHeight)
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.glassProminent)
-                .tint(actionFill)
-                .disabled(isPairing)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
+                WideButton(title: L10n.t("pairing.confirmConnect"), busy: isPairing, action: onConfirm)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
             }
         }
         .presentationDetents([.medium, .large])

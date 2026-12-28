@@ -41,6 +41,19 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 
 ## Controls, Hit Targets, and Alignment
 
+- Look here before drawing one by hand. What is drawn a second time becomes one of these:
+
+  | For | Use |
+  | --- | --- |
+  | The main button of a sheet or page; one beside it | `WideButton`; `SheetButtonLabel` in `.buttonStyle(.glass)` (`App/Controls.swift`) |
+  | A small capsule in a row or card, gray or ink, with a spinner | `PillButton`, `PillButtonStyle` for other contents (`App/Controls.swift`) |
+  | A quiet icon to tap; a word on gray; a secret being typed | `IconButton`, `TagLabel`, `SecretValueField` (`App/Controls.swift`) |
+  | A line docked over the composer | `ComposerNotice` (`App/Controls.swift`) |
+  | A settings row: icon and name, name and hint, name and value | `SettingsRowLabel` (`RowIcon`), `RowText`, `ValueRow` (`App/Rows.swift`) |
+  | A row of a plain list: a name over one line about it | `ListRowText` (`App/Rows.swift`) |
+  | A dot beside a state's words | `StatusDot` (`App/Rows.swift`); what asks for the person: `AlertDot` |
+  | Loading, not loaded, what went wrong | `LoadingRow`, `LoadRetryRow`, `ProblemText` (`App/ScreenLoading.swift`) |
+
 - Use `GookoButton` (`apps/ios/Gooko/App/Interaction.swift`) for consistent heights: `heroMinHeight` (36pt in
   `.glassProminent`), `sheetMinHeight` (32pt in sheet action bars), `pillMinHeight` (30pt for inline capsules).
 - Every interactive control meets the 44×44pt accessibility floor: `.glass` / `.glassProminent` buttons add system
@@ -72,9 +85,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
   and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).
-  Running state uses `RunningSpinner`. Keep PR status calm via `PrStatusTag`
-  (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state word (only `failed` tints
-  it, amber).
+  Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size

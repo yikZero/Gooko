@@ -380,22 +380,10 @@ struct TaskRow: View {
     /// Whether every mark shows (`RowMarkView`), or only the one of a task that has stopped on the person: a list of what
     /// runs, or of new replies, says so once in its heading.
     var marked = true
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let large = dynamicTypeSize.isAccessibilitySize
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(task.title)
-                    .font(GookoFont.bodyMedium)
-                    .foregroundStyle(task.isDone ? .secondary : .primary)
-                if !line.isEmpty {
-                    Text(line)
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .lineLimit(large ? 2 : 1)
+            ListRowText(title: task.title, line: line, isDone: task.isDone)
             Spacer(minLength: 0)
             if task.isDone, let at = task.doneAt {
                 RelativeTimeText(millis: at)

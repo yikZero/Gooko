@@ -1,30 +1,5 @@
 import SwiftUI
 
-struct SettingsRowLabel: View {
-    let title: String
-    let systemImage: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(GookoFont.body)
-                .foregroundStyle(.secondary)
-                .symbolVariant(.none)
-                .frame(width: 22, alignment: .center)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(GookoFont.body)
-                .foregroundStyle(.primary)
-        }
-        // Snap PingFang SC's 23.8pt line height to an integer pt so iOS 26 insetGrouped cells never leave a 1px dark seam.
-        .frame(minHeight: 24)
-    }
-}
-
-func settingsSectionHeader(_ title: String) -> some View {
-    gookoSectionHeader(title)
-}
-
 /// Settings: the computer first, with everything about the connection behind it (`ComputerSettingsView`), then what Gooko
 /// does by itself, how this app looks, and what belongs to the person.
 public struct ConnectionSettingsView: View {
@@ -55,12 +30,7 @@ public struct ConnectionSettingsView: View {
                 ComputerSettingsView(appState: appState)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "desktopcomputer")
-                        .font(GookoFont.body)
-                        .foregroundStyle(.secondary)
-                        .symbolVariant(.none)
-                        .frame(width: 22, alignment: .center)
-                        .accessibilityHidden(true)
+                    RowIcon(systemImage: "desktopcomputer")
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Self.computerName(appState))
@@ -70,10 +40,7 @@ public struct ConnectionSettingsView: View {
                             .truncationMode(.middle)
 
                         HStack(spacing: 6) {
-                            Circle()
-                                .fill(statusColor)
-                                .frame(width: 6, height: 6)
-                                .accessibilityHidden(true)
+                            StatusDot(color: statusColor)
                             Text(appState.connectionStatus.displayLabel)
                                 .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
                         }
