@@ -35,7 +35,7 @@ extension AppState {
     /// The share sheet suggests the assistants written to.
     func noteAccepted(_ command: Command, in conversationId: String) {
         switch command {
-        case .prompt, .followUp: break
+        case .prompt, .steer, .followUp: break
         default: return
         }
         guard let conversation = conversations.homeAssistants.first(where: { $0.id == conversationId }) else { return }

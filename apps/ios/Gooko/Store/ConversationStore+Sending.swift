@@ -1,6 +1,6 @@
 import Foundation
 
-/// A message on its way (`ConversationViewModel.outgoing`, `ConversationViewModel.queueing`).
+/// A message on its way, or waiting for the model to read it (`ConversationViewModel.outgoing`, `.queueing`, `.steers`).
 public struct SendingMessage: Sendable, Equatable {
     public let key: String
     /// Where it waits, as the host will say (`HandoffMessage.mode`).
@@ -36,6 +36,23 @@ public struct SendingMessage: Sendable, Equatable {
             id: key, mode: mode, text: text, files: files, sender: sender, intent: nil, details: details,
             answers: answers, trigger: trigger, quote: quote, createdAt: 0)
     }
+
+    /// Words of the person's own: not an assistant's, Gooko's or the answer to a card.
+    var isOwnWords: Bool { sender == nil && trigger == nil && answers.isEmpty }
+
+    /// Whether the answer being given ends for it: only for words of the person's own (src/conversations.ts `now`).
+    var interrupts: Bool {
+        isOwnWords && text.split(maxSplits: 1, whereSeparator: \.isWhitespace).first != "/compact"
+    }
+}
+
+extension SendingMessage {
+    /// One of the agent's queue, under the key it was sent with: it stays the same row.
+    init(_ queued: QueuedMessage) {
+        self.init(
+            key: queued.id, mode: queued.mode, text: queued.text, files: queued.files ?? [], sender: queued.sender,
+            details: queued.details, trigger: queued.trigger, answers: queued.answers ?? [], quote: queued.quote)
+    }
 }
 
 extension ProjectedEntry {
@@ -55,14 +72,15 @@ extension ConversationViewModel {
         !state.isTurnGoing && outgoing.isEmpty && handoff.isEmpty
     }
 
-    /// Drawn from now on where the host will list it: at the tail when it starts a turn here, else in the dock, behind the
-    /// turn or the message that is there.
-    public func addSending(
-        key: String, text: String, files: [FileObject], quote: MessageQuote? = nil, answers: [AnsweredItem] = []
+    /// Drawn from now on where the host will list it: at the tail, or in the dock when it waits (`midTurn`:
+    /// `follow_up`) behind the turn or the message that is there.
+    func addSending(
+        key: String, text: String, files: [FileObject], quote: MessageQuote? = nil, answers: [AnsweredItem] = [],
+        midTurn: String = "steer"
     ) {
         sending.append(
             SendingMessage(
-                key: key, mode: sendStartsTurn ? "prompt" : "follow_up", text: text, files: files, answers: answers,
+                key: key, mode: sendStartsTurn ? "prompt" : midTurn, text: text, files: files, answers: answers,
                 quote: quote))
     }
 
@@ -94,9 +112,32 @@ extension ConversationViewModel {
         return waiting.filter { !there.contains($0.key) }
     }
 
-    /// What waits to be queued, as the dock shows it (the agent does not have it yet: nothing to edit), oldest first:
-    /// what the host holds, then this device's it has not listed yet.
-    var queueing: [QueuedMessage] {
+    /// Messages for the turn that goes on, which the model has not read yet: at the tail, as the messages they will be.
+    /// Oldest first.
+    var steers: [SendingMessage] {
+        (queue.filter(\.isSteer) + onTheirWay.filter(\.isSteer)).map(SendingMessage.init)
+    }
+
+    /// One of `steers` that its person can still take back: the agent has it, and it is theirs.
+    func ownSteer(rowId: String) -> QueuedMessage? {
+        queue.first { $0.isSteer && "sending-\($0.id)" == rowId && SendingMessage($0).isOwnWords }
+    }
+
+    /// The messages that wait for the turn to end, as the dock shows them.
+    var followUps: [QueuedMessage] { queue.filter { !$0.isSteer } }
+
+    /// What waits to be one of `followUps` (the agent does not have it yet: nothing to edit).
+    var queueing: [QueuedMessage] { onTheirWay.filter { !$0.isSteer } }
+
+    /// The agent's queue without what is in the conversation by now: the host tells of the two one after the other.
+    private var queue: [QueuedMessage] {
+        guard !queuedMessages.isEmpty else { return [] }
+        let stored = storedKeys
+        return queuedMessages.filter { !stored.contains($0.id) }
+    }
+
+    /// Bound for the agent's queue, oldest first: what the host holds, then this device's it has not listed yet.
+    private var onTheirWay: [QueuedMessage] {
         let mine = unlisted.filter { $0.mode != "prompt" }
         let there = mine.isEmpty ? [] : arrivedKeys
         return handoff.filter { $0.mode != "prompt" }.map(\.asQueued)
@@ -112,6 +153,8 @@ extension ConversationViewModel {
 
     /// The commands in the queue or the conversation by now: what sent them is not on its way any more.
     private var arrivedKeys: Set<String> {
-        Set(queuedMessages.map(\.id)).union(rawState.entries.compactMap(\.commandKey))
+        storedKeys.union(queuedMessages.map(\.id))
     }
+
+    private var storedKeys: Set<String> { Set(rawState.entries.compactMap(\.commandKey)) }
 }

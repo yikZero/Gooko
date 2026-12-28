@@ -8,6 +8,8 @@ public struct ClientSelfInfo: Codable, Sendable, Equatable {
     public let isLocal: Bool
     public let platform: DevicePlatform
     public var push: ClientPushStatus? = nil
+    /// What a message of theirs does while AI works: `steer` or `follow_up`. An older server names neither.
+    public var midTurn: String? = nil
 }
 
 /// The person a device belongs to (`welcome.self.user`, src/protocol.ts `UserInfo`).

@@ -185,13 +185,15 @@ public final class ChatQueueEditor {
         }
     }
 
-    public func deleteItem(
+    /// The message with its whole text, once it is out of the queue; nil when it is not: it was read by then, or another
+    /// change is on its way.
+    func deleteItem(
         _ item: QueuedMessage,
         appState: AppState,
         conversationId: String,
         draftText: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>
-    ) async -> String? {
+    ) async throws -> QueuedMessage? {
         guard item.sender == nil, busyItemId == nil else { return nil }
         busyItemId = item.id
         defer { busyItemId = nil }
@@ -200,16 +202,11 @@ public final class ChatQueueEditor {
                 appState: appState, conversationId: conversationId, draftText: draftText,
                 stagedAttachments: stagedAttachments)
         }
-        do {
-            let res = try await appState.updateQueue(
-                conversation: conversationId, .conversationsQueueDelete, itemId: item.id)
-            if res.alreadySent {
-                noticeMessage = L10n.t("queue.notice.alreadySent")
-            }
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
+        let res = try await appState.updateQueue(
+            conversation: conversationId, .conversationsQueueDelete, itemId: item.id)
+        guard res.alreadySent else { return res.removed?.first ?? item }
+        noticeMessage = L10n.t("queue.notice.alreadySent")
+        return nil
     }
 
     /// A Stop took these out of the queue: back into the composer, words and attachments, under what was there.
@@ -266,7 +263,9 @@ public final class ChatQueueEditor {
                 stagedAttachments: stagedAttachments)
         }
         do {
-            _ = try await appState.updateQueue(conversation: conversationId, .conversationsQueueClear)
+            // What the turn that goes on is to read is in the conversation, not in the dock that is cleared.
+            _ = try await appState.updateQueue(
+                conversation: conversationId, .conversationsQueueClear, keepSteer: true)
             return nil
         } catch {
             return error.localizedDescription

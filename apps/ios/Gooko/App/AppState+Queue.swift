@@ -7,11 +7,13 @@ public extension AppState {
         _ method: RpcMethod,
         itemId: String? = nil,
         text: String? = nil,
-        files: [FileObject]? = nil
+        files: [FileObject]? = nil,
+        keepSteer: Bool = false
     ) async throws -> UpdateQueueResponse {
         var params: [String: JSONValue] = [
             "id": .string(id)
         ]
+        if keepSteer { params["keepSteer"] = .bool(true) }
         if let itemId {
             params["itemId"] = .string(itemId)
         }
