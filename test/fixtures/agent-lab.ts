@@ -52,6 +52,7 @@ export async function agentLab(options: {
   readonly onExtensionError?: (error: string) => void;
   /** What the model costs, and how long its provider keeps a prompt cached, in seconds. */
   readonly model?: Pick<Model<string>, "cost" | "promptCache">;
+  readonly compactAt?: (contextWindow: number) => number;
   /** The conversation of an agent that is killed now: this one has what it had stored up to here. */
   readonly after?: { readonly file: string };
 }) {
@@ -152,6 +153,7 @@ export async function agentLab(options: {
     services,
     tools: {},
     goesOn: options.after !== undefined,
+    compactAt: options.compactAt,
     emit: (event) => events.push(event),
     onProblem: options.onProblem ?? ((error) => console.error(error)),
     skillsByHand: (loaded) => loaded,

@@ -9,8 +9,8 @@ import type { NewEntry } from "./transcript.ts";
 export interface BoundaryHost {
   readonly queue: MessageQueue;
   stopped(): boolean;
-  /** Notes sent during the turn go into the conversation. */
-  writeNotes(): void;
+  /** Notes sent during the turn go into the conversation. Resolves once they are stored, and all written before. */
+  writeNotes(): Promise<unknown>;
 }
 
 export class Boundaries {
@@ -64,8 +64,7 @@ export class Boundaries {
   async #ask(event: Parameters<ExtensionRunner["emitBoundary"]>[0]): Promise<boolean> {
     const said = await this.#core.tell((runner) => runner.emitBoundary(event, (drafts) => this.#preview(drafts as readonly NewEntry[])));
     for (const draft of said.entries) this.#core.write(draft as NewEntry);
-    this.#host.writeNotes();
-    await this.#core.written;
+    await this.#host.writeNotes();
     if (!said.continue || this.#host.stopped()) return false;
     if (this.#preview([]).canContinue) return true;
     this.#core.runner.emitError({
