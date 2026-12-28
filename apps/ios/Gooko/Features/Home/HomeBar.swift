@@ -21,7 +21,7 @@ struct HomeBar: View {
         pill.height + 7 + (bottomInset > 0 ? -edge : edge)
     }
 
-    private static let pill = CGSize(width: 66, height: 41)
+    private static let pill = CGSize(width: 66, height: 40)
     private static let gap: CGFloat = 20
     private static let step = pill.width + gap
     private static let touchRoom: CGFloat = 6

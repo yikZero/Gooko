@@ -29,6 +29,10 @@ struct HomeBarLens: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: LensControl, context: Context) -> CGSize? {
+        size
+    }
+
+    private var size: CGSize {
         CGSize(width: CGFloat(symbols.count - 1) * step + pill.width + 2 * inset, height: pill.height + 2 * inset)
     }
 
@@ -112,6 +116,12 @@ struct HomeBarLens: UIViewRepresentable {
 
         func select(_ index: Int) {
             if press == nil, selectedSegmentIndex != index { selectedSegmentIndex = index }
+        }
+
+        /// SwiftUI rounds it up by a point, and the glass is as tall as the control.
+        override var frame: CGRect {
+            get { super.frame }
+            set { super.frame = CGRect(origin: newValue.origin, size: bar.size) }
         }
 
         override var selectedSegmentIndex: Int { didSet { follow() } }
