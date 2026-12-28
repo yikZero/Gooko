@@ -20,6 +20,7 @@ import {
   IconSidebarSimpleRightWide,
   IconSquareBehindSquare1,
   IconTextEdit,
+  IconUser,
 } from "@/icons/central";
 import { colors, fontSize, layout, lineHeight, motion } from "@/theme/tokens.stylex";
 import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-ids.ts";
@@ -297,13 +298,22 @@ export const ConversationHeader = memo(function ConversationHeader({
     </Tooltip>
   );
 
+  const assistantChat = isLongTermId(id) && !readOnly;
   const detailsButton = (
     <Tooltip content={t("session.details")} shortcut="⌘\\" side="bottom">
-      <IconButton ref={detailsToggleRef} icon={IconSidebarSimpleRightWide} label={t("session.details")} title="" pressed={details} onClick={onToggleDetails} />
+      <IconButton
+        ref={detailsToggleRef}
+        // An assistant's panel is about who it is; a task's is about its work.
+        icon={assistantChat ? IconUser : IconSidebarSimpleRightWide}
+        label={t("session.details")}
+        title=""
+        pressed={details}
+        onClick={onToggleDetails}
+      />
     </Tooltip>
   );
 
-  if (isLongTermId(id) && !readOnly) {
+  if (assistantChat) {
     const assistantName = specialist?.name ?? (isMainId(id) ? own.name : pageTitleText);
     return (
       <header data-drag-region="" {...stylex.props(shellStyles.pageHead, collapsed && shellStyles.pageHeadCollapsed)}>
