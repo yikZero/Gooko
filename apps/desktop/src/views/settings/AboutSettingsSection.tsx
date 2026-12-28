@@ -10,7 +10,8 @@ import { Dot, type DotTone } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise } from "@/icons/central";
-import { colors, typography } from "@/theme/tokens.stylex";
+import { sharedStyles } from "@/theme/shared.styles";
+import { colors } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { checkForDesktopUpdate, useDesktopUpdate } from "../../desktopUpdate.ts";
@@ -30,7 +31,6 @@ import { checkTone, splitChecks } from "./settingsRules.ts";
 
 const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
-  detail: { userSelect: "text", fontFamily: typography.mono },
   hint: { userSelect: "text", color: colors.text },
   last: { marginTop: 32 },
 });
@@ -76,7 +76,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
             <CheckDot tone={tone} />
             {c.title}
           </b>
-          <small {...stylex.props(settingsStyles.labelDesc, local.detail)}>{c.detail}</small>
+          <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{c.detail}</small>
           {c.hint && <small {...stylex.props(settingsStyles.labelDesc, local.hint)}>{c.hint}</small>}
         </span>
       </div>

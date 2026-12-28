@@ -53,7 +53,7 @@ export function AssistantMemory({
   const [allNotes, setAllNotes] = useState(false);
   const notes = data?.notes ?? [];
   const files = data?.files ?? [];
-  if (error && !data) return <EmptyState bare title={t("settings.loadFailed")} text={errorText(error)} xstyle={[styles.empty, sharedStyles.selectable]} />;
+  if (error && !data) return <EmptyState bare title={t("settings.loadFailed")} error={errorText(error)} xstyle={styles.empty} />;
   if (!data) return null;
   if (notes.length === 0 && files.length === 0) return <EmptyState bare title={t("assistants.memoryEmpty", { name })} xstyle={styles.empty} />;
   const days = byDay(allNotes ? notes : notes.slice(0, NOTES_AT_FIRST));

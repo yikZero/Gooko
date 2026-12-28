@@ -23,7 +23,13 @@ export function QuotedPassage({ quote }: { quote: MessageQuote }) {
   );
   if (!seq || !jumpTo) return <div {...stylex.props(styles.line)}>{inner}</div>;
   return (
-    <button type="button" {...stylex.props(styles.line, styles.link)} aria-label={t("chat.quoteOpen", { text: quote.text })} onClick={() => jumpTo(seq)}>
+    <button
+      type="button"
+      data-selectable=""
+      {...stylex.props(styles.line, styles.link)}
+      aria-label={t("chat.quoteOpen", { text: quote.text })}
+      onClick={() => jumpTo(seq)}
+    >
       {inner}
     </button>
   );

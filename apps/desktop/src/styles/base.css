@@ -62,9 +62,14 @@
   body {
     user-select: none;
   }
-  button,
-  button * {
+  /* `data-selectable`: a button whose words belong to the text around it (a file, a quote, what went wrong). */
+  button:not([data-selectable]),
+  button:not([data-selectable]) * {
     user-select: none !important;
+  }
+  /* Also one that can be dragged, which the browser makes unselectable. */
+  button[data-selectable] {
+    user-select: inherit;
   }
   :where(input, textarea, [contenteditable="true"], code, pre, [role="alert"]) {
     user-select: text;

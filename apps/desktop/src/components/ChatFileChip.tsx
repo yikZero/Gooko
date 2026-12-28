@@ -85,7 +85,7 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
               {label ?? displayName}
             </span>
           ) : (
-            <button type="button" {...stylex.props(styles.chip, styles.chipBtn)} aria-busy={preview.busy} onClick={open}>
+            <button type="button" data-selectable="" {...stylex.props(styles.chip, styles.chipBtn)} aria-busy={preview.busy} onClick={open}>
               {glyph}
               <span {...stylex.props(styles.chipName)}>{displayName}</span>
               {bytes ? <span {...stylex.props(styles.chipSize)}>{formatBytes(bytes)}</span> : null}

@@ -8,6 +8,8 @@ import { withClass, type XStyle } from "./sx.ts";
 export type EmptyStateProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
   title: ReactNode;
   text?: ReactNode;
+  /** Why the list did not load, in place of `text`: words that can be selected. */
+  error?: ReactNode;
   action?: ReactNode;
   /** null: no icon tile, the title moves up. */
   icon?: GlyphSource;
@@ -19,7 +21,7 @@ export type EmptyStateProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
 };
 
 /** What a list or page says when there is nothing in it yet, and what to do about it. */
-export function EmptyState({ title, text, action, icon = IconFileText, bare, tall, className, xstyle, ...rest }: EmptyStateProps) {
+export function EmptyState({ title, text, error, action, icon = IconFileText, bare, tall, className, xstyle, ...rest }: EmptyStateProps) {
   const hasIcon = icon != null && icon !== false;
   return (
     <div {...rest} {...withClass(className, stylex.props(styles.root, bare ? styles.bare : styles.framed, tall && styles.tall, xstyle))}>
@@ -32,6 +34,7 @@ export function EmptyState({ title, text, action, icon = IconFileText, bare, tal
       )}
       <p {...stylex.props(styles.title, hasIcon && styles.titleAfterIcon)}>{title}</p>
       {text != null && text !== false && <p {...stylex.props(styles.text)}>{text}</p>}
+      {error != null && <p {...stylex.props(styles.text, styles.error)}>{error}</p>}
       {action != null && action !== false && <div {...stylex.props(styles.action)}>{action}</div>}
     </div>
   );
@@ -73,5 +76,6 @@ const styles = stylex.create({
   title: { maxWidth: "100%", margin: 0, fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
   titleAfterIcon: { marginTop: 16 },
   text: { maxWidth: 430, marginTop: 4, marginBottom: 0, marginInline: 0, color: colors.muted, textWrap: "balance", overflowWrap: "anywhere" },
+  error: { userSelect: "text" },
   action: { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 16 },
 });
