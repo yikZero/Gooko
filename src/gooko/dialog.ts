@@ -198,6 +198,8 @@ export async function handleGookoDialog(
           // Their own message started the turn (`personSaidThisTurn` already excludes `handover` and system/peer intents structurally).
           isBusy: (id) => ctx.host.isRunning(id) || ctx.store.conversation(id)?.status === "preparing",
           personStartedTurn: (id) => personSaidThisTurn(ctx.store, id) !== undefined,
+          // A question holds it, or a command that will start its next turn: it is not over.
+          goesOn: (own) => ctx.store.attention.hasBlocking(own.id) || ctx.jobs.awaited(own),
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>
             list === ownMain ? readIdentity(ctx.home, row.userId).name : (ownAssistants().find((a) => a.conversationId === list)?.name ?? list),

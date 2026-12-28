@@ -10,6 +10,7 @@
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
+import type { TaskStanding } from "../shared/task-standing.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
 import { attentionOf, DONE_BY_SERVER, parkDue, parkedOver, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
@@ -79,8 +80,14 @@ export interface TasksDeps {
 
 /** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
 const MARKS_OFF = { needsKind: null, needsText: null, proposedDone: false, doneNote: null, waitingOn: null, markedBy: null } satisfies TaskPatch;
+/** Whether a mark says why its work stopped. */
+const saysWhy = (task: Pick<TaskRow, "needsKind" | "proposedDone" | "waitingOn">): boolean => Boolean(task.needsKind || task.proposedDone || task.waitingOn);
 /** A park off: nobody set it aside, and nothing came back from one. */
 const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, parkOver: null, wokeAt: null } satisfies TaskPatch;
+
+/** A standing as the mark that says it. */
+const marksOf = ({ stands, line }: TaskStanding): TaskMarksInput =>
+  stands === "person" ? { needsKind: "review", needsText: line } : stands === "others" ? { waitingOn: line } : { proposedDone: true, doneNote: line };
 
 export const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -95,6 +102,8 @@ export class Tasks {
   readonly #seen = new Map<string, Map<string, { place: TaskPlace; shown: string }>>();
   /** Tasks their person moved since the last look (`changes`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
+  /** What the closing message of a turn that is about to end was read to say (`standingRead`), until the turn has ended. */
+  readonly #read = new Map<string, TaskStanding>();
   /** Tasks moved since the last look by something that told their person itself (`changes`). */
   readonly #told = new Set<string>();
 
@@ -164,7 +173,7 @@ export class Tasks {
       ...(input.needsKind === null ? { needsKind: null, needsText: null } : {}),
     };
     const left = { ...task, ...off };
-    const stopped = left.proposedDone || left.waitingOn || left.needsKind;
+    const stopped = saysWhy(left);
     return Object.keys(off).length && task.markedBy && !stopped ? { ...off, markedBy: null } : off;
   }
 
@@ -173,13 +182,28 @@ export class Tasks {
    * too: what is at work is on its person's list (who may write in a finished task is `send_to_session`'s to say).
    */
   turnStarted(id: string): void {
+    this.#read.delete(id);
     const task = this.#store.get(id);
     if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
     // Of what it was stopped on, the park covers no more: if it stops on the same again, that is new.
-    if (task.waitingOn || task.needsKind || task.proposedDone || task.parkOver !== null)
-      this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
+    if (saysWhy(task) || task.parkOver !== null) this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
+  }
+
+  /** Whether a task says nothing yet of why its session stops: no mark on it, open, and not set aside by its person. */
+  unsaid(id: string): boolean {
+    const task = this.#store.get(id);
+    return Boolean(task && !task.doneAt && !task.parkedAt && !saysWhy(task));
+  }
+
+  /**
+   * What a session's closing message says of whose move it is, when the session did not (extensions/task-standing.ts).
+   * It comes just before the turn is over: written on the task when it is (`turnEnded`). `undefined`: it holds no more.
+   */
+  standingRead(id: string, standing: TaskStanding | undefined): void {
+    if (standing) this.#read.set(id, standing);
+    else this.#read.delete(id);
   }
 
   /**
@@ -189,13 +213,18 @@ export class Tasks {
    * reviewers, the server seeing it merged) replaces it in turn, and the next turn clears it.
    * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
    * their message ends an older one: it holds, and the to-do comes back with it.
+   * With no such line and nothing else said, what its closing message was read to say (`standingRead`) is written the
+   * same way.
    */
-  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session", at = this.#now()): void {
+  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session"): void {
+    const read = this.#read.get(id);
+    this.#read.delete(id);
     const task = this.#store.get(id);
-    if (!todo || !task || task.doneAt) return;
+    const says = todo ? { stands: "person" as const, line: todo } : read && this.unsaid(id) ? read : undefined;
+    if (!says || !task || task.doneAt) return;
     const { parkedAt, parkUntil, parkNote } = task;
     const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
-    this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: todo }, by), ...saidLater }, at);
+    this.#store.update(id, { ...this.#marks(task, marksOf(says), by), ...saidLater }, this.#now());
     this.#changed();
   }
 

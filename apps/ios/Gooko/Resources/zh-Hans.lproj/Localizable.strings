@@ -845,9 +845,14 @@
 "tasks.state.queued" = "排队中";
 "tasks.state.handingBack" = "正在交回 %@";
 "tasks.state.checks" = "等检查完成";
+"tasks.state.pr" = "PR 待合并";
+"tasks.state.watching" = "等结果";
 "tasks.markDone" = "标为完成";
 "tasks.reopen" = "重新打开";
 "tasks.remove" = "移除";
+"tasks.section.waiting" = "等你";
+"tasks.section.finished" = "做完待看";
+"tasks.section.news" = "有新回复";
 "tasks.section.suggestions" = "建议";
 "tasks.suggestion.dismiss" = "忽略";
 "tasks.suggestion.irrelevant" = "不相关";
@@ -895,6 +900,7 @@
 "tasks.parkedEmpty" = "没有稍后再看的任务";
 "tasks.runningEmpty" = "没有进行中的任务";
 "tasks.parkedUntil" = "%@ 提醒";
+"tasks.nextCheck" = "%@ 再查";
 "tasks.park" = "稍后";
 "tasks.unpark" = "现在看";
 "tasks.parkTitle" = "什么时候再看";

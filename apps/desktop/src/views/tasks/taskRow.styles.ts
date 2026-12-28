@@ -1,5 +1,5 @@
-// The look of a row on the task page, shared by a task's row and a suggestion's: the mark, a title and one muted
-// line, what it is filed under at the end, and its buttons, which take that place while the pointer is on the row.
+// The look of a row on the task page, shared by a task's row and a suggestion's: a title and one muted
+// line, at the end what it is filed under and its mark, and its buttons, which take that place while the pointer is on the row.
 import * as stylex from "@stylexjs/stylex";
 import { colors, focusRing, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 
@@ -8,7 +8,7 @@ const NARROW = "@container tasks (max-width: 520px)";
 // ":has(:focus-visible)": focus reached by the keyboard, anywhere in the row (a click's focus does not count).
 
 export const rowStyles = stylex.create({
-  // The rows' text lines up with the page's title; their highlight runs 12 px past it on both sides.
+  // The rows' text lines up with the page's title and the headings, so nothing stands before it; their highlight runs 12 px past it on both sides.
   list: {
     display: "grid",
     gap: 2,
@@ -44,7 +44,6 @@ export const rowStyles = stylex.create({
     transitionTimingFunction: layout.ease,
   },
   mainOn: { backgroundColor: colors.hover },
-  markBox: { display: "flex", flex: "none", alignItems: "center", justifyContent: "center", width: 12, height: 20 },
   text: { display: "flex", flex: 1, flexDirection: "column", gap: 2, minWidth: 0 },
   title: {
     overflow: "hidden",
@@ -64,11 +63,24 @@ export const rowStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  // Always there, at least as wide as the buttons that take its place while the pointer is on the row.
-  meta: {
+  // Always there, at least as wide as the buttons that take its place while the pointer is on the row. The mark stands
+  // across from the second line, under the time, as in the sidebar.
+  end: {
+    display: "flex",
     flex: "none",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 2,
     minWidth: 76,
     maxWidth: { default: "40%", [NARROW]: "30%" },
+    // Hidden under the pointer while quick actions take its place.
+    opacity: { default: null, [stylex.when.ancestor(":hover")]: 0, [stylex.when.ancestor(":has(:focus-visible)")]: 1 },
+    transitionProperty: "opacity",
+    transitionDuration: motion.fast,
+  },
+  endAway: { opacity: 0 },
+  meta: {
+    maxWidth: "100%",
     overflow: "hidden",
     color: colors.muted,
     fontSize: fontSize.small,
@@ -78,12 +90,7 @@ export const rowStyles = stylex.create({
     textAlign: "end",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    // Hidden under the pointer while quick actions take its place.
-    opacity: { default: null, [stylex.when.ancestor(":hover")]: 0, [stylex.when.ancestor(":has(:focus-visible)")]: 1 },
-    transitionProperty: "opacity",
-    transitionDuration: motion.fast,
   },
-  metaAway: { opacity: 0 },
   actions: {
     position: "absolute",
     insetInlineEnd: 12,

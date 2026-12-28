@@ -1,4 +1,4 @@
-// A task row on the inbox page: its mark, title, one muted line, what it is filed under at the end, and under
+// A task row on the inbox page: its title, one muted line, at the end what it is filed under and its mark, and under
 // the pointer two buttons (done and later, or what fits a task set aside or done) beside its "…" menu.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
@@ -25,11 +25,12 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
 /**
  * The one mark of a row (`RowMark`), in the 16 px every list keeps for it: a dot when it asks for the person, a spinner
  * while it runs. The two dots differ in color alone, so `label` says it in words to a screen reader.
+ * `flush`: at the end of its room, where text above it ends there too.
  */
-export function RowMarkSlot({ mark, label }: { mark: RowMark | undefined; label?: string }) {
+export function RowMarkSlot({ mark, label, flush }: { mark: RowMark | undefined; label?: string; flush?: boolean }) {
   const said = mark && label ? { role: "img", "aria-label": label } : {};
   return (
-    <span {...stylex.props(styles.mark)} {...said}>
+    <span {...stylex.props(styles.mark, flush && styles.markFlush)} {...said}>
       {mark === "running" ? <Spinner size={12} /> : mark && <Dot tone={mark === "needs" ? "wait" : "new"} />}
     </span>
   );
@@ -74,9 +75,6 @@ export function TaskRow({
   return (
     <li {...stylex.props(stylex.defaultMarker(), rowStyles.row)}>
       <button type="button" data-inbox-row="" onClick={onOpen} {...stylex.props(rowStyles.main, held && rowStyles.mainOn)}>
-        <span {...stylex.props(rowStyles.markBox)}>
-          <RowMarkSlot mark={task.mark} />
-        </span>
         <span {...stylex.props(rowStyles.text)}>
           <span dir="auto" title={task.title} {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
             {task.title}
@@ -87,7 +85,10 @@ export function TaskRow({
             </span>
           )}
         </span>
-        {who && <span {...stylex.props(rowStyles.meta, held && rowStyles.metaAway)}>{who}</span>}
+        <span {...stylex.props(rowStyles.end, held && rowStyles.endAway)}>
+          {who && <span {...stylex.props(rowStyles.meta)}>{who}</span>}
+          {task.mark && <RowMarkSlot mark={task.mark} flush />}
+        </span>
       </button>
       <span {...stylex.props(rowStyles.actions, held && rowStyles.actionsOn)}>
         {done && onReopen && (
@@ -135,5 +136,6 @@ export function TaskRow({
 
 const styles = stylex.create({
   mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 16, height: 16, color: colors.muted },
+  markFlush: { justifyItems: "end" },
   tipWrap: { display: "inline-flex" },
 });

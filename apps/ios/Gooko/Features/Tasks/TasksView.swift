@@ -25,6 +25,8 @@ enum TaskText {
         case .preparing: L10n.t("tasks.state.preparing")
         case .jobs: L10n.t("tasks.state.jobs")
         case .checks: L10n.t("tasks.state.checks")
+        case .watching: L10n.t("tasks.state.watching")
+        case .pr: L10n.t("tasks.state.pr")
         case .handingBack: L10n.t("tasks.state.handingBack", listName)
         case .unknown: ""
         }
@@ -36,14 +38,17 @@ enum TaskText {
             ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
     }
 
-    /// The line under a task's title: its word, its line or both, then until when it is set aside.
+    /// The line under a task's title: its word, its line or both, then until when it is set aside, or when its follow-up
+    /// looks next.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
         let word = row.word.map { self.word($0, listName: listName) } ?? ""
         let line = row.line ?? ""
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
-        let until = row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) } ?? ""
-        return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
+        let when =
+            row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
+            ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) } ?? ""
+        return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another
@@ -62,6 +67,14 @@ enum TaskText {
         case .running: L10n.t("tasks.shelf.running")
         case .parked: L10n.t("tasks.shelf.parked")
         case .done: L10n.t("tasks.shelf.done")
+        }
+    }
+
+    static func zoneTitle(_ zone: TaskInbox.Zone) -> String {
+        switch zone {
+        case .waiting: L10n.t("tasks.section.waiting")
+        case .finished: L10n.t("tasks.section.finished")
+        case .news: L10n.t("tasks.section.news")
         }
     }
 
@@ -84,10 +97,11 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
-/// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
-/// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in
-/// the color of its `AlertTone` when the task has stopped on them.
+/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, new replies,
+/// then what waits to be started: what they asked to have noted, and the suggestions. The rest needs nothing from them:
+/// a row each at the end leads to what is running, set aside and done (`TaskShelfView`). Nothing here has a mark, as
+/// all of it asks for them; the line under a title says why, in the color of its `AlertTone` when the task has stopped
+/// on them.
 struct TasksView: View {
     @Bindable var appState: AppState
     let onOpen: (HomeRoute) -> Void
@@ -98,7 +112,7 @@ struct TasksView: View {
 
     var body: some View {
         let tasks = appState.tasks
-        let waiting = TaskInbox.waiting(tasks)
+        let sections = TaskInbox.sections(tasks)
         let asked = appState.suggestions.filter { $0.asked == true }
         let suggested = appState.suggestions.filter { $0.asked != true }
         let shownSuggestions = showAllSuggestions ? suggested : Array(suggested.prefix(TaskInbox.suggestionsShown))
@@ -107,14 +121,20 @@ struct TasksView: View {
             .filter { $0.0 == .done || $0.1 > 0 }
 
         List {
-            if !waiting.isEmpty {
+            ForEach(sections, id: \.zone) { section in
                 Section {
                     TaskRows(
-                        tasks: waiting, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
                         onOpen: onOpen)
+                } header: {
+                    // Only where there is more than one kind of thing to tell apart.
+                    if sections.count > 1 || !appState.suggestions.isEmpty {
+                        gookoListHeader(TaskText.zoneTitle(section.zone))
+                    }
                 }
                 .listSectionSeparator(.hidden)
-            } else if appState.suggestions.isEmpty {
+            }
+            if sections.isEmpty && appState.suggestions.isEmpty {
                 // A row, not over the list: what is running or set aside is still there to go to.
                 ContentUnavailableView {
                     Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")

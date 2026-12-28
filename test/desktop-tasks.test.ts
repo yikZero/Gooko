@@ -153,10 +153,11 @@ test("a mark says in words why it is there: the two dots differ only in color", 
   assert.equal(markWord(task("yours")), undefined);
 });
 
-test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {
+test("the For you list: running in one line, then what waits on you (stopped on you first), what is finished, new replies, each newest first; set aside and done apart", () => {
   const tasks = sent(
     task("news", { id: "news", updatedAt: 9 }),
     task("yours", { id: "yours-old", updatedAt: 1 }),
+    task("yours", { id: "ready", reason: "ready", updatedAt: 10 }),
     task("yours", { id: "yours-new", updatedAt: 8 }),
     task("blocked", { id: "blocked", updatedAt: 2 }),
     task("running", { id: "run-a", updatedAt: 3 }),
@@ -170,6 +171,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
     [
       ["waiting", ["blocked", "yours-new", "yours-old"]],
+      ["finished", ["ready"]],
       ["news", ["news"]],
     ],
   );
@@ -234,6 +236,11 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
   assert.equal(timeForDay("2026-12-18", new Date(2026, 11, 17, 23, 30)), "09:00");
 });
 
+test("a task a follow-up looks after says when it looks next", () => {
+  const line = rowText({ list: "main_u1", row: { word: "watching", next: 9 } }, t, say);
+  assert.equal(line, "Waiting for a result · Next check @9");
+});
+
 test("every word the server sends for a task has its text in both languages", () => {
   const words: Record<TaskWord, true> = {
     question: true,
@@ -250,6 +257,8 @@ test("every word the server sends for a task has its text in both languages", ()
     preparing: true,
     jobs: true,
     checks: true,
+    watching: true,
+    pr: true,
     handing_back: true,
   };
   for (const [language, messages] of Object.entries({ en, zhCN })) {

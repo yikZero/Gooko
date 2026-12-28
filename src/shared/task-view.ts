@@ -34,7 +34,7 @@ export function taskCountsOf(tasks: readonly TaskFacts[]): TaskCounts {
   return { waiting: tasks.filter((task) => task.attention === "blocked").length, news: tasks.filter((task) => task.attention === "news").length };
 }
 
-/** Its reason, or what keeps a running one busy, or that a quiet one waits for its checks. */
+/** Its reason, or what keeps a running one busy, or what a quiet one waits for. */
 function wordOf(task: TaskFacts): TaskWord {
   return (task.reason === "running" || task.reason === "idle") && task.activity ? task.activity : task.reason;
 }
@@ -47,7 +47,9 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
   const said = (line: string | undefined): TaskRowText => (line ? { line } : {});
   const either = (line: string | undefined): TaskRowText => (line ? { line } : { word });
   switch (task.reason) {
+    // That it is finished is the heading it is listed under: the line says what came out.
     case "ready":
+      return either(task.line);
     case "woke":
       return { word, ...said(task.line) };
     case "parked": {
@@ -58,7 +60,10 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
     // handing its result back): that says more than what the task is about.
     case "running":
       return word === "running" ? either(task.summary) : { word };
+    // Who or what it waits on was said, or the server sees it: a follow-up says when it looks next beside either.
     case "idle":
+      if (word === "watching") return { ...either(task.line), ...(task.nextCheck ? { next: task.nextCheck } : {}) };
+      if (word === "pr") return task.line ? { line: task.line } : { word, ...said(task.summary) };
       return word === "idle" ? said(task.line || task.summary) : { word };
     case "done":
       return said(task.doneNote || task.summary);
