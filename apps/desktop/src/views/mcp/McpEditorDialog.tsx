@@ -6,13 +6,13 @@ import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
-import { FoldChevron } from "@/components/ui/Fold";
+import { FoldBox } from "@/components/ui/FoldBox";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, controlHeight, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
+import { controlHeight } from "@/theme/tokens.stylex";
 import type { McpOAuthConfig } from "../../../../../src/protocol.ts";
 import type { GookoClient, McpExposure, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
@@ -289,77 +289,65 @@ export function McpEditorDialog({
         />
 
         {transport === "http" && !kvRows.some((r) => r.key.trim().toLowerCase() === "authorization") && (
-          <div {...stylex.props(styles.oauthWrap)}>
-            <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={oauthOpen} onClick={() => setOauthOpen((v) => !v)}>
-              <span>{t("mcp.oauthAdvanced")}</span>
-              <FoldChevron open={oauthOpen} down />
-            </button>
-            {oauthOpen && (
-              <div {...stylex.props(styles.oauthBody)}>
-                <div {...stylex.props(styles.oauthGrid)}>
-                  <TextField
-                    id="mcp-oauth-cid"
-                    label={t("mcp.oauthClientId")}
-                    inputXstyle={sharedStyles.mono}
-                    value={oauthClientId}
-                    onChange={(e) => setOauthClientId(e.target.value)}
-                    placeholder="1234567890.1234567890"
-                  />
-                  <TextField
-                    id="mcp-oauth-port"
-                    label={t("mcp.oauthCallbackPort")}
-                    inputXstyle={sharedStyles.mono}
-                    value={oauthCallbackPort}
-                    onChange={(e) => setOauthCallbackPort(e.target.value)}
-                    placeholder="8765"
-                  />
-                </div>
+          <FoldBox title={t("mcp.oauthAdvanced")} open={oauthOpen} onToggle={() => setOauthOpen((v) => !v)}>
+            <div {...stylex.props(styles.oauthBody)}>
+              <div {...stylex.props(styles.oauthGrid)}>
                 <TextField
-                  id="mcp-oauth-secret"
-                  label={t("mcp.oauthClientSecret")}
-                  type="password"
-                  autoComplete="off"
+                  id="mcp-oauth-cid"
+                  label={t("mcp.oauthClientId")}
                   inputXstyle={sharedStyles.mono}
-                  value={oauthSecret}
-                  onChange={(e) => setOauthSecret(e.target.value)}
-                  placeholder={oauth?.clientSecret ? t("mcp.valueReplaceHint") : ""}
+                  value={oauthClientId}
+                  onChange={(e) => setOauthClientId(e.target.value)}
+                  placeholder="1234567890.1234567890"
                 />
                 <TextField
-                  id="mcp-oauth-cb"
-                  label={t("mcp.oauthCallbackUrl")}
+                  id="mcp-oauth-port"
+                  label={t("mcp.oauthCallbackPort")}
                   inputXstyle={sharedStyles.mono}
-                  value={oauthCallbackUrl}
-                  onChange={(e) => setOauthCallbackUrl(e.target.value)}
-                  placeholder="http://localhost:8765/callback"
+                  value={oauthCallbackPort}
+                  onChange={(e) => setOauthCallbackPort(e.target.value)}
+                  placeholder="8765"
                 />
               </div>
-            )}
-          </div>
+              <TextField
+                id="mcp-oauth-secret"
+                label={t("mcp.oauthClientSecret")}
+                type="password"
+                autoComplete="off"
+                inputXstyle={sharedStyles.mono}
+                value={oauthSecret}
+                onChange={(e) => setOauthSecret(e.target.value)}
+                placeholder={oauth?.clientSecret ? t("mcp.valueReplaceHint") : ""}
+              />
+              <TextField
+                id="mcp-oauth-cb"
+                label={t("mcp.oauthCallbackUrl")}
+                inputXstyle={sharedStyles.mono}
+                value={oauthCallbackUrl}
+                onChange={(e) => setOauthCallbackUrl(e.target.value)}
+                placeholder="http://localhost:8765/callback"
+              />
+            </div>
+          </FoldBox>
         )}
 
         {/* How it loads and which conversations it reaches: the defaults suit most servers. */}
-        <div {...stylex.props(styles.oauthWrap)}>
-          <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
-            <span>{t("settings.advanced")}</span>
-            <FoldChevron open={advancedOpen} down />
-          </button>
-          {advancedOpen && (
-            <div {...stylex.props(styles.oauthBody)}>
-              <div {...stylex.props(styles.formGrid)}>
-                <Field label={t("mcp.exposure")}>
-                  {(control) => <Select {...control} value={exposure} options={exposureOptions} onChange={(v) => setExposure(v as McpExposure)} />}
-                </Field>
-                <Field label={t("mcp.scopeLabel")}>
-                  {(control) => (
-                    <fieldset {...control} {...stylex.props(styles.scopesInline)}>
-                      <ScopeToggle scopes={scopes} onChange={setScopes} />
-                    </fieldset>
-                  )}
-                </Field>
-              </div>
+        <FoldBox title={t("settings.advanced")} open={advancedOpen} onToggle={() => setAdvancedOpen((v) => !v)}>
+          <div {...stylex.props(styles.oauthBody)}>
+            <div {...stylex.props(styles.formGrid)}>
+              <Field label={t("mcp.exposure")}>
+                {(control) => <Select {...control} value={exposure} options={exposureOptions} onChange={(v) => setExposure(v as McpExposure)} />}
+              </Field>
+              <Field label={t("mcp.scopeLabel")}>
+                {(control) => (
+                  <fieldset {...control} {...stylex.props(styles.scopesInline)}>
+                    <ScopeToggle scopes={scopes} onChange={setScopes} />
+                  </fieldset>
+                )}
+              </Field>
             </div>
-          )}
-        </div>
+          </div>
+        </FoldBox>
       </form>
     </Dialog>
   );
@@ -385,35 +373,6 @@ const styles = stylex.create({
     margin: 0,
     padding: 0,
     borderWidth: 0,
-  },
-  oauthWrap: {
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairlineInset,
-    overflow: "hidden",
-  },
-  oauthToggle: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderWidth: 0,
-    borderRadius: {
-      default: null,
-      ":focus-visible": radii.md,
-    },
-    backgroundColor: "transparent",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    textAlign: "left",
-    outlineOffset: focusRing.inside,
   },
   oauthBody: {
     display: "flex",

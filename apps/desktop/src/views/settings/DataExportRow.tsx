@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CardRow, RowText } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog } from "@/components/ui/Dialog";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
@@ -40,13 +41,13 @@ export const useExportOffer = () => useQuery({ queryKey: settingsKeys.dataExport
 export function DataExportRowSkeleton() {
   return (
     <Loading>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
+      <CardRow roomy>
+        <RowText>
           <Skeleton width={56} height={12} line={20} />
           <Skeleton width={232} height={10} line={16} />
-        </span>
+        </RowText>
         <Skeleton width={48} height={28} radius={7} />
-      </div>
+      </CardRow>
     </Loading>
   );
 }
@@ -73,11 +74,8 @@ export function DataExportRow({ client, offer }: { client: GookoClient; offer: E
   };
 
   return (
-    <div {...stylex.props(settingsStyles.row)}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("dataExport.title")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("dataExport.hint")}</small>
-      </span>
+    <CardRow roomy>
+      <RowText title={t("dataExport.title")} description={t("dataExport.hint")} />
       <span {...stylex.props(settingsStyles.control)}>
         <Button size="sm" variant="secondary" loading={exporting} onClick={() => (offer.filesBytes > 0 ? setAsking(true) : start())}>
           {t("dataExport.action")}
@@ -106,6 +104,6 @@ export function DataExportRow({ client, offer }: { client: GookoClient; offer: E
           description={t("dataExport.filesSize", { size: formatBytes(offer.filesBytes) })}
         />
       </Dialog>
-    </div>
+    </CardRow>
   );
 }

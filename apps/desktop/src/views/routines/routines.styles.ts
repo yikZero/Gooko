@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, controlHeight, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
+import { colors, controlHeight, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 
 export const routineStyles = stylex.create({
   proStack: {
@@ -7,12 +7,6 @@ export const routineStyles = stylex.create({
     flexDirection: "column",
     gap: 20,
     marginTop: 12,
-  },
-  formRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 10,
-    flexWrap: "wrap",
   },
   formField: {
     display: "flex",
@@ -34,13 +28,7 @@ export const routineStyles = stylex.create({
     boxShadow: shadows.hairlineInset,
     backgroundColor: colors.tray,
   },
-  row: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-    paddingBlock: 10,
-    paddingInline: 12,
-  },
+  row: { alignItems: "flex-start" },
   // Level with the first line of controls, also when they wrap.
   rowLabel: {
     flexShrink: 0,
@@ -57,38 +45,7 @@ export const routineStyles = stylex.create({
     flex: 1,
     minWidth: 0,
   },
-  days: {
-    display: "flex",
-    flexBasis: "100%",
-    gap: 4,
-    margin: 0,
-    padding: 0,
-    borderWidth: 0,
-  },
-  day: {
-    minWidth: 36,
-    height: controlHeight.md,
-    paddingInline: 6,
-    borderWidth: 0,
-    borderRadius: radii.pill,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    boxShadow: shadows.hairlineInset,
-    color: colors.muted,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-  },
-  dayOn: {
-    backgroundColor: {
-      default: colors.button,
-      ":hover": colors.button,
-    },
-    boxShadow: "none",
-    color: colors.onButton,
-    fontWeight: 500,
-  },
+  days: { flexBasis: "100%" },
   labelRow: {
     display: "flex",
     alignItems: "center",
@@ -115,59 +72,10 @@ export const routineStyles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
   },
-  foldWrap: {
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairlineInset,
-    overflow: "hidden",
-  },
-  foldToggle: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    paddingBlock: 12,
-    paddingInline: 12,
-    borderWidth: 0,
-    borderRadius: {
-      default: null,
-      ":focus-visible": radii.md,
-    },
-    backgroundColor: "transparent",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    textAlign: "left",
-    outlineOffset: focusRing.inside,
-  },
-  // Rows like the card above.
-  foldBody: {
-    display: "flex",
-    flexDirection: "column",
-  },
+  foldHead: { paddingBlock: 12 },
   // Ended one-time routines, folded under the list.
   owners: { alignSelf: "flex-start", maxWidth: "100%" },
-  endedToggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 32,
-    paddingInline: 2,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    fontFamily: "inherit",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-  },
+  endedToggle: { minHeight: 32, paddingInline: 2 },
   endedCount: {
     color: colors.muted,
   },

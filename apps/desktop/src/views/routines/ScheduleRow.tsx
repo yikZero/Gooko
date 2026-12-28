@@ -2,7 +2,7 @@
 // is said in words; what went well, the exact times and its project wait for the pointer. The row opens the routine.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
-import { cardLine } from "@/components/ui/card.styles";
+import { CardRow } from "@/components/ui/Card";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -53,7 +53,7 @@ export function ScheduleRow({
   ].filter(Boolean);
   return (
     <ContextMenu aria-label={schedule.name} items={menu} onOpenChange={setMenuOpen}>
-      <li {...stylex.props(cardLine.row, styles.row, menuOpen && styles.menuOpen, selected && styles.selected)}>
+      <CardRow as="li" flush xstyle={[styles.row, menuOpen && styles.menuOpen, selected && styles.selected]}>
         <Tooltip
           disabled={menuOpen}
           content={
@@ -89,7 +89,7 @@ export function ScheduleRow({
             xstyle={styles.switch}
           />
         )}
-      </li>
+      </CardRow>
     </ContextMenu>
   );
 }

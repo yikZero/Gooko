@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu } from "@/components/ui/Menu";
@@ -12,6 +13,7 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge, IconSettingsGear2, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
+import { typography } from "@/theme/tokens.stylex";
 import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
@@ -195,8 +197,8 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
           }
         />
       ) : (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.projectListSection")}>
-          {projects.map((p, i) => (
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.projectListSection")}>
+          {projects.map((p) => (
             <ContextMenu
               key={p.id}
               aria-label={p.title}
@@ -205,28 +207,21 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                 { label: t("session.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => copyPath(p.path) },
               ]}
             >
-              <button
-                type="button"
-                {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider, settingsStyles.rowBtn)}
-                onClick={() => onSelectSection(`project:${p.id}`)}
-              >
+              <CardRow roomy onClick={() => onSelectSection(`project:${p.id}`)}>
                 <span {...stylex.props(settingsStyles.rowMain)}>
                   <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                     <Icon icon={IconFolder1} />
                   </span>
-                  <span {...stylex.props(settingsStyles.label)}>
-                    <b {...stylex.props(settingsStyles.labelTitle)}>{p.title}</b>
-                    <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{shortHome(p.path)}</small>
-                  </span>
+                  <RowText title={p.title} description={shortHome(p.path)} descriptionXstyle={sharedStyles.mono} />
                 </span>
                 <span {...stylex.props(settingsStyles.control)}>
                   {!p.git && <StatusText dot={false}>{t("project.folder")}</StatusText>}
                   <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
                 </span>
-              </button>
+              </CardRow>
             </ContextMenu>
           ))}
-        </section>
+        </Card>
       )}
 
       {/* A failed load shows with its retry, not inside the closed fold. */}
@@ -236,12 +231,9 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
           <CardSkeleton rows={2} label={t("chat.loading")} />
         ) : settings ? (
           <>
-            <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.worktreeSection")}>
-              <div {...stylex.props(settingsStyles.row)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.branchPrefix")}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.branchPrefixHint")}</small>
-                </span>
+            <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.worktreeSection")}>
+              <CardRow roomy>
+                <RowText title={t("settings.branchPrefix")} description={t("settings.branchPrefixHint")} />
                 <TextField
                   xstyle={settingsStyles.field}
                   inputXstyle={sharedStyles.mono}
@@ -256,12 +248,9 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) e.currentTarget.blur();
                   }}
                 />
-              </div>
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.worktreeRoot")}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.worktreeRootHint")}</small>
-                </span>
+              </CardRow>
+              <CardRow roomy>
+                <RowText title={t("settings.worktreeRoot")} description={t("settings.worktreeRootHint")} />
                 <TextField
                   xstyle={settingsStyles.field}
                   inputXstyle={sharedStyles.mono}
@@ -279,8 +268,8 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) e.currentTarget.blur();
                   }}
                 />
-              </div>
-            </section>
+              </CardRow>
+            </Card>
 
             <SettingsSectionHeader
               title={t("settings.browseRootsSection")}
@@ -315,16 +304,14 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                 }
               />
             ) : (
-              <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.browseRootsSection")}>
-                {settings.browseRoots.map((root, i) => (
-                  <div key={root} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+              <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.browseRootsSection")}>
+                {settings.browseRoots.map((root) => (
+                  <CardRow key={root} roomy>
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                         <Icon icon={IconFolder1} />
                       </span>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(sharedStyles.mono, settingsStyles.labelTitle)}>{shortHome(root)}</b>
-                      </span>
+                      <RowText title={shortHome(root)} titleXstyle={styles.path} />
                     </span>
                     {owner && (
                       <Tooltip content={t("settings.removeRoot", { path: shortHome(root) })} side="left">
@@ -338,11 +325,13 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                         />
                       </Tooltip>
                     )}
-                  </div>
+                  </CardRow>
                 ))}
                 {addingRoot && (
-                  <form
-                    {...stylex.props(settingsStyles.row, settings.browseRoots.length > 0 && settingsStyles.rowDivider, settingsStyles.inlineForm)}
+                  <CardRow
+                    as="form"
+                    roomy
+                    xstyle={settingsStyles.inlineForm}
                     onSubmit={addBrowseRoot}
                     onKeyDown={(e) => {
                       if (e.key === "Escape" && !addingRootBusy) {
@@ -384,9 +373,9 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                         {t("project.add")}
                       </Button>
                     </span>
-                  </form>
+                  </CardRow>
                 )}
-              </section>
+              </Card>
             )}
           </>
         ) : null}
@@ -394,3 +383,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
     </>
   );
 }
+
+const styles = stylex.create({
+  path: { userSelect: "text", fontFamily: typography.mono },
+});

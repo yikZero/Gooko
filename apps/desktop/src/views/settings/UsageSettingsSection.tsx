@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { PersonUsage, UsageAmount } from "../../../../../src/shared/rpc-results.ts";
 import { useT } from "../../i18n.ts";
@@ -56,7 +57,7 @@ export function UsageSettingsSection({ controller, loadError }: UsageSettingsSec
         <UsageSkeleton label={t("chat.loading")} />
       ) : snapshot ? (
         <>
-          <section {...stylex.props(settingsStyles.card, settingsStyles.headFirst, usageStyles.card)} aria-label={t("settings.usageRecent")}>
+          <Card as="section" flush xstyle={[settingsStyles.card, settingsStyles.headFirst, usageStyles.card]} aria-label={t("settings.usageRecent")}>
             <dl {...stylex.props(usageStyles.figures)}>
               <Figure label={t("settings.usageTodayTag")} value={format(snapshot.usage[metric])} />
               <Figure label={t("settings.usageRecent")} value={format(values.reduce((sum, n) => sum + n, 0))} />
@@ -67,7 +68,7 @@ export function UsageSettingsSection({ controller, loadError }: UsageSettingsSec
             ) : (
               <p {...stylex.props(usageStyles.empty)}>{t("settings.usageRecentEmpty")}</p>
             )}
-          </section>
+          </Card>
 
           {people.length > 1 && <PeopleUsage people={people} metric={metric} />}
         </>
@@ -95,23 +96,23 @@ function PeopleUsage({ people, metric }: { people: readonly PersonUsage[]; metri
   return (
     <>
       <SettingsSectionHeader title={t("settings.peopleUsage")} description={t("settings.usageRecent")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.peopleUsage")}>
-        {rows.map((row, i) => {
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.peopleUsage")}>
+        {rows.map((row) => {
           const share = `${total > 0 ? Math.round((row.value / total) * 100) : 0}%`;
           return (
-            <div key={row.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+            <CardRow key={row.id} roomy>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <Avatar name={row.name} seed={row.id} size={24} />
-                <b {...stylex.props(settingsStyles.labelTitle)}>{row.name}</b>
+                <RowText title={row.name} />
               </span>
               <span {...stylex.props(settingsStyles.control, usageStyles.amount)}>
                 {FORMAT[metric](row.value)}
                 <span {...stylex.props(usageStyles.share)}>{share}</span>
               </span>
-            </div>
+            </CardRow>
           );
         })}
-      </section>
+      </Card>
     </>
   );
 }

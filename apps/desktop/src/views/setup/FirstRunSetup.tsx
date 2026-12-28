@@ -7,11 +7,11 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextButton } from "@/components/ui/TextButton";
 import { toast } from "@/components/ui/Toaster";
-import { IconExclamationTriangle } from "@/icons/central";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
 import { recommendedModel, recommendedModels } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
@@ -19,7 +19,6 @@ import { gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type ParamMessageKey, type PlainMessageKey, useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { errorText } from "../../requestError.ts";
 import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
@@ -246,12 +245,7 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
           {t("setup.gitWaiting")}
         </div>
       )}
-      {error && (
-        <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <Notice problem>{error}</Notice>}
       <div {...stylex.props(styles.actions)}>
         <Button
           xstyle={styles.cta}
@@ -449,21 +443,12 @@ function ModelStep({
       )}
 
       {choosing && failed && (
-        <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-          <span {...stylex.props(local.alertBody)}>
-            {t(again?.method === "api_key" && signInRefused(stage.failed) ? "mcp.problemKeyRefused" : FAILED[failed.kind])}
-            {failed.error && <small {...stylex.props(local.detail)}>{providerMessage(failed.error)}</small>}
-          </span>
-        </div>
+        <Notice problem detail={failed.error && providerMessage(failed.error)}>
+          {t(again?.method === "api_key" && signInRefused(stage.failed) ? "mcp.problemKeyRefused" : FAILED[failed.kind])}
+        </Notice>
       )}
 
-      {error && (
-        <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <Notice problem>{error}</Notice>}
 
       {choosing && (
         <div {...stylex.props(styles.actions)}>

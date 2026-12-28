@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -130,18 +131,15 @@ export function ModelSignIns({
 
   // First-run setup offers the link before anyone signs in (SignInChoices); after that it is here only to turn off.
   const piLinkCard = list && link?.available && (!embedded || link.linked) && (
-    <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>
-      <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
-        </span>
+    <Card as="section" flush xstyle={[settingsStyles.card, embedded && settingsStyles.cardFlushTop]}>
+      <CardRow roomy xstyle={embedded && embeddedStyles.row}>
+        <RowText title={t("modelAuth.piLink")} error={link.dangling && linkDesc} description={linkDesc} />
         <span {...stylex.props(settingsStyles.control)}>
           {busy === "pi" && <Spinner size={12} />}
           <Switch aria-label={t("modelAuth.piLink")} checked={link.linked} disabled={action.isPending} onCheckedChange={() => void linkPi(!link.linked)} />
         </span>
-      </div>
-    </section>
+      </CardRow>
+    </Card>
   );
 
   return (
@@ -150,35 +148,28 @@ export function ModelSignIns({
         <SettingsSectionHeader title={t("modelAuth.section")} description={hasOthers ? t("modelAuth.sectionHint") : undefined} first action={addBtn} />
       )}
       {error && !list ? (
-        <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>
-          <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t(embedded ? "modelAuth.loadFailed" : "settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-            </span>
+        <Card as="section" flush xstyle={[settingsStyles.card, embedded && settingsStyles.cardFlushTop]}>
+          <CardRow roomy xstyle={embedded && embeddedStyles.row}>
+            <RowText title={t(embedded ? "modelAuth.loadFailed" : "settings.loadFailed")} error={error} />
             <Button size="sm" variant="secondary" onClick={() => void load()}>
               {t("settings.retry")}
             </Button>
-          </div>
-        </section>
+          </CardRow>
+        </Card>
       ) : !list ? (
         <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
       ) : (
-        <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)} aria-label={t("modelAuth.section")}>
+        <Card as="section" flush xstyle={[settingsStyles.card, embedded && settingsStyles.cardFlushTop]} aria-label={t("modelAuth.section")}>
           {signedIn.length === 0 && (
-            <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.none")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.noneHint")}</small>
-              </span>
+            <CardRow roomy xstyle={embedded && embeddedStyles.row}>
+              <RowText title={t("modelAuth.none")} description={t("modelAuth.noneHint")} />
               {embedded && <span {...stylex.props(settingsStyles.control)}>{addBtn}</span>}
-            </div>
+            </CardRow>
           )}
-          {signedIn.map((p, i) => (
+          {signedIn.map((p) => (
             <MenuRow
               key={p.id}
               name={providerName(p)}
-              divided={i > 0}
               disabled={action.isPending}
               items={menu(p)}
               xstyle={embedded && embeddedStyles.row}
@@ -195,15 +186,16 @@ export function ModelSignIns({
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                   <ProviderMark provider={p.id} />
                 </span>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{providerName(p)}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc, broken(p) && settingsStyles.errorText)}>{describe(p)}</small>
-                </span>
+                <RowText title={providerName(p)} error={broken(p) && describe(p)} description={describe(p)} />
               </span>
             </MenuRow>
           ))}
-          {embedded && signedIn.length > 0 && <div {...stylex.props(embeddedStyles.footerRow, settingsStyles.rowDivider)}>{addBtn}</div>}
-        </section>
+          {embedded && signedIn.length > 0 && (
+            <CardRow roomy flush xstyle={embeddedStyles.footerRow}>
+              {addBtn}
+            </CardRow>
+          )}
+        </Card>
       )}
       {piLinkCard}
       {dialog && list && (

@@ -114,6 +114,38 @@
       }
     },
     {
+      "includes": [
+        "apps/desktop/src/**/*.{ts,tsx}",
+        "!apps/desktop/src/components/ui/**",
+        "!apps/desktop/src/components/CommandPalette.tsx",
+        "!apps/desktop/src/components/VideoControls.tsx",
+        "!apps/desktop/src/components/VideoViewer.tsx",
+        "!apps/desktop/src/views/conversation/SideDrawer.tsx",
+        "!apps/desktop/src/views/settings/ThemePicker.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@earendil-works/pi-*/dist/**", "@earendil-works/pi-*/src/**"],
+                    "message": "Import Pi through the package's public exports, not its internals by path."
+                  },
+                  {
+                    "group": ["@base-ui/react", "@base-ui/react/**"],
+                    "message": "Use the component in components/ui that wraps it, or add one there: a control put together on a screen is soon drawn twice."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/**/*.ts", "extensions/**/*.ts", "apps/desktop/src/**/*.{ts,tsx}", "apps/desktop/electron/**/*.ts"],
       "plugins": ["./scripts/biome/no-double-cast.grit"]
     },

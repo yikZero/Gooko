@@ -1,6 +1,7 @@
 // Settings → Memory & tasks: what Gooko does without being asked, each person's own to turn on or off.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
 import type { SettingsChange, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
@@ -73,15 +74,12 @@ export function AutomaticSettingsSection({ controller, loadError }: { controller
             {!snapshot ? (
               <CardSkeleton rows={3} variant="toggle" label={t("chat.loading")} />
             ) : (
-              <div {...stylex.props(settingsStyles.card)}>
+              <Card flush xstyle={settingsStyles.card}>
                 {group.rows
                   .filter((row) => isKnown(snapshot, row.key))
-                  .map((row, index) => (
-                    <div key={row.key} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(settingsStyles.labelTitle)}>{t(row.title)}</b>
-                        {row.hint && <small {...stylex.props(settingsStyles.labelDesc)}>{t(row.hint)}</small>}
-                      </span>
+                  .map((row) => (
+                    <CardRow key={row.key} roomy>
+                      <RowText title={t(row.title)} description={row.hint && t(row.hint)} />
                       <span {...stylex.props(settingsStyles.control)}>
                         <Switch
                           aria-label={t(row.title)}
@@ -90,9 +88,9 @@ export function AutomaticSettingsSection({ controller, loadError }: { controller
                           onCheckedChange={(next) => void save(row.key, next)}
                         />
                       </span>
-                    </div>
+                    </CardRow>
                   ))}
-              </div>
+              </Card>
             )}
           </section>
         ))}

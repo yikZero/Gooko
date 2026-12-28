@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
+import { Badge } from "@/components/ui/Badge";
 import { ContextMenu, type MenuItem } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -66,9 +67,9 @@ export function SkillTile({
           <span {...stylex.props(styles.tags)}>
             {tags.map((tag) => {
               const chip = (
-                <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
+                <Badge key={tag.label} size="md" xstyle={tag.title != null && styles.tagHover}>
                   {tag.label}
-                </span>
+                </Badge>
               );
               return tag.title ? (
                 <Tooltip key={tag.label} content={tag.title}>
@@ -245,18 +246,6 @@ const styles = stylex.create({
   problem: { color: colors.ink },
   // Above the card's click area only where a tag has a tooltip to show.
   tags: { position: "relative", display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0, pointerEvents: "none" },
-  tag: {
-    display: "inline-flex",
-    alignItems: "center",
-    height: 20,
-    paddingInline: 8,
-    borderRadius: radii.xs,
-    backgroundColor: colors.tray,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-    whiteSpace: "nowrap",
-  },
   tagHover: { pointerEvents: "auto" },
   corner: { position: "absolute", top: 18, right: 16 },
   skeleton: { pointerEvents: "none", backgroundColor: colors.card },

@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
+import { cardLine } from "@/components/ui/card.styles";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Select } from "@/components/ui/Select";
@@ -23,6 +25,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { contextSize, resolveThinkingLevels } from "../../models.ts";
 import { errorText } from "../../requestError.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { ModelRule } from "./ModelRule.tsx";
 import { ModelSignIns } from "./ModelSignIns.tsx";
 import { modelsOn, providerOpen, refOf, shownModels, stoodOn, switchedModels, toggledProvider } from "./modelGroups.ts";
@@ -176,11 +179,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     const noLevel = member ? t("settings.followAdmin", { name: sharedLevel }) : forAssistants ? undefined : t("settings.thinkingDefault");
     const followed = shared && modelOption(shared[key]);
     return (
-      <div {...stylex.props(settingsStyles.row, !forAssistants && settingsStyles.rowDivider)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
-          {problem && <small {...stylex.props(settingsStyles.labelDesc, modelGone(uses) && settingsStyles.errorText)}>{problem}</small>}
-        </span>
+      <CardRow roomy>
+        <RowText title={title} error={modelGone(uses) && problem} description={problem} />
         <span {...stylex.props(settingsStyles.modelControls)}>
           <Select
             xstyle={[settingsStyles.field, settingsStyles.selectModelBeside, member && settingsStyles.selectModelFollowing]}
@@ -207,7 +207,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
             />
           ) : null}
         </span>
-      </div>
+      </CardRow>
     );
   };
 
@@ -266,10 +266,10 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
         <ModelDefaultsSkeleton label={t("chat.loading")} />
       ) : settings ? (
         <>
-          <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.defaultsSection")}>
+          <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.defaultsSection")}>
             {defaultRow("assistantModel", "assistantThinkingLevel", t("settings.assistantDefault"))}
             {defaultRow("model", "thinkingLevel", t("settings.sessionDefault"))}
-          </section>
+          </Card>
 
           <SettingsSectionHeader
             title={t("settings.modelList")}
@@ -292,19 +292,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
           />
 
           {/* A failed refresh keeps the last list on screen (its switches wait for a fresh one), with the error and a retry. */}
-          {modelsError && (
-            <section {...stylex.props(settingsStyles.card)}>
-              <div {...stylex.props(settingsStyles.row)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{modelsError}</small>
-                </span>
-                <Button size="sm" variant="secondary" onClick={() => void refetchModels()}>
-                  {t("settings.retry")}
-                </Button>
-              </div>
-            </section>
-          )}
+          {modelsError && <LoadFailed error={modelsError} onRetry={() => void refetchModels()} />}
           {allModels === undefined ? (
             !modelsError && <CardSkeleton rows={2} variant="list" label={t("chat.loading")} />
           ) : allModels.length === 0 ? (
@@ -330,13 +318,15 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               {visibleGroups.map((group) => {
                 const isOpen = providerOpen(openProviders, group.provider, query);
                 return (
-                  <section
+                  <Card
                     key={group.provider}
-                    {...stylex.props(settingsStyles.card, settingsStyles.cardFlushTop)}
+                    as="section"
+                    flush
+                    xstyle={[settingsStyles.card, settingsStyles.cardFlushTop]}
                     data-open={isOpen || undefined}
                     aria-label={group.label}
                   >
-                    <button type="button" {...stylex.props(settingsStyles.providerHead)} aria-expanded={isOpen} onClick={() => toggleProvider(group.provider)}>
+                    <CardRow xstyle={settingsStyles.providerHead} aria-expanded={isOpen} onClick={() => toggleProvider(group.provider)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                         <ProviderMark provider={group.provider} />
                       </span>
@@ -345,42 +335,44 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                         {group.onCount}/{group.total}
                       </StatusText>
                       <FoldChevron open={isOpen} down xstyle={settingsStyles.providerChevron} />
-                    </button>
-                    <Fold open={isOpen}>
+                    </CardRow>
+                    <Fold open={isOpen} xstyle={[cardLine.row, cardLine.roomy]}>
                       {group.models.map((m) => {
                         const ref = refOf(m);
                         const on = enabledSet.has(ref);
                         const isDefault = ref === settings.model;
                         const isAssistantDefault = ref === settings.assistantModel;
                         return (
-                          <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.rowDivider, settingsStyles.modelRow)} data-off={!on || undefined}>
-                            <span {...stylex.props(settingsStyles.label)}>
-                              <b {...stylex.props(settingsStyles.labelTitle, !on && settingsStyles.labelTitleOff)}>
-                                {m.name ?? m.id}
-                                {isDefault && <StatusText dot={false}>{t("settings.modelDefaultBadge")}</StatusText>}
-                                {isAssistantDefault && <StatusText dot={false}>{t("settings.modelAssistantBadge")}</StatusText>}
-                              </b>
-                              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.facts)}>
-                                <span {...stylex.props(sharedStyles.mono)}>{m.id}</span>
-                                {m.contextWindow ? <span>{t("picker.context", { size: contextSize(m.contextWindow) })}</span> : null}
-                                {m.reasoning && <span>{t("settings.modelReasoning")}</span>}
-                              </small>
-                            </span>
+                          <CardRow key={ref} roomy xstyle={settingsStyles.modelRow} data-off={!on || undefined}>
+                            <RowText
+                              title={
+                                <>
+                                  {m.name ?? m.id}
+                                  {isDefault && <StatusText dot={false}>{t("settings.modelDefaultBadge")}</StatusText>}
+                                  {isAssistantDefault && <StatusText dot={false}>{t("settings.modelAssistantBadge")}</StatusText>}
+                                </>
+                              }
+                              off={!on}
+                              description={
+                                <>
+                                  <span {...stylex.props(sharedStyles.mono)}>{m.id}</span>
+                                  {m.contextWindow ? <span>{t("picker.context", { size: contextSize(m.contextWindow) })}</span> : null}
+                                  {m.reasoning && <span>{t("settings.modelReasoning")}</span>}
+                                </>
+                              }
+                              descriptionXstyle={settingsStyles.facts}
+                            />
                             <Switch aria-label={m.name ?? m.id} checked={on} disabled={member || !modelsFresh} onCheckedChange={() => void toggleModel(ref)} />
-                          </div>
+                          </CardRow>
                         );
                       })}
                       {group.more > 0 && (
-                        <button
-                          type="button"
-                          {...stylex.props(settingsStyles.moreModels, settingsStyles.rowDivider)}
-                          onClick={() => setUnfolded((prev) => new Set(prev).add(group.provider))}
-                        >
+                        <CardRow roomy xstyle={settingsStyles.moreModels} onClick={() => setUnfolded((prev) => new Set(prev).add(group.provider))}>
                           {t("settings.modelsMore", { count: group.more })}
-                        </button>
+                        </CardRow>
                       )}
                     </Fold>
-                  </section>
+                  </Card>
                 );
               })}
             </div>

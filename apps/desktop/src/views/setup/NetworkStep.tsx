@@ -4,10 +4,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
-import { IconExclamationTriangle, IconGlobe2 } from "@/icons/central";
+import { IconGlobe2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import type { ProxyCheckResult } from "../../../../../src/shared/rpc-results.ts";
@@ -100,12 +101,7 @@ export function NetworkStep({
     }
   };
 
-  const failure = error && (
-    <div {...stylex.props(styles.alert)} role="alert">
-      <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-      <span>{error}</span>
-    </div>
-  );
+  const failure = error && <Notice problem>{error}</Notice>;
 
   if (detected && !manual) {
     return (

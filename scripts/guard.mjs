@@ -401,6 +401,85 @@ if (isFullRepo) {
   }
 }
 
+// Buttons on a screen are the shared ones (components/ui: Button, TextButton, IconButton, CardRow, FoldHead…), so they look
+// and answer alike. Ratchet: the `<button>` elements below were drawn by hand for a reason (a row, tile or line that is a
+// button as a whole) or before the rule; their count may only shrink. Imports of Base UI are held in biome.json.
+const RAW_BUTTON_BUDGETS = {
+  "apps/desktop/src/App.tsx": 1,
+  "apps/desktop/src/components/AvatarPicker.tsx": 2,
+  "apps/desktop/src/components/ChatFileChip.tsx": 1,
+  "apps/desktop/src/components/ChatImage.tsx": 1,
+  "apps/desktop/src/components/ChatVideo.tsx": 1,
+  "apps/desktop/src/components/CommandPalette.tsx": 1,
+  "apps/desktop/src/components/DecisionCard.tsx": 3,
+  "apps/desktop/src/components/HostDirDialog.tsx": 1,
+  "apps/desktop/src/components/ImageLightbox.tsx": 1,
+  "apps/desktop/src/components/ImageLightboxNav.tsx": 2,
+  "apps/desktop/src/components/MarkdownTable.tsx": 1,
+  "apps/desktop/src/components/TurnEndLine.tsx": 2,
+  "apps/desktop/src/components/TurnProcess.tsx": 5,
+  "apps/desktop/src/components/VideoViewer.tsx": 1,
+  "apps/desktop/src/components/ViewerBar.tsx": 2,
+  "apps/desktop/src/views/AssistantColorPicker.tsx": 1,
+  "apps/desktop/src/views/Composer.tsx": 2,
+  "apps/desktop/src/views/ComposerAttachments.tsx": 2,
+  "apps/desktop/src/views/Conversation.tsx": 3,
+  "apps/desktop/src/views/Onboarding.tsx": 1,
+  "apps/desktop/src/views/ProjectDialog.tsx": 1,
+  "apps/desktop/src/views/Sidebar.tsx": 5,
+  "apps/desktop/src/views/SidebarTasks.tsx": 4,
+  "apps/desktop/src/views/UpdateBanner.tsx": 1,
+  "apps/desktop/src/views/conversation/CollapsibleUserBubble.tsx": 1,
+  "apps/desktop/src/views/conversation/ConversationHeader.tsx": 1,
+  "apps/desktop/src/views/conversation/ConversationScrollChrome.tsx": 2,
+  "apps/desktop/src/views/conversation/HeaderPrPill.tsx": 2,
+  "apps/desktop/src/views/conversation/NotesLine.tsx": 1,
+  "apps/desktop/src/views/conversation/QueueDock.tsx": 1,
+  "apps/desktop/src/views/conversation/QuotedPassage.tsx": 1,
+  "apps/desktop/src/views/conversation/ReportPictures.tsx": 2,
+  "apps/desktop/src/views/conversation/RoutineResultItem.tsx": 1,
+  "apps/desktop/src/views/conversation/RunResultCards.tsx": 3,
+  "apps/desktop/src/views/conversation/ToolImageStrip.tsx": 1,
+  "apps/desktop/src/views/conversation/UserSenderEyebrow.tsx": 1,
+  "apps/desktop/src/views/history/ConversationHistory.tsx": 1,
+  "apps/desktop/src/views/history/HistoryRows.tsx": 3,
+  "apps/desktop/src/views/onboarding/OnboardingShell.tsx": 1,
+  "apps/desktop/src/views/project-settings/ProjectBasicGitSection.tsx": 1,
+  "apps/desktop/src/views/routines/RunDaysCard.tsx": 1,
+  "apps/desktop/src/views/routines/ScheduleRow.tsx": 1,
+  "apps/desktop/src/views/session/CommitTrail.tsx": 1,
+  "apps/desktop/src/views/session/SessionBranchTab.tsx": 1,
+  "apps/desktop/src/views/settings/DrawerRow.tsx": 1,
+  "apps/desktop/src/views/settings/ModelLoginSteps.tsx": 3,
+  "apps/desktop/src/views/settings/SettingsFold.tsx": 1,
+  "apps/desktop/src/views/settings/SettingsSidebarNav.tsx": 1,
+  "apps/desktop/src/views/settings/SkillGrid.tsx": 2,
+  "apps/desktop/src/views/setup/GettingStartedCard.tsx": 4,
+  "apps/desktop/src/views/setup/ProjectFolderDialog.tsx": 1,
+  "apps/desktop/src/views/setup/SignInChoices.tsx": 2,
+  "apps/desktop/src/views/tasks/NewTaskBranchControls.tsx": 3,
+  "apps/desktop/src/views/tasks/NewTaskDialog.tsx": 2,
+  "apps/desktop/src/views/tasks/SuggestionRow.tsx": 1,
+  "apps/desktop/src/views/tasks/TaskRow.tsx": 1,
+  "apps/desktop/src/views/tasks/TasksPage.tsx": 1,
+};
+for (const path of activeFiles) {
+  if (!/^apps\/desktop\/src\/.*\.tsx$/.test(path) || /^apps\/desktop\/src\/(components\/ui|designSystem|scrollLab)\//.test(path)) continue;
+  const code = readFileSync(path, "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+  const count = code.match(/<button\b/g)?.length ?? 0;
+  const budget = RAW_BUTTON_BUDGETS[path] ?? 0;
+  if (count > budget) {
+    fail(
+      `${path}: ${count} <button> elements (allowed ${budget}); use a button of apps/desktop/src/components/ui, or raise RAW_BUTTON_BUDGETS in scripts/guard.mjs for a surface none of them can draw`,
+    );
+  }
+}
+if (isFullRepo) {
+  for (const path of Object.keys(RAW_BUTTON_BUDGETS)) {
+    if (!trackedSet.has(path)) fail(`button ratchet: remove deleted/renamed path from RAW_BUTTON_BUDGETS in scripts/guard.mjs: ${path}`);
+  }
+}
+
 // Motion and stacking (docs/design-system.md): no `transition: all` (it animates layout and shadows too) nor on
 // box-shadow, width or height, and a layer above 20 is a named step in `zIndex` (tokens).
 for (const path of activeFiles) {

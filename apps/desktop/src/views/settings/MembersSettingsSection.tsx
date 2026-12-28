@@ -8,6 +8,7 @@ import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
@@ -20,6 +21,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText } from "../../requestError.ts";
 import { ago } from "../../time.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { MenuRow } from "./MenuRow.tsx";
 import { settingsKeys } from "./queries.ts";
 import { SettingsPageHeader } from "./SettingsHeader.tsx";
@@ -113,10 +115,12 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
     setName(member.name);
   };
 
-  const nameForm = (key: string, divided: boolean) => (
-    <form
+  const nameForm = (key: string) => (
+    <CardRow
       key={key}
-      {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider, settingsStyles.rootForm)}
+      as="form"
+      roomy
+      xstyle={settingsStyles.rootForm}
       onSubmit={(e) => void submit(e)}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !busy) {
@@ -142,7 +146,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
           {editing?.kind === "new" ? t("members.inviteAction") : t("settings.save")}
         </Button>
       </span>
-    </form>
+    </CardRow>
   );
 
   return (
@@ -167,29 +171,18 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
       />
 
       {!members && loadError ? (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{loadError}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => void membersQuery.refetch()}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={loadError} onRetry={() => void membersQuery.refetch()} />
       ) : !members ? (
         <AvatarListSkeleton label={t("chat.loading")} />
       ) : (
-        <section {...stylex.props(settingsStyles.card, settingsStyles.headFirst)} aria-label={t("settings.members")}>
-          {members.map((member, i) =>
+        <Card as="section" flush xstyle={[settingsStyles.card, settingsStyles.headFirst]} aria-label={t("settings.members")}>
+          {members.map((member) =>
             editing?.kind === "rename" && editing.id === member.id ? (
-              nameForm(member.id, i > 0)
+              nameForm(member.id)
             ) : (
               <MenuRow
                 key={member.id}
                 name={member.name}
-                divided={i > 0}
                 items={menu(member)}
                 controls={
                   member.status === "disabled" ? (
@@ -212,19 +205,22 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
               >
                 <span {...stylex.props(settingsStyles.rowMain)}>
                   <Avatar name={member.name} seed={member.id} size={24} />
-                  <span {...stylex.props(settingsStyles.label)}>
-                    <b {...stylex.props(settingsStyles.labelTitle, member.status === "disabled" && settingsStyles.labelTitleOff)}>
-                      {member.name}
-                      {status(member)}
-                    </b>
-                    <small {...stylex.props(settingsStyles.labelDesc)}>{meta(member)}</small>
-                  </span>
+                  <RowText
+                    title={
+                      <>
+                        {member.name}
+                        {status(member)}
+                      </>
+                    }
+                    off={member.status === "disabled"}
+                    description={meta(member)}
+                  />
                 </span>
               </MenuRow>
             ),
           )}
-          {editing?.kind === "new" && nameForm("new", members.length > 0)}
-        </section>
+          {editing?.kind === "new" && nameForm("new")}
+        </Card>
       )}
 
       <PairDeviceDialog

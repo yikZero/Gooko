@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowLine, RowText } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
@@ -17,6 +18,7 @@ import { Icon } from "../icon.tsx";
 import { errorText } from "../requestError.ts";
 import { ago } from "../time.ts";
 import { SecretInjectDialog } from "./conversation/SecretInjectDialog.tsx";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { MenuRow } from "./settings/MenuRow.tsx";
 import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -131,17 +133,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
       {loading && !snapshot ? (
         <CardSkeleton rows={2} variant="list" label={t("chat.loading")} xstyle={styles.listGap} />
       ) : error && !snapshot ? (
-        <section {...stylex.props(settingsStyles.card, styles.listGap)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={load}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={error} onRetry={load} xstyle={styles.listGap} />
       ) : !hasAny ? (
         <EmptyState
           icon={IconKey1}
@@ -174,36 +166,40 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                   </Button>
                 }
               />
-              <section {...stylex.props(settingsStyles.card)} aria-label={t("secrets.tempSection")}>
-                {temporary.map((item, index) => {
+              <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("secrets.tempSection")}>
+                {temporary.map((item) => {
                   const rowKey = `temp:${item.conversationId}:${item.name}`;
                   return (
-                    <div key={rowKey} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
+                    <CardRow key={rowKey} roomy>
                       <span {...stylex.props(settingsStyles.rowMain)}>
                         <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                           <Icon icon={IconKey1} />
                         </span>
-                        <span {...stylex.props(settingsStyles.label)}>
-                          <b {...stylex.props(settingsStyles.labelTitle)}>
-                            <code {...stylex.props(styles.codeName)}>{item.name}</code>
-                            {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
-                            <StatusText dot={false}>{item.scope === "hour" ? t("secrets.scopeHour") : t("secrets.scopeSession")}</StatusText>
-                          </b>
-                          <small {...stylex.props(settingsStyles.labelDesc)}>
-                            {item.conversationTitle || item.conversationId}
-                            {` · ${ago(item.createdAt)}`}
-                          </small>
-                        </span>
+                        <RowText
+                          title={
+                            <>
+                              <code {...stylex.props(styles.codeName)}>{item.name}</code>
+                              {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
+                              <StatusText dot={false}>{item.scope === "hour" ? t("secrets.scopeHour") : t("secrets.scopeSession")}</StatusText>
+                            </>
+                          }
+                          description={
+                            <>
+                              {item.conversationTitle || item.conversationId}
+                              {` · ${ago(item.createdAt)}`}
+                            </>
+                          }
+                        />
                       </span>
                       <span {...stylex.props(settingsStyles.control)}>
                         <Button size="sm" variant="ghost" loading={busyKey === rowKey} onClick={() => void handleRevokeTemp(item)}>
                           {t("secrets.revoke")}
                         </Button>
                       </span>
-                    </div>
+                    </CardRow>
                   );
                 })}
-              </section>
+              </Card>
             </>
           )}
 
@@ -227,12 +223,11 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
               {filteredPermanent.length === 0 ? (
                 <EmptyState bare icon={IconKey1} title={t("secrets.noMatch", { query })} xstyle={settingsStyles.empty} />
               ) : (
-                <section {...stylex.props(settingsStyles.card)} aria-label={t("secrets.permSection")}>
-                  {filteredPermanent.map((item, index) => (
+                <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("secrets.permSection")}>
+                  {filteredPermanent.map((item) => (
                     <MenuRow
                       key={item.name}
                       name={item.name}
-                      divided={index > 0}
                       items={[
                         {
                           label: t("secrets.updateValue"),
@@ -255,19 +250,20 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                         <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                           <Icon icon={IconKey1} />
                         </span>
-                        <span {...stylex.props(settingsStyles.label)}>
-                          <b {...stylex.props(settingsStyles.labelTitle)}>
-                            <code {...stylex.props(styles.codeName)}>{item.name}</code>
-                            {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
-                          </b>
-                          <small {...stylex.props(settingsStyles.labelDesc)} title={t("secrets.updatedAt", { time: ago(item.updatedAt) })}>
-                            {usedWhere(item)}
-                          </small>
-                        </span>
+                        <RowText
+                          title={
+                            <>
+                              <code {...stylex.props(styles.codeName)}>{item.name}</code>
+                              {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
+                            </>
+                          }
+                        >
+                          <RowLine title={t("secrets.updatedAt", { time: ago(item.updatedAt) })}>{usedWhere(item)}</RowLine>
+                        </RowText>
                       </span>
                     </MenuRow>
                   ))}
-                </section>
+                </Card>
               )}
             </>
           )}

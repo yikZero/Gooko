@@ -4,10 +4,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { cardLine } from "@/components/ui/card.styles";
+import { CardRow } from "@/components/ui/Card";
 import { DateField } from "@/components/ui/DateField";
 import { Dialog } from "@/components/ui/Dialog";
-import { FoldChevron } from "@/components/ui/Fold";
+import { FoldBox } from "@/components/ui/FoldBox";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
+import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolder1, IconKey1, IconSparkles } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -50,22 +51,18 @@ type Mode = "agent" | "script";
 /** One setting in the card at the top: its name on the left, the control after it. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div {...stylex.props(cardLine.row, styles.row)}>
+    <CardRow xstyle={styles.row}>
       <span {...stylex.props(styles.rowLabel)}>{label}</span>
       <div {...stylex.props(styles.rowControl)}>{children}</div>
-    </div>
+    </CardRow>
   );
 }
 
 function Fold({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <div {...stylex.props(styles.foldWrap)}>
-      <button type="button" {...stylex.props(styles.foldToggle)} aria-expanded={open} onClick={onToggle}>
-        <span>{title}</span>
-        <FoldChevron open={open} down />
-      </button>
-      {open && <div {...stylex.props(cardLine.row, styles.foldBody)}>{children}</div>}
-    </div>
+    <FoldBox title={title} open={open} onToggle={onToggle} headXstyle={styles.foldHead}>
+      <CardRow flush>{children}</CardRow>
+    </FoldBox>
   );
 }
 
@@ -359,25 +356,14 @@ export function RoutineEditor({
             )}
             {(clock || cadence.frequency === "custom") && zoneNote && <small {...stylex.props(styles.fieldHint)}>{zoneNote}</small>}
             {cadence.frequency === "weekly" && (
-              <fieldset {...stylex.props(styles.days)} aria-label={t("routines.weekdaysPick")}>
-                {weekDays(system.firstDay).map((day) => {
-                  const on = cadence.days.includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      aria-pressed={on}
-                      {...stylex.props(styles.day, on && styles.dayOn)}
-                      // At least one day stays picked.
-                      onClick={() =>
-                        on ? cadence.days.length > 1 && patch({ days: cadence.days.filter((d) => d !== day) }) : patch({ days: [...cadence.days, day] })
-                      }
-                    >
-                      {days[day]}
-                    </button>
-                  );
-                })}
-              </fieldset>
+              <ToggleGroup
+                xstyle={styles.days}
+                aria-label={t("routines.weekdaysPick")}
+                items={weekDays(system.firstDay).map((day) => ({ value: String(day), label: days[day] }))}
+                value={cadence.days.map(String)}
+                // At least one day stays picked.
+                onChange={(picked) => picked.length > 0 && patch({ days: picked.map(Number) })}
+              />
             )}
             {watching && <small {...stylex.props(styles.fieldHint)}>{t("routines.watchHint")}</small>}
             {cadence.frequency === "custom" && (
