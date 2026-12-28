@@ -227,24 +227,16 @@ export function ConversationPage({
     setActiveJump((prev) => ({ seq, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
-  /** A pick in the history: the drawer makes room for the message, and keeps what was looked for. */
-  const goToRecord = useCallback(
+  /** A message picked in the panel, in the history or as where a memory came from: a drawer makes room for it. */
+  const goToMessage = useCallback(
     (seq: number) => {
-      if (narrowRef.current) side.leaveHistory();
+      if (narrowRef.current) side.makeRoom();
       handleLocalJump(seq);
     },
-    [handleLocalJump, side.leaveHistory],
+    [handleLocalJump, side.makeRoom],
   );
 
   const openAssistants = useCallback(() => onOpenSettings?.("assistants"), [onOpenSettings]);
-  /** The message a memory came from: the drawer makes room for it. */
-  const goToNote = useCallback(
-    (seq: number) => {
-      if (narrowRef.current) showDetails(false);
-      handleLocalJump(seq);
-    },
-    [handleLocalJump, showDetails],
-  );
 
   const goToDay = useCallback(
     (day: string) => {
@@ -373,7 +365,7 @@ export function ConversationPage({
           remembered={historySearch}
           chat={pageBodyRef}
           floating={floating !== undefined}
-          onGoTo={goToRecord}
+          onGoTo={goToMessage}
           onClose={closeHistory}
         />
       )}
@@ -388,7 +380,7 @@ export function ConversationPage({
             projects={projects}
             assistants={assistants}
             models={models}
-            onGoTo={goToNote}
+            onGoTo={goToMessage}
             onGoToDay={goToDay}
             onOpenRun={onSelectConversation ?? noop}
             onDeleted={onAssistantDeleted}

@@ -39,3 +39,31 @@ test("a search is over once the panel is closed, by either button, and not when 
     root.unmount();
   }
 });
+
+test("a panel that makes room for a message picked in it is folded whatever it showed, and the search is not over", async () => {
+  const root = reactRoot();
+  const act = async (what: () => void) => {
+    what();
+    await settle();
+    return root.text();
+  };
+  const words = { kind: "message", query: "Lisbon" } as const;
+  root.draw(createElement(Page));
+  await settle();
+  try {
+    // From the details, looked at in the middle of a search.
+    await act(side.openHistory);
+    side.search.current = words;
+    assert.equal(await act(() => side.showDetails(true)), "details");
+    assert.equal(await act(side.makeRoom), "none");
+    assert.equal(side.detailsShown(), false);
+    assert.equal(side.search.current, words, "the history opens again with what was looked for");
+    // From the history over open details: they would lie over the message just as well.
+    await act(() => side.showDetails(true));
+    assert.equal(await act(side.openHistory), "history");
+    assert.equal(await act(side.makeRoom), "none");
+    assert.equal(side.search.current, words);
+  } finally {
+    root.unmount();
+  }
+});

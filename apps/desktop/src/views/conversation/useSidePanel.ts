@@ -34,12 +34,18 @@ export function useSidePanel(hasDetails: boolean, detailsAt: (choice: boolean | 
       setFocusTick((v) => v + 1);
     });
   }, []);
-  /** Out of the way of a message picked in it; what was looked for stays. */
-  const leaveHistory = useCallback(() => startTransition(() => setHistoryOpen(false)), []);
   const closeHistory = useCallback(() => {
     search.current = undefined;
-    leaveHistory();
-  }, [leaveHistory]);
+    startTransition(() => setHistoryOpen(false));
+  }, []);
+  /** Folded away, whatever it shows, from a message picked in it that it lies over. Nobody closed it: the search goes on. */
+  const makeRoom = useCallback(() => {
+    shown.current = false;
+    startTransition(() => {
+      setChoice(false);
+      setHistoryOpen(false);
+    });
+  }, []);
 
-  return { panel, details, historyOpen, focusTick, search, detailsShown, showDetails, openHistory, leaveHistory, closeHistory } as const;
+  return { panel, details, historyOpen, focusTick, search, detailsShown, showDetails, openHistory, closeHistory, makeRoom } as const;
 }
