@@ -10,6 +10,11 @@ interface Span {
   readonly end: number;
 }
 
+/** A link or an image as a whole, and its words (an image's are its description); without them when it has none. */
+interface Shown extends Span {
+  readonly words?: Span | undefined;
+}
+
 export interface MarkdownTargetHit {
   /** Decoded semantic target text (from mdast `node.url` or decoded HTML attr) used for path/URI resolution. */
   readonly target: string;
@@ -21,8 +26,8 @@ export interface MarkdownTargetHit {
   readonly end: number;
   /** The link read, when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
   readonly gookoUri?: ParsedGookoUri | undefined;
-  /** A Markdown link as a whole, and its words. */
-  readonly link?: Span & { readonly words: Span };
+  /** Where the page shows it: the link or image it is in, or for a definition every one that names it. */
+  readonly shown: readonly Shown[];
   /** Syntactic form of the hit, so rewriters emit valid syntax for autolinks and HTML attributes. */
   readonly syntax: "markdown" | "autolink" | "html";
 }
@@ -31,9 +36,9 @@ export type RewrittenTarget =
   | { readonly kind: "file"; readonly file: FileObject; readonly fragment?: string }
   | { readonly kind: "dir"; readonly realPath: string }
   | { readonly kind: "live"; readonly realPath: string; readonly fragment?: string }
-  /** A link to a task, which says the task's title. */
-  | { readonly kind: "task"; readonly title: string }
-  /** No link: a Markdown one leaves its words, any other is as with `drop`. */
+  /** A link to a task, which says the task's title; an image of one becomes that link too. */
+  | { readonly kind: "task"; readonly id: string; readonly title: string }
+  /** No link: only its words stay, and one without words is as with `drop`. */
   | { readonly kind: "words" }
   | { readonly kind: "drop" };
 
@@ -66,6 +71,7 @@ export function extractLineFragment(target: string): string | undefined {
 interface MdastNode {
   readonly type: string;
   readonly url?: string;
+  readonly referenceType?: string;
   readonly identifier?: string;
   readonly value?: string;
   readonly position?: {
@@ -105,6 +111,20 @@ function parseWithDestinations(markdown: string): { readonly tree: MdastNode; re
   return { tree, destinations };
 }
 
+/** A Markdown link or image as a whole and its words; `destination` is where its address stands, when it has one of its own. */
+function shownOf(source: string, node: MdastNode, destination?: Span): Shown | undefined {
+  const start = node.position?.start?.offset;
+  const end = node.position?.end?.offset;
+  if (start === undefined || end === undefined) return undefined;
+  if (node.type === "link" || node.type === "linkReference") {
+    const words = { start: node.children?.at(0)?.position?.start?.offset ?? start + 1, end: node.children?.at(-1)?.position?.end?.offset ?? start + 1 };
+    return { start, end, words };
+  }
+  // An image's description is no node of its own: from after `![` to the `]` before the address or the name.
+  const last = destination ? source.lastIndexOf("](", destination.start) : node.referenceType === "shortcut" ? end - 1 : source.lastIndexOf("][", end);
+  return { start, end, words: { start: start + 2, end: Math.max(start + 2, last) } };
+}
+
 /** A target the server may rewrite: a path on the host, or a `gooko:` link the model wrote. Undefined for any other. */
 function rewritable(raw: string): Pick<MarkdownTargetHit, "target" | "gookoUri"> | undefined {
   const target = unwrapTarget(raw);
@@ -113,8 +133,19 @@ function rewritable(raw: string): Pick<MarkdownTargetHit, "target" | "gookoUri">
   return gookoUri || isLocalTarget(target) ? { target, gookoUri } : undefined;
 }
 
-/** Quote-aware HTML tag & attribute scanner directly on `source[start..end]` so blockquote prefixes never drift offsets. */
-function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: number, hits: MarkdownTargetHit[]): void {
+/** An `<a>` with its closing tag, before `limit`: what is between them are its words. */
+function anchorElement(source: string, start: number, tagEnd: number, limit: number): Shown[] {
+  const close = /<\/a\s*>/i.exec(source.slice(tagEnd, limit));
+  if (!close) return [];
+  const wordsEnd = tagEnd + close.index;
+  return [{ start, end: wordsEnd + close[0].length, words: { start: tagEnd, end: wordsEnd } }];
+}
+
+/**
+ * Quote-aware HTML tag & attribute scanner directly on `source[start..end]` so blockquote prefixes never drift offsets.
+ * `limit`: where what the HTML stands in ends; a closing tag in running text is a piece of its own.
+ */
+function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: number, limit: number, hits: MarkdownTargetHit[]): void {
   let i = sliceStart;
   while (i < sliceEnd) {
     const lt = source.indexOf("<", i);
@@ -129,6 +160,8 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
     const wantAttr = tag === "img" ? "src" : "href";
     if (!isTargetTag || (i < sliceEnd && !/[\s/>]/.test(source[i]!))) continue;
 
+    let found: Pick<MarkdownTargetHit, "target" | "gookoUri" | "start" | "end"> | undefined;
+    let alt: Span | undefined;
     // Parse attributes up to closing `>`, respecting quoted values that may contain `>`.
     while (i < sliceEnd) {
       while (i < sliceEnd && /\s/.test(source[i]!)) i += 1;
@@ -172,19 +205,16 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
         valEnd = i;
       }
 
-      if (attrName !== wantAttr || valEnd <= valStart) continue;
-      const rawVal = source.slice(valStart, valEnd);
-      const decodedVal = decodeHtmlEntities(rawVal).trim();
-      const found = rewritable(decodedVal);
-      if (!found) continue;
-      hits.push({
-        ...found,
-        role: tag === "img" ? "markdown_media" : "markdown_file",
-        start: valStart,
-        end: valEnd,
-        syntax: "html",
-      });
+      if (valEnd <= valStart) continue;
+      if (tag === "img" && attrName === "alt") alt = { start: valStart, end: valEnd };
+      if (attrName !== wantAttr) continue;
+      const target = rewritable(decodeHtmlEntities(source.slice(valStart, valEnd)).trim());
+      // The first of a name counts, as in a browser.
+      if (target) found ??= { ...target, start: valStart, end: valEnd };
     }
+    if (!found) continue;
+    if (tag === "img") hits.push({ ...found, role: "markdown_media", syntax: "html", shown: [{ start: lt, end: i, words: alt }] });
+    else hits.push({ ...found, role: "markdown_file", syntax: "html", shown: anchorElement(source, lt, i, limit) });
   }
 }
 
@@ -195,17 +225,22 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
 export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
   if (!markdown || !FAST_PATH_RE.test(markdown)) return [];
   const { tree, destinations } = parseWithDestinations(markdown);
+  /** The links and images that name a definition, by its identifier. */
+  const references = new Map<string, Shown[]>();
   const imageRefIds = new Set<string>();
-  const collectImageRefs = (node: MdastNode): void => {
-    if (node.type === "imageReference" && typeof node.identifier === "string") {
-      imageRefIds.add(node.identifier.toLowerCase());
+  const collectReferences = (node: MdastNode): void => {
+    if ((node.type === "imageReference" || node.type === "linkReference") && typeof node.identifier === "string") {
+      const id = node.identifier.toLowerCase();
+      if (node.type === "imageReference") imageRefIds.add(id);
+      const shown = shownOf(markdown, node);
+      if (shown) references.set(id, [...(references.get(id) ?? []), shown]);
     }
-    if (node.children) for (const child of node.children) collectImageRefs(child);
+    if (node.children) for (const child of node.children) collectReferences(child);
   };
-  collectImageRefs(tree);
+  collectReferences(tree);
 
   const hits: MarkdownTargetHit[] = [];
-  const walk = (node: MdastNode): void => {
+  const walk = (node: MdastNode, parent: MdastNode): void => {
     if (node.type === "code" || node.type === "inlineCode") return;
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;
@@ -222,6 +257,7 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
             start,
             end,
             syntax: "autolink",
+            shown: [{ start, end }],
           });
         }
       } else {
@@ -229,30 +265,37 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
         // mdast's decoded `node.url`, so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
         const found = span && rewritable(node.url ?? "");
         if (found) {
-          const words = { start: node.children?.at(0)?.position?.start?.offset ?? start + 1, end: node.children?.at(-1)?.position?.end?.offset ?? start + 1 };
-          const kind = node.type === "image" ? { role: "markdown_media" as const } : { role: "markdown_file" as const, link: { start, end, words } };
-          hits.push({ ...found, ...kind, ...span, syntax: "markdown" });
+          const shown = shownOf(markdown, node, span);
+          hits.push({ ...found, role: node.type === "image" ? "markdown_media" : "markdown_file", ...span, syntax: "markdown", shown: shown ? [shown] : [] });
         }
       }
     } else if (node.type === "definition") {
       const span = destinations.get(node);
       const found = span && rewritable(node.url ?? "");
-      if (found) {
-        const isImg = typeof node.identifier === "string" && imageRefIds.has(node.identifier.toLowerCase());
-        hits.push({ ...found, role: isImg ? "markdown_media" : "markdown_file", ...span, syntax: "markdown" });
-      }
+      const id = node.identifier?.toLowerCase() ?? "";
+      // Of two definitions of a name the first is the one its links lead to.
+      const shown = references.get(id) ?? [];
+      references.delete(id);
+      if (found) hits.push({ ...found, role: imageRefIds.has(id) ? "markdown_media" : "markdown_file", ...span, syntax: "markdown", shown });
     } else if (node.type === "html" && typeof start === "number" && typeof end === "number") {
-      scanHtmlSliceTargets(markdown, start, end, hits);
+      // A block of HTML is one piece; in running text each tag is one, in the paragraph that holds it.
+      const block = parent.type === "root" || parent.type === "blockquote" || parent.type === "listItem";
+      scanHtmlSliceTargets(markdown, start, end, block ? end : (parent.position?.end?.offset ?? end), hits);
     }
 
-    if (node.children) for (const child of node.children) walk(child);
+    if (node.children) for (const child of node.children) walk(child, node);
   };
-  walk(tree);
+  walk(tree, tree);
   return hits.sort((a, b) => a.start - b.start);
 }
 
-/** `text` as the words of a Markdown link: every mark in it is only a character, also in a table's cell or beside math. */
-const asLinkWords = (text: string): string => text.replace(/[\\`*_[\]<>&!#~|$]/g, "\\$&");
+const MARKS_RE = /[\\`*_[\]<>&!#~|$]/g;
+/** A link to a task under its title, where every mark is only a character: also in a table's cell, beside math, or between HTML tags. */
+function taskLink(id: string, title: string, syntax: MarkdownTargetHit["syntax"]): string {
+  const uri = `gooko://tasks/${id}`;
+  if (syntax === "html") return `<a href="${uri}">${title.replace(MARKS_RE, (mark) => `&#${mark.charCodeAt(0)};`)}</a>`;
+  return `[${title.replace(MARKS_RE, "\\$&")}](${uri})`;
+}
 
 /**
  * Single-pass AST offset rewriter: replaces resolved local/gooko targets with canonical `gooko://files/<id>` or
@@ -271,14 +314,13 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
     const resolved = resolveHit(hit);
     if (!resolved) continue;
     if (resolved.kind === "task") {
-      if (hit.link) edits.push({ ...hit.link.words, replacement: asLinkWords(resolved.title) });
-      else if (hit.syntax === "autolink") edits.push({ start: hit.start, end: hit.end, replacement: `[${asLinkWords(resolved.title)}](${hit.target})` });
+      for (const { start, end } of hit.shown) edits.push({ start, end, replacement: taskLink(resolved.id, resolved.title, hit.syntax) });
       continue;
     }
-    if (resolved.kind === "words" && hit.link) {
-      const { start, end, words } = hit.link;
-      edits.push({ start, end: words.start, replacement: "" }, { start: words.end, end, replacement: "" });
-      continue;
+    if (resolved.kind === "words") {
+      for (const { start, end, words } of hit.shown)
+        if (words) edits.push({ start, end: words.start, replacement: "" }, { start: words.end, end, replacement: "" });
+      // Its address goes below, also where it is not in what was taken out: a definition's.
     }
     let uri: string;
     if (resolved.kind === "file") {

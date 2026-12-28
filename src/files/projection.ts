@@ -190,7 +190,7 @@ export function rewriteAssistantMarkdown(
         return { kind: "live", realPath: resolved.real, fragment: uri.fragment };
       }
 
-      if (uri.kind === "task" && hit.role === "markdown_file") return taskTarget(store, reader?.userId, uri.id);
+      if (uri.kind === "task") return taskTarget(store, reader?.userId, uri.id);
 
       // Any other `gooko://` URI (e.g. `gooko://pair#...`) is neutralized.
       return { kind: "drop" };

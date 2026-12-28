@@ -11,6 +11,7 @@ import { notificationWords } from "../src/push/crypto.ts";
 import { extractAskQuestionsFromCall } from "../src/shared/ask-questions.ts";
 import { plainPreview } from "../src/shared/plain-preview.ts";
 import { parseWrapUp } from "../src/shared/wrap-up.ts";
+import { linkTasks } from "../src/tasks/links.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 function setup(t: TestContext) {
@@ -42,6 +43,30 @@ test("a link to another person's task or to none leaves only the model's words, 
   const { reply } = setup(t);
   assert.equal(reply("See [the **plan**](gooko://tasks/s-theirs) and [the **plan**](gooko://tasks/s-none)."), "See the **plan** and the **plan**.");
   assert.doesNotMatch(reply("<gooko://tasks/s-theirs> ![x](gooko://tasks/s-theirs)"), /Secret|\]\(gooko/);
+});
+
+test("a link to a task counts however it is written: a name of its own, HTML, an image, an address in disguise", (t) => {
+  const { store, reply } = setup(t);
+  const link = "[\\[ios\\] Fix a\\|b \\*now\\*](gooko://tasks/s-own)";
+  const html = '<a href="gooko://tasks/s-own">&#91;ios&#93; Fix a&#124;b &#42;now&#42;</a>';
+  const cases: readonly [written: (id: string) => string, own: string, others: string][] = [
+    [(id) => `See [the **fix**][1], [1] and [1][].\n\n[1]: gooko://tasks/${id}`, `See ${link}, ${link} and ${link}.`, "See the **fix**, 1 and 1."],
+    [(id) => `See ![the fix][1] and ![1].\n\n[1]: gooko://tasks/${id}`, `See ${link} and ${link}.`, "See the fix and 1."],
+    [(id) => `See ![the fix](gooko://tasks/${id} "x").`, `See ${link}.`, "See the fix."],
+    [(id) => `See <a href="gooko://tasks/${id}">the **fix**</a>.`, `See ${html}.`, "See the **fix**."],
+    [(id) => `<div>\n<a class=x href='gooko://tasks/${id}'>the fix</a>\n</div>`, `<div>\n${html}\n</div>`, "<div>\nthe fix\n</div>"],
+    [(id) => `See <img alt="the fix" src="gooko://tasks/${id}">.`, `See ${html}.`, "See the fix."],
+    [(id) => `See [the fix](gooko&#58;//tasks/${id}) and [it](gooko\\://t&#97;sks/${id}).`, `See ${link} and ${link}.`, "See the fix and it."],
+  ];
+  // A reply's links go through the one that knows files too, a summary's and a card's through the other.
+  for (const read of [reply, (text: string) => linkTasks(store, TEST_MAIN, text)]) {
+    for (const [written, own, others] of cases) {
+      const upTo = (text: string) => text.split("\n\n[1]:")[0];
+      assert.equal(upTo(read(written("s-own"))), own);
+      assert.equal(upTo(read(written("s-theirs"))), others);
+      assert.doesNotMatch(read(written("s-theirs")), /s-theirs|Secret/);
+    }
+  }
 });
 
 test("a task linked in a run's card, a routine's result or a summary is checked for its reader too", (t) => {

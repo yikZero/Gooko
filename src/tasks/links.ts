@@ -12,12 +12,11 @@ import type { Store } from "../store.ts";
 /** What a link to the task `id` is for `userId`. */
 export function taskTarget(store: Store, userId: string | undefined, id: string): RewrittenTarget {
   const task = store.tasks.get(id);
-  return task && task.userId === userId ? { kind: "task", title: task.title } : { kind: "words" };
+  return task && task.userId === userId ? { kind: "task", id, title: task.title } : { kind: "words" };
 }
 
 /** A conversation's text with its links to tasks as its person's apps get them; its other links stay as they are. */
 export function linkTasks(store: Store, conversationId: string, markdown: string): string {
-  if (!/gooko:\/\/tasks\//i.test(markdown)) return markdown;
   const userId = store.conversation(conversationId)?.userId;
   return rewriteMarkdownTargets(markdown, ({ gookoUri }) => (gookoUri?.kind === "task" ? taskTarget(store, userId, gookoUri.id) : undefined)).text;
 }
