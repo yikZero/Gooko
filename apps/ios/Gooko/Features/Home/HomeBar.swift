@@ -11,6 +11,8 @@ struct HomeBar: View {
     @Binding var tab: AppTab
     /// Something in the inbox has stopped on the person.
     let isWaiting: Bool
+    /// Counts what was opened from elsewhere (a link, a notification): the page a tap was on its way to stays away.
+    let opened: Int
     /// The icon of the open one was tapped.
     let onReopen: () -> Void
 
@@ -37,9 +39,10 @@ struct HomeBar: View {
     @State private var switchTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(tab: Binding<AppTab>, isWaiting: Bool, onReopen: @escaping () -> Void) {
+    init(tab: Binding<AppTab>, isWaiting: Bool, opened: Int, onReopen: @escaping () -> Void) {
         _tab = tab
         self.isWaiting = isWaiting
+        self.opened = opened
         self.onReopen = onReopen
         _shown = State(initialValue: tab.wrappedValue)
     }
@@ -54,14 +57,10 @@ struct HomeBar: View {
                 symbols: AppTab.allCases.map { ($0.title, $0.icon(isOpen: false), $0.icon(isOpen: true)) },
                 selected: AppTab.allCases.firstIndex(of: shown) ?? 0, pill: Self.pill, step: Self.step,
                 touchRoom: Self.touchRoom, slack: Self.slack,
-                onPick: { pick(AppTab.allCases[$0]) })
+                onPick: { pick(AppTab.allCases[$0], isTap: $1) })
         }
-        // Opened from elsewhere: a link, a notification.
-        .onChange(of: tab) { _, tab in
-            guard tab != shown else { return }
-            pageChange?.cancel()
-            shown = tab
-        }
+        .onChange(of: tab) { follow() }
+        .onChange(of: opened) { follow() }
         .sensoryFeedback(.selection, trigger: switchTick)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -86,12 +85,19 @@ struct HomeBar: View {
             .accessibilityAction { pick(item) }
     }
 
-    private func pick(_ target: AppTab) {
+    private func follow() {
+        guard tab != shown else { return }
+        pageChange?.cancel()
+        shown = tab
+    }
+
+    private func pick(_ target: AppTab, isTap: Bool = true) {
         if target != shown {
             switchTick += 1
-        } else if target == tab {
+        } else if target == tab, isTap {
             onReopen()
         }
+        guard target != shown else { return }  // there, or on its way there
         shown = target
         pageChange?.cancel()
         guard target != tab else { return }

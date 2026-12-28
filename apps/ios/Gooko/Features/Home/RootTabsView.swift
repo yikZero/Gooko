@@ -23,6 +23,7 @@ struct RootTabsView: View {
     @State private var bottomInset: CGFloat = 0
     /// The keyboard is up.
     @State private var isTyping = false
+    @State private var opened = 0
     @State private var showSettings = false
     @State private var newTaskSeed: NewTaskSeed?
     @State private var isSettled: Bool
@@ -62,7 +63,7 @@ struct RootTabsView: View {
         // Its own bar in place of the system's, over every page of both places, chats included. The keyboard covers it.
         .overlay {
             HomeBar(
-                tab: $tab, isWaiting: appState.board.counts.waiting > 0,
+                tab: $tab, isWaiting: appState.board.counts.waiting > 0, opened: opened,
                 onReopen: {
                     // The icon of the place one is in leads back to its first page.
                     switch tab {
@@ -184,11 +185,13 @@ struct RootTabsView: View {
             if target == .inbox { inboxPath = [] }
         }
         tab = target
+        opened += 1
     }
 
     private func openOnHome(_ id: String, project: String?, isSession: Bool) {
         let inPlace = untouchedSinceLaunch && tab == .home
         tab = .home
+        opened += 1
         let path = HomeRoute.home(
             for: id, project: project, isSession: isSession, projects: appState.projects.map(\.id))
         // A notification tapped at launch replaces the launch's chat (or empty Home) in place rather than sliding

@@ -17,14 +17,15 @@ struct HomeBarLens: UIViewRepresentable {
     /// How far around the bar a finger may be: above and below it to touch it, and on every side to stay on it.
     let touchRoom: CGFloat
     let slack: CGFloat
-    /// The finger was lifted on this one.
-    let onPick: (Int) -> Void
+    /// The finger was lifted on this one, and whether it had stayed where it went down.
+    let onPick: (_ index: Int, _ isTap: Bool) -> Void
 
     func makeUIView(context: Context) -> LensControl { LensControl(self) }
 
     func updateUIView(_ control: LensControl, context: Context) {
         control.bar = self
         control.setTextSize(UIContentSizeCategory(context.environment.dynamicTypeSize))
+        for (view, symbol) in zip(control.large, symbols) { view.largeContentTitle = symbol.title }
         control.select(selected)
     }
 
@@ -51,10 +52,11 @@ struct HomeBarLens: UIViewRepresentable {
         private let hole = UIView()
         private var icons: [UIImageView] = []
         /// What a long press shows of each at the largest text sizes.
-        private var large: [UIView] = []
+        fileprivate private(set) var large: [UIView] = []
         private var textSize: UIContentSizeCategory?
         private weak var lens: UIView?
         private weak var systemPill: UIView?
+        private weak var backdrop: UIView?
         private var drawn: (glass: CGRect, flat: CGFloat)?
         private var stillFrames = 0
 
@@ -69,7 +71,7 @@ struct HomeBarLens: UIViewRepresentable {
             selectedSegmentTintColor = .clear
             accessibilityElementsHidden = true
             gray.backgroundColor = .secondarySystemFill
-            hole.layer.borderWidth = 1000
+            hole.layer.borderWidth = 200
             for view in [gray, resting, lifted, hole] { view.cornerConfiguration = .capsule() }
             for view in [resting, lifted] { view.clipsToBounds = true }
             for view in [gray, resting, outlines, lifted] { view.isUserInteractionEnabled = false }
@@ -186,7 +188,8 @@ struct HomeBarLens: UIViewRepresentable {
                     systemPill = lens.subviews.first?.subviews.first { $0.backgroundColor != nil }
                 }
                 if let systemPill { flat = CGFloat((systemPill.layer.presentation() ?? systemPill.layer).opacity) }
-                lens.descendant(named: "BackdropView")?.isHidden = true
+                if backdrop == nil { backdrop = lens.descendant(named: "BackdropView") }
+                if backdrop?.isHidden == false { backdrop?.isHidden = true }
             }
             if let drawn, drawn == (glass, flat) { return false }
             drawn = (glass, flat)
@@ -205,7 +208,7 @@ struct HomeBarLens: UIViewRepresentable {
 
         // MARK: Touches
 
-        private var press: (touches: Set<UITouch>, event: UIEvent?, downX: CGFloat)?
+        private var press: (touch: UITouch, event: UIEvent?, downX: CGFloat, isTap: Bool)?
         /// The glass is under the finger. The system takes it along only from the open icon.
         private var isDragging = false
         private var hold: Task<Void, Error>?
@@ -220,7 +223,7 @@ struct HomeBarLens: UIViewRepresentable {
             _ interaction: UILargeContentViewerInteraction, didEndOn item: (any UILargeContentViewerItem)?,
             at point: CGPoint
         ) {
-            if item != nil, let index = index(under: point) { bar.onPick(index) }
+            if item != nil, let index = index(under: point) { bar.onPick(index, true) }
         }
 
         /// The icon a finger lifted at `point` opens. Away from the bar it lets go of it, as of a button: nil.
@@ -237,10 +240,11 @@ struct HomeBarLens: UIViewRepresentable {
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard press == nil, let x = touches.first?.location(in: self).x else { return }
-            press = (touches, event, x)
+            guard press == nil, let touch = touches.first else { return }
+            let x = touch.location(in: self).x
+            press = (touch, event, x, true)
             isDragging = index(at: x) == selectedSegmentIndex
-            super.touchesBegan(touches, with: event)
+            super.touchesBegan([touch], with: event)
             follow()
             hold = Task { [weak self] in
                 try await Task.sleep(for: .milliseconds(150))
@@ -250,32 +254,39 @@ struct HomeBarLens: UIViewRepresentable {
 
         /// Brings the glass to a finger that stays on another icon, or slides from there.
         private func grab() {
-            guard !isDragging, let press, let x = press.touches.first?.location(in: self).x else { return }
+            guard !isDragging, let press else { return }
             isDragging = true
-            super.touchesCancelled(press.touches, with: press.event)
-            selectedSegmentIndex = index(at: x)
-            super.touchesBegan(press.touches, with: press.event)
+            super.touchesCancelled([press.touch], with: press.event)
+            selectedSegmentIndex = index(at: press.touch.location(in: self).x)
+            super.touchesBegan([press.touch], with: press.event)
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let press, let x = touches.first?.location(in: self).x else { return }
-            if abs(x - press.downX) > 10 { grab() }
-            super.touchesMoved(touches, with: event)
+            // Another finger on the bar does nothing.
+            guard let press, touches.contains(press.touch) else { return }
+            if abs(press.touch.location(in: self).x - press.downX) > 10 {
+                self.press?.isTap = false
+                grab()
+            }
+            super.touchesMoved([press.touch], with: event)
             follow()
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard press != nil, let point = touches.first?.location(in: self) else { return }
-            guard index(under: point) != nil else { return touchesCancelled(touches, with: event) }
+            guard let press, touches.contains(press.touch) else { return }
+            guard let target = index(under: press.touch.location(in: self)) else {
+                return touchesCancelled(touches, with: event)
+            }
             release()
-            super.touchesEnded(touches, with: event)
-            bar.onPick(selectedSegmentIndex)
+            super.touchesEnded([press.touch], with: event)
+            select(target)
+            bar.onPick(target, press.isTap)
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard press != nil else { return }
+            guard let press, touches.contains(press.touch) else { return }
             release()
-            super.touchesCancelled(touches, with: event)
+            super.touchesCancelled([press.touch], with: event)
             selectedSegmentIndex = bar.selected
         }
 
