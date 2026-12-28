@@ -278,7 +278,7 @@ export function ConversationPage({
     return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
   });
   const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : "";
-  const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
+  const { sessionInfo, sessionRefreshTick, sessionLoading, sessionAsking, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
     session,
@@ -426,6 +426,7 @@ export function ConversationPage({
             data={sessionInfo}
             refreshTick={sessionRefreshTick}
             loading={sessionLoading}
+            asking={sessionAsking}
             failed={sessionFailed}
             tab={detailsTab}
             workspace={selectedWorkspace ?? sessionInfo?.activeWorkspace}

@@ -135,6 +135,8 @@ export interface SessionChangesTabProps {
   infoKnown: boolean;
   refreshTick: number;
   loading: boolean;
+  /** The session is being asked about: its answer moves `refreshTick`, and may move the scope. */
+  asking: boolean;
 }
 
 export const SessionChangesTab = memo(function SessionChangesTab({
@@ -148,6 +150,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   infoKnown,
   refreshTick,
   loading,
+  asking,
 }: SessionChangesTabProps) {
   const t = useT();
   // Worked out as it is drawn, not after: the panel is made anew for each conversation, and what it corrected in an
@@ -217,13 +220,13 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   );
 
   // Fetch diff whenever Changes tab is visible (React <Activity> suspends this effect while hidden).
-  // Including `loading` ensures a failed initial sessions.get (refreshTick === 0) still triggers diff load once loading settles.
+  // Including `asking` ensures a failed initial sessions.get (refreshTick === 0) still triggers diff load once it settles.
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick triggers refresh after turns & manual refresh
   useEffect(() => {
     if (setup !== "ready") return;
-    if (loading) return;
+    if (asking) return;
     loadDiff(diffScope, selectedFileRef.current);
-  }, [diffScope, setup, refreshTick, loading, loadDiff]);
+  }, [diffScope, setup, refreshTick, asking, loadDiff]);
   useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
