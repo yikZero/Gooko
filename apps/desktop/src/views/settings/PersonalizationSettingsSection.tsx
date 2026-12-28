@@ -74,7 +74,7 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
         <div {...stylex.props(settingsStyles.standaloneField)}>
           <TextArea
             aria-label={t("settings.contextSection")}
-            minRows={3}
+            minRows={4}
             maxRows={14}
             expandable
             expandedRows={16}
