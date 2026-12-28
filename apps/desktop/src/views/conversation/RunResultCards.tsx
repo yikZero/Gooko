@@ -8,11 +8,12 @@ import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
+import { IconButton } from "@/components/ui/IconButton";
 import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { FileObject, PrBadge, RunResultCard } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
@@ -138,16 +139,14 @@ function ResultCard({
             {showPreview && <span {...stylex.props(styles.compactPreview)}>{card.preview}</span>}
           </button>
           {target && onOpen && (
-            <Tooltip content={t("chat.notesOpen")}>
-              <button
-                type="button"
-                {...stylex.props(styles.openBtn, open && styles.openBtnVisible)}
-                aria-label={t("chat.notesOpen")}
-                onClick={() => onOpen(target)}
-              >
-                <Icon icon={IconArrowUpRight} size={12} />
-              </button>
-            </Tooltip>
+            <IconButton
+              icon={IconArrowUpRight}
+              iconSize={12}
+              size="sm"
+              label={t("chat.notesOpen")}
+              xstyle={[styles.openBtn, open && styles.openBtnVisible]}
+              onClick={() => onOpen(target)}
+            />
           )}
         </div>
         <ReportPictures
@@ -366,23 +365,6 @@ const styles = stylex.create({
     },
   },
   openBtn: {
-    flexShrink: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: controlHeight.sm,
-    height: controlHeight.sm,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
     opacity: {
       default: 0,
       ":hover": 1,
@@ -390,8 +372,6 @@ const styles = stylex.create({
       [stylex.when.ancestor(":hover", rowHoverMarker)]: 1,
       [stylex.when.ancestor(":focus-within", rowHoverMarker)]: 1,
     },
-    transitionProperty: "opacity, background-color, color",
-    transitionDuration: motion.fast,
   },
   openBtnVisible: {
     opacity: 1,

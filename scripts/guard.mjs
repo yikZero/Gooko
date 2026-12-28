@@ -438,7 +438,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/conversation/ReceiptLine.tsx": 1,
   "apps/desktop/src/views/conversation/ReportPictures.tsx": 2,
   "apps/desktop/src/views/conversation/RoutineResultItem.tsx": 1,
-  "apps/desktop/src/views/conversation/RunResultCards.tsx": 3,
+  "apps/desktop/src/views/conversation/RunResultCards.tsx": 2,
   "apps/desktop/src/views/conversation/ToolImageStrip.tsx": 1,
   "apps/desktop/src/views/conversation/UserSenderEyebrow.tsx": 1,
   "apps/desktop/src/views/history/ConversationHistory.tsx": 1,
