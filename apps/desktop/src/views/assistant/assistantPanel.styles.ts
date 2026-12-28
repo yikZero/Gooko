@@ -51,7 +51,6 @@ export const panelStyles = stylex.create({
     fontWeight: 500,
     lineHeight: lineHeight.title,
     color: colors.strong,
-    fontVariantNumeric: "tabular-nums",
   },
   prose: { paddingBlock: 12, paddingInline: 12 },
 

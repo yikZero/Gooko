@@ -756,7 +756,6 @@ export const conversationStyles = stylex.create({
   },
   askPreviewCount: {
     flexShrink: 0,
-    fontVariantNumeric: "tabular-nums",
     color: colors.muted,
   },
   askPreviewQ: {

@@ -114,7 +114,6 @@ const styles = stylex.create({
     letterSpacing: "0.02em",
     whiteSpace: "nowrap",
     verticalAlign: "middle",
-    fontVariantNumeric: "tabular-nums",
   },
   md: { minWidth: 20, height: 20, paddingInline: 4, borderRadius: radii.xs, fontSize: fontSize.small, lineHeight: lineHeight.small },
   keys: { display: "inline-flex", alignItems: "center", gap: 2, direction: "ltr", unicodeBidi: "isolate" },

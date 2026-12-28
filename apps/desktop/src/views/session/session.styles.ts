@@ -193,7 +193,6 @@ export const sessionStyles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   toneSuccess: {
     color: colors.ok,
@@ -398,7 +397,6 @@ export const sessionStyles = stylex.create({
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   // Closer than the rows of a list: a name and its value, as high with a small button in it as without.
   inspectorRow: {

@@ -169,6 +169,5 @@ const styles = stylex.create({
   chipSize: {
     flexShrink: 0,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
 });

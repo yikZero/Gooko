@@ -13,7 +13,6 @@ export const queueDockStyles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   list: {
     display: "flex",
@@ -100,7 +99,6 @@ export const queueDockStyles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   bringsName: {
     minWidth: 0,
