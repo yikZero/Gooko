@@ -629,8 +629,11 @@ public struct ChatView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: openHistory) { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel(L10n.t("chat.history.title"))
+                    Button(action: openHistory) {
+                        // Quieter than Back: it is there on every chat and seldom needed.
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+                    }
+                    .accessibilityLabel(L10n.t("chat.history.title"))
                 }
             }
             .sheet(isPresented: $showSessionDetail) {
