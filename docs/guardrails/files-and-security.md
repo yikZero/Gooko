@@ -74,7 +74,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   app comes from the table in `apps/desktop/electron/file-apps.ts` and must read that kind of file, so a script reaches
   an editor and never Terminal. Do not add a terminal or a script runner to that table.
   `gooko:dragFile` gives any kind of file to where the person drops it, as a download does: this Mac's own file itself when
-  the server runs here (macOS copies it, and never moves it), else a copy in a folder of its own, marked like a download. On iOS, `FileCache`
+  the server runs here (macOS copies it, and never moves it), else, and for what is shown from its kept copy, a copy in a folder of its own, marked like a download. On iOS, `FileCache`
   keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 40 MiB in memory, and opens a file through a hard link at
   `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 12
   million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).

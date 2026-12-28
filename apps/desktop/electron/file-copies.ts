@@ -111,7 +111,7 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
     onProgress: (progress: FileProgress) => void,
   ): Promise<string | undefined> {
     const response = await open(urls, signal);
-    const fullName = shortened(plainName(fileNameFor(name, baseMediaType(response.headers.get("content-type") ?? undefined))));
+    const fullName = fitting(plainName(fileNameFor(name, baseMediaType(response.headers.get("content-type") ?? undefined))));
     let folder: string | undefined;
     try {
       return await keep(response, { job, signal, onProgress, onWritten: markDownloaded }, async (dir) => {
@@ -239,18 +239,29 @@ function sizeOf(response: Response): number | undefined {
 const plainName = (name: string) =>
   name
     .replace(/[/\\:\p{Cc}]/gu, "_")
+    // These turn the reading order, so a program could look like a picture ("gpj.app").
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, "")
     .replace(/^\.+/, "")
     .trim() || "file";
 
 function safeCopyName(name: string): string {
-  return shortened(name.replace(/[^a-zA-Z0-9._\u4e00-\u9fff-]/g, "_") || "file");
+  const cleaned = name.replace(/[^a-zA-Z0-9._\u4e00-\u9fff-]/g, "_") || "file";
+  const ext = path.extname(cleaned).toLowerCase();
+  const stem = cleaned.slice(0, cleaned.length - ext.length).slice(0, Math.max(1, 120 - ext.length)) || "preview";
+  return `${stem}${ext}`;
 }
 
-/** At most 120 characters, its extension whole and in small letters. */
-function shortened(name: string): string {
-  const ext = path.extname(name).toLowerCase();
-  const stem = name.slice(0, name.length - ext.length).slice(0, Math.max(1, 120 - ext.length)) || "preview";
-  return `${stem}${ext}`;
+/** A name takes 255 bytes at most, and a file still being written has a longer one (`writeBody`). */
+const MAX_NAME_BYTES = 220;
+
+/** The name as it is, cut before its extension only when the disk would not take it. */
+function fitting(name: string): string {
+  if (Buffer.byteLength(name) <= MAX_NAME_BYTES) return name;
+  const { name: stem, ext } = path.parse(name);
+  const end = Buffer.byteLength(ext) <= 20 ? ext : "";
+  const start = Buffer.from(end ? stem : name).subarray(0, MAX_NAME_BYTES - Buffer.byteLength(end));
+  // A character cut through the middle goes whole.
+  return `${start.toString().replace(/\uFFFD+$/, "")}${end}`;
 }
 
 /** Writes an answer's body to `file` under a passing name first, so a stopped or broken transfer leaves no half file. */
