@@ -416,7 +416,7 @@ export function NewTaskDialog({
           </div>
         )}
 
-        {modelBlocked && <NoModelNotice client={client} onOpenModels={onOpenModels} />}
+        {modelBlocked && <NoModelNotice client={client} onOpenModels={onOpenModels} xstyle={styles.noModel} />}
 
         <div {...stylex.props(styles.bar)}>
           <DropdownMenu
@@ -500,6 +500,7 @@ const styles = stylex.create({
     gap: 6,
   },
   // What the task is set to, on one line: long names give way, nothing wraps.
+  noModel: { paddingBlock: 6, paddingInline: 12 },
   bar: {
     display: "flex",
     alignItems: "center",

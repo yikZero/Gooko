@@ -39,12 +39,17 @@ export const composerStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
-  // What goes with the box (the queue, notes waiting, a new session's project and branch) sits on a quiet gray
-  // shelf: narrower than the card, behind its top edge, so the white card stays the one thing with a lift.
+  // What goes with the box (what waits to be sent, no account to answer with) sits on a quiet gray shelf: narrower than
+  // the card, behind its top edge, so the white card stays the one thing with a lift. It holds rows of 28 px, 6 px from
+  // the top and from the card, and each starts 8 px in: with this border, that is where the card's words start.
   shelf: {
     marginInline: 8,
-    marginBottom: -20,
-    paddingBottom: 20,
+    marginBottom: -10,
+    paddingTop: 6,
+    paddingBottom: 16,
+    borderInlineWidth: 1,
+    borderInlineStyle: "solid",
+    borderInlineColor: "transparent",
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     backgroundColor: colors.composerTray,
@@ -171,15 +176,6 @@ export const composerStyles = stylex.create({
     animationDuration: motion.fast,
     animationDelay: "500ms",
     animationFillMode: "both",
-  },
-  // 6px around 30px chips: the shelf shows 42px above the card.
-  foot: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingBlock: 6,
-    paddingInline: 6,
   },
   note: {
     paddingTop: 8,

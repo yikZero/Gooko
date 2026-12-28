@@ -1,10 +1,11 @@
-// Queue shelf inside the composer's gray shell: one quiet row per queued follow-up (drag handle, one line of text,
-// attachment chip, edit / delete / send now), then the ones still on their way to the agent (nothing to edit yet).
+// Queue shelf inside the composer's gray shell: one quiet row per queued follow-up (one line of text, attachment chip,
+// and on hover edit / delete / send now / drag), then the ones still on their way to the agent (nothing to edit yet).
+// Every row starts where the words in the input box below start. One message alone has no title over it.
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
+import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTextQuote, IconTrashCan } from "@/icons/central";
 import type { QueuedMessage } from "../../client.ts";
 import { FileMark } from "../../components/LinkBrandIcon.tsx";
@@ -41,6 +42,47 @@ function QueueChip({ mark, title, more = 0, children }: { mark: ReactNode; title
       <span {...stylex.props(styles.attachmentName)}>{children}</span>
       {more > 0 && <span>+{more}</span>}
     </span>
+  );
+}
+
+/** The words of a queued message, or what stands for them when it has none. */
+function queuedWords(item: QueuedMessage, t: ReturnType<typeof useT>): string {
+  if (item.trigger) return triggerWords([item.trigger.line], t);
+  const files = item.files?.length ?? 0;
+  return item.text || (files > 0 ? t("queue.attachments", { count: files }) : t("queue.emptyText"));
+}
+
+/** Its first file, when its words do not already stand for the files. */
+function FileChip({ item }: { item: QueuedMessage }) {
+  const first = item.files?.[0];
+  if (!first || !item.text || item.trigger) return null;
+  const count = item.files?.length ?? 0;
+  return (
+    <QueueChip
+      mark={<FileMark name={first.name} mediaType={first.mediaType} size={14} />}
+      title={count > 1 ? item.files?.map((file) => file.name).join("\n") : undefined}
+      more={count - 1}
+    >
+      {first.name}
+    </QueueChip>
+  );
+}
+
+/** A message the person cannot change here: one from an assistant or the system, or one still on its way (`status`). */
+function FixedRow({ item, status }: { item: QueuedMessage; status?: string }) {
+  const t = useT();
+  return (
+    <div {...stylex.props(styles.row)}>
+      {item.sender?.kind === "assistant" && <SenderAvatar sender={item.sender} size={20} />}
+      <span {...stylex.props(styles.text, styles.textQuiet)}>{queuedWords(item, t)}</span>
+      <FileChip item={item} />
+      {status && (
+        <span {...stylex.props(styles.status)} role="status">
+          <Spinner size={12} />
+          {status}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -107,161 +149,87 @@ export const QueueDock = memo(function QueueDock({
   let ownCursor = 0;
 
   return (
-    <section {...stylex.props(styles.dock)} aria-label={t("queue.regionLabel")}>
-      {count > 0 && (
-        <>
-          <div {...stylex.props(styles.header)}>
-            <span {...stylex.props(styles.headerTitle)}>{editingId ? t("queue.editingTitle") : t("queue.title", { count })}</span>
-            {onClearAll && !editingId && ownItems.length > 0 && (
-              <Tooltip content={t("queue.clearAll")} side="top">
-                <button
-                  type="button"
-                  {...stylex.props(styles.actionBtn, Boolean(busyItemId) && styles.actionBtnDisabled)}
-                  disabled={Boolean(busyItemId)}
-                  aria-label={t("queue.clearAll")}
-                  onClick={onClearAll}
-                >
-                  <Icon icon={IconCrossMedium} />
-                </button>
-              </Tooltip>
-            )}
-          </div>
-          {/* While one message is edited the shelf is just its title: the message itself is in the input card below. */}
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for reordering; rows also reorder with arrow keys on the handle */}
-          <div ref={listRef} {...stylex.props(styles.list, Boolean(editingId) && styles.listHidden)} onDragOver={onListDragOver} onDrop={onListDrop}>
-            {queue.map((item) => {
-              const isOwn = !item.sender;
-              const isBusy = busyItemId === item.id || busyItemId === "__all__";
-              const attachmentCount = item.files?.length ?? 0;
-              const firstAttachment = item.files?.[0];
-              const isSystem = Boolean(item.trigger);
-              const displayText = item.trigger ? triggerWords([item.trigger.line], t) : item.text;
-              if (!isOwn) {
-                const label = displayText || (!isSystem && attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"));
-                return (
-                  <div key={item.id} {...stylex.props(styles.row, styles.rowWaiting)}>
-                    {item.sender && !isSystem ? (
-                      <SenderAvatar sender={item.sender} size={20} />
-                    ) : (
-                      <span {...stylex.props(styles.waitingMark)} aria-hidden="true" />
-                    )}
-                    <span {...stylex.props(styles.text, styles.textWaiting)}>{label}</span>
-                    {firstAttachment && item.text && !isSystem && (
-                      <QueueChip
-                        mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
-                        title={attachmentCount > 1 ? item.files?.map((att) => att.name).join("\n") : undefined}
-                        more={attachmentCount - 1}
-                      >
-                        {firstAttachment.name}
-                      </QueueChip>
-                    )}
-                  </div>
-                );
-              }
-              const ownIdx = ownCursor++;
-              return (
-                <div
-                  key={item.id}
-                  data-queue-row=""
-                  {...stylex.props(
-                    rowHoverMarker,
-                    styles.row,
-                    dragId === item.id && styles.rowDragging,
-                    dropSlot === ownIdx && styles.dropBefore,
-                    dropSlot === ownItems.length && ownIdx === ownItems.length - 1 && styles.dropAfter,
-                  )}
-                >
-                  <button
-                    type="button"
-                    {...stylex.props(styles.handle, !canReorder && styles.handleDisabled)}
-                    draggable={canReorder}
-                    aria-label={t("queue.dragHandle")}
+    <section aria-label={t("queue.regionLabel")}>
+      {(editingId || count > 1) && (
+        <div {...stylex.props(styles.header)}>
+          <span {...stylex.props(styles.headerTitle)}>{editingId ? t("queue.editingTitle") : t("queue.title", { count })}</span>
+          {onClearAll && !editingId && ownItems.length > 1 && (
+            <IconButton size="sm" iconSize={14} icon={IconCrossMedium} label={t("queue.clearAll")} disabled={Boolean(busyItemId)} onClick={onClearAll} />
+          )}
+        </div>
+      )}
+      {/* While one message is edited the shelf is just its title: the message itself is in the input card below. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for reordering; rows also reorder with arrow keys on the handle */}
+      <div ref={listRef} {...stylex.props(styles.list, Boolean(editingId) && styles.listHidden)} onDragOver={onListDragOver} onDrop={onListDrop}>
+        {queue.map((item) => {
+          if (item.sender) return <FixedRow key={item.id} item={item} />;
+          const isBusy = busyItemId === item.id || busyItemId === "__all__";
+          const ownIdx = ownCursor++;
+          return (
+            <div
+              key={item.id}
+              data-queue-row=""
+              {...stylex.props(
+                rowHoverMarker,
+                styles.row,
+                styles.rowOwn,
+                dragId === item.id && styles.rowDragging,
+                dropSlot === ownIdx && styles.dropBefore,
+                dropSlot === ownItems.length && ownIdx === ownItems.length - 1 && styles.dropAfter,
+              )}
+            >
+              <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy} onClick={() => onEdit(item)}>
+                <span {...stylex.props(styles.text, !item.text && styles.textQuiet)}>{queuedWords(item, t)}</span>
+              </button>
+              {item.quote && <QueueChip mark={<Icon icon={IconTextQuote} size={14} />}>{item.quote.text}</QueueChip>}
+              <FileChip item={item} />
+              <div {...stylex.props(styles.actions)}>
+                <IconButton size="sm" iconSize={14} icon={IconPencil} label={t("queue.edit")} disabled={isBusy} onClick={() => onEdit(item)} />
+                <IconButton
+                  size="sm"
+                  iconSize={14}
+                  icon={IconTrashCan}
+                  label={t("queue.delete")}
+                  xstyle={styles.delete}
+                  disabled={isBusy}
+                  onClick={() => onDelete(item)}
+                />
+                <IconButton
+                  size="sm"
+                  iconSize={14}
+                  icon={IconArrowCornerUpLeft}
+                  label={t("queue.steerNow")}
+                  disabled={isBusy}
+                  onClick={() => onSteerNow(item)}
+                />
+                {ownItems.length > 1 && (
+                  <IconButton
+                    size="sm"
+                    iconSize={14}
+                    icon={IconDotGrid2x3}
+                    label={t("queue.dragHandle")}
+                    xstyle={styles.handle}
                     aria-disabled={!canReorder || undefined}
+                    draggable={canReorder}
                     onKeyDown={(e) => onHandleKey(e, ownIdx)}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData(DRAG_TYPE, item.id);
-                      const row = e.currentTarget.parentElement;
-                      if (row) e.dataTransfer.setDragImage(row, 16, row.offsetHeight / 2);
+                      const row = e.currentTarget.closest<HTMLElement>("[data-queue-row]");
+                      if (row) e.dataTransfer.setDragImage(row, row.offsetWidth - 16, row.offsetHeight / 2);
                       setDragId(item.id);
                     }}
                     onDragEnd={endDrag}
-                  >
-                    <Icon icon={IconDotGrid2x3} />
-                  </button>
-                  <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy} onClick={() => onEdit(item)}>
-                    <span {...stylex.props(styles.text, !item.text && styles.textEmpty)}>
-                      {item.text || (attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"))}
-                    </span>
-                  </button>
-                  {item.quote && <QueueChip mark={<Icon icon={IconTextQuote} />}>{item.quote.text}</QueueChip>}
-                  {firstAttachment && item.text && (
-                    <QueueChip
-                      mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
-                      title={attachmentCount > 1 ? item.files?.map((att) => att.name).join("\n") : undefined}
-                      more={attachmentCount - 1}
-                    >
-                      {firstAttachment.name}
-                    </QueueChip>
-                  )}
-                  <div {...stylex.props(styles.actions)}>
-                    <Tooltip content={t("queue.edit")} side="top">
-                      <button
-                        type="button"
-                        {...stylex.props(styles.actionBtn, isBusy && styles.actionBtnDisabled)}
-                        disabled={isBusy}
-                        aria-label={t("queue.edit")}
-                        onClick={() => onEdit(item)}
-                      >
-                        <Icon icon={IconPencil} />
-                      </button>
-                    </Tooltip>
-                    <Tooltip content={t("queue.delete")} side="top">
-                      <button
-                        type="button"
-                        {...stylex.props(styles.actionBtn, styles.actionBtnDanger, isBusy && styles.actionBtnDisabled)}
-                        disabled={isBusy}
-                        aria-label={t("queue.delete")}
-                        onClick={() => onDelete(item)}
-                      >
-                        <Icon icon={IconTrashCan} />
-                      </button>
-                    </Tooltip>
-                    <Tooltip content={t("queue.steerNow")} side="top">
-                      <button
-                        type="button"
-                        {...stylex.props(styles.actionBtn, isBusy && styles.actionBtnDisabled)}
-                        disabled={isBusy}
-                        aria-label={t("queue.steerNow")}
-                        onClick={() => onSteerNow(item)}
-                      >
-                        <Icon icon={IconArrowCornerUpLeft} />
-                      </button>
-                    </Tooltip>
-                  </div>
-                </div>
-              );
-            })}
-            {waiting.map((item) => {
-              const waitingAttachments = item.files?.length ?? 0;
-              const displayText = item.trigger
-                ? triggerWords([item.trigger.line], t)
-                : item.text || (waitingAttachments > 0 ? t("queue.attachments", { count: waitingAttachments }) : t("queue.emptyText"));
-              return (
-                <div key={item.id} {...stylex.props(styles.row, styles.rowWaiting)}>
-                  <span {...stylex.props(styles.waitingMark)}>
-                    <Spinner size={13} />
-                  </span>
-                  <span {...stylex.props(styles.text, styles.textWaiting)}>{displayText}</span>
-                  <span {...stylex.props(styles.waitingStatus)} role="status">
-                    {waitingLabel}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+                  />
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {waiting.map((item) => (
+          <FixedRow key={item.id} item={item} status={waitingLabel} />
+        ))}
+      </div>
     </section>
   );
 });
