@@ -70,7 +70,10 @@ export function createKeptLists(getHistoryCache: () => Pick<HistoryCache, "loadL
   const save = () => {
     drop();
     try {
-      getHistoryCache().saveLists(JSON.stringify(current()));
+      const lists = current();
+      // Environment variables may hold a secret, and the file is not encrypted; the settings page asks for them itself.
+      const projects = lists.projects.map((project) => ({ ...project, env: {} }));
+      getHistoryCache().saveLists(JSON.stringify({ ...lists, projects }));
     } catch {}
   };
   return {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -259,7 +259,7 @@ const welcomeWithLists = {
   t: "welcome",
   host: { protocol: PROTOCOL_VERSION },
   conversations: [{ id: "c1" }],
-  projects: [{ id: "p1" }],
+  projects: [{ id: "p1", env: { API_KEY: "sk-not-on-disk" } }],
   assistants: [{ id: "a1" }],
   tasks: [{ id: "t1" }],
   suggestions: [],
@@ -277,6 +277,10 @@ test("an app started while its server is away shows the lists of the last connec
     first.connection.emit("message", { ...welcomeWithLists });
     first.connection.emit("message", { t: "conversations", conversations: [{ id: "c1" }, { id: "c2" }] });
     first.quit();
+    // A project's environment variables may be secrets.
+    for (const name of readdirSync(userData).filter((name) => name.startsWith("history-cache"))) {
+      assert.equal(readFileSync(join(userData, name)).includes("sk-not-on-disk"), false, name);
+    }
 
     const away = run("d1");
     assert.deepEqual(away.shown(), kept);
