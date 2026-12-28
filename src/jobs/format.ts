@@ -50,26 +50,33 @@ export function buildJobsEndedMessage(details: readonly JobOutcomeDetail[], inRe
   return `${inResult ? "[From Gooko, not part of the result above] " : ""}${head} ${whose} Read its whole log with read when the last lines are not enough.\n\n${items.join("\n\n")}`;
 }
 
-/** What the model sees of a job (job_status, start_job). */
-export function jobView(job: JobRecord, now: number, withTail: boolean): Record<string, unknown> {
-  const tail = withTail ? logTail(job.logPath, 30, 3000) : undefined;
+/** One line of a job: what `job_status` lists, and what `stop_job` says. */
+export function jobRow(job: JobRecord, now: number): Record<string, unknown> {
   return {
     id: job.id,
     description: job.description,
-    command: job.command,
-    cwd: job.cwd,
     state: job.state,
     ...(job.exitCode !== undefined ? { exit_code: job.exitCode } : {}),
     ...(job.reason ? { reason: job.reason } : {}),
+    ran_for: formatDuration((job.endedAt ?? now) - job.startedAt),
+  };
+}
+
+/** One job in full, with its last lines (`job_status` with its id). */
+export function jobView(job: JobRecord, now: number): Record<string, unknown> {
+  return {
+    ...jobRow(job, now),
+    command: job.command,
+    cwd: job.cwd,
     started_at: hostTime(job.startedAt),
     ...(job.endedAt !== undefined ? { ended_at: hostTime(job.endedAt) } : {}),
-    ran_for: formatDuration((job.endedAt ?? now) - job.startedAt),
     ...(job.state === "running" ? { stops_after: formatDuration(job.timeoutMs) } : {}),
-    ...(job.state === "running" ? {} : { notice: noticeState(job) }),
+    // Seen for the first time here, nothing more comes; seen again, this says that its end is old news.
+    ...(job.noticeAt !== undefined ? { told_you_at: hostTime(job.noticeAt) } : {}),
     notify: job.notify,
     ...(job.secrets ? { secrets: job.secrets } : {}),
     log_path: job.logPath,
-    ...(tail !== undefined ? { last_lines: tail } : {}),
+    last_lines: logTail(job.logPath, 30, 3000),
   };
 }
 
@@ -78,12 +85,4 @@ function hostTime(at: number): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const local = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "medium" }).format(at);
   return tz ? `${local} ${tz}` : local;
-}
-
-/** Whether the message saying it ended reached the conversation: it waits while a turn runs, queued messages included. */
-function noticeState(job: JobRecord): string {
-  if (job.noticeAt !== undefined) return `delivered ${hostTime(job.noticeAt)}`;
-  if (job.claimed) return "being delivered";
-  if (!job.told) return "waiting: delivered with the next tool result of a running turn, or once this conversation is idle";
-  return "nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted";
 }

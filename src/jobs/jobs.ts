@@ -110,8 +110,8 @@ export interface JobsDeps {
 
 /** Counts those started with start_job and those the bash tool handed over. */
 export const MAX_RUNNING_PER_CONVERSATION = 10;
-export const DEFAULT_TIMEOUT_MINUTES = 30;
-export const MAX_TIMEOUT_MINUTES = 8 * 60;
+const DEFAULT_TIMEOUT_MINUTES = 30;
+const MAX_TIMEOUT_MINUTES = 8 * 60;
 const POLL_MS = 2000;
 const KILL_AFTER_MS = 5000;
 const MERGE_MS = 5000;
