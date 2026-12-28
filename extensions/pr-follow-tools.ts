@@ -9,7 +9,7 @@ import type { HostCall, JsonWrap } from "./host.ts";
 
 const ASK =
   "Only when your person asked you to watch or follow the PR, or said yes to your question; never on your own. " +
-  'The question: when you have opened a pull request and they have not said whether to follow it, end that turn by asking, through wrap_up with two replies in their language, the recommended first, such as "Follow this PR" and "Not now". Ask once per PR, not after later pushes.';
+  'The question: when you have opened a pull request and they have not said whether to follow it, end that turn by asking, through wrap_up with two replies in their language, the recommended first, such as "Handle this PR automatically" and "Not now". Ask once per PR, not after later pushes.';
 
 const AUTO =
   "Your person chose to have every PR followed: Gooko follows one you opened by itself once your turn ends (a draft, once it is ready for review), so do not ask about it and do not call this for it. Call it only when they ask to follow one they had stopped, or a draft.";

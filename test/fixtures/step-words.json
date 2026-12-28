@@ -88,12 +88,12 @@
     "done": "请求更新服务端"
   },
   "followPr": {
-    "running": "正在开始跟进 PR",
-    "done": "开始跟进 PR"
+    "running": "正在开启自动处理 PR",
+    "done": "开启自动处理 PR"
   },
   "unfollowPr": {
-    "running": "正在停止跟进 PR",
-    "done": "停止跟进 PR"
+    "running": "正在关闭自动处理 PR",
+    "done": "关闭自动处理 PR"
   },
   "listAssistants": {
     "running": "正在查看助手列表",

@@ -30,7 +30,7 @@ export function isSessionDialogMethod(method: string): boolean {
 export const FOLLOWING_NOTE =
   "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads, or the approval it needs), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
   `Feedback already on the PR now is not handed over: handle it now if your person wants it handled. At most ${MAX_WAKES_PER_DAY} wake-ups a day, ${MIN_GAP_MS / 60_000} minutes apart; bots' threads alone at most ${MAX_BOT_ROUNDS} rounds per PR. ` +
-  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that you are following it.";
+  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that its checks, reviews and conflicts are now handled automatically.";
 
 async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   const follower = ctx.prFollow;

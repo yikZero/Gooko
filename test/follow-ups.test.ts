@@ -57,7 +57,7 @@ test("a follow-up needs a first check, lasts two weeks unless told, and speaks o
   );
   assert.throws(
     () => validateScheduleInput({ userId: TEST_USER, name: "x", kind: "watch", runAt: now - 20 * DAY, untilAt: now - DAY, prompt: "look" }, now),
-    zhError(/已过截止时间/),
+    zhError(/截止日期已过/),
   );
 });
 

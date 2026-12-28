@@ -58,7 +58,7 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
      `Mac` only where the sentence is about macOS itself (docs/i18n.md).
    - Use canonical terms from `apps/desktop/src/locales/glossary.json`: `应用集成` / `集成` (not `外部工具` or
      `MCP 连接`), `基础分支` (not `基线分支`), `安全校验码` (not `证书指纹`), `已移除` (not `已撤销` / `吊销`),
-     `跟进` / `检查` (not `待跟进线索` / `巡检`), `快捷指令` (not `动作`), `废纸篓`
+     `等结果` / `自动处理 PR` (not `跟进`), `检查` (not `巡检`), `快捷指令` (not `动作`), `废纸篓`
      (not `回收站`), `Pair again` (not `Re-pair`), `Token` capitalized in Chinese, `worktree` lowercase in Chinese.
    - Keep `chat.step.running.*`, `chat.step.done.*`, and iOS `tool.verb.*` aligned with `test/fixtures/step-words.json`
      and `test/fixtures/tool-words.json`.
