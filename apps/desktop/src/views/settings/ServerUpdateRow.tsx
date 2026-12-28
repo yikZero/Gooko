@@ -164,14 +164,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
   return { state, shown, running, starting, checking, check, start };
 }
 
-export function ServerUpdateRow({
-  client,
-  update,
-}: {
-  client: GookoClient;
-  update: ReturnType<typeof useServerUpdate>;
-  /** The app's row stands before it. */
-}) {
+export function ServerUpdateRow({ client, update }: { client: GookoClient; update: ReturnType<typeof useServerUpdate> }) {
   const t = useT();
   const clock = useClock();
   const { isLocal, host } = useHostPlace(client);

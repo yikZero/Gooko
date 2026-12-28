@@ -2,7 +2,6 @@ import * as stylex from "@stylexjs/stylex";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const MOBILE = "@media (max-width: 900px)" as const;
-const _REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 export const settingsStyles = stylex.create({
   settings: {
