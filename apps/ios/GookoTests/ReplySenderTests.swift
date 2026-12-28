@@ -9,13 +9,13 @@ struct ReplySenderTests {
     private let pairing = StoredPairing(urls: [url], fp: "fp", token: "token", deviceId: "phone", lastGoodURL: url)
 
     /// `giveUpAfter`: long where an answer comes, so that a busy simulator does not turn it into "not sent".
-    private func send(answers: [String], welcome: String = welcome, giveUpAfter: Duration = .seconds(600)) async -> (
-        ReplySender.Outcome, [[String: Any]]
-    ) {
+    private func send(
+        answers: [String], welcome: String = welcome, askAgainAfter: Duration = .milliseconds(50),
+        giveUpAfter: Duration = .seconds(600)
+    ) async -> (ReplySender.Outcome, [[String: Any]]) {
         let dialer = MockDialer(behaviors: [Self.url: .succeedAfter(.zero, incoming: [welcome] + answers)])
         let sender = ReplySender(
-            connection: GookoConnection(dialer: dialer), askAgainAfter: .milliseconds(50),
-            giveUpAfter: giveUpAfter)
+            connection: GookoConnection(dialer: dialer), askAgainAfter: askAgainAfter, giveUpAfter: giveUpAfter)
         let outcome = await sender.send("On it", to: "main_a", over: pairing, key: "k1")
         let sent = dialer.createdSockets.flatMap(\.sentTexts).compactMap {
             try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
@@ -24,7 +24,9 @@ struct ReplySenderTests {
     }
 
     @Test func aReplyReadsTheConversationThenSendsTheMessage() async {
-        let (outcome, sent) = await send(answers: [#"{"t":"ack","key":"k1","status":"accepted"}"#])
+        // Asked again at once: as on a slow phone, where the time to ask again is over before the welcome is read.
+        let (outcome, sent) = await send(
+            answers: [#"{"t":"ack","key":"k1","status":"accepted"}"#], askAgainAfter: .microseconds(1))
         // The server's own count, which leaves out the conversation said to be on screen.
         #expect(outcome == .sent(badge: 2))
         #expect(sent.first?["conversationId"] as? String == "main_a")

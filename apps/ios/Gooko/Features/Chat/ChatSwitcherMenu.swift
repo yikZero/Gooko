@@ -24,8 +24,9 @@ struct ChatTitleItem: View {
         let isAssistantChat = info?.kind == "main" || info?.kind == "assistant"
         if isAssistantChat && !isReadOnly, let switchConversation {
             let assistants = appState.conversations.homeAssistants
-            // The one with a button shows its own news there.
-            let hasNews = assistants.contains { $0.unread && $0.id != conversationId && $0.id != other?.id }
+            // The one with a button shows its own mark there.
+            let mark = RowMark.of(
+                assistants.filter { $0.id != conversationId && $0.id != other?.id }.map(\.shownMark))
             Menu {
                 ChatSwitcherMenu(
                     assistants: assistants,
@@ -47,12 +48,12 @@ struct ChatTitleItem: View {
                 )
             } label: {
                 ChatHeaderTitlePill(
-                    info: info, assistant: assistant, title: title, isMenu: true, hasNews: hasNews
+                    info: info, assistant: assistant, title: title, isMenu: true, mark: mark
                 )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(info?.title ?? L10n.t("chat.fallbackTitle"))
-            .accessibilityValue(hasNews ? L10n.t("home.unreadA11y") : "")
+            .accessibilityValue(mark?.word ?? "")
             .accessibilityHint(L10n.t("chat.switcher.a11yHint"))
         } else {
             let canOpenDetail = info?.kind == "session"
@@ -94,7 +95,7 @@ struct ChatBackButton: View {
 }
 
 /// Beside the title of an assistant's chat: the assistant last talked with before this one, a tap away, with a dot when it
-/// has something unread. The rest are in the title's menu.
+/// needs the person or has a new reply. The rest are in the title's menu.
 struct ChatSwitchButton: View {
     let other: ConversationInfo
     let spec: AvatarSpec?
@@ -108,7 +109,7 @@ struct ChatSwitchButton: View {
             // Set in the glass as the title's own picture is.
             AssistantAvatar(conversation: other, spec: spec, font: GookoFont.secondarySemibold)
                 .frame(width: 32, height: 32)
-                .alertDot(other.unread ? .new : nil, diameter: 32)
+                .alertDot(other.shownMark?.alert, diameter: 32)
                 .frame(width: 44, height: 44)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
@@ -116,7 +117,7 @@ struct ChatSwitchButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.t("chat.switcher.to", other.title))
-        .accessibilityValue(other.unread ? L10n.t("home.unreadA11y") : "")
+        .accessibilityValue(other.shownMark?.word ?? "")
     }
 }
 
@@ -165,11 +166,8 @@ struct ChatSwitcherMenu: View {
         }
     }
 
-    /// One word on what is going on in an assistant's conversation: working beats unread beats a draft.
+    /// One word on what is going on in an assistant's conversation: what its mark says, else a draft.
     static func status(of conv: ConversationInfo, hasDraft: Bool) -> String? {
-        if conv.isBusy { return L10n.t("home.running") }
-        if conv.unread { return L10n.t("home.unreadA11y") }
-        if hasDraft { return L10n.t("chat.switcher.draft") }
-        return nil
+        conv.shownMark?.word ?? (hasDraft ? L10n.t("chat.switcher.draft") : nil)
     }
 }

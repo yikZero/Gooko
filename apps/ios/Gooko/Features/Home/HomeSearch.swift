@@ -208,9 +208,7 @@ struct HomeSearchResults: View {
             }
         }
         .navigationLinkIndicatorVisibility(.hidden)
-        .gookoListRow(
-            leading: live != nil ? ConversationRow.sessionLeadingInset : 16,
-            separatorFrom: live != nil ? ConversationRow.sessionSeparatorInset : 42)
+        .gookoListRow(separatorFrom: live != nil ? 0 : 42)
     }
 
     @ViewBuilder

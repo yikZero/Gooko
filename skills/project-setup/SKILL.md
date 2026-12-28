@@ -1,6 +1,6 @@
 ---
 name: project-setup
-description: Add or configure a Gooko project's source folders, primary folder, per-folder setup/archive scripts, copyFiles, start script, env, and instructions, and verify that a new session worktree prepares cleanly. Use when onboarding a repository or fixing slow/broken worktree setup (save_project, update_project); for auditing existing projects or turning repeated workflows into project skills, see project-curator.
+description: Add or configure a Gooko project's source folders, primary folder, per-folder setup/archive scripts, copy_files, start script, env, and instructions, and verify that a new session worktree prepares cleanly. Use when onboarding a repository or fixing slow/broken worktree setup (save_project, update_project); for auditing existing projects or turning repeated workflows into project skills, see project-curator.
 ---
 
 # Setting up a Gooko project
@@ -93,7 +93,7 @@ project tools do not set it):
 ## 9. Check it
 
 1. `get_project` and read back what you saved.
-2. Start a session with a small task (main: `create_session`), or in a session add a worktree, and read
+2. Start a session with a small task (main: `create_task`), or in a session add a worktree, and read
    `prepare.log` in the session's details; fix and repeat until setup passes with no manual step.
 3. Tell your person what you set up, what you could not verify, and anything left for them (secrets, logins).
 
@@ -106,8 +106,8 @@ can do in their code. End with something they can start, not only a report:
 2. Then one `ask_user` card with two or three first tasks drawn from what you read: a failing or missing test, a
    TODO or FIXME, an open issue (`gh issue list --limit 5` when `gh` works), a README step that no longer runs. Each
    one a session can finish in one sitting, its `description` saying what would change; "Not now" last.
-3. On a task, start it with `create_session` in this project. That session is the check of step 9.2: do not start
+3. On a task, start it with `create_task` in this project. That session is the check of step 9.2: do not start
    another one first. On "Not now", run the check of 9.2 as usual.
 
-Before changing a script that `sharedWith` lists, ask your person: the change applies to every folder and project using
+Before changing a script that `shared_with` lists, ask your person: the change applies to every folder and project using
 that file.

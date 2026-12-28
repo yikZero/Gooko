@@ -78,7 +78,7 @@ scenario("isolation/environment", {}, async (lab) => {
   assert.deepEqual([main!.GOOKO_PROJECT, session!.GOOKO_PROJECT, own!.GOOKO_PROJECT], [undefined, lab.project, project]);
   assert.equal(session!.GOOKO_DIR_REPO, realpathSync(lab.repo));
   assert.equal(own!.LANG, "C", "the project's own value stands");
-  lab.plan(plain, [does("start_job", { command: "env > job.env", description: "Env" }), does("job_status", { wait_seconds: 10 }), says("Done.")]);
+  lab.plan(plain, [does("start_job", { command: "env > job.env", description: "Env" }), does("list_jobs", { wait_seconds: 10 }), says("Done.")]);
   await ask(lab, plain, "and in the background");
   const job = Object.fromEntries(
     readFileSync(join(cwd(lab, plain), "job.env"), "utf8")
@@ -255,10 +255,10 @@ scenario("isolation/a-secret-in-use", {}, async (lab) => {
       "printf %s $LAB_TOKEN | base64; printf %s $LAB_TOKEN | od -An -v -tx1 | tr -d ' \\n'; echo; printf %s $LAB_TOKEN | rev; echo; printf %s $LAB_TOKEN > secret.txt",
     ),
     run("echo $OTHER", ["OTHER"]),
-    does("list_available_secrets"),
+    does("list_secrets"),
     does("bash", { command: "echo in bash: [$LAB_TOKEN]; env | grep -c LAB_TOKEN" }),
     does("start_job", { command: "echo in the job: $LAB_TOKEN", description: "With a key", secrets: ["LAB_TOKEN"] }),
-    does("job_status", { wait_seconds: 10 }),
+    does("list_jobs", { wait_seconds: 10 }),
     says("It works."),
   ]);
   await lab.settles(id, () =>

@@ -40,7 +40,7 @@ function working(lab: Stage, plans: Readonly<Record<string, WireReply[]>> = {}):
 /** Gooko opens a session in the lab's project and says so; the session. */
 async function opens(lab: Stage, title: string, more: Record<string, unknown> = {}, message = `please have "${title}" done`): Promise<string> {
   const input = { project: lab.project, title, message: `Do it: ${title}`, separate: true, ...more };
-  lab.plan(lab.main, [onceHeard(lab, does("create_session", input)), says("It is on its way.")]);
+  lab.plan(lab.main, [onceHeard(lab, does("create_task", input)), says("It is on its way.")]);
   await ask(lab, lab.main, message);
   const id = sessions(lab).find((row) => row.title === title)?.id;
   assert.ok(id, `no session "${title}"`);
@@ -54,6 +54,21 @@ async function rested(lab: Stage, id: string) {
   await lab.quiet();
 }
 
+scenario("delegation/a-tool-by-its-old-name", { mcp: true }, async (lab) => {
+  working(lab);
+  const task = await opens(lab, "Rename the field");
+  lab.plan(lab.main, [
+    does("send_to_session", { session: task, message: "Also the docs." }),
+    does("codemode", { code: `return await tools.stop_session({ session: "${task}" })` }),
+    does("send_to_task", { id: task, message: "Also the docs." }),
+    says("Told it."),
+  ]);
+  await ask(lab, lab.main, "the docs too");
+  assert.match(newResults(lab.requests(lab.main).at(-3)).at(-1)!, /send_to_session is now called send_to_task/);
+  assert.match(newResults(lab.requests(lab.main).at(-2)).at(-1)!, /stop_session is now called stop_task/);
+  assert.equal(result(lab, lab.main).sent, true);
+});
+
 scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   working(lab, { "Fix the login": [says("The login works again.")] });
   await ask(lab, lab.main, "the login fails on the phone");
@@ -64,7 +79,7 @@ scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   assert.match(words, /Do it: Fix the login[\s\S]*the login fails on the phone[\s\S]*please have it fixed/);
   // Nobody asked to be told, so Gooko is not woken, and looks it up when it is asked.
   assert.equal(lab.requests(lab.main).length, 3);
-  lab.plan(lab.main, [does("list_sessions"), does("get_session_digest", { session: id }), says("It is fixed.")]);
+  lab.plan(lab.main, [does("list_tasks"), does("get_task", { id }), says("It is fixed.")]);
   await ask(lab, lab.main, "is it done?");
   assert.match(JSON.stringify(result(lab, lab.main)), /The login works again\./);
 });
@@ -72,7 +87,7 @@ scenario("delegation/opened-with-a-brief", {}, async (lab) => {
 scenario("delegation/result-comes-back", {}, async (lab) => {
   working(lab, { "Fix the login": [says("The login works again.")] });
   lab.plan(lab.main, [
-    onceHeard(lab, does("create_session", { project: lab.project, title: "Fix the login", message: "Fix it", follow_up_on_complete: true })),
+    onceHeard(lab, does("create_task", { project: lab.project, title: "Fix the login", message: "Fix it", follow_up_on_complete: true })),
     says("It is on its way."),
     says("Checked: it is fixed."),
   ]);
@@ -90,7 +105,7 @@ scenario("delegation/several-results-in-one-turn", {}, async (lab) => {
   const first = gate();
   const second = gate();
   working(lab, { First: [{ text: "First done.", hold: first.held }], Second: [{ text: "Second done.", hold: second.held }] });
-  const open = (title: string) => call("create_session", { title, message: title, follow_up_on_complete: true });
+  const open = (title: string) => call("create_task", { title, message: title, follow_up_on_complete: true });
   lab.plan(lab.main, [onceHeard(lab, { calls: [open("First"), open("Second")] }), says("Two run."), says("Both are done.")]);
   await ask(lab, lab.main, "two things");
   await lab.until(() => sessions(lab).length === 2 && sessions(lab).every((row) => lab.requests(row.id).length === 1), "both to work");
@@ -109,7 +124,7 @@ scenario("delegation/several-results-in-one-turn", {}, async (lab) => {
 scenario("delegation/a-session-that-fails", {}, async (lab) => {
   working(lab, { Broken: [{ error: { type: "invalid_request_error", message: "that model is gone" }, status: 400 }] });
   lab.plan(lab.main, [
-    onceHeard(lab, does("create_session", { title: "Broken", message: "Try", follow_up_on_complete: true })),
+    onceHeard(lab, does("create_task", { title: "Broken", message: "Try", follow_up_on_complete: true })),
     says("Started."),
     says("It failed."),
   ]);
@@ -120,7 +135,7 @@ scenario("delegation/a-session-that-fails", {}, async (lab) => {
 scenario("delegation/a-session-whose-agent-dies", {}, async (lab) => {
   working(lab, { Doomed: [{ text: "Hm", hold: new Promise(() => {}) }] });
   lab.plan(lab.main, [
-    onceHeard(lab, does("create_session", { title: "Doomed", message: "Try", follow_up_on_complete: true })),
+    onceHeard(lab, does("create_task", { title: "Doomed", message: "Try", follow_up_on_complete: true })),
     says("Started."),
     says("It is done."),
   ]);
@@ -139,7 +154,7 @@ scenario("delegation/a-session-that-asks", { host: { askWaitMs: 300 } }, async (
   const card = { questions: [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }] };
   working(lab, { Asks: [does("ask_user", card), says("On dev, done.")] });
   lab.plan(lab.main, [
-    onceHeard(lab, does("create_session", { title: "Asks", message: "Do it", follow_up_on_complete: true })),
+    onceHeard(lab, does("create_task", { title: "Asks", message: "Do it", follow_up_on_complete: true })),
     says("Started."),
     says("It has a question for you."),
     says("Now it is done."),
@@ -158,7 +173,7 @@ scenario("delegation/more-work-for-a-session", {}, async (lab) => {
   const id = await opens(lab, "Carry");
   await rested(lab, id);
   // Asking for more is waiting for it: by default Gooko is woken with the answer.
-  lab.plan(lab.main, [does("send_to_session", { session: id, message: "Now step two" }), says("Told it."), says("Both steps are done.")]);
+  lab.plan(lab.main, [does("send_to_task", { id, message: "Now step two" }), says("Told it."), says("Both steps are done.")]);
   await lab.settles(lab.main, () => lab.send(lab.main, { type: "prompt", message: "then step two" }), 2);
   assert.match(lastWords(lab.requests(lab.main).at(-1)), /Step two done\./);
   assert.match(lastWords(lab.requests(id).at(-1)), /Now step two/);
@@ -170,14 +185,14 @@ scenario("delegation/a-session-steered", {}, async (lab) => {
   const id = await opens(lab, "Long");
   await lab.until(() => lab.requests(id).length === 1, "the session's turn");
   lab.plan(lab.main, [
-    does("send_to_session", { session: id, message: "Use the other branch", mode: "steer", only_if_running: true, follow_up_on_complete: false }),
+    does("send_to_task", { id, message: "Use the other branch", mode: "steer", only_if_running: true, follow_up_on_complete: false }),
     says("Told it."),
   ]);
   await ask(lab, lab.main, "tell it to use the other branch");
   assert.equal(result(lab, lab.main).sent, true);
   await lab.settles(id, async () => working1.open());
   assert.match(lastWords(lab.requests(id).at(-1)), /Use the other branch/);
-  lab.plan(lab.main, [does("send_to_session", { session: id, message: "Hurry", only_if_running: true }), says("It is idle.")]);
+  lab.plan(lab.main, [does("send_to_task", { id, message: "Hurry", only_if_running: true }), says("It is idle.")]);
   await ask(lab, lab.main, "tell it to hurry");
   assert.deepEqual([result(lab, lab.main).sent, result(lab, lab.main).reason], [false, "not_running"]);
   assert.equal(lab.requests(id).length, 2);
@@ -188,7 +203,7 @@ scenario("delegation/a-session-stopped", {}, async (lab) => {
   working(lab, { Nap: [does("bash", { command: nap })] });
   const id = await opens(lab, "Nap", { follow_up_on_complete: true });
   await lab.until(() => processes(nap) > 0, "its command");
-  lab.plan(lab.main, [does("stop_session", { session: id }), does("stop_session", { session: id }), says("Stopped.")]);
+  lab.plan(lab.main, [does("stop_task", { id }), does("stop_task", { id }), says("Stopped.")]);
   await ask(lab, lab.main, "stop it");
   assert.equal(result(lab, lab.main, 2).stopped, true);
   assert.equal(result(lab, lab.main).already_idle, true);
@@ -200,7 +215,7 @@ scenario("delegation/a-session-stopped", {}, async (lab) => {
   working(lab, { Nap: [{ text: ["Work", "ing."], hold: answer.held }] });
   await lab.send(id, { type: "prompt", message: "mine" });
   await lab.until(() => lab.host.isRunning(id), "the person's turn");
-  lab.plan(lab.main, [does("stop_session", { session: id }), says("It is yours.")]);
+  lab.plan(lab.main, [does("stop_task", { id }), says("It is yours.")]);
   await ask(lab, lab.main, "stop it?");
   assert.equal(result(lab, lab.main).stopped, false);
   assert.equal(lab.host.isRunning(id), true);
@@ -211,15 +226,15 @@ scenario("delegation/refused", {}, async (lab) => {
   const id = await opens(lab, "Open one", { separate: true });
   await rested(lab, id);
   lab.plan(lab.main, [
-    onceHeard(lab, does("create_session", { project: lab.project, title: "Another", message: "Do it" })),
-    does("create_session", { project: "p-unknown", title: "Nowhere", message: "Do it", separate: true }),
-    does("create_session", { title: "Someone else's folder", message: "Do it", extra_dirs: ["p-unknown"] }),
-    does("send_to_session", { session: "session-unknown", message: "Hello" }),
-    does("send_to_session", { session: lab.main, message: "Hello" }),
-    does("stop_session", { session: "session-unknown" }),
-    does("send_to_assistant", { assistant: "nobody", message: "Hello" }),
-    does("send_to_assistant", { assistant: "main", message: "Hello" }),
-    does("get_session_digest", { session: "session-unknown" }),
+    onceHeard(lab, does("create_task", { project: lab.project, title: "Another", message: "Do it" })),
+    does("create_task", { project: "p-unknown", title: "Nowhere", message: "Do it", separate: true }),
+    does("create_task", { title: "Someone else's folder", message: "Do it", extra_dirs: ["p-unknown"] }),
+    does("send_to_task", { id: "session-unknown", message: "Hello" }),
+    does("send_to_task", { id: lab.main, message: "Hello" }),
+    does("stop_task", { id: "session-unknown" }),
+    does("send_to_assistant", { id: "nobody", message: "Hello" }),
+    does("send_to_assistant", { id: "main", message: "Hello" }),
+    does("get_task", { id: "session-unknown" }),
     says("None of it."),
   ]);
   await ask(lab, lab.main, "try these");
@@ -249,7 +264,7 @@ scenario("delegation/person-writes-in-the-session", {}, async (lab) => {
 scenario("delegation/an-assistant-is-asked", {}, async (lab) => {
   const peer = nova(lab);
   lab.plan(peer, [says("Lisbon is best in May.")]);
-  lab.plan(lab.main, [does("send_to_assistant", { assistant: "Nova", message: "When is Lisbon best?" }), says("I asked Nova."), says("In May, Nova says.")]);
+  lab.plan(lab.main, [does("send_to_assistant", { id: "Nova", message: "When is Lisbon best?" }), says("I asked Nova."), says("In May, Nova says.")]);
   lab.watch(peer);
   await lab.settles(lab.main, () => lab.send(lab.main, { type: "prompt", message: "ask Nova about Lisbon" }), 2);
   assert.match(lastWords(lab.requests(peer).at(-1)), /When is Lisbon best\?/);
@@ -261,7 +276,7 @@ scenario("delegation/an-assistant-is-asked", {}, async (lab) => {
 scenario("delegation/an-assistant-writes-to-gooko", {}, async (lab) => {
   const peer = nova(lab);
   lab.watch(lab.main);
-  lab.plan(peer, [does("send_to_assistant", { assistant: "main", message: "The report is ready." }), says("Told Gooko.")]);
+  lab.plan(peer, [does("send_to_assistant", { id: "main", message: "The report is ready." }), says("Told Gooko.")]);
   await lab.settles(lab.main, () => ask(lab, peer, "tell Gooko the report is ready"));
   assert.match(lastWords(lab.requests(lab.main).at(-1)), /The report is ready\./);
   await lab.quiet();
@@ -274,7 +289,7 @@ scenario("delegation/an-assistant-busy-when-asked", {}, async (lab) => {
   lab.plan(peer, [{ text: ["Let me", " see."], hold: answer.held }, says("May.")]);
   await lab.send(peer, { type: "prompt", message: "a long question" });
   await lab.until(() => lab.requests(peer).length === 1, "Nova's turn");
-  lab.plan(lab.main, [does("send_to_assistant", { assistant: "Nova", message: "When is Lisbon best?", follow_up_on_complete: false }), says("I asked Nova.")]);
+  lab.plan(lab.main, [does("send_to_assistant", { id: "Nova", message: "When is Lisbon best?", follow_up_on_complete: false }), says("I asked Nova.")]);
   await ask(lab, lab.main, "ask Nova about Lisbon");
   assert.deepEqual([result(lab, lab.main).sent, result(lab, lab.main).disposition], [true, "queued"]);
   await lab.settles(peer, async () => answer.open());
@@ -286,7 +301,7 @@ scenario("delegation/a-session-passes-something-on", {}, async (lab) => {
   const id = await lab.session("Release");
   lab.watch(lab.main);
   lab.plan(lab.main, [says("I open the ticket.")]);
-  lab.plan(id, [does("send_to_assistant", { assistant: "main", message: "Open a ticket for the flaky test." }), says("Passed on.")]);
+  lab.plan(id, [does("send_to_assistant", { id: "main", message: "Open a ticket for the flaky test." }), says("Passed on.")]);
   await lab.settles(lab.main, () => ask(lab, id, "let Gooko open a ticket"));
   assert.match(lastWords(lab.requests(lab.main).at(-1)), /Open a ticket for the flaky test\./);
 });
@@ -296,17 +311,17 @@ scenario("delegation/tasks", {}, async (lab) => {
   await rested(lab, task);
   lab.plan(lab.main, [
     does("update_task", {
-      task,
+      id: task,
       summary: "Waits for the release.",
       waiting_on: "Dana's review",
       resources: [{ name: "The PR", kind: "pr", link: "https://example.com/pr/1" }],
     }),
     does("list_tasks", { list: "mine" }),
-    does("update_task", { task, ready_to_close: true, done_note: "Shipped." }),
+    does("update_task", { id: task, ready_to_close: true, done_note: "Shipped." }),
     does("list_tasks"),
-    does("close_task", { task }),
-    does("list_tasks"),
-    does("update_task", { task: "session-unknown", title: "No" }),
+    does("close_task", { id: task }),
+    does("list_tasks", { attention: ["done"] }),
+    does("update_task", { id: "session-unknown", title: "No" }),
     says("Closed."),
   ]);
   await ask(lab, lab.main, "keep it in order, and close it");
@@ -328,7 +343,7 @@ scenario("delegation/tasks", {}, async (lab) => {
 scenario("delegation/finished-work-stays-finished", {}, async (lab) => {
   const id = await opens(lab, "Finished");
   await rested(lab, id);
-  lab.plan(lab.main, [does("close_task", { task: id }), says("Closed.")]);
+  lab.plan(lab.main, [does("close_task", { id }), says("Closed.")]);
   await ask(lab, lab.main, "that is done");
   // Woken by a routine, nobody asked for more of it.
   const routine = { id: "lab-routine", name: "Look again", kind: "manual", prompt: "look" };
@@ -338,11 +353,11 @@ scenario("delegation/finished-work-stays-finished", {}, async (lab) => {
           reply:
             wordsOf(request).includes("tool_result") || newResults(request).length
               ? "Told."
-              : does("notify_owner", { title: "It broke", body: "Again.", wake: true }),
+              : does("notify_user", { title: "It broke", body: "Again.", wake: true }),
         }
       : undefined,
   );
-  lab.plan(lab.main, [does("send_to_session", { session: id, message: "Fix it again" }), does("close_task", { task: id }), says("Your call.")]);
+  lab.plan(lab.main, [does("send_to_task", { id, message: "Fix it again" }), does("close_task", { id }), says("Your call.")]);
   await lab.gooko.handle("schedules.save", routine, "routine", lab.client);
   const before = lab.requests(id).length;
   await lab.settles(lab.main, () => lab.gooko.handle("schedules.run", { id: routine.id }, "run", lab.client));
@@ -407,7 +422,7 @@ scenario("delegation/routine-with-nothing-to-tell", {}, async (lab) => {
 scenario("delegation/routine-that-is-blocked", {}, async (lab) => {
   await ask(lab, lab.main, "hello");
   const { record } = await routine(lab, {}, [
-    does("report_routine_issue", { category: "auth", summary: "Signed out of the queue", evidence: "401", retryable: false }),
+    does("report_problem", { category: "auth", summary: "Signed out of the queue", evidence: "401", retryable: false }),
     says("It cannot go on."),
   ]);
   assert.equal(record.status, "blocked");
@@ -439,7 +454,7 @@ scenario("delegation/routine-of-an-assistant", {}, async (lab) => {
   const assistant = (lab.gooko.assistants() as { id: string; name: string }[]).find((each) => each.name === "Nova")!.id;
   let run: Awaited<ReturnType<typeof routine>> | undefined;
   await lab.settles(peer, async () => {
-    run = await routine(lab, { assistantId: assistant }, [does("notify_owner", { title: "Fares fell", body: "By half.", wake: true }), says("Told.")]);
+    run = await routine(lab, { assistantId: assistant }, [does("notify_user", { title: "Fares fell", body: "By half.", wake: true }), says("Told.")]);
   });
   assert.deepEqual([run!.record.status, run!.record.notified], ["notified", true]);
   assert.match(systemText(lab.requests(run!.conversation!)[0]!), /LAB-NOVA-SOUL-MD/, "it runs as Nova");
@@ -468,10 +483,10 @@ scenario("delegation/routine-that-takes-too-long", { timeout: 180_000 }, async (
   await lab.until(() => processes(nap) === 0, "its command to end", 10_000);
 });
 
-scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 }, gooko: { maxRunningSessions: 1 } }, async (lab) => {
+scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 } }, async (lab) => {
   const first = gate();
   working(lab, { One: [{ text: ["Work", "ing."], hold: first.held }], Two: [says("Two done.")] });
-  const open = (title: string) => call("create_session", { title, message: title });
+  const open = (title: string) => call("create_task", { title, message: title });
   lab.plan(lab.main, [onceHeard(lab, { calls: [open("One")] }), { calls: [open("Two")] }, says("Both are open.")]);
   await ask(lab, lab.main, "two things");
   const find = (title: string) => sessions(lab).find((row) => row.title === title)!.id;
@@ -479,12 +494,12 @@ scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 
   lab.watch(find("One"));
   await aMoment();
   assert.equal(lab.requests(find("Two")).length, 0);
-  lab.plan(lab.main, [does("list_sessions"), says("One of them runs.")]);
+  lab.plan(lab.main, [does("list_tasks"), says("One of them runs.")]);
   await ask(lab, lab.main, "how is it?");
-  const listed = result(lab, lab.main).sessions as { title: string; running: boolean }[];
-  assert.deepEqual(listed.map((row) => [row.title, row.running]).sort(), [
-    ["One", true],
-    ["Two", false],
+  const listed = result(lab, lab.main).tasks as { title: string; attention: string; activity: string }[];
+  assert.deepEqual(listed.map((row) => [row.title, row.attention, row.activity]).sort(), [
+    ["One", "running", "running"],
+    ["Two", "running", "queued"],
   ]);
   await lab.settles(find("Two"), async () => first.open());
   assert.equal(existsSync(lab.store.conversation(find("Two"))!.cwd), true);

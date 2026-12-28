@@ -23,6 +23,7 @@ export interface SendingMessage {
   readonly quote?: MessageQuote;
   /** An assistant's or system's message the host holds (`HandoffMessage.sender`). */
   readonly sender?: QueuedSender;
+  readonly said?: readonly string[];
   readonly details?: InputDetails;
   /** Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`). */
   readonly trigger?: SystemTrigger;
@@ -66,6 +67,7 @@ export function sendingEntry(item: Omit<SendingMessage, "conversation">): Projec
     ...(item.files?.length ? { files: item.files } : {}),
     ...(item.quote ? { quote: item.quote } : {}),
     ...(peer ? { peer } : {}),
+    ...(peer && item.said ? { said: item.said } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
   };
 }

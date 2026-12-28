@@ -294,7 +294,7 @@ scenario("queue/follow-up-and-steer-while-idle", {}, async (lab) => {
 scenario("queue/only-while-running", {}, async (lab) => {
   const id = await lab.session();
   const meta: CommandInputMeta = { onlyIfRunning: true };
-  // How another assistant sends one that is only worth something now (`send_to_session` with only_if_running).
+  // How another assistant sends one that is only worth something now (`send_to_task` with only_if_running).
   const send = (key: string, message: string) =>
     lab.host.command(key, id, { type: "steer", message }, undefined, { kind: "assistant", conversationId: lab.main }, false, meta);
   assert.equal(taken(await send("only-1", "nobody home")), "failed");

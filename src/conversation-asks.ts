@@ -6,7 +6,7 @@
 // on with it, however late (`answers` of a `prompt`). The call then asks here again and gets the answer from the record. Otherwise
 // the call ends, and the answer starts a new turn.
 //
-// With `keepWorking` nothing waits: the call returns at once (`asked`) and the agent goes on with what does not depend
+// With `keep_working` nothing waits: the call returns at once (`asked`) and the agent goes on with what does not depend
 // on the answer. The answer is a message: steered into the turn that runs, else the start of a new one. Several such
 // cards may be open; a message its person writes to the turn meanwhile leaves them open, as it may be of something
 // else, and the agent takes them back (`questions: []`) when it was the answer.
@@ -164,7 +164,7 @@ interface AskUserContext extends AskContext {
 
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
- * the card to be written past or parked). With `keepWorking` it does not wait; with no questions it takes back the
+ * the card to be written past or parked). With `keep_working` it does not wait; with no questions it takes back the
  * cards the agent went on without.
  */
 export async function askUserDialog(ctx: AskUserContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -178,7 +178,7 @@ export async function askUserDialog(ctx: AskUserContext, row: ConversationRow, i
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
   const card = ctx.store.attention.get(callId);
   if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx, card) };
-  if (input.keepWorking === true) {
+  if (input.keep_working === true) {
     ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions, keepsWorking: true } });
     ctx.host.askedMeanwhile(row.id, callId);
     return { ok: true, id: callId, questionCount: questions.length, status: "asked" };

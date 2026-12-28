@@ -239,7 +239,7 @@ describe("v11 entry projection guardrails", () => {
             content: [
               { type: "toolCall", id: "c1", name: "bash", arguments: { description: "Tidy up", command } },
               { type: "toolCall", id: "c2", name: "read", arguments: { path: "/Users/me/app/src/index.ts" } },
-              { type: "toolCall", id: "c3", name: "send_to_session", arguments: { session: "s_1", message: "hi" } },
+              { type: "toolCall", id: "c3", name: "send_to_task", arguments: { id: "s_1", message: "hi" } },
               { type: "toolCall", id: "c4", name: "mcp__acme__search_issues", arguments: { query: "login" } },
             ],
           },

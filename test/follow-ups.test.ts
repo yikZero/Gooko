@@ -57,7 +57,7 @@ test("a follow-up needs a first check, lasts two weeks unless told, and speaks o
   );
   assert.throws(
     () => validateScheduleInput({ userId: TEST_USER, name: "x", kind: "watch", runAt: now - 20 * DAY, untilAt: now - DAY, prompt: "look" }, now),
-    zhError(/已过截止时间/),
+    zhError(/截止日期已过/),
   );
 });
 
@@ -196,7 +196,7 @@ test("a routine that reached its notes for the day keeps the next one to itself"
       routineTargetConversation: () => TEST_MAIN,
       noteTo: (_target: string, _subject: string, text: string) => notes.push(text),
     } as unknown as Parameters<typeof handleGookoDialog>[0];
-    const notify = () => handleGookoDialog(ctx, store.conversation("run-1")!, "notify_owner", { title: "Sam is waiting", body: "In #design since 10:00." });
+    const notify = () => handleGookoDialog(ctx, store.conversation("run-1")!, "notify_user", { title: "Sam is waiting", body: "In #design since 10:00." });
     const finished = (notified: boolean, startedAt = Date.now()) => {
       const id = store.insertScheduleRun("check", startedAt, {});
       store.finishScheduleRun(id, { finishedAt: startedAt + 1000, status: notified ? "notified" : "ok", summary: "s", notified });

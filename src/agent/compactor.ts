@@ -45,15 +45,20 @@ export class Compactor {
   readonly #core: Core;
   readonly #turn: Turn;
   readonly #ended: () => void;
+  /** A size to compact at between two requests, by the model's window, where Pi's own just under the window is too late. */
+  readonly #compactAt: ((contextWindow: number) => number) | undefined;
   #due: Due | undefined;
   /** One at a time: one asked for takes the place of the last (`#run`), one that is due waits for it (`#now`). */
   #running: Running | undefined;
   #overflowed = false;
+  /** A summary failed in this run: its next requests do not each pay for another try before the window is nearly full. */
+  #failedIn: Turn["run"];
 
-  constructor(core: Core, turn: Turn, ended: () => void) {
+  constructor(core: Core, turn: Turn, ended: () => void, compactAt?: (contextWindow: number) => number) {
     this.#core = core;
     this.#turn = turn;
     this.#ended = ended;
+    this.#compactAt = compactAt;
   }
 
   get running(): boolean {
@@ -78,9 +83,12 @@ export class Compactor {
 
   /** Before the next request of a run: whether the conversation has grown too long for it. */
   async beforeRequest(): Promise<void> {
-    const { model, settings, transcript } = this.#core;
+    const { model, transcript } = this.#core;
     if (!model || model.contextWindow <= 0) return;
-    if (shouldCompact(projectedTokens(transcript).tokens, model.contextWindow, settings.getCompactionSettings(model))) await this.#now("threshold", false);
+    const settings = this.#core.settings.getCompactionSettings(model);
+    const { tokens } = projectedTokens(transcript);
+    const limit = settings.enabled && this.#failedIn !== this.#turn.run ? this.#compactAt?.(model.contextWindow) : undefined;
+    if (tokens >= (limit ?? Number.POSITIVE_INFINITY) || shouldCompact(tokens, model.contextWindow, settings)) await this.#now("threshold", false);
   }
 
   /** Whether `answer` shows the conversation has outgrown the model. True: ask again, the answer was lost to it. */
@@ -243,6 +251,7 @@ export class Compactor {
     } catch (error) {
       const aborted = stop.signal.aborted || cancelled;
       const problem = aborted ? {} : { errorMessage: `${FAILED[reason]}: ${messageOf(error)}` };
+      if (!aborted) this.#failedIn = this.#turn.run;
       this.#leave(running);
       emit({ type: "compaction_end", reason, result: undefined, aborted, willRetry: false, ...problem });
       await this.#core.tell((runner) => runner.emit({ type: "session_compact_failed", reason, aborted, willRetry: false, fromExtension, ...problem }));

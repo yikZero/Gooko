@@ -29,7 +29,7 @@ Gooko 是住在你自己电脑上的 AI 助手。早上，它告诉你昨晚做�
 
 ### 从一句话到一个 PR
 
-把 bug 或者想法交给它，它会在单独的 Git worktree 里动手。你可以看改动、回答它的问题，再让它跟进 PR：检查没过、有人提了意见，它都会接着处理，直到合并。PR 功能目前支持 GitHub。
+把 bug 或者想法交给它，它会在单独的 Git worktree 里动手。你可以看改动、回答它的问题，再让它自动处理 PR：检查没过、有人提了意见，它都会接着改，直到合并。PR 功能目前支持 GitHub。
 
 ### 要你处理的，都在一处
 
@@ -38,7 +38,7 @@ Gooko 是住在你自己电脑上的 AI 助手。早上，它告诉你昨晚做�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/tasks-dark.webp">
-    <img src=".github/readme/zh-CN/tasks-light.webp" alt="待处理页面：三件事等你，两条新回复，两条建议，一个任务正在进行" width="880">
+    <img src=".github/readme/zh-CN/tasks-light.webp" alt="收件箱：三件事等你，两条新回复，两条建议，一个任务正在进行" width="880">
   </picture>
 </p>
 

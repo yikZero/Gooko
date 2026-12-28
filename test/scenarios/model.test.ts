@@ -184,12 +184,17 @@ scenario("model/what-a-turn-used", {}, async (lab) => {
   let before = 0;
   const used = async (message: string) => {
     const requests = lab.requests(id).length;
+    const asides = lab.api.asides.length;
     await turn(lab, id, message);
     await idle(lab, id);
     const now = lab.store.usageToday();
     const sent = lab.requests(id).slice(requests);
+    const beside = lab.api.asides.slice(asides);
     // The stand-in counts four characters a token and says eight for every answer.
-    const told = sent.reduce((sum, { cache }) => sum + Math.ceil(cache.read / 4) + Math.ceil(cache.write / 4) + Math.ceil(cache.fresh / 4) + 8, 0);
+    const told = [...sent, ...beside].reduce(
+      (sum, { cache }) => sum + Math.ceil(cache.read / 4) + Math.ceil(cache.write / 4) + Math.ceil(cache.fresh / 4) + 8,
+      0,
+    );
     const added = now.tokens - before;
     before = now.tokens;
     return { requests: sent.length, added, told };

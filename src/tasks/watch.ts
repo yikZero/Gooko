@@ -2,14 +2,16 @@
 // stores it; what this does is the few things that have to happen at a moment: the marks of the last stop go when a new
 // turn begins, the to-do line a turn ends on is written as one, a merged pull request finishes a task, a
 // park ends when its time comes or its task needs its person, a task that newly needs its person is notified once, and
-// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished (or
-// asked about, when it waits on someone), and a finished one's folder is put away.
+// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished
+// when it is ready and asked about otherwise, and a finished one's folder is put away.
 
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
+import { type JobWait, waitedFor } from "../jobs/wait.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
+import { inboxEvent } from "../push/inbox.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
@@ -17,28 +19,41 @@ import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
-import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
+import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
 type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> &
-  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "listChanged">>;
+  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "awaitsSlot" | "listChanged">>;
+
+/** Whether a session is in a turn that goes on by itself: not one held by an `ask_user` card, which waits on its person. */
+export const atWork = (host: Pick<Host, "isRunning" | "askWaiting">, id: string): boolean => host.isRunning(id) && host.askWaiting?.(id) === undefined;
 
 /** Whether a session's result is on its way to the assistant that opened it: a note of it waits there, not handed over yet. */
 const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
 
 /**
- * A session's last reply (after `afterSeq`), while it is the last word: a message of its person's after it (a turn that
+ * A session's last reply, while it is the last word: a message of its person's after it (a turn that
  * was cut before it answered) makes its error and its to-do line stale.
  */
-function lastWord(store: Store, id: string, afterSeq = 0) {
+function lastWord(store: Store, id: string) {
   const seq = store.lastReplySeq(id);
-  // With the two entries before it: its `wrap_up` and that call's result (`replyWrapUp`).
-  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 3, seq + 1), afterSeq);
+  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 1, seq + 1));
 }
 
-/** What the server knows about a session now, as a task's state needs it. */
-export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting">, id: string): SessionFacts {
+/** The same with its to-do line, which may come with a `wrap_up` of the round before it (`replyWrapUp`). */
+function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
+  const seq = store.lastReplySeq(id);
+  return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
+}
+
+/** What the server knows about a session now, as a task's state needs it. `command`: the background command it waits for. */
+export function sessionFactsOf(
+  store: Store,
+  host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsSlot">,
+  id: string,
+  command?: JobWait,
+): SessionFacts {
   const row = store.conversation(id);
   if (!row || row.status === "archived") return { phase: "none" };
   const info = host.conversationInfo(id);
@@ -46,13 +61,14 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
   // running, not idle, so nothing reads it as stopped with nothing open (a merged pull request would mark it ready).
   // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
   // goes on without the answer needs it too: the sooner it comes, the less is left waiting for it.
-  const works = host.isRunning(id) && host.askWaiting?.(id) === undefined;
-  const jobs = info?.runningJobs ?? 0;
-  const asksMeanwhile = (works || jobs > 0) && store.attention.asksWhileWorking(id);
+  const works = atWork(host, id);
+  const asksMeanwhile = (works || command !== undefined) && store.attention.asksWhileWorking(id);
   const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
-  const runningJobs = asksMeanwhile ? 0 : jobs;
-  if (running || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, preparing, runningJobs });
+  const waitsFor = asksMeanwhile ? undefined : command;
+  // A message for it waits for a free slot: it starts by itself. One that also waits for its folder says that.
+  const queued = !preparing && host.awaitsSlot?.(id) === true;
+  if (running || queued || preparing || waitsFor) return sessionFacts({ exists: true, running, queued, preparing, waitsFor });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
@@ -80,7 +96,9 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
     ...(last?.error ? { lastError: last.error } : {}),
     pendingQuestions,
     unread: row.unread,
-    checksPending: info?.pr?.checks === "pending",
+    checksPending: info?.pr?.tone === "pending",
+    prOpen: info?.pr?.tone === "open",
+    followUp: store.tasks.followUpOf(id),
     handingBack: reportsBack(store, row.ownerConversation, id),
   });
 }
@@ -119,16 +137,25 @@ export function parkNotification(home: GookoHome, store: Store, task: TaskView):
   return taskEvent(home, store, task, status, task.status.line);
 }
 
-/** Told in its conversation, under its title. */
+/** Told in its conversation, under its title; one stopped on its person as a question is (`byPress` in src/push/routing.ts). */
 function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
-  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: "reply" });
+  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: task.status.attention === "blocked" ? "ask_user" : "reply" });
 }
 
-/** What keeps the app icon's count: how many tasks stop on each person, and when that number moved. */
-type AppBadge = { countBlockedTasks(count: (userId: string) => number): void; syncBadge(userId: string): void };
+/**
+ * What follows the tasks: the app icon's count (how many stop on each person, and when that number moved), and the
+ * inbox's notice (which of its tasks are still their person's turn).
+ */
+type AppBadge = {
+  countBlockedTasks(count: (userId: string) => number): void;
+  syncBadge(userId: string): void;
+  onTasksChanged(userId: string, yours: ReadonlySet<string>): void;
+};
 
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
+
+const yoursIn = (tasks: readonly TaskView[]): ReadonlySet<string> => new Set(tasks.filter((task) => task.status.attention === "yours").map((task) => task.id));
 
 export class TaskWatch {
   readonly tasks: Tasks;
@@ -140,6 +167,8 @@ export class TaskWatch {
   hasOpenPr?: (sessionId: string) => Promise<boolean>;
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
+  /** The background commands, for the one a session waits for (`waitedFor`). */
+  commands?: Parameters<typeof waitedFor>[0];
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
   readonly #running = new Set<string>();
   /** Finished sessions whose folder is being put away, and the ones where that just failed. */
@@ -180,7 +209,7 @@ export class TaskWatch {
     this.#notify = notify;
     this.tasks = new Tasks({
       store: store.tasks,
-      facts: (id) => sessionFactsOf(store, host, id),
+      facts: (id) => this.#factsOf(id),
       changed: () => this.later(),
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
@@ -196,7 +225,11 @@ export class TaskWatch {
     // Stock is taken now, at the start: what happens first after it (a pull request merged, a turn that fails) is then
     // a change like any other, not the baseline.
     // The tasks stopped on each person are counted with it, so the first change after a start is synced to their phone.
-    for (const userId of this.tasks.owners()) this.#blocked.set(userId, blockedIn(this.tasks.changes(userId).tasks));
+    for (const userId of this.tasks.owners()) {
+      const { tasks } = this.tasks.changes(userId);
+      this.#blocked.set(userId, blockedIn(tasks));
+      badge?.onTasksChanged(userId, yoursIn(tasks));
+    }
     // Time alone changes what a card shows (a park whose time came, a finished one leaving the list) and what the server
     // tidies up (a day, a week gone by): looked at every hour, whether or not anything happened, and when a park ends.
     this.#clock = setInterval(() => this.later(), 3_600_000);
@@ -241,13 +274,23 @@ export class TaskWatch {
    */
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
-    if (this.#host.isRunning(conversationId)) return;
+    if (this.#host.isRunning(conversationId)) {
+      this.tasks.standingRead(conversationId, undefined);
+      return;
+    }
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
-    const last = lastWord(this.#store, conversationId, fromSeq);
-    // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
-    const todo = last && !last.error && !last.aborted ? last.todo : undefined;
-    this.tasks.turnEnded(conversationId, todo, by);
+    const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
+    // A reply that broke off or failed concluded nothing: not on its to-do line (the apps do not show it either), nor
+    // with what was read of it.
+    const concluded = last && !last.error && !last.aborted ? last : undefined;
+    if (!concluded) this.tasks.standingRead(conversationId, undefined);
+    this.tasks.turnEnded(conversationId, concluded?.todo, by);
+  }
+
+  #factsOf(sessionId: string): SessionFacts {
+    const row = this.#store.conversation(sessionId);
+    return sessionFactsOf(this.#store, this.#host, sessionId, row && this.commands && waitedFor(this.commands, row, this.#host.isRunning(sessionId)));
   }
 
   /**
@@ -255,7 +298,7 @@ export class TaskWatch {
    * branch goes too when its pull request was merged, unless another of its is still open.
    */
   #putAway(sessionId: string, merged: boolean): void {
-    if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || sessionFactsOf(this.#store, this.#host, sessionId).phase === "running") return;
+    if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || this.#factsOf(sessionId).phase === "running") return;
     this.#puttingAway.add(sessionId);
     void (merged && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
       .then(async (open) => {
@@ -364,13 +407,16 @@ export class TaskWatch {
         const note = say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`);
         this.tasks.prMerged(id, pr.number, note, this.#store.tasks.followedUp(id));
       }
-      // A week with nothing moving on a task finishes it for its person: silently, since finishing deletes nothing and
-      // writing in it takes it up again. One that waits on someone is asked about instead.
+      // A week with nothing moving on a task that is ready finishes it for its person: silently, since finishing deletes
+      // nothing and writing in it takes it up again. Any other is asked about instead.
       for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
         if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
         else {
-          const ask = say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`);
-          this.tasks.stillWaiting(task.id, ask);
+          const language = clientUiLanguage(this.#store, userId);
+          const ask = task.waitingOn
+            ? say(language, `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`)
+            : say(language, "A week without news. Is it done?", "一周没有动静，可以完成了吗？");
+          this.tasks.weekWithoutNews(task.id, ask);
           // What its session last reported to its assistant was told a week ago; this is new.
           this.#reported.delete(task.id);
         }
@@ -388,6 +434,7 @@ export class TaskWatch {
       const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
       const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
       this.#suggested.set(userId, shown);
+      if (seen.changed) this.#badge?.onTasksChanged(userId, yoursIn(seen.tasks));
       if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
@@ -410,11 +457,17 @@ export class TaskWatch {
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);
       }
+      // Set aside until the same moment (most often a morning's nine o'clock), they come back as one notification. One
+      // that is stopped on its person is told by itself: what it asks would be lost in a list of titles.
+      const together: PushNotifyEvent[] = [];
       for (const task of woke) {
         const event = parkNotification(this.#home, this.#store, task);
         if (event.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
-        this.#notify(event);
+        if (task.status.attention === "blocked") this.#notify(event);
+        else together.push(event);
       }
+      const [only] = together;
+      if (only) this.#notify(together.length > 1 ? inboxEvent(userId, together) : only);
     }
     for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
     this.#armParkTimer();
@@ -422,7 +475,8 @@ export class TaskWatch {
 
   /**
    * Ends the parks of a person's open tasks that no longer hold, so
-   * that what ends one is not undone later: one whose task needs its person now (a question, a failure) ends for good;
+   * that what ends one is not undone later: one whose task needs its person now (a question, a failure it does not cover)
+   * ends for good;
    * one whose time came ends, once its session is not running (it is told then, not while the session is at work).
    * Returns the tasks whose park's time came, to be told once.
    */
@@ -433,11 +487,13 @@ export class TaskWatch {
       if (!row.parkedAt) continue;
       const task = this.tasks.view(row);
       if (task.status.attention === "blocked") {
-        this.tasks.needsPerson(task.id);
+        const back = this.tasks.needsPerson(task.id);
+        // Its time came, and it stands as it was set aside: that is told, not that it stopped.
+        if (back && parkDue(task, now) && parkCovers(task, task.status)) woke.push(back);
         continue;
       }
       if (!parkDue(task, now)) continue;
-      if (this.#host.isRunning(task.id) || sessionFactsOf(this.#store, this.#host, task.id).phase === "running") continue;
+      if (this.#host.isRunning(task.id) || this.#factsOf(task.id).phase === "running") continue;
       const back = this.tasks.parkTimeCame(task.id);
       if (back) woke.push(back);
     }

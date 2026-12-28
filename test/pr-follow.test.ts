@@ -426,6 +426,62 @@ test("PR follow-up: bots' threads get two rounds, a merged PR only updates the b
   assert.equal(f.pf.enabled("s1"), false);
 });
 
+const review = (id: number, author: string, state: string, at: number, body = "", extra: Partial<PrNote> = {}) => ({
+  ...note(id, author, body, at, extra),
+  state,
+});
+
+test("PR follow-up: the approval a PR waited for wakes its session once its checks are done, and again only when it was lost", async () => {
+  const f = follower();
+  const asked = review(1, "eric", "CHANGES_REQUESTED", T0 - 30 * MIN, "rename it");
+  f.set(snap({ reviewDecision: "CHANGES_REQUESTED", reviews: [asked] }));
+  await f.check();
+  // One of two approvals: nobody can go on with it yet.
+  const first = review(2, "alice", "APPROVED", T0 + MIN);
+  f.set(snap({ reviewDecision: "REVIEW_REQUIRED", reviews: [asked, first] }));
+  f.at(T0 + 10 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  const second = review(3, "eric", "APPROVED", T0 + 11 * MIN);
+  const approved = { reviewDecision: "APPROVED", reviews: [asked, first, second] };
+  f.set(snap({ ...approved, checks: [check("ci / test", "IN_PROGRESS", T0 + 11 * MIN)] }));
+  f.at(T0 + 18 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  f.set(snap(approved));
+  f.at(T0 + 20 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0]!, /Approved[\s\S]*Review by eric \(APPROVED\)/);
+
+  // A push that leaves it approved, and one more approval on top, say nothing new.
+  f.set(snap({ ...approved, head: "bbb", reviews: [...approved.reviews, review(4, "bob", "APPROVED", T0 + 40 * MIN)] }));
+  f.at(T0 + 60 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+
+  // A push dismissed it; given again, it is news again.
+  f.set(snap({ head: "ccc", reviewDecision: "REVIEW_REQUIRED", reviews: [asked, { ...second, state: "DISMISSED" }] }));
+  f.at(T0 + 80 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  f.set(snap({ head: "ccc", reviewDecision: "APPROVED", reviews: [asked, review(5, "eric", "APPROVED", T0 + 90 * MIN)] }));
+  f.at(T0 + 100 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 2);
+});
+
+test("where no review is required, one of the repository's people approving counts, unless another still asks for changes", () => {
+  const seen = seenOf(snap());
+  const at = T0 + MIN;
+  const told = (reviews: PrSnapshot["reviews"], over: Partial<PrSnapshot> = {}) =>
+    assessPr(snap({ reviewDecision: null, reviews, ...over }), seen, at + QUIET_MS, rules).feedback?.approved ?? false;
+  assert.equal(told([review(1, "eric", "CHANGES_REQUESTED", T0), review(2, "eric", "APPROVED", at), review(3, "eric", "COMMENTED", at)]), true);
+  assert.equal(told([review(1, "alice", "CHANGES_REQUESTED", T0), review(2, "eric", "APPROVED", at)]), false);
+  assert.equal(told([review(2, "stranger", "APPROVED", at, "", { association: "NONE" })]), false);
+  assert.equal(told([review(2, "eric", "APPROVED", at)], { state: "DRAFT" }), false);
+});
+
 test("PR follow-up: a round's deadline survives a busy session, and no wake-up takes the place of an unsent first prompt", async () => {
   const f = follower({ running: true, firstMessage: "start" });
   await f.check();
@@ -1001,10 +1057,8 @@ test("PRs followed without asking: one the session opened is taken up after its 
   await settle(T0);
   assert.deepEqual([f.gh.find, f.pf.enabled("s1")], [0, false]);
   savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
-  // Someone else's PR on the branch (checked out to review it), or a draft: left alone.
+  // Someone else's PR on the branch (checked out to review it): left alone.
   f.set(snap({ author: "bob", ...remark }));
-  await settle(T0);
-  f.set(snap({ state: "DRAFT", ...remark }));
   await settle(T0);
   assert.equal(f.pf.enabled("s1"), false);
   f.set(snap(remark));
@@ -1017,6 +1071,24 @@ test("PRs followed without asking: one the session opened is taken up after its 
   assert.equal(f.pf.enabled("s1"), false);
   f.pf.setEnabled("s1", true, URL);
   assert.equal(f.pf.follows("s1", URL), true);
+});
+
+test("PRs followed without asking: a draft wakes its session for a failing check, and for what was said on it once it is ready", async () => {
+  const f = follower({ followed: false, found: () => ({ number: 7, url: URL, state: "OPEN", draft: true }) });
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  const said = { comments: [note(1, "ox", "please rename this", T0 - 10 * MIN)] };
+  f.set(snap({ state: "DRAFT", ...said, checks: [check("test", "FAILURE", T0 - MIN)] }));
+  f.at(T0);
+  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  assert.deepEqual([f.pf.follows("s1", URL), f.sent.length], [true, 1]);
+  assert.match(f.sent[0]!, /Failing check: test/);
+  assert.doesNotMatch(f.sent[0]!, /please rename this/);
+  f.set(snap(said));
+  f.at(T0 + 30 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 2);
+  assert.match(f.sent[1]!, /please rename this/);
+  f.pf.stop();
 });
 
 test("a session whose person has a GitHub App knows the App's words and PRs for its own, and its person's there as feedback", async () => {
@@ -1158,7 +1230,7 @@ test("a followed PR whose branch no folder is on any more is still read, so its 
   assert.equal(f.pf.enabled("s1"), false);
 });
 
-test("a second worktree's open PR nobody follows is known to the cleanup, and a draft marked ready is taken up beside another", async () => {
+test("a second worktree's open PR nobody follows is known to the cleanup, and one open since before that was chosen is taken up beside another", async () => {
   const snapshots = new Map([
     [URL, snap({ state: "DRAFT" })],
     [SECOND, snap({ number: 8, url: SECOND })],
@@ -1171,10 +1243,10 @@ test("a second worktree's open PR nobody follows is known to the cleanup, and a 
     found: (cwd) => (cwd === "/w/app" ? { number: 7, url: URL, state: "OPEN", draft: true } : { number: 8, url: SECOND, state: second, draft: false }),
   });
   assert.equal(await f.pf.hasOpenPr("s1"), true);
-  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
-  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  await f.pf.follow("s1", SECOND);
+  await f.check();
   assert.deepEqual([f.pf.follows("s1", URL), f.pf.follows("s1", SECOND)], [false, true]);
-  snapshots.set(URL, snap());
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
   await f.check();
   assert.equal(f.pf.follows("s1", URL), true);
   const merged = follower({ workspaces: twoWorktrees, found: () => ({ number: 8, url: SECOND, state: "MERGED", draft: false }) });

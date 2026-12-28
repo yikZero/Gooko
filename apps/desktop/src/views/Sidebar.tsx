@@ -14,7 +14,6 @@ import {
   ViewTransition,
 } from "react";
 import { Badge } from "@/components/ui/Badge";
-import type { DotTone } from "@/components/ui/Dot";
 import { Kbd } from "@/components/ui/Kbd";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -42,6 +41,8 @@ import { styles } from "./Sidebar.styles.ts";
 import { SidebarTasks } from "./SidebarTasks.tsx";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
+import { RowMarkSlot } from "./tasks/TaskRow.tsx";
+import { markText } from "./tasks/taskReasons.ts";
 
 const COLLAPSED_KEY = "gooko.collapsedFolders";
 /** More than fits in the widest sidebar: a screen reader reads all of a row, not only what is seen of it. */
@@ -50,6 +51,69 @@ const PREVIEW_CHARS = 120;
 function RelativeTime({ at }: { at: number }) {
   useSyncExternalStore(subscribeRelativeClock, getRelativeClockTick);
   return <>{ago(at)}</>;
+}
+
+interface AssistantRowProps {
+  readonly info: ConversationInfo;
+  readonly name: string;
+  readonly avatar: ReactNode;
+  /** What it last said. */
+  readonly line?: string;
+  readonly selected: boolean;
+  readonly onOpen: (id: string) => void;
+}
+
+/** An assistant, in two lines: its name and when it last said something; what that was (or what waits to be sent) and its mark. */
+function AssistantRow({
+  info,
+  name,
+  avatar,
+  line,
+  selected,
+  onOpen,
+  ...marker
+}: AssistantRowProps & { "data-main-assistant"?: string; "data-assistant-id"?: string }) {
+  const t = useT();
+  const says = info.mark && markText(info.mark, t);
+  const draft = selected ? undefined : draftStore.draftPreview(info.id);
+  const text = draft ?? line;
+  return (
+    <button
+      type="button"
+      {...stylex.props(styles.navItem, styles.navAssistant, selected && styles.navAssistantCurrent)}
+      {...marker}
+      data-conversation-id={info.id}
+      data-unread={info.unread || undefined}
+      aria-description={says}
+      aria-current={selected ? "page" : undefined}
+      onClick={() => onOpen(info.id)}
+    >
+      {avatar}
+      <span {...stylex.props(styles.navLines)}>
+        <span {...stylex.props(styles.navTop)}>
+          <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={name}>
+            {name}
+          </span>
+          <span {...stylex.props(styles.navMeta, styles.navAssistantTime)}>
+            <RelativeTime at={info.updatedAt} />
+          </span>
+        </span>
+        {(text || info.mark) && (
+          <span {...stylex.props(styles.navSecond)}>
+            <span {...stylex.props(styles.navSub)} title={draft ? `[${t("nav.draft")}] ${draft}` : text}>
+              {draft && <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>}
+              {text && cut(text, PREVIEW_CHARS)}
+            </span>
+            {info.mark && (
+              <span title={says}>
+                <RowMarkSlot mark={info.mark} />
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+    </button>
+  );
 }
 
 function readStringList(key: string): string[] {
@@ -172,14 +236,6 @@ export const Sidebar = memo(function Sidebar({
 
   const main = conversations.find((c) => c.kind === "main");
   const own = useGookoIdentity();
-  /** What an assistant's row shows: a dot, and a spinner in place of the time while it goes on by itself; and both in words. */
-  const stands = ({ waiting, running, unread }: ConversationInfo): { tone?: DotTone; works?: boolean; words?: string } => {
-    if (waiting) return { tone: "wait", words: t("chat.waitingForAnswer") };
-    const tone = unread ? "new" : undefined;
-    return running ? { tone, works: true, words: t("search.stateRunning") } : { tone, words: tone && t("nav.unread") };
-  };
-  const mainStands = main && stands(main);
-  const mainPreview = main?.preview;
   const specialistRows = useMemo(() => {
     const byId = new Map(conversations.filter((c) => c.kind === "assistant").map((c) => [c.id, c]));
     return assistants
@@ -380,96 +436,28 @@ export const Sidebar = memo(function Sidebar({
                       <section aria-label={t("nav.assistant")} {...stylex.props(styles.assistantsBlock)}>
                         <div {...stylex.props(styles.label, styles.labelAssistants)}>{t("nav.assistant")}</div>
                         {main && (
-                          <button
-                            type="button"
-                            {...stylex.props(styles.navItem, styles.navAssistant, selected === main.id && styles.navAssistantCurrent)}
+                          <AssistantRow
                             data-main-assistant=""
-                            data-conversation-id={main.id}
-                            data-unread={main.unread || undefined}
-                            aria-description={mainStands?.words}
-                            aria-current={selected === main.id ? "page" : undefined}
-                            onClick={() => onPage({ kind: "conversation", id: main.id })}
-                          >
-                            <AssistantAvatar tone={mainStands?.tone} />
-                            <span {...stylex.props(styles.navLines)}>
-                              <span {...stylex.props(styles.navTop)}>
-                                <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)}>{main.title || own.name}</span>
-                                {mainStands?.works ? (
-                                  <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
-                                    <Spinner size={12} />
-                                  </span>
-                                ) : (
-                                  <span {...stylex.props(styles.navMeta, styles.navAssistantTime)}>
-                                    <RelativeTime at={main.updatedAt} />
-                                  </span>
-                                )}
-                              </span>
-                              {(() => {
-                                const mainDraft = selected !== main.id ? draftStore.draftPreview(main.id) : undefined;
-                                if (mainDraft) {
-                                  return (
-                                    <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${mainDraft}`}>
-                                      <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
-                                      {cut(mainDraft, PREVIEW_CHARS)}
-                                    </span>
-                                  );
-                                }
-                                return mainPreview ? (
-                                  <span {...stylex.props(styles.navSub)} title={mainPreview}>
-                                    {cut(mainPreview, PREVIEW_CHARS)}
-                                  </span>
-                                ) : null;
-                              })()}
-                            </span>
-                          </button>
+                            info={main}
+                            name={main.title || own.name}
+                            avatar={<AssistantAvatar />}
+                            line={main.preview}
+                            selected={selected === main.id}
+                            onOpen={(id) => onPage({ kind: "conversation", id })}
+                          />
                         )}
-                        {specialistRows.map(({ assistant, conv }) => {
-                          const subText = conv.preview || assistant.description;
-                          const isSelected = selected === conv.id;
-                          const { tone, works, words } = stands(conv);
-                          const draftText = !isSelected ? draftStore.draftPreview(conv.id) : undefined;
-                          return (
-                            <button
-                              key={conv.id}
-                              type="button"
-                              {...stylex.props(styles.navItem, styles.navAssistant, isSelected && styles.navAssistantCurrent)}
-                              data-assistant-id={assistant.id}
-                              data-conversation-id={conv.id}
-                              data-unread={conv.unread || undefined}
-                              aria-description={words}
-                              aria-current={isSelected ? "page" : undefined}
-                              onClick={() => onPage({ kind: "conversation", id: conv.id })}
-                            >
-                              <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} tone={tone} />
-                              <span {...stylex.props(styles.navLines)}>
-                                <span {...stylex.props(styles.navTop)}>
-                                  <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={assistant.name}>
-                                    {assistant.name}
-                                  </span>
-                                  {works ? (
-                                    <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
-                                      <Spinner size={12} />
-                                    </span>
-                                  ) : (
-                                    <span {...stylex.props(styles.navMeta, styles.navAssistantTime)}>
-                                      <RelativeTime at={conv.updatedAt} />
-                                    </span>
-                                  )}
-                                </span>
-                                {draftText ? (
-                                  <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${draftText}`}>
-                                    <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
-                                    {cut(draftText, PREVIEW_CHARS)}
-                                  </span>
-                                ) : subText ? (
-                                  <span {...stylex.props(styles.navSub)} title={subText}>
-                                    {cut(subText, PREVIEW_CHARS)}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                          );
-                        })}
+                        {specialistRows.map(({ assistant, conv }) => (
+                          <AssistantRow
+                            key={conv.id}
+                            data-assistant-id={assistant.id}
+                            info={conv}
+                            name={assistant.name}
+                            avatar={<SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} />}
+                            line={conv.preview || assistant.description}
+                            selected={selected === conv.id}
+                            onOpen={(id) => onPage({ kind: "conversation", id })}
+                          />
+                        ))}
                       </section>
                     )}
 

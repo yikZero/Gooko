@@ -14,10 +14,13 @@ import { personTimeZone } from "../time-zone.ts";
 import type { EnvelopeVault } from "../vault/envelope.ts";
 import { DirectApnsTransport, type PushSendResult, type PushTransport, parseApnsPrivateKey } from "./apns.ts";
 import { type AlertLevel, buildEncryptedApnsEnvelope, decodePushKey, notificationWords, type PushPlaintextPayload, tokenHash } from "./crypto.ts";
+import { InboxNotice } from "./inbox.ts";
 import { type Notice, type NoticeText, PushLedger } from "./ledger.ts";
 import { PushLimits } from "./limits.ts";
 import {
+  byPress,
   describeDevices,
+  isBehind,
   isUrgent,
   level,
   type PhonePlan,
@@ -59,6 +62,12 @@ const askTurnedOff = (words: Pick<NoticeText, "conversationKind" | "kind">, pers
 
 type AlertPayload = Omit<PushPlaintextPayload, "v">;
 
+interface Alert {
+  readonly level: AlertLevel;
+  /** A silent one may wait until the phone is awake anyway (the person's quiet hours); beside one that rings it may not. */
+  readonly unhurried?: boolean;
+}
+
 export class PushService {
   /** Replies an agent marked time-sensitive this turn (`mark_time_sensitive`), taken when the turn settles. */
   readonly timeSensitiveReplies = new TimeSensitiveReplies();
@@ -72,6 +81,7 @@ export class PushService {
   readonly #disabledByEnv: boolean;
   readonly #ackWaitMs: number | undefined;
   readonly #ledger: PushLedger;
+  readonly #inbox: InboxNotice;
   readonly #limits: PushLimits;
   readonly #syncs: SilentSyncs;
   /** Deliveries under way, so a pass does not start one twice. Not stored: after a restart at most one push repeats, and
@@ -141,6 +151,7 @@ export class PushService {
         for (const userId of userIds) void this.#reconcile(userId);
       },
     });
+    this.#inbox = new InboxNotice(this.#store, this.#ledger);
     if (!this.#disabledByEnv) this.#ledger.start(options.restartGraceMs ?? DEFAULT_RESTART_GRACE_MS);
   }
 
@@ -390,24 +401,27 @@ export class PushService {
     if (this.#disabledByEnv) return 0;
     if (askTurnedOff(event, loadPersonSettings(this.#home, event.userId))) return 0;
     const prev = this.#ledger.get(event.userId, event.conversationId);
+    // A task is told in one place: what its own notice still had to say, the inbox's says now.
+    for (const task of event.tasks ?? []) this.#settle(event.userId, task.id);
     const notice = raise(prev, event, this.#now(), this.#seen.get(noticeKey(event.userId, event.conversationId)));
     if (!notice) {
       const what = event.subject ?? event.covers?.join(", ") ?? "";
       this.#log(`${new Date(this.#now()).toISOString()} push ${event.conversationId} ${event.kind}: told already (${what})`);
       return 0;
     }
-    this.#ledger.put(notice);
+    this.#ledger.put(this.#inbox.worded(notice));
     return (await this.#reconcile(event.userId, event.conversationId)) ?? 0;
   }
 
   /**
    * The loop every input runs for a person (D3): for each notice, the desktops of a new revision first, then it is
-   * settled if seen (D11), else the phones are told as `plan` says. Returns, for `focus`, how many phones were pushed.
+   * settled if seen (D11), else the phones are told as `plan` says, each with one sound for all of a pass (`level`).
+   * Returns, for `focus`, how many phones were pushed.
    */
   #reconcile(userId: string, focus?: string): Promise<number> | undefined {
     if (this.#disabledByEnv || this.#closed) return undefined;
-    const notices = this.#ledger.forUser(userId);
-    if (notices.length === 0) return undefined;
+    const stored = this.#ledger.forUser(userId);
+    if (stored.length === 0) return undefined;
     const person = loadPersonSettings(this.#home, userId);
     const devices = this.#presence.devicesForUser(userId);
     const apns = this.hasDirectApns();
@@ -416,10 +430,16 @@ export class PushService {
     const now = this.#now();
     const quiet = isInQuietHours(person.quietHours, now, personTimeZone(this.#store, userId));
     const prefs = { alwaysPushToPhone: Boolean(person.push.alwaysPushToPhone), ackWaitMs: this.#ackWaitMs };
+    const rang = new Set<string>();
+    const told = new Set(stored.map((notice) => notice.conversationId));
     let focused: Promise<number> | undefined;
-    for (const stored of notices) {
-      let notice = stored;
+    for (const before of stored.sort(byPress(phones))) {
+      let notice = this.#inbox.now(before, devices, told);
       const { conversationId } = notice;
+      if (notice.tasks?.length === 0) {
+        this.#settle(userId, conversationId);
+        continue;
+      }
       const decided = plan(notice, devices, phones, prefs, now);
       const urgent = isUrgent(notice, phones);
       let seenText: string | undefined;
@@ -439,11 +459,11 @@ export class PushService {
             conversationId,
             decided.desktops.map((d) => d.deviceId),
             notice.rev,
-            true,
+            { desktops: true },
           ) ?? notice;
         seenText = `devices: ${describeDevices(devices, conversationId)}; desktop notified: ${shown.length}${quiet && !urgent ? " (quiet hours)" : ""}`;
       }
-      if (seen(this.#store.conversation(conversationId), devices, conversationId)) {
+      if (!notice.tasks && seen(this.#store.conversation(conversationId), devices, conversationId)) {
         this.#settle(userId, conversationId);
         continue;
       }
@@ -456,7 +476,7 @@ export class PushService {
         if (seenText) this.#say(notice, urgent, "off", `phone off; ${seenText}`);
         continue;
       }
-      const pushed = this.#phones(notice, decided.phone, rows, { now, quiet, urgent, seenText });
+      const pushed = this.#phones(notice, decided.phone, rows, { now, quiet, urgent, seenText, rang });
       if (conversationId === focus) focused = pushed;
     }
     return focused;
@@ -467,16 +487,14 @@ export class PushService {
     notice: Notice,
     phone: PhonePlan,
     rows: readonly PushRegistrationRow[],
-    pass: { readonly now: number; readonly quiet: boolean; readonly urgent: boolean; readonly seenText?: string },
+    pass: { readonly now: number; readonly quiet: boolean; readonly urgent: boolean; readonly seenText?: string; readonly rang: Set<string> },
   ): Promise<number> | undefined {
     const { userId, conversationId, rev } = notice;
     const { now, urgent, seenText } = pass;
     const tail = seenText ? `; ${seenText}` : "";
     // No phone left to tell this revision (all have it, or were given up on): nothing to hold, wait for or log. One
     // still being told is looked at again when its delivery ends.
-    const untold = rows.filter(
-      (row) => (notice.told[row.deviceId] ?? 0) < rev && (this.#givenUp.get(deliveryKey(userId, conversationId, row.deviceId)) ?? 0) < rev,
-    );
+    const untold = rows.filter((row) => isBehind(notice, row.deviceId) && (this.#givenUp.get(deliveryKey(userId, conversationId, row.deviceId)) ?? 0) < rev);
     if (untold.length === 0) {
       this.#ledger.wakeAt(userId, conversationId, undefined);
       if (seenText) this.#say(notice, urgent, "none", `no phone to tell; ${seenText}`);
@@ -506,7 +524,9 @@ export class PushService {
       }
       this.#limits.allowBurst(row.deviceId, now);
       badge ??= this.badgeOf(userId);
-      started.push(this.#deliver(row, notice, level(notice, row.deviceId, pass.quiet), badge));
+      const loudness = level(notice, row.deviceId, pass.quiet, pass.rang.has(row.deviceId));
+      if (loudness !== "passive") pass.rang.add(row.deviceId);
+      started.push(this.#deliver(row, notice, { level: loudness, unhurried: pass.quiet }, badge));
     }
     this.#ledger.wakeAt(userId, conversationId, retryAt);
     if (started.length === 0) {
@@ -535,7 +555,7 @@ export class PushService {
   }
 
   /** One phone is told one revision. Success writes `told`; a failure writes nothing, so the loop tries again (D7). */
-  async #deliver(row: PushRegistrationRow, notice: Notice, alertLevel: AlertLevel, badge: number): Promise<boolean> {
+  async #deliver(row: PushRegistrationRow, notice: Notice, alert: Alert, badge: number): Promise<boolean> {
     const { userId, conversationId, rev } = notice;
     const key = deliveryKey(userId, conversationId, row.deviceId);
     const generation = this.#generation.get(noticeKey(userId, conversationId)) ?? 0;
@@ -544,10 +564,10 @@ export class PushService {
     this.#inFlight.add(key);
     try {
       const payload = { conversationId, title: notice.words.title, body: notice.words.body, senderId: notice.words.senderId, kind: notice.words.kind };
-      const result = await this.#dispatchOne(row, payload, badge, alertLevel, current);
+      const result = await this.#dispatchOne(row, payload, badge, alert, current);
       if (result.ok) {
         if (current()) {
-          this.#ledger.recordTold(userId, conversationId, [row.deviceId], rev);
+          this.#ledger.recordTold(userId, conversationId, [row.deviceId], rev, { named: notice.tasks?.length });
           this.#syncs.alerted(row.deviceId, conversationId);
         } else if (!this.#ledger.get(userId, conversationId)) {
           // Read while the APNs request was in flight: the alert it just delivered is cleared right away.
@@ -593,6 +613,12 @@ export class PushService {
   /** Read on a device: the notice is settled, and the phones that were told of it are cleared. */
   onConversationRead(userId: string, conversationId: string, readerDeviceId?: string): void {
     this.#settle(userId, conversationId, readerDeviceId);
+    if (this.#inbox.keep(userId, (id) => id !== conversationId)) void this.#reconcile(userId);
+  }
+
+  /** Where a person's tasks stand has changed; `yours`: the ones that are their turn. Any other leaves the inbox's notice. */
+  onTasksChanged(userId: string, yours: ReadonlySet<string>): void {
+    if (this.#inbox.keep(userId, (id) => yours.has(id))) void this.#reconcile(userId);
   }
 
   /** How many of a person's tasks are stopped on them (`attention: "blocked"`): part of the app icon's count (src/tasks/watch.ts). */
@@ -644,7 +670,7 @@ export class PushService {
           row,
           { conversationId: mainConv?.id ?? "main", senderId: "main", title: "Gooko", body: testBody, kind: "reply" },
           badge,
-          "active",
+          { level: "active" },
         ),
       })),
     );
@@ -669,7 +695,7 @@ export class PushService {
   }
 
   /** One alert to one phone, with quick retries in the request; `wanted`: whether its notice still wants it (none for a test). */
-  async #dispatchOne(row: PushRegistrationRow, payload: AlertPayload, badge: number, alertLevel: AlertLevel, wanted?: () => boolean): Promise<PushSendResult> {
+  async #dispatchOne(row: PushRegistrationRow, payload: AlertPayload, badge: number, alert: Alert, wanted?: () => boolean): Promise<PushSendResult> {
     let keyB64: string | undefined;
     let deviceToken: string | undefined;
     try {
@@ -691,7 +717,7 @@ export class PushService {
         kv: row.keyVersion,
         payload,
         badge,
-        level: alertLevel,
+        level: alert.level,
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -713,7 +739,7 @@ export class PushService {
         collapseId: built.collapseId,
         payloadJson: built.json,
         expirationEpochSec: Math.floor(this.#now() / 1000) + 86_400,
-        ...(alertLevel === "passive" ? { priority: "5" as const } : {}),
+        ...(alert.level === "passive" && alert.unhurried ? { priority: "5" as const } : {}),
       });
       if (last.ok) {
         this.#store.push.recordSuccess(row.deviceId, this.#now());

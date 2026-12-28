@@ -189,19 +189,19 @@ test("real Pi E2E background command: one that ends while the turn runs is told 
   }
 });
 
-test("real Pi E2E job_status with wait_seconds: comes back when the command ends, or when the person writes", { timeout: 90_000 }, async () => {
+test("real Pi E2E list_jobs with wait_seconds: comes back when the command ends, or when the person writes", { timeout: 90_000 }, async () => {
   const { store, host, jobs, conv, entries, text, calls, over, close } = await lab("wait");
   try {
     jobs.start();
     const start = (seconds: number, description: string) => `[TOOLJSON:start_job:${JSON.stringify({ command: `sleep ${seconds}; echo done`, description })}]`;
-    const wait = `[TOOLJSON:job_status:${JSON.stringify({ wait_seconds: 60 })}]`;
-    const waited = () => entries().filter((entry) => entry.message?.role === "toolResult" && entry.message.toolName === "job_status");
+    const wait = `[TOOLJSON:list_jobs:${JSON.stringify({ wait_seconds: 60 })}]`;
+    const waited = () => entries().filter((entry) => entry.message?.role === "toolResult" && entry.message.toolName === "list_jobs");
     await host.command("one", conv, { type: "prompt", message: `${start(2, "Short")} ${wait}` });
     await over();
     assert.match(text(waited()[0]!), /A background command you started ended.*Short/);
 
     await host.command("two", conv, { type: "prompt", message: `${start(600, "Long")} ${wait}` });
-    await until(() => calls.filter((name) => name === "job_status").length === 2, "it to wait");
+    await until(() => calls.filter((name) => name === "list_jobs").length === 2, "it to wait");
     await host.command("three", conv, { type: "prompt", message: "how is it going?" });
     await over();
     assert.match(text(waited()[1]!), /a message for you came in/);

@@ -34,6 +34,7 @@ export class Handoff {
       files: prepared.files,
       quote: prepared.quote,
       sender: prepared.sender,
+      said: prepared.said,
       origin: prepared.origin,
       intent: prepared.intent,
       details: prepared.details,

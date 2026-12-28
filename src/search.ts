@@ -1,7 +1,7 @@
 // Full-text (FTS5 unicode61 + CJK bigram) and structured entity (Link / PR / Ticket / File) search engine.
 // Runs directly on Node's built-in SQLite (node:sqlite) with zero external dependencies.
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import { extractCommandUserPayload, projectUserText } from "./files/user-entry.ts";
+import { commandText, projectUserText } from "./files/user-entry.ts";
 import type {
   PrBadge,
   PrInfo,
@@ -32,7 +32,7 @@ import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
-export const SEARCH_INDEX_VERSION = "6";
+export const SEARCH_INDEX_VERSION = "7";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";
 
@@ -957,7 +957,7 @@ export class SearchIndex {
         for (const row of batch) {
           lastRowid = row.rid;
           try {
-            const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
+            const cmdMessage = commandText(row.cmd_json);
             this.indexEntry(row.conversation_id, row.seq, row.entry_id, JSON.parse(row.entry), cmdMessage, { commandKey: row.command_key });
           } catch {
             // ignore corrupt JSON

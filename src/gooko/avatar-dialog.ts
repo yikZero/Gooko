@@ -15,13 +15,15 @@ import type { AssistantInfo } from "../protocol.ts";
 import type { ConversationRow } from "../store.ts";
 import { evidenceDir } from "../tools.ts";
 import type { GookoDialogContext } from "./dialog.ts";
+import { noSuchAssistant } from "./dialog-access.ts";
+import { snakeFields } from "./helpers.ts";
 import { readIdentity, saveIdentity } from "./identity.ts";
 
 export async function handleAvatarDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   if (method === "draw_avatar") return draw(ctx, row, input);
   const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
 
-  const target = whose(ctx, row, text("target"));
+  const target = whose(ctx, row, text("id"));
   const owner: AvatarOwner = target ? "assistant" : "main";
   const preset = text("preset");
   const imagePath = text("image_path");
@@ -48,9 +50,9 @@ export async function handleAvatarDialog(ctx: GookoDialogContext, row: Conversat
   return { assistant: identity.name, avatar: describeAvatar(identity.avatar, "main"), note: "Saved: the apps show it now." };
 }
 
-/** The assistant `target` names (undefined: the person's own Gooko); an assistant may only name itself. */
-function whose(ctx: GookoDialogContext, row: ConversationRow, target: string | undefined): AssistantInfo | undefined {
-  const wanted = target?.replace(/^@/, "").toLowerCase();
+/** The assistant `named` names (undefined: the person's own Gooko); an assistant may only name itself. */
+function whose(ctx: GookoDialogContext, row: ConversationRow, named: string | undefined): AssistantInfo | undefined {
+  const wanted = named?.replace(/^@/, "").toLowerCase();
   const mainName = readIdentity(ctx.home, row.userId).name.toLowerCase();
   if (row.kind === "main" && (!wanted || wanted === "self" || wanted === mainName)) return undefined;
   const own = ctx.assistants().filter((a) => a.userId === row.userId);
@@ -65,7 +67,7 @@ function whose(ctx: GookoDialogContext, row: ConversationRow, target: string | u
   // "main" or "gooko" is the person's Gooko unless an assistant has that name.
   const found = own.find((a) => a.id === wanted || a.name.toLowerCase() === wanted);
   if (!found && (wanted === "main" || wanted === "gooko")) return undefined;
-  if (!found) throw clientError(`No such assistant: ${target}`, `没有这个助手：${target}`, "not_found");
+  if (!found) throw noSuchAssistant(named ?? "", own);
   return found;
 }
 
@@ -77,5 +79,5 @@ function draw(ctx: GookoDialogContext, row: ConversationRow, input: Record<strin
   mkdirSync(dir, { recursive: true });
   const imagePath = join(dir, `avatar-${randomBytes(3).toString("hex")}.png`);
   writeFileSync(imagePath, png);
-  return { imagePath, mimeType: "image/png", design };
+  return { imagePath, mimeType: "image/png", design: snakeFields(design) };
 }

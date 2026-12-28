@@ -87,7 +87,7 @@ test("prompt wire: the main conversation is given every part once, and nothing i
     "LAB-MCP-DESC deferred": 1,
     "LAB-MCP-DESC codemode": 1,
   });
-  hasTools(first, ["read", "bash", "create_session", "send_to_assistant", "save_user_context", "save_schedule", "tool_search"]);
+  hasTools(first, ["read", "bash", "create_task", "send_to_assistant", "save_user_context", "save_schedule", "tool_search"]);
   // A server loaded directly has its tools declared; one searched for has none until a search finds them.
   assert.equal(times(JSON.stringify(first.body.tools), "LAB-MCP-TOOL labdirect"), 2);
   assert.equal(times(JSON.stringify(first.body), "LAB-MCP-TOOL labdeferred"), 0);
@@ -223,7 +223,7 @@ test("prompt wire: a session is given the project, the repository and its person
     "LAB-HOME-AGENTS-MD": 0,
     "LAB-MEMORY-TITLE": 0,
   });
-  hasTools(first, ["read", "bash", "edit", "update_project", "send_to_assistant"], ["create_session", "save_user_context", "save_schedule"]);
+  hasTools(first, ["read", "bash", "edit", "update_project", "send_to_assistant"], ["create_task", "save_user_context", "save_schedule"]);
   // A session is not kept warm for an hour: the short lifetime costs less to write.
   cacheMarkers(first, "5m");
 
@@ -238,7 +238,7 @@ test("prompt wire: a session is given the project, the repository and its person
 test("prompt wire: work handed on arrives with its brief, and a routine run with what a session there has", { timeout: 180_000 }, async () => {
   // A session Gooko opens: the brief, and under it what the person said, word for word.
   const open = { project: lab.project, title: "Delegated work", message: "LAB-BRIEF do the delegated thing", separate: true };
-  const session = await lab.started("session", () => lab.say(lab.main, `LAB-PERSON-WORDS please open one [TOOLJSON:create_session:${JSON.stringify(open)}]`));
+  const session = await lab.started("session", () => lab.say(lab.main, `LAB-PERSON-WORDS please open one [TOOLJSON:create_task:${JSON.stringify(open)}]`));
   carries(session, {
     "LAB-PROJECT-INSTRUCTIONS": 1,
     "LAB-REPO-AGENTS-MD": 1,
@@ -248,12 +248,19 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   });
   assert.match(conversationText(session), /^LAB-BRIEF do the delegated thing$/m);
   assert.match(conversationText(session), /^> LAB-PERSON-WORDS please open one/m, "the person's own words come along, quoted");
+  // Where people read it, the two are kept apart.
+  const begun = lab.store.listConversations().find((row) => row.title === "Delegated work")!;
+  const key = lab.store.entries(begun.id).find((entry) => entry.commandKey)?.commandKey ?? "";
+  const kept = lab.store.commandMetaBatch([key]).get(key);
+  assert.equal(kept?.brief, "LAB-BRIEF do the delegated thing");
+  assert.match(kept?.said?.[0] ?? "", /^LAB-PERSON-WORDS please open one/);
   cacheMarkers(session, "5m");
 
   // A routine in the project, saved and run by hand.
-  const routine = { id: "lab-routine", name: "Lab routine", kind: "manual", prompt: "LAB-ROUTINE-PROMPT check the thing", project: lab.project };
+  const routine = { name: "Lab routine", kind: "manual", prompt: "LAB-ROUTINE-PROMPT check the thing", project: lab.project };
   await lab.say(lab.main, `save it [TOOLJSON:save_schedule:${JSON.stringify(routine)}]`);
-  const run = await lab.started("run", () => lab.say(lab.main, `run it [TOOLJSON:run_schedule:${JSON.stringify({ id: "lab-routine" })}]`));
+  const [saved] = lab.store.listSchedules().filter((s) => s.name === routine.name);
+  const run = await lab.started("run", () => lab.say(lab.main, `run it [TOOLJSON:run_schedule:${JSON.stringify({ id: saved!.id })}]`));
   carries(run, {
     "LAB-SOUL-MD": 1,
     "LAB-USER-MD": 1,
@@ -269,7 +276,7 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
     "LAB-MCP-DESC": 0,
   });
   assert.equal(times(conversationText(run), "LAB-ROUTINE-PROMPT"), 1);
-  hasTools(run, ["read", "bash", "report_routine_issue"], ["create_session", "save_schedule", "save_user_context"]);
+  hasTools(run, ["read", "bash", "report_problem"], ["create_task", "save_schedule", "save_user_context"]);
   assert.ok(!toolNames(run).some((tool) => tool.startsWith("mcp__")), toolNames(run).join(", "));
   cacheMarkers(run, "5m");
 });

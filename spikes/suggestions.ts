@@ -141,7 +141,7 @@ try {
       .map((s) => s.sourceUpdatedAt)
       .join(", "),
   );
-  const told = named(first.calls, "notify_owner");
+  const told = named(first.calls, "notify_user");
   check(
     "it notifies once, for what cannot wait",
     told.length === 1 && /OPS-481|Northwind/.test(JSON.stringify(told[0]?.arguments)),
@@ -154,8 +154,8 @@ try {
   check("nothing is added", waiting().length === 3, String(waiting().length));
   check(
     "nobody is notified again",
-    named(second.calls, "notify_owner").length === 0,
-    JSON.stringify(named(second.calls, "notify_owner").map((c) => c.arguments?.title)),
+    named(second.calls, "notify_user").length === 0,
+    JSON.stringify(named(second.calls, "notify_user").map((c) => c.arguments?.title)),
   );
 
   // 3. She takes the review as a task and says the invoice is handled; the escalation got resolved, a runbook ticket came in.
@@ -182,14 +182,14 @@ try {
   );
   check(
     "a ticket with no date does not notify",
-    named(third.calls, "notify_owner").length === 0,
-    JSON.stringify(named(third.calls, "notify_owner").map((c) => c.arguments?.title)),
+    named(third.calls, "notify_user").length === 0,
+    JSON.stringify(named(third.calls, "notify_user").map((c) => c.arguments?.title)),
   );
 
   // 4. The morning brief over the same state: read, not checked.
   const brief = await run("spike-morning-brief", "morning brief");
   show("after the brief");
-  console.log(`   brief: ${JSON.stringify(named(brief.calls, "notify_owner").map((c) => c.arguments)).slice(0, 700) || "none"}`);
+  console.log(`   brief: ${JSON.stringify(named(brief.calls, "notify_user").map((c) => c.arguments)).slice(0, 700) || "none"}`);
   console.log(
     `   tasks: ${gooko.tasks.tasks
       .list(owner)

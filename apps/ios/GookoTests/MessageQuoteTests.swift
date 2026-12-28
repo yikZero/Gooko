@@ -65,7 +65,7 @@ struct MessageQuoteTests {
     func sendsTheQuote() throws {
         let vm = conversation()
         vm.addSending(key: "k1", text: "Yes", files: [], quote: quote)
-        guard case .user(_, _, _, _, _, _, let drawn) = try #require(vm.outgoing.first).item else {
+        guard case .user(_, _, _, _, _, _, let drawn, _) = try #require(vm.outgoing.first).item else {
             Issue.record("not a message")
             return
         }

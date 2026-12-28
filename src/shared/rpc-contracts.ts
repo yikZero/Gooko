@@ -484,7 +484,8 @@ export interface RpcContracts {
   "push.register": { params: RegisterPushParams; result: { readonly push: ClientPushStatus } };
   "push.test": { params: { readonly deviceId?: string }; result: { readonly sent: number; readonly errors: readonly string[] } };
   "client.setState": {
-    params: { readonly state: ClientPresenceState; readonly conversationId?: string | null; readonly canNotify?: boolean };
+    /** `inbox`: the list of tasks is on screen, and no conversation. */
+    params: { readonly state: ClientPresenceState; readonly conversationId?: string | null; readonly inbox?: boolean; readonly canNotify?: boolean };
     result: { readonly ok: true; readonly state: ClientPresenceState };
   };
   "server.update.get": { params: None; result: ServerUpdateState };

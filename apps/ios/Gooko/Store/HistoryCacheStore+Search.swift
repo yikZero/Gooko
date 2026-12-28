@@ -117,6 +117,7 @@ extension HistoryCacheStore {
             role = "user"
             var parts: [String] = []
             if !e.text.isEmpty { parts.append(e.text) }
+            parts.append(contentsOf: e.said ?? [])
             let fileNames = (e.files ?? []).map(\.name).filter { !$0.isEmpty }
             if !fileNames.isEmpty { parts.append(fileNames.joined(separator: " ")) }
             rawText = parts.joined(separator: "\n")

@@ -96,7 +96,7 @@ export const routineStyles = stylex.create({
     gap: 12,
   },
   fieldFrequency: {
-    width: 136,
+    width: 148,
   },
   fieldTime: {
     width: 88,

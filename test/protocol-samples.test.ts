@@ -87,7 +87,7 @@ const conversationFull = {
   preview: "Working on it",
   userId: "u1",
   avatar: { kind: "image", fileId: "c".repeat(64) },
-  waiting: true,
+  mark: "needs",
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
@@ -251,7 +251,7 @@ const mediaEntry = {
 const stepCalls: readonly [string, unknown][] = [
   ["bash", { description: "Clear the build output", command: "rm -rf dist && git reset --hard HEAD~1" }],
   ["read", { path: "/Users/me/app/src/index.ts" }],
-  ["note_project", { project: "acme-app", note: "Postgres listens on 5433." }],
+  ["note_project", { id: "acme-app", note: "Postgres listens on 5433." }],
   ["tool_search", { query: "issue tracker" }],
   ["mcp__acme__search_issues", { query: "login" }],
 ];
@@ -278,7 +278,7 @@ const receiptCalls: readonly [string, unknown, string][] = [
     "ok",
   ],
   ["save_user_context", { content: "# Owner\n- Prefers short answers" }, JSON.stringify({ chars: 31 })],
-  ["save_project", { project: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
+  ["save_project", { id: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
   ["delete_action", { project: "acme-app", name: "review" }, JSON.stringify({ deleted: true })],
 ];
 const receiptEntries = receiptCalls.map(
@@ -388,6 +388,7 @@ const peerEntry = {
   kind: "user",
   text: "Please check the diff",
   peer: { id: "a1", conversationId: "assistant_u1_a1", name: "Alice" },
+  said: ["Does the diff look right?", "Only the tests, please"],
 } satisfies ProjectedEntry;
 const prFollowEntry = {
   seq: 9,
@@ -508,7 +509,8 @@ const taskFull = {
   attention: "parked",
   reason: "parked",
   word: "parked",
-  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000 },
+  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000, since: 1_765_100_000_000 },
+  mark: "new",
   line: "Look at the draft",
   activity: "checks",
   project: "app",

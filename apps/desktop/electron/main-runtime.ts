@@ -322,6 +322,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       for (const conv of subscribedConversations) connection?.send({ t: "unsubscribe", conversation: conv });
     }
     subscribedConversations.clear();
+    presenceTracker.setInboxOpen(false);
     handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;

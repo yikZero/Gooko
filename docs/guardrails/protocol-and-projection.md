@@ -55,6 +55,10 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   for chat without files or a quote, with non-empty text.
 - **I2b A quote is worded for the model once.** Clients send and read `MessageQuote` (`{ text, seq? }`) and never put
   a quote into `message`. `src/shared/message-quote.ts` alone cuts it and turns it into what the model reads.
+- **I2c The person's words are kept apart from the brief they came with.** Work an assistant hands out is stored as its
+  brief (`message`) with the words beside it (`said`, one text per message), as a quote is. Only the model gets them as
+  one text, which `src/shared/person-words.ts` alone writes. The apps get `text` and `said` in stored entries, the queue
+  and the hand-off alike; with `said` there, `files` are the person's. Nothing looks for the words in a message.
 - **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
   string at `STRING_CHARS` (32 * 1024 characters) and one page at `PAGE_BYTES` (4 MiB). Truncation goes through
   `cutUriSafe`, which never cuts inside `gooko://files/<64-hex>`, `gooko://fs?...` or a UTF-16 surrogate pair.
@@ -66,8 +70,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
-- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 7`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 8`, `defaultMaxBytes` 50 MiB. A cache whose
+- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 8`, `DEFAULT_MAX_BYTES` 100 MiB,
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 9`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.
@@ -109,10 +113,11 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
   wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
-- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
+- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`) and
+  its one mark (`mark`: `rowMark`; a session's is on its task, an assistant's on its conversation; an app only says which of the marks of rows out of sight shows), the
   numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
-  filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
+  filters by `attention`, puts keys into words and writes times; it never sorts tasks, works out a mark, counts them for a badge, reads a
   color out of a pull request's state, or writes a message to the model. Whether a routine has ended, and how its last
   run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
 - **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the

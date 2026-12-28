@@ -2182,7 +2182,7 @@
               "callId": "p1",
               "name": "save_project",
               "args": {
-                "project": "acme-app"
+                "id": "acme-app"
               },
               "step": {
                 "verb": "saveProject",
@@ -2371,7 +2371,7 @@
               "callId": "p2",
               "name": "save_project",
               "args": {
-                "project": "acme-app"
+                "id": "acme-app"
               },
               "step": {
                 "verb": "saveProject",

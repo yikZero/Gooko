@@ -1,12 +1,17 @@
 // Pi bridge tools for tasks. Every session is one: an assistant reads and keeps the ones on its list, a session keeps
 // itself. Nobody sets where a task stands: the server works it out from the session's facts, these marks and whether its
 // person set it aside.
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { ATTENTIONS } from "../src/shared/task-view.ts";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
+/** How a task is named: its line under the title says what is to be done now, so the title only says what the work is. */
+export const TITLE_RULE =
+  'the goal in one short line that starts with a verb, at most 8 words or 15 Chinese characters ("Redesign the browser home page", 「重做浏览器首页」), in the language you speak with your person. No issue or pull request number';
+
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`waiting_on`: who or what the work waits on; `activity` watching: a follow-up looks for it, next at `next_check`; checks: its pull request's checks still run; pr: that is open). done (`done_by` server: finished by itself, its pull request merged, or ready with nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and get_task shows what they said), or the server (what a follow-up found, a week without news). Of a session that stopped without saying why, the server reads it from its closing message, as the session's.";
 
 const resources = Type.Optional(
   Type.Array(
@@ -34,9 +39,9 @@ const sourceParam = Type.Optional(
   ),
 );
 
-/** A suggestion's own fields, the same for suggest_task and for the one a routine's notify_owner may carry. */
+/** A suggestion's own fields, the same for suggest_task and for the one a routine's notify_user may carry. */
 const suggestionFields = {
-  title: Type.String({ description: "The work, one line of at most 80 characters, starting with what would be done" }),
+  title: Type.String({ description: `The work, as the task it becomes is named: ${TITLE_RULE}` }),
   why: Type.Optional(Type.String({ description: "Why now, at most 100 characters" })),
   noticed: Type.Optional(Type.String({ description: "What you saw, one or two sentences: who, what, when" })),
   plan: Type.Optional(Type.String({ description: "How you would go about it, two to four short steps" })),
@@ -71,7 +76,7 @@ const marksFor = (session: boolean) => ({
   later_until: Type.Optional(
     Type.String({
       description:
-        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
+        'Your person asks to leave this task until a time ("next Monday"), or not to do it now (a week from now): it goes off their list and comes back then, or sooner when it needs them. That goes for one stopped on a question or a failure too. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
     }),
   ),
   ready_to_close: Type.Optional(
@@ -90,27 +95,32 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         "Also what waits to be started: suggestions, and what your person asked to have noted (`asked_by_person`). `from_this_routine` marks the ones this routine made",
     }),
   );
-  /** A routine reads the list of the conversation it runs for: it has no list of its own to choose. */
+  /** The one list of work. A routine has none of its own: its is that of the conversation it runs for. */
   const listTasksOf = (run: boolean) =>
     defineTool({
       name: "list_tasks",
-      label: "List tasks",
-      description: run
-        ? `The tasks on the list of the conversation this routine runs for that are not finished, and the ones finished in the last three days. ${STATES}`
-        : `The tasks on your list that are not finished, and the ones finished in the last three days. A task is a session: its id is the one get_session_digest and send_to_session take. Your person's own Gooko sees every assistant's list (\`list: "mine"\` for its own only). ${STATES}`,
-      parameters: run
-        ? Type.Object({ suggestions })
-        : Type.Object({
-            list: Type.Optional(
-              Type.Union([Type.Literal("mine"), Type.Literal("all")], { description: "Gooko only: its own list, or every assistant's (default)" }),
-            ),
-            project: Type.Optional(
-              Type.String({
-                description: "Only this project's open tasks: look before create_session in a project, as one of them may be this work already",
-              }),
-            ),
-            suggestions,
+      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes" : " and send_to_task take"}. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
+      parameters: Type.Object({
+        list: Type.Optional(
+          Type.Union([Type.Literal("mine"), Type.Literal("all")], {
+            description: `Whose tasks: ${run ? "those of the conversation this routine runs for" : "your own"} (mine), or every assistant's (all). Default: all for your person's own Gooko${run ? " and its routines" : ""}, mine for the others`,
           }),
+        ),
+        attention: Type.Optional(
+          Type.Array(Type.Union(ATTENTIONS.map((attention) => Type.Literal(attention))), {
+            description: "Only tasks that stand at one of these: [blocked, yours] waits on your person, [done] is the ones finished in the last three days",
+          }),
+        ),
+        active_since: Type.Optional(
+          Type.String({ description: 'Only tasks where something happened since then: ISO-8601 with the offset, today\'s 00:00 for "today"' }),
+        ),
+        project: Type.Optional(
+          Type.String({
+            description: `Only this project's tasks${run ? "" : ": look before create_task in a project, as one of them may be this work already"}`,
+          }),
+        ),
+        suggestions,
+      }),
       async execute(_id, params) {
         return json(await host("list_tasks", params));
       },
@@ -119,12 +129,11 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
     listTasksOf(false),
     defineTool({
       name: "update_task",
-      label: "Update task",
       description:
-        "Change a task on your list. create_session makes one; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
+        "Change a task on your list. create_task makes one and starts on it; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
       parameters: Type.Object({
-        task: Type.String({ description: "The task's id" }),
-        title: Type.Optional(Type.String({ description: "One line, at most 120 characters" })),
+        id: Type.String({ description: "The task's id" }),
+        title: Type.Optional(Type.String({ description: `Its name: ${TITLE_RULE}` })),
         summary: Type.Optional(Type.String({ description: "One or two sentences on where it stands, for someone who opens it fresh" })),
         needs_you: Type.Optional(
           Type.Union([Type.Literal("input"), Type.Literal("review"), Type.Literal("none")], {
@@ -144,9 +153,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const closeTask = (session: boolean) =>
     defineTool({
       name: "close_task",
-      label: "Close task",
       description: `Mark ${session ? "this session's task" : "a task"} done, on your person's own word: it is refused unless their message started this turn, and is for when they say it is done or asks you to close it, or drops the work. Finished work that they have not called done is shown with ready_to_close instead. Nothing is deleted: ${session ? "this session stays, and your person writing here again opens the task again" : "its session stays, and your person writing there again opens the task again"}.`,
-      parameters: session ? Type.Object({}) : Type.Object({ task: Type.String({ description: "The task's id" }) }),
+      parameters: session ? Type.Object({}) : Type.Object({ id: Type.String({ description: "The task's id" }) }),
       async execute(_id, params) {
         return json(await host("close_task", params));
       },
@@ -154,7 +162,6 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const session = [
     defineTool({
       name: "update_task",
-      label: "Update task",
       description:
         "Keep this session's task true where the server cannot see it. Whether you are running, stopped on a question (ask_user) or on a `wrap_up` todo, or failed, it sees by itself; say here that the work waits on someone else or is stuck (waiting_on), or is finished, and which pages it rests on. A new turn clears these marks, so say again where things stand before you stop.",
       parameters: Type.Object({
@@ -171,8 +178,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const suggestTask = (run: boolean) =>
     defineTool({
       name: "suggest_task",
-      label: "Suggest task",
-      description: `Suggest a piece of work for your person to start or leave: it shows among their suggestions without a notification, and becomes a task when they start it. For something you noticed that is worth doing and can wait until they next look. Not for what cannot wait (a routine notifies with notify_owner, which may carry a suggestion), and not for what they asked you to do now, which is a task. The server keeps each source to one waiting suggestion; its answer says when nothing was added, and why.${run ? "" : " Asked in a conversation what else is worth doing, suggest at most three. When they ask you to note something to do later, that is this too, with `asked_by_person`."}`,
+      description: `Suggest a piece of work for your person to start or leave: it shows among their suggestions without a notification, and becomes a task when they start it. For something you noticed that is worth doing and can wait until they next look. Not for what cannot wait (a routine notifies with notify_user, which may carry a suggestion), and not for what they asked you to do now, which is a task. The server keeps each source to one waiting suggestion; its answer says when nothing was added, and why.${run ? "" : " Asked in a conversation what else is worth doing, suggest at most three. When they ask you to note something to do later, that is this too, with `asked_by_person`."}`,
       parameters: run
         ? Type.Object(suggestionFields)
         : Type.Object({
@@ -191,7 +197,6 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const takeBack = [
     defineTool({
       name: "dismiss_suggestion",
-      label: "Take back suggestion",
       description:
         "Take back a waiting suggestion that no longer holds: the message was answered, the bill was paid, the pull request was merged. A routine that suggests reads the ones it made before (list_tasks with `suggestions`) and takes back those. Not a way to decide for your person: one that still holds stays until they answer it.",
       parameters: Type.Object({ id: Type.String({ description: "The suggestion's id" }) }),
