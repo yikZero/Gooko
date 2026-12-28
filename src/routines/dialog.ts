@@ -13,6 +13,8 @@ import { loadPersonSettings, settingsFor } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { hangSuggestion, noSuchTask } from "../tasks/dialog.ts";
+import { hasEnded } from "./cron.ts";
+import { describeSteps, runForModel, scheduleForModel } from "./for-model.ts";
 import { holdNote } from "./held.ts";
 import { clearRoutineFailureStreak } from "./scheduler.ts";
 import { missingRoutineSecrets, refreshRoutineSecretNotices } from "./secrets.ts";
@@ -21,41 +23,6 @@ const ROUTINE_ISSUE_CATEGORIES: ReadonlySet<RoutineIssueCategory> = new Set(["au
 
 const clock = (ms: number) =>
   new Intl.DateTimeFormat("sv-SE", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms).replace(/^(\d+)-(\d+)/, "$1/$2");
-
-/**
- * A routine as list_schedules lists it: everything but its prompt and script, which with a few routines already
- * outgrow what one tool result may carry and would arrive cut off; list_schedules with its id reads them.
- */
-function scheduleSummary(schedule: ScheduleInfo, task: string | undefined) {
-  const { prompt, precheckScript, userId: _userId, lastSummary, ...rest } = schedule;
-  return {
-    ...rest,
-    ...(task ? { task } : {}),
-    promptChars: prompt.length,
-    ...(precheckScript ? { precheckChars: precheckScript.length } : {}),
-    ...(lastSummary ? { lastSummary: cut(lastSummary, 300) } : {}),
-  };
-}
-
-/** A run as Gooko reads it: what it said and which tools it called, with errors (no tool output otherwise). */
-function describeSteps(entries: readonly { entry: unknown }[]): string[] {
-  const steps: string[] = [];
-  for (const { entry } of entries) {
-    const message = (entry as { type?: string; message?: { role?: string; content?: unknown; isError?: boolean; toolName?: string } }).message;
-    if (!message) continue;
-    const parts = Array.isArray(message.content) ? (message.content as { type?: string; text?: string; name?: string; arguments?: unknown }[]) : [];
-    if (message.role === "assistant") {
-      for (const part of parts) {
-        if (part.type === "text" && part.text?.trim()) steps.push(`said: ${cut(part.text.trim(), 400)}`);
-        if (part.type === "toolCall") steps.push(`called ${part.name}: ${cut(JSON.stringify(part.arguments ?? {}), 200)}`);
-      }
-    } else if (message.role === "toolResult" && message.isError) {
-      const text = parts.map((part) => part.text ?? "").join(" ");
-      steps.push(`${message.toolName ?? "tool"} failed: ${cut(text.trim(), 300)}`);
-    }
-  }
-  return steps;
-}
 
 export async function handleRoutineDialog(
   ctx: GookoDialogContext,
@@ -183,13 +150,45 @@ export async function handleRoutineDialog(
       const paused = onHold
         ? { all_paused: "Your person has put all scheduled tasks on hold (Settings → Schedules): none runs on its own until they resume." }
         : {};
+      if (input.run !== undefined) {
+        const run = typeof input.run === "number" ? ctx.store.getScheduleRun(input.run) : undefined;
+        if (!run)
+          throw clientError(
+            `No such run: ${String(input.run)}`,
+            `没有这次运行：${String(input.run)}`,
+            "not_found",
+            "list_schedules with a routine's id lists its runs.",
+          );
+        const schedule = owned(run.scheduleId);
+        return {
+          routine: schedule.id,
+          name: schedule.name,
+          ...runForModel(run, schedule.timezone),
+          ...(run.result ? { result: run.result } : {}),
+          steps: run.conversationId ? describeSteps(ctx.store.entries(run.conversationId, 120)) : [],
+        };
+      }
       const id = text("id", false);
       if (id) {
         const schedule = owned(id);
-        const task = ctx.store.scheduleTask(schedule.id);
-        return { schedule, ...(task ? { task } : {}), ...paused };
+        const limit = typeof input.limit === "number" ? Math.max(1, Math.min(30, Math.floor(input.limit))) : 5;
+        return {
+          schedule: {
+            ...scheduleForModel(schedule, ctx.store.scheduleTask(id)),
+            prompt: schedule.prompt,
+            ...(schedule.precheckScript ? { precheck_script: schedule.precheckScript } : {}),
+          },
+          runs: ctx.store.listScheduleRuns(id, limit).map((run) => runForModel(run, schedule.timezone)),
+          ...paused,
+        };
       }
-      return { schedules: visible().map((s) => scheduleSummary(s, ctx.store.scheduleTask(s.id))), ...paused };
+      const all = visible();
+      const listed = input.ended === true ? all : all.filter((s) => !hasEnded(s));
+      return {
+        schedules: listed.map((s) => scheduleForModel(s, ctx.store.scheduleTask(s.id))),
+        ...(listed.length < all.length ? { ended: `${all.length - listed.length} more that will not run again: ended: true lists them too` } : {}),
+        ...paused,
+      };
     }
     case "save_schedule": {
       const id = text("id", false);
@@ -286,8 +285,7 @@ export async function handleRoutineDialog(
           `What it finds, or that nothing came by its last day, is written on task ${task} as its to-do (which brings the task back if it was set aside); finishing or removing the task turns it off.`,
         );
       return {
-        schedule,
-        ...(task ? { task } : {}),
+        schedule: scheduleForModel(schedule, task),
         ...(missing.length ? { missingSecrets: missing } : {}),
         note: notes.length ? `Saved. ${notes.join(" ")}` : "Saved. Your person can view or adjust it anytime in Settings → Schedules.",
       };
@@ -303,24 +301,6 @@ export async function handleRoutineDialog(
       const id = owned(text("id")!).id;
       if (input.precheck_only === true) return await ctx.scheduler.runPrecheckOnly(id);
       return await ctx.scheduler.runNow(id);
-    }
-    case "routine_runs": {
-      if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
-        throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
-      }
-      const schedule = owned(text("id")!);
-      const limit = typeof input.limit === "number" ? Math.max(1, Math.min(30, Math.floor(input.limit))) : 10;
-      return { routine: schedule.name, runs: ctx.store.listScheduleRuns(schedule.id, limit) };
-    }
-    case "routine_run": {
-      if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
-        throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
-      }
-      const run = typeof input.run === "number" ? ctx.store.getScheduleRun(input.run) : undefined;
-      if (!run) throw clientError(`No such run: ${String(input.run)}`, `没有这次运行：${String(input.run)}`, "not_found");
-      const schedule = owned(run.scheduleId);
-      const steps = run.conversationId ? describeSteps(ctx.store.entries(run.conversationId, 120)) : [];
-      return { routine: schedule.name, run, steps };
     }
     case "routine_deliveries": {
       // Marked as being sent; storing the custom message the bridge posts marks each delivered (see Gooko.#stored).

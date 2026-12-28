@@ -12,39 +12,18 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     name: "list_schedules",
     label: "List routines",
     description:
-      "List background routines (cron, one-shot, manual, and follow-ups) with their status, next run time, and last run summary; prompts and precheck scripts are left out (their length shown). Pass `id` to read one routine whole, as before changing its prompt or script. Specialists (and their routines) see their own routines; main sees all.",
+      "Your background routines and how they went. Alone: each routine with its settings, next run and last outcome. With `id`: that one whole (prompt and precheck script, to read before changing them) and its recent runs. With `run`: one run's full result and the steps it took (what it said, which tools it called, which failed). A run's status (ok, notified, skipped, blocked, error) says how it ended, not whether the work got done: read the run to explain what happened. Specialists (and their routines) see their own routines; main sees all.",
     parameters: Type.Object({
-      id: Type.Optional(Type.String({ description: "Routine id: return this one with its prompt and precheck script" })),
+      id: Type.Optional(Type.String({ description: "Routine id: this one whole, with its recent runs" })),
+      limit: Type.Optional(Type.Number({ description: "With id: how many runs, 1..30 (default 5)" })),
+      run: Type.Optional(Type.Number({ description: "Run number, from a routine's runs: read this run" })),
+      ended: Type.Optional(Type.Boolean({ description: "true: also the one-time routines and follow-ups that will not run again" })),
     }),
     async execute(_id, params) {
       return json(await host("list_schedules", params));
     },
   });
-  const routineRunsTool = defineTool({
-    name: "routine_runs",
-    label: "Routine runs",
-    description:
-      "List a routine's recent runs: when each was due and started, its status (ok, notified, skipped, blocked, error) and summary. A status says how the run ended, not whether the work got done: read one with routine_run to explain what happened.",
-    parameters: Type.Object({
-      id: Type.String({ description: "Routine id" }),
-      limit: Type.Optional(Type.Number({ description: "How many recent runs, 1..30 (default 10)" })),
-    }),
-    async execute(_id, params) {
-      return json(await host("routine_runs", params));
-    },
-  });
-  const routineRunTool = defineTool({
-    name: "routine_run",
-    label: "Read routine run",
-    description: "Read one routine run: its full result and the steps it took (what it said, which tools it called, which failed).",
-    parameters: Type.Object({
-      run: Type.Number({ description: "Run id from routine_runs" }),
-    }),
-    async execute(_id, params) {
-      return json(await host("routine_run", params));
-    },
-  });
-  const read = [listSchedulesTool, routineRunsTool, routineRunTool];
+  const read = [listSchedulesTool];
   const manage = [
     listSchedulesTool,
     defineTool({
@@ -154,8 +133,6 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
         return json(await host("run_schedule", params));
       },
     }),
-    routineRunsTool,
-    routineRunTool,
   ];
 
   const notifyOwner = defineTool({

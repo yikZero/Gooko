@@ -93,8 +93,6 @@ export const BRIDGE_METHODS = {
   save_schedule: { for: ASSISTANTS, area: "routines", namesProject: true, parentOnly: true },
   delete_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
   run_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
-  routine_runs: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
-  routine_run: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
   routine_deliveries: { for: ASSISTANTS, area: "routines", tool: false },
   notify_owner: { for: RUN, area: "routines", parentOnly: true },
   report_routine_issue: { for: RUN, area: "routines", parentOnly: true },
