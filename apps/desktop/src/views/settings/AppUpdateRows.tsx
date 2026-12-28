@@ -18,6 +18,7 @@ import { versionLabel, versionTooltip } from "./settingsRules.ts";
 
 const styles = stylex.create({
   mono: {
+    userSelect: "text",
     fontFamily: typography.mono,
     fontSize: fontSize.code,
     lineHeight: lineHeight.code,

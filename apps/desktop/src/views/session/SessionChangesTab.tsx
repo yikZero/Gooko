@@ -289,7 +289,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
       ) : diffError && !activeDiff ? (
         <EmptyState
           bare
-          xstyle={sessionStyles.changesEmpty}
+          xstyle={[sessionStyles.changesEmpty, sharedStyles.selectable]}
           icon={IconExclamationTriangle}
           title={t("session.diffLoadFailed")}
           text={diffError}

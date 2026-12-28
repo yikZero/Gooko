@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { IconChevronRightMedium, IconConsole, IconKey1 } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { ModelSignIns } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
@@ -83,7 +84,7 @@ export function SignInChoices({
         <div {...stylex.props(styles.list, styles.failed)}>
           <span {...stylex.props(styles.text)}>
             <span {...stylex.props(styles.title)}>{t("modelAuth.loadFailed")}</span>
-            <span {...stylex.props(styles.desc)}>{errorText(listQuery.error)}</span>
+            <span {...stylex.props(styles.desc, sharedStyles.selectable)}>{errorText(listQuery.error)}</span>
           </span>
           <Button size="sm" variant="secondary" onClick={() => void listQuery.refetch()}>
             {t("settings.retry")}

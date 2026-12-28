@@ -208,6 +208,7 @@ const styles = stylex.create({
     color: colors.muted,
   },
   body: {
+    userSelect: "text",
     paddingTop: 8,
     paddingRight: 12,
     paddingBottom: 12,

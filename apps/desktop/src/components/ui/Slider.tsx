@@ -39,7 +39,7 @@ export function Slider({ value, onValueChange, min = 0, max = 100, step = 1, dis
 const styles = stylex.create({
   root: { display: "block", width: "100%" },
   disabled: { opacity: 0.5 },
-  control: { display: "flex", alignItems: "center", width: "100%", paddingBlock: 8, touchAction: "none", userSelect: "none" },
+  control: { display: "flex", alignItems: "center", width: "100%", paddingBlock: 8, touchAction: "none" },
   track: { position: "relative", width: "100%", height: 4, borderRadius: radii.pill, backgroundColor: colors.lineStrong },
   indicator: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.button },
   thumb: {

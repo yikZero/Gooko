@@ -6,6 +6,7 @@ import { Card, CardRow } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FoldChevron } from "@/components/ui/Fold";
 import { IconClock, IconPlusMedium } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -36,7 +37,7 @@ export function AssistantRoutines({
         bare
         title={t("settings.loadFailed")}
         text={list.error}
-        xstyle={styles.empty}
+        xstyle={[styles.empty, sharedStyles.selectable]}
         action={
           <Button size="sm" variant="secondary" onClick={() => void list.refetch()}>
             {t("settings.retry")}

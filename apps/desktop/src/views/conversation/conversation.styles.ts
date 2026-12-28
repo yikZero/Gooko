@@ -59,6 +59,7 @@ export const conversationStyles = stylex.create({
     paddingLeft: 24,
   },
   decisionDock: {
+    userSelect: "text",
     // Above the composer's top fade (Composer.styles.ts wrapFade), which otherwise washes out a docked card's lower edge.
     position: "relative",
     zIndex: 1,
@@ -76,6 +77,7 @@ export const conversationStyles = stylex.create({
     flexDirection: "column",
   },
   messages: {
+    userSelect: "text",
     flex: 1,
     minHeight: 0,
     // Its size is its column's, never its rows': without this, each letter typed in the composer lays out every row.
@@ -126,6 +128,7 @@ export const conversationStyles = stylex.create({
     gap: 8,
   },
   chatEmptyState: {
+    userSelect: "none",
     margin: "auto",
   },
 

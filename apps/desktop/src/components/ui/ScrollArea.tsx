@@ -42,6 +42,8 @@ export function ScrollArea({ children, orientation = "vertical", fade = false, m
       </Base.Viewport>
       <Base.Scrollbar
         orientation={orientation}
+        // Scrolling keeps what is selected.
+        onMouseDown={(event) => event.preventDefault()}
         className={(s) => sx(styles.bar, vertical ? styles.barY : styles.barX, (s.hovering || s.scrolling) && styles.barShown)}
       >
         <Base.Thumb className={sx(styles.thumb, vertical ? styles.thumbY : styles.thumbX)} />

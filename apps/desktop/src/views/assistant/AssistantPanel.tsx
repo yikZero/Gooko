@@ -14,6 +14,7 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCrossMedium, IconDotGrid1x3Horizontal, IconSparkles, IconTrashCan } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantProfile } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../../client.ts";
 import { type AvatarDraft, avatarForSave } from "../../components/AvatarPicker.tsx";
@@ -115,6 +116,7 @@ export function AssistantPanel({
               bare
               title={t("settings.loadFailed")}
               text={error}
+              xstyle={sharedStyles.selectable}
               action={
                 <Button size="sm" variant="secondary" onClick={() => void retry()}>
                   {t("settings.retry")}

@@ -138,7 +138,6 @@ const styles = stylex.create({
     minWidth: 0,
     whiteSpace: "nowrap",
     textDecoration: "none",
-    userSelect: "none",
     overflow: "clip",
     transform: { default: null, ":active:not(:disabled)": "scale(0.97)" },
     opacity: { default: null, ":disabled": 0.4 },

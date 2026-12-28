@@ -49,6 +49,24 @@
     font: inherit;
     color: inherit;
   }
+  /* As in a native app, nothing can be selected but what a person may want to copy: what they type, code, an error, and
+     whatever says `userSelect: "text"` in its own styles (docs/design-system.md §8). */
+  body {
+    user-select: none;
+  }
+  button,
+  button * {
+    user-select: none !important;
+  }
+  :where(input, textarea, [contenteditable="true"], code, pre, [role="alert"]) {
+    user-select: text;
+  }
+  html::selection {
+    background-color: var(--gooko-selection);
+  }
+  img {
+    -webkit-user-drag: none;
+  }
   :where(button, a, summary, [role="button"], [tabindex]):focus-visible {
     outline: 2px solid var(--gooko-focus);
     outline-offset: 2px;

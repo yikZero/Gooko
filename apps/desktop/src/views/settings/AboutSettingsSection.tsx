@@ -30,8 +30,8 @@ import { checkTone, splitChecks } from "./settingsRules.ts";
 
 const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
-  detail: { fontFamily: typography.mono },
-  hint: { color: colors.text },
+  detail: { userSelect: "text", fontFamily: typography.mono },
+  hint: { userSelect: "text", color: colors.text },
   last: { marginTop: 32 },
 });
 

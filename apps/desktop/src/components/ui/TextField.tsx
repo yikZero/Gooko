@@ -226,7 +226,6 @@ const styles = stylex.create({
     maxWidth: "70%",
     color: colors.muted,
     whiteSpace: "nowrap",
-    userSelect: "none",
     overflow: "hidden",
   },
   affixStart: { marginInlineEnd: -2 },

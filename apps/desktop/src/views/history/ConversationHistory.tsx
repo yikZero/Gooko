@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDown, IconArrowUp, IconCalendar1, IconCrossMedium, IconMagnifyingGlass } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { RecordKind } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
@@ -167,7 +168,7 @@ export function ConversationHistory({
     if (found.pending) return null;
     if (found.offline && !(search.kind === "message" && query))
       return <EmptyState bare icon={null} title={t("history.offline")} text={t("history.offlineHint")} />;
-    if (found.error) return <EmptyState bare icon={null} title={t("history.failed")} text={found.error} />;
+    if (found.error) return <EmptyState bare icon={null} title={t("history.failed")} text={found.error} xstyle={sharedStyles.selectable} />;
     return <EmptyState bare icon={null} title={narrowed ? t("search.emptyTitle") : t(`history.empty.${search.kind}`)} />;
   };
 

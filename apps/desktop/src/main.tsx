@@ -9,6 +9,7 @@ import { RendererErrorBoundary } from "./components/RendererErrorBoundary.ts";
 import { Button } from "./components/ui/Button.tsx";
 import { reportError, watchUncaughtErrors } from "./errorReports.ts";
 import { t } from "./i18n.ts";
+import { watchSelection } from "./selection.ts";
 import { colors, fontSize, lineHeight } from "./theme/tokens.stylex.ts";
 
 function RendererErrorFallback() {
@@ -34,6 +35,7 @@ const styles = stylex.create({
 });
 
 watchUncaughtErrors();
+watchSelection();
 
 // This Mac's clock settings before the first frame, so no time is drawn twice; again whenever the window comes forward.
 window.addEventListener("focus", () => void loadSystemClock());

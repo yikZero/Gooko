@@ -19,7 +19,6 @@ const styles = stylex.create({
     paddingBlock: 2,
     paddingInline: 4,
     borderRadius: radii.xs,
-    userSelect: "none",
   },
   eyebrowBtn: {
     borderWidth: 0,

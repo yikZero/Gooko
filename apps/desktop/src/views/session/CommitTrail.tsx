@@ -127,7 +127,7 @@ const styles = stylex.create({
   },
   subject: { flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: fontSize.body, lineHeight: lineHeight.body },
   ago: { flex: "none", fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, fontVariantNumeric: "tabular-nums" },
-  detail: { display: "grid", gap: 4, paddingTop: 6, paddingBottom: 10, paddingInlineStart: 8 + MARK + 10, paddingInlineEnd: 8 },
+  detail: { userSelect: "text", display: "grid", gap: 4, paddingTop: 6, paddingBottom: 10, paddingInlineStart: 8 + MARK + 10, paddingInlineEnd: 8 },
   // As high as the copy button in one of them.
   meta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: fontSize.small, lineHeight: "22px", color: colors.muted },
   hash: { fontFamily: typography.mono, fontSize: fontSize.code },

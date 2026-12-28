@@ -68,7 +68,6 @@ export const floatingStyles = stylex.create({
     borderRadius: 8,
     color: colors.ink,
     whiteSpace: "nowrap",
-    userSelect: "none",
     outline: "none",
   },
   itemRich: { minHeight: 44, paddingBlock: 6 },
