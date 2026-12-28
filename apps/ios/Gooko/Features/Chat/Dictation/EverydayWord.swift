@@ -14,8 +14,8 @@ enum EverydayWord {
             guard !heard.contains(" ") else { return false }
             return isSpelledRight(heard) || isSpelledRight(heard.capitalized)
         }
-        // The tokenizer knows Chinese words, and takes what is none apart.
-        return chineseWords(heard).count == 1
+        // The tokenizer knows Chinese words, and takes what is none apart, but not what reads like a foreign name.
+        return chineseWords(heard).count == 1 && !isUnknownName(heard)
     }
 
     /// Also words that only go together, like "这个项目" or "他的": what a person puts another name in place of was not
@@ -25,6 +25,17 @@ enum EverydayWord {
         guard !heard.unicodeScalars.allSatisfy({ $0.value < 0x250 }) else { return false }
         let words = chineseWords(heard)
         return words.count * 2 <= heard.count || words.contains { smallWords.contains($0) }
+    }
+
+    /// Like "维赛尔": a name by its characters, and none that people write.
+    private static func isUnknownName(_ word: String) -> Bool {
+        guard let known = NLEmbedding.wordEmbedding(for: .simplifiedChinese), !known.contains(word) else {
+            return false
+        }
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = word
+        tagger.setLanguage(.simplifiedChinese, range: word.startIndex..<word.endIndex)
+        return tagger.tag(at: word.startIndex, unit: .word, scheme: .nameType).0 == .personalName
     }
 
     /// Of one character, and in no name.

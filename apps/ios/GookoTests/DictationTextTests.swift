@@ -84,8 +84,8 @@ struct DictationTextTests {
     @MainActor
     @Test("Tells a word people say from one that was only misheard")
     func knowsEverydayWords() {
-        for word in ["Google", "google", "cloud", "谷歌", "工具"] { #expect(EverydayWord.isOne(word), "\(word)") }
-        for word in ["guco", "gükö", "购酷", "cloud code"] { #expect(!EverydayWord.isOne(word), "\(word)") }
+        for word in ["Google", "google", "cloud", "谷歌", "工具", "发布"] { #expect(EverydayWord.isOne(word), "\(word)") }
+        for word in ["guco", "gükö", "购酷", "维赛尔", "cloud code"] { #expect(!EverydayWord.isOne(word), "\(word)") }
         for words in ["谷歌", "这个项目", "他的项目", "昨天的会"] { #expect(EverydayWord.isSaid(words), "\(words)") }
         for name in ["购酷", "狗库", "维赛尔", "韦尔塞", "李磊", "张晓明", "克劳德", "cloud code"] {
             #expect(!EverydayWord.isSaid(name), "\(name)")
