@@ -1705,6 +1705,7 @@
   "tasks.tab.waiting": "For you",
   "tasks.tab.parked": "Set aside",
   "tasks.section.waiting": "Waiting on you",
+  "tasks.section.finished": "Ready to look at",
   "tasks.section.news": "New replies",
   "tasks.runningCount": "{count} running",
   "tasks.runningCountOne": "1 running",

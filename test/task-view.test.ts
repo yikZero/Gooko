@@ -61,7 +61,7 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("blocked", "question"), { word: "question" });
   assert.deepEqual(row("blocked", "failed", { line: "Setup failed" }), { line: "Setup failed" });
   assert.deepEqual(row("yours", "todo", { line: "Look at the draft" }), { line: "Look at the draft" });
-  assert.deepEqual(row("yours", "ready", { line: "PR #12 merged" }), { word: "ready", line: "PR #12 merged" });
+  assert.deepEqual(row("yours", "ready", { line: "PR #12 merged" }), { line: "PR #12 merged" });
   assert.deepEqual(row("yours", "woke"), { word: "woke" });
   assert.deepEqual(row("news", "reply", { line: "The comparison is done", summary: "Compare" }), { line: "The comparison is done" });
   assert.deepEqual(row("news", "reply", { summary: "Compare" }), { line: "Compare" });

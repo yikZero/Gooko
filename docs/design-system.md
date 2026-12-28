@@ -130,7 +130,7 @@ A row of an assistant, a session or a project has room for one mark, or none:
   has a new reply (on the desktop in place of the count); not what only runs. A picture has a dot on its corner only where it is a button with no words beside it (`.alertDot`).
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
   the end only when there is no mark. In the inbox, where every row waits on the person,
-  the desktop keeps its dots before the titles, and iOS says it in words.
+  iOS says it in words instead.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
 - Lost pairing (the server no longer knows this device) is red: the banner on the desktop, `AlertTone.unpaired` on iOS.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows

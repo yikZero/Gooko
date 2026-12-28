@@ -253,8 +253,25 @@ public enum TaskInbox {
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
-    public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter { [.blocked, .yours, .news].contains($0.attention) }
+    /// The sections of what waits on the person, top to bottom: what they have to do, what is finished and only to be
+    /// looked at, new replies.
+    public enum Zone: String, CaseIterable, Sendable {
+        case waiting, finished, news
+
+        init?(_ task: TaskInfo) {
+            switch task.attention {
+            case .blocked: self = .waiting
+            case .yours: self = task.reason == .ready ? .finished : .waiting
+            case .news: self = .news
+            default: return nil
+            }
+        }
+    }
+
+    /// The sections that have tasks.
+    public static func sections(_ tasks: [TaskInfo]) -> [(zone: Zone, tasks: [TaskInfo])] {
+        Zone.allCases.map { zone in (zone: zone, tasks: tasks.filter { Zone($0) == zone }) }
+            .filter { !$0.tasks.isEmpty }
     }
 
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {

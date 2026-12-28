@@ -153,10 +153,11 @@ test("a mark says in words why it is there: the two dots differ only in color", 
   assert.equal(markWord(task("yours")), undefined);
 });
 
-test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {
+test("the For you list: running in one line, then what waits on you (stopped on you first), what is finished, new replies, each newest first; set aside and done apart", () => {
   const tasks = sent(
     task("news", { id: "news", updatedAt: 9 }),
     task("yours", { id: "yours-old", updatedAt: 1 }),
+    task("yours", { id: "ready", reason: "ready", updatedAt: 10 }),
     task("yours", { id: "yours-new", updatedAt: 8 }),
     task("blocked", { id: "blocked", updatedAt: 2 }),
     task("running", { id: "run-a", updatedAt: 3 }),
@@ -170,6 +171,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
     [
       ["waiting", ["blocked", "yours-new", "yours-old"]],
+      ["finished", ["ready"]],
       ["news", ["news"]],
     ],
   );

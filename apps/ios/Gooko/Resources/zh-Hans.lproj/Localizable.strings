@@ -850,6 +850,9 @@
 "tasks.markDone" = "标为完成";
 "tasks.reopen" = "重新打开";
 "tasks.remove" = "移除";
+"tasks.section.waiting" = "等你";
+"tasks.section.finished" = "做完待看";
+"tasks.section.news" = "有新回复";
 "tasks.section.suggestions" = "建议";
 "tasks.suggestion.dismiss" = "忽略";
 "tasks.suggestion.irrelevant" = "不相关";

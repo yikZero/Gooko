@@ -47,7 +47,9 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
   const said = (line: string | undefined): TaskRowText => (line ? { line } : {});
   const either = (line: string | undefined): TaskRowText => (line ? { line } : { word });
   switch (task.reason) {
+    // That it is finished is the heading it is listed under: the line says what came out.
     case "ready":
+      return either(task.line);
     case "woke":
       return { word, ...said(task.line) };
     case "parked": {

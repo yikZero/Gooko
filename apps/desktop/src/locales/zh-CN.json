@@ -1705,6 +1705,7 @@
   "tasks.tab.waiting": "待处理",
   "tasks.tab.parked": "稍后",
   "tasks.section.waiting": "等你",
+  "tasks.section.finished": "做完待看",
   "tasks.section.news": "有新回复",
   "tasks.runningCount": "{count} 个进行中",
   "tasks.runningCountOne": "1 个进行中",

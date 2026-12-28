@@ -850,6 +850,9 @@
 "tasks.markDone" = "Mark as done";
 "tasks.reopen" = "Reopen";
 "tasks.remove" = "Remove";
+"tasks.section.waiting" = "Waiting on you";
+"tasks.section.finished" = "Ready to look at";
+"tasks.section.news" = "New replies";
 "tasks.section.suggestions" = "Suggestions";
 "tasks.suggestion.dismiss" = "Dismiss";
 "tasks.suggestion.irrelevant" = "Not relevant";

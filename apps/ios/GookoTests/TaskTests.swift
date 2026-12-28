@@ -78,11 +78,13 @@ struct TaskTests {
         // Not by place, not by time, not by id: whatever order the server settles on is the one shown.
         let tasks = [
             task("news", .news, updatedAt: 1), task("b", .blocked, updatedAt: 2), task("run", .running),
-            task("a", .blocked, updatedAt: 9), task("yours", .yours, updatedAt: 5), task("later", .parked),
-            task("fin", .done),
+            task("ready", .yours, .ready), task("a", .blocked, updatedAt: 9), task("yours", .yours, updatedAt: 5),
+            task("later", .parked), task("fin", .done),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.id) == ["news", "b", "a", "yours"])
-        #expect(TaskInbox.waiting([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
+        let sections = TaskInbox.sections(tasks)
+        #expect(sections.map(\.zone) == [.waiting, .finished, .news])
+        #expect(sections.map { $0.tasks.map(\.id) } == [["b", "a", "yours"], ["ready"], ["news"]])
+        #expect(TaskInbox.sections([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked, updatedAt: 9)]).map(\.id) == ["b", "a"])
     }
 
@@ -97,7 +99,7 @@ struct TaskTests {
             task("mine", .quiet),
             task("done", .done, project: "app"),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
+        #expect(TaskInbox.sections(tasks).flatMap(\.tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["run", "checks"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
