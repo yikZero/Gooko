@@ -27,6 +27,8 @@ public struct SessionDetailSheet: View {
 
     private var actionBusy: Bool { running != nil }
     private var isConnected: Bool { appState.connectionStatus == .connected }
+    /// Without the computer it shows what this phone knows.
+    private var isReady: Bool { info != nil || problem.text != nil || !isConnected }
 
     public init(
         appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
@@ -96,11 +98,15 @@ public struct SessionDetailSheet: View {
                     }
                 }
             }
-            .animation(.easeOut(duration: 0.18), value: loadingInfo)
-            .animation(.easeOut(duration: 0.18), value: loadingDiff)
             .refreshable {
                 await loadOverview()
             }
+            // Laid out once it is known what there is, and faded in where it stands: rows that came one by one would push
+            // each other about while the sheet still slides up. The list itself never moves with an animation.
+            .animation(.easeOut(duration: 0.18)) { $0.opacity(isReady ? 1 : 0) }
+            .accessibilityHidden(!isReady)
+            .background(Color(uiColor: PageMetrics.sheetGround).ignoresSafeArea())
+            .overlay { if !isReady { LateSpinner() } }
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -383,6 +389,20 @@ struct SessionHeading: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Says that something is on its way once it has taken a while: most answers are there before that.
+private struct LateSpinner: View {
+    @State private var isLate = false
+
+    var body: some View {
+        ProgressView()
+            .opacity(isLate ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                withAnimation(.easeOut(duration: 0.2)) { isLate = true }
+            }
     }
 }
 
