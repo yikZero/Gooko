@@ -8,6 +8,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { RendererErrorBoundary } from "../apps/desktop/src/components/RendererErrorBoundary.ts";
 import { buildPairingLink } from "../src/pairing.ts";
+import { PROTOCOL_VERSION } from "../src/protocol.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch } from "./helpers.ts";
 
@@ -198,6 +199,89 @@ test("addresses the host announces in welcome are saved with the pairing, so a r
     connection!.emit("message", welcome);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(saved.length, 1);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
+});
+
+test("an app started while its server is away shows the lists of the last connection, and only of the device it is still paired as", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "gooko-runtime-"));
+  /** One run of the app: what its window is told, its connection, and its end. */
+  const run = (deviceId: string) => {
+    const handlers = new Map<string, (event: unknown) => unknown>();
+    const app = Object.assign(new EventEmitter(), {
+      isPackaged: true,
+      requestSingleInstanceLock: () => true,
+      whenReady: () => new Promise(() => {}),
+      getAppPath: () => "",
+      getPath: () => userData,
+    });
+    const { TestWindow, opened, event } = testWindow();
+    let connection: TestConnection | undefined;
+    class TestConnection extends EventEmitter {
+      candidateUrls: string[] = [];
+      constructor() {
+        super();
+        connection = this;
+      }
+      mergeHostUrls() {}
+      send() {
+        return true;
+      }
+      close() {}
+    }
+    const { createWindow, connect, launch } = createMainRuntime({
+      electron: {
+        app,
+        ipcMain: { handle: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler), on() {} },
+        net: {},
+        nativeTheme: {},
+        screen: { getAllDisplays: () => [], getPrimaryDisplay: () => undefined },
+        BrowserWindow: TestWindow,
+      },
+      dirname: join(process.cwd(), "apps", "desktop", "electron"),
+      transport: { Connection: TestConnection, parseSafePairingLink: () => undefined },
+    });
+    launch();
+    createWindow();
+    connect({ urls: ["wss://192.168.1.3:4801"], fp: "AA", token: "t", deviceId });
+    const shown = () => {
+      const state = handlers.get("gooko:state")?.(event) as Record<"conversations" | "projects" | "assistants" | "tasks", { id: string }[]>;
+      return [state.conversations, state.projects, state.assistants, state.tasks].map((list) => list.map(({ id }) => id));
+    };
+    const quit = () => {
+      app.emit("before-quit");
+      opened().emit("closed");
+    };
+    return { connection: connection ?? assert.fail("no connection was made"), shown, quit };
+  };
+  const lists = { conversations: [{ id: "c1" }], projects: [{ id: "p1" }], assistants: [{ id: "a1" }], tasks: [{ id: "t1" }], suggestions: [] };
+  const kept = [["c1", "c2"], ["p1"], ["a1"], ["t1"]];
+  const nothing = [[], [], [], []];
+  try {
+    const first = run("d1");
+    assert.deepEqual(first.shown(), nothing);
+    first.connection.emit("status", "connected");
+    first.connection.emit("message", { t: "welcome", host: { protocol: PROTOCOL_VERSION }, ...lists });
+    first.connection.emit("message", { t: "conversations", conversations: [{ id: "c1" }, { id: "c2" }] });
+    first.quit();
+
+    const away = run("d1");
+    assert.deepEqual(away.shown(), kept);
+    away.quit();
+
+    const revoked = run("d1");
+    revoked.connection.emit("status", "revoked");
+    assert.deepEqual(revoked.shown(), nothing);
+    revoked.quit();
+    const after = run("d1");
+    assert.deepEqual(after.shown(), nothing);
+    after.connection.emit("message", { t: "welcome", host: { protocol: PROTOCOL_VERSION }, ...lists });
+    after.quit();
+
+    const pairedAgain = run("d2");
+    assert.deepEqual(pairedAgain.shown(), nothing);
+    pairedAgain.quit();
   } finally {
     rmSync(userData, { recursive: true, force: true });
   }

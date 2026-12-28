@@ -18,9 +18,6 @@ import type {
   OnlineDeviceInfo,
   ProjectInfo,
   ServerMessage,
-  SuggestionInfo,
-  TaskCounts,
-  TaskInfo,
 } from "../../../src/protocol.ts";
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
@@ -42,6 +39,7 @@ import { createUpdateNet } from "./http-download.ts";
 import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
+import { createKeptLists, listMessages, type TaskBoard } from "./kept-lists.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { macAppIcons } from "./mac-app-icons.ts";
@@ -91,11 +89,6 @@ export type MainElectron = Pick<
 >;
 type MainTransport = Pick<typeof realTransport, "Connection" | "pair" | "pairLocal" | "parseSafePairingLink">;
 type MainConnection = InstanceType<MainTransport["Connection"]>;
-interface TaskBoard {
-  tasks: readonly TaskInfo[];
-  suggestions: readonly SuggestionInfo[];
-  taskCounts?: TaskCounts;
-}
 
 export interface MainRuntimeDeps {
   electron: MainElectron;
@@ -275,6 +268,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
     historyWrites.clear();
+    keptLists.drop();
     notifications.showBadge(0);
   }
 
@@ -290,6 +284,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   );
   const initialSubscribe = createInitialSubscribeTracker(getHistoryCache);
   const historyWrites = createHistoryWriteQueue();
+  const keptLists = createKeptLists(getHistoryCache, () => ({ conversations, projects, assistants, taskBoard }));
   let droppedLiveWhileHidden = false;
 
   function isWindowRenderActive() {
@@ -354,6 +349,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     try {
       if (pairing.deviceId) getHistoryCache().bindDevice(pairing.deviceId);
     } catch {}
+    const kept = pairing.deviceId ? keptLists.restore() : undefined;
+    if (kept) ({ conversations, projects, assistants, taskBoard } = kept);
     connectionInfo = { deviceId: pairing.deviceId, urls: pairing.urls ?? [] };
     place.paired(pairing.fp);
     const conn = new Connection(pairing, {
@@ -421,6 +418,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       }
       if (message.t === "welcome" || message.t === "conversations") conversations = message.conversations;
       if (message.t === "conversations_changed") conversations = withChanged(conversations, message.conversations);
+      if (["welcome", "projects", "assistants", "tasks", "conversations", "conversations_changed"].includes(message.t)) keptLists.changed();
       if (message.t === "welcome" || message.t === "badge") notifications.showBadge(message.badge ?? 0);
       if (message.t === "notify") {
         notifications.show(message.notification, { conversations, assistants });
@@ -435,6 +433,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     });
     // Move out of the pairing screen immediately once credentials are saved, before `welcome` arrives.
     setStatus("connecting");
+    // A window that asked for the state before the pairing was read has none of these yet.
+    if (kept) for (const message of listMessages(kept)) messageBatcher.push(message);
     handoff.openAsked();
   }
 
@@ -747,6 +747,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       stopNetworkWatcher?.();
       windowState.flush();
       historyWrites.flush();
+      keptLists.flush();
       messageBatcher.clear();
       connection?.close();
       machineAccess.stop();
