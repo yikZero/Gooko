@@ -13,9 +13,9 @@ interface TextNode {
   nodeValue: string;
 }
 
-const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
-export const createElement: (type: unknown, props?: object) => object = require("react").createElement;
-const createRoot: (container: unknown) => Root = require("react-dom/client").createRoot;
+const desktop = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
+export const createElement: (type: unknown, props?: object) => object = desktop("react").createElement;
+const createRoot: (container: unknown) => Root = desktop("react-dom/client").createRoot;
 
 /** What React looks up on the page as it draws. */
 const page = { nodeType: 9, addEventListener() {}, createTextNode: (nodeValue: string): TextNode => ({ nodeType: 3, nodeValue }) };
