@@ -1,4 +1,4 @@
-// Queue shelf inside the composer's gray shell: one quiet row per queued follow-up (one line of text, attachment chip,
+// Queue shelf inside the composer's gray shell: one quiet row per queued follow-up (one line of text, its file,
 // and on hover edit / delete / send now / drag), then the ones still on their way to the agent (nothing to edit yet).
 // One message alone has no title over it.
 
@@ -35,11 +35,11 @@ export interface QueueDockProps {
 }
 
 /** What a queued message brings besides its words: its first file, or the passage it replies to. */
-function QueueChip({ mark, title, more = 0, children }: { mark: ReactNode; title?: string; more?: number; children: ReactNode }) {
+function Brings({ mark, title, more = 0, children }: { mark: ReactNode; title?: string; more?: number; children: ReactNode }) {
   return (
-    <span {...stylex.props(styles.attachmentChip)} title={title}>
+    <span {...stylex.props(styles.brings)} title={title}>
       {mark}
-      <span {...stylex.props(styles.attachmentName)}>{children}</span>
+      <span {...stylex.props(styles.bringsName)}>{children}</span>
       {more > 0 && <span>+{more}</span>}
     </span>
   );
@@ -53,18 +53,18 @@ function queuedWords(item: QueuedMessage, t: ReturnType<typeof useT>): string {
 }
 
 /** Its first file, when its words do not already stand for the files. */
-function FileChip({ item }: { item: QueuedMessage }) {
+function BringsFile({ item }: { item: QueuedMessage }) {
   const first = item.files?.[0];
   if (!first || !item.text || item.trigger) return null;
   const count = item.files?.length ?? 0;
   return (
-    <QueueChip
-      mark={<FileMark name={first.name} mediaType={first.mediaType} size={14} />}
+    <Brings
+      mark={<FileMark name={first.name} mediaType={first.mediaType} size={16} />}
       title={count > 1 ? item.files?.map((file) => file.name).join("\n") : undefined}
       more={count - 1}
     >
       {first.name}
-    </QueueChip>
+    </Brings>
   );
 }
 
@@ -75,7 +75,7 @@ function FixedRow({ item, status }: { item: QueuedMessage; status?: string }) {
     <div {...stylex.props(styles.row)}>
       {item.sender?.kind === "assistant" && <SenderAvatar sender={item.sender} size={20} />}
       <span {...stylex.props(styles.text, styles.textQuiet)}>{queuedWords(item, t)}</span>
-      <FileChip item={item} />
+      <BringsFile item={item} />
       {status && (
         <span {...stylex.props(styles.status)} role="status">
           <Spinner size={12} />
@@ -181,8 +181,8 @@ export const QueueDock = memo(function QueueDock({
               <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy} onClick={() => onEdit(item)}>
                 <span {...stylex.props(styles.text, !item.text && styles.textQuiet)}>{queuedWords(item, t)}</span>
               </button>
-              {item.quote && <QueueChip mark={<Icon icon={IconTextQuote} size={14} />}>{item.quote.text}</QueueChip>}
-              <FileChip item={item} />
+              {item.quote && <Brings mark={<Icon icon={IconTextQuote} />}>{item.quote.text}</Brings>}
+              <BringsFile item={item} />
               <div {...stylex.props(styles.actions)}>
                 <IconButton size="sm" iconSize={14} icon={IconPencil} label={t("queue.edit")} disabled={isBusy} onClick={() => onEdit(item)} />
                 <IconButton

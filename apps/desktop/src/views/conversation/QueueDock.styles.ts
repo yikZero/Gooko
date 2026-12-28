@@ -103,23 +103,21 @@ export const queueDockStyles = stylex.create({
   textQuiet: {
     color: colors.muted,
   },
-  attachmentChip: {
+  // As a file in a reply: its mark and its name, no box. Quieter than the words it stands after.
+  brings: {
     flexShrink: 1,
     minWidth: 0,
     maxWidth: "45%",
     display: "inline-flex",
     alignItems: "center",
     gap: 4,
-    height: 20,
-    paddingInline: 6,
-    borderRadius: radii.xs,
-    backgroundColor: colors.chipHover,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.ink,
+    marginLeft: 4,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  attachmentName: {
+  bringsName: {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
