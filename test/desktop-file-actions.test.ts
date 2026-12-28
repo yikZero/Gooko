@@ -9,6 +9,8 @@ import { FILE_APPS, fileAppBundleIds, listedFileApps } from "../apps/desktop/ele
 import { createFileCopies } from "../apps/desktop/electron/file-copies.ts";
 import { type OsBridgeDeps, registerOsBridge } from "../apps/desktop/electron/os-bridge.ts";
 import { type FileMenuFacts, fileMenuRows, fileOpenRows } from "../apps/desktop/src/files/fileMenu.ts";
+import { liveFilePath } from "../apps/desktop/src/files/fileSource.ts";
+import { ownFileDragged, rememberDrag } from "../apps/desktop/src/files/ownDrag.ts";
 
 describe("the menu on a file", () => {
   const facts: FileMenuFacts = {
@@ -47,6 +49,34 @@ describe("the menu on a file", () => {
     assert.deepEqual(kinds({ kind: "image" }), ["copyImage", "download", "openWith"]);
     assert.deepEqual(first({}), { kind: "copyImage", pathOnOption: true });
     assert.deepEqual(first({ hasPath: false }), { kind: "copyImage", pathOnOption: false });
+  });
+});
+
+describe("a file dragged out of the window", () => {
+  test("a picture shown from its kept copy is not taken from its path, where another may be by now", () => {
+    const file = { name: "shot.png", path: "/tmp/shot.png", fileId: "a" };
+    assert.equal(liveFilePath(file), "/tmp/shot.png");
+    assert.equal(liveFilePath({ ...file, url: "gooko-file://files/a" }), undefined);
+  });
+
+  test("it is not offered to the chat on its way over it, and the next file, from another app, is", () => {
+    const page = globalThis as { window?: EventTarget };
+    const before = page.window;
+    const pointer = (type: string, buttons: number) => Object.assign(new Event(type), { buttons });
+    page.window = new EventTarget();
+    try {
+      rememberDrag();
+      page.window.dispatchEvent(pointer("pointermove", 1));
+      assert.equal(ownFileDragged(), true);
+      // The next file is taken in the Finder: no pointer comes back to the page first.
+      page.window.dispatchEvent(new Event("blur"));
+      assert.equal(ownFileDragged(), false);
+      rememberDrag();
+      page.window.dispatchEvent(pointer("pointermove", 0));
+      assert.equal(ownFileDragged(), false);
+    } finally {
+      page.window = before;
+    }
   });
 });
 
@@ -182,6 +212,19 @@ describe("a file for Quick Look or a drag out of the window", () => {
         ["report.pdf", "tmp", "x"],
       ],
     );
+  });
+
+  test("a dragged copy keeps its name to the letter, cut only where the disk would refuse it", async () => {
+    local = false;
+    const landed = async (name: string) => {
+      assert.equal(await drag(elsewhere(name, "report")), true);
+      return path.basename(dragged.pop() ?? "");
+    };
+    for (const name of ["IMG_0001.JPG", "solver.C", "Notes 2. Final Version"]) assert.equal(await landed(name), name);
+    const long = await landed(`${"报告".repeat(100)}.PDF`);
+    assert.match(long, /^(报告)+报?\.PDF$/);
+    // Turned around, this reads "photo fdp.app".
+    assert.equal(await landed("photo \u202eppa.pdf"), "photo ppa.pdf");
   });
 
   test("a file let go before its drag began is not dragged: it would stick to the pointer", async () => {

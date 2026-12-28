@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, useEffect, useState } from "react";
 import { mediaStyles } from "@/components/media.styles";
 import { IconArrowUpWall } from "@/icons/central";
-import { ownFileDragged } from "../../files/fileDrag.ts";
+import { ownFileDragged } from "../../files/ownDrag.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";

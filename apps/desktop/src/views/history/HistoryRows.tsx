@@ -159,11 +159,13 @@ export const MediaCell = memo(function MediaCell({
   const [broken, setBroken] = useState(false);
   const { file } = record;
   const video = isVideoMime(file.mediaType);
+  // What the grid shows is the kept copy.
+  const drag = fileDragProps(client, { ...sourceOf(file), url: fileResolver.fileUrl(file.id) });
   return (
     <div {...stylex.props(rowHoverMarker, styles.cell)}>
       <button
         type="button"
-        {...fileDragProps(client, sourceOf(file))}
+        {...drag}
         {...stylex.props(styles.cellOpen)}
         data-history-file={`file:${file.id}`}
         aria-label={t(video ? "media.playVideoNamed" : "media.zoom", { name: file.name })}

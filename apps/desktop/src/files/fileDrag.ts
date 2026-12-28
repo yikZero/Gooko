@@ -3,26 +3,9 @@
 import type { DragEvent } from "react";
 import type { GookoClient } from "../client.ts";
 import { t } from "../i18n.ts";
-import type { FileSource } from "./fileSource.ts";
+import { type FileSource, liveFilePath } from "./fileSource.ts";
+import { rememberDrag } from "./ownDrag.ts";
 import { transfer, tried } from "./transfers.ts";
-
-let dragged = false;
-
-/** Whether what is dragged over the window is a file that came out of it: the chat does not offer to attach it. */
-export const ownFileDragged = (): boolean => dragged;
-
-/** Remembers it until the button is up again. No event says so: while the system drags, the window hears of no pointer. */
-function rememberDrag(): void {
-  if (dragged) return;
-  dragged = true;
-  const over = new AbortController();
-  const forget = (event: PointerEvent) => {
-    if (event.type === "pointermove" && event.buttons > 0) return;
-    dragged = false;
-    over.abort();
-  };
-  for (const type of ["pointermove", "pointerdown"] as const) window.addEventListener(type, forget, { capture: true, signal: over.signal });
-}
 
 async function dragOut(client: GookoClient, source: FileSource, drag: NonNullable<GookoClient["files"]["drag"]>): Promise<void> {
   const letGo = new AbortController();
@@ -30,7 +13,7 @@ async function dragOut(client: GookoClient, source: FileSource, drag: NonNullabl
   const given = () =>
     transfer(client, source, "media.fetching", (target) => {
       window.addEventListener("pointerup", () => client.files.stop(target.job), { capture: true, signal: letGo.signal });
-      return drag({ ...target, path: source.path });
+      return drag({ ...target, path: liveFilePath(source) });
     });
   await tried(async () => (await given()) !== false, t("media.dragFailed"));
   letGo.abort();
