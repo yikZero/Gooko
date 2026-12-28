@@ -182,7 +182,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
             first={!owner || steps.length === 0}
           />
           {loading && !status ? (
-            <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
+            <CardSkeleton rows={2} variant="list" label={t("chat.loading")} />
           ) : (
             browser && (
               <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.browserTitle")}>

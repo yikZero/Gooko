@@ -49,13 +49,23 @@ export const setupQuery = (client: GookoClient) =>
     queryFn: () => client.request("setup.get"),
   });
 
+/** A server that is too old for it, or busy restarting, is not waited for. */
+export const serverUpdateQuery = (client: GookoClient) =>
+  queryOptions({
+    queryKey: settingsKeys.serverUpdate,
+    queryFn: () => client.request("server.update.get", {}, undefined, 10_000),
+  });
+
 /**
  * Asks ahead, when Settings opens, for what pages show above other content: so the first visit to them lays out
  * whole instead of growing when the answer lands. Failures are left for the page itself to show.
  */
 export function prefetchSettings(queryClient: QueryClient, client: GookoClient): void {
   void queryClient.query(snapshotQuery(client)).catch(noop);
-  if (client.selfInfo?.user.role === "owner") void queryClient.query(setupQuery(client)).catch(noop);
+  void queryClient.query(automationQuery(client)).catch(noop);
+  if (client.selfInfo?.user.role !== "owner") return;
+  void queryClient.query(setupQuery(client)).catch(noop);
+  void queryClient.query(serverUpdateQuery(client)).catch(noop);
 }
 
 export const automationQuery = (client: GookoClient) =>
