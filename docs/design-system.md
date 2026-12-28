@@ -228,8 +228,9 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
 - Outlines only, for the page one is on in a navigation too: its row and its label say that.
 - An icon beside text takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
 - On iOS the same icons are custom symbols (`AppIcon`, `Image(icon:)`), made from `central.tsx` and `apps/ios/icons.svg` by
-  `pnpm icons:gen`. They follow the size and weight of the font they are given, their line with it (1.5, 1.75, 2): set the
-  text's own font on them, not a size and weight by hand. The 24 units are 1.2 em there, which makes a circle as large as
+  `pnpm icons:gen`. They follow the size and weight of the font they are given, their line with it: 1.75, 2, 2.25, each a
+  quarter more than here, which is as thick as the system's own symbols on the same pages. Set the text's own font on
+  them, not a size and weight by hand. The 24 units are 1.2 em there, which makes a circle as large as
   Apple's. The keylines above hold, solid icons included; the pixel grid does not, since symbols scale with the text.
   Outlines there too; the solid `…Fill` for the open tab, a state, and the composer's round buttons. What the system draws
   itself stays Apple's: the back button, a row's chevron, App Shortcuts, a notification's buttons.
