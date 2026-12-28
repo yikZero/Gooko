@@ -393,13 +393,11 @@ public struct SessionDetailSheet: View {
 
     private func localizedSetupStatus(_ raw: String) -> String {
         switch raw {
-        case "ready": L10n.t("session.setup.ready")
         case "preparing": L10n.t("session.setup.preparing")
         case "failed": L10n.t("session.setup.failed")
         default: raw
         }
     }
-
 }
 
 /// The branch a task works on, a page behind its details.

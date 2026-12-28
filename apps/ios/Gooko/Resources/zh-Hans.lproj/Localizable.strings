@@ -318,7 +318,6 @@
 "session.detail.viewOnGitHub" = "在 GitHub 查看 PR";
 "session.detail.autoFollowUp" = "自动处理此 PR";
 "session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时，任务会自己接着做";
-"session.setup.ready" = "已就绪";
 "session.setup.preparing" = "初始化中…";
 "session.setup.failed" = "初始化失败";
 "session.next.resolveConflicts" = "解决冲突";

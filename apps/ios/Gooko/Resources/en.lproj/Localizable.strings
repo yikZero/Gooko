@@ -318,7 +318,6 @@
 "session.detail.viewOnGitHub" = "View PR on GitHub";
 "session.detail.autoFollowUp" = "Handle this PR automatically";
 "session.detail.autoFollowUpDesc" = "Continue this task by itself to fix failing checks, answer reviews and resolve conflicts";
-"session.setup.ready" = "Ready";
 "session.setup.preparing" = "Setting up…";
 "session.setup.failed" = "Setup failed";
 "session.next.resolveConflicts" = "Resolve conflicts";
