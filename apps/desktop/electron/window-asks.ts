@@ -3,6 +3,7 @@
 // window yet, or one still loading, which asks for all of it (`gooko:state`).
 import type { NewTaskAsk, SafePairLink } from "../src/clientTypes.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
+import { type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import { whenLoaded } from "./own-page.ts";
 
 interface Asks {
@@ -52,6 +53,9 @@ export function createWindowAsks(deps: {
       deps.reveal();
     }
   }
+  const taken = (kind: keyof Asks): void => {
+    delete asks[kind];
+  };
   return {
     /** Once there is a server. */
     openAsked(): void {
@@ -61,9 +65,20 @@ export function createWindowAsks(deps: {
     },
     /** What the window has not taken yet. */
     waiting: (): Asks => ({ ...asks }),
-    taken(kind: keyof Asks): void {
-      delete asks[kind];
-    },
+    taken,
+    /** The window says what it has taken. */
+    registerIpc: (ipcMain: IpcRegistrar, trusted: Trusted) =>
+      onIpc(ipcMain, {
+        "gooko:consumePairLink": (event) => {
+          if (trusted(event)) taken("pairLink");
+        },
+        "gooko:selected": (event, id) => {
+          if (trusted(event) && id === asks.select) taken("select");
+        },
+        "gooko:newTaskTaken": (event) => {
+          if (trusted(event)) taken("newTask");
+        },
+      }),
     openConversation: (id: string): void => whenPaired(() => ask({ select: id })),
     openPairLink: (link: SafePairLink): void => ask({ pairLink: link }),
     openNewTask: (task: NewTaskAsk): void => whenPaired(() => ask({ newTask: task })),

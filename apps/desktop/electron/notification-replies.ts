@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { ClientMessage, Command, NotificationReply, ServerMessage } from "../../../src/protocol.ts";
 import { requestFrame } from "../../../src/shared/request-frame.ts";
+import { handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import { textLanguage } from "./main-text.ts";
 
 /** What was written on a notification and the server has not taken. */
@@ -116,6 +117,10 @@ export function createNotificationReplies(deps: NotificationReplyDeps) {
     return gone;
   };
 
+  /** What is to go in the input boxes; it stays here until the window says that it is there (`placed`). */
+  const unsent = (): UnsentReply[] => kept().filter(({ key, sent }) => !sent && !waiting.has(key));
+  const placed = (keys: readonly string[]): void => drop(keys.filter((key) => !waiting.has(key)));
+
   return {
     deliver(written: NotificationAnswer): void {
       const text = written.text.trim();
@@ -154,9 +159,16 @@ export function createNotificationReplies(deps: NotificationReplyDeps) {
         else if (!reply.sent) giveUpLater(key, reply);
       }
     },
-    /** What is to go in the input boxes; it stays here until the window says that it is there (`placed`). */
-    unsent: (): UnsentReply[] => kept().filter(({ key, sent }) => !sent && !waiting.has(key)),
-    placed: (keys: readonly string[]): void => drop(keys.filter((key) => !waiting.has(key))),
+    unsent,
+    placed,
+    registerIpc: (ipcMain: IpcRegistrar, trusted: Trusted) => [
+      ...handleIpc(ipcMain, { "gooko:getUnsentReplies": (event) => (trusted(event) ? unsent() : []) }),
+      ...onIpc(ipcMain, {
+        "gooko:repliesPlaced": (event, keys) => {
+          if (trusted(event) && Array.isArray(keys)) placed(keys);
+        },
+      }),
+    ],
     /** This device is no longer that person's. */
     forget(): void {
       for (const key of waiting.keys()) settle(key);

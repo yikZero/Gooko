@@ -492,7 +492,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         ...windowAsks.waiting(),
       };
     },
-    "gooko:getUnsentReplies": (event) => (trusted(event) ? replies.unsent() : []),
     "gooko:pair": (event, target) => pairThrough(event, () => pair(target, localDeviceName())),
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
@@ -536,20 +535,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       return parseSafePairingLink(await clipboard.readText());
     },
   });
-  const onConsumePairLink = onIpc(ipcMain, {
-    "gooko:consumePairLink": (event) => {
-      if (trusted(event)) windowAsks.taken("pairLink");
-    },
-    "gooko:selected": (event, id) => {
-      if (trusted(event) && id === windowAsks.waiting().select) windowAsks.taken("select");
-    },
-    "gooko:newTaskTaken": (event) => {
-      if (trusted(event)) windowAsks.taken("newTask");
-    },
-    "gooko:repliesPlaced": (event, keys) => {
-      if (trusted(event) && Array.isArray(keys)) replies.placed(keys);
-    },
-  });
+  const askChannels = windowAsks.registerIpc(ipcMain, trusted);
+  const replyChannels = replies.registerIpc(ipcMain, trusted);
   const notificationChannels = notifications.registerIpc({
     ipcMain,
     trusted,
@@ -770,7 +757,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   requireEveryChannel([
     ...onState,
     ...onLocalConnect,
-    ...onConsumePairLink,
+    ...askChannels,
+    ...replyChannels,
     ...registerWindowIpc({ ipcMain, trusted, app, nativeTheme, window: () => win, revealWindow, onTheme, onLanguage }),
     ...onLinkPreview,
     ...errorLog.registerIpc({ ipcMain, trusted }),
