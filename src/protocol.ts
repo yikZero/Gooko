@@ -890,8 +890,11 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
  */
 export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
+/** What keeps a running task busy, or what the server sees a quiet one wait for. */
+export type TaskActivity = "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+
 /** The few words for where a task stands, as a key the apps word: its reason, or what it is busy with or waits for. */
-export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+export type TaskWord = TaskReason | TaskActivity;
 
 /**
  * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
@@ -944,7 +947,7 @@ export interface TaskInfo {
    * as the server sees it: `watching` while a follow-up about it looks for something, `checks` while its pull request's
    * checks run, `pr` while that is open.
    */
-  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+  readonly activity?: TaskActivity;
   /** `watching`: when the follow-up looks next. */
   readonly nextCheck?: number;
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */

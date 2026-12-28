@@ -80,8 +80,8 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
     ...(last?.error ? { lastError: last.error } : {}),
     pendingQuestions,
     unread: row.unread,
-    checksPending: info?.pr?.checks === "pending",
-    prOpen: info?.pr?.state === "OPEN" && !info.pr.draft,
+    checksPending: info?.pr?.tone === "pending",
+    prOpen: info?.pr?.tone === "open",
     followUp: store.tasks.followUpOf(id),
     handingBack: reportsBack(store, row.ownerConversation, id),
   });
@@ -250,9 +250,11 @@ export class TaskWatch {
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
     const last = lastWord(this.#store, conversationId, fromSeq);
-    // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
-    const broken = !last || Boolean(last.error) || last.aborted;
-    this.tasks.turnEnded(conversationId, broken ? undefined : last.todo, by, broken);
+    // A reply that broke off or failed concluded nothing: not on its to-do line (the apps do not show it either), nor
+    // with what was read of it.
+    const concluded = last && !last.error && !last.aborted ? last : undefined;
+    if (!concluded) this.tasks.standingRead(conversationId, undefined);
+    this.tasks.turnEnded(conversationId, concluded?.todo, by);
   }
 
   /**

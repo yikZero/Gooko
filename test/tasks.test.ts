@@ -353,7 +353,7 @@ test("a session that did not say why it stops: what its closing message was read
   // A turn cut off after it was read concluded nothing, and leaves nothing for the next one.
   next();
   tasks.standingRead("s1", { stands: "done", line: "都好了" });
-  assert.deepEqual(ends(undefined, "session", true), ["quiet:idle", undefined]);
+  tasks.standingRead("s1", undefined);
   assert.deepEqual(ends(undefined), ["quiet:idle", undefined]);
   // Its person set it aside during the turn: that holds.
   tasks.park("s1", tasks.get("s1")!.updatedAt + 3 * DAY);

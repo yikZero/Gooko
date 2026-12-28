@@ -5,14 +5,9 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "../src/shared/thinking.ts";
 import { logToHost } from "./host.ts";
+import { textOf } from "./result-ends.ts";
+import { createTimedSignal } from "./subagent/concurrency.ts";
 import { reasoningOptionFor, type SubagentModel } from "./subagent/models.ts";
-
-/** The text of a message's content, its other blocks left out. */
-export const textOf = (content: unknown): string => {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.flatMap((part) => (part && typeof part === "object" && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("\n");
-};
 
 /** The answer's text; undefined when there is none (it failed, took too long, or the person stopped the run). */
 export async function oneRequest(
@@ -30,7 +25,7 @@ export async function oneRequest(
 ): Promise<string | undefined> {
   const { kind, model, timeoutMs } = request;
   const reasoning = reasoningOptionFor(request.thinking);
-  const signal = ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+  const { signal } = createTimedSignal(ctx.signal, timeoutMs);
   // Stopped by its person (when Pi gives the boundary a signal at all): nothing to report.
   const stopped = () => ctx.signal?.aborted === true;
   const failed = (why: string): undefined => {

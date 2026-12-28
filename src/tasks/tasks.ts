@@ -80,6 +80,8 @@ export interface TasksDeps {
 
 /** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
 const MARKS_OFF = { needsKind: null, needsText: null, proposedDone: false, doneNote: null, waitingOn: null, markedBy: null } satisfies TaskPatch;
+/** Whether a mark says why its work stopped. */
+const saysWhy = (task: Pick<TaskRow, "needsKind" | "proposedDone" | "waitingOn">): boolean => Boolean(task.needsKind || task.proposedDone || task.waitingOn);
 /** A park off: nobody set it aside, and nothing came back from one. */
 const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, parkOver: null, wokeAt: null } satisfies TaskPatch;
 
@@ -171,7 +173,7 @@ export class Tasks {
       ...(input.needsKind === null ? { needsKind: null, needsText: null } : {}),
     };
     const left = { ...task, ...off };
-    const stopped = left.proposedDone || left.waitingOn || left.needsKind;
+    const stopped = saysWhy(left);
     return Object.keys(off).length && task.markedBy && !stopped ? { ...off, markedBy: null } : off;
   }
 
@@ -186,14 +188,13 @@ export class Tasks {
     if (!task) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
     // Of what it was stopped on, the park covers no more: if it stops on the same again, that is new.
-    if (task.waitingOn || task.needsKind || task.proposedDone || task.parkOver !== null)
-      this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
+    if (saysWhy(task) || task.parkOver !== null) this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
   }
 
   /** Whether a task says nothing yet of why its session stops: no mark on it, open, and not set aside by its person. */
   unsaid(id: string): boolean {
     const task = this.#store.get(id);
-    return Boolean(task && !task.doneAt && !task.parkedAt && !task.waitingOn && !task.needsKind && !task.proposedDone);
+    return Boolean(task && !task.doneAt && !task.parkedAt && !saysWhy(task));
   }
 
   /**
@@ -213,22 +214,17 @@ export class Tasks {
    * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
    * their message ends an older one: it holds, and the to-do comes back with it.
    * With no such line and nothing else said, what its closing message was read to say (`standingRead`) is written the
-   * same way. `broken`: the turn failed or was cut off, and concluded nothing.
+   * same way.
    */
-  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session", broken = false): void {
+  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session"): void {
     const read = this.#read.get(id);
     this.#read.delete(id);
     const task = this.#store.get(id);
-    if (!task || task.doneAt) return;
-    if (!todo) {
-      if (!read || broken || !this.unsaid(id)) return;
-      this.#store.update(id, this.#marks(task, marksOf(read), by), this.#now());
-      this.#changed();
-      return;
-    }
+    const says = todo ? { stands: "person" as const, line: todo } : read && this.unsaid(id) ? read : undefined;
+    if (!says || !task || task.doneAt) return;
     const { parkedAt, parkUntil, parkNote } = task;
     const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
-    this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: todo }, by), ...saidLater }, this.#now());
+    this.#store.update(id, { ...this.#marks(task, marksOf(says), by), ...saidLater }, this.#now());
     this.#changed();
   }
 

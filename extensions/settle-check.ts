@@ -9,8 +9,8 @@ import { CHANGING_BRIDGE_TOOLS } from "../src/shared/bridge-methods.ts";
 import { cut, safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
 import { type HostCall, logToHost } from "./host.ts";
-import { oneRequest, textOf } from "./one-request.ts";
-import { withResultEnds } from "./result-ends.ts";
+import { oneRequest } from "./one-request.ts";
+import { textOf, withResultEnds } from "./result-ends.ts";
 import { clampThinkingLevel, formatModelRef, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
 
 /** A long tool result's start and end (extensions/result-ends.ts): what the check needs of one is at its end. */
@@ -60,6 +60,26 @@ Answer in exactly this form, with nothing before it:
 VERDICT: ok | concern | blocker
 For concern or blocker, then one to four lines, each starting with "- ": what is missing, and what in the run shows it.
 blocker: the reply says done and the run shows it is not. concern: the reply claims more than the run shows.`;
+
+/** One run of a session: what started it (a wake's text) and its messages. What continues a run belongs to it. */
+export interface Run {
+  readonly wake?: string;
+  readonly messages: Message[];
+}
+
+/** The run the session is in: a new object for each. */
+export function recordRun(pi: ExtensionAPI): () => Run {
+  let run: Run = { messages: [] };
+  pi.on("before_agent_start", (event) => {
+    run = { messages: [], ...(event.messageType === "custom" ? { wake: textOf(event.message.content) } : {}) };
+    return undefined;
+  });
+  pi.on("message_end", ({ message }) => {
+    if (message.role === "user" || message.role === "assistant" || message.role === "toolResult") run.messages.push(message);
+    return undefined;
+  });
+  return () => run;
+}
 
 /** A person's message as they wrote it: without the command marker Gooko adds to inputs that are not plain chat. */
 const ownWords = (text: string) => text.replace(/<!--gooko:cmd [^>]*-->/g, "").trim();
@@ -170,28 +190,18 @@ export function checkerThinking(model: Parameters<typeof clampThinkingLevel>[0],
 }
 
 /** Registers the check in a coding session (`extensions/gooko-bridge.ts`). */
-export function settleCheck(pi: ExtensionAPI, host: HostCall): void {
-  // This run: what started it (a wake's text), its messages, and whether it was checked (at most once a run, and never
-  // on the settle that follows the check's own continuation, which starts no new run).
-  let run: { wake?: string; messages: Message[]; checked: boolean } = { messages: [], checked: false };
-  pi.on("before_agent_start", (event) => {
-    run = { messages: [], checked: false, ...(event.messageType === "custom" ? { wake: textOf(event.message.content) } : {}) };
-    return undefined;
-  });
-  pi.on("message_end", (event) => {
-    const message = event.message;
-    if (message.role === "user" || message.role === "assistant" || message.role === "toolResult") run.messages.push(message);
-    return undefined;
-  });
-
+export function settleCheck(pi: ExtensionAPI, host: HostCall, current = recordRun(pi)): void {
+  // At most once a run, and never on the settle that follows the check's own continuation, which starts no new run.
+  let checked: Run | undefined;
   pi.on("agent_before_settle", async (event, ctx) => {
-    if (run.checked) return undefined;
+    const run = current();
+    if (checked === run) return undefined;
     const requests = runRequests(run.messages, run.wake);
     // Not `event.context.canContinue`: a context that ends on the closing reply cannot continue until the note is added.
     if (skipReason({ outcome: event.outcome, messages: run.messages, requests })) return undefined;
     const config = await host<SettleCheckConfig | null>("settle_check", {}).catch(() => undefined);
     if (config?.enabled !== true) return undefined;
-    run.checked = true;
+    checked = run;
     const { model, note } = checkerModel(ctx.modelRegistry, ctx.model, config.model);
     if (note) logToHost(`settle-check-model ${note}`);
     if (!model) return undefined;

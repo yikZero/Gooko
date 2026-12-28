@@ -79,6 +79,7 @@ test("no request where the session said it, goes on, or was cut off", async () =
   assert.equal(await quiet(DELIVERED, { outcome: "aborted" }), 0);
   const wrapped = (args: unknown) => [user("Go"), reply(call("wrap_up", args)), result("wrap_up"), reply(say("Done. Which next?"))];
   assert.equal(await quiet(wrapped({ todo: "Look at it" })), 0);
+  assert.equal(await quiet(wrapped({ todo: "Look at it ".repeat(20) })), 1, "a line the server refuses is on no task");
   assert.equal(await quiet(wrapped({ replies: [{ label: "A" }] })), 1, "quick replies alone do not say whether anything is held up");
 });
 

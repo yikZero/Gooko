@@ -5,7 +5,7 @@
 // at" when the turn ends (src/tasks/tasks.ts turnEnded), so whoever writes after it replaces it like any other. The
 // order in `attentionOf` is the whole rule: the first row that holds wins. The apps only draw the result.
 
-import type { RowMark, TaskAttention, TaskReason } from "../protocol.ts";
+import type { RowMark, TaskActivity, TaskAttention, TaskReason } from "../protocol.ts";
 import { rowMark } from "../shared/task-view.ts";
 
 export type SessionPhase = "running" | "asking" | "failed" | "idle" | "none";
@@ -101,7 +101,7 @@ export interface TaskStatus {
   /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note. */
   readonly line?: string;
   /** `running`: what keeps it busy. `idle`: what the server sees it wait for (`waitsFor`). */
-  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+  readonly activity?: TaskActivity;
   /** `watching`: when its follow-up looks next. */
   readonly nextCheck?: number;
   readonly mark?: RowMark;

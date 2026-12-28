@@ -34,7 +34,7 @@ import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
-import { settleCheck } from "./settle-check.ts";
+import { recordRun, settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { readStanding } from "./task-standing.ts";
@@ -830,9 +830,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
     compactAfterRuns(pi);
     hintAtHistory(pi);
     // A second read of a run that changed something, before it settles (off unless the owner turned it on).
-    settleCheck(pi, host);
+    const run = recordRun(pi);
+    settleCheck(pi, host, run);
     // Then whose move it is, when the session did not say.
-    readStanding(pi, host);
+    readStanding(pi, host, run);
   }
 
   let lastClientSig: string | undefined;

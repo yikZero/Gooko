@@ -217,7 +217,10 @@ test("the facts of a session: running hides the last reply's question; the to-do
   add(id, person("再试一次"), said("合并了。"));
   store.setUnread(id, true);
   info.set(id, { pr: prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pending" }), runningJobs: 0 });
-  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true, checksPending: true, prOpen: true });
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true, checksPending: true });
+  const failed = prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" });
+  info.set(id, { pr: failed, runningJobs: 0 });
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true }, "one whose checks failed does not wait to be merged");
   // Its result waits to be handed to the assistant that opened it.
   store.addNote(TEST_MAIN, "session finished", id, "action");
   assert.equal(sessionFactsOf(store, host, id).handingBack, true);
