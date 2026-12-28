@@ -3,9 +3,10 @@ import Foundation
 extension AppState {
     /// A chat's page came on screen, and follows its conversation. The first time it opens at `seq`, which this returns to
     /// go to, or else at the newest message. The page lives on while the other tab is open, so it comes back (`isBack`)
-    /// with the reader's place in it, and an older part being read stays.
-    func openChat(_ id: String, at seq: Int?, isBack: Bool) -> Int? {
-        if !isBack, seq == nil { exitAnchorMode(conversation: id) }
+    /// with the reader's place in it: an older part stays if this page `wasInOlderPart` when it left the screen, and not
+    /// when the other tab's page of this conversation went there meanwhile.
+    func openChat(_ id: String, at seq: Int?, isBack: Bool, wasInOlderPart: Bool) -> Int? {
+        if isBack ? !wasInOlderPart : seq == nil { exitAnchorMode(conversation: id) }
         subscribe(conversation: id)
         return isBack ? nil : seq
     }

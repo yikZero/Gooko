@@ -56,18 +56,25 @@ struct ComposerDraftStoreTests {
         var staged: [StagedAttachment] = []
     }
 
+    @Observable
+    final class Shown {
+        var draft: String
+        init(_ draft: String) { self.draft = draft }
+    }
+
     struct TwoPages: View {
         let store: ComposerDraftStore
         @Bindable var home: Composer
         @Bindable var inbox: Composer
+        let shown: Shown
 
         var body: some View {
             VStack {
                 Text(home.text).syncComposerDraft(
-                    store: store, conversationId: "s-1", text: $home.text, stagedAttachments: $home.staged,
+                    store: store, conversationId: shown.draft, text: $home.text, stagedAttachments: $home.staged,
                     isInputFocused: false)
                 Text(inbox.text).syncComposerDraft(
-                    store: store, conversationId: "s-1", text: $inbox.text, stagedAttachments: $inbox.staged,
+                    store: store, conversationId: shown.draft, text: $inbox.text, stagedAttachments: $inbox.staged,
                     isInputFocused: false)
             }
         }
@@ -85,12 +92,8 @@ struct ComposerDraftStoreTests {
         let (home, inbox) = (Composer(), Composer())
         for page in [home, inbox] { (page.text, page.staged) = ("Ship it", [file]) }
 
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: TwoPages(store: store, home: home, inbox: inbox))
-        window.makeKeyAndVisible()
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: Shown("s-1")))
         defer { window.isHidden = true }
-        window.rootViewController?.view.layoutIfNeeded()
 
         inbox.text = ""
         store.clearSubmitted(for: "s-1", expectedText: "Ship it", submittedAttachmentIds: [file.id])
@@ -99,6 +102,33 @@ struct ComposerDraftStoreTests {
 
         store.replaceText("Ship it", for: "s-1")
         await waitUntil { home.text == "Ship it" && inbox.text == "Ship it" }
+    }
+
+    @Test("When the edit of a queued message ends on one page of a chat, its other page shows the draft again too")
+    func bothPagesLeaveAnEdit() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        let (home, inbox, shown) = (Composer(), Composer(), Shown(ComposerDraftStore.queueEditKey("s-1")))
+        store.setText("the queued message", for: shown.draft)
+        for page in [home, inbox] { page.text = "the queued message" }
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: shown))
+        defer { window.isHidden = true }
+
+        store.clear(for: shown.draft)
+        inbox.text = ""
+        shown.draft = "s-1"
+        await waitUntil { home.text.isEmpty }
+        #expect(store.text(for: "s-1").isEmpty)
+    }
+
+    private func show(_ pages: TwoPages) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: pages)
+        window.makeKeyAndVisible()
+        window.rootViewController?.view.layoutIfNeeded()
+        return window
     }
 
     @Test("A composer that comes back on screen shows the draft as it is now, and keeps what the draft does not hold")
@@ -115,6 +145,8 @@ struct ComposerDraftStoreTests {
         let long = String(repeating: "a", count: 70_000)
         store.setText(long, for: "main")
         #expect(store.current(long, for: "main") == long)
+        store.clearSubmitted(for: "main", expectedText: long, submittedAttachmentIds: [])
+        #expect(!store.hasDraft(for: "main"))
     }
 
     @Test("Expires drafts after 14 days and reconciles cloud snapshots with LWW and offline protection")

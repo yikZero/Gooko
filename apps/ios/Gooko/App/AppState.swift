@@ -946,7 +946,7 @@ public final class AppState {
 
     func pruneLRUViews() {
         guard viewModels.count > Self.maxCachedViews else { return }
-        for id in lruOrder where !subscribed.contains(id) {
+        for id in lruOrder.dropLast() where !subscribed.contains(id) && viewModels[id]?.holdsUnsaved != true {
             viewModels.removeValue(forKey: id)
             earlierHistory.forget(id)
             lruOrder.removeAll { $0 == id }

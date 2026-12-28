@@ -24,6 +24,8 @@ public struct ChatView: View {
     @State private var isOnScreen = false
     /// It has gone to where it opens; from then on the reader's place is kept.
     @State private var hasOpened = false
+    /// An older part of the conversation was on it when it left the screen.
+    @State private var wasInOlderPart = false
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
     @State var scrollToBottomTick = 0
@@ -644,12 +646,15 @@ public struct ChatView: View {
             .onAppear(perform: appeared)
             .onDisappear {
                 isOnScreen = false
+                wasInOlderPart = viewModel.anchorHasNewer
                 // Read by now. A message that did not go is in the draft again, and why stays with it.
                 if !appState.draftStore.hasDraft(for: conversationId) { sendError = nil }
             }
             .task(id: conversationId) {
                 // Again each time it comes back on screen.
-                if let seq = appState.openChat(conversationId, at: initialJumpSeq, isBack: hasOpened) {
+                if let seq = appState.openChat(
+                    conversationId, at: initialJumpSeq, isBack: hasOpened, wasInOlderPart: wasInOlderPart)
+                {
                     await jumpToSeq(seq)
                 }
                 if !Task.isCancelled { hasOpened = true }
