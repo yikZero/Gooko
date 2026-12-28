@@ -99,7 +99,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
   const listTasksOf = (run: boolean) =>
     defineTool({
       name: "list_tasks",
-      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes" : " and send_to_task take"}. To name a task to your person, link it: \`[its title](gooko://tasks/<id>)\`, with an id a tool gave you. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
+      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes. Whenever you name a task to your person, write its title as a link that opens it: `[its title](gooko://tasks/<id>)`" : " and send_to_task take"}. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
       parameters: Type.Object({
         list: Type.Optional(
           Type.Union([Type.Literal("mine"), Type.Literal("all")], {
