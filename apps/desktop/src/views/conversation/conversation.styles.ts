@@ -48,7 +48,6 @@ export const conversationStyles = stylex.create({
     flex: 1,
     minHeight: 0,
     overflowY: "auto",
-    scrollbarWidth: "thin",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -93,7 +92,6 @@ export const conversationStyles = stylex.create({
     // A block container: as a flex column, every streamed frame re-measured the whole list as a flex item
     // (layout time grew with the loaded history).
     display: "block",
-    scrollbarWidth: "thin",
   },
   messageList: {
     display: "block",
@@ -722,7 +720,6 @@ export const conversationStyles = stylex.create({
     paddingBlock: 12,
     paddingInline: 12,
     borderRadius: radii.lg,
-    scrollbarWidth: "thin",
   },
   askPreview: {
     display: "flex",
@@ -944,7 +941,6 @@ export const conversationStyles = stylex.create({
     overflowY: "auto",
     paddingBlock: 10,
     paddingInline: 12,
-    scrollbarWidth: "thin",
   },
   receiptPreviewProse: {
     fontSize: fontSize.body,

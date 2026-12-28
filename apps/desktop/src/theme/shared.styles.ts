@@ -28,7 +28,6 @@ export const sharedStyles = stylex.create({
   folderList: {
     maxHeight: 260,
     overflowY: "auto",
-    scrollbarWidth: "thin",
     marginBlock: 10,
     marginInline: 0,
     borderRadius: radii.md,

@@ -152,7 +152,6 @@ export const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 2,
-    scrollbarWidth: "thin",
   },
   mainPane: {
     flex: 1,
@@ -174,7 +173,6 @@ export const styles = stylex.create({
     paddingRight: 10,
     paddingBottom: 12,
     paddingLeft: 10,
-    scrollbarWidth: "thin",
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: "transparent",

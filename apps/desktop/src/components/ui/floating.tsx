@@ -53,7 +53,6 @@ export const floatingStyles = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     overscrollBehavior: "contain",
-    scrollbarWidth: "thin",
     outline: "none",
   },
   item: {

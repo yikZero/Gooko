@@ -1,7 +1,7 @@
 import { ScrollArea as Base } from "@base-ui/react/scroll-area";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode, Ref } from "react";
-import { colors, focusRing, layout, motion, radii } from "@/theme/tokens.stylex";
+import { focusRing } from "@/theme/tokens.stylex";
 import { sx, type XStyle } from "./sx.ts";
 
 export type ScrollAreaProps = {
@@ -22,7 +22,7 @@ const edge = (v: string) => `min(${FADE}px, var(${v}, 0px))`;
 const FADE_Y = `linear-gradient(to bottom, transparent, black ${edge("--scroll-area-overflow-y-start")}, black calc(100% - ${edge("--scroll-area-overflow-y-end")}), transparent)`;
 const FADE_X = `linear-gradient(to right, transparent, black ${edge("--scroll-area-overflow-x-start")}, black calc(100% - ${edge("--scroll-area-overflow-x-end")}), transparent)`;
 
-/** A scrolling box with a thin overlay scrollbar that shows while the pointer is over it or it scrolls. */
+/** A scrolling box with the scroll bar every other one has, that can fade the edge with more to scroll to. */
 export function ScrollArea({ children, orientation = "vertical", fade = false, maxHeight, fill = false, viewportRef, xstyle, ...rest }: ScrollAreaProps) {
   const vertical = orientation === "vertical";
   return (
@@ -32,22 +32,14 @@ export function ScrollArea({ children, orientation = "vertical", fade = false, m
         aria-label={rest["aria-label"]}
         role={rest["aria-label"] ? "region" : undefined}
         className={sx(styles.viewport, fade && (vertical ? styles.fadeY : styles.fadeX))}
-        // Base UI scrolls both ways; only one axis here.
-        style={vertical ? { overflowX: "hidden" } : { overflowY: "hidden" }}
+        // Base UI scrolls both ways and hides the system's scroll bar for one of its own; here it is one axis, with the system's.
+        style={{ overflowX: vertical ? "hidden" : "auto", overflowY: vertical ? "auto" : "hidden", scrollbarWidth: "thin" }}
       >
         {/* Base UI makes the content at least as wide as itself; a vertical one stays the viewport's width. */}
         <Base.Content className={sx(fill && styles.contentFill)} style={vertical ? { minWidth: 0 } : undefined}>
           {children}
         </Base.Content>
       </Base.Viewport>
-      <Base.Scrollbar
-        orientation={orientation}
-        // Scrolling keeps what is selected.
-        onMouseDown={(event) => event.preventDefault()}
-        className={(s) => sx(styles.bar, vertical ? styles.barY : styles.barX, (s.hovering || s.scrolling) && styles.barShown)}
-      >
-        <Base.Thumb className={sx(styles.thumb, vertical ? styles.thumbY : styles.thumbX)} />
-      </Base.Scrollbar>
     </Base.Root>
   );
 }
@@ -66,28 +58,4 @@ const styles = stylex.create({
   fadeY: { maskImage: FADE_Y },
   fadeX: { maskImage: FADE_X },
   contentFill: { display: "flex", flexDirection: "column", minHeight: "100%" },
-  bar: {
-    position: "absolute",
-    zIndex: 1,
-    display: "flex",
-    opacity: 0,
-    pointerEvents: "none",
-    userSelect: "none",
-    touchAction: "none",
-    transitionProperty: "opacity",
-    transitionDuration: motion.slow,
-    transitionTimingFunction: layout.ease,
-  },
-  // Base UI sets the bar's insets inline and reads its padding for the thumb's travel, so the gap at the ends is padding.
-  barY: { paddingBlock: 2, width: 10, justifyContent: "center" },
-  barX: { paddingInline: 2, height: 10, alignItems: "center" },
-  barShown: { opacity: 1, pointerEvents: "auto", transitionDuration: motion.fast },
-  thumb: {
-    borderRadius: radii.pill,
-    backgroundColor: { default: colors.scrollThumb, ":hover": colors.scrollThumbHover, ":active": colors.scrollThumbHover },
-    transitionProperty: "background-color",
-    transitionDuration: motion.base,
-  },
-  thumbY: { width: 5, height: "var(--scroll-area-thumb-height)" },
-  thumbX: { height: 5, width: "var(--scroll-area-thumb-width)" },
 });

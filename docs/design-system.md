@@ -279,6 +279,10 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   When in doubt, let it be selected: words that can't be copied annoy more than a label that can.
   `userSelect: "none"` is only for what is no words inside such text (line numbers, times); a button never can be.
   Behind selected words is `--gooko-selection`, ink at some strength, not the system's blue.
+- **Scroll bars** are the system's, in one look set once in `base.css`: thin, a wash of ink (`--gooko-scroll-thumb`), nothing
+  behind it, lying over the content and shown only while it scrolls (`apps/desktop/electron/scroll-bars.ts` asks for that
+  where a mouse would keep them in view; a Mac set to always show them keeps them). A box that scrolls says nothing about
+  its bar, unless it has none (`scrollbarWidth: "none"`). `ScrollArea` is for a box whose edges fade.
 - A picture and a video open in one kind of dark viewer (`ImageLightbox`, `VideoViewer`): name on the left, close on the right,
   one bar at the bottom, all gone while the pointer rests (`useIdleChrome.ts`). Its pixels and bytes head the "···" menu. The
   bar stands below a video, not on it, as most are screen recordings with something to see at the bottom; only in full screen

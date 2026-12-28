@@ -34,7 +34,6 @@ export const queueDockStyles = stylex.create({
     paddingInline: 6,
     maxHeight: 216,
     overflowY: "auto",
-    scrollbarWidth: "thin",
   },
   row: {
     position: "relative",

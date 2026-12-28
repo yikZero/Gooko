@@ -46,7 +46,6 @@ const styles = stylex.create({
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
     overflowY: "auto",
-    scrollbarWidth: "thin",
     caretColor: colors.ink,
   },
   paragraph: {

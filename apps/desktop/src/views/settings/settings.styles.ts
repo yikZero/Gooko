@@ -24,7 +24,6 @@ export const settingsStyles = stylex.create({
     // The frame around a whole page, wider than the steps go.
     paddingBottom: { default: 64, [MOBILE]: 48 },
     paddingInline: { default: 36, [MOBILE]: 20 },
-    scrollbarWidth: "thin",
   },
   inner: {
     width: "100%",

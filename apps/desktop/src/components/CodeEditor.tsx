@@ -160,6 +160,5 @@ const styles = stylex.create({
     tabSize: 2,
     whiteSpace: "pre",
     overflow: "auto",
-    scrollbarWidth: "thin",
   },
 });
