@@ -14,6 +14,7 @@ import type {
   QueuedMessage,
   QueuedSender,
 } from "../../../../../src/protocol.ts";
+import { compactCommand } from "../../../../../src/shared/compact-command.ts";
 import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
 
 export interface SendingMessage {
@@ -37,6 +38,29 @@ export type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user"
 
 /** Words of the person's own: not an assistant's, Gooko's or the answer to a card. */
 export const isOwnWords = ({ sender, trigger, answers }: Pick<QueuedMessage, "sender" | "trigger" | "answers">): boolean => !sender && !trigger && !answers;
+
+/**
+ * Whether the answer being given ends for one of these (`MessageQueue.isUrgent`): for words of the person's own that the
+ * turn reads next, so not for what waits behind a `/compact`.
+ */
+export function endsAnswer(steers: readonly QueuedMessage[]): boolean {
+  const compaction = steers.findIndex(({ text }) => compactCommand(text));
+  return (compaction < 0 ? steers : steers.slice(0, compaction)).some(isOwnWords);
+}
+
+/** Whether it still waits for the turn to end, and so can be rewritten: not once it is sent now, from whichever device. */
+export const canBeEdited = (id: string, queue: readonly QueuedMessage[]): boolean => queue.some((item) => item.id === id && item.mode === "follow_up");
+
+/** Whether an edit of a queued message holds something the message did not: other words, or a file put to it (one on its way up has no id yet). */
+export function wasEdited(
+  item: Pick<QueuedMessage, "text" | "files">,
+  text: string,
+  attachments: readonly { readonly uploaded?: { readonly id: string } }[],
+): boolean {
+  const words = text.trim();
+  if (words && words !== item.text.trim()) return true;
+  return attachments.some(({ uploaded }) => !uploaded || !item.files?.some((file) => file.id === uploaded.id));
+}
 
 /** Always the same one, so that what is drawn from it is not drawn again with each entry. */
 const NONE: readonly QueuedMessage[] = [];

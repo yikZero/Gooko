@@ -40,9 +40,9 @@ public struct SendingMessage: Sendable, Equatable {
     /// Words of the person's own: not an assistant's, Gooko's or the answer to a card.
     var isOwnWords: Bool { sender == nil && trigger == nil && answers.isEmpty }
 
-    /// Whether the answer being given ends for it: only for words of the person's own (src/conversations.ts `now`).
-    var interrupts: Bool {
-        isOwnWords && text.split(maxSplits: 1, whereSeparator: \.isWhitespace).first != "/compact"
+    /// The conversation is compacted for it; what is sent after it waits for that.
+    var isCompaction: Bool {
+        text.split(maxSplits: 1, whereSeparator: \.isWhitespace).first == "/compact"
     }
 }
 

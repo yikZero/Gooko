@@ -3,6 +3,7 @@
 import { type EntryDraft, type Harness, LiveDoc, type LiveState, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
 import { CODEMODE } from "./durable-tools.ts";
+import { gaveWay } from "./giving-way.ts";
 import { inputDraft, noteOf } from "./notes.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
 
@@ -36,11 +37,11 @@ export function leftWithScript({ run, tools = [] }: Partial<LiveState> = {}): Le
   return { inputs: [...run.inputs], calls: ids(left), parked: ids(parked) };
 }
 
-/** Whether the model still had something to do: the last word is not an answer it finished. */
+/** Whether the model still had something to do: the last word is not an answer it finished, or one that only gave way. */
 export function isUnfinished(messages: readonly AgentMessage[]): boolean {
   const last = messages.findLast((message) => message.role !== "system");
   if (last?.role !== "assistant") return last !== undefined;
-  return !["stop", "length"].includes(last.stopReason) || last.content.some((part) => part.type === "toolCall");
+  return gaveWay(last) || !["stop", "length"].includes(last.stopReason) || last.content.some((part) => part.type === "toolCall");
 }
 
 /** Results for the calls of the last answer that have none: without one they show as running for the rest of the turn. */

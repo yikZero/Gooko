@@ -23,7 +23,8 @@ Read this before changing what happens to a message sent while a turn runs: `src
   comes back as `unsent` when none is. A device dismisses only what its draft had room for. A message taken out to be
   written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. When an extension ends a turn, not a
   Stop, the agent answers what waits in a turn of its own; the server's list of what waits changes only with the
-  agent's `queue_update`.
+  agent's `queue_update`. A message the model read before the Stop is not unsent, though the Stop comes before its
+  sender's answer (`Handoff.wasRead`).
 - **I2 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
   (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent). A
   message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
@@ -40,7 +41,9 @@ Read this before changing what happens to a message sent while a turn runs: `src
   those are read when the answer is over. A tool that runs is never cut off. What stays of the answer was shown and is
   a whole sentence; it is stored as over (`stop`), so nothing retries it. The thought before it stays to be read and
   is not sent back: some providers take one back only with the whole answer it led to. If the message is taken back
-  meanwhile, the model is told to go on (`takenBackNote`).
+  while the answer ends its sentence, the answer goes on; if after that, the model is told to go on (`takenBackNote`).
+  The apps draw it so by the same rule (`endsAnswer`, `ChatRow.givesWay`). An answer that gave way does not end its
+  turn: when the agent dies then, the next one goes on.
 - **I5 Steers that wait are read together.** All of them leave the queue at once (`Reading.take`), up to a `/compact`,
   and only then are stored one by one: were one withdrawn in between, a stored one would be left without a reply.
 - **I6 A waiting message is known by its id, never by its text.** The agent's `queue_update` and the answers of

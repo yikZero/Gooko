@@ -729,3 +729,42 @@ test("a message taken back once the answer has given way does not end the work, 
     }
   }
 });
+
+test("a message taken back while the answer ends its sentence for it leaves the answer whole", async () => {
+  let write: ((words: string) => void) | undefined;
+  const lab = await agentLab({ replies: [{ hangs: true, soFar: [text("The search is slow")], writes: (more) => (write = more) }] });
+  const { over } = lab.send("go");
+  await until(() => lab.events.some(({ type }) => type === "message_update"));
+  await lab.send("wait", now("wait")).became;
+  await lab.session.arrangeQueue([]);
+  write!(" because it sorts. Next");
+  // Longer than an answer has to end its sentence.
+  await sleep(1_700);
+  write!(" I add an index.");
+  await new Promise(setImmediate);
+  assert.equal(lab.requests.length, 1);
+  await lab.send("and now", now("and now")).became;
+  await over;
+  assert.deepEqual(lab.said(), ["user: go", "assistant: The search is slow because it sorts. Next I add an index.", "user: and now", "assistant: ok"]);
+});
+
+test("a turn whose agent died after its answer gave way goes on: with the message, or without it when that was taken back", async () => {
+  for (const takenBack of [false, true]) {
+    const died = await agentLab({
+      replies: [{ hangs: true, soFar: [text("Let me look.")] }],
+      extension: (pi) => pi.on("turn_end", () => new Promise<never>(() => {})),
+    });
+    void died.send("go").over;
+    await until(() => died.events.some(({ type }) => type === "message_update"));
+    await died.send("wait", now("wait")).became;
+    await until(() => died.said().includes("assistant: Let me look."));
+    if (takenBack) await died.session.arrangeQueue([]);
+    const lab = await agentLab({ replies: [], after: died });
+    let goesOn: boolean | undefined;
+    await lab.session.goOn(1, (does) => (goesOn = does));
+    assert.equal(goesOn, true);
+    assert.equal(lab.requests.length, 1);
+    assert.match(texts(lab.requests[0]).at(-1)![1]!, takenBack ? /go on from where you were/ : /^wait$/);
+    assert.equal(lab.said().at(-1), "assistant: ok");
+  }
+});

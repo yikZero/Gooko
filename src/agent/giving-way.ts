@@ -36,6 +36,13 @@ export class GivingWay {
     if (!this.#ends()) this.#lastWords = setTimeout(() => this.#request.abort(), LAST_WORDS_MS);
   }
 
+  /** They took it back before the answer ended for it: the answer goes on. */
+  cancel(): void {
+    if (this.signal.aborted) return;
+    this.close();
+    this.#text = undefined;
+  }
+
   /** The answer has got as far as this; whether it ends here. */
   endsWith(answer: AssistantMessage): boolean {
     this.#answer = answer;

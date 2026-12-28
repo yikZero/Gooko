@@ -208,6 +208,25 @@ struct MessageQuoteTests {
         #expect(staged.map(\.id) == [added.id])
     }
 
+    @MainActor
+    @Test("A queued message that another device sends now is no longer open for editing, and what was edited is kept")
+    func editEndsWhenSentNow() throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let edit = OpenEdit(defaults)
+        func waits(_ mode: String) {
+            edit.editor.reconcile(
+                queue: [QueuedMessage(id: "q1", mode: mode, text: "first")], appState: edit.app, conversationId: "s-1",
+                draftText: edit.draftText, stagedAttachments: edit.attachments)
+        }
+        waits("follow_up")
+        #expect(edit.editor.isEditing)
+        waits("steer")
+        #expect(!edit.editor.isEditing)
+        #expect(edit.text == "my draft\n\nfirst edited")
+    }
+
     /// "first" open for editing over "my draft", its words changed.
     @MainActor
     private final class OpenEdit {

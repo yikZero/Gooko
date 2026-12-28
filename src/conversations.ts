@@ -865,13 +865,13 @@ export class ConversationHost {
       if (disposition === undefined) {
         return failCancelled();
       }
-      // If a Stop arrived while this prompt was in flight and the agent queued it, drop it cleanly instead of recording sent/queued.
+      // A Stop arrived while this prompt was in flight and the agent queued it: it is dropped, unless the model has it already.
       if (disposition === "queued" && runtime.stopEpoch !== stopEpoch) {
         const cleared = await clearAgentQueue(runtime, agent, undefined).catch(() => []);
         // This one's sender hears that it was not sent and still has it.
         const others = cleared.filter((item) => item.commandKey !== key);
         if (dropQueued(runtime, this.#store, id, others).length > 0) this.#showUnsentLeft(id);
-        return failCancelled(disposition);
+        if (!runtime.handoff.isRead(key) && !this.#store.isStored(id, key)) return failCancelled(disposition);
       }
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);

@@ -244,6 +244,42 @@ test("a message Pi queued but has not answered for comes back once, to its sende
   }
 });
 
+test("a message the model read before a Stop is not called unsent, though its sender hears of it after the Stop", async () => {
+  const { host, store } = fakeHost("host-stop-read");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const sent = host.command("k2", "c1", { type: "steer", message: "read at once" }, device, undefined, true);
+    await until(() => store.entries("c1", 10).length === 2, "it to be stored");
+    await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    const answer = await sent;
+    assert.equal(answer.t === "ack" && answer.status, "accepted");
+    assert.equal(store.commandState("k2")?.state, "sent");
+    const snapshot = host.snapshot("c1");
+    assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent, []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message the agent took before a Stop and lost as it died is not called sent: its sender has it back", async () => {
+  const { host, store } = fakeHost("host-stop-lost");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const sent = host.command("k2", "c1", { type: "steer", message: "read and lost" }, device, undefined, true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    const answer = await sent;
+    assert.equal(answer.t === "ack" && answer.status, "failed");
+    assert.equal(store.entries("c1", 10).length, 1);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("a message sent the moment before a Stop comes back once, to its sender", async () => {
   const { host, store } = fakeHost("host-stop-at-once");
   try {

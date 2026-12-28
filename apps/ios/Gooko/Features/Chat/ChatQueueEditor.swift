@@ -93,7 +93,8 @@ public final class ChatQueueEditor {
         stagedAttachments: Binding<[StagedAttachment]>
     ) {
         guard let editing = editingItem, editing.id != savingItemId else { return }
-        if !queue.contains(where: { $0.id == editing.id }) {
+        // Nor is it to be edited once it was sent now, from whichever device.
+        if !queue.contains(where: { $0.id == editing.id && !$0.isSteer }) {
             editingItem = nil
             if wasEdited(editing, text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue) {
                 keepEdited(
