@@ -1,0 +1,33 @@
+name: Question
+description: Ask about installing, pairing, configuring, or using Gooko.
+title: "[Question]: "
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Chinese (中文) are both welcome. Check the README and `docs/` first: your answer may already be there.
+
+        **Privacy:** never paste tokens, API keys, passwords, pairing links, private IPs or hostnames, personal names, or private conversation excerpts.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do, and where did you get stuck?
+      placeholder: How do I connect my iPhone over Tailscale when the server runs on Linux?
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup (optional)
+      description: Gooko version and platform (macOS, Linux, iOS), if relevant.
+      placeholder: Gooko v0.11.0, Linux server + macOS + iOS over Tailscale
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This issue contains no secrets, personal data, private network details, or private conversation excerpts.
+          required: true

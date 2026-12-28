@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Gooko is broken, crashes, hangs, or behaves differently than documented or than it did before.
+description: Something in Gooko is broken, crashes, hangs, or behaves differently than expected.
 title: "[Bug]: "
 labels:
   - bug
@@ -7,20 +7,20 @@ body:
   - type: markdown
     attributes:
       value: |
-        One problem per issue. Write in English. Stick to what was observed; mark guesses as guesses.
+        One problem per issue. English or Chinese (中文) are both welcome. Stick to what you observed and mark guesses as guesses.
 
-        **Privacy:** this repository is public and everyone can read issues. Never paste tokens, API keys, passwords, cookies, pairing links, Keychain values, private IPs or hostnames, personal names, or excerpts of private conversations. Redact paths and logs (`/Users/<user>/…`, `<token>`). Redacted, non-sensitive log lines and screenshots are welcome. A security problem goes through private vulnerability reporting instead (see SECURITY.md).
+        **Privacy & security:** this repository is public. Never paste tokens, API keys, passwords, cookies, pairing links, Keychain values, private IPs or hostnames, personal names, or private conversation excerpts. Redact paths and logs (`/Users/<user>/…`, `<token>`). For security vulnerabilities, use [private vulnerability reporting](https://github.com/yikZero/gooko/security/advisories/new) instead of a public issue.
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
-        - Server (launchd, store, protocol, Pi RPC)
+        - Server (launchd, store, protocol, Pi)
         - Desktop app
         - iOS app
-        - Sessions & worktrees (projects, setup, archive, PR follow-up)
-        - Assistants & routines (delegation, wake-ups, schedules)
-        - Tools & MCP (browser, computer, MCP servers, skills)
+        - Tasks & worktrees (projects, setup, PRs)
+        - Assistants & schedules (memory, delegation, schedules)
+        - Integrations & skills (MCP, Mac apps, browser/computer use)
         - Secrets & notifications
         - Other
     validations:
@@ -34,71 +34,46 @@ body:
         - Crash or hang
         - Wrong behavior (no crash)
         - Data loss or corruption
-        - Security or privacy
     validations:
       required: true
   - type: textarea
     id: summary
     attributes:
-      label: Summary
-      description: One or two sentences on what is broken.
-      placeholder: After a server restart, a session that was mid-run stays marked interrupted and never resumes.
+      label: What happened
+      description: Briefly describe what went wrong and what you expected instead. Include any exact error message.
+      placeholder: After a server restart, a task that was mid-run stays stuck as running and never settles.
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
       label: Steps to reproduce
-      description: The shortest steps that reproduce it. Say how often it happens.
+      description: The shortest steps to reproduce it, and how often it happens.
       placeholder: |
-        1. Start a session that runs a long command.
-        2. Run `scripts/launchd.sh restart` while it is running.
-        3. Open the session after the server is back.
+        1. Start a task that runs a long command.
+        2. Restart the server while it is running.
+        3. Open the task after the server comes back.
         Happens every time.
     validations:
       required: true
-  - type: textarea
-    id: expected
+  - type: input
+    id: version
     attributes:
-      label: Expected behavior
-      description: What should happen, ideally with a reference (docs, earlier version, similar feature).
-    validations:
-      required: true
-  - type: textarea
-    id: actual
-    attributes:
-      label: Actual behavior
-      description: What happens instead, including exact error messages.
+      label: Version & environment
+      description: The version shown in Settings → Updates & about (or `git rev-parse --short HEAD` from source), plus your macOS, Linux, or iOS version. You can also attach the redacted file from Settings → Updates & about → Export diagnostics (review it first).
+      placeholder: Gooko v0.11.0 (build 243), macOS 26.1
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Evidence
-      description: Redacted log excerpts, screenshots, commands and their output, relevant file paths or code references (`src/…:line`). Logs are rendered as code.
-      render: shell
-  - type: input
-    id: version
-    attributes:
-      label: Version
-      description: The app version and build shown in Settings → Updates & about ("Gooko Desktop v… (build …)"), or the commit (`git rev-parse --short HEAD`) if you run from source, plus the macOS or iOS version. Settings → Updates & about → Export diagnostics (or `node src/cli.ts doctor --export diagnostics.json` from a checkout) writes a file with keys, sign-ins and addresses left out; read it, then attach it to the issue.
-      placeholder: Gooko Desktop v0.1.0 (build 201), macOS 26.1
+      label: Logs or screenshots (optional)
+      description: Redacted log excerpts, screenshots, or relevant code references (`src/…:line`). Put logs between ``` lines.
   - type: textarea
     id: fix
     attributes:
-      label: Suspected cause / suggested fix
-      description: Optional. Where you think the problem is and how you would fix it.
-  - type: dropdown
-    id: reporter
-    attributes:
-      label: Reported by
-      options:
-        - A person using Gooko
-        - An assistant (Gooko or another)
-        - A coding session
-        - Other
-    validations:
-      required: true
+      label: Suspected cause or suggested fix (optional)
+      description: Where you think the problem is, if you have looked into it.
   - type: checkboxes
     id: privacy
     attributes:
