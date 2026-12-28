@@ -341,7 +341,8 @@ export function buildConversationDock(
 /** `Dock.next` (src/dock-next.ts): only while nothing runs (a settling run is done) and nothing is queued, handed over or open. */
 function dockNext(runtime: Runtime | undefined, store: Store, id: string, waiting: number): DockNext | undefined {
   if (waiting > 0 || hasStreamingRun(runtime?.runs) || hasStartingRun(runtime?.runs)) return undefined;
-  return dockNextOf(store.entries(id, DOCK_NEXT_REACH));
+  const rows = store.entries(id, DOCK_NEXT_REACH);
+  return dockNextOf(rows, () => store.roundBefore(id, rows[0]!.seq).map((row) => row.entry));
 }
 
 /** Whether `Dock.next` changed since the dock was last broadcast (a turn ended on quick replies, or they went). */

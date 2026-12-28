@@ -28,13 +28,18 @@ type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList
 const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
 
 /**
- * A session's last reply (after `afterSeq`), while it is the last word: a message of its person's after it (a turn that
+ * A session's last reply, while it is the last word: a message of its person's after it (a turn that
  * was cut before it answered) makes its error and its to-do line stale.
  */
-function lastWord(store: Store, id: string, afterSeq = 0) {
+function lastWord(store: Store, id: string) {
   const seq = store.lastReplySeq(id);
-  // With the two entries before it: its `wrap_up` and that call's result (`replyWrapUp`).
-  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 3, seq + 1), afterSeq);
+  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 1, seq + 1));
+}
+
+/** The same with its to-do line, which may come with a `wrap_up` of the round before it (`replyWrapUp`). */
+function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
+  const seq = store.lastReplySeq(id);
+  return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
 }
 
 /** What the server knows about a session now, as a task's state needs it. */
@@ -244,7 +249,7 @@ export class TaskWatch {
     if (this.#host.isRunning(conversationId)) return;
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
-    const last = lastWord(this.#store, conversationId, fromSeq);
+    const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
     // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
     const todo = last && !last.error && !last.aborted ? last.todo : undefined;
     this.tasks.turnEnded(conversationId, todo, by);

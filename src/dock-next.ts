@@ -16,9 +16,9 @@ const TRIGGER_TYPES = new Set(["gooko-job", "gooko-pr-follow"]);
  * The replies the newest assistant message offers with the `wrap_up` it carries (`replyWrapUp`), if nothing has come
  * after it but, when the call is its own, that call's result: no other message, no trigger that woke the agent. A
  * compaction, a notice or a setting change after it does not count (the long-term assistant compacts right after a
- * turn). Not after a reply that broke off or failed.
+ * turn). Not after a reply that broke off or failed. `before` is `replyWrapUp`'s.
  */
-export function dockNextOf(rows: readonly EntryRow[]): DockNext | undefined {
+export function dockNextOf(rows: readonly EntryRow[], before?: () => readonly unknown[]): DockNext | undefined {
   const results: { readonly callId?: string; readonly isError: boolean }[] = [];
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
@@ -42,6 +42,7 @@ export function dockNextOf(rows: readonly EntryRow[]): DockNext | undefined {
     const call = replyWrapUp(
       rows.map((r) => r.entry),
       i,
+      before,
     );
     if (!call || call.value.replies.length === 0) return undefined;
     if (wrapUpCallOf(message.content)?.callId === call.callId) {

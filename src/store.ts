@@ -928,6 +928,15 @@ export class Store {
     ).map(toEntryRow);
   }
 
+  /** The entries before `seq` back to the newest assistant message there, oldest first: the calls and results a reply at `seq` came after. */
+  roundBefore(conversationId: string, seq: number): EntryRow[] {
+    return asRows<EntrySql>(
+      this.#stmt(
+        `${ENTRY_SELECT} WHERE conversation_id = ?1 AND seq < ?2 AND seq >= (SELECT seq FROM entries WHERE conversation_id = ?1 AND entry_type = 'message' AND role = 'assistant' AND seq < ?2 ORDER BY seq DESC LIMIT 1) ORDER BY seq`,
+      ).all(conversationId, seq),
+    ).map(toEntryRow);
+  }
+
   /** Stable Pi entry id at a given sequence number (used to validate incremental `subscribe` `since` cursors). */
   entryIdAt(conversationId: string, seq: number): string | undefined {
     const row = this.#stmt("SELECT entry_id FROM entries WHERE conversation_id = ? AND seq = ?").get(conversationId, seq) as { entry_id: string } | undefined;
