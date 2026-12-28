@@ -27,8 +27,10 @@ export function taskInfoOf(task: TaskView): TaskInfo {
     ...(task.summary ? { summary: task.summary } : {}),
     attention: status.attention,
     reason: status.reason,
+    ...(status.mark ? { mark: status.mark } : {}),
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
+    ...(status.nextCheck ? { nextCheck: status.nextCheck } : {}),
     ...(task.projectId ? { project: task.projectId } : {}),
     // Its park as it stands: set aside now (one whose time came is no longer parked, whether or not that was written yet).
     ...(status.attention === "parked" && task.parkedAt
@@ -134,10 +136,6 @@ export function takenFrom(s: SuggestionRow): TaskFieldsInput {
 /** Refuses to set a task aside where that makes no sense: from an app, or told to an assistant (src/tasks/dialog.ts). */
 export function checkSetAside(task: TaskView, until: number): void {
   if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开", "conflict");
-  // Something needs them on it now (a question, a failure): setting it aside would not hide that, it would only
-  // end at once.
-  if (task.status.attention === "blocked")
-    throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错", "conflict");
   if (!Number.isFinite(until) || until <= Date.now()) throw clientError("Choose a time that is still to come", "请选择一个还没到的时间");
 }
 
@@ -193,6 +191,9 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       const task = own(need("id"));
       const until = typed("until", "number") ?? Date.now() + PARK_DEFAULT_MS;
       checkSetAside(task, until);
+      // The apps do not offer it on one that is stopped on them: it stopped while they were choosing, and they have not seen why.
+      if (task.status.attention === "blocked")
+        throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错", "conflict");
       return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
     },
     "tasks.unpark": ({ need }) => ({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),

@@ -315,6 +315,8 @@ export class ConversationHost {
 
   /** Whether a turn has ended and is still being settled (stored, reported) before the conversation counts as stopped. */
   readonly isSettling = (id: string): boolean => runState.hasSettlingRun(this.#runtimes.get(id)?.runs);
+  /** Whether a conversation other than `id` and `except` is running a turn now. */
+  readonly othersRun = (id: string, except: ReadonlySet<string>): boolean => rt.othersRun(this.#runtimes.values(), id, except);
   /** When the active run opened (ms); undefined when none is starting or streaming. */
   readonly runStartedAt = (id: string): number | undefined => runState.activeRunOf(this.#runtimes.get(id)?.runs)?.startedAt;
   isBusy(id: string): boolean {
@@ -551,9 +553,7 @@ export class ConversationHost {
     const stored =
       command.type === "answer" && client?.language
         ? { ...command, language: client.language }
-        : resolvedFiles?.length
-          ? { ...command, files: resolvedFiles }
-          : command;
+        : { ...command, ...(resolvedFiles?.length ? { files: resolvedFiles } : {}), ...(prepared?.said ? { said: prepared.said } : {}) };
     const gone = row.status === "archived" ? this.#hooks.revive?.(id) : undefined; // last: a message refused above takes nothing up
     if (gone) return refuse(gone);
     // Recorded between the lookup above and here by a concurrent retry with the same key.
@@ -930,8 +930,7 @@ export class ConversationHost {
         this.#admitted.add(except);
         return;
       }
-      const idle = alive.filter(([, r]) => rt.isReclaimable(r)).sort(([, a], [, b]) => a.lastActive - b.lastActive);
-      for (const [id] of idle) {
+      for (const id of rt.reclaimOrder(alive, (id) => this.#hooks.awaitsJob?.(id) ?? false)) {
         if (await this.#reclaim(id)) {
           this.#admitted.add(except);
           return;

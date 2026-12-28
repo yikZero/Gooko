@@ -108,7 +108,10 @@ test("a task's place is the first row that holds, whatever marks, parks and fact
 
 test("the order, row by row: what each place says on its row", () => {
   const mine: TaskMarks = {};
-  const at = (task: TaskMarks, facts: SessionFacts = { phase: "idle" }) => attentionOf(task, facts, NOW);
+  const at = (task: TaskMarks, facts: SessionFacts = { phase: "idle" }) => {
+    const { mark: _, ...place } = attentionOf(task, facts, NOW);
+    return place;
+  };
   // done.
   assert.deepEqual(at({ ...mine, doneAt: 1, doneNote: "PR #7 merged", needsKind: "input" }, factsOf("asking")), {
     attention: "done",
@@ -159,8 +162,36 @@ test("the order, row by row: what each place says on its row", () => {
   assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
   assert.deepEqual(at(mine, { phase: "idle", checksPending: true }), { attention: "quiet", reason: "idle", activity: "checks" });
   assert.deepEqual(at(mine), { attention: "quiet", reason: "idle" });
+  // What the server sees it wait for: a follow-up's news first, its checks, then its merge.
+  const waits = { checksPending: true, prOpen: true };
+  assert.deepEqual(at(mine, { phase: "idle", ...waits, followUp: { next: NOW + DAY } }), {
+    attention: "quiet",
+    reason: "idle",
+    activity: "watching",
+    nextCheck: NOW + DAY,
+  });
+  assert.equal(at(mine, { phase: "idle", ...waits }).activity, "checks");
+  assert.equal(at(mine, { phase: "idle", prOpen: true }).activity, "pr");
   // What the work waits on is said while nothing else is up.
   assert.deepEqual(at({ ...mine, waitingOn: "等 Dana" }), { attention: "quiet", reason: "idle", line: "等 Dana" });
+});
+
+test("a row has one mark: stopped on its person, else at work, else a reply they have not opened; set aside or done, none", () => {
+  const mark = (task: TaskMarks, facts: SessionFacts) => attentionOf(task, facts, NOW).mark;
+  const unread = { unread: true };
+  const aside = { parkedAt: NOW - DAY, parkUntil: NOW + DAY };
+  assert.equal(mark({}, factsOf("asking", unread)), "needs");
+  assert.equal(mark({}, factsOf("failed", unread)), "needs");
+  assert.equal(mark({}, factsOf("running")), "running");
+  assert.equal(mark({}, factsOf("idle", { ...unread, handingBack: true })), "running");
+  assert.equal(mark({}, factsOf("idle", unread)), "new");
+  assert.equal(mark({}, factsOf("idle")), undefined);
+  // Their turn: marked while they have not opened the reply that says so, and not for good.
+  assert.equal(mark({ needsKind: "review" }, factsOf("idle", unread)), "new");
+  assert.equal(mark({ needsKind: "review" }, factsOf("idle")), undefined);
+  assert.equal(mark({ needsKind: "review" }, factsOf("running")), "running");
+  assert.equal(mark(aside, factsOf("idle", unread)), undefined);
+  assert.equal(mark({ doneAt: 1 }, factsOf("idle", unread)), undefined);
 });
 
 propTest(
@@ -191,6 +222,8 @@ propTest(
       assert.deepEqual([status.attention, status.reason], expectedPlace(task, facts, NOW));
       // Only what is running says what keeps it busy, and what is idle that checks run; nothing done or parked shows the session's line.
       assert.equal(status.activity !== undefined, status.attention === "running" || (status.reason === "idle" && facts.checksPending === true));
+      // As many amber marks as tasks counted beside the inbox.
+      assert.equal(status.mark === "needs", status.attention === "blocked");
       if (status.attention === "parked") assert.ok(!status.line || status.line === task.needsText);
     },
   ),
@@ -263,7 +296,7 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   assert.deepEqual([place(task), task.waitingOn], ["yours:todo", null]);
   // The person did it elsewhere: its assistant takes the line off.
   task = tasks.update(made.id, { needsKind: null });
-  assert.deepEqual([task.status, task.markedBy], [{ attention: "news", reason: "reply" }, null]);
+  assert.deepEqual([task.status, task.markedBy], [{ attention: "news", reason: "reply", mark: "new" }, null]);
 
   // The session said what it waits on earlier in the turn, then ended on a line: the line is its last word.
   tasks.turnStarted("s1");
@@ -287,6 +320,45 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   tasks.close(made.id, "person");
   tasks.turnEnded("s1", "再看看");
   assert.equal(tasks.get(made.id)?.needsKind, null);
+});
+
+test("a session that did not say why it stops: what its closing message was read to say is the task's mark", () => {
+  const { tasks, create, phase } = setup();
+  phase.set("s1", { phase: "idle" });
+  create({ list: "main_u1", title: "改按钮", id: "s1" });
+  const ends = (...args: Parameters<typeof tasks.turnEnded> extends [string, ...infer R] ? R : never) => {
+    tasks.turnEnded("s1", ...args);
+    const task = tasks.get("s1")!;
+    return [place(task), task.status.line];
+  };
+  const next = () => tasks.turnStarted("s1");
+  tasks.standingRead("s1", { stands: "person", line: "确认标签顺序" });
+  assert.equal(place(tasks.get("s1")), "quiet:idle", "not before the turn is over: it would be told twice");
+  assert.deepEqual(ends(undefined), ["yours:todo", "确认标签顺序"]);
+  next();
+  tasks.standingRead("s1", { stands: "others", line: "Dana：批准改动" });
+  assert.deepEqual(ends(undefined), ["quiet:idle", "Dana：批准改动"]);
+  next();
+  tasks.standingRead("s1", { stands: "done", line: "日常验收可以换用" });
+  assert.deepEqual(ends(undefined), ["yours:ready", "日常验收可以换用"]);
+
+  // What the session said itself comes first: its line, and a mark it wrote.
+  next();
+  tasks.standingRead("s1", { stands: "done", line: "都好了" });
+  assert.deepEqual(ends("合并 PR"), ["yours:todo", "合并 PR"]);
+  next();
+  tasks.update("s1", { waitingOn: "Dana" }, "session");
+  assert.deepEqual(ends(undefined), ["quiet:idle", "Dana"]);
+
+  // A turn cut off after it was read concluded nothing, and leaves nothing for the next one.
+  next();
+  tasks.standingRead("s1", { stands: "done", line: "都好了" });
+  tasks.standingRead("s1", undefined);
+  assert.deepEqual(ends(undefined), ["quiet:idle", undefined]);
+  // Its person set it aside during the turn: that holds.
+  tasks.park("s1", tasks.get("s1")!.updatedAt + 3 * DAY);
+  tasks.standingRead("s1", { stands: "person", line: "看看" });
+  assert.equal(ends(undefined)[0], "parked:parked");
 });
 
 test("a merged pull request finishes a task, unless it is stopped on its person or at work", () => {
@@ -334,7 +406,7 @@ test("a merged pull request finishes a task, unless it is stopped on its person 
   assert.deepEqual([tasks.prMerged("s1", 33), tasks.get(task.id)?.status.line], [undefined, "已合并，可以发公告了"]);
   // A week without news on a review that never came: the merge answers that.
   tasks.update(task.id, { waitingOn: "等评审" });
-  tasks.stillWaiting(task.id, "一周没有动静：等评审");
+  tasks.weekWithoutNews(task.id, "一周没有动静：等评审");
   assert.equal(place(tasks.get(task.id)), "yours:todo");
   assert.equal(place(tasks.prMerged("s1", 34)), "done:done");
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
@@ -453,16 +525,16 @@ test("a result on its way keeps a stopped task running, its pull request's check
     sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }),
     NOW,
   );
-  assert.deepEqual(review, { attention: "yours", reason: "todo", line: "Merge PR" });
+  assert.deepEqual(review, { attention: "yours", reason: "todo", line: "Merge PR", mark: "running" });
 
   const asking = attentionOf({}, sessionFacts({ exists: true, running: false, pendingQuestions: ["Ship it?"], unread: true, checksPending: true }), NOW);
-  assert.deepEqual(asking, { attention: "blocked", reason: "question", line: "Ship it?" });
+  assert.deepEqual(asking, { attention: "blocked", reason: "question", line: "Ship it?", mark: "needs" });
 
   const ready = attentionOf({ proposedDone: true, doneNote: "PR merged" }, sessionFacts({ exists: true, running: false, unread: true }), NOW);
-  assert.deepEqual(ready, { attention: "yours", reason: "ready", line: "PR merged" });
+  assert.deepEqual(ready, { attention: "yours", reason: "ready", line: "PR merged", mark: "new" });
 
   const checks = attentionOf({}, sessionFacts({ exists: true, running: false, unread: true, checksPending: true }), NOW);
-  assert.deepEqual(checks, { attention: "news", reason: "reply" });
+  assert.deepEqual(checks, { attention: "news", reason: "reply", mark: "new" });
 });
 
 test("a park ends: its person takes it back, writes in its session, or its time comes; one more reply does not end it", () => {

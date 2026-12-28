@@ -6,8 +6,12 @@ import { ATTENTIONS } from "../src/shared/task-view.ts";
 import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
+/** How a task is named: its line under the title says what is to be done now, so the title only says what the work is. */
+export const TITLE_RULE =
+  'the goal in one short line that starts with a verb, at most 8 words or 15 Chinese characters ("Redesign the browser home page", 「重做浏览器首页」), in the language you speak with your person. No issue or pull request number';
+
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`waiting_on`: who or what the work waits on; `activity` watching: a follow-up looks for it, next at `next_check`; checks: its pull request's checks still run; pr: that is open). done (`done_by` server: finished by itself, its pull request merged, or ready with nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and get_task shows what they said), or the server (what a follow-up found, a week without news). Of a session that stopped without saying why, the server reads it from its closing message, as the session's.";
 
 const resources = Type.Optional(
   Type.Array(
@@ -37,7 +41,7 @@ const sourceParam = Type.Optional(
 
 /** A suggestion's own fields, the same for suggest_task and for the one a routine's notify_user may carry. */
 const suggestionFields = {
-  title: Type.String({ description: "The work, one line of at most 80 characters, starting with what would be done" }),
+  title: Type.String({ description: `The work, as the task it becomes is named: ${TITLE_RULE}` }),
   why: Type.Optional(Type.String({ description: "Why now, at most 100 characters" })),
   noticed: Type.Optional(Type.String({ description: "What you saw, one or two sentences: who, what, when" })),
   plan: Type.Optional(Type.String({ description: "How you would go about it, two to four short steps" })),
@@ -72,7 +76,7 @@ const marksFor = (session: boolean) => ({
   later_until: Type.Optional(
     Type.String({
       description:
-        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
+        'Your person asks to leave this task until a time ("next Monday"), or not to do it now (a week from now): it goes off their list and comes back then, or sooner when it needs them. That goes for one stopped on a question or a failure too. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
     }),
   ),
   ready_to_close: Type.Optional(
@@ -129,7 +133,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         "Change a task on your list. create_task makes one and starts on it; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
       parameters: Type.Object({
         id: Type.String({ description: "The task's id" }),
-        title: Type.Optional(Type.String({ description: "One line, at most 120 characters" })),
+        title: Type.Optional(Type.String({ description: `Its name: ${TITLE_RULE}` })),
         summary: Type.Optional(Type.String({ description: "One or two sentences on where it stands, for someone who opens it fresh" })),
         needs_you: Type.Optional(
           Type.Union([Type.Literal("input"), Type.Literal("review"), Type.Literal("none")], {

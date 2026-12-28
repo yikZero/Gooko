@@ -53,7 +53,7 @@ These shape the code; change them only on purpose.
 | 8 | Several people can share one host | Product-level privacy, not OS isolation: see `docs/multi-user.md` |
 | 9 | A project has memory; a session does not | A session ends with its task, so what it learned that the repository cannot hold (pitfalls of this host, how outside services behave, why something was decided) belongs to its project: `~/.gooko/projects/<id>/memory/notes.md` (`src/projects/notes.ts`), its person's, never in the repository. Notes are added and replaced one at a time via `note_project` and read as files on demand, not placed in the system prompt, so they rank with repository text (decision 5); see `docs/memory.md`. A session an assistant opens for work that is not code (no project) is given that assistant's memory index to read and changes none of it: what is worth keeping goes back in its reply, for the assistant to note |
 | 10 | A task is a session, one row of `conversations` (`src/tasks/store.ts`) | Two things with two states each (a task open or done, its session live or archived) only asked people which one to look for. Opening a task opens its conversation, always; finishing one deletes nothing said in it, and writing in it takes it up again, its folder and branch made anew when they were cleaned up a day after (`src/sessions/revive.ts`). `list` (whose list it is on) is apart from `owner_conversation` (whom its next result goes to), which a message from another assistant changes. Work nobody started is no task: it is a suggestion, or something its person asked to have noted (`task_suggestions.asked`) |
-| 11 | "Later" is the person's, and always until a time | It once also held what assistants set aside while they waited on someone, so one list meant both "I look at it then" and "nobody can go on", some of it without an end. Now an assistant puts a task there only on its person's word (`later_until`); what the work waits on is a line on the task (`waitingOn`), which stays among the open ones. The server finishes a task when its PR is merged, or when nothing moved on it for a week; one that waits on someone is asked about instead, and one a follow-up looks after is left alone (`src/tasks/cleanup.ts`) |
+| 11 | "Later" is the person's, and always until a time | It once also held what assistants set aside while they waited on someone, so one list meant both "I look at it then" and "nobody can go on", some of it without an end. Now an assistant puts a task there only on its person's word (`later_until`); what the work waits on is a line on the task (`waitingOn`), which stays among the open ones. The server finishes a task when its PR is merged, or when it is said to be ready and nothing moved on it for a week; any other that is quiet for a week (it waits on someone, or never said why it stopped) is asked about instead, and one a follow-up looks after is left alone (`src/tasks/cleanup.ts`) |
 | 12 | An agent works on another computer only by naming it, with tools of its own (`machine_bash`, `machine_read`, `machine_edit`, `machine_write`, `machine_copy`: `extensions/machine-tools.ts`, `src/machines/`) | The conversation, its files and its other tools stay on the host, so nothing about a session changes; a call says which computer it is for, and one that cannot be reached fails instead of running on the host. What runs there is `pi-env`'s daemon. A person's own computer comes to the server: its app opens a second connection, on once the switch in that app's settings is, so the host needs no login there and nothing on the server can turn it on. No approval for each command, as in decision 4. Scheduled tasks and subagents do not have the tools |
 
 ## Conversations
@@ -83,6 +83,12 @@ of asking a model.
   settles, oldest first, without holding a Pi process meanwhile; Stop, archiving, a restart (or update hold) or the
   person being disabled drops it as interrupted. A session whose process group still holds other processes (a dev
   server) keeps them until it is archived.
+- **Overload**: that limit counts conversations, not what they start. So a build, test run or install of an agent
+  (`runsBuildOrTests`) waits while the computer is overloaded and other work of Gooko's runs, whoever it belongs to
+  (`src/jobs/room.ts`, `make -l`'s rule). Overloaded is a load average of `GOOKO_MAX_LOAD_PER_CORE` (4) for each core
+  with the CPUs fully taken, or memory about to run out (`src/host-load.ts`). They start one at a time, oldest first,
+  after 10 minutes in any case, and at once when their person writes. Every other command starts at once, and so does
+  what a subagent or a routine's run starts, which have a time budget.
 - **Proxy**: none by default. The owner sets one in first-run setup or Settings (with a connection test) or the host
   sets `GOOKO_HTTP_PROXY`, which wins and locks the address. Every Pi process (a conversation's child, the sign-in
   worker) gets it as `HTTP(S)_PROXY`, so a model request has no other way out and fails when the proxy does; the
@@ -163,6 +169,11 @@ of asking a model.
   failed or ended on a tool that waits for the person. It fails open: a timeout, an error or an answer it cannot read
   settles the run as before. The bridge asks the server (`settle_check`) at each settle, so the switch reaches running
   sessions; the request's cost is a `usage` entry of kind `settle-check`.
+- **Whose move it is** (`extensions/task-standing.ts`): a session says why it stops with `ask_user`, `wrap_up`'s todo or
+  `update_task`. When it said nothing, one small request without tools reads its closing message as the run settles, and
+  the server writes the answer on the task once the turn has ended (`Tasks.standingRead`, `turnEnded`): something for
+  its person to do, who it waits on, or what came out. An answer that is unclear or does not come in 20 seconds changes
+  nothing; the cost is a `usage` entry of kind `task-standing`.
 - **Teardown**: archiving a session and deleting an assistant invoke the same ordered subsystem cleanup list
   (`src/gooko/teardown.ts`).
 

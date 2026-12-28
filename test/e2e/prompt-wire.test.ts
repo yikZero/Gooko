@@ -248,6 +248,12 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   });
   assert.match(conversationText(session), /^LAB-BRIEF do the delegated thing$/m);
   assert.match(conversationText(session), /^> LAB-PERSON-WORDS please open one/m, "the person's own words come along, quoted");
+  // Where people read it, the two are kept apart.
+  const begun = lab.store.listConversations().find((row) => row.title === "Delegated work")!;
+  const key = lab.store.entries(begun.id).find((entry) => entry.commandKey)?.commandKey ?? "";
+  const kept = lab.store.commandMetaBatch([key]).get(key);
+  assert.equal(kept?.brief, "LAB-BRIEF do the delegated thing");
+  assert.match(kept?.said?.[0] ?? "", /^LAB-PERSON-WORDS please open one/);
   cacheMarkers(session, "5m");
 
   // A routine in the project, saved and run by hand.

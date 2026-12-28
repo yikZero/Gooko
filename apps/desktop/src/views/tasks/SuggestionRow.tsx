@@ -7,7 +7,6 @@ import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconDotGrid1x3Horizontal, IconPlay } from "@/icons/central";
-import { colors } from "@/theme/tokens.stylex";
 import type { SuggestionInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { rowStyles } from "./taskRow.styles.ts";
@@ -36,9 +35,6 @@ export function SuggestionRow({
   return (
     <li {...stylex.props(stylex.defaultMarker(), rowStyles.row)}>
       <button type="button" data-inbox-row="" onClick={onOpen} {...stylex.props(rowStyles.main, menuOpen && rowStyles.mainOn)}>
-        <span aria-hidden="true" {...stylex.props(rowStyles.markBox)}>
-          <span {...stylex.props(styles.mark)} />
-        </span>
         <span {...stylex.props(rowStyles.text)}>
           <span dir="auto" {...stylex.props(rowStyles.title)}>
             {suggestion.title}
@@ -49,7 +45,7 @@ export function SuggestionRow({
             </span>
           )}
         </span>
-        <span {...stylex.props(rowStyles.meta, menuOpen && rowStyles.metaAway)}>{who}</span>
+        <span {...stylex.props(rowStyles.end, menuOpen && rowStyles.endAway)}>{who && <span {...stylex.props(rowStyles.meta)}>{who}</span>}</span>
       </button>
       <span {...stylex.props(rowStyles.actions, menuOpen && rowStyles.actionsOn)}>
         <Tooltip content={t("tasks.suggestion.start")} side="top">
@@ -75,8 +71,3 @@ export function SuggestionRow({
     </li>
   );
 }
-
-const styles = stylex.create({
-  // A dashed ring: not a task yet.
-  mark: { boxSizing: "border-box", width: 7, height: 7, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.hint, borderRadius: "50%" },
-});

@@ -12,6 +12,24 @@ public enum TaskAttention: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// The one mark at the end of a row, decided by the server (src/protocol.ts `RowMark`). One from a newer server is
+/// `unknown`, and is not drawn.
+public enum RowMark: String, Codable, Sendable {
+    case needs, running, new
+    case unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RowMark(rawValue: raw) ?? .unknown
+    }
+
+    /// The mark of what stands for several rows (a project, the assistants in a menu): one that needs the person, else a
+    /// new reply. What only runs is not shown there: nothing is to be done in it.
+    static func of(_ rows: [RowMark?]) -> RowMark? {
+        rows.contains(.needs) ? .needs : rows.contains(.new) ? .new : nil
+    }
+}
+
 /// Why a task is where it is (src/protocol.ts `TaskReason`). A value from a newer server reads as `idle`.
 public enum TaskReason: String, Codable, Sendable, CaseIterable {
     case question, failed, todo, ready, woke, reply, running, parked, idle, done
@@ -26,7 +44,7 @@ public enum TaskReason: String, Codable, Sendable, CaseIterable {
 /// is busy with or waits for. One from a newer server is `unknown`, and says nothing.
 public enum TaskWord: String, Codable, Sendable, CaseIterable {
     case question, failed, todo, ready, woke, reply, running, parked, idle, done
-    case queued, preparing, jobs, checks
+    case queued, preparing, jobs, checks, watching, pr
     case handingBack = "handing_back"
     case unknown
 
@@ -37,11 +55,12 @@ public enum TaskWord: String, Codable, Sendable, CaseIterable {
 }
 
 /// What a task's row says under its title, for the app to put together (src/protocol.ts `TaskRowText`): `word: line`, or
-/// the one there is, then until when (ms).
+/// the one there is, then until when, or when it is looked at next (ms).
 public struct TaskRowText: Codable, Sendable, Equatable {
     public var word: TaskWord? = nil
     public var line: String? = nil
     public var until: Double? = nil
+    public var next: Double? = nil
 }
 
 /// The numbers beside the inbox (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
@@ -52,7 +71,7 @@ public struct TaskCounts: Codable, Sendable, Equatable {
 }
 
 /// A task as the server sends it (src/protocol.ts `TaskInfo`): a piece of work and its conversation, which are one.
-/// Where it stands and what its row says (`attention`, `reason`, `word`, `row`) are worked out by the server and never
+/// Where it stands and what its row says (`attention`, `reason`, `word`, `row`, `mark`) are worked out by the server and never
 /// set here.
 public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public struct Resource: Codable, Sendable, Equatable, Hashable {
@@ -74,10 +93,11 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var word: TaskWord? = nil
     /// What its row says under its title.
     public var row: TaskRowText? = nil
+    public var mark: RowMark? = nil
     /// What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
-    /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `checks` while its pull request's
-    /// checks run.
+    /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `watching`, `checks` or `pr`, what
+    /// it waits for.
     public var activity: String? = nil
     /// The project it belongs to; none for work that is not in a project.
     public var project: String? = nil
@@ -233,8 +253,25 @@ public enum TaskInbox {
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
-    public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter { [.blocked, .yours, .news].contains($0.attention) }
+    /// The sections of what waits on the person, top to bottom: what they have to do, what is finished and only to be
+    /// looked at, new replies.
+    public enum Zone: String, CaseIterable, Sendable {
+        case waiting, finished, news
+
+        init?(_ task: TaskInfo) {
+            switch task.attention {
+            case .blocked: self = .waiting
+            case .yours: self = task.reason == .ready ? .finished : .waiting
+            case .news: self = .news
+            default: return nil
+            }
+        }
+    }
+
+    /// The sections that have tasks.
+    public static func sections(_ tasks: [TaskInfo]) -> [(zone: Zone, tasks: [TaskInfo])] {
+        Zone.allCases.map { zone in (zone: zone, tasks: tasks.filter { Zone($0) == zone }) }
+            .filter { !$0.tasks.isEmpty }
     }
 
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {

@@ -341,6 +341,19 @@ Not added: "say what you plan before you start" ([Prompting Claude Opus
 more output), as it is seldom read there; "check your work again" and "do only what was asked", as no session
 was seen to need them. Worth measuring next: whether the assistant looks a session up less often after its report.
 
+### 2026-12-28: a task says whose move it is
+
+One person's list had 14 open tasks, 8 of them without a word on why they had stopped: four waited on that person, two
+were delivered, two waited for a review. The session's tools ask for that word, and it was left out all the same.
+
+- Not another instruction to the session: its closing message is read by a request of its own when it said nothing
+  (`STANDING_SYSTEM_PROMPT`, `extensions/task-standing.ts`). Sending the session back to work for it would cost a request
+  with its whole context and a second closing reply. "person" is only what holds the work up; an offer of more work is not.
+- **Titles** (`TITLE_RULE`, one text for `create_session`, `update_task` and `suggest_task`): the goal, starting with a
+  verb. The issue number moves to `slug`, so to the branch, which the search finds; a pull request has its own mark.
+
+Not measured with a real model.
+
 ### 2026-12-28: one list of tasks
 
 `list_sessions` and `list_tasks` told of the same things in two sets of words; in one person's data 19 of 42 turns that

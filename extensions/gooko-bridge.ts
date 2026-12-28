@@ -35,10 +35,11 @@ import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
-import { settleCheck } from "./settle-check.ts";
+import { recordRun, settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
-import { createTaskTools } from "./task-tools.ts";
+import { readStanding } from "./task-standing.ts";
+import { createTaskTools, TITLE_RULE } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
 
 /** Said when it matters, with the result, not in the tool's description, which every request carries. */
@@ -302,12 +303,12 @@ const sessionTools = [
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
       title: Type.String({
-        description:
-          "What the work is about in a few words, in the language you speak with your person, with its issue number when it has one. It is the task's name in their list, on its results and in what you tell them",
+        description: `The task's name in your person's list, on its results and in what you tell them: ${TITLE_RULE} (that goes in \`slug\`)`,
       }),
       slug: Type.Optional(
         Type.String({
-          description: "The same in 2 to 5 English words, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
+          description:
+            "The same in 2 to 5 English words, with its issue number when it has one, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
         }),
       ),
       message: Type.String({
@@ -802,7 +803,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
     compactAfterRuns(pi);
     hintAtHistory(pi);
     // A second read of a run that changed something, before it settles (off unless the owner turned it on).
-    settleCheck(pi, host);
+    const run = recordRun(pi);
+    settleCheck(pi, host, run);
+    // Then whose move it is, when the session did not say.
+    readStanding(pi, host, run);
   }
 
   let lastClientSig: string | undefined;

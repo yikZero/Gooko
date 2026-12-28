@@ -6,7 +6,7 @@ import { clientError } from "../client-errors.ts";
 import { mainOf } from "../people.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { briefWithPersonWords, requestNote } from "../sessions/news.ts";
+import { requestNote } from "../sessions/news.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
@@ -98,8 +98,8 @@ export async function handleAssistantDialog(
       if (input.only_if_running === true && !ctx.host.isRunning(peer.conversationId)) {
         return { sent: false, assistant: peer.id, reason: "not_running", note: "Assistant is not currently running a turn; nothing was sent." };
       }
-      const words = handedWords();
-      const message = briefWithPersonWords(text("message")!, words.said);
+      const message = text("message")!;
+      const words = handedWords(message);
       const heldPending = ctx.store.attention.checkPeerHold(peer.conversationId, row.id, ctx.host.isRunning(peer.conversationId));
       if (heldPending) return heldPending;
       const prevFollowUp = conv.followUp;
@@ -125,6 +125,7 @@ export async function handleAssistantDialog(
           intent: "peer",
           sender,
           details: { kind: "peer", assistantId: sender.id, conversationId: sender.conversationId, name: sender.name },
+          said: words.said,
           includeAssistantPrefix: true,
           ...(onlyIfRunning ? { onlyIfRunning: true } : {}),
         },

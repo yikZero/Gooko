@@ -87,7 +87,7 @@ const conversationFull = {
   preview: "Working on it",
   userId: "u1",
   avatar: { kind: "image", fileId: "c".repeat(64) },
-  waiting: true,
+  mark: "needs",
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
@@ -388,6 +388,7 @@ const peerEntry = {
   kind: "user",
   text: "Please check the diff",
   peer: { id: "a1", conversationId: "assistant_u1_a1", name: "Alice" },
+  said: ["Does the diff look right?", "Only the tests, please"],
 } satisfies ProjectedEntry;
 const prFollowEntry = {
   seq: 9,
@@ -509,6 +510,7 @@ const taskFull = {
   reason: "parked",
   word: "parked",
   row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000 },
+  mark: "new",
   line: "Look at the draft",
   activity: "checks",
   project: "app",

@@ -6,7 +6,7 @@ import type { GookoHome } from "../home.ts";
 import type { PendingSecretRequest } from "../protocol.ts";
 import { settledReport } from "../sessions/result-cards.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "../store.ts";
-import { evaluateAssistantSettlement, evaluateSessionSettlement, formatActorLabel } from "./helpers.ts";
+import { evaluateAssistantSettlement, evaluateSessionSettlement, formatActorLabel, lastAssistantFromEntries } from "./helpers.ts";
 
 export interface SettlementReportDeps {
   readonly home: GookoHome;
@@ -138,6 +138,22 @@ export function reportSessionSettlement(
   if (decision.unblockSiblings) {
     deps.wakeOwnerIfUnblocked(ownerId, row.id);
   }
+}
+
+/**
+ * The sessions whose unread result this turn of their assistant told the person about: it was handed the result and
+ * answered. Not at the handover, as a turn that fails or is stopped tells nothing; nor one that said more since. An
+ * assistant's own chat is left out: what is unread there can be an answer to the person themselves.
+ */
+export function toldSessions(store: Store, row: ConversationRow, run: SettledRun): string[] {
+  if (run.aborted || run.exited) return [];
+  const told = store
+    .handedSessionRuns(row.id, run.fromSeq)
+    .filter(({ conversationId, toSeq }) => store.conversation(conversationId)?.unread && (store.lastReplySeq(conversationId) ?? 0) <= toSeq);
+  if (told.length === 0) return [];
+  const last = lastAssistantFromEntries(store.entries(row.id, 30), run.fromSeq);
+  if (!last?.text || last.error || last.aborted) return [];
+  return [...new Set(told.map(({ conversationId }) => conversationId))];
 }
 
 /** The person stops a background command in the app. When delegated work waited for it, no turn comes any more to report it. */

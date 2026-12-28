@@ -6,6 +6,7 @@ import { type ClientError, clientError } from "../client-errors.ts";
 import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import { cutLine, safeSlice } from "../shared/message-format.ts";
+import { STANDS, type Stand } from "../shared/task-standing.ts";
 import { ATTENTIONS } from "../shared/task-view.ts";
 import type { ConversationRow } from "../store.ts";
 import { lastMoved } from "./cleanup.ts";
@@ -25,6 +26,8 @@ export interface TaskDialogContext {
   readonly routineOf: (row: ConversationRow) => string | undefined;
   /** Whether the turn a conversation is in began with its person's own message. */
   readonly personStartedTurn: (conversationId: string) => boolean;
+  /** Whether a session whose turn ends has not stopped for good: a card or a command it waits for takes it on. */
+  readonly goesOn: (row: ConversationRow) => boolean;
   /** A task's session as the apps list it. */
   readonly sessionOf: (id: string) => ConversationInfo | undefined;
   /** Whether a session is in a turn that does not itself wait on its person's answer. */
@@ -55,6 +58,7 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
     reason: status.reason,
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
+    ...(status.nextCheck ? { next_check: new Date(status.nextCheck).toISOString() } : {}),
     ...(task.waitingOn && !task.doneAt ? { waiting_on: task.waitingOn } : {}),
     ...(status.attention === "parked" && task.parkUntil
       ? { ...(task.parkNote ? { park_note: task.parkNote } : {}), park_until: new Date(task.parkUntil).toISOString() }
@@ -421,6 +425,15 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const { title: _title, needsKind: _needs, needsText: _needsText, ...allowed } = fields;
       const updated = write(task, allowed, ctx.personStartedTurn(row.id) ? "session_person" : "session");
       return written(updated, allowed, not, SESSION_WATCH_HINT);
+    }
+    case "own_task_standing": {
+      const task = own(row.id);
+      const stands = text("stands");
+      const line = text("line");
+      if (stands === undefined) return { unsaid: tasks.unsaid(task.id) && !ctx.goesOn(row), title: task.title };
+      if (!STANDS.includes(stands as Stand) || !line) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line`);
+      tasks.standingRead(task.id, { stands: stands as Stand, line });
+      return { ok: true };
     }
     default:
       throw new Error(`unknown task method ${method}`);

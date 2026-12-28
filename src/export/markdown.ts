@@ -27,12 +27,18 @@ export class Transcript {
   add(entry: ProjectedEntry): string {
     const { names } = this.#options;
     switch (entry.kind) {
-      case "user":
-        return this.#say(entry.peer?.name ?? names.person, entry.timestamp, [
-          entry.text.trim(),
-          ...(entry.answers ?? []).map(answered),
-          ...(entry.files ?? []).map((file) => this.#fileLine(file)),
-        ]);
+      case "user": {
+        const files = (entry.files ?? []).map((file) => this.#fileLine(file));
+        const words = entry.said ? this.#say(names.person, entry.timestamp, [...entry.said, ...files]) : "";
+        return (
+          words +
+          this.#say(entry.peer?.name ?? names.person, entry.timestamp, [
+            entry.text.trim(),
+            ...(entry.answers ?? []).map(answered),
+            ...(entry.said ? [] : files),
+          ])
+        );
+      }
       case "assistant": {
         const parts = entry.parts.map((part) => this.#part(part, entry.timestamp, entry.files));
         const stopped = entry.stop && `_${names.stopped}${entry.stop.kind === "error" ? `: ${oneLine(entry.stop.message)}` : ""}_`;

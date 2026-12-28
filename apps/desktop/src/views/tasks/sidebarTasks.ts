@@ -1,36 +1,7 @@
 // The sidebar is a map: tasks by project, each in a place of its own
-// whose mark changes with where it stands. Where a task stands (`attention`) and the order they come in are the
-// server's; this only files them. No React: tested from Node (test/desktop-tasks.test.ts).
-import type { ConversationInfo, TaskInfo } from "../../../../../src/protocol.ts";
-import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
-
-/**
- * The mark before a task's title: a dot (it has stopped on the person; there is something to look at; done), a spinner,
- * or none. `waiting` is the one in color, so it is kept for the tasks the number beside the inbox counts (`taskCountsOf`).
- */
-export type TaskMarkKind = "waiting" | "running" | "news" | "none" | "done";
-
-const MARK: Record<TaskInfo["attention"], TaskMarkKind> = {
-  blocked: "waiting",
-  yours: "news",
-  news: "news",
-  running: "running",
-  quiet: "none",
-  parked: "none",
-  done: "done",
-};
-
-export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind => MARK[task.attention];
-
-/** The mark of a session in search: what its task waits on, as in the sidebar, then that it runs or has a reply nobody read. */
-export function sessionMark(
-  info: Pick<ConversationInfo, "running" | "setup" | "unread"> | undefined,
-  task: Pick<TaskInfo, "attention"> | undefined,
-): TaskMarkKind {
-  if (task && waitsOnPerson(task)) return markOf(task);
-  if (info?.running || info?.setup === "preparing") return "running";
-  return info?.unread ? "news" : "none";
-}
+// whose mark changes with where it stands. Where a task stands (`attention`), its mark and the order they come in are
+// the server's; this only files them. No React: tested from Node (test/desktop-tasks.test.ts).
+import type { TaskInfo } from "../../../../../src/protocol.ts";
 
 export const isOpen = (task: Pick<TaskInfo, "attention">): boolean => task.attention !== "done";
 
@@ -73,5 +44,9 @@ export function tasksByProject(tasks: readonly TaskInfo[], projects: readonly st
   ];
 }
 
-/** The mark a folded folder shows: its first task's, the most urgent. */
-export const folderMark = (tasks: readonly TaskInfo[]): TaskMarkKind => (tasks[0] ? markOf(tasks[0]) : "none");
+/**
+ * The task whose mark a folded folder shows: one that needs the person, else one with a new reply. What only runs is
+ * not shown there: nothing is to be done in it.
+ */
+export const folderMarked = (tasks: readonly TaskInfo[]): TaskInfo | undefined =>
+  tasks.find((task) => task.mark === "needs") ?? tasks.find((task) => task.mark === "new");

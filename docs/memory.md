@@ -173,8 +173,8 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search
    only its own person's conversations. The last line of the summary points to these two tools. A coding
-   session has neither: its first turn after a compaction carries a hidden line that names its history file, which
-   bash can search (`extensions/history-hint.ts`).
+   session has neither: after a compaction it is told once, in a hidden line, of its history file, which bash can
+   search (`extensions/history-hint.ts`): with the next turn, or at once when it was compacted in the middle of one.
 6. **Notes get tidied** (`src/memory/dream.ts`): the notes in `conversation-notes.md` are filed into topic files in
    `memory/` from time to time; see below.
 
@@ -348,7 +348,7 @@ By the current model's context window (`thresholds()`). Claude and Gemini have 1
 
 | Case | Threshold | 1M window | 272k window |
 |---|---|---|---|
-| Compaction after a turn (long-term conversations and coding sessions) | 70% of the window, at most 400k | 400k | 190k |
+| Compaction after a turn (long-term conversations and coding sessions), and between two steps of a coding session | 70% of the window, at most 400k | 400k | 190k |
 | Reminder to write memory | 90% of the compaction point | 360k | 171k |
 | Compaction after idling ≥ 1 hour (`/gooko-tidy`) | 50% of the window, at most 250k | 250k | 136k |
 | Pi's own automatic compaction | the window minus 16,384 | about 984k | about 256k |
@@ -365,9 +365,15 @@ Coding sessions also compact after a turn at the same compaction point (since 20
 sessions had only Pi's own threshold, long coding sessions went far past 400k, and sessions make up a large part of
 all context. Replaying past requests, the 400k threshold clearly lowers sessions' context tokens (the cost of the
 compaction itself counted; files read again after it not counted). Sessions use Pi's own coding summary (what was
-done, which files were read and changed) and write nothing to `memory/`; they compact only between turns, never
-interrupting a running one, and a turn that goes past the threshold midway is caught by Pi's own threshold. Compare
-before and after a change with `scripts/usage-report.mjs` (`docs/prompt-audit.md`).
+done, which files were read and changed) and write nothing to `memory/`. Compare before and after a change with
+`scripts/usage-report.mjs` (`docs/prompt-audit.md`).
+
+A coding session is also compacted at that point in the middle of a turn, between two of its steps: once the tools of
+an answer are done and before the model is asked again (`compactAt`, `src/agent/compactor.ts`). One turn can be hours
+of work, and until 2026-12-28 only Pi's own threshold counted inside it, so tasks were seen near 900k. Nothing running
+is cut off; the turn waits for the summary and goes on from it. When that summary fails, the rest of the turn has only
+Pi's threshold, or every step would pay for another try. The answer that ends a turn is not held back: that compaction
+comes after it. Long-term conversations compact only after a turn, as their person is waiting for the answer.
 
 Idle tidy: every 10 minutes the server looks for long-term conversations idle for an hour with a context of at least
 100k and sends `/gooko-tidy`, once per idle stretch; the bridge decides by the model's window whether it is big enough.
@@ -375,6 +381,10 @@ Idle tidy: every 10 minutes the server looks for long-term conversations idle fo
 Long-term conversations use the one-hour prompt cache (`PI_CACHE_RETENTION=long`): coming back within an hour hits
 it, and coming back later meets a context that has already been tidied small. Pi's compaction call serializes the
 conversation into text and does not use the cache itself, so there is no need to compact before the cache expires.
+
+Sessions use the five-minute cache, which costs less to write, and Pi's cache warming (`src/agent/cache-warmer.ts`):
+while a turn runs, and for half an hour after it where that is expected to pay, the last request is sent again before
+the cache expires. `scripts/usage-report.mjs` counts these requests as `cache_warm`.
 
 Nor does an assistant otherwise know today's date: the first message of each day carries a hidden note on the
 environment (date, weekday, time, time zone) together with the device information, appended at the end of the

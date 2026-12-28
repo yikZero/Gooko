@@ -6,7 +6,7 @@
 import { describeGookoTool, describeMcp, isGookoTool, mcpTitle, readableTarget } from "./gooko-steps.ts";
 import { cut, cutLine } from "./message-format.ts";
 import { renamedTool } from "./renamed-tools.ts";
-import { describeShell, primaryShellCommand, type ShellRisk, shellRisks, shortPath } from "./shell-steps.ts";
+import { commandOf, describeShell, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
 
@@ -156,20 +156,23 @@ const CONFIG_TOOLS = new Set([
   "delete_action",
 ]);
 
-function classifyShellActivity(command: string): RunningToolActivity {
-  const normalized = primaryShellCommand(command);
-  if (!normalized) return "command";
-  const parts = normalized.split(/\s+/).map((p) => p.toLowerCase());
-  const head = parts[0];
-  if (!head) return "command";
-  const slashIdx = head.lastIndexOf("/");
-  const cmd = slashIdx >= 0 ? head.slice(slashIdx + 1) : head;
-  const rest = parts.slice(1);
-  const fullLower = parts.join(" ");
+/** Scripts and tools a package manager runs: `pnpm test:unit`, `yarn jest`. */
+const TEST_SCRIPTS = new Set(["test", "verify", "check", "lint", "jest", "vitest", "playwright", "eslint"]);
+const BUILD_SCRIPTS = new Set(["build", "install", "ci", "typecheck", "tsc"]);
+
+const classifyShellActivity = (line: string): RunningToolActivity => activityOf(shellCommands(line)[0] ?? "");
+
+/** Whether a command line builds, tests or installs something: the work that takes a whole computer. */
+export const runsBuildOrTests = (line: string): boolean => shellCommands(line).some((command) => ["test", "build"].includes(activityOf(command)));
+
+function activityOf(command: string): RunningToolActivity {
+  const [first = "", ...words] = command.toLowerCase().split(/\s+/);
+  if (!first) return "command";
+  const { head: cmd, rest } = commandOf(first, words);
 
   if (cmd === "git") return "git";
   if (cmd === "gh") return "github";
-  if (cmd === "pytest" || cmd === "vitest" || cmd === "jest" || cmd === "playwright") return "test";
+  if (cmd === "pytest" || cmd === "vitest" || cmd === "jest" || cmd === "playwright" || cmd === "eslint" || cmd === "detox" || cmd === "maestro") return "test";
   if (cmd === "xcodebuild") {
     return rest.includes("test") || rest.includes("test-without-building") ? "test" : "build";
   }
@@ -178,11 +181,15 @@ function classifyShellActivity(command: string): RunningToolActivity {
     if (rest[0] === "build" || rest[0] === "run") return "build";
   }
   if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
-    if (rest.some((p) => p === "test" || p === "verify" || p === "check" || p === "lint" || p.startsWith("test:"))) return "test";
-    if (rest.some((p) => p === "build" || p === "install" || p === "ci" || p === "typecheck" || p.startsWith("build:"))) return "build";
+    const runs = (scripts: ReadonlySet<string>) => rest.some((p) => scripts.has(p.split(":")[0]!));
+    if (runs(TEST_SCRIPTS)) return "test";
+    if (runs(BUILD_SCRIPTS)) return "build";
   }
-  if (cmd === "node" && (rest.includes("--test") || fullLower.includes(" test"))) return "test";
-  if (cmd === "tsc" || cmd === "vite" || cmd === "make" || cmd === "cmake") return "build";
+  if (cmd === "node" && (rest.includes("--test") || rest.some((p) => p.startsWith("test")))) return "test";
+  if (cmd.startsWith("python") && rest[0] === "-m" && rest[1] === "pytest") return "test";
+  if ((cmd === "expo" || cmd === "react-native") && rest.some((p) => /^(run|build)[:-]/.test(p))) return "build";
+  if (cmd === "gradle" || cmd === "gradlew") return rest.some((p) => p.includes("test")) ? "test" : "build";
+  if (cmd === "tsc" || cmd === "vite" || cmd === "make" || cmd === "cmake" || cmd === "ninja" || cmd === "pod") return "build";
   if (
     cmd === "rg" ||
     cmd === "grep" ||
@@ -211,7 +218,7 @@ function classifyShellActivity(command: string): RunningToolActivity {
     cmd === "sqlite3" ||
     cmd === "awk" ||
     cmd === "perl" ||
-    head.startsWith("./")
+    first.startsWith("./")
   ) {
     return "script";
   }

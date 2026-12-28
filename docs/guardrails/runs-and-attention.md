@@ -103,7 +103,7 @@ and teardown code in `src/gooko.ts`.
   turn while a newer one runs. What no tool result carried is the pump's, as before.
 - **I15 A wait holds nothing back.** `list_jobs` with `wait_seconds` ends when a command ends, a message waits in Pi's
   queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
-  not wait for it). It lives in memory only.
+  not wait for it). It lives in memory only. A wait for room (`src/jobs/room.ts`) is no work others wait for.
 - **I16 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
   `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
   or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`conversations.unsent.dismiss` with its
@@ -171,7 +171,7 @@ and teardown code in `src/gooko.ts`.
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
   `test/conversation-resume.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
+  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`

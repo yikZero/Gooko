@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { classifyToolCategory, groupStepRuns, visibleSteps } from "../apps/desktop/src/toolSummary.ts";
-import { classifyRunningToolActivity, describeToolStep, summarizeToolCall, toolStepOf } from "../src/shared/tool-step.ts";
+import { classifyRunningToolActivity, describeToolStep, runsBuildOrTests, summarizeToolCall, toolStepOf } from "../src/shared/tool-step.ts";
 
 describe("classifyToolCategory", () => {
   it("maps built-in and MCP tool names to semantic categories", () => {
@@ -35,6 +35,33 @@ describe("classifyRunningToolActivity", () => {
     assert.equal(classifyRunningToolActivity("bash", { command: "python3 scripts/check.py" }), "script");
     assert.equal(classifyRunningToolActivity("bash", {}), "command");
     assert.equal(classifyRunningToolActivity("bash", { command: "echo hello" }), "command");
+  });
+
+  it("knows a build or test run behind a wrapper, a script name or an earlier command, and nothing else as one", () => {
+    for (const command of [
+      "cd apps/mobile && yarn jest src/foo.test.ts",
+      "git pull && pnpm install",
+      "timeout 600 npx jest --runInBand | tail -40",
+      "FOO=1 pnpm --filter web test:unit",
+      "xcrun xcodebuild -scheme App build",
+      "cd android && ./gradlew assembleDebug",
+      "npx detox test -c ios.sim.release",
+      "npx expo run:ios",
+      "python3 -m pytest -q",
+      "bash -lc 'pnpm verify'",
+    ])
+      assert.equal(runsBuildOrTests(command), true, command);
+    for (const command of [
+      "git status",
+      "pkill -f jest",
+      "cat test/build.log",
+      "rg install docs",
+      "ssh host.local 'pnpm test'",
+      "xcrun simctl shutdown all",
+      "gh pr checks 12",
+      "",
+    ])
+      assert.equal(runsBuildOrTests(command), false, command);
   });
 
   it("maps built-in, Gooko, and MCP tools to friendly activities", () => {

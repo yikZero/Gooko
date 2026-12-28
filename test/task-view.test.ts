@@ -61,7 +61,7 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("blocked", "question"), { word: "question" });
   assert.deepEqual(row("blocked", "failed", { line: "Setup failed" }), { line: "Setup failed" });
   assert.deepEqual(row("yours", "todo", { line: "Look at the draft" }), { line: "Look at the draft" });
-  assert.deepEqual(row("yours", "ready", { line: "PR #12 merged" }), { word: "ready", line: "PR #12 merged" });
+  assert.deepEqual(row("yours", "ready", { line: "PR #12 merged" }), { line: "PR #12 merged" });
   assert.deepEqual(row("yours", "woke"), { word: "woke" });
   assert.deepEqual(row("news", "reply", { line: "The comparison is done", summary: "Compare" }), { line: "The comparison is done" });
   assert.deepEqual(row("news", "reply", { summary: "Compare" }), { line: "Compare" });
@@ -73,6 +73,11 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("quiet", "idle", { activity: "checks", summary: "Fix the export" }), { word: "checks" });
   assert.deepEqual(row("quiet", "idle", { line: "Waiting for Dana", summary: "Fix the export" }), { line: "Waiting for Dana" });
   assert.deepEqual(row("quiet", "idle"), {});
+  // A follow-up looks for it: when next, beside what it waits on or alone.
+  assert.deepEqual(row("quiet", "idle", { activity: "watching", nextCheck: 9, line: "Waiting for Dana" }), { line: "Waiting for Dana", next: 9 });
+  assert.deepEqual(row("quiet", "idle", { activity: "watching", nextCheck: 9, summary: "Fix the export" }), { word: "watching", next: 9 });
+  assert.deepEqual(row("quiet", "idle", { activity: "pr", line: "Waiting for Dana" }), { line: "Waiting for Dana" });
+  assert.deepEqual(row("quiet", "idle", { activity: "pr", summary: "Fix the export" }), { word: "pr", line: "Fix the export" });
   assert.deepEqual(row("parked", "parked", { parkNote: "after lunch", line: "Look at it", parkUntil: 9 }), { line: "after lunch", until: 9 });
   assert.deepEqual(row("parked", "parked", { parkUntil: 9 }), { until: 9 });
   assert.deepEqual(row("parked", "parked"), { word: "parked" });

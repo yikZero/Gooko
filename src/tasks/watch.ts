@@ -2,8 +2,8 @@
 // stores it; what this does is the few things that have to happen at a moment: the marks of the last stop go when a new
 // turn begins, the to-do line a turn ends on is written as one, a merged pull request finishes a task, a
 // park ends when its time comes or its task needs its person, a task that newly needs its person is notified once, and
-// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished (or
-// asked about, when it waits on someone), and a finished one's folder is put away.
+// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished
+// when it is ready and asked about otherwise, and a finished one's folder is put away.
 
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
@@ -17,7 +17,7 @@ import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
-import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
+import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
@@ -31,13 +31,18 @@ export const atWork = (host: Pick<Host, "isRunning" | "askWaiting">, id: string)
 const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
 
 /**
- * A session's last reply (after `afterSeq`), while it is the last word: a message of its person's after it (a turn that
+ * A session's last reply, while it is the last word: a message of its person's after it (a turn that
  * was cut before it answered) makes its error and its to-do line stale.
  */
-function lastWord(store: Store, id: string, afterSeq = 0) {
+function lastWord(store: Store, id: string) {
   const seq = store.lastReplySeq(id);
-  // With the two entries before it: its `wrap_up` and that call's result (`replyWrapUp`).
-  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 3, seq + 1), afterSeq);
+  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 1, seq + 1));
+}
+
+/** The same with its to-do line, which may come with a `wrap_up` of the round before it (`replyWrapUp`). */
+function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
+  const seq = store.lastReplySeq(id);
+  return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
 }
 
 /** What the server knows about a session now, as a task's state needs it. */
@@ -89,7 +94,9 @@ export function sessionFactsOf(
     ...(last?.error ? { lastError: last.error } : {}),
     pendingQuestions,
     unread: row.unread,
-    checksPending: info?.pr?.checks === "pending",
+    checksPending: info?.pr?.tone === "pending",
+    prOpen: info?.pr?.tone === "open",
+    followUp: store.tasks.followUpOf(id),
     handingBack: reportsBack(store, row.ownerConversation, id),
   });
 }
@@ -250,13 +257,18 @@ export class TaskWatch {
    */
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
-    if (this.#host.isRunning(conversationId)) return;
+    if (this.#host.isRunning(conversationId)) {
+      this.tasks.standingRead(conversationId, undefined);
+      return;
+    }
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
-    const last = lastWord(this.#store, conversationId, fromSeq);
-    // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
-    const todo = last && !last.error && !last.aborted ? last.todo : undefined;
-    this.tasks.turnEnded(conversationId, todo, by);
+    const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
+    // A reply that broke off or failed concluded nothing: not on its to-do line (the apps do not show it either), nor
+    // with what was read of it.
+    const concluded = last && !last.error && !last.aborted ? last : undefined;
+    if (!concluded) this.tasks.standingRead(conversationId, undefined);
+    this.tasks.turnEnded(conversationId, concluded?.todo, by);
   }
 
   /**
@@ -373,13 +385,16 @@ export class TaskWatch {
         const note = say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`);
         this.tasks.prMerged(id, pr.number, note, this.#store.tasks.followedUp(id));
       }
-      // A week with nothing moving on a task finishes it for its person: silently, since finishing deletes nothing and
-      // writing in it takes it up again. One that waits on someone is asked about instead.
+      // A week with nothing moving on a task that is ready finishes it for its person: silently, since finishing deletes
+      // nothing and writing in it takes it up again. Any other is asked about instead.
       for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
         if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
         else {
-          const ask = say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`);
-          this.tasks.stillWaiting(task.id, ask);
+          const language = clientUiLanguage(this.#store, userId);
+          const ask = task.waitingOn
+            ? say(language, `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`)
+            : say(language, "A week without news. Is it done?", "一周没有动静，可以完成了吗？");
+          this.tasks.weekWithoutNews(task.id, ask);
           // What its session last reported to its assistant was told a week ago; this is new.
           this.#reported.delete(task.id);
         }
@@ -431,7 +446,8 @@ export class TaskWatch {
 
   /**
    * Ends the parks of a person's open tasks that no longer hold, so
-   * that what ends one is not undone later: one whose task needs its person now (a question, a failure) ends for good;
+   * that what ends one is not undone later: one whose task needs its person now (a question, a failure it does not cover)
+   * ends for good;
    * one whose time came ends, once its session is not running (it is told then, not while the session is at work).
    * Returns the tasks whose park's time came, to be told once.
    */
@@ -442,7 +458,9 @@ export class TaskWatch {
       if (!row.parkedAt) continue;
       const task = this.tasks.view(row);
       if (task.status.attention === "blocked") {
-        this.tasks.needsPerson(task.id);
+        const back = this.tasks.needsPerson(task.id);
+        // Its time came, and it stands as it was set aside: that is told, not that it stopped.
+        if (back && parkDue(task, now) && parkCovers(task, task.status)) woke.push(back);
         continue;
       }
       if (!parkDue(task, now)) continue;

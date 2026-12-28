@@ -50,6 +50,8 @@ export interface CreateSession {
   /** Names the branch, the folder and the id (default: from the title). */
   readonly slug?: string;
   readonly message?: string;
+  /** The person's own words that go along with an assistant's message (src/shared/person-words.ts). */
+  readonly said?: readonly string[];
   /** Its own worktree (git projects; default: the project's setting) or the project folder itself. */
   readonly worktree?: boolean;
   /** Branch or ref a new worktree starts from (default: the project's base). */
@@ -143,6 +145,7 @@ export function isAutomationAllowed(policy: AutomationControlSettings, kind: Kin
 export const ASSISTANT_DELEGATION_RULES = [
   "Delegation rules:",
   "- After calling create_task, send_to_task, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
+  "- When your person answers something a task asked, pass it to that task and name the one it went to by its title, so that they can put it right. When more than one waits on them and their words fit several, ask which they mean instead of guessing.",
   "- Tasks with follow_up_on_complete and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
   "- A task started without follow_up_on_complete sends nothing back when it stops: look it up with list_tasks / get_task when you need to know where it stands.",
   "- When a task or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_task / get_assistant: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",

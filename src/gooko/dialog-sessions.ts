@@ -8,7 +8,7 @@ import { serverEnv } from "../home.ts";
 import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
+import { holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import { cut, opening } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
@@ -25,9 +25,9 @@ export function isSessionDialogMethod(method: string): boolean {
 
 /** What `follow_pr` tells the model once following is on: what wakes it, the limits, and how it ends. */
 export const FOLLOWING_NOTE =
-  "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
+  "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads, or the approval it needs), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
   `Feedback already on the PR now is not handed over: handle it now if your person wants it handled. At most ${MAX_WAKES_PER_DAY} wake-ups a day, ${MIN_GAP_MS / 60_000} minutes apart; bots' threads alone at most ${MAX_BOT_ROUNDS} rounds per PR. ` +
-  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that you are following it.";
+  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that its checks, reviews and conflicts are now handled automatically.";
 
 async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   const follower = ctx.prFollow;
@@ -100,7 +100,7 @@ export async function handleSessionDialog(
       const extraDirs = Array.isArray(input.extra_dirs) ? input.extra_dirs.filter((d): d is string => typeof d === "string") : undefined;
       assertOwnExtraDirs(ctx.store, ctx.home.root, row.userId, extraDirs);
       const folderWorktrees = parseFolderWorktrees(input.folder_worktrees);
-      const words = handedWords();
+      const words = handedWords(text("message")!);
       // What waited to be started, when this is it: its person's, on a list this conversation reaches.
       const suggestionId = text("suggestion", false);
       const suggestion = suggestionId ? ctx.store.suggestions.get(suggestionId) : undefined;
@@ -119,7 +119,8 @@ export async function handleSessionDialog(
         project,
         title: text("title")!,
         slug: text("slug", false),
-        message: briefWithPersonWords(text("message")!, words.said),
+        message: text("message")!,
+        said: words.said,
         ...(words.files.length ? { files: words.files } : {}),
         worktree: typeof input.worktree === "boolean" ? input.worktree : undefined,
         base: text("base", false),
@@ -219,8 +220,8 @@ export async function handleSessionDialog(
           reason: "finished",
           note: "This task is finished, and your person did not write to you this turn. Tell them what you found, or suggest_task it; carry it on once they ask for that.",
         };
-      const words = handedWords();
-      const message = briefWithPersonWords(text("message")!, words.said);
+      const message = text("message")!;
+      const words = handedWords(message);
       const ownerHeld = holdForOwner(ctx.store, (id) => ctx.host.isRunning(id), found.id, row.id);
       const pendingHeld = ctx.store.attention.checkPeerHold(found.id, row.id, ctx.host.isRunning(found.id));
       if (ownerHeld || pendingHeld) return ownerHeld && pendingHeld ? { ...pendingHeld, ...ownerHeld } : (ownerHeld ?? pendingHeld);
@@ -254,6 +255,7 @@ export async function handleSessionDialog(
           intent: "peer",
           sender,
           details: { kind: "peer", assistantId: sender.id, conversationId: sender.conversationId, name: sender.name },
+          said: words.said,
           ...(onlyIfRunning ? { onlyIfRunning: true } : {}),
           ...(asked ? {} : { onlyIfOpen: true }),
         },

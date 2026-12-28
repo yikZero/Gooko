@@ -129,8 +129,8 @@
 "automatic.suggestionsHint" = "When off, only tasks you ask to note are kept";
 "automatic.settleCheck" = "Review before finishing";
 "automatic.settleCheckHint" = "Sends unfinished work back once, using one extra model request";
-"automatic.autoFollowPrs" = "Follow PRs automatically";
-"automatic.autoFollowPrsHint" = "Handles failed checks, reviews, and conflicts, pushing and replying on its own";
+"automatic.autoFollowPrs" = "Handle PRs automatically";
+"automatic.autoFollowPrsHint" = "Fixes failed checks, answers reviews and resolves conflicts, pushing and replying on its own";
 
 /* Push notifications */
 "push.fallback.body" = "Couldn’t show a new message. Tap to read it.";
@@ -256,8 +256,6 @@
 "home.setupPreparing" = "Setting up workspace…";
 "home.running" = "Working…";
 "home.reconnectHint" = "Reconnects now";
-"home.runningA11y" = "Running";
-"home.unreadA11y" = "Unread";
 "home.unreadCountA11y.one" = "%lld unread";
 "home.unreadCountA11y.other" = "%lld unread";
 "home.time.justNow" = "Just now";
@@ -315,7 +313,7 @@
 "session.detail.env" = "Workspace";
 "session.detail.workspaceHeader" = "Workspace";
 "session.detail.viewOnGitHub" = "View PR on GitHub";
-"session.detail.autoFollowUp" = "Follow this PR";
+"session.detail.autoFollowUp" = "Handle this PR automatically";
 "session.detail.autoFollowUpDesc" = "Continue this task by itself to fix failing checks, answer reviews and resolve conflicts";
 "session.detail.squashMerge" = "Squash and merge PR";
 "session.detail.otherMethods" = "Other methods";
@@ -418,6 +416,7 @@
 "queue.followUpPending" = "Sends after this turn";
 "queue.edit" = "Edit";
 "queue.fromSender" = "From %@";
+"chat.forwardedFrom" = "From your chat with %@";
 "queue.editing" = "Editing";
 "queue.emptyMessage" = "(Empty)";
 "queue.steerNowA11y" = "Send now";
@@ -464,7 +463,7 @@
 "chat.row.needsYou" = "Needs your input: %@";
 "chat.row.compacted" = "Earlier conversation organized";
 "chat.row.backgroundCommand" = "Background command";
-"chat.row.prFollow" = "PR follow-up";
+"chat.row.prFollow" = "Work on a PR";
 "chat.trigger.job" = "Background command “%@”";
 "chat.trigger.jobs" = "%lld background commands";
 "chat.trigger.jobEnded" = "Background command “%@” ended";
@@ -472,8 +471,8 @@
 "chat.trigger.jobFailedCode" = "Background command “%@” exited with code %lld";
 "chat.trigger.jobsEnded" = "%lld background commands ended";
 "chat.trigger.jobsFailed" = "%lld background commands ended with errors";
-"chat.trigger.prFollowNumber" = "PR #%lld follow-up";
-"chat.trigger.prFollowMany" = "%lld PR follow-ups";
+"chat.trigger.prFollowNumber" = "Work on PR #%lld";
+"chat.trigger.prFollowMany" = "Work on %lld PRs";
 "chat.trigger.taskHandover" = "Handed over “%@”";
 "chat.trigger.secretAuthorized" = "Authorized secret “%@”";
 "chat.trigger.secretCancelled" = "Canceled secret “%@”";
@@ -732,10 +731,10 @@
 "tool.verb.ask.running" = "Waiting for your reply %@";
 "tool.verb.requestUpdate.done" = "Request server update";
 "tool.verb.requestUpdate.running" = "Requesting server update";
-"tool.verb.followPr.done" = "Start following the PR";
-"tool.verb.followPr.running" = "Starting to follow the PR";
-"tool.verb.unfollowPr.done" = "Stop following the PR";
-"tool.verb.unfollowPr.running" = "Stopping PR follow-up";
+"tool.verb.followPr.done" = "Turn on automatic PR handling";
+"tool.verb.followPr.running" = "Turning on automatic PR handling";
+"tool.verb.unfollowPr.done" = "Turn off automatic PR handling";
+"tool.verb.unfollowPr.running" = "Turning off automatic PR handling";
 "tool.verb.checkProject.done" = "Check project %@";
 "tool.verb.checkProject.running" = "Checking project %@";
 "tool.verb.updateProject.done" = "Update project %@";
@@ -845,9 +844,14 @@
 "tasks.state.queued" = "Queued";
 "tasks.state.handingBack" = "Handing back to %@";
 "tasks.state.checks" = "Waiting for checks";
+"tasks.state.pr" = "PR waiting to be merged";
+"tasks.state.watching" = "Waiting for a result";
 "tasks.markDone" = "Mark as done";
 "tasks.reopen" = "Reopen";
 "tasks.remove" = "Remove";
+"tasks.section.waiting" = "Waiting on you";
+"tasks.section.finished" = "Ready to look at";
+"tasks.section.news" = "New replies";
 "tasks.section.suggestions" = "Suggestions";
 "tasks.suggestion.dismiss" = "Dismiss";
 "tasks.suggestion.irrelevant" = "Not relevant";
@@ -870,7 +874,7 @@
 "tasks.newWhat" = "What needs doing?";
 "tasks.newNoProject" = "None";
 "tasks.startAction" = "Start";
-"tasks.followedBy" = "%@ follows up";
+"tasks.followedBy" = "%@ will look after it";
 "home.noProject" = "No project";
 "tab.home" = "Home";
 "home.moreAssistants.one" = "%lld more assistant";
@@ -895,6 +899,7 @@
 "tasks.parkedEmpty" = "Nothing set aside";
 "tasks.runningEmpty" = "Nothing running";
 "tasks.parkedUntil" = "Until %@";
+"tasks.nextCheck" = "Next check %@";
 "tasks.park" = "Later";
 "tasks.unpark" = "Look now";
 "tasks.parkTitle" = "Set aside until";

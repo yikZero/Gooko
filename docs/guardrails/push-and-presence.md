@@ -19,7 +19,8 @@ Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts
   when it came; a phone once APNs took it. A phone with `told < rev` is still to be told; nothing else says so.
 - **Ack wait** (`ACK_WAIT_MS`, 45 s): how long the phone waits for a read from someone looking at the conversation
   (or for the turn's own device when that one is muted). Held for a desktop, the phone waits on presence, not on time.
-- **Seen**: read on a device (`onConversationRead`), archived or gone; or, while the conversation is not flagged
+- **Seen**: read on a device (`onConversationRead`), archived or gone; told by the assistant that was handed the session's
+  result, once its own turn on it has ended well (`toldSessions` in `src/gooko/settled.ts`); or, while the conversation is not flagged
   unread, on screen on a device that is not `away` (`seen` in `src/push/routing.ts`). A seen notice is settled: each
   phone in `told` but the reader gets a silent clear, and the row goes.
 - **Encrypted APNs envelope** (`v: 1`): AES-256-GCM, `base64(nonce12 || ciphertext || tag16)`, with the AAD

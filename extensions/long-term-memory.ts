@@ -46,9 +46,10 @@ function addUsage<T>(a: T, b: T): T {
 
 /**
  * A coding session is compacted after a run that left its context past `compactAt`: its requests carry the whole
- * context too, and Pi's own threshold sits just under the model's window (it stays, for a run that gets there in one
- * go). Between runs, so a run is never cut in the middle. The summary is Pi's own for coding work (what was done, the
- * files read and changed); a session has no memory/ to write to.
+ * context too, and Pi's own threshold sits just under the model's window. One that gets there with work still to do is
+ * compacted between two of its requests (`compactAt` in src/agent/session.ts); this is for the answer that ends a run,
+ * so its person has it before the summary is written. The summary is Pi's own for coding work (what was done, the files
+ * read and changed); a session has no memory/ to write to.
  */
 export function compactAfterRuns(pi: ExtensionAPI): void {
   let compacting = false;

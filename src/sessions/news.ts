@@ -10,6 +10,7 @@ import { coalesceNotes, formatNotes } from "../gooko/helpers.ts";
 import type { FileObject, ProjectedNotesHeadline, RunResultCard } from "../protocol.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { ATTACHMENT_ONLY_LINES, cut } from "../shared/message-format.ts";
+import { MESSAGE_BREAK } from "../shared/person-words.ts";
 import type { ConversationRow, EntryRow, NoteDetails, NotePriority, NoteRow, Store } from "../store.ts";
 import { textOf } from "../store-format.ts";
 import { runResultCard } from "./result-cards.ts";
@@ -59,12 +60,11 @@ const MAX_HANDED_WORDS_CHARS = 12_000;
 /** At most this many of the person's messages, and of the files they attached, go along. */
 export const MAX_HANDED_MESSAGES = 8;
 const MAX_HANDED_FILES = 6;
-/** Between two of their messages: quoted, a paragraph break inside one message would look the same. */
-const MESSAGE_BREAK = "\n\n---\n\n";
 
 /** What of the person's own messages goes along with work handed out: their words, and the files they attached. */
 export interface PersonWords {
-  readonly said?: string;
+  /** A text for each of their messages, oldest first. */
+  readonly said?: readonly string[];
   readonly files: readonly FileObject[];
 }
 
@@ -74,7 +74,7 @@ export interface PersonWords {
  * assistant, another assistant's message, a routine's result) or their message was only attachments.
  */
 export function personSaidThisTurn(store: Store, conversation: string): string | undefined {
-  return personWords(store, conversation, undefined).said;
+  return personWords(store, conversation, undefined).said?.[0];
 }
 
 /**
@@ -131,7 +131,7 @@ export function personWords(store: Store, conversation: string, count: number | 
       }
     }
   }
-  return { ...(texts.length ? { said: texts.join(MESSAGE_BREAK) } : {}), files };
+  return { ...(texts.length ? { said: texts } : {}), files };
 }
 
 /** The person's newest message, while the turn it began is still the one running. */
@@ -155,19 +155,6 @@ function thisTurnMessage(store: Store, conversation: string): EntryRow | undefin
     return entry?.type === "message" && entry.message?.role === "assistant" && entry.message.stopReason !== "toolUse";
   });
   return ended ? undefined : newest;
-}
-
-/**
- * The first message of work an assistant hands out, with the person's own words under its brief: a session reads the
- * request as it was made, not only as it was retold. Left as it is when the brief already quotes them.
- */
-export function briefWithPersonWords(brief: string, said: string | undefined): string {
-  if (!said || brief.includes(said)) return brief;
-  const quoted = said
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n");
-  return `${brief}\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n${quoted}`;
 }
 
 /** The messages as the assistant reads them: the newest few, with how many earlier ones are left out. */

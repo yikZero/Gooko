@@ -51,7 +51,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
-          "waiting": true,
+          "mark": "needs",
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,
@@ -201,6 +201,7 @@
             "line": "Dana: the numbers in section 3",
             "until": 1765800000000
           },
+          "mark": "new",
           "line": "Look at the draft",
           "activity": "checks",
           "project": "app",
@@ -395,7 +396,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
-          "waiting": true,
+          "mark": "needs",
           "lastClientDeviceId": "dev-1",
           "pr": {
             "number": 12,
@@ -585,6 +586,7 @@
             "line": "Dana: the numbers in section 3",
             "until": 1765800000000
           },
+          "mark": "new",
           "line": "Look at the draft",
           "activity": "checks",
           "project": "app",
@@ -971,7 +973,8 @@
             "id": "a1",
             "conversationId": "assistant_u1_a1",
             "name": "Alice"
-          }
+          },
+          "said": ["Does the diff look right?", "Only the tests, please"]
         },
         {
           "seq": 9,

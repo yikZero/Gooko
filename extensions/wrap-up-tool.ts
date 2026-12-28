@@ -9,16 +9,10 @@ import { WRAP_UP_MAX_COLUMNS, WRAP_UP_TOOL, wrapUpCheck } from "../src/shared/wr
 import { defineTool } from "./define-tool.ts";
 import type { JsonWrap } from "./host.ts";
 
-type Entry = { readonly type?: string; readonly parentId?: string | null; readonly message?: { readonly role?: string; readonly content?: unknown } };
-
 /** The blocks of the assistant message whose call runs now: the branch's last one (a message's tools all run before the next). */
 function runningMessage(ctx: ExtensionContext): unknown {
-  let entry = ctx.sessionManager.getLeafEntry() as Entry | undefined;
-  for (let steps = 0; entry && steps < 16; steps += 1) {
-    if (entry.type === "message" && entry.message?.role === "assistant") return entry.message.content;
-    entry = entry.parentId ? (ctx.sessionManager.getEntry(entry.parentId) as Entry | undefined) : undefined;
-  }
-  return undefined;
+  const entry = ctx.sessionManager.getBranch().findLast((each) => each.type === "message" && each.message.role === "assistant");
+  return entry?.type === "message" && entry.message.role === "assistant" ? entry.message.content : undefined;
 }
 
 /**
@@ -27,7 +21,7 @@ function runningMessage(ctx: ExtensionContext): unknown {
  * which the person never reads in full, while the model, given its full note back, believes they did.
  */
 const CLOSING_NEXT =
-  "Shown under your closing message. Write that message now: your answer to your person, in full, as the last thing you say this turn, with no tool call after it. " +
+  "Shown under your closing message. If a call you made beside this one leaves you something to do, do it and call wrap_up again after it: this line is then dropped. Otherwise write that message now: your answer to your person, in full, as the last thing you say this turn, with no tool call after it. " +
   "Text you wrote before a tool call may have reached them only as a short summary, so do not point back to it ('see above'); say again what they need. Do not repeat the to-do or the buttons.";
 
 export function createWrapUpTool(json: JsonWrap) {
@@ -36,7 +30,7 @@ export function createWrapUpTool(json: JsonWrap) {
     // The model's own call: a script's calls are not in the message it would close.
     exposure: "model-only",
     description:
-      "End a turn by saying what comes next for your person, shown as one quiet line under your closing message. When the work is done, call this alone, with no text before it in that message; then write your closing message, in full, as the last thing you say this turn, with no tool call after it. " +
+      "End a turn by saying what comes next for your person, shown as one quiet line under your closing message. When the work is done, call this, with no text before it in that message. It may go together with your last other calls when their results will not change what you say here (update_task, a note), but not with a question to your person. Then write your closing message, in full, as the last thing you say this turn, with no tool call after it. " +
       `\`todo\`: your person has to do something before you can go on (decide, review, try something, log in, merge): a short imperative label in their language, at most ${WRAP_UP_MAX_COLUMNS} columns, where a Chinese, Japanese or Korean character counts as 2 (e.g. "Check the screenshot"). Only for a move that is theirs: "Wait for Dana to decide" is not one (update_task's waiting_on says that), "Ask Dana to approve" is. It marks their task list as waiting on them and shows under your reply; do not restate your last sentence in it. ` +
       `\`replies\`: when there are one or two clear ways to go on, end your closing message with the question and give the answers here as buttons, at most ${WRAP_UP_MAX_COLUMNS} columns each, the one you recommend first (it is drawn as the main button); a tap sends its label as their message. With replies the chat shows only the buttons, not the todo line. ` +
       "Give either or both. Do not call it when you only answered or reported and nothing is needed from them, while you are still working, when the work waits on someone else or is blocked (a task session marks that with update_task), or in a turn where you used ask_user. " +

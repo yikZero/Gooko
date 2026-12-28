@@ -10,8 +10,9 @@
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
+import type { TaskStanding } from "../shared/task-standing.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
-import { attentionOf, DONE_BY_SERVER, parkDue, parkHolds } from "./state.ts";
+import { attentionOf, DONE_BY_SERVER, parkDue, parkedOver, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
 
 /** Finished tasks are still sent with the open ones this long (an assistant reads them to not start one again). */
@@ -79,8 +80,14 @@ export interface TasksDeps {
 
 /** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
 const MARKS_OFF = { needsKind: null, needsText: null, proposedDone: false, doneNote: null, waitingOn: null, markedBy: null } satisfies TaskPatch;
+/** Whether a mark says why its work stopped. */
+const saysWhy = (task: Pick<TaskRow, "needsKind" | "proposedDone" | "waitingOn">): boolean => Boolean(task.needsKind || task.proposedDone || task.waitingOn);
 /** A park off: nobody set it aside, and nothing came back from one. */
-const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, wokeAt: null } satisfies TaskPatch;
+const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, parkOver: null, wokeAt: null } satisfies TaskPatch;
+
+/** A standing as the mark that says it. */
+const marksOf = ({ stands, line }: TaskStanding): TaskMarksInput =>
+  stands === "person" ? { needsKind: "review", needsText: line } : stands === "others" ? { waitingOn: line } : { proposedDone: true, doneNote: line };
 
 export const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -95,6 +102,8 @@ export class Tasks {
   readonly #seen = new Map<string, Map<string, { place: TaskPlace; shown: string }>>();
   /** Tasks their person moved since the last look (`changes`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
+  /** What the closing message of a turn that is about to end was read to say (`standingRead`), until the turn has ended. */
+  readonly #read = new Map<string, TaskStanding>();
   /** Tasks moved since the last look by something that told their person itself (`changes`). */
   readonly #told = new Set<string>();
 
@@ -164,7 +173,7 @@ export class Tasks {
       ...(input.needsKind === null ? { needsKind: null, needsText: null } : {}),
     };
     const left = { ...task, ...off };
-    const stopped = left.proposedDone || left.waitingOn || left.needsKind;
+    const stopped = saysWhy(left);
     return Object.keys(off).length && task.markedBy && !stopped ? { ...off, markedBy: null } : off;
   }
 
@@ -173,11 +182,28 @@ export class Tasks {
    * too: what is at work is on its person's list (who may write in a finished task is `send_to_task`'s to say).
    */
   turnStarted(id: string): void {
+    this.#read.delete(id);
     const task = this.#store.get(id);
     if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
-    if (task.waitingOn || task.needsKind || task.proposedDone) this.#store.update(task.id, MARKS_OFF, this.#now());
+    // Of what it was stopped on, the park covers no more: if it stops on the same again, that is new.
+    if (saysWhy(task) || task.parkOver !== null) this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
+  }
+
+  /** Whether a task says nothing yet of why its session stops: no mark on it, open, and not set aside by its person. */
+  unsaid(id: string): boolean {
+    const task = this.#store.get(id);
+    return Boolean(task && !task.doneAt && !task.parkedAt && !saysWhy(task));
+  }
+
+  /**
+   * What a session's closing message says of whose move it is, when the session did not (extensions/task-standing.ts).
+   * It comes just before the turn is over: written on the task when it is (`turnEnded`). `undefined`: it holds no more.
+   */
+  standingRead(id: string, standing: TaskStanding | undefined): void {
+    if (standing) this.#read.set(id, standing);
+    else this.#read.delete(id);
   }
 
   /**
@@ -187,13 +213,18 @@ export class Tasks {
    * reviewers, the server seeing it merged) replaces it in turn, and the next turn clears it.
    * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
    * their message ends an older one: it holds, and the to-do comes back with it.
+   * With no such line and nothing else said, what its closing message was read to say (`standingRead`) is written the
+   * same way.
    */
-  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session", at = this.#now()): void {
+  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session"): void {
+    const read = this.#read.get(id);
+    this.#read.delete(id);
     const task = this.#store.get(id);
-    if (!todo || !task || task.doneAt) return;
+    const says = todo ? { stands: "person" as const, line: todo } : read && this.unsaid(id) ? read : undefined;
+    if (!says || !task || task.doneAt) return;
     const { parkedAt, parkUntil, parkNote } = task;
     const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
-    this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: todo }, by), ...saidLater }, at);
+    this.#store.update(id, { ...this.#marks(task, marksOf(says), by), ...saidLater }, this.#now());
     this.#changed();
   }
 
@@ -207,7 +238,7 @@ export class Tasks {
   prMerged(id: string, pr: number, note = `PR #${pr} merged`, followedUp = false): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || task.autoDonePr === pr) return undefined;
-    // The server's other to-do, a week without news (`stillWaiting`), keeps what it waits on: the merge answers that one.
+    // The server's other to-do, a week without news (`weekWithoutNews`), keeps what it waits on: the merge answers that one.
     const found = task.needsKind === "review" && task.markedBy === "server" && !task.waitingOn;
     if (task.parkedAt || task.wokeAt || followedUp || found) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
     if (task.needsKind === "input" || this.#facts(id).phase !== "idle") return undefined;
@@ -217,12 +248,12 @@ export class Tasks {
   }
 
   /**
-   * A task that waits on someone, and nothing came for a week: its person is asked, with that line as the to-do, rather
-   * than having it finished for them.
+   * Nothing came for a week on a task that waits on someone, or that never said why it stopped: its person is asked, with
+   * that line as the to-do, rather than having it finished for them.
    */
-  stillWaiting(id: string, text: string): void {
+  weekWithoutNews(id: string, text: string): void {
     const task = this.#store.get(id);
-    if (!task || task.doneAt || !task.waitingOn) return;
+    if (!task || task.doneAt) return;
     this.#changed();
     this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: text }, "server"), waitingOn: task.waitingOn }, this.#now());
   }
@@ -253,7 +284,7 @@ export class Tasks {
     return this.view(open);
   }
 
-  /** Set aside by its person until a time, with a line on why. A to-do on it stays and comes back with it. */
+  /** Set aside by its person until a time, with a line on why. A to-do on it, or what it is stopped on, stays and comes back with it. */
   park(id: string, until: number, note?: string): TaskView {
     const task = this.#need(id);
     if (task.doneAt) throw new Error("this task is done");
@@ -263,6 +294,7 @@ export class Tasks {
       parkedAt: this.#now(),
       parkUntil: until,
       parkNote: note?.trim() ? cutLine(note, NOTE_MAX) : null,
+      parkOver: parkedOver(this.view(task).status),
       wokeAt: null,
     };
     return this.view(this.#store.update(id, patch, this.#now())!);
@@ -299,9 +331,9 @@ export class Tasks {
     if (task && (task.parkedAt || task.wokeAt)) this.#parkEnds(id);
   }
 
-  /** Its session needs its person now (a question, a failure): a park does not hide that, and does not come back after. */
-  needsPerson(id: string): void {
-    if (this.#store.get(id)?.parkedAt) this.#parkEnds(id);
+  /** Its session needs its person now (a question, a failure): a park from before does not hide that, and does not come back after. */
+  needsPerson(id: string): TaskView | undefined {
+    return this.#store.get(id)?.parkedAt ? this.#parkEnds(id) : undefined;
   }
 
   /**

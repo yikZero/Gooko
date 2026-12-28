@@ -41,6 +41,7 @@ import { personLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
+import { briefWithPersonWords } from "../shared/person-words.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { withSessionFolders } from "./folders.ts";
@@ -517,6 +518,7 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
     intent: "peer" as const,
     sender: peer,
     details: { kind: "peer" as const, assistantId: peer.id, conversationId: peer.conversationId, name: peer.name },
+    said: request.said,
   };
   let error = "";
   for (let attempt = 0; attempt < 480; attempt += 1) {
@@ -555,7 +557,7 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
   ctx.noteTo(
     ownerId,
     id,
-    `Session "${request.title}" (${id}): its first message was not sent (${error || "waited too long"}); send it again:\n${cut(message, 1500)}`,
+    `Session "${request.title}" (${id}): its first message was not sent (${error || "waited too long"}); send it again:\n${cut(briefWithPersonWords(message, request.said), 1500)}`,
     {
       wake,
       urgent: true,
