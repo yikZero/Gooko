@@ -134,15 +134,21 @@ struct HomeSearchResults: View {
                 SearchHitRow(
                     title: AttributedString(live?.title ?? found.title),
                     line: projectTitle(live?.project ?? found.project) ?? live?.preview ?? found.preview,
-                    at: live?.updatedAt ?? found.updatedAt)
+                    at: live?.updatedAt ?? found.updatedAt,
+                    state: finished(found.id, kind: found.kind, archived: found.archived))
             case .message(let found):
                 SearchHitRow(
                     title: HighlightedSnippet.text(found.snippet, highlights: found.highlights),
-                    line: found.conversationTitle, at: found.timestampMs, titleLines: 2)
+                    line: found.conversationTitle, at: found.timestampMs,
+                    state: finished(found.conversationId, kind: found.conversationKind, archived: found.archived),
+                    titleLines: 2)
             case .entity(let found):
                 SearchHitRow(
                     title: AttributedString(found.title), line: found.subtitle ?? found.conversationTitle,
-                    at: found.timestampMs, url: found.url.flatMap(URL.init(string:)))
+                    at: found.timestampMs,
+                    state: found.prTone.map(SearchHitState.pr)
+                        ?? finished(found.conversationId, kind: found.conversationKind, archived: found.archived),
+                    url: found.url.flatMap(URL.init(string:)))
             }
         }
         .contextMenu {
@@ -175,17 +181,45 @@ struct HomeSearchResults: View {
         }
     }
 
+    /// A finished task: its folder was put away, or it is in the list and says so.
+    private func finished(_ id: String, kind: String, archived: Bool) -> SearchHitState? {
+        guard kind == "session" else { return nil }
+        return archived || appState.conversations.first { $0.id == id }?.doneAt != nil ? .done : nil
+    }
+
     private func projectTitle(_ id: String?) -> String? {
         guard let id else { return nil }
         return appState.projects.first { $0.id == id }?.title
     }
 }
 
-/// Anything found, set the same whatever its kind: what it is called and when, over one line of where it is from.
+/// Where what was found stands: a pull request, or the finished task it is or was found in.
+enum SearchHitState {
+    case done
+    case pr(PrTone)
+
+    var label: String {
+        switch self {
+        case .done: TaskText.word(.done, listName: "")
+        case .pr(let tone): tone.label
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .done: .secondary
+        case .pr(let tone): tone.color
+        }
+    }
+}
+
+/// Anything found, set the same whatever its kind: what it is called and when, over one line of where it is from and
+/// where it stands.
 struct SearchHitRow: View {
     let title: AttributedString
     let line: String?
     let at: Double
+    var state: SearchHitState?
     /// Two for words someone said, which are no name.
     var titleLines = 1
     /// A page on the web, which a button at the end of the second line opens.
@@ -215,6 +249,13 @@ struct SearchHitRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if let state {
+                    Text(state.label)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(state.color)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
                 if let url {
                     Button {
                         openURL(url)

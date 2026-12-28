@@ -237,6 +237,7 @@
 "home.context.notice" = "%@: %@";
 "home.project.empty" = "No tasks yet";
 "home.markRead" = "Mark as read";
+"home.markAllRead" = "Mark all as read";
 "home.openConversation" = "Open conversation";
 "home.copyTitle" = "Copy title";
 "home.empty.noMatches" = "No matches";

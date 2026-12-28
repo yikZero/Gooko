@@ -77,7 +77,8 @@ struct SearchView: View {
             scope: "all",
             kinds: search.kind?.hostKinds ?? HomeSearchKind.allHostKinds,
             includeArchived: true,
-            limit: 30
+            // A page of one kind has all of it: as many as the host gives.
+            limit: search.kind == nil ? 30 : 200
         )
         guard !Task.isCancelled else { return }
         response = result.response

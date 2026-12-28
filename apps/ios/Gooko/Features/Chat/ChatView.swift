@@ -15,18 +15,14 @@ public struct ChatView: View {
     @State var attachNotice: String?
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
-    @State private var sendError: String?
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
     @State private var stopError: String?
     /// Something asked for that could not be done, said for a moment at the top.
     @State private var notice: String?
-    /// For the composer's message (`sendSignature`), a quick prompt and "继续": each is sent on its own.
-    @State private var messageRetry = RetryKey()
-    /// How the composer's message was sent last: one whose answer was lost goes again the same way.
-    @State private var messageMode = SendMode.prompt
-    @State private var quickPromptRetry = RetryKey()
-    @State private var continueRetry = RetryKey()
-    @State private var answerRetry = RetryKey()
+    /// It is on screen: not under another page, nor in the tab that is not open, where it lives on.
+    @State private var isOnScreen = false
+    /// It has gone to where it opens; from then on the reader's place is kept.
+    @State private var hasOpened = false
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
     @State var scrollToBottomTick = 0
@@ -52,12 +48,10 @@ public struct ChatView: View {
     /// The search was asked for in the details: it opens when they are away.
     @State private var searchAfterDetail = false
     @State private var showDecisionSheet = false
-    @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
     /// The answers were sent and the card's sheet slides away.
     @State private var isDecisionSheetClosing = false
     @State private var inFlightDecisionCallId: String?
-    @State var queueEditor = ChatQueueEditor()
 
     @State private var sendHapticTick = 0
     @State private var warningHapticTick = 0
@@ -84,6 +78,13 @@ public struct ChatView: View {
 
     var viewModel: ConversationViewModel {
         appState.viewModel(for: conversationId)
+    }
+
+    var queueEditor: ChatQueueEditor { viewModel.queueEditor }
+
+    private var sendError: String? {
+        get { viewModel.sends.error }
+        nonmutating set { viewModel.sends.error = newValue }
     }
 
     /// The draft the composer shows: the conversation's, or the queued message's being edited.
@@ -537,8 +538,8 @@ public struct ChatView: View {
                         )
                         .modifier(
                             SharedContentReceiver(
-                                appState: appState, conversationId: conversationId, text: $draftText,
-                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing,
+                                appState: appState, conversationId: conversationId,
+                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing || !isOnScreen,
                                 attach: handlePickedFiles)
                         )
                         .task(
@@ -636,23 +637,20 @@ public struct ChatView: View {
                     showDecisionSheet = false
                     return
                 }
-                let newCallId = batch.callId
-                // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
-                if batch.keepsWorking && isInputFocused { return }
-                if !viewModel.anchorHasNewer && autoPresentedDecisionCallId != newCallId {
-                    autoPresentedDecisionCallId = newCallId
-                    isInputFocused = false
-                    showDecisionSheet = true
-                }
+                presentDecisions(batch)
+            }
+            .onAppear(perform: appeared)
+            .onDisappear {
+                isOnScreen = false
+                // Read by now. A message that did not go is in the draft again, and why stays with it.
+                if !appState.draftStore.hasDraft(for: conversationId) { sendError = nil }
             }
             .task(id: conversationId) {
-                if let seq = initialJumpSeq {
-                    appState.subscribe(conversation: conversationId)
+                // Again each time it comes back on screen.
+                if let seq = appState.openChat(conversationId, at: initialJumpSeq, isBack: hasOpened) {
                     await jumpToSeq(seq)
-                } else {
-                    appState.exitAnchorMode(conversation: conversationId)
-                    appState.subscribe(conversation: conversationId)
                 }
+                if !Task.isCancelled { hasOpened = true }
                 defer {
                     historyJumpTask?.cancel()
                     appState.unsubscribe(conversation: conversationId)
@@ -664,6 +662,8 @@ public struct ChatView: View {
                 if conversationInfo?.unread == true {
                     appState.markRead(conversation: conversationId)
                 }
+                // One that came while the page was not on screen.
+                if let batch = activePendingDecisions { presentDecisions(batch) }
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3600))
                 }
@@ -689,30 +689,53 @@ public struct ChatView: View {
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
             }
-            .onChange(of: viewModel.queuedMessages) { _, newQueue in
-                queueEditor.reconcile(
-                    queue: newQueue, appState: appState, conversationId: conversationId, draftText: $draftText,
-                    stagedAttachments: $stagedAttachments)
+            .onChange(of: viewModel.queuedMessages) {
+                if isOnScreen { reconcileQueueEdit() }
             }
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
             .onChange(of: isGenerating) { wasGenerating, nowGenerating in
-                if wasGenerating && !nowGenerating && viewModel.loaded {
+                if isOnScreen && wasGenerating && !nowGenerating && viewModel.loaded {
                     turnCompleteHapticTick += 1
                 }
             }
             .onChange(of: viewModel.pendingSecretRequest?.id) { oldId, newId in
-                if newId != nil && newId != oldId { attentionHapticTick += 1 }
+                if isOnScreen && newId != nil && newId != oldId { attentionHapticTick += 1 }
             }
             .onChange(of: activePendingDecisions?.callId) { oldId, newId in
-                if newId != nil && newId != oldId { attentionHapticTick += 1 }
+                if isOnScreen && newId != nil && newId != oldId { attentionHapticTick += 1 }
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: sendHapticTick)
             .sensoryFeedback(.warning, trigger: warningHapticTick)
             .sensoryFeedback(.error, trigger: errorHapticTick)
             .sensoryFeedback(.success, trigger: turnCompleteHapticTick)
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
+    }
+
+    /// The page comes on screen, for the first time or again: from under another page, or as its tab is opened. What it
+    /// shows of the draft may have been written on, or sent, from the other tab.
+    private func appeared() {
+        isOnScreen = true
+        draftText = appState.draftStore.current(draftText, for: composerKey)
+        stagedAttachments = appState.draftStore.attachments(for: composerKey)
+        reconcileQueueEdit()
+    }
+
+    private func reconcileQueueEdit() {
+        queueEditor.reconcile(
+            queue: viewModel.queuedMessages, appState: appState, conversationId: conversationId,
+            draftText: $draftText, stagedAttachments: $stagedAttachments)
+    }
+
+    /// The card comes up by itself, once.
+    private func presentDecisions(_ batch: PendingDecisionBatch) {
+        // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
+        if batch.keepsWorking && isInputFocused { return }
+        guard isOnScreen, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId else { return }
+        viewModel.presentedDecisionCallId = batch.callId
+        isInputFocused = false
+        showDecisionSheet = true
     }
 
     private func openHistory() {
@@ -785,12 +808,6 @@ public struct ChatView: View {
 
     // MARK: - Actions
 
-    /// `prompt`: while AI works it does what this person chose (`midTurn`).
-    private enum SendMode: String {
-        case prompt, steer
-        case followUp = "follow_up"
-    }
-
     func fail(_ reason: String) {
         sendError = reason
         errorHapticTick += 1
@@ -799,15 +816,15 @@ public struct ChatView: View {
     /// What is said is about a message, and the composer holds the one whose answer was lost: it goes again under its key.
     private var canRetrySend: Bool {
         stopError == nil
-            && messageRetry.key(
+            && viewModel.sends.message.key(
                 for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
     }
 
     private func retrySend() {
-        Task { await performSend(mode: messageMode) }
+        Task { await performSend(mode: viewModel.sends.messageMode) }
     }
 
-    private func performSend(mode: SendMode) async {
+    private func performSend(mode: ChatSendMode) async {
         let rawDraft = draftText
         let trimmed = rawDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
@@ -818,7 +835,7 @@ public struct ChatView: View {
 
         // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
         let signature = Self.sendSignature(rawDraft, files, quote)
-        let retryKey = messageRetry.key(for: signature)
+        let retryKey = viewModel.sends.message.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
         // the conversation compacts it is drawn waiting.
@@ -830,12 +847,12 @@ public struct ChatView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         isInputFocused = false
         isSending = true
-        messageMode = mode
+        viewModel.sends.messageMode = mode
         sendError = nil
         defer { isSending = false }
         // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
-        // move together now instead of again after the round trip. A failure puts it back through the draft store, so it
-        // is there even if the chat was left meanwhile.
+        // move together now instead of again after the round trip. A failure puts it back through the draft store,
+        // which the composer follows, so it is there even if the chat was left meanwhile.
         if showsAtOnce {
             viewModel.addSending(
                 key: key, text: trimmed, files: files, quote: quote, midTurn: mode == .prompt ? midTurn : mode.rawValue)
@@ -852,7 +869,10 @@ public struct ChatView: View {
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
-            store.setText(text, for: conversationId)
+            store.replaceText(text, for: conversationId)
+            // The store keeps only so much of a very long one; with a queued message open for editing, the composer
+            // shows the draft again once that ends.
+            if isOnScreen, !queueEditor.isEditing { draftText = text }
             if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
@@ -860,10 +880,6 @@ public struct ChatView: View {
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }
-            // With a queued message open for editing, the composer shows the draft again once that ends.
-            guard !queueEditor.isEditing else { return }
-            draftText = text
-            stagedAttachments = store.attachments(for: conversationId)
         }
 
         let optFileIds: [FileInputSpec]? =
@@ -876,7 +892,7 @@ public struct ChatView: View {
             }
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
-        messageRetry.settle(signature, key: key, result)
+        viewModel.sends.message.settle(signature, key: key, result)
         viewModel.removeSending(key: key)
         if let reason = result.failure {
             putBack()
@@ -890,17 +906,17 @@ public struct ChatView: View {
         guard !trimmed.isEmpty, !isSendingQuickPrompt else { return }
         isSendingQuickPrompt = true
         defer { isSendingQuickPrompt = false }
-        await sendAlone(trimmed, retry: $quickPromptRetry)
+        await sendAlone(trimmed, retry: \.quickPrompt)
     }
 
     /// Sends `message` without touching what the person is typing in the composer: a message from there that is still on
     /// its way does not hold it back.
-    private func sendAlone(_ message: String, retry: Binding<RetryKey>) async {
+    private func sendAlone(_ message: String, retry: WritableKeyPath<ChatSends, RetryKey>) async {
         let showsAtOnce = showsSendsAtOnce
         appState.exitAnchorMode(conversation: conversationId)
         sendError = nil
         let seq = viewModel.latestSeq
-        let retryKey = retry.wrappedValue.key(for: message, after: seq)
+        let retryKey = viewModel.sends[keyPath: retry].key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
         if showsAtOnce && retryKey == nil {
@@ -909,7 +925,7 @@ public struct ChatView: View {
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
-        retry.wrappedValue.settle(message, after: seq, key: key, result)
+        viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
         if let reason = result.failure { fail(reason) } else { sendHapticTick += 1 }
     }
@@ -923,7 +939,7 @@ public struct ChatView: View {
         guard !isSendingContinue else { return }
         isSendingContinue = true
         defer { isSendingContinue = false }
-        await sendAlone(L10n.t("common.continue"), retry: $continueRetry)
+        await sendAlone(L10n.t("common.continue"), retry: \.goOn)
     }
 
     private func decisionDraft(for callId: String) -> Binding<DecisionDraft> {
@@ -942,7 +958,7 @@ public struct ChatView: View {
         }
         // The same answers under the key they may have arrived with: the host takes them once.
         let signature = "\(request) \(answers)"
-        let retryKey = answerRetry.key(for: signature)
+        let retryKey = viewModel.sends.answer.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // An answer to a turn that runs is that turn's to take in: no message of its own.
         let startsTurn = viewModel.sendStartsTurn && !viewModel.anchorHasNewer
@@ -959,7 +975,7 @@ public struct ChatView: View {
             defer { isSending = false }
             let result = await appState.sendCommand(
                 conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
-            answerRetry.settle(signature, key: key, result)
+            viewModel.sends.answer.settle(signature, key: key, result)
             viewModel.removeSending(key: key)
             if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
             guard let reason = DecisionDraft.failure(of: result) else { return }

@@ -237,6 +237,7 @@
 "home.context.notice" = "%@：%@";
 "home.project.empty" = "暂无任务";
 "home.markRead" = "标为已读";
+"home.markAllRead" = "全部标为已读";
 "home.openConversation" = "打开对话";
 "home.copyTitle" = "复制标题";
 "home.empty.noMatches" = "暂无匹配结果";

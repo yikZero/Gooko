@@ -39,10 +39,10 @@ enum TaskText {
     }
 
     /// The line under a task's title: its word, its line or both, then until when it is set aside, when its follow-up
-    /// looks next, or how long it has waited for a command.
-    static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
+    /// looks next, or how long it has waited for a command. `heading`: the word its list says over all of its rows.
+    static func line(_ task: TaskInfo, listName: String, heading: TaskWord? = nil, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
-        let word = row.word.map { self.word($0, listName: listName) } ?? ""
+        let word = row.word.flatMap { $0 == heading ? nil : self.word($0, listName: listName) } ?? ""
         let line = row.line ?? ""
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
         let when =
@@ -120,7 +120,8 @@ struct TasksView: View {
             ForEach(sections, id: \.zone) { section in
                 Section {
                     TaskRows(
-                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false)
+                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        heading: section.zone == .news ? .reply : nil)
                 } header: {
                     gookoListHeader(TaskText.zoneTitle(section.zone))
                 }

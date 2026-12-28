@@ -463,7 +463,7 @@ public final class AppState {
                     return terms.allSatisfy { hay.contains($0) }
                 }
                 .sorted { $0.updatedAt > $1.updatedAt }
-                .prefix(10)
+                .prefix(limit)
                 .map { conv in
                     SearchConversationHit(
                         id: conv.id,

@@ -422,6 +422,10 @@ struct TaskTests {
             #expect(line(TaskRowText(word: .checks)) == "Waiting for checks")
             #expect(line(TaskRowText(line: "A or B?")) == "A or B?")
             #expect(line(TaskRowText()) == "")
+            // Under a heading that says the word, the rows do not say it again.
+            let replied = task("t", .yours, row: TaskRowText(word: .reply))
+            #expect(TaskText.line(replied, listName: "Pip", heading: .reply, now: now) == "")
+            #expect(TaskText.line(replied, listName: "Pip", now: now) == TaskText.word(.reply, listName: "Pip"))
             // A word this version does not know leaves the line as it is.
             #expect(line(TaskRowText(word: .unknown, line: "A or B?")) == "A or B?")
             let held = TaskRowText(line: "Dana: the numbers", until: nowMs + 2 * 3_600_000)

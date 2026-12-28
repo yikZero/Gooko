@@ -146,6 +146,8 @@ struct TaskRows: View {
     /// Where a row is filed (a project, an assistant), which it says when there is nothing else to say of it.
     var filed: (TaskInfo) -> String? = { _ in nil }
     var marked = true
+    /// What the heading over them says already, and no row again.
+    var heading: TaskWord?
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
@@ -185,7 +187,7 @@ struct TaskRows: View {
     }
 
     private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
-        let line = TaskText.line(task, listName: appState.taskListName(task.list), now: now)
+        let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
         return TaskRow(task: task, line: line.isEmpty ? filed(task) ?? "" : line, marked: marked)
     }
 
