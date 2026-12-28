@@ -56,7 +56,6 @@ export const mediaStyles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
     transitionProperty: "background-color, color",
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",

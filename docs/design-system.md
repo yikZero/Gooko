@@ -231,8 +231,9 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
 - On iOS, SF Symbols follow the weight and size of the font they are given: set the text's own font on them, not a size
   and weight by hand. Outlines there too; `.fill` for what is selected or a state, as the system's own controls have it.
 
-Every number that changes or lines up with others (times, counts,
-costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Code and paths use `typography.mono`.
+A number that runs while it is looked at (a timer, a percentage) or stands in a column with others (times, costs, line
+numbers) uses `fontVariantNumeric: "tabular-nums"`. One on its own does not (a count, a version, a size, `#123`): every
+digit as wide as the widest leaves gaps around a 1. Code and paths use `typography.mono`.
 
 ## 5. Motion
 

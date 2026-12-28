@@ -29,7 +29,6 @@ const styles = stylex.create({
     fontWeight: 400,
     lineHeight: lineHeight.small,
     whiteSpace: "nowrap",
-    fontVariantNumeric: "tabular-nums",
   },
   // The amber is too light for text (about 2.9:1 on white): the dot carries it, the words are full ink.
   warnText: {

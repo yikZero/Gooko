@@ -143,7 +143,6 @@ export const settingsStyles = stylex.create({
     userSelect: "text",
     fontWeight: 400,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   labelDesc: {
     fontSize: fontSize.small,

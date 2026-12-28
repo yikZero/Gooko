@@ -310,7 +310,6 @@ const styles = stylex.create({
     // On the line of the title.
     lineHeight: lineHeight.body,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   reason: {
     margin: 0,

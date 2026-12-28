@@ -103,7 +103,6 @@ export const styles = stylex.create({
     lineHeight: lineHeight.small,
     fontWeight: 400,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   back: {
     flexShrink: 0,
@@ -515,7 +514,6 @@ export const styles = stylex.create({
     lineHeight: lineHeight.small,
     fontWeight: 400,
     color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
   },
   folderMeta: {
     display: "flex",

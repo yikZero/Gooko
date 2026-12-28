@@ -87,7 +87,6 @@ export const lightboxStyles = stylex.create({
   captionNote: {
     flexShrink: 0,
     color: "rgba(255, 255, 255, 0.52)",
-    fontVariantNumeric: "tabular-nums",
   },
   close: {
     position: "fixed",

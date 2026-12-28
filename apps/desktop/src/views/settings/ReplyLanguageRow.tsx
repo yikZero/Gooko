@@ -8,6 +8,11 @@ import { settingsStyles } from "./settings.styles.ts";
 import { replyLanguageChoices } from "./settingsRules.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
+const styles = stylex.create({
+  // Clear of the words under the field before it.
+  apart: { marginTop: 24 },
+});
+
 export function ReplyLanguageRow({ controller }: { controller: SettingsSnapshotController }) {
   const t = useT();
   const { snapshot, enqueuePatch, patchServer } = controller;
@@ -34,11 +39,10 @@ export function ReplyLanguageRow({ controller }: { controller: SettingsSnapshotC
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.replyLanguage")}>
+    <section {...stylex.props(settingsStyles.card, styles.apart)} aria-label={t("settings.replyLanguage")}>
       <div {...stylex.props(settingsStyles.row)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.replyLanguage")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.replyLanguageHint")}</small>
         </span>
         <Select
           xstyle={settingsStyles.field}

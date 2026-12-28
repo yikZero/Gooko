@@ -16,7 +16,6 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
     color: colors.muted,
   },
   open: { color: colors.ok },
