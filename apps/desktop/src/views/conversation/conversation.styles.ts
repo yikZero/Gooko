@@ -15,6 +15,7 @@ const fadeIn = stylex.keyframes({
   },
 });
 
+const fadeBack = stylex.keyframes({ to: { opacity: 0.6 } });
 const jumpFade = stylex.keyframes({ "0%, 35%": { opacity: 1 }, "100%": { opacity: 0 } });
 
 /** Room above the first message in the scroll container. */
@@ -150,6 +151,13 @@ export const conversationStyles = stylex.create({
   },
   msgPending: {
     opacity: 0.6,
+  },
+  // Most are read before this begins, and then nothing about them changes.
+  msgUnread: {
+    animationName: fadeBack,
+    animationDuration: "240ms",
+    animationDelay: "1.5s",
+    animationFillMode: "forwards",
   },
   msgPendingNote: {
     alignSelf: "flex-end",

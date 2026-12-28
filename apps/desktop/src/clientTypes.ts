@@ -35,6 +35,7 @@ export type {
   ProjectInfo,
   QueuedMessage,
   QueuedSender,
+  QueueMode,
   ScheduleDelivery,
   ScheduleInfo,
   ScheduleRunInfo,

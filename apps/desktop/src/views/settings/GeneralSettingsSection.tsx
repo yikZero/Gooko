@@ -1,13 +1,17 @@
-// Settings → General: local preferences on this computer — Appearance and Interaction. About you, reply language, and
-// Memory live under Profile and Memory & tasks; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
+// Settings → General: Appearance and Interaction, preferences on this computer except for how messages wait while the AI
+// works, which is the person's on all their devices. About you, reply language, and Memory live under Profile and
+// Memory & tasks; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
 
 import * as stylex from "@stylexjs/stylex";
 import { useId, useState } from "react";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
-import type { GookoClient } from "../../client.ts";
+import { toast } from "@/components/ui/Toaster";
+import { type GookoClient, type QueueMode, useClient } from "../../client.ts";
 import { LanguageSelect } from "../../components/LanguageSelect.tsx";
 import { useT } from "../../i18n.ts";
 import { setLinkPreviews, useLinkPreviews } from "../../linkPreviews.ts";
+import { errorText } from "../../requestError.ts";
 import { applyPointer, POINTER_KEY, setThemeMode, useThemeMode } from "../../theme.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { SetupChecklist, useRemainingSetupSteps } from "./SetupChecklist.tsx";
@@ -28,10 +32,10 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
 
   return (
     <>
-      <SettingsPageHeader title={t("settings.general")} description={hasChecklist ? undefined : t("settings.generalSub")} />
+      <SettingsPageHeader title={t("settings.general")} />
       <SetupChecklist client={client} />
 
-      <SettingsSectionHeader title={t("settings.appearanceSection")} description={hasChecklist ? t("settings.generalSub") : undefined} first={!hasChecklist} />
+      <SettingsSectionHeader title={t("settings.appearanceSection")} first={!hasChecklist} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.appearanceSection")}>
         <div {...stylex.props(settingsStyles.row, styles.themeRow)}>
           <span {...stylex.props(settingsStyles.label)}>
@@ -51,7 +55,8 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
 
       <SettingsSectionHeader title={t("settings.interactionSection")} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.interactionSection")}>
-        <div {...stylex.props(settingsStyles.row)}>
+        <MidTurnRow client={client} />
+        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
             <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
@@ -78,6 +83,46 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
         </div>
       </section>
     </>
+  );
+}
+
+/** Whether what is sent while the AI works joins in or waits. Kept on the server: a reply from a notification follows it too. */
+function MidTurnRow({ client }: GeneralSettingsSectionProps) {
+  const t = useT();
+  const saved = useClient(client, () => client.midTurn);
+  const canChoose = useClient(client, () => client.selfInfo?.midTurn !== undefined);
+  // What was just picked, while it is being saved.
+  const [picked, setPicked] = useState<QueueMode>();
+  const save = async (midTurn: QueueMode) => {
+    setPicked(midTurn);
+    try {
+      await client.request("settings.update", { midTurn });
+    } catch (reason) {
+      toast.error(errorText(reason));
+    } finally {
+      setPicked(undefined);
+    }
+  };
+  return (
+    <div {...stylex.props(settingsStyles.row)}>
+      <span {...stylex.props(settingsStyles.label)}>
+        <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.midTurn")}</b>
+        <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.midTurnHint")}</small>
+      </span>
+      <span {...stylex.props(settingsStyles.control)}>
+        <SegmentedControl<QueueMode>
+          aria-label={t("settings.midTurn")}
+          size="sm"
+          value={picked ?? saved}
+          disabled={!canChoose || picked !== undefined}
+          options={[
+            { value: "steer", label: t("settings.midTurnSteer") },
+            { value: "follow_up", label: t("composer.queue") },
+          ]}
+          onChange={(next) => void save(next)}
+        />
+      </span>
+    </div>
   );
 }
 

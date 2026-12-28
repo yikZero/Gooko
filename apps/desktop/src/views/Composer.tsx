@@ -23,7 +23,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
 import { isOversizedImage } from "../../../../src/shared/file-preview.ts";
 import { NO_LIMITS, reportsProgress, sortIncoming } from "../attachments.ts";
-import type { FileObject, GookoClient, MessageQuote, QueuedMessage } from "../client.ts";
+import type { FileObject, GookoClient, MessageQuote, QueuedMessage, QueueMode } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
@@ -69,6 +69,8 @@ export interface ComposerProps {
   draftKey: string;
   placeholder?: string;
   running?: boolean;
+  /** Where a message sent meanwhile waits: for the turn's next step, or for its end. */
+  midTurn?: QueueMode;
   /** The running turn stands still on a question: a message goes to it at once, in place of the answer, and does not queue. */
   questionWaits?: boolean;
   /** Stop applies though no turn runs (a compaction, a message on its way): once nothing of this composer's is sending,
@@ -135,6 +137,7 @@ export const Composer = memo(function Composer({
   draftKey,
   placeholder,
   running,
+  midTurn = "follow_up",
   questionWaits,
   stoppable,
   disabled,
@@ -170,7 +173,8 @@ export const Composer = memo(function Composer({
   textRef.current = text;
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const queues = Boolean(running && !questionWaits);
+  const waits = Boolean(running && !questionWaits);
+  const queues = waits && midTurn === "follow_up";
   const showStop = running || (Boolean(stoppable) && !busy);
   const [previewLightbox, setPreviewLightbox] = useState<{ items: readonly LightboxImage[]; activeId: string } | null>(null);
   const [editItems, setEditItems] = useState<DraftAttachment[]>([]);
@@ -500,7 +504,7 @@ export const Composer = memo(function Composer({
   const hasPayload = Boolean(textToSend(text)) || readyFiles.length > 0;
   const filesPending = uploadingCount > 0 || failedCount > 0;
   const actions = composerActions({
-    running: queues,
+    queues,
     stoppable: showStop && Boolean(onStop),
     busy,
     hasPayload,
@@ -604,17 +608,20 @@ export const Composer = memo(function Composer({
     return true;
   };
 
-  const onEnter = ({ steer }: { readonly steer: boolean }) => {
+  /** `other`: with ⌘, Ctrl or ⌥. While a turn runs the message waits the way this person did not choose as theirs. */
+  const onEnter = ({ other }: { readonly other: boolean }) => {
     if (isEditingQueue) {
       void saveEdit();
       return;
     }
-    // Default while AI is running: queue (follow_up); Cmd/Ctrl+Enter: urgent steer (插话). Option+Enter still works.
-    void submit(running ? (steer ? "steer" : "follow_up") : "prompt");
+    void submit(running && other ? (midTurn === "steer" ? "follow_up" : "steer") : "prompt");
   };
 
-  // While messages queue the placeholder names both ways to send, with the shortcut drawn as a key chip.
-  const runningHint = queues && !isEditingQueue && placeholder === undefined ? t("composer.placeholderRunning", { keys: "\0" }).split("\0") : null;
+  // While a turn runs the placeholder names both ways to send, with the shortcut drawn as a key chip.
+  const runningHint =
+    waits && !isEditingQueue && placeholder === undefined
+      ? t(queues ? "composer.placeholderQueues" : "composer.placeholderSteers", { keys: "\0" }).split("\0")
+      : null;
 
   const openAttachmentLightbox = (clickedId: string) => {
     const gallery: LightboxImage[] = items.flatMap((it) => {
@@ -752,7 +759,7 @@ export const Composer = memo(function Composer({
                       )}
                       disabled={!canSend}
                       aria-busy={busy || undefined}
-                      onClick={() => void submit(running ? "follow_up" : "prompt")}
+                      onClick={() => void submit("prompt")}
                       aria-label={busy ? t("composer.sending") : queues ? t("composer.queue") : t("composer.send")}
                     >
                       <BusyIcon icon={IconArrowUp} busy={busy} xstyle={composerStyles.sendBusySpinner} />

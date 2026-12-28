@@ -18,6 +18,7 @@ import "./pictures.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
+import { steeringScenarios } from "./steering.ts";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -711,6 +712,27 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
   ...controlScenarios({ root, client, sleep, truthy, atMost }),
   ...rhythmScenarios({ mount, atMost }),
+  ...steeringScenarios({
+    history: LAB.history,
+    turn: LAB.turn,
+    working: WORKING,
+    mount,
+    sendEcho,
+    apply,
+    setView: (change) => setView(change),
+    setSteers: (items) => setSteers(items),
+    clearSending: () => setSending([]),
+    scrollToBottom: () => convRef.current?.scrollToBottom(),
+    snap,
+    sleep,
+    frame: raf,
+    box,
+    row,
+    topOf,
+    truthy,
+    atMost,
+    hold: HOLD,
+  }),
   ...leavingScenarios({
     open: () => mount(LAB.history),
     lastReply: () => replyIn(lastRow(), boxTop),
