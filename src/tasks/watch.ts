@@ -2,8 +2,8 @@
 // stores it; what this does is the few things that have to happen at a moment: the marks of the last stop go when a new
 // turn begins, the to-do line a turn ends on is written as one, a merged pull request finishes a task, a
 // park ends when its time comes or its task needs its person, a task that newly needs its person is notified once, and
-// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished (or
-// asked about, when it waits on someone), and a finished one's folder is put away.
+// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished
+// when it is ready and asked about otherwise, and a finished one's folder is put away.
 
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
@@ -369,13 +369,16 @@ export class TaskWatch {
         const note = say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`);
         this.tasks.prMerged(id, pr.number, note, this.#store.tasks.followedUp(id));
       }
-      // A week with nothing moving on a task finishes it for its person: silently, since finishing deletes nothing and
-      // writing in it takes it up again. One that waits on someone is asked about instead.
+      // A week with nothing moving on a task that is ready finishes it for its person: silently, since finishing deletes
+      // nothing and writing in it takes it up again. Any other is asked about instead.
       for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
         if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
         else {
-          const ask = say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`);
-          this.tasks.stillWaiting(task.id, ask);
+          const language = clientUiLanguage(this.#store, userId);
+          const ask = task.waitingOn
+            ? say(language, `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`)
+            : say(language, "A week without news. Is it done?", "一周没有动静，可以完成了吗？");
+          this.tasks.weekWithoutNews(task.id, ask);
           // What its session last reported to its assistant was told a week ago; this is new.
           this.#reported.delete(task.id);
         }
