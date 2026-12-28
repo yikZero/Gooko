@@ -266,3 +266,28 @@ test("a task whose time came takes a message, but none beside an open approval, 
     cleanup();
   }
 });
+
+test("an iPhone offers a message on a question, but not on an approval, which the message would put away", async () => {
+  const { home, store, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
+  try {
+    const row = store.conversation(ASSISTANT)!;
+    const ask = async (id: string, question: object) => {
+      store.attention.open({ id, conversationId: ASSISTANT, kind: "question", payload: { callId: id, questions: normalizeAskQuestions(id, [question]) } });
+      notifyPushForInTurnAsk({ home, store, push, row, callId: id });
+      await settle();
+    };
+    await ask("ask-1", { question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] });
+    await ask("ask-2", { question: "Delete the branch?", kind: "approval" });
+    assert.deepEqual(
+      alerts.map(({ body, takesMessage }) => [body, takesMessage]),
+      [
+        ["Which branch?", true],
+        ["Delete the branch?", false],
+      ],
+    );
+  } finally {
+    close();
+    cleanup();
+  }
+});

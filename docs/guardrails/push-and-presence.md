@@ -101,10 +101,10 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   arrived although no answer came: it is asked about again under its key, after a restart too, and only the server's
   refusal makes it unsent. It goes in the input box behind the draft the server has now (`apps/desktop/src/replyPlacing.ts`),
   so it covers nothing written on another device. A Mac without a server takes none, and forgets all when it is paired.
-- **I15a What can be sent from a Mac's notification is the server's decision** (`pushEvent` in `src/push/notice.ts`; an
-  iPhone offers a message on every one but the inbox's): a message, or the answer to a card of one question with choices
-  when the notification says that question. An approval, a server update, a secret, a confirmation the server asks for
-  (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. So does whatever else is told of
+- **I15a What can be sent from a notification is the server's decision** (`pushEvent` in `src/push/notice.ts`): a message,
+  or the answer to a card of one question with choices when the notification says that question. An iPhone only learns
+  whether anything can (`opensOnly`), and takes a message for such a question too. An approval, a server update, a secret,
+  a confirmation the server asks for (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. So does whatever else is told of
   a conversation with an open card (a task whose time came, a routine's result): a message would put the card away unread.
   The answer goes as an `answer` to that card, so one that was answered elsewhere is refused, not sent as a message. macOS
   shows only two buttons on a banner: a question with more choices names them and takes the answer in writing.
