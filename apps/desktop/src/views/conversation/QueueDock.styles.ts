@@ -3,21 +3,13 @@ import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 
 export const queueDockStyles = stylex.create({
-  // Rows on the composer's gray shelf (`composerStyles.shelf`), which gives the room around them.
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+  // Over the rows, a little lower than one. While editing the title takes the rows' place, and keeps a row's height
+  // (`composerStyles.shelfRow`), so opening a message that waits alone moves nothing.
+  headerOverRows: {
     minHeight: controlHeight.md,
-    paddingLeft: 16,
-    paddingRight: 10,
-  },
-  // In the place of the rows: as tall as one, so opening a message that waits alone moves nothing.
-  headerEditing: {
-    minHeight: controlHeight.lg,
   },
   headerTitle: {
+    flexGrow: 1,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
@@ -26,6 +18,8 @@ export const queueDockStyles = stylex.create({
   list: {
     display: "flex",
     flexDirection: "column",
+    // Out to the shelf's edges, so that its scroll bar stands beside the rows.
+    marginInline: -6,
     paddingInline: 6,
     maxHeight: 216,
     overflowY: "auto",
@@ -33,14 +27,6 @@ export const queueDockStyles = stylex.create({
   },
   row: {
     position: "relative",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    flexShrink: 0,
-    height: controlHeight.lg,
-    // As much to the right of a button as over and under it.
-    paddingLeft: 10,
-    paddingRight: 4,
     borderRadius: radii.md,
   },
   rowOwn: {

@@ -10,7 +10,7 @@ import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { XStyle } from "@/components/ui/sx";
 import { IconBubble2 } from "@/icons/central";
-import { colors, controlHeight, fontSize, lineHeight } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
@@ -20,16 +20,8 @@ import { reopenSetup } from "../views/setup/setupSteps.ts";
 import { useGookoIdentity } from "./GookoIdentity.tsx";
 
 const styles = stylex.create({
-  // A row of the composer's shelf (`composerStyles.shelf`).
-  row: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    minHeight: controlHeight.lg,
-    paddingLeft: 16,
-    paddingRight: 10,
-  },
+  // The room around it is its place's to say (`xstyle`).
+  row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
   text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.ink },
 });
 

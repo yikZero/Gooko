@@ -163,9 +163,10 @@ small 12/16, code 12/20, body 13/20, title 14/20, input 14/22 (what the person w
 list) is the `--gooko-prose-…` values at the top of `styles/markdown.css`, on the steps below. A denser text, as in a panel
 or a hover card, sets some of them again and repeats no rules.
 A conversation, what is docked under it and the composer share one column of 680 px (`layout.columnInset`).
-The gray shelf on the composer (`composerStyles.shelf`: what waits to be sent, no account to answer with) holds rows of
-32 px (`controlHeight.lg`) in `body`, 6 px from its edges, with 24 px buttons. Their words start 16 px in, as the words
-in the box do from its own edge, and no icon stands before a person's own. A title is over them only when there is more than one.
+The gray shelf on the composer (`composerStyles.shelf`: what waits to be sent, no account to answer with) holds rows
+(`composerStyles.shelfRow`) of 32 px in `body`, 6 px from its edges, with 24 px buttons. Their words start 16 px in, as
+the words in the box do from its own edge, and no icon stands before a person's own. A title is over them only when there
+is more than one.
 
 **The room between the parts of a conversation** is their parent's to say, so it adds up once: `rhythm.ts` between
 messages, the `gap` of `msgAssistant` inside a reply. A part (`NotesLine`, `TurnProcess`, `TurnEndLine`, `MessageCopy`,

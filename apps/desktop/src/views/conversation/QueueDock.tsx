@@ -10,10 +10,11 @@ import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPencil, Ico
 import type { QueuedMessage } from "../../client.ts";
 import { FileMark } from "../../components/LinkBrandIcon.tsx";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
-import { useT } from "../../i18n.ts";
+import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { moveQueueId } from "../../queueOrder.ts";
 import { rowHoverMarker } from "../../theme/markers.stylex.ts";
+import { composerStyles } from "../Composer.styles.ts";
 import { queueDockStyles as styles } from "./QueueDock.styles.ts";
 import { triggerWords } from "./triggerWords.ts";
 
@@ -46,7 +47,7 @@ function Brings({ mark, title, more = 0, children }: { mark: ReactNode; title?: 
 }
 
 /** The words of a queued message, or what stands for them when it has none. */
-function queuedWords(item: QueuedMessage, t: ReturnType<typeof useT>): string {
+function queuedWords(item: QueuedMessage, t: Translate): string {
   if (item.trigger) return triggerWords([item.trigger.line], t);
   const files = item.files?.length ?? 0;
   return item.text || (files > 0 ? t("queue.attachments", { count: files }) : t("queue.emptyText"));
@@ -72,7 +73,7 @@ function BringsFile({ item }: { item: QueuedMessage }) {
 function FixedRow({ item, status }: { item: QueuedMessage; status?: string }) {
   const t = useT();
   return (
-    <div {...stylex.props(styles.row)}>
+    <div {...stylex.props(composerStyles.shelfRow, styles.row)}>
       {item.sender?.kind === "assistant" && <SenderAvatar sender={item.sender} size={20} />}
       <span {...stylex.props(styles.text, styles.textQuiet)}>{queuedWords(item, t)}</span>
       <BringsFile item={item} />
@@ -109,7 +110,13 @@ export const QueueDock = memo(function QueueDock({
   // Only items without a sender tag belong to the person: drag-reorder, edit, delete, steer-now, and clear-all apply only to them.
   const ownItems = queue.filter((item) => !item.sender);
   const ids = ownItems.map((item) => item.id);
-  const canReorder = ownItems.length >= 2 && !busyItemId;
+  const several = ownItems.length > 1;
+  const endDrag = () => {
+    setDragId(null);
+    setDropSlot(null);
+  };
+  // The message being dragged was sent, or is alone now: its handle is gone, and `dragend` with it.
+  if (dragId !== null && !(several && ids.includes(dragId))) endDrag();
 
   const slotAt = (clientY: number): number => {
     const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-queue-row]") ?? []);
@@ -118,10 +125,6 @@ export const QueueDock = memo(function QueueDock({
       return clientY < rect.top + rect.height / 2;
     });
     return idx === -1 ? rows.length : idx;
-  };
-  const endDrag = () => {
-    setDragId(null);
-    setDropSlot(null);
   };
   const commit = (id: string, slot: number) => {
     const next = moveQueueId(ids, id, slot);
@@ -140,7 +143,7 @@ export const QueueDock = memo(function QueueDock({
     endDrag();
   };
   const onHandleKey = (e: KeyboardEvent, ownIdx: number) => {
-    if (!canReorder || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     e.preventDefault();
     const slot = e.key === "ArrowUp" ? ownIdx - 1 : ownIdx + 2;
     if (slot >= 0 && slot <= ids.length) commit(ids[ownIdx]!, slot);
@@ -151,9 +154,9 @@ export const QueueDock = memo(function QueueDock({
   return (
     <section aria-label={t("queue.regionLabel")}>
       {(editingId || count > 1) && (
-        <div {...stylex.props(styles.header, Boolean(editingId) && styles.headerEditing)}>
+        <div {...stylex.props(composerStyles.shelfRow, !editingId && styles.headerOverRows)}>
           <span {...stylex.props(styles.headerTitle)}>{editingId ? t("queue.editingTitle") : t("queue.title", { count })}</span>
-          {onClearAll && !editingId && ownItems.length > 1 && (
+          {onClearAll && !editingId && several && (
             <IconButton size="sm" iconSize={14} icon={IconCrossMedium} label={t("queue.clearAll")} disabled={Boolean(busyItemId)} onClick={onClearAll} />
           )}
         </div>
@@ -171,6 +174,7 @@ export const QueueDock = memo(function QueueDock({
               data-queue-row=""
               {...stylex.props(
                 rowHoverMarker,
+                composerStyles.shelfRow,
                 styles.row,
                 styles.rowOwn,
                 dragId === item.id && styles.rowDragging,
@@ -202,15 +206,15 @@ export const QueueDock = memo(function QueueDock({
                   disabled={isBusy}
                   onClick={() => onSteerNow(item)}
                 />
-                {ownItems.length > 1 && (
+                {several && (
                   <IconButton
                     size="sm"
                     iconSize={14}
                     icon={IconDotGrid2x3}
                     label={t("queue.dragHandle")}
                     xstyle={styles.handle}
-                    aria-disabled={!canReorder || undefined}
-                    draggable={canReorder}
+                    disabled={Boolean(busyItemId)}
+                    draggable={!busyItemId}
                     onKeyDown={(e) => onHandleKey(e, ownIdx)}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
