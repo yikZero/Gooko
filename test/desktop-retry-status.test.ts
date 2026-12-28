@@ -14,7 +14,7 @@ test("desktop restores retry from a reconnect snapshot and clears it on the next
       else Reflect.deleteProperty(globalThis, name);
     });
   };
-  setGlobal("document", { documentElement: {} });
+  setGlobal("document", { documentElement: { dataset: {} } });
   setGlobal("localStorage", { getItem: () => "en" });
   setGlobal("window", {
     addEventListener: () => {},
