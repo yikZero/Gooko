@@ -5,7 +5,7 @@ import SwiftUI
 struct ChatLoadingSkeletonView: View {
     var body: some View {
         GeometryReader { geo in
-            let w = max(0, geo.size.width - 32)
+            let w = max(0, geo.size.width - 2 * PageMetrics.margin)
             VStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Spacer(minLength: 0)
@@ -26,7 +26,7 @@ struct ChatLoadingSkeletonView: View {
                 }
                 Spacer()
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, PageMetrics.margin)
             .padding(.top, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

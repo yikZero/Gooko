@@ -260,7 +260,7 @@ public struct ChatView: View {
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.regular, in: .capsule)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, PageMetrics.margin)
                         .padding(.top, 8)
                         .motionTransition(.move(edge: .top).combined(with: .opacity))
                         .task(id: error) {
@@ -411,7 +411,7 @@ public struct ChatView: View {
                         running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
                     if !viewModel.unsent.isEmpty {
                         unsentBanner
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, PageMetrics.margin)
                     }
                     if let failure = stopError ?? sendError {
                         ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
@@ -452,7 +452,7 @@ public struct ChatView: View {
                         }
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .capsule)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, PageMetrics.margin)
                     }
 
                     if !isReadOnly {

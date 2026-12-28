@@ -34,7 +34,9 @@ struct HomeShellView: View {
                 if appState.connectionStatus.isTerminalError {
                     Section {
                         connectionBanner
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
+                            .listRowInsets(
+                                EdgeInsets(top: 6, leading: PageMetrics.margin, bottom: 8, trailing: PageMetrics.margin)
+                            )
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
@@ -257,7 +259,7 @@ struct AssistantRow: View {
 
     /// In the bar of its chat too (`ChatAssistantTitle`).
     static let pictureSize: CGFloat = 54
-    static let insets = EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
+    static let insets = EdgeInsets(top: 10, leading: PageMetrics.margin, bottom: 10, trailing: PageMetrics.margin)
 
     var body: some View {
         HStack(spacing: 14) {

@@ -56,7 +56,7 @@ struct ChatSecretRequestCard: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PageMetrics.margin)
     }
 
     private var headerRow: some View {

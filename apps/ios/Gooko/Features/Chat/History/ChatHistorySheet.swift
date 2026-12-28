@@ -110,7 +110,7 @@ struct ChatHistorySheet: View {
                 note(L10n.t("chat.history.offlineResults"))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PageMetrics.margin)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.systemBackground))

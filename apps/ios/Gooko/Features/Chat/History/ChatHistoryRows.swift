@@ -121,7 +121,7 @@ struct ChatHistoryMediaGrid: View {
                         .font(GookoFont.metaMedium)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, PageMetrics.margin)
                         .padding(.top, 14)
                         .padding(.bottom, 6)
                 }

@@ -16,7 +16,7 @@ struct ChatNoticeToast: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PageMetrics.margin)
         .padding(.top, 8)
         .motionTransition(.move(edge: .top).combined(with: .opacity))
         .task(id: message) {
@@ -79,7 +79,7 @@ public struct ChatQueueDockView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
-            .padding(.horizontal, 16)
+            .padding(.horizontal, PageMetrics.margin)
         }
     }
 

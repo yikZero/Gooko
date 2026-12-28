@@ -3,7 +3,7 @@ import UIKit
 
 /// Sizes shared by the chat list's layout and cells (one place, so layout math and drawing agree).
 enum ChatMetrics {
-    static let sideInset: CGFloat = 16
+    static let sideInset = PageMetrics.margin
     static let headingLineSpacing: CGFloat = 3
     static let quoteIndent: CGFloat = 14
     static let listIndent: CGFloat = 20

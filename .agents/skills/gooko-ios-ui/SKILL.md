@@ -70,7 +70,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   neighboring chips never jump sideways).
 - Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
   double-dimming).
-- Alignment axis: section headings, home avatars, rows and the composer start and end `16pt` from the screen's edges:
+- Alignment axis: section headings, home avatars, rows, messages and the composer start and end `PageMetrics.margin` (20pt) from the
+  screen's edges, the bar's own buttons where the system puts them:
   nothing stands left of a title. A row's mark (`RowMarkView`), count or value is at its end, in one column down the list;
   a task's mark stands before its title (`ListRowMark`), in the column where a project has its icon (`ListRowIcon`).
 - Lists have no cards: `.gookoList()` with `.gookoLinedRow()` for tasks and projects, a hairline under each from where its

@@ -31,7 +31,7 @@ struct ChatJobsPill: View {
             .buttonStyle(.plain)
             .padding(.vertical, -7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, PageMetrics.margin)
             .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
             .sheet(isPresented: $showJobs) {
                 ChatJobsSheet(appState: appState, conversationId: conversationId)

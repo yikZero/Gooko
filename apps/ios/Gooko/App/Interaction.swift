@@ -87,6 +87,11 @@ func gookoSectionHeader(_ title: String) -> some View {
         .textCase(nil)
 }
 
+enum PageMetrics {
+    /// From the sides of the screen to what is on a page: lists, a chat's messages, its composer.
+    nonisolated static let margin: CGFloat = 20
+}
+
 /// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike, and
 /// groups set apart by the space over their header. Tasks and projects stand behind a mark or an icon, all in one column,
 /// with a hairline under each from where its words begin (`gookoLinedRow`).
@@ -99,7 +104,7 @@ enum GookoList {
     /// Above and below the words of a row with a line under it.
     static let linedPadding: CGFloat = 13
     /// The system adds 22 of its own over a header.
-    static let headerInsets = EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16)
+    static let headerInsets = EdgeInsets(top: 6, leading: PageMetrics.margin, bottom: 2, trailing: PageMetrics.margin)
 }
 
 extension View {
@@ -116,7 +121,9 @@ extension View {
         frame(minHeight: GookoList.rowMinHeight - 2 * GookoList.rowPadding)
             .navigationLinkIndicatorVisibility(.hidden)
             .listRowInsets(
-                EdgeInsets(top: GookoList.rowPadding, leading: 16, bottom: GookoList.rowPadding, trailing: 16)
+                EdgeInsets(
+                    top: GookoList.rowPadding, leading: PageMetrics.margin, bottom: GookoList.rowPadding,
+                    trailing: PageMetrics.margin)
             )
             .listRowSeparator(.hidden)
     }
@@ -132,7 +139,9 @@ extension View {
     func gookoLinedRow() -> some View {
         navigationLinkIndicatorVisibility(.hidden)
             .listRowInsets(
-                EdgeInsets(top: GookoList.linedPadding, leading: 16, bottom: GookoList.linedPadding, trailing: 16)
+                EdgeInsets(
+                    top: GookoList.linedPadding, leading: PageMetrics.margin, bottom: GookoList.linedPadding,
+                    trailing: PageMetrics.margin)
             )
             .alignmentGuide(.listRowSeparatorLeading) { _ in GookoList.markWidth + GookoList.markGap }
             .alignmentGuide(.listRowSeparatorTrailing) { $0.width }

@@ -236,7 +236,7 @@ public struct ChatComposerBar: View {
             .padding(.vertical, 2)
         }
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PageMetrics.margin)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
         .animation(.snappy(duration: 0.22), value: quote)
