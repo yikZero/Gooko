@@ -117,7 +117,10 @@ final class ChatEdgeBlurView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        effectView.frame = bounds
+        // At the bottom, only where there is something to see through the ground.
+        effectView.frame =
+            edge == .top
+            ? bounds : CGRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, fadeLength + Self.sinkLength))
         scrimLayer.frame = bounds
         updateScrimGeometry()
         applyVariableBlur(force: false)
@@ -183,7 +186,8 @@ final class ChatEdgeBlurView: UIView {
             isVariableBlurActive = false
             return
         }
-        guard bounds.height > 1 else { return }
+        let height = effectView.bounds.height
+        guard height > 1 else { return }
 
         // Strip UIVisualEffectView's built-in tint/color-wash subviews so only the pure optical backdrop remains.
         var backdropLayer: CALayer?
@@ -204,11 +208,10 @@ final class ChatEdgeBlurView: UIView {
             return
         }
 
-        let heightPx = max(16, min(256, Int(bounds.height.rounded())))
-        let barHeight = max(0, bounds.height - fadeLength)
+        let heightPx = max(16, min(256, Int(height.rounded())))
+        let barHeight = max(0, height - fadeLength)
         // Hold full blur only in the outer ~38% of the bar zone, then ease smoothly to 0 so adjacent message lines stay crisp.
-        // At the bottom, as far as there is nothing to see through the ground.
-        let solidFraction = max(0, min(0.80, (edge == .top ? barHeight * 0.38 : solidGround) / bounds.height))
+        let solidFraction = edge == .top ? min(0.80, barHeight * 0.38 / height) : 0
         let solidEndPx = Int((CGFloat(heightPx) * solidFraction).rounded())
         let key = MaskCacheKey(edge: edge, heightPx: heightPx, solidEndPx: solidEndPx)
 
