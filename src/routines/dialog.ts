@@ -9,6 +9,7 @@ import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.t
 import { pushEvent } from "../push/notice.ts";
 import type { TimeSensitiveSource } from "../push/routing.ts";
 import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../push/time-sensitive.ts";
+import { personLanguage } from "../reply-language.ts";
 import { loadPersonSettings, settingsFor } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
@@ -16,6 +17,7 @@ import { hangSuggestion, noSuchTask } from "../tasks/dialog.ts";
 import { hasEnded } from "./cron.ts";
 import { describeSteps, runForModel, scheduleForModel } from "./for-model.ts";
 import { holdNote } from "./held.ts";
+import { type RunEnd, runOverNote } from "./run.ts";
 import { clearRoutineFailureStreak } from "./scheduler.ts";
 import { missingRoutineSecrets, refreshRoutineSecretNotices } from "./secrets.ts";
 
@@ -23,6 +25,9 @@ const ROUTINE_ISSUE_CATEGORIES: ReadonlySet<RoutineIssueCategory> = new Set(["au
 
 const clock = (ms: number) =>
   new Intl.DateTimeFormat("sv-SE", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms).replace(/^(\d+)-(\d+)/, "$1/$2");
+
+/** How long a run started by hand holds the turn that started it: what is over by then is its answer, the rest is told later. */
+const RUN_HOLD_MS = 20_000;
 
 export async function handleRoutineDialog(
   ctx: GookoDialogContext,
@@ -298,9 +303,29 @@ export async function handleRoutineDialog(
       return { deleted: id };
     }
     case "run_schedule": {
-      const id = owned(text("id")!).id;
-      if (input.precheck_only === true) return await ctx.scheduler.runPrecheckOnly(id);
-      return await ctx.scheduler.runNow(id);
+      const schedule = owned(text("id")!);
+      const checking = input.precheck_only === true;
+      // Runs go one at a time: one that waits for others is not over in a moment.
+      const queued = !checking && ctx.scheduler.active().length > 0;
+      const run: Promise<RunEnd> = checking ? ctx.scheduler.runPrecheckOnly(schedule.id) : ctx.scheduler.runNow(schedule.id);
+      const held = Promise.withResolvers<undefined>();
+      const timer = setTimeout(held.resolve, queued ? 0 : RUN_HOLD_MS, undefined);
+      const outcome = await Promise.race([run, held.promise]).finally(() => clearTimeout(timer));
+      if (outcome) return outcome;
+      const here = ctx.routineTargetConversation(schedule) === row.id;
+      const tell = (ended: RunEnd) =>
+        ctx.noteTo(row.id, `run-now:${schedule.id}`, runOverNote(schedule, ended, here, personLanguage(ctx.home, ctx.store, row.userId)), {
+          wake: true,
+          details: { kind: "routine", routine: schedule.name },
+        });
+      void run
+        .catch((error: unknown): RunEnd => ({ runId: 0, status: "error", summary: error instanceof Error ? error.message : String(error) }))
+        .then(tell)
+        .catch((error: unknown) => console.error(`the end of ${schedule.id} did not reach ${row.id}:`, error));
+      return {
+        started: true,
+        note: `${queued ? "It waits for the runs before it: they go one at a time." : "It is running."} You get a message here when it is over: go on with other work or end your turn, and do not start it again.`,
+      };
     }
     case "routine_deliveries": {
       // Marked as being sent; storing the custom message the bridge posts marks each delivered (see Gooko.#stored).

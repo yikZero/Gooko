@@ -119,7 +119,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       name: "run_schedule",
       label: "Run routine now",
       description:
-        "Run a background routine right now and return its outcome. Pass precheck_only=true to dry-run only its precheck_script against an isolated temporary copy of $GOOKO_ROUTINE_DIR (0 tokens, GOOKO_PRECHECK_DRY_RUN=1, state changes discarded; returns status, exitCode, output).",
+        "Run a background routine right now. One that is over within seconds answers with its outcome; for a longer one you get a message when it is over. Pass precheck_only=true to dry-run only its precheck_script against an isolated temporary copy of $GOOKO_ROUTINE_DIR (0 tokens, GOOKO_PRECHECK_DRY_RUN=1, state changes discarded; returns status, exitCode, output).",
       parameters: Type.Object({
         id: Type.String({ description: "Routine id to run" }),
         precheck_only: Type.Optional(
