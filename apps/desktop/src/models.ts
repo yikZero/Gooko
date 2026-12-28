@@ -130,7 +130,8 @@ const LEVEL_KEY = {
   xhigh: "settings.thinkingXhigh",
   max: "settings.thinkingMax",
 } as const;
-const levelLabel = (level: string, t: Translate) => (level in LEVEL_KEY ? t(LEVEL_KEY[level as keyof typeof LEVEL_KEY]) : level);
+/** A thinking level in the interface language. */
+export const levelLabel = (level: string, t: Translate) => (level in LEVEL_KEY ? t(LEVEL_KEY[level as keyof typeof LEVEL_KEY]) : level);
 
 /** The Pi levels a model takes; empty for one that does not think, or that is not on the list. */
 function levelsOf(model: PickerModel | undefined): string[] {

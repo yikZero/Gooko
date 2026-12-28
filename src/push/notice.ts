@@ -2,9 +2,11 @@
 // say only when to tell and what the words are; who the sender is, which device started the turn and how urgent it is
 // come from here, so no trigger can forget one of them.
 import { assistantSlugFromId } from "../assistant.ts";
+import type { AttentionRow } from "../attention/store.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
+import type { NotificationReply, QuestionAttentionPayload } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import type { Store } from "../store.ts";
 import type { PushNotificationKind } from "./crypto.ts";
@@ -14,7 +16,7 @@ import type { TimeSensitiveReplies } from "./time-sensitive.ts";
 /** What the server has for building events: the conversations, the person's identity, the live turns and their marks. */
 export interface NoticeSources {
   readonly home: Pick<GookoHome, "root">;
-  readonly store: Pick<Store, "conversation">;
+  readonly store: Pick<Store, "conversation"> & { readonly attention: Pick<Store["attention"], "hasOpen"> };
   /** Needed only for events that come from a turn (`NoticeWords.turn`). */
   readonly host?: Pick<ConversationHost, "lastClient"> & Partial<Pick<ConversationHost, "runningActors" | "lastTurnActor">>;
   /** The turns an agent marked time-sensitive (`mark_time_sensitive`). */
@@ -40,6 +42,24 @@ export interface NoticeWords {
   /** An emergency known without a turn: a routine its person asked to hear from at once, a run's judged notify_user. */
   readonly timeSensitive?: TimeSensitiveSource;
   readonly turn?: NoticeTurn;
+  /** The card these words ask, when they say its question: what can be sent from the notification answers it (`replyToCard`). */
+  readonly card?: NoticeCard;
+}
+
+type NoticeCard = Pick<AttentionRow, "id" | "kind" | "payload" | "expiresAt">;
+
+/**
+ * What the notification of a card can send: the answer, when the card is one question with choices, which the
+ * notification then shows whole. Nothing, so it only opens the conversation, for all that has to be looked at first: an
+ * approval, a server update, a secret, what the server asks before it acts (`confirmInTurn`: its card ends with its
+ * call), and a card with more questions or with several choices to one.
+ */
+function replyToCard(card: NoticeCard): NotificationReply | undefined {
+  if (card.kind !== "question" || card.expiresAt !== null) return undefined;
+  const [asked, ...more] = (card.payload as QuestionAttentionPayload).questions;
+  if (!asked || more.length > 0 || asked.kind !== "decision" || asked.multiSelect) return undefined;
+  const { header, question, options } = asked;
+  return { question: { request: card.id, ...(header ? { header } : {}), question, options: options.map((option) => option.title) } };
 }
 
 /** Who drove the turn that asked: the one running, or the last one, which may end before its card is told of. */
@@ -64,6 +84,9 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
   const actors = turn === "running" ? askingActors(sources.host, conversationId) : (turn?.actors ?? []);
   const client = actors.some((actor) => actor.kind === "owner") ? sources.host?.lastClient(conversationId) : undefined;
   const marked = turn === "running" ? sources.marks?.has(conversationId) === true : turn?.marked === true;
+  // A message beside an open card would put that card away unread (`applyInputToAttention`): whatever these words are
+  // about, and also when the trigger did not name the card.
+  const reply = words.card ? replyToCard(words.card) : sources.store.attention.hasOpen(conversationId) ? undefined : {};
   const timeSensitive = words.timeSensitive ?? (marked ? "judged" : undefined);
   return {
     userId,
@@ -78,5 +101,6 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
     ...(timeSensitive ? { timeSensitive } : {}),
     ...(words.subject ? { subject: words.subject } : {}),
     ...(words.covers ? { covers: words.covers } : {}),
+    ...(reply ? { reply } : {}),
   };
 }

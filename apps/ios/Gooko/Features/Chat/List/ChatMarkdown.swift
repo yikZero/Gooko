@@ -67,6 +67,9 @@ enum ChatMarkdown {
         var mentions: [MentionTarget] = []
         /// Content-addressed files projected for this message, keyed by `file.id`.
         var files: [String: FileObject] = [:]
+        /// The tasks a link may name, by id, and whether the server has gone through the links of this text (ChatTaskLinks).
+        var tasks: [String: TaskRef] = [:]
+        var linksChecked = true
         /// The text is still arriving: its unfinished end is closed (`ChatStreamingTail`), and a mention at its very end
         /// waits for the name to finish.
         var streaming = false
@@ -78,7 +81,7 @@ enum ChatMarkdown {
         let markdown =
             style.streaming
             ? MentionMatcher.holdStreamingTail(ChatStreamingTail.repair(markdown), targets: style.mentions) : markdown
-        for part in MarkdownImageSplitter.split(markdown) {
+        for part in MarkdownImageSplitter.split(TaskRef.link(markdown, style: style)) {
             switch part {
             case .image(_, let alt, let source):
                 out.append(.image(alt: alt, source: source))
@@ -458,9 +461,9 @@ enum ChatMarkdown {
     static func gookoLinkURL(from url: URL) -> URL? {
         guard let parsed = GookoURI.parse(url.absoluteString) else { return nil }
         switch parsed {
-        case .file, .fs:
+        case .file, .fs, .task:
             return url
-        case .pending, .unknown:
+        case .assistant, .new, .pending, .unknown:
             return nil
         }
     }
@@ -626,7 +629,8 @@ enum ChatMarkdown {
             if !intent.contains(.code) { font = linkFont(font) }
             attributes[.link] = openable
             if previousLink != openable,
-                let icon = ChatLinkIcon.match(url: openable) ?? .forHostLink(openable, files: style.files)
+                let icon = ChatLinkIcon.match(url: openable)
+                    ?? .forHostLink(openable, files: style.files, tasks: style.tasks)
             {
                 let iconFont = heading > 0 ? headingFont(heading, base: base, typography: typo) : base
                 linkIconPrefix = ChatLinkIcon.attachment(icon, font: iconFont, url: openable, color: style.linkColor)

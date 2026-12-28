@@ -3,16 +3,16 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, RowText } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { TextArea } from "@/components/ui/TextArea";
-import { IconExclamationTriangle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { CopyFilesPreview, GookoClient, ProjectFolderDetail } from "../../client.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
 function parsePatterns(text: string): string[] {
@@ -126,11 +126,8 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card, projectSettingsStyles.scriptCard)} aria-label={t("project.copyFiles")}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.copyFiles")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.copyFilesSub")}</small>
-      </span>
+    <Card as="section" flush xstyle={[settingsStyles.card, projectSettingsStyles.scriptCard]} aria-label={t("project.copyFiles")}>
+      <RowText title={t("project.copyFiles")} description={t("project.copyFilesSub")} />
       <TextArea
         aria-label={t("project.copyFiles")}
         inputXstyle={sharedStyles.mono}
@@ -148,10 +145,9 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
           ) : copyPreviewError ? (
             <span {...stylex.props(styles.previewMeta, settingsStyles.errorText)}>{copyPreviewError}</span>
           ) : copyPreview?.overLimit ? (
-            <div {...stylex.props(projectSettingsStyles.warnBanner)} role="alert">
-              <Icon icon={IconExclamationTriangle} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
-              <span>{copyPreview.overLimit}</span>
-            </div>
+            <Notice problem role="alert">
+              {copyPreview.overLimit}
+            </Notice>
           ) : copyPreview && copyPreview.totalFiles > 0 ? (
             <>
               <div {...stylex.props(styles.previewMeta)}>
@@ -206,7 +202,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
           </Button>
         </span>
       </div>
-    </section>
+    </Card>
   );
 }
 

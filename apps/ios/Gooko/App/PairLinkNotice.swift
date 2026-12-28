@@ -22,11 +22,7 @@ extension View {
         // A task, not `onChange`: a link that launched the app waits for the window.
         task(id: appState.hasRefusedPairLink) {
             guard appState.refusePairLink() else { return }
-            // Not a SwiftUI alert: that does not come up over a sheet that is open.
-            let alert = UIAlertController(
-                title: L10n.t("pairing.already"), message: L10n.t("pairing.alreadyHint"), preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: L10n.t("common.close"), style: .cancel))
-            UIViewController.topMost?.present(alert, animated: true)
+            UIViewController.notice(L10n.t("pairing.already"), message: L10n.t("pairing.alreadyHint"))
         }
     }
 }

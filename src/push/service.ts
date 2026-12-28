@@ -451,7 +451,8 @@ export class PushService {
         for (const { deviceId } of shown) {
           const loudness = level(notice, deviceId, quiet);
           const how = loudness === "passive" ? { quiet: true } : loudness === "time-sensitive" ? { timeSensitive: true } : {};
-          this.#presence.notifyDesktop?.(deviceId, { conversationId, ...words, kind: notice.words.kind, ...how });
+          const { kind, reply } = notice.words;
+          this.#presence.notifyDesktop?.(deviceId, { conversationId, ...words, kind, ...how, ...(reply ? { reply } : {}) });
         }
         notice =
           this.#ledger.recordTold(

@@ -27,6 +27,7 @@ import type {
   LocalCacheSearchResult,
   LocalInstallStep,
   LocalServerStatus,
+  NewTaskAsk,
   PairByCode,
   SafePairLink,
   UnpairResult,
@@ -35,6 +36,7 @@ import type { SystemClock } from "../src/systemClock.ts";
 import type { ErrorReport } from "./error-log.ts";
 import type { FileAppInfo } from "./file-apps.ts";
 import type { MacAppIcons } from "./mac-app-icons.ts";
+import type { UnsentReply } from "./notification-replies.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -99,6 +101,8 @@ export interface DesktopBridge {
         onlineDevices?: OnlineDeviceInfo[];
         select?: string;
         pairLink?: SafePairLink;
+        /** A new task to write into its dialog: a link asked for it, or the Dock. */
+        newTask?: NewTaskAsk;
       }
     | undefined
   >;
@@ -192,6 +196,13 @@ export interface DesktopBridge {
   onDismissMediaOverlay?(listener: () => void): () => void;
   cacheNotificationAvatar?(key: string, dataUrl: string): void;
   selected?(conversation: string): void;
+  onNewTask?(listener: (task: NewTaskAsk) => void): () => void;
+  /** The dialog has what `onNewTask` or `state` gave. */
+  newTaskTaken?(): void;
+  /** Written on notifications and not sent: the window puts them in the input boxes and says which are there (`repliesPlaced`). */
+  unsentReplies?(): Promise<readonly UnsentReply[]>;
+  repliesPlaced?(keys: readonly string[]): void;
+  onUnsentReplies?(listener: () => void): () => void;
   getUpdateState?(): Promise<DesktopUpdateState | undefined>;
   /** `quiet`: as the periodic check, with nothing on screen while it runs or when it fails. */
   checkForUpdate?(quiet?: boolean): Promise<DesktopUpdateState | undefined>;
@@ -251,6 +262,7 @@ export interface IpcInvokeMap {
   "gooko:cacheSearch": Asks<"cacheSearch">;
   "gooko:presence": Asks<"presence">;
   "gooko:notifications": Asks<"getNotifications">;
+  "gooko:getUnsentReplies": Asks<"unsentReplies">;
   "gooko:systemClock": Asks<"systemClock">;
   "gooko:systemLocale": Asks<"systemLocale">;
   "gooko:updateState": Asks<"getUpdateState">;
@@ -276,6 +288,8 @@ export interface IpcSendMap {
   "gooko:mediaOverlay": Tells<"setMediaOverlayOpen">;
   "gooko:cacheAvatar": [payload: { key: string; dataUrl: string }];
   "gooko:selected": Tells<"selected">;
+  "gooko:newTaskTaken": Tells<"newTaskTaken">;
+  "gooko:repliesPlaced": Tells<"repliesPlaced">;
 }
 
 /** What the main process pushes to the window (`webContents.send`), by channel. */
@@ -285,7 +299,9 @@ export interface IpcEventMap {
   "gooko:status": [status: ConnectionStatus, isLocal: boolean];
   "gooko:presence": [state: ClientPresenceState];
   "gooko:select": [conversation: string];
+  "gooko:unsentReplies": [];
   "gooko:pairLink": [payload: SafePairLink];
+  "gooko:newTask": [task: NewTaskAsk];
   "gooko:updateState": [state: DesktopUpdateState];
   "gooko:localInstallProgress": [step: LocalInstallStep];
   "gooko:uploadProgress": [payload: UploadProgress];

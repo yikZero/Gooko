@@ -10,7 +10,6 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -36,7 +35,8 @@ import { isReadOnly } from "./conversation/readOnly.ts";
 import { SideDrawer } from "./conversation/SideDrawer.tsx";
 import { usePanelGlide } from "./conversation/usePanelGlide.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
-import { EMPTY_SEARCH, type HistorySearch } from "./history/historySearch.ts";
+import { useSidePanel } from "./conversation/useSidePanel.ts";
+import { EMPTY_SEARCH } from "./history/historySearch.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionInfo.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
@@ -114,9 +114,6 @@ export function ConversationPage({
   const session = effectiveInfo?.kind === "session" && effectiveInfo.setup !== "archived";
   const specialist: AssistantInfo | undefined = effectiveInfo?.kind === "assistant" ? assistants.find((a) => a.conversationId === effectiveInfo.id) : undefined;
   const longTerm = isLongTermId(id) && !readOnly;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyFocusTick, setHistoryFocusTick] = useState(0);
-  const historySearch = useRef<HistorySearch>(undefined);
   const [activeJump, setActiveJump] = useState<{ seq: number; nonce: number } | null>(() => (jumpSeq && jumpSeq > 0 ? { seq: jumpSeq, nonce: 1 } : null));
   const externalJumpKey = `${jumpSeq ?? 0}:${jumpNonce ?? 0}`;
   const [syncedJumpKey, setSyncedJumpKey] = useState(externalJumpKey);
@@ -129,15 +126,10 @@ export function ConversationPage({
   // Open by itself only for a session with a worktree (detailsPanel.ts); a toggle on this page wins.
   const detailsKey = longTerm ? ASSISTANT_DETAILS_KEY : DETAILS_KEY;
   const [storedDetails] = useState(() => localStorage.getItem(detailsKey));
-  const [detailsChoice, setDetailsChoice] = useState<boolean>();
-  const details = detailsOpen(storedDetails, longTerm ? storedDetails === "1" : sessionHasWorktree(effectiveInfo), detailsChoice);
-  // One panel beside the chat at a time: the history lies over the details while it is open.
-  const panel = historyOpen ? "history" : (session || longTerm) && details ? "details" : undefined;
-  const detailsShown = panel === "details";
-  const detailsRef = useRef(detailsShown);
-  useLayoutEffect(() => {
-    detailsRef.current = detailsShown;
-  }, [detailsShown]);
+  const side = useSidePanel(session || longTerm, (choice) =>
+    detailsOpen(storedDetails, longTerm ? storedDetails === "1" : sessionHasWorktree(effectiveInfo), choice),
+  );
+  const { panel, details, historyOpen, search: historySearch, detailsShown } = side;
   // Refreshed only when toggling details ON (never during drag) so dragging doesn't re-render or break double-click reset.
   const [detailsDefaultSize, setDetailsDefaultSize] = useState(readDetailsSize);
   const pageBodyRef = useRef<HTMLElement>(null);
@@ -171,18 +163,14 @@ export function ConversationPage({
 
   const showDetails = useCallback(
     (next: boolean) => {
-      detailsRef.current = next;
       localStorage.setItem(detailsKey, next ? "1" : "0");
       byHand();
-      startTransition(() => {
-        if (next) setDetailsDefaultSize(readDetailsSize());
-        setDetailsChoice(next);
-        setHistoryOpen(false);
-      });
+      if (next) startTransition(() => setDetailsDefaultSize(readDetailsSize()));
+      side.showDetails(next);
     },
-    [byHand, detailsKey],
+    [byHand, detailsKey, side.showDetails],
   );
-  const toggleDetails = useCallback(() => showDetails(!detailsRef.current), [showDetails]);
+  const toggleDetails = useCallback(() => showDetails(!detailsShown()), [showDetails, detailsShown]);
 
   // A page opened by asking for it starts with it open (`storedDetails`).
   const askedBefore = useRef(detailsAsked);
@@ -194,19 +182,15 @@ export function ConversationPage({
 
   const openHistory = useCallback(() => {
     byHand();
-    startTransition(() => {
-      setDetailsDefaultSize(readDetailsSize());
-      setHistoryOpen(true);
-      setHistoryFocusTick((v) => v + 1);
-    });
-  }, [byHand]);
+    startTransition(() => setDetailsDefaultSize(readDetailsSize()));
+    side.openHistory();
+  }, [byHand, side.openHistory]);
 
   const closeHistory = useCallback(() => {
-    historySearch.current = undefined;
     focusComposer.current = true;
     byHand();
-    startTransition(() => setHistoryOpen(false));
-  }, [byHand]);
+    side.closeHistory();
+  }, [byHand, side.closeHistory]);
   // Once it is closed, not before: under the drawer the chat is inert and takes no focus.
   useEffect(() => {
     if (historyOpen || !focusComposer.current) return;
@@ -243,31 +227,23 @@ export function ConversationPage({
     setActiveJump((prev) => ({ seq, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
-  /** A pick in the history: the drawer makes room for the message, and keeps what was looked for. */
-  const goToRecord = useCallback(
+  /** A message picked in the panel, in the history or as where a memory came from: a drawer makes room for it. */
+  const goToMessage = useCallback(
     (seq: number) => {
-      if (narrowRef.current) startTransition(() => setHistoryOpen(false));
+      if (narrowRef.current) side.makeRoom();
       handleLocalJump(seq);
     },
-    [handleLocalJump],
+    [handleLocalJump, side.makeRoom],
   );
 
   const openAssistants = useCallback(() => onOpenSettings?.("assistants"), [onOpenSettings]);
-  /** The message a memory came from: the drawer makes room for it. */
-  const goToNote = useCallback(
-    (seq: number) => {
-      if (narrowRef.current) showDetails(false);
-      handleLocalJump(seq);
-    },
-    [handleLocalJump, showDetails],
-  );
 
   const goToDay = useCallback(
     (day: string) => {
       historySearch.current = { ...EMPTY_SEARCH, day };
       openHistory();
     },
-    [openHistory],
+    [openHistory, historySearch],
   );
 
   const infoPr = effectiveInfo?.pr;
@@ -385,11 +361,11 @@ export function ConversationPage({
           conversationId={id}
           assistantName={assistantName}
           running={running}
-          focusTick={historyFocusTick}
+          focusTick={side.focusTick}
           remembered={historySearch}
           chat={pageBodyRef}
           floating={floating !== undefined}
-          onGoTo={goToRecord}
+          onGoTo={goToMessage}
           onClose={closeHistory}
         />
       )}
@@ -404,7 +380,7 @@ export function ConversationPage({
             projects={projects}
             assistants={assistants}
             models={models}
-            onGoTo={goToNote}
+            onGoTo={goToMessage}
             onGoToDay={goToDay}
             onOpenRun={onSelectConversation ?? noop}
             onDeleted={onAssistantDeleted}
@@ -462,7 +438,7 @@ export function ConversationPage({
         actionBusy={actionBusy}
         merging={merging}
         collapsed={collapsed}
-        details={detailsShown}
+        details={panel === "details"}
         history={historyOpen}
         detailsToggleRef={detailsToggleRef}
         onToggleDetails={toggleDetails}

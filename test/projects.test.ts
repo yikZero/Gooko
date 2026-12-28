@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { projectDifferences, summarizeProjectChanges } from "../src/projects/changes.ts";
 import {
   allocateSessionWorktrees,
   browse,
@@ -31,7 +32,6 @@ import {
   sessionEnv,
   sessionSlug,
   slugify,
-  summarizeProjectChanges,
   sweepTrash,
   TRASH_DIR,
   worktreeBranches,
@@ -428,7 +428,7 @@ test("mergeProjectEnv, summarizeProjectChanges, and projects git auto-commit his
   writeFileSync(join(projectsDir, id, "project.json.tmp.999"), "temp");
   await saveProject(home, { userId: TEST_USER, id, env: mergeProjectEnv(before.env, { FOO: "bar" }), instructions: "Run tests." });
   const after = getProjectDetail(home, id);
-  const diff = summarizeProjectChanges(before, after);
+  const diff = summarizeProjectChanges(projectDifferences(before, after));
   assert.deepEqual(diff.changed, ["env", "instructions"]);
   assert.ok(diff.summary.includes("+FOO"));
 

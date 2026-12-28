@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
+import { formatBridgeJson } from "../extensions/bridge-format.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
@@ -13,6 +14,7 @@ import { scratchDir } from "../src/scratch.ts";
 import { archiveSession } from "../src/sessions/archive.ts";
 import { addSessionWorktree, buildSetupProgress, handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { workspaceContext } from "../src/sessions/workspace-context.ts";
+import { receiptOf } from "../src/shared/receipts.ts";
 import { shutDown } from "../src/shut-down.ts";
 import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 import { fakeSessionCtx } from "./session-ctx.ts";
@@ -334,6 +336,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const root = scratch("mf-dialog");
   const home = testHome(root);
   const repoA = realpathSync(repoWithUpstream(scratch("mf-dlg-a")));
+  const repoB = realpathSync(repoWithUpstream(scratch("mf-dlg-b")));
   const docsRaw = join(root, "docs");
   mkdirSync(docsRaw);
   const docs = realpathSync(docsRaw);
@@ -398,6 +401,33 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   assert.equal(updated.folders[0]?.path, docs);
   assert.equal(updated.folders[0]?.primary, true);
 
+  // A new project's receipt is of the id the answer gives it, and says what of it is not as usual.
+  const cardOf = (answer: unknown) => {
+    const { content, details } = formatBridgeJson(answer);
+    return receiptOf("save_project", {}, { text: content[0]!.text, details });
+  };
+  const unusual = await handleGookoDialog(dialogCtx, mainRow, "save_project", {
+    title: "Unusual",
+    folders: [{ path: repoB, base: "main" }],
+    worktree: false,
+    branch_prefix: "wip/",
+  });
+  const unusualId = (unusual as { id: string }).id;
+  assert.deepEqual([cardOf(unusual)?.key, cardOf(unusual)?.target], [`project:${unusualId}`, unusualId]);
+  assert.deepEqual(cardOf(unusual)?.changes, [
+    { field: "folders", to: repoB },
+    { field: "branchPrefix", to: "wip/" },
+    { field: "worktree", to: "false" },
+    { field: "base", to: "main" },
+  ]);
+
+  // The main folder is no Git repository: what is saved for the project's worktrees is a change all the same.
+  const without = await handleGookoDialog(dialogCtx, mainRow, "save_project", { id: created.id, worktree: false });
+  assert.deepEqual((without as { changed: string[] }).changed, ["worktree"]);
+  assert.deepEqual(cardOf(without)?.changes, [{ field: "worktree", folder: "docs", from: "true", to: "false" }]);
+  const same = await handleGookoDialog(dialogCtx, mainRow, "save_project", { id: created.id, worktree: false });
+  assert.deepEqual((same as { changed: string[] }).changed, []);
+
   // A session reads and edits only its own project, and only its scripts, copied files, env and instructions.
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "s-own", kind: "session", cwd: repoA, title: "own", project: created.id });
   const sessionRow = store.conversation("s-own")!;
@@ -411,6 +441,17 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     env_set: { FOO: "1" },
   })) as { changed: string[] };
   assert.deepEqual(edited.changed.sort(), ["env", "setupScript"]);
+  // The person's card over the receipt names the variables, and never says a value.
+  const changesOf = (answer: unknown) => (answer as { for_person: { changes: unknown[] } }).for_person.changes;
+  assert.deepEqual(changesOf(edited), [
+    { field: "setupScript", folder: basename(repoA), to: "#!/bin/bash\necho ok" },
+    { field: "env", to: "FOO" },
+  ]);
+  const revalued = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { env_set: { FOO: "value-2", BAR: "value-3" } });
+  assert.deepEqual(changesOf(revalued), [
+    { field: "env", to: "BAR\nFOO", pieces: [{ added: "BAR" }] },
+    { field: "envValues", to: "FOO" },
+  ]);
 
   // A short script comes with its text; of a long one the agent gets the file to read, not the text, after a save neither.
   const long = `#!/bin/bash\n${"echo a long setup step\n".repeat(100)}`;
@@ -422,7 +463,8 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const saved = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { folder: repoA, setup_script: long });
   const read = await handleGookoDialog(dialogCtx, sessionRow, "get_project", {});
   for (const answer of [saved, read]) {
-    assert.doesNotMatch(JSON.stringify(answer), /long setup step/);
+    // As the agent gets it: the card over the person's receipt does have the text.
+    assert.doesNotMatch(formatBridgeJson(answer).content[0]!.text, /long setup step/);
     const { setup } = setupIn(answer);
     assert.equal(setup?.lines, 101);
     assert.equal(readFileSync(setup.path, "utf8"), long);

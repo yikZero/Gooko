@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { ContextMenu } from "@/components/ui/Menu";
 import { IconBubble3, IconChevronRightMedium, IconPencil, IconPlusLarge } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
@@ -52,23 +53,21 @@ export function AssistantsSettingsView({
         { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(conversationId) },
       ]}
     >
-      <button
-        type="button"
-        {...stylex.props(settingsStyles.row, !main && settingsStyles.rowDivider, settingsStyles.rowBtn)}
-        onClick={() => onEditAssistant(conversationId)}
-      >
+      <CardRow roomy onClick={() => onEditAssistant(conversationId)}>
         <span {...stylex.props(settingsStyles.rowMain)}>
           {avatar}
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>
-              {name}
-              {main && <StatusText dot={false}>{t("assistants.mainBadge")}</StatusText>}
-            </b>
-            {desc && <small {...stylex.props(settingsStyles.labelDesc)}>{desc}</small>}
-          </span>
+          <RowText
+            title={
+              <>
+                {name}
+                {main && <StatusText dot={false}>{t("assistants.mainBadge")}</StatusText>}
+              </>
+            }
+            description={desc}
+          />
         </span>
         <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
-      </button>
+      </CardRow>
     </ContextMenu>
   );
   return (
@@ -83,22 +82,20 @@ export function AssistantsSettingsView({
         }
       />
 
-      <section {...stylex.props(settingsStyles.card, settingsStyles.headFirst)} aria-label={t("assistants.title")}>
+      <Card as="section" flush xstyle={[settingsStyles.card, settingsStyles.headFirst]} aria-label={t("assistants.title")}>
         {row(homeIdOf(client.conversations), own.name, <AssistantAvatar size={32} />, t("assistants.mainDesc"), true)}
         {assistants.map((a) => row(a.conversationId, a.name, <SpecialistAvatar id={a.id} name={a.name} avatar={a.avatar} size={32} />, a.description))}
-      </section>
+      </Card>
 
-      <section {...stylex.props(settingsStyles.card, settingsStyles.headFirst)} aria-label={t("setup.modelDefault")}>
-        <button type="button" {...stylex.props(settingsStyles.row, settingsStyles.rowBtn)} onClick={onOpenModels}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("setup.modelDefault")}</b>
-          </span>
+      <Card as="section" flush xstyle={[settingsStyles.card, settingsStyles.headFirst]} aria-label={t("setup.modelDefault")}>
+        <CardRow roomy onClick={onOpenModels}>
+          <RowText title={t("setup.modelDefault")} />
           <span {...stylex.props(settingsStyles.control, styles.value)}>
             {defaultName}
             <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
           </span>
-        </button>
-      </section>
+        </CardRow>
+      </Card>
     </>
   );
 }

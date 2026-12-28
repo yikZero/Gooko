@@ -8,7 +8,6 @@ import identity from "./identity.json" with { type: "json" };
 export interface HandoffDeps {
   /** macOS only: elsewhere Electron's `app` has no user activities. */
   app: Partial<Pick<App, "setUserActivity" | "invalidateCurrentActivity">> & { on(event: "continue-activity", listener: ContinueListener): unknown };
-  paired: () => boolean;
   /** The conversation on screen. */
   viewing: () => string | undefined;
   open: (conversationId: string) => void;
@@ -22,25 +21,15 @@ function conversationOf(userInfo: unknown): string | undefined {
 }
 
 /** Made before the app is ready: the activity that starts it comes right after. */
-export function createHandoff({ app, paired, viewing, open }: HandoffDeps) {
+export function createHandoff({ app, viewing, open }: HandoffDeps) {
   let offered: string | undefined;
-  let asked: string | undefined;
-  /** Opens what was asked for, once there is a server: connecting to one starts over what the window is to show. */
-  const openAsked = (): void => {
-    if (!asked || !paired()) return;
-    const id = asked;
-    asked = undefined;
-    open(id);
-  };
   app.on("continue-activity", (event, type, userInfo) => {
     const id = type === identity.handoffActivity ? conversationOf(userInfo) : undefined;
     if (!id) return;
     event.preventDefault();
-    asked = id;
-    openAsked();
+    open(id);
   });
   return {
-    openAsked,
     /** Offers what is on screen now. */
     sync(): void {
       const id = viewing();

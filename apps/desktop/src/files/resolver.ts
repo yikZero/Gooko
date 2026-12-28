@@ -2,6 +2,7 @@
 // src/shared/gooko-uri.ts.
 import type { FileObject } from "../../../../src/protocol.ts";
 import { FILE_ID_RE } from "../../../../src/shared/gooko-uri.ts";
+import type { LocalFile } from "../clientTypes.ts";
 import { t } from "../i18n.ts";
 
 export interface FileUploadBridge {
@@ -90,8 +91,13 @@ export const fileResolver = new FileResolver();
 
 export { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "../../../../src/shared/media-type.ts";
 
-/** Uploads a File over Electron's pinned-TLS binary HTTPS (`POST /v1/files`). */
-export async function uploadFileViaBridge(bridge: FileUploadBridge | undefined, conversation: string, file: File, opts?: UploadOptions): Promise<FileObject> {
+/** Uploads a file over Electron's pinned-TLS binary HTTPS (`POST /v1/files`). */
+export async function uploadFileViaBridge(
+  bridge: FileUploadBridge | undefined,
+  conversation: string,
+  file: File | LocalFile,
+  opts?: UploadOptions,
+): Promise<FileObject> {
   if (!bridge?.uploadBinary) {
     throw new Error(t("error.notConnected"));
   }
@@ -109,8 +115,8 @@ export async function uploadFileViaBridge(bridge: FileUploadBridge | undefined, 
   const cancel = () => bridge.cancelUpload?.(uploadKey);
   opts?.signal?.addEventListener("abort", cancel, { once: true });
   try {
-    const filePath = bridge.getPathForFile?.(file);
-    const bytes = filePath ? undefined : new Uint8Array(await file.arrayBuffer());
+    const filePath = file instanceof File ? bridge.getPathForFile?.(file) : file.path;
+    const bytes = file instanceof File && !filePath ? new Uint8Array(await file.arrayBuffer()) : undefined;
     opts?.signal?.throwIfAborted();
     const uploaded = await bridge.uploadBinary({
       uploadKey,

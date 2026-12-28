@@ -45,6 +45,27 @@ export function matchLanguage<T extends string>(preferred: readonly string[], av
   return "en";
 }
 
+/** The languages whose writing of Han characters macOS has a font of its own for (styles/tokens.css `data-han`). */
+export type HanWriting = "zh-Hans" | "zh-Hant" | "ja";
+
+/**
+ * How Han characters are written for this person: as in the interface language, else as in the first of the system's
+ * languages that has them. Undefined when none does: the system picks the font. In an English interface it would pick
+ * a face that draws the same size some 5% smaller, also for a person whose Chinese comes right after English.
+ */
+export function hanWriting(ui: string, preferred: readonly string[]): HanWriting | undefined {
+  for (const tag of [ui, ...preferred]) {
+    try {
+      const { language, script } = new Intl.Locale(tag).maximize();
+      if (language === "ja") return "ja";
+      if (language === "zh" || language === "yue") return script === "Hant" ? "zh-Hant" : "zh-Hans";
+    } catch {
+      // Not a locale: the next one.
+    }
+  }
+  return undefined;
+}
+
 /**
  * The locale dates and numbers are written in: the interface language's words with the system's region, so English
  * on a British Mac writes "5 Jan" and "12/01", and English in Germany "12.345,6". The system's own tag when it is the

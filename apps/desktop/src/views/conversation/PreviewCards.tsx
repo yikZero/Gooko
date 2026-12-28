@@ -10,8 +10,9 @@ import { Markdown } from "../../components/Markdown.tsx";
 import { type AnsweredItem, type AskQuestion, isSkippedAnswer, readAnswer } from "../../decisions.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import type { MaintenanceReceipt } from "../../receipts.ts";
+import { type MaintenanceReceipt, receiptCard } from "../../receipts.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
+import { DiffChunks, ReceiptChanges } from "./ReceiptChanges.tsx";
 
 export function receiptIcon(kind: MaintenanceReceipt["kind"]) {
   switch (kind) {
@@ -30,49 +31,33 @@ export function receiptIcon(kind: MaintenanceReceipt["kind"]) {
   }
 }
 
-/** Hover preview for memory / profile receipts showing the exact Markdown or diff written in that turn. */
+/** What a receipt's turn changed: field by field, or (a memory file, an older result) the text or diff written. */
 export function ReceiptPreviewContent({ receipt, client }: { receipt: MaintenanceReceipt; client: GookoClient }) {
-  const preview = receipt.preview;
-  if (!preview) return null;
+  const t = useT();
+  const { changes, preview } = receiptCard(receipt) ?? {};
+  if (!preview && !changes) return null;
   return (
     <div {...stylex.props(styles.receiptPreview)}>
       <div {...stylex.props(styles.receiptPreviewHead)}>
         <span {...stylex.props(styles.receiptPreviewPath)}>
           <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPreviewPathIcon).className} />
-          <span {...stylex.props(sharedStyles.mono, styles.receiptPreviewPathText)}>{receipt.target}</span>
+          <span {...stylex.props(!changes && sharedStyles.mono, styles.receiptPreviewPathText)}>
+            {changes && receipt.kind === "profile" ? t("settings.personalization") : receipt.target}
+          </span>
         </span>
         {receipt.detail && <span {...stylex.props(styles.receiptPreviewMeta)}>{receipt.detail}</span>}
       </div>
       <div {...stylex.props(styles.receiptPreviewBody)}>
-        {preview.mode === "write" && preview.content ? (
+        {changes ? (
+          <ReceiptChanges changes={changes} client={client} />
+        ) : preview?.mode === "write" && preview.content ? (
           <div {...mergeStylexClass("gooko-prose gooko-prose--compact", stylex.props(styles.receiptPreviewProse))}>
             <Markdown client={client} disableLinkPreview document>
               {preview.content}
             </Markdown>
           </div>
-        ) : preview.changes && preview.changes.length > 0 ? (
-          <div {...stylex.props(styles.receiptPreviewDiffs)}>
-            {preview.changes.map((chunk, idx) => (
-              <div key={idx} {...stylex.props(styles.receiptPreviewChunk)}>
-                {chunk.removed?.split("\n").map((line, lIdx) => (
-                  <div key={`r-${lIdx}`} {...stylex.props(styles.receiptPreviewLine, styles.receiptPreviewLineDel)}>
-                    <span {...stylex.props(styles.receiptPreviewSign, styles.receiptPreviewSignDel)} aria-hidden="true">
-                      −
-                    </span>
-                    <span>{line || " "}</span>
-                  </div>
-                ))}
-                {chunk.added?.split("\n").map((line, lIdx) => (
-                  <div key={`a-${lIdx}`} {...stylex.props(styles.receiptPreviewLine, styles.receiptPreviewLineAdd)}>
-                    <span {...stylex.props(styles.receiptPreviewSign, styles.receiptPreviewSignAdd)} aria-hidden="true">
-                      +
-                    </span>
-                    <span>{line || " "}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+        ) : preview?.changes ? (
+          <DiffChunks chunks={preview.changes} more={preview.more} />
         ) : null}
       </div>
     </div>

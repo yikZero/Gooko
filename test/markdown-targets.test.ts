@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import type { FileObject } from "../src/protocol.ts";
-import { humanizeGookoUris, parseGookoUri } from "../src/shared/gooko-uri.ts";
+import { humanizeGookoUris, LINK_PROMPT_MAX, parseGookoUri, projectNamed } from "../src/shared/gooko-uri.ts";
 
 const desktopRequire = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const React = desktopRequire("react") as {
@@ -169,4 +169,21 @@ test("gooko:// links are read and turned back into paths as on iOS", () => {
     assert.deepEqual("kind" in read ? read : null, parsed, uri);
   }
   for (const { why, markdown, text } of humanize) assert.equal(humanizeGookoUris(markdown, files), text, why);
+});
+
+test("a link's long text is cut and says so, never in the middle of an emoji", () => {
+  const read = (prompt: string) => parseGookoUri(`gooko://new?prompt=${encodeURIComponent(prompt)}`);
+  assert.deepEqual(read("字".repeat(LINK_PROMPT_MAX)), { kind: "new", prompt: "字".repeat(LINK_PROMPT_MAX) });
+  const most = "a".repeat(LINK_PROMPT_MAX - 1);
+  assert.deepEqual(read(`${most}🙂`), { kind: "new", prompt: most, cut: true });
+});
+
+test("a link's project is found by its id before its name, and by its name in any case", () => {
+  const projects = [
+    { id: "p1", title: "p2" },
+    { id: "p2", title: "Acme App" },
+  ];
+  assert.equal(projectNamed(projects, "p2")?.id, "p2");
+  assert.equal(projectNamed(projects, "acme app")?.id, "p2");
+  assert.equal(projectNamed(projects, "other"), undefined);
 });

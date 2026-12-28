@@ -4,6 +4,7 @@ import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
+import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { plainPreview } from "../shared/plain-preview.ts";
 import { localizeBuiltinSchedule } from "./builtins.ts";
 import { clearRoutineFailureStreak, hasEnded, lastAmiss, upcomingRuns } from "./scheduler.ts";
@@ -99,7 +100,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     "schedules.runs.get": ({ typed }) => {
       const run = ctx.store.getScheduleRun(typed("runId", "number") as number);
       if (!run) throw clientError("Run record not found", "找不到这条运行记录", "not_found");
-      return { run };
+      return { run: run.result ? { ...run, result: humanizeGookoUris(run.result) } : run };
     },
   };
 }

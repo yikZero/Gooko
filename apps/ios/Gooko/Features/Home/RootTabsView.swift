@@ -108,7 +108,11 @@ struct RootTabsView: View {
                     }
             }
         }
-        .sheet(item: $newTaskSeed) { seed in
+        .sheet(
+            item: $newTaskSeed,
+            // Asked for again while the last one was being started.
+            onDismiss: { if appState.pendingNewTask != nil { newTaskSeed = NewTaskSeed() } }
+        ) { seed in
             NewTaskSheet(appState: appState, seed: seed) { id, project in
                 openOnHome(id, project: project, isSession: true)
             }
@@ -136,8 +140,7 @@ struct RootTabsView: View {
             appState.pendingDeepLinkConversationId = nil
         }
         .onChange(of: appState.pendingNewTask, initial: true) { _, asked in
-            guard asked else { return }
-            appState.pendingNewTask = false
+            guard asked != nil else { return }
             showSettings = false
             if newTaskSeed == nil { newTaskSeed = NewTaskSeed() }
         }

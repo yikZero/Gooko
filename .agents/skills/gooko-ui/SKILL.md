@@ -10,8 +10,10 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 
 ## Where things go
 
-- `apps/desktop/src/components/ui/`: shared controls (Button, TextButton, TextField, Field, Select, Card, CardRow, Menu, Dialog, Tooltip, Toaster…).
-  One file each, named after the component, no suffixes.
+- `apps/desktop/src/components/ui/`: shared controls (Button, TextButton, TextField, Field, Select, Card, CardRow,
+  FoldBox, Notice, Menu, Popover, Dialog, Tooltip, Toaster…). One file each, named after the component, no suffixes.
+- Look there before drawing a control on a screen. Outside it `biome.json` refuses `@base-ui/react`, and
+  `scripts/guard.mjs` lets each file's count of `<button>` only shrink; a surface none of them can draw is an entry there.
 - A component for one feature lives beside the screen that uses it (`views/routines/ScheduleRow.tsx`,
   `views/settings/SkillGrid.tsx`), not in `components/ui`.
 - Interface words go through `useT()` in React components (so they re-render on language switch and `{param}` names are
@@ -71,7 +73,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
   flush`), only sets `outlineOffset: focusRing.inside`. Tokens are strings: `-token` compiles to `NaN`.
 - A part of a conversation has no margin around itself: its parent decides the room (`docs/design-system.md` §4).
 - Text takes `fontSize.x` with `lineHeight.x`, a control's height comes from `controlHeight`. Lists in a card are `Card flush`
-  with `CardRow`; a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
+  with `CardRow` (a row's words are `RowText`); a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
 - Borders use longhands (`borderWidth`, `borderStyle`, `borderColor`; enforced by `scripts/guard.mjs`).
 - Nothing in the window can be selected unless it says so. New text a person may want to copy (an error above all, a path, an
   id, a server's own words) takes `sharedStyles.selectable`, or one of the parts that have it: `docs/design-system.md` §8. No

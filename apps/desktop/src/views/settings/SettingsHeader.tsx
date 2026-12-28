@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { hasContent } from "../../components/ui/hasContent.ts";
 import type { XStyle } from "../../components/ui/sx.ts";
 import { settingsStyles } from "./settings.styles.ts";
 
@@ -12,12 +13,12 @@ export interface SettingsPageHeaderProps {
 
 /** Page-level heading inside Settings (`<h1>`), with optional subtitle and right-aligned action slot. */
 export function SettingsPageHeader({ title, description, descriptionXstyle, action }: SettingsPageHeaderProps) {
-  const hasAction = action != null && action !== false && action !== "";
+  const hasAction = hasContent(action);
   return (
     <header {...stylex.props(hasAction && styles.row)}>
       <div {...stylex.props(hasAction && styles.text)}>
         <h1 {...stylex.props(settingsStyles.pageHeadTitle)}>{title}</h1>
-        {description != null && description !== false && <p {...stylex.props(settingsStyles.pageHeadDesc, descriptionXstyle)}>{description}</p>}
+        {hasContent(description) && <p {...stylex.props(settingsStyles.pageHeadDesc, descriptionXstyle)}>{description}</p>}
       </div>
       {hasAction && <div {...stylex.props(styles.action)}>{action}</div>}
     </header>
@@ -37,7 +38,7 @@ export interface SettingsSectionHeaderProps {
 
 /** Section heading inside Settings (`<h2>`), with optional subtitle and right-aligned action slot. */
 export function SettingsSectionHeader({ title, description, descriptionXstyle, info, first, action }: SettingsSectionHeaderProps) {
-  const hasAction = action != null && action !== false && action !== "";
+  const hasAction = hasContent(action);
   return (
     <header {...stylex.props(settingsStyles.head, first && settingsStyles.headFirst, hasAction && styles.row)}>
       <div {...stylex.props(hasAction && styles.text)}>
@@ -45,7 +46,7 @@ export function SettingsSectionHeader({ title, description, descriptionXstyle, i
           <h2 {...stylex.props(settingsStyles.headTitle)}>{title}</h2>
           {info}
         </div>
-        {description != null && description !== false && <p {...stylex.props(settingsStyles.headDesc, descriptionXstyle)}>{description}</p>}
+        {hasContent(description) && <p {...stylex.props(settingsStyles.headDesc, descriptionXstyle)}>{description}</p>}
       </div>
       {hasAction && <div {...stylex.props(styles.action)}>{action}</div>}
     </header>

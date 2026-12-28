@@ -349,9 +349,11 @@ export function createDraftStore(
     }
   }
 
-  /** Changes one part of a draft on this device: the rest of it stays, and all of it is stamped now and owed to the cloud. */
+  /** Changes one part of a draft on this device: the rest of it stays, and all of it is stamped now and owed to the cloud.
+   * It is newer than what it changes, also when that came from a device whose clock is ahead. */
   function edit(key: string, change: Partial<DraftContent>): StoredTextDraft {
-    const next = { text: "", ...textMap.get(key), ...change, updatedAt: now(), dirtyCloud: true };
+    const before = textMap.get(key);
+    const next = { text: "", ...before, ...change, updatedAt: Math.max(now(), (before?.updatedAt ?? 0) + 1), dirtyCloud: true };
     textMap.set(key, next);
     return next;
   }

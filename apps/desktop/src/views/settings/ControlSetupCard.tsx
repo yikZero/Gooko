@@ -5,10 +5,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconCheckCircle2, IconSquareArrowTopRight } from "@/icons/central";
-import { colors } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { CUA_DRIVER_INSTALL } from "../../../../../src/shared/cua-driver.ts";
 import { type AutomationStatusResponse, type GookoClient, useClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
@@ -27,7 +28,16 @@ const styles = stylex.create({
   now: { borderColor: colors.strong },
   // Beside the title where the text under it is a list.
   top: { alignItems: "flex-start" },
-  steps: { display: "grid", gap: 4, marginBlock: 4, marginInline: 0, paddingInlineStart: 16 },
+  steps: {
+    display: "grid",
+    gap: 4,
+    marginBlock: 4,
+    marginInline: 0,
+    paddingInlineStart: 16,
+    color: colors.muted,
+    fontSize: fontSize.small,
+    lineHeight: lineHeight.small,
+  },
   way: { display: "block" },
 });
 
@@ -179,13 +189,13 @@ export function ControlSetupCard({
         description={isLocal ? t("automation.setup.desc") : t("automation.setup.descRemote", { host: hostName })}
         first
       />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.setup.title")}>
-        {steps.map(({ id, done }, index) => {
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("automation.setup.title")}>
+        {steps.map(({ id, done }) => {
           const { title, text, action } = rows[id];
           // The permissions are the driver's: nothing to switch on before it is there.
           const open = !done && (id !== "permissions" || computer.installed);
           return (
-            <div key={id} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
+            <CardRow key={id} roomy>
               <span {...stylex.props(settingsStyles.rowMain, id === "permissions" && byHand && !done && styles.top)}>
                 <span {...stylex.props(styles.mark)} role="img" aria-label={t(done ? "automation.setup.done" : "automation.setup.todo")}>
                   {done ? (
@@ -196,11 +206,9 @@ export function ControlSetupCard({
                     <span {...stylex.props(styles.todo, id === now && styles.now)} />
                   )}
                 </span>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
-                  {!done && <small {...stylex.props(settingsStyles.labelDesc)}>{text}</small>}
+                <RowText title={title} description={!done && text}>
                   {id === "permissions" && byHand && (
-                    <ol {...stylex.props(settingsStyles.labelDesc, styles.steps)}>
+                    <ol {...stylex.props(styles.steps)}>
                       <li>{t("automation.setup.overrideAdd")}</li>
                       <li>
                         <span {...stylex.props(styles.way)}>{t("automation.setup.overrideAllow")}</span>
@@ -208,13 +216,13 @@ export function ControlSetupCard({
                       </li>
                     </ol>
                   )}
-                </span>
+                </RowText>
               </span>
               {open && action && <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>{action}</span>}
-            </div>
+            </CardRow>
           );
         })}
-      </section>
+      </Card>
     </>
   );
 }

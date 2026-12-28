@@ -21,7 +21,7 @@ export interface CadenceForm {
   readonly cron: string;
 }
 
-type CadenceFields = Pick<ScheduleInfo, "kind" | "cronExpr" | "runAt" | "untilAt">;
+export type CadenceFields = Pick<ScheduleInfo, "kind" | "cronExpr" | "runAt" | "untilAt">;
 
 /** How long a follow-up keeps looking unless told (the server's default). */
 const WATCH_DAYS = 14;

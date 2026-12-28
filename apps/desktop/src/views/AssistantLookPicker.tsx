@@ -1,10 +1,9 @@
 // How an assistant looks, as one picture in its dialog: pressing it opens the avatars and the colors of its chat. They
 // stay out of sight otherwise, so the form is not a wall of colors for someone who came to change a name.
-import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps } from "react";
 import { Avatar } from "@/components/ui/Avatar";
-import { away, floatingStyles } from "@/components/ui/floating";
+import { Popover } from "@/components/ui/Popover";
 import { sx } from "@/components/ui/sx";
 import { IconPencil } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
@@ -43,22 +42,12 @@ export function AssistantLookPicker({
         </span>
       </Popover.Trigger>
       {/* Kept mounted: the picker holds the picture just cut until the dialog saves it. */}
-      <Popover.Portal keepMounted>
-        <Popover.Positioner
-          side="bottom"
-          align={centered ? "center" : "start"}
-          sideOffset={8}
-          collisionPadding={8}
-          className={() => sx(floatingStyles.positioner)}
-        >
-          <Popover.Popup aria-label={label} className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}>
-            <AvatarPicker {...avatar} />
-            {onColorChange && (
-              <AssistantColorPicker conversationId={conversationId} avatar={value} name={name} seed={seed} src={src} value={color} onChange={onColorChange} />
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Popover.Panel keepMounted align={centered ? "center" : "start"} aria-label={label} xstyle={styles.popup}>
+        <AvatarPicker {...avatar} />
+        {onColorChange && (
+          <AssistantColorPicker conversationId={conversationId} avatar={value} name={name} seed={seed} src={src} value={color} onChange={onColorChange} />
+        )}
+      </Popover.Panel>
     </Popover.Root>
   );
 }

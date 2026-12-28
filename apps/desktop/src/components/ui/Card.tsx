@@ -2,7 +2,10 @@ import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef, ElementType, ReactNode } from "react";
 import { colors, focusRing, fontSize, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
 import { cardLine } from "./card.styles.ts";
+import { hasContent } from "./hasContent.ts";
 import { withClass, type XStyle } from "./sx.ts";
+
+const NARROW = "@media (max-width: 900px)" as const;
 
 /** Secondary text inside a card (description, footer, icon); a caller may set `"--gooko-card-muted"` in its xstyle. */
 const MUTED = "var(--gooko-card-muted)";
@@ -29,8 +32,8 @@ export function Card({ as = "div", selected, quiet, flush, className, xstyle, ch
 
 export type CardRowProps = Omit<ComponentPropsWithRef<"button">, "ref" | "type"> & {
   /** What it is while it cannot be pressed. */
-  as?: "div" | "li";
-  /** The rows of Settings: 60 px at least, 16 px at the sides. */
+  as?: "div" | "li" | "form";
+  /** A row of Settings: 60 px at least, 16 px at the sides, its control at the far end or, in a narrow window, under its words. */
   roomy?: boolean;
   /** Only the line: what is inside brings its own padding (a list item around a row to press). */
   flush?: boolean;
@@ -55,6 +58,49 @@ export function CardRow({ as = "div", roomy, flush, className, xstyle, children,
   );
 }
 
+export type RowTextProps = {
+  title?: ReactNode;
+  /** The line under the title. */
+  description?: ReactNode;
+  /** What went wrong, in place of `description`: words that can be selected. */
+  error?: ReactNode;
+  /** Switched off: the title as quiet as what stands under it. */
+  off?: boolean;
+  /** For a control beside it that is named by the title. */
+  titleId?: string;
+  /** What the title leaves out, under a resting pointer. */
+  titleTip?: string;
+  /** More lines under the description. */
+  children?: ReactNode;
+  titleXstyle?: XStyle;
+  descriptionXstyle?: XStyle;
+};
+
+/** The words of a `CardRow`: what it is, and a quieter line under it. */
+export function RowText({ title, description, error, off, titleId, titleTip, children, titleXstyle, descriptionXstyle }: RowTextProps) {
+  const failed = hasContent(error);
+  return (
+    <span {...stylex.props(styles.rowText)}>
+      {hasContent(title) && (
+        <b id={titleId} title={titleTip} {...stylex.props(styles.rowTitle, off && styles.rowTitleOff, titleXstyle)}>
+          {title}
+        </b>
+      )}
+      {(failed || hasContent(description)) && (
+        <RowLine error={failed} xstyle={descriptionXstyle}>
+          {failed ? error : description}
+        </RowLine>
+      )}
+      {children}
+    </span>
+  );
+}
+
+/** One more quiet line in a `RowText`; as an `error`, words that can be selected. */
+export function RowLine({ error, xstyle, ...rest }: Omit<ComponentPropsWithRef<"small">, "className" | "style"> & { error?: boolean; xstyle?: XStyle }) {
+  return <small {...rest} {...stylex.props(styles.rowLine, error && styles.rowError, xstyle)} />;
+}
+
 export type CardHeaderProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
   title?: ReactNode;
   description?: ReactNode;
@@ -64,19 +110,17 @@ export type CardHeaderProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
   xstyle?: XStyle;
 };
 
-const has = (n: ReactNode) => n != null && n !== false && n !== "";
-
 export function CardHeader({ title, description, icon, action, titleAs = "h3", className, xstyle, children, ...rest }: CardHeaderProps) {
   const Title = titleAs as ElementType;
   return (
     <div {...rest} {...withClass(className, stylex.props(styles.head, xstyle))}>
-      {has(icon) && <span {...stylex.props(styles.icon)}>{icon}</span>}
+      {hasContent(icon) && <span {...stylex.props(styles.icon)}>{icon}</span>}
       <div {...stylex.props(styles.titles)}>
-        {has(title) && <Title {...stylex.props(styles.title)}>{title}</Title>}
-        {has(description) && <p {...stylex.props(styles.desc)}>{description}</p>}
+        {hasContent(title) && <Title {...stylex.props(styles.title)}>{title}</Title>}
+        {hasContent(description) && <p {...stylex.props(styles.desc)}>{description}</p>}
         {children}
       </div>
-      {has(action) && <div {...stylex.props(styles.action)}>{action}</div>}
+      {hasContent(action) && <div {...stylex.props(styles.action)}>{action}</div>}
     </div>
   );
 }
@@ -120,7 +164,15 @@ const styles = stylex.create({
   quiet: { backgroundColor: colors.tray, boxShadow: "none" },
   flush: { gap: 0, padding: 0, overflow: "clip" },
   row: { display: "flex", alignItems: "center", gap: 12, minWidth: 0, paddingBlock: 10, paddingInline: 12 },
-  rowRoomy: { minHeight: 60, paddingBlock: 12, paddingInline: 16 },
+  rowRoomy: {
+    flexDirection: { default: "row", [NARROW]: "column" },
+    alignItems: { default: "center", [NARROW]: "stretch" },
+    justifyContent: "space-between",
+    gap: { default: 20, [NARROW]: 10 },
+    minHeight: 60,
+    paddingBlock: 12,
+    paddingInline: 16,
+  },
   rowButton: {
     width: "100%",
     margin: 0,
@@ -134,6 +186,25 @@ const styles = stylex.create({
     transitionProperty: "background-color",
     transitionDuration: motion.fast,
   },
+  rowText: { display: "grid", gap: 2, minWidth: 0 },
+  rowTitle: {
+    display: "inline-flex",
+    minWidth: 0,
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    fontWeight: 500,
+    color: colors.strong,
+    overflowWrap: "anywhere",
+    transitionProperty: "color",
+    transitionDuration: motion.base,
+    transitionTimingFunction: "ease",
+  },
+  rowTitleOff: { color: colors.muted },
+  rowLine: { fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
+  rowError: { userSelect: "text", color: colors.ink },
   head: { display: "flex", alignItems: "flex-start", gap: 12, minWidth: 0 },
   icon: {
     display: "flex",

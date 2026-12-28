@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
+import { cardLine } from "@/components/ui/card.styles";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
@@ -84,25 +86,27 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   return (
     <>
       <SettingsSectionHeader title={title} description={!owner ? t("settings.ownerManaged") : undefined} first />
-      <section {...stylex.props(settingsStyles.card)} aria-label={title}>
-        <div {...stylex.props(settingsStyles.row)}>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={title}>
+        <CardRow roomy>
           <span {...stylex.props(settingsStyles.rowMain)}>
             <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
               <Icon icon={IconImac} />
             </span>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>
-                {hostName}
-                {connected ? (
-                  <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
-                ) : (
-                  <Badge size="md" dot tone={connectionTone(status)}>
-                    {t(connectionStatusKey(status, paused))}
-                  </Badge>
-                )}
-              </b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{hostMeta}</small>
-            </span>
+            <RowText
+              title={
+                <>
+                  {hostName}
+                  {connected ? (
+                    <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
+                  ) : (
+                    <Badge size="md" dot tone={connectionTone(status)}>
+                      {t(connectionStatusKey(status, paused))}
+                    </Badge>
+                  )}
+                </>
+              }
+              description={hostMeta}
+            />
           </span>
           {screenSharing && (
             <span {...stylex.props(settingsStyles.control)}>
@@ -113,20 +117,20 @@ export function HostSection({ client, status, controller }: { client: GookoClien
               </Tooltip>
             </span>
           )}
-        </div>
+        </CardRow>
 
         {listen && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.listenTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>
-                {listen.fromEnv
+          <CardRow roomy>
+            <RowText
+              title={t("devices.listenTitle")}
+              description={
+                listen.fromEnv
                   ? t("devices.listenFromEnv")
                   : isLocal
                     ? t(owner ? "devices.listenHint" : "devices.listenHintMember")
-                    : t("devices.listenHintRemote", { host })}
-              </small>
-            </span>
+                    : t("devices.listenHintRemote", { host })
+              }
+            />
             <span {...stylex.props(settingsStyles.control)}>
               <Switch
                 aria-label={t("devices.listenTitle")}
@@ -136,19 +140,21 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 onCheckedChange={(next) => (next || isLocal ? void saveListen(next) : setListenOffOpen(true))}
               />
             </span>
-          </div>
+          </CardRow>
         )}
 
         {/* A server that cannot be kept awake (no Mac) is one that does not go to sleep: nothing to choose. */}
         {keepAwake?.supported && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>
-                {t("automation.keepAwakeTitle")}
-                {keepAwakeLive && <StatusText tone="ok">{t("automation.keepAwakeActiveNow")}</StatusText>}
-              </b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("automation.keepAwakeHint")}</small>
-            </span>
+          <CardRow roomy>
+            <RowText
+              title={
+                <>
+                  {t("automation.keepAwakeTitle")}
+                  {keepAwakeLive && <StatusText tone="ok">{t("automation.keepAwakeActiveNow")}</StatusText>}
+                </>
+              }
+              description={t("automation.keepAwakeHint")}
+            />
             <span {...stylex.props(settingsStyles.control)}>
               <SegmentedControl<KeepAwakeMode>
                 variant="tray"
@@ -166,7 +172,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 ]}
               />
             </span>
-          </div>
+          </CardRow>
         )}
 
         {snapshot && (
@@ -182,37 +188,37 @@ export function HostSection({ client, status, controller }: { client: GookoClien
         )}
 
         {showPendingRows && (
-          <Loading label={t("chat.loading")}>
+          <Loading label={t("chat.loading")} xstyle={[cardLine.row, cardLine.roomy]}>
             {pendingListenAndProxy && (
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
+              <CardRow roomy>
+                <RowText>
                   <Skeleton width={144} height={12} line={20} />
                   <Skeleton width={248} height={10} line={16} />
-                </span>
+                </RowText>
                 <Skeleton width={32} height={18} radius={9} />
-              </div>
+              </CardRow>
             )}
             {pendingKeepAwake && (
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
+              <CardRow roomy>
+                <RowText>
                   <Skeleton width={108} height={12} line={20} />
                   <Skeleton width={236} height={10} line={16} />
-                </span>
+                </RowText>
                 <Skeleton width={168} height={24} radius={6} />
-              </div>
+              </CardRow>
             )}
             {pendingListenAndProxy && (
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
+              <CardRow roomy>
+                <RowText>
                   <Skeleton width={96} height={12} line={20} />
                   <Skeleton width={212} height={10} line={16} />
-                </span>
+                </RowText>
                 <Skeleton width={160} height={24} radius={6} />
-              </div>
+              </CardRow>
             )}
           </Loading>
         )}
-      </section>
+      </Card>
       <AlertDialog
         open={listenOffOpen}
         onOpenChange={setListenOffOpen}

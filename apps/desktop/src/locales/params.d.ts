@@ -171,6 +171,7 @@ export interface MessageParams {
   "receipt.skillDelete": { readonly name: string | number };
   "receipt.schedule": { readonly name: string | number };
   "receipt.scheduleDelete": { readonly name: string | number };
+  "receipt.moreChanges": { readonly count: string | number };
   "decision.waiting": { readonly count: number };
   "decision.of": { readonly index: string | number; readonly total: string | number };
   "decision.askedWaiting": { readonly summary: string | number };
@@ -346,6 +347,7 @@ export interface MessageParams {
   "tasks.menu": { readonly title: string | number };
   "nav.showMoreCount": { readonly count: string | number };
   "nav.rowMenu": { readonly name: string | number };
+  "tasks.newLinkCut": { readonly max: string | number };
   "tasks.followedBy": { readonly name: string | number };
   "tasks.runningCount": { readonly count: number };
   "tasks.moreSuggestions": { readonly count: number };

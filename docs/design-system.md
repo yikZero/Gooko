@@ -313,9 +313,12 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   control inside a box (a copy button in a link), and a field beside one of those. Large is first-run setup's.
 - A card is `Card`: white with an edge, `quiet` (gray, no edge) for what is only read. A list in one is `Card flush` with a
   `CardRow` each: a button when it has `onClick`, with the wash and the focus ring inside; `roomy` is a row of Settings,
-  whose own styles (`settingsStyles.card`, `row`, `rowDivider`) give the same look. The line between two rows is half a
-  pixel, from where the words start to where they end. The card cuts what reaches out of it, so focus rings in it are
-  `focusRing.inside`.
+  and `RowText` its words: a title, a quieter line under it, or in place of that line what went wrong. The line between two
+  rows is half a pixel, from where the words start to where they end; a row draws its own, the first of its parent none.
+  The card cuts what reaches out of it, so focus rings in it are `focusRing.inside`.
+- A line or two about what is around it, in a box, is a `Notice`; what went wrong there is `Notice problem`, with what a
+  server or a provider said as its `detail`. The part of a form that most people leave as it is folds into a `FoldBox`.
+- Something of its own that opens beside a button (a calendar, a list with controls) is a `Popover`.
 - A control's label and the line under it: `TextField` and `TextArea` have them (`label`, `hint`, `error`); any other
   control goes in a `Field`, which also names it for a screen reader.
 - Words to press without a box ("Show all", "Other ways") are a `TextButton`; `open` gives it the chevron of a fold.
@@ -336,6 +339,11 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   square they fill, in a place 14 px wide; a language without one gets the page with brackets.
 - A file named in a reply is a link like any other, with its mark before it and no box. It keeps
   its whole name: several formats share a mark, and an app from before the marks shows only the name.
+- A task named in a reply looks the same (`TaskLink`): its title as it is now after the bubble of a conversation, gray like
+  a plain page's mark, with a check in it once the task is finished. No other state; the marks are in
+  `src/shared/file-icons.json` too. Resting on it shows where it stands: its state, its pull request unless the line names
+  it, when it last moved, and the line its row in the inbox has. Every such link has the card, also when there is
+  only a state to show: one that comes at times looks broken.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in
   `apps/desktop/src/files/`); a new place that shows files uses them rather than its own menu.
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in

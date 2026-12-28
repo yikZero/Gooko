@@ -23,7 +23,6 @@ export {
   removeProjectConfig,
   saveProject,
   scriptLines,
-  summarizeProjectChanges,
 } from "./projects/config.ts";
 export {
   copyIgnoredFiles,

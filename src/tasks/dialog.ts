@@ -5,6 +5,7 @@
 import { type ClientError, clientError } from "../client-errors.ts";
 import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
+import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { cutLine, safeSlice } from "../shared/message-format.ts";
 import { STANDS, type Stand } from "../shared/task-standing.ts";
 import { ATTENTIONS } from "../shared/task-view.ts";
@@ -171,7 +172,7 @@ export function hangSuggestion(
   /** What its person asked to have noted (`suggest_task` in a conversation): it waits until they start it or drop it. */
   asked?: { readonly project?: string },
 ): Record<string, unknown> {
-  const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
+  const text = (key: string) => wordsIn(input, key);
   const title = text("title");
   if (!title) throw new Error("title is required");
   if (!asked && !takesSuggestions(row.userId)) {
@@ -229,13 +230,16 @@ const WATCH_HINT =
 const SESSION_WATCH_HINT =
   "The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, say so in your reply, so the assistant that opened you can set up a follow-up.";
 
-/** A string field: its trimmed value, `null` for the word none (clears it), undefined when not given. */
-function field(input: Record<string, unknown>, key: string): string | null | undefined {
+/** A text field, which the apps show as plain text; undefined when not given. */
+function wordsIn(input: Record<string, unknown>, key: string): string | undefined {
   const value = input[key];
-  if (typeof value !== "string") return undefined;
-  const text = value.trim();
-  if (!text) return undefined;
-  return /^none$/i.test(text) ? null : text;
+  return (typeof value === "string" && humanizeGookoUris(value).trim()) || undefined;
+}
+
+/** The same for a field that can be cleared: its value, `null` for the word none (clears it), undefined when not given. */
+function field(input: Record<string, unknown>, key: string): string | null | undefined {
+  const text = wordsIn(input, key);
+  return text && /^none$/i.test(text) ? null : text;
 }
 
 /** A link longer than this is not kept (a card shows it, an app opens it). */
@@ -307,7 +311,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     if (task.list !== row.id && !isMainId(row.id)) throw clientError(`${id} is on another assistant’s list`, `${id} 在别的助手的列表上`);
     return task;
   };
-  const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
+  const text = (key: string) => wordsIn(input, key);
   /** When a call sets the task aside for its person (`later_until`): theirs to say, so only in answer to them. */
   const laterUntil = (): number | undefined => {
     if (input.later_until === undefined) return undefined;

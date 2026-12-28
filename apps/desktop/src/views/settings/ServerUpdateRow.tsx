@@ -6,7 +6,9 @@ import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CardRow, RowText } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { cardLine } from "@/components/ui/card.styles";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
@@ -162,16 +164,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
   return { state, shown, running, starting, checking, check, start };
 }
 
-export function ServerUpdateRow({
-  client,
-  update,
-  divided,
-}: {
-  client: GookoClient;
-  update: ReturnType<typeof useServerUpdate>;
-  /** The app's row stands before it. */
-  divided: boolean;
-}) {
+export function ServerUpdateRow({ client, update }: { client: GookoClient; update: ReturnType<typeof useServerUpdate> }) {
   const t = useT();
   const clock = useClock();
   const { isLocal, host } = useHostPlace(client);
@@ -182,14 +175,14 @@ export function ServerUpdateRow({
 
   if (!state)
     return (
-      <Loading label={t("chat.loading")} xstyle={divided && settingsStyles.rowDivider}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
+      <Loading label={t("chat.loading")} xstyle={[cardLine.row, cardLine.roomy]}>
+        <CardRow roomy>
+          <RowText>
             <Skeleton width={136} height={12} line={20} />
             <Skeleton width={176} height={10} line={16} />
-          </span>
+          </RowText>
           <Skeleton width={72} height={24} radius={6} />
-        </div>
+        </CardRow>
       </Loading>
     );
   const subtitle = serverUpdateSubtitle(state, t, clock.time, isLocal ? undefined : host);
@@ -204,15 +197,19 @@ export function ServerUpdateRow({
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          {/* A commit says nothing to a person: it is only in the tooltip. */}
-          <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(state.commit)}>
-            {title}
-            {subtitle.version && <span {...stylex.props(settingsStyles.labelVersion)}>{subtitle.version}</span>}
-          </b>
-          <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)}>{subtitle.text}</small>
-        </span>
+      <CardRow roomy>
+        {/* A commit says nothing to a person: it is only in the tooltip. */}
+        <RowText
+          title={
+            <>
+              {title}
+              {subtitle.version && <span {...stylex.props(settingsStyles.labelVersion)}>{subtitle.version}</span>}
+            </>
+          }
+          titleTip={versionTooltip(state.commit)}
+          error={subtitle.error && subtitle.text}
+          description={subtitle.text}
+        />
         <div {...stylex.props(styles.actions)}>
           <Button size="sm" variant="secondary" loading={checking} disabled={busy} onClick={check}>
             {t("update.checkNow")}
@@ -223,7 +220,7 @@ export function ServerUpdateRow({
             </Button>
           )}
         </div>
-      </div>
+      </CardRow>
 
       <AlertDialog
         open={confirmOpen}

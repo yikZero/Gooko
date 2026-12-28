@@ -3,13 +3,14 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { FoldChevron } from "@/components/ui/Fold";
+import { Card, CardRow } from "@/components/ui/Card";
+import { FoldHead } from "@/components/ui/FoldBox";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCrossMedium, IconPlusLarge } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, focusRing, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
@@ -131,14 +132,14 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
           </Button>
         }
       />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("project.env")}>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.env")}>
         {envRows.length === 0 ? (
-          <div {...stylex.props(settingsStyles.row)}>
+          <CardRow roomy>
             <span {...stylex.props(settingsStyles.mutedVal)}>{t("project.envEmpty")}</span>
-          </div>
+          </CardRow>
         ) : (
           envRows.map((row, idx) => (
-            <div key={row.id} {...stylex.props(settingsStyles.row, idx > 0 && settingsStyles.rowDivider, styles.envRow)}>
+            <CardRow key={row.id} roomy xstyle={styles.envRow}>
               <TextField
                 xstyle={styles.envKey}
                 inputXstyle={sharedStyles.mono}
@@ -186,11 +187,11 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
                   }}
                 />
               </Tooltip>
-            </div>
+            </CardRow>
           ))
         )}
         {(envDirty || envError) && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider, styles.cardFoot)}>
+          <CardRow roomy xstyle={styles.cardFoot}>
             <span {...stylex.props(projectSettingsStyles.footStatus)}>
               {envError ? <span {...stylex.props(settingsStyles.errorText)}>{envError}</span> : t("settings.contextUnsaved")}
             </span>
@@ -210,13 +211,12 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
                 {t("settings.save")}
               </Button>
             </span>
-          </div>
+          </CardRow>
         )}
-        <div {...stylex.props(settingsStyles.rowDivider)}>
-          <button type="button" {...stylex.props(styles.collapseHead)} aria-expanded={showAvailableEnv} onClick={() => setShowAvailableEnv((open) => !open)}>
-            <span>{t("project.availableEnvTitle")}</span>
-            <FoldChevron open={showAvailableEnv} down />
-          </button>
+        <CardRow roomy flush>
+          <FoldHead open={showAvailableEnv} xstyle={styles.collapseHead} onClick={() => setShowAvailableEnv((open) => !open)}>
+            {t("project.availableEnvTitle")}
+          </FoldHead>
           {showAvailableEnv && (
             <div {...stylex.props(styles.collapseBody)}>
               <dl {...stylex.props(styles.envRef)}>
@@ -241,8 +241,8 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
               </dl>
             </div>
           )}
-        </div>
-      </section>
+        </CardRow>
+      </Card>
     </>
   );
 }
@@ -278,25 +278,7 @@ const styles = stylex.create({
     paddingBottom: 10,
     paddingLeft: 16,
   },
-  collapseHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    paddingBlock: 10,
-    paddingInline: 16,
-    borderWidth: 0,
-    outlineOffset: focusRing.inside,
-    backgroundColor: "transparent",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    fontWeight: 500,
-    textAlign: "left",
-  },
+  collapseHead: { paddingInline: 16 },
   collapseBody: {
     paddingTop: 2,
     paddingInline: 16,

@@ -12,7 +12,8 @@ import { assistantAvatarSrc } from "./StatusMark.tsx";
 
 export interface MentionContextValue {
   readonly targets: readonly MentionTarget[];
-  readonly onOpen?: (conversationId: string) => void;
+  /** `title` stands in the header until the conversation is there. */
+  readonly onOpen?: (conversationId: string, title?: string) => void;
 }
 
 const NO_MENTIONS: MentionContextValue = { targets: [] };

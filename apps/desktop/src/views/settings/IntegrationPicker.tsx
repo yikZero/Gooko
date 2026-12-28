@@ -5,6 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dot } from "@/components/ui/Dot";
 import { fieldStyles } from "@/components/ui/field.styles";
 import { Kbd } from "@/components/ui/Kbd";
 import { IconChevronRightMedium, IconMagnifyingGlass } from "@/icons/central";
@@ -174,7 +175,7 @@ export function IntegrationPicker({
       </div>
       <div {...stylex.props(styles.foot)}>
         <span {...stylex.props(styles.count)}>
-          {connectedCount > 0 && <span aria-hidden="true" {...stylex.props(styles.dot)} />}
+          {connectedCount > 0 && <Dot tone="ok" />}
           {text.count(connectedCount, items.length)}
         </span>
         <span aria-hidden="true" {...stylex.props(styles.hints)}>
@@ -326,6 +327,5 @@ const styles = stylex.create({
     color: colors.muted,
   },
   count: { display: "inline-flex", alignItems: "center", gap: 8 },
-  dot: { width: 6, height: 6, borderRadius: "50%", backgroundColor: colors.ok },
   hints: { display: "inline-flex", alignItems: "center", gap: 6 },
 });
