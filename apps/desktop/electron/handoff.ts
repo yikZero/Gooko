@@ -3,13 +3,11 @@
 // conversation's id goes over, never its title or what is in it.
 import type { App } from "electron";
 import { isConversationId } from "../../../src/shared/conversation-ids.ts";
-import { oncePaired } from "./app-links.ts";
 import identity from "./identity.json" with { type: "json" };
 
 export interface HandoffDeps {
   /** macOS only: elsewhere Electron's `app` has no user activities. */
   app: Partial<Pick<App, "setUserActivity" | "invalidateCurrentActivity">> & { on(event: "continue-activity", listener: ContinueListener): unknown };
-  paired: () => boolean;
   /** The conversation on screen. */
   viewing: () => string | undefined;
   open: (conversationId: string) => void;
@@ -23,17 +21,15 @@ function conversationOf(userInfo: unknown): string | undefined {
 }
 
 /** Made before the app is ready: the activity that starts it comes right after. */
-export function createHandoff({ app, paired, viewing, open }: HandoffDeps) {
+export function createHandoff({ app, viewing, open }: HandoffDeps) {
   let offered: string | undefined;
-  const { ask, openAsked } = oncePaired(paired);
   app.on("continue-activity", (event, type, userInfo) => {
     const id = type === identity.handoffActivity ? conversationOf(userInfo) : undefined;
     if (!id) return;
     event.preventDefault();
-    ask(() => open(id));
+    open(id);
   });
   return {
-    openAsked,
     /** Offers what is on screen now. */
     sync(): void {
       const id = viewing();

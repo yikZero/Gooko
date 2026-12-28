@@ -4,7 +4,7 @@
 
 Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts`, `apps/desktop/electron/presence.ts`,
 `apps/ios/GookoNotificationService/NotificationService.swift`, `apps/ios/GookoPushShared/PushEnvelope.swift` or
-`apps/ios/GookoPushShared/PushKeyStore.swift`, or the reply from a notification. The design behind the notice is
+`apps/ios/GookoPushShared/PushKeyStore.swift`, or the reply from a notification on either. The design behind the notice is
 `docs/plans/2026-12-20-push-notices.md`.
 
 ## Vocabulary
@@ -92,9 +92,18 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   on the person) for the pushes and for the connected apps alike; `src/server-badges.ts` tells those in
   `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
   never counts itself.
-- **I15 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
+- **I15 A reply from a notification is a person at that device.** The iOS app sends it over a socket of its own
   (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` on that conversation, so its `conversations.markRead` counts
   (I12) and the `welcome` counts the icon without it (I14). It repeats the message under one key until the server answers, never under a new one.
+  The Mac app (`apps/desktop/electron/notification-replies.ts`) uses the connection it has, tells its presence and the read first, and sends
+  nothing written while the Mac is locked. Written text is on disk until the server took it: whatever fails, it ends in
+  that conversation's input box and a notification says so. Never drop one without a word.
+- **I15a What can be sent from a Mac's notification is the server's decision** (`pushEvent` in `src/push/notice.ts`; an
+  iPhone offers a message on every one but the inbox's): a message, or the answer to a card of one question with choices
+  when the notification says that question. An approval, a server update, a secret, a confirmation the server asks for
+  (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. The answer goes as an `answer`
+  to that card, so one that was answered elsewhere is refused, not sent as a message. macOS shows only two buttons on a banner:
+  a question with more choices names them and takes the answer in writing.
 
 - **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go
@@ -142,7 +151,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - `pnpm verify`: `test/push.test.ts`, `test/push-plan.test.ts` (I3, I4: `plan()` against the earlier routing over
   every small device set), `test/push-notices.test.ts` (I5, I7, I10, I16, I17, F8), `test/push-notice.test.ts` (I11),
   `test/in-turn-ask.test.ts` (I10), `test/push-reads.test.ts` (I12), `test/time-zone.test.ts` (I13),
-  `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/server-badges.test.ts` (I14), `test/pairing.test.ts` (I9)
+  `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/notification-replies.test.ts` (I15, I15a), `test/server-badges.test.ts` (I14), `test/pairing.test.ts` (I9)
 - `pnpm test:tear`: `test/models/push-routing.tear.ts` (an unread notice reaches the phone once nobody is at a
   desktop and the timers have run, whatever happened before: restarts, APNs outages, holds)
 - `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`, `apps/ios/GookoTests/ReplySenderTests.swift` (I15)

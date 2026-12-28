@@ -12,34 +12,20 @@ import { buildPairingLink } from "../src/pairing.ts";
 import type { ConversationInfo } from "../src/protocol.ts";
 import { scratch } from "./helpers.ts";
 
-function setup({ paired = true } = {}) {
-  const state = { paired };
+function setup() {
   const did: unknown[] = [];
   const app = new EventEmitter();
   const links = createAppLinks({
     app,
-    paired: () => state.paired,
     parsePairing: parseSafePairingLink,
     openPairLink: () => did.push("pair"),
     openConversation: (id) => did.push(id),
     openNewTask: (task) => did.push(task),
-    reveal: () => did.push("window"),
   });
   const open = (url: string) => app.emit("open-url", { preventDefault() {} }, url);
   const drop = (file: string) => app.emit("open-file", { preventDefault() {} }, file);
-  return { state, did, links, open, drop };
+  return { did, links, open, drop };
 }
-
-test("a link opened before there is a server waits for the pairing, the last one only, and opens once", () => {
-  const { state, did, links, open } = setup({ paired: false });
-  open("gooko://tasks/s_1");
-  open("gooko://new?prompt=Fix%20it&project=app");
-  assert.deepEqual(did, ["window", "window"]);
-  state.paired = true;
-  links.openAsked();
-  links.openAsked();
-  assert.deepEqual(did.slice(2), [{ prompt: "Fix it", project: "app" }]);
-});
 
 test("from outside only a pairing, a task, an assistant and a new task open: no file of the host, no page of the web", () => {
   const { did, links, open } = setup();
@@ -54,25 +40,26 @@ test("from outside only a pairing, a task, an assistant and a new task open: no 
 
 test("files dropped on the Dock icon together make one new task, and a folder among them is left out", (ctx) => {
   ctx.mock.timers.enable({ apis: ["setTimeout"] });
-  const { state, did, links, drop } = setup({ paired: false });
+  const { did, drop } = setup();
   const dir = scratch("gooko-dock-");
   mkdirSync(join(dir, "folder"));
   for (const name of ["a.txt", "b.pdf"]) writeFileSync(join(dir, name), "hello");
   for (const name of ["a.txt", "folder", "b.pdf", "gone"]) drop(join(dir, name));
   ctx.mock.timers.tick(1_000);
-  assert.deepEqual(did, ["window"]);
-  state.paired = true;
-  links.openAsked();
-  assert.deepEqual(did.slice(1), [{ prompt: "", files: ["a.txt", "b.pdf"].map((name) => ({ path: join(dir, name), name, size: 5, type: "" })) }]);
+  assert.deepEqual(did, [{ prompt: "", files: ["a.txt", "b.pdf"].map((name) => ({ path: join(dir, name), name, size: 5, type: "" })) }]);
   drop(join(dir, "folder"));
   ctx.mock.timers.tick(1_000);
-  assert.equal(did.length, 2);
+  assert.equal(did.length, 1);
 });
 
 test("a window that is still loading is told what was asked for last, and nothing it has taken", () => {
   const told: unknown[] = [];
   const webContents = Object.assign(new EventEmitter(), { isLoading: () => true });
-  const asks = createWindowAsks({ reveal: () => ({ webContents }) as never, toRenderer: (channel, ...payload) => told.push([channel, ...payload]) });
+  const asks = createWindowAsks({
+    paired: () => true,
+    reveal: () => ({ webContents }) as never,
+    toRenderer: (channel, ...payload) => told.push([channel, ...payload]),
+  });
   asks.openConversation("s_1");
   asks.openConversation("s_2");
   asks.openNewTask({ prompt: "Fix it" });
@@ -80,6 +67,24 @@ test("a window that is still loading is told what was asked for last, and nothin
   asks.taken("newTask");
   webContents.emit("did-finish-load");
   assert.deepEqual([...new Set(told.map((entry) => JSON.stringify(entry)))], ['["gooko:select","s_2"]']);
+});
+
+test("what is asked for before there is a server brings the window forward and waits: the last one only, and it opens once", () => {
+  const state = { paired: false, revealed: 0 };
+  const told: unknown[] = [];
+  const window = { webContents: { isLoading: () => false } } as never;
+  const reveal = () => {
+    state.revealed++;
+    return window;
+  };
+  const asks = createWindowAsks({ paired: () => state.paired, reveal, toRenderer: (channel, ...payload) => told.push([channel, ...payload]) });
+  asks.openConversation("s_1");
+  asks.openNewTask({ prompt: "Fix it", project: "app" });
+  assert.deepEqual([told, asks.waiting(), state.revealed], [[], {}, 2]);
+  state.paired = true;
+  asks.openAsked();
+  asks.openAsked();
+  assert.deepEqual(told, [["gooko:newTask", { prompt: "Fix it", project: "app" }]]);
 });
 
 test("the Dock lists the conversations something happened in last, without the runs of schedules", () => {

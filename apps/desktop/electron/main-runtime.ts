@@ -40,6 +40,7 @@ import { createMachineAccess, piEnvDaemon } from "./machine-access.ts";
 import { say, setTextLanguage, textLanguage } from "./main-text.ts";
 import { createMediaOverlayController } from "./media-overlay.ts";
 import { createAppMenu } from "./menu.ts";
+import { createNotificationReplies } from "./notification-replies.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
@@ -165,7 +166,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  const windowAsks = createWindowAsks({ reveal: revealWindow, toRenderer });
+  const paired = () => connection !== undefined;
+  const windowAsks = createWindowAsks({ paired, reveal: revealWindow, toRenderer });
   /** True while voluntarily disconnecting & revoking self, so a 4403 close is never surfaced as an error. */
   let unpairing = false;
   /** Prevents overlapping pair / localConnect / unpair operations from racing on pairing.bin. */
@@ -174,15 +176,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let language = textLanguage();
   /** The conversation on screen: the last one subscribed (as presence reports it, presence.ts). */
   const viewing = () => [...subscribedConversations].at(-1);
-  const paired = () => connection !== undefined;
-  const handoff = createHandoff({ app, paired, viewing, open: windowAsks.openConversation });
-  const appLinks = createAppLinks({
-    app,
-    paired,
-    parsePairing: parseSafePairingLink,
-    ...windowAsks,
-    reveal: () => void revealWindow(),
-  });
+  const handoff = createHandoff({ app, viewing, open: windowAsks.openConversation });
+  const appLinks = createAppLinks({ app, parsePairing: parseSafePairingLink, ...windowAsks });
   const dockMenu = createDockMenu({
     app,
     Menu,
@@ -200,6 +195,16 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     isFocused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
     viewing,
     onOpenConversation: windowAsks.openConversation,
+    ...(process.platform === "darwin" ? { onAnswer: (answer) => replies.deliver(answer) } : {}),
+  });
+  const replies = createNotificationReplies({
+    connection: () => connection,
+    someoneHere: () => presenceTracker.someoneHere(),
+    windowState,
+    onNotSent: (answer, reason) => {
+      notifications.showNotSent(answer, reason);
+      toRenderer("gooko:unsentReplies");
+    },
   });
 
   function isLoopbackHost(host: string): boolean {
@@ -237,6 +242,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   };
 
   function clearLocalCaches() {
+    replies.forget();
     try {
       historyCache?.clearAll();
     } catch {}
@@ -366,12 +372,14 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         onlineDevices = [];
       }
       setStatus(next);
+      replies.connected(next === "connected");
     });
     const mirror = (message: Parameters<typeof mirrorHistoryMessage>[0]) =>
       mirrorHistoryMessage(message, { protocolVersion: PROTOCOL_VERSION, hostInfo, getHistoryCache, historyWrites, conversationEpochs, pendingHistoryEpochs });
     conn.on("message", (message) => {
       if (connection !== conn) return;
       if (message.t === "welcome") hostInfo = message.host;
+      if (message.t === "ack") replies.acked(message);
       const otherVersion = hostInfo !== undefined && hostInfo.protocol !== PROTOCOL_VERSION;
       if (message.t === "welcome") {
         conn.mergeHostUrls(message.host);
@@ -425,8 +433,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     setStatus("connecting");
     // A window that asked for the state before the pairing was read has none of these yet.
     if (kept) toRenderer("gooko:messages", listMessages(kept));
-    handoff.openAsked();
-    appLinks.openAsked();
+    windowAsks.openAsked();
   }
 
   /** Only Gooko's own top-level page may call the bridge. */
@@ -480,6 +487,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         ...windowAsks.waiting(),
       };
     },
+    "gooko:takeUnsentReplies": (event) => (trusted(event) ? replies.takeUnsent() : []),
     "gooko:pair": (event, target) => pairThrough(event, () => pair(target, localDeviceName())),
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
@@ -703,6 +711,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     blockWebviewAttachment(app);
     appLinks.openFrom(process.argv.slice(1));
 
+    let launch: unknown;
+    app.on("ready", (_event, launchInfo) => (launch = launchInfo));
+
     app.whenReady().then(async () => {
       registerFileProtocol(protocol, fetchFile);
       servePage(protocol, dirname);
@@ -711,6 +722,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (kept.theme) nativeTheme.themeSource = kept.theme;
       if (kept.language) language = setTextLanguage(kept.language);
       notifications.restore(kept);
+      void notifications.takeOver(launch).catch(() => undefined);
       appMenu.apply();
       // Decrypt pairing.bin in parallel with BrowserWindow + renderer startup so TLS handshake overlaps first paint.
       const pairingPromise = pairingStore.load();

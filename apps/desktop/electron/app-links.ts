@@ -6,27 +6,6 @@ import path from "node:path";
 import { parseGookoUri } from "../../../src/shared/gooko-uri.ts";
 import type { LocalFile, NewTaskAsk, SafePairLink } from "../src/clientTypes.ts";
 
-/**
- * Holds what was asked for last until there is a server: connecting to one starts over what the window is to show. The
- * app may still be starting, or not be paired yet.
- */
-export function oncePaired(paired: () => boolean) {
-  let asked: (() => void) | undefined;
-  const openAsked = (): void => {
-    if (!asked || !paired()) return;
-    const open = asked;
-    asked = undefined;
-    open();
-  };
-  return {
-    openAsked,
-    ask(open: () => void): void {
-      asked = open;
-      openAsked();
-    },
-  };
-}
-
 /** Files dropped together come one by one. */
 const DROP_SETTLE_MS = 100;
 
@@ -37,22 +16,14 @@ function localFile(file: string): LocalFile | undefined {
 
 export interface AppLinksDeps {
   app: { on(event: "open-url" | "open-file", listener: (event: { preventDefault(): void }, what: string) => void): unknown };
-  paired: () => boolean;
   parsePairing: (raw: string) => SafePairLink | undefined;
   openPairLink: (link: SafePairLink) => void;
   openConversation: (conversationId: string) => void;
   openNewTask: (task: NewTaskAsk) => void;
-  /** Shows the window as it is: what was asked for waits. */
-  reveal: () => void;
 }
 
 /** Made before the app is ready: the link that starts it comes right after. */
 export function createAppLinks(deps: AppLinksDeps) {
-  const { ask, openAsked } = oncePaired(deps.paired);
-  const show = (open: () => void): void => {
-    ask(open);
-    if (!deps.paired()) deps.reveal();
-  };
   /** Whether `raw` is a link the app opens. */
   function open(raw: string): boolean {
     const pairing = deps.parsePairing(raw);
@@ -61,10 +32,10 @@ export function createAppLinks(deps: AppLinksDeps) {
       return true;
     }
     const link = parseGookoUri(raw);
-    if (link?.kind === "task" || link?.kind === "assistant") show(() => deps.openConversation(link.id));
+    if (link?.kind === "task" || link?.kind === "assistant") deps.openConversation(link.id);
     else if (link?.kind === "new") {
       const { kind: _kind, ...task } = link;
-      show(() => deps.openNewTask(task));
+      deps.openNewTask(task);
     } else return false;
     return true;
   }
@@ -82,8 +53,8 @@ export function createAppLinks(deps: AppLinksDeps) {
     settle = setTimeout(() => {
       const files = dropped;
       dropped = [];
-      if (files.length > 0) show(() => deps.openNewTask({ prompt: "", files }));
+      if (files.length > 0) deps.openNewTask({ prompt: "", files });
     }, DROP_SETTLE_MS);
   });
-  return { openAsked, openFrom: (argv: readonly string[]): boolean => argv.some(open) };
+  return { openFrom: (argv: readonly string[]): boolean => argv.some(open) };
 }

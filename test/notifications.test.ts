@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -17,9 +18,10 @@ const { createAvatarStore, createNotificationController, describeAssistant, fnv1
     enabled: () => boolean;
     setEnabled: (on: boolean) => void;
     show: (
-      notification: { conversationId: string; title: string; body: string; quiet?: boolean; timeSensitive?: boolean },
+      notification: { conversationId: string; title: string; body: string; quiet?: boolean; timeSensitive?: boolean; reply?: object },
       lists?: { conversations?: readonly Record<string, unknown>[]; assistants?: readonly Record<string, unknown>[] },
     ) => void;
+    takeOver: (launch: unknown) => Promise<void>;
   };
   createAvatarStore: (opts: {
     presetDir: string;
@@ -159,4 +161,90 @@ describe("long-term assistant desktop notifications", () => {
     controller.show({ ...reply, timeSensitive: true }, lists);
     assert.equal(shown.length, 6);
   });
+
+  it("offers on a Mac what the server says can be sent: a field, two choices as buttons, more of them in writing", async () => {
+    const { shown, answers, opened, controller } = macNotifications();
+    controller.show({ conversationId: "main_u1", title: "Gooko", body: "Done", reply: {} });
+    assert.equal(shown[0]!.options.hasReply, true);
+    shown[0]!.emit("reply", { reply: "Thanks" });
+
+    const question = { request: "ask-1", question: "Which branch?", options: ["main", "dev"] };
+    controller.show({ conversationId: "s1", title: "Fix login", body: "Which branch?", reply: { question } });
+    const { actions, hasReply } = shown[1]!.options;
+    assert.deepEqual([actions?.map(({ text }) => text), hasReply], [["main", "dev"], undefined], "Electron takes buttons or a field, not both");
+    shown[1]!.emit("action", { actionIndex: 1 });
+
+    // A banner shows two buttons: with a third choice hidden, the two would pass for all there is.
+    const three = { ...question, options: ["main", "dev", "release"] };
+    controller.show({ conversationId: "s1", title: "Fix login", body: "Which branch?", reply: { question: three } });
+    assert.deepEqual([shown[2]!.options.actions, shown[2]!.options.hasReply], [undefined, true]);
+    assert.equal(shown[2]!.options.body, "Which branch?\nmain / dev / release");
+    shown[2]!.emit("reply", { reply: "release" });
+    assert.deepEqual(answers, [
+      { conversationId: "main_u1", text: "Thanks" },
+      { conversationId: "s1", text: "dev", question, chosen: true },
+      { conversationId: "s1", text: "release", question: three },
+    ]);
+
+    // An approval, or a server from before: nothing to press.
+    controller.show({ conversationId: "s1", title: "Fix login", body: "Delete the branch?" });
+    assert.deepEqual([shown[3]!.options.actions, shown[3]!.options.hasReply], [undefined, undefined]);
+    assert.deepEqual(opened, []);
+  });
+
+  it("an earlier run's notification still sends what is written on it, also when that starts the app; its choice opens the conversation", async () => {
+    const before = macNotifications();
+    before.controller.show({ conversationId: "main_u1", title: "Gooko", body: "Done", reply: {} });
+    const identifier = before.shown[0]!.options.id;
+
+    const left = Object.assign(new EventEmitter(), { groupId: "s1" });
+    const { answers, opened, controller } = macNotifications([left]);
+    await controller.takeOver({ identifier, actionIdentifier: "reply", userText: "Go on" });
+    left.emit("reply", { reply: "Later" });
+    assert.deepEqual(answers, [
+      { conversationId: "main_u1", text: "Go on" },
+      { conversationId: "s1", text: "Later" },
+    ]);
+    left.emit("action", { actionIndex: 0 });
+    await macNotifications().controller.takeOver({});
+    await controller.takeOver({ identifier, actionIdentifier: "default" });
+    assert.deepEqual(opened, ["s1", "main_u1"]);
+  });
 });
+
+interface MacOptions {
+  id?: string;
+  title: string;
+  body: string;
+  hasReply?: boolean;
+  actions?: { text: string }[];
+}
+
+/** The controller on a Mac, whose Notification Center still has `left` from an earlier run. */
+function macNotifications(left: EventEmitter[] = []) {
+  const shown: (EventEmitter & { options: MacOptions })[] = [];
+  const answers: unknown[] = [];
+  const opened: string[] = [];
+  class FakeNotification extends EventEmitter {
+    static isSupported = () => true;
+    static getHistory = async () => left;
+    readonly options: MacOptions;
+    constructor(options: MacOptions) {
+      super();
+      this.options = options;
+    }
+    show() {
+      shown.push(this);
+    }
+  }
+  const controller = createNotificationController({
+    app: { getPath: () => tmpdir() },
+    Notification: FakeNotification,
+    nativeImage: { createFromBuffer: () => undefined },
+    presetDir: tmpdir(),
+    isFocused: () => false,
+    onOpenConversation: (id: string) => opened.push(id),
+    onAnswer: (answer: unknown) => answers.push(answer),
+  });
+  return { shown, answers, opened, controller };
+}
