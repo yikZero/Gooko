@@ -592,8 +592,9 @@ public struct ChatView: View {
                             isInputFocused = false
                             showSessionDetail = true
                         } label: {
-                            Text(L10n.t("session.detail.open")).foregroundStyle(Color(uiColor: .secondaryLabel))
+                            Image(icon: .circleInfo).foregroundStyle(Color(uiColor: .secondaryLabel))
                         }
+                        .accessibilityLabel(L10n.t("session.detail.open"))
                     } else {
                         Button(action: openHistory) {
                             Image(icon: .magnifyingGlass).foregroundStyle(Color(uiColor: .secondaryLabel))
