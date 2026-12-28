@@ -14,12 +14,15 @@ export class SessionTurns {
   readonly #limit: number;
   readonly #runtimes: ReadonlyMap<string, Runtime>;
   readonly #conversation: Lookup;
+  /** A message began to wait, or was given up while it did (one that gets its slot starts a run, which is told by itself). */
+  readonly #waitChanged: () => void;
   readonly #queue: { readonly id: string; readonly userId: string; wake: () => void }[] = [];
 
-  constructor(limit: number, runtimes: ReadonlyMap<string, Runtime>, conversation: Lookup) {
+  constructor(limit: number, runtimes: ReadonlyMap<string, Runtime>, conversation: Lookup, waitChanged: () => void = () => undefined) {
     this.#limit = limit;
     this.#runtimes = runtimes;
     this.#conversation = conversation;
+    this.#waitChanged = waitChanged;
   }
 
   /** `userId`'s sessions running, starting or holding a slot now, other than `except`. */
@@ -62,6 +65,7 @@ export class SessionTurns {
         if (!runtime.awaitingSlot) {
           runtime.awaitingSlot = true;
           runtime.handoff.holdAll();
+          this.#waitChanged();
         }
         // Woken when a session may have stopped counting; the timer guards against a path that forgets to say so.
         await new Promise<void>((resolve) => {
@@ -77,9 +81,11 @@ export class SessionTurns {
       runtime.slotHeld = true;
       return undefined;
     } finally {
+      const gaveUpWaiting = runtime.awaitingSlot && !runtime.slotHeld;
       runtime.awaitingSlot = false;
       this.#queue.splice(this.#queue.indexOf(waiter), 1);
       this.wake();
+      if (gaveUpWaiting) this.#waitChanged();
     }
   }
 

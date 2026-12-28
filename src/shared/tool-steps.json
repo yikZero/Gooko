@@ -23,6 +23,7 @@
   "save_assistant": { "verb": "saveAssistant", "forms": [{ "keys": ["name"], "as": "named" }, { "keys": ["id"], "as": "known", "ref": "assistant" }] },
   "delete_assistant": { "verb": "deleteAssistant", "forms": [{ "keys": ["id"], "as": "known", "ref": "assistant" }] },
   "list_tasks": { "verb": "listTasks" },
+  "get_task": { "verb": "checkSession", "forms": [{ "keys": ["task"], "as": "known", "ref": "session" }] },
   "save_task": { "verb": "saveTask", "forms": [{ "keys": ["title"], "as": "named" }] },
   "update_task": { "verb": "saveTask" },
   "close_task": { "verb": "closeTask" },

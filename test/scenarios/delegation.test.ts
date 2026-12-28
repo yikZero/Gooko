@@ -64,7 +64,7 @@ scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   assert.match(words, /Do it: Fix the login[\s\S]*the login fails on the phone[\s\S]*please have it fixed/);
   // Nobody asked to be told, so Gooko is not woken, and looks it up when it is asked.
   assert.equal(lab.requests(lab.main).length, 3);
-  lab.plan(lab.main, [does("list_sessions"), does("get_session_digest", { session: id }), says("It is fixed.")]);
+  lab.plan(lab.main, [does("list_tasks"), does("get_task", { task: id }), says("It is fixed.")]);
   await ask(lab, lab.main, "is it done?");
   assert.match(JSON.stringify(result(lab, lab.main)), /The login works again\./);
 });
@@ -219,7 +219,7 @@ scenario("delegation/refused", {}, async (lab) => {
     does("stop_session", { session: "session-unknown" }),
     does("send_to_assistant", { assistant: "nobody", message: "Hello" }),
     does("send_to_assistant", { assistant: "main", message: "Hello" }),
-    does("get_session_digest", { session: "session-unknown" }),
+    does("get_task", { task: "session-unknown" }),
     says("None of it."),
   ]);
   await ask(lab, lab.main, "try these");
@@ -305,7 +305,7 @@ scenario("delegation/tasks", {}, async (lab) => {
     does("update_task", { task, ready_to_close: true, done_note: "Shipped." }),
     does("list_tasks"),
     does("close_task", { task }),
-    does("list_tasks"),
+    does("list_tasks", { attention: ["done"] }),
     does("update_task", { task: "session-unknown", title: "No" }),
     says("Closed."),
   ]);
@@ -468,7 +468,7 @@ scenario("delegation/routine-that-takes-too-long", { timeout: 180_000 }, async (
   await lab.until(() => processes(nap) === 0, "its command to end", 10_000);
 });
 
-scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 }, gooko: { maxRunningSessions: 1 } }, async (lab) => {
+scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 } }, async (lab) => {
   const first = gate();
   working(lab, { One: [{ text: ["Work", "ing."], hold: first.held }], Two: [says("Two done.")] });
   const open = (title: string) => call("create_session", { title, message: title });
@@ -479,12 +479,12 @@ scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 
   lab.watch(find("One"));
   await aMoment();
   assert.equal(lab.requests(find("Two")).length, 0);
-  lab.plan(lab.main, [does("list_sessions"), says("One of them runs.")]);
+  lab.plan(lab.main, [does("list_tasks"), says("One of them runs.")]);
   await ask(lab, lab.main, "how is it?");
-  const listed = result(lab, lab.main).sessions as { title: string; running: boolean }[];
-  assert.deepEqual(listed.map((row) => [row.title, row.running]).sort(), [
-    ["One", true],
-    ["Two", false],
+  const listed = result(lab, lab.main).tasks as { title: string; attention: string; activity: string }[];
+  assert.deepEqual(listed.map((row) => [row.title, row.attention, row.activity]).sort(), [
+    ["One", "running", "running"],
+    ["Two", "running", "queued"],
   ]);
   await lab.settles(find("Two"), async () => first.open());
   assert.equal(existsSync(lab.store.conversation(find("Two"))!.cwd), true);

@@ -143,7 +143,7 @@ const SESSION_TOOLS = new Set([
 ]);
 
 const SCHEDULE_TOOLS = new Set(["list_schedules", "save_schedule", "delete_schedule", "run_schedule"]);
-const TASK_TOOLS = new Set(["list_tasks", "save_task", "update_task", "close_task", "archive_task", "suggest_task", "dismiss_suggestion"]);
+const TASK_TOOLS = new Set(["list_tasks", "get_task", "save_task", "update_task", "close_task", "archive_task", "suggest_task", "dismiss_suggestion"]);
 const SKILL_TOOLS = new Set(["save_skill", "delete_skill"]);
 const CONFIG_TOOLS = new Set([
   "save_user_context",

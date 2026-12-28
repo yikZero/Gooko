@@ -65,8 +65,8 @@ export const BRIDGE_METHODS = {
 
   // Coding sessions and projects.
   create_session: { for: ASSISTANTS, area: "core", namesProject: true, parentOnly: true },
-  list_sessions: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
-  session_digest: { for: [...ASSISTANTS, ...RUN], area: "core", tool: "get_session_digest", readOnly: true },
+  // One task in full: its session is read, so it is answered with them.
+  get_task: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
   send_to_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   stop_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   get_project: { for: WORKING, area: "core", readOnly: true, namesProject: true },

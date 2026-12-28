@@ -22,7 +22,10 @@ import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
 type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> &
-  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "listChanged">>;
+  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "awaitsSlot" | "listChanged">>;
+
+/** Whether a session is in a turn that goes on by itself: not one held by an `ask_user` card, which waits on its person. */
+export const atWork = (host: Pick<Host, "isRunning" | "askWaiting">, id: string): boolean => host.isRunning(id) && host.askWaiting?.(id) === undefined;
 
 /** Whether a session's result is on its way to the assistant that opened it: a note of it waits there, not handed over yet. */
 const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
@@ -38,7 +41,11 @@ function lastWord(store: Store, id: string, afterSeq = 0) {
 }
 
 /** What the server knows about a session now, as a task's state needs it. */
-export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting">, id: string): SessionFacts {
+export function sessionFactsOf(
+  store: Store,
+  host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsSlot">,
+  id: string,
+): SessionFacts {
   const row = store.conversation(id);
   if (!row || row.status === "archived") return { phase: "none" };
   const info = host.conversationInfo(id);
@@ -46,13 +53,15 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
   // running, not idle, so nothing reads it as stopped with nothing open (a merged pull request would mark it ready).
   // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
   // goes on without the answer needs it too: the sooner it comes, the less is left waiting for it.
-  const works = host.isRunning(id) && host.askWaiting?.(id) === undefined;
+  const works = atWork(host, id);
   const jobs = info?.runningJobs ?? 0;
   const asksMeanwhile = (works || jobs > 0) && store.attention.asksWhileWorking(id);
   const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
   const runningJobs = asksMeanwhile ? 0 : jobs;
-  if (running || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, preparing, runningJobs });
+  // A message for it waits for a free slot: it starts by itself. One that also waits for its folder says that.
+  const queued = !preparing && host.awaitsSlot?.(id) === true;
+  if (running || queued || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, queued, preparing, runningJobs });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");

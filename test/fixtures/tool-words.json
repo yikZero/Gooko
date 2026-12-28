@@ -186,6 +186,21 @@
       "en": ["Looking through tasks", "Looked through tasks"]
     },
     {
+      "name": "get_task",
+      "args": {
+        "task": "s_1"
+      },
+      "step": {
+        "verb": "checkSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "task"
+      },
+      "zh": ["正在查看任务「Fix login flow」", "查看任务「Fix login flow」"],
+      "en": ["Checking task “Fix login flow”", "Checked task “Fix login flow”"]
+    },
+    {
       "name": "get_session_digest",
       "args": {
         "session": "s_1"

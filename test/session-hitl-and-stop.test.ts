@@ -271,7 +271,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       assert.equal(forced.stopped, true);
       assert.equal(abortedCalls.length, 2);
 
-      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via session_digest),
+      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via get_task),
       //     historical owner messages must NOT falsely block stop_session during a subsequent system wake.
       yourPersonSaid(store, asstRow, "sess-1");
       store.recordCommand("cmd-job", "sess-1", { type: "prompt", message: "Job done" }, { origin: "system", intent: "job" });

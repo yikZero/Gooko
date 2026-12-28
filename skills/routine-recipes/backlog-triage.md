@@ -64,7 +64,7 @@ cat "$tmp"
 Triage the GitHub backlog snapshot in <precheck-output> for this project (read-only).
 
 Rules:
-- Call `list_sessions` first so you know which PR branches already belong to active Gooko coding sessions (skip those unless blocked for days).
+- Call `list_tasks` with `list: "all"` first so you know which branches and PRs a Gooko task already works on (skip those unless blocked for days).
 - Read project notes if listed in your brief for context on known flaky checks or ignored items.
 - Inspect details read-only with `gh issue view` / `gh pr view` / `gh run view` only for items that look actionable.
 - Never comment on, label, close, approve, or merge issues or PRs.

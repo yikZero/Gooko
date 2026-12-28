@@ -353,3 +353,21 @@ were delivered, two waited for a review. The session's tools ask for that word, 
   verb. The issue number moves to `slug`, so to the branch, which the search finds; a pull request has its own mark.
 
 Not measured with a real model.
+
+### 2026-12-28: one list of tasks
+
+`list_sessions` and `list_tasks` told of the same things in two sets of words; in one person's data 19 of 42 turns that
+called one called both. A `list_tasks` answer was also about 10,000 characters, finished tasks and whole summaries
+included.
+
+- `list_sessions` is gone. `list_tasks` says what only it told: the branch, the pull request, whether it runs. Every
+  assistant may ask for all lists (`list: "all"`), as `list_sessions` let it see every session.
+- It lists the open ones; finished ones are asked for (`attention: ["done"]`), and `left_out` counts what a call did not
+  show, so that a short answer is not read as "there is nothing else". `attention` and `active_since` narrow it.
+- The list is short (a summary of 100 characters, no pages); `get_task` (was `get_session_digest`) has one
+  task whole, and where it stands in the same words. The names say one thing now: to look is `list_tasks` and `get_task`,
+  to work is `create_session`, `send_to_session` and `stop_session`.
+- A task whose message waits for a free session slot says so (`activity` queued). It read as idle.
+
+Size on 24 made-up tasks, 10 of them finished: 12,500 characters before, and 2,700 more for `list_sessions`; 6,850 now,
+3,000 for only what waits on the person. No model run.

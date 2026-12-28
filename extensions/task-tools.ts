@@ -3,6 +3,7 @@
 // person set it aside.
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { ATTENTIONS } from "../src/shared/task-view.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 /** How a task is named: its line under the title says what is to be done now, so the title only says what the work is. */
@@ -94,27 +95,33 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         "Also what waits to be started: suggestions, and what your person asked to have noted (`asked_by_person`). `from_this_routine` marks the ones this routine made",
     }),
   );
-  /** A routine reads the list of the conversation it runs for: it has no list of its own to choose. */
+  /** The one list of work. A routine has none of its own: its is that of the conversation it runs for. */
   const listTasksOf = (run: boolean) =>
     defineTool({
       name: "list_tasks",
       label: "List tasks",
-      description: run
-        ? `The tasks on the list of the conversation this routine runs for that are not finished, and the ones finished in the last three days. ${STATES}`
-        : `The tasks on your list that are not finished, and the ones finished in the last three days. A task is a session: its id is the one get_session_digest and send_to_session take. Your person's own Gooko sees every assistant's list (\`list: "mine"\` for its own only). ${STATES}`,
-      parameters: run
-        ? Type.Object({ suggestions })
-        : Type.Object({
-            list: Type.Optional(
-              Type.Union([Type.Literal("mine"), Type.Literal("all")], { description: "Gooko only: its own list, or every assistant's (default)" }),
-            ),
-            project: Type.Optional(
-              Type.String({
-                description: "Only this project's open tasks: look before create_session in a project, as one of them may be this work already",
-              }),
-            ),
-            suggestions,
+      description: `Which tasks there are and where each stands, one short entry each: the open ones, unless you ask for others. \`left_out\` counts what the call did not show: tasks a filter hid, and ones finished in the last three days. A task is a session: its id is the one get_task (one of them in full)${run ? " takes" : " and send_to_session take"}. \`last_active\`: when something last happened in it. \`running: true\` beside another \`attention\`: it is at work all the same. \`activity\` queued: it has not started, it waits for a free slot. ${STATES}`,
+      parameters: Type.Object({
+        list: Type.Optional(
+          Type.Union([Type.Literal("mine"), Type.Literal("all")], {
+            description: `Whose tasks: ${run ? "those of the conversation this routine runs for" : "your own"} (mine), or every assistant's (all). Default: all for your person's own Gooko${run ? " and its routines" : ""}, mine for the others`,
           }),
+        ),
+        attention: Type.Optional(
+          Type.Array(Type.Union(ATTENTIONS.map((attention) => Type.Literal(attention))), {
+            description: "Only tasks that stand at one of these: [blocked, yours] waits on your person, [done] is the ones finished in the last three days",
+          }),
+        ),
+        active_since: Type.Optional(
+          Type.String({ description: 'Only tasks where something happened since then: ISO-8601 with the offset, today\'s 00:00 for "today"' }),
+        ),
+        project: Type.Optional(
+          Type.String({
+            description: `Only this project's tasks${run ? "" : ": look before create_session in a project, as one of them may be this work already"}`,
+          }),
+        ),
+        suggestions,
+      }),
       async execute(_id, params) {
         return json(await host("list_tasks", params));
       },

@@ -270,24 +270,14 @@ const computerTools = [
   }),
 ];
 
-const listSessionsTool = defineTool({
-  name: "list_sessions",
-  label: "List sessions",
-  description: "List open sessions with their project, branch, setup state and whether they are running.",
-  parameters: Type.Object({}),
-  async execute() {
-    return json(await host("list_sessions", {}));
-  },
-});
-
-const getSessionDigestTool = defineTool({
-  name: "get_session_digest",
-  label: "Session digest",
+const getTaskTool = defineTool({
+  name: "get_task",
+  label: "Get task",
   description:
-    "One session in detail: setup state, running, git facts (branch, changes, ahead/behind base, pull request) and its last reply. An archived session too, without git facts.",
-  parameters: Type.Object({ session: Type.String({ description: "Session id from list_sessions or create_session" }) }),
+    "One task in full, once you know which: where it stands (in list_tasks' words), its whole summary and pages, setup state, git facts (branch, changed files, ahead/behind base, pull request), its last reply and what it asks. An archived session too, without git facts.",
+  parameters: Type.Object({ task: Type.String({ description: "The task's id, from list_tasks or create_session" }) }),
   async execute(_id, params) {
-    return json(await host("session_digest", params));
+    return json(await host("get_task", params));
   },
 });
 
@@ -370,15 +360,14 @@ const sessionTools = [
       return json(await host("create_session", params));
     },
   }),
-  listSessionsTool,
-  getSessionDigestTool,
+  getTaskTool,
   defineTool({
     name: "send_to_session",
     label: "Message session",
     description:
       "Send a message to a session. Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress. A finished one is carried on in the same conversation, its folder set up again if it was put away; only when your person asked for more of it.",
     parameters: Type.Object({
-      session: Type.String({ description: "Session id from list_sessions or create_session" }),
+      session: Type.String({ description: "The task's id, from list_tasks or create_session" }),
       message: Type.String({
         description:
           "Prompt or steering instruction for the session. Say which parts are what your person asked for and which are your own guess or suggestion",
@@ -614,7 +603,7 @@ const notifyAssistantTool = defineTool({
   },
 });
 
-const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
+const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, getTaskTool];
 
 /** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
 const FLUSH_REMINDER = "gooko-memory-flush";
@@ -713,7 +702,7 @@ const NOT_UNASKED =
 /**
  * Every conversation's prompt for this turn: the skills, without the ones the person turned off in Settings (a skill
  * turned off while a conversation runs is gone from its next turn), a session's other worktrees, and an assistant's
- * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
+ * slow-changing sections (live session state is fetched on demand via list_tasks and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
   // A turn whose context did not come back keeps the last list of skills turned off.

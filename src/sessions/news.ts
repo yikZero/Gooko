@@ -1,5 +1,5 @@
 // What the assistant that hands a session its work hears about it besides its own delegations:
-// - the person's own messages to the session (they often talk to it directly), shown by session_digest and before
+// - the person's own messages to the session (they often talk to it directly), shown by get_task and before
 //   send_to_session lets a message through, so the assistant does not act on what the person has already settled;
 // - notes about a session the person has talked to since, which are no longer what to act on when they arrive;
 // - what the session itself sends an assistant to act on (`send_to_assistant`); an @ in its reply only shows a name.
@@ -271,7 +271,7 @@ export function refreshNotes<T extends NoteLike>(notes: readonly T[], now: (subj
         text:
           `Session "${session.title}" (${note.subject}): what it reported at ${when(note.createdAt)} is out of date. ` +
           `Your person has talked to it directly since (${count} message${count === 1 ? "" : "s"}; the latest, at ${when(last.at)}: "${cut(last.text, 300)}"), ` +
-          `and it is ${session.running ? "running again" : "idle"} now. Do not act on the earlier report; get_session_digest shows where it stands.`,
+          `and it is ${session.running ? "running again" : "idle"} now. Do not act on the earlier report; get_task shows where it stands.`,
       };
     }
     if (session.running) return { ...note, text: `${note.text}\n(It has been running again since; this was where it stood at ${when(note.createdAt)}.)` };
@@ -436,7 +436,7 @@ export function holdStopForOwner(
   return undefined;
 }
 
-/** For session_digest: what the person said to the session that this assistant has not seen yet (then seen). */
+/** For get_task: what the person said to the session that this assistant has not seen yet (then seen). */
 export function yourPersonSaid(store: Store, row: ConversationRow, sessionId: string): { your_person_said_since_you?: ReturnType<typeof ownerMessagesView> } {
   if (row.kind !== "main" && row.kind !== "assistant") return {};
   const unseen = unseenOwnerMessages(store, sessionId, row.id);

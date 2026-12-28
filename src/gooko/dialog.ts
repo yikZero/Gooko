@@ -38,6 +38,7 @@ import { disabledSkillFilePaths } from "../skills.ts";
 import type { ConversationRow, NoteDetails, Store } from "../store.ts";
 import { handleTaskDialog } from "../tasks/dialog.ts";
 import type { Tasks } from "../tasks/tasks.ts";
+import { atWork } from "../tasks/watch.ts";
 import { evidenceDir } from "../tools.ts";
 import { updateService } from "../update/service.ts";
 import { handleSecretDialog, jobSecrets } from "../vault/dialog.ts";
@@ -64,7 +65,6 @@ export interface GookoDialogContext {
   readonly scheduler: RoutineScheduler;
   readonly activeRuns: ReadonlyMap<string, ActiveRoutineRun>;
   readonly dreams: Pick<DreamRunner, "start" | "takeReports">;
-  readonly maxRunningSessions: number;
   /** Synchronous background claim handler for `/gooko-wake` (`BackgroundPump.handleWakeClaim`). */
   readonly wakeClaim?: (conversationId: string, piIdle: boolean) => WakeClaimResponse;
   readonly onlineDevices: () => readonly OnlineDeviceInfo[];
@@ -80,7 +80,6 @@ export interface GookoDialogContext {
   ) => void;
   readonly createSession: (request: CreateSession) => string;
   readonly addSessionWorktree: (id: string, options: AddSessionWorktreeOptions) => Promise<AddedSessionWorktree>;
-  readonly sessionList: () => readonly { readonly id: string }[];
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
@@ -200,6 +199,8 @@ export async function handleGookoDialog(
           personStartedTurn: (id) => personSaidThisTurn(ctx.store, id) !== undefined,
           // A question holds it, or a command that will start its next turn: it is not over.
           goesOn: (own) => ctx.store.attention.hasBlocking(own.id) || ctx.jobs.awaited(own),
+          sessionOf: (id) => ctx.host.conversationInfo(id),
+          atWork: (id) => atWork(ctx.host, id),
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>
             list === ownMain ? readIdentity(ctx.home, row.userId).name : (ownAssistants().find((a) => a.conversationId === list)?.name ?? list),

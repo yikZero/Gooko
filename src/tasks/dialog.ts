@@ -3,10 +3,13 @@
 // Assistants and routines also hang out suggestions: work they noticed, or that their person asked to note for later.
 
 import { clientError } from "../client-errors.ts";
+import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cutLine, safeSlice } from "../shared/message-format.ts";
 import { STANDS, type Stand } from "../shared/task-standing.ts";
+import { ATTENTIONS } from "../shared/task-view.ts";
 import type { ConversationRow } from "../store.ts";
+import { lastMoved } from "./cleanup.ts";
 import { checkSetAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
 import { DONE_BY_SERVER } from "./state.ts";
@@ -25,6 +28,10 @@ export interface TaskDialogContext {
   readonly personStartedTurn: (conversationId: string) => boolean;
   /** Whether a session whose turn ends has not stopped for good: a card or a command it waits for takes it on. */
   readonly goesOn: (row: ConversationRow) => boolean;
+  /** A task's session as the apps list it. */
+  readonly sessionOf: (id: string) => ConversationInfo | undefined;
+  /** Whether a session is in a turn that does not itself wait on its person's answer. */
+  readonly atWork: (id: string) => boolean;
   /** Whether a session is in a turn or being set up. */
   readonly isBusy: (conversationId: string) => boolean;
   /** The person's assistants' conversations, by id or name (`main` for their own Gooko): to move a task to another list. */
@@ -70,6 +77,44 @@ export function taskForModel(task: TaskView, listName?: string): Record<string, 
         }
       : {}),
   };
+}
+
+/** The words of a task in the list stay this short: every one of them is there, and `get_task` has them whole. */
+const LISTED_SUMMARY_MAX = 100;
+const LISTED_LINE_MAX = 160;
+
+/** A task in the list: short, and with what is known of its session without looking into it. */
+function listedForModel(task: TaskView, session: ConversationInfo | undefined, atWork: boolean, listName?: string): Record<string, unknown> {
+  // Its pages are for whoever looks at this one; a line that only repeats what it waits on is said once.
+  const { resources: _resources, summary, line, waiting_on, ...rest } = taskForModel(task, listName) as Record<string, string | undefined>;
+  const short = (key: string, text: string | undefined, max: number) => (text ? { [key]: cutLine(text, max) } : {});
+  const { pr } = session ?? {};
+  return {
+    ...rest,
+    ...short("summary", summary, LISTED_SUMMARY_MAX),
+    ...short("line", line === waiting_on ? undefined : line, LISTED_LINE_MAX),
+    ...short("waiting_on", waiting_on, LISTED_LINE_MAX),
+    // Set aside, or with a question open beside its work: where it stands does not say that it runs.
+    ...(atWork && task.status.attention !== "running" ? { running: true } : {}),
+    ...(session?.origin === "owner" ? { opened_by_person: true } : {}),
+    ...(session?.branch ? { branch: session.branch } : {}),
+    ...(pr
+      ? { pr: { number: pr.number, url: pr.url, state: pr.state, ...(pr.draft ? { draft: true } : {}), ...(pr.checks ? { checks: pr.checks } : {}) } }
+      : {}),
+    last_active: `${new Date(lastActive(task, session)).toISOString().slice(0, 16)}Z`,
+  };
+}
+
+const lastActive = (task: TaskView, session: ConversationInfo | undefined): number => lastMoved(task, { lastActivity: session?.updatedAt });
+
+/** What a `list_tasks` call narrows the list to. One it cannot read is refused, not taken as none. */
+function narrowedTo(input: Record<string, unknown>): { readonly places?: readonly string[]; readonly since?: number } {
+  const { attention } = input;
+  if (attention !== undefined && !(Array.isArray(attention) && attention.every((one) => ATTENTIONS.includes(one))))
+    throw new Error(`attention is a list of: ${ATTENTIONS.join(", ")}`);
+  const since = timeOf(input.active_since);
+  if (input.active_since !== undefined && since === undefined) throw new Error("active_since is a time: ISO-8601 with its offset");
+  return { ...(attention?.length ? { places: attention } : {}), ...(since === undefined ? {} : { since }) };
 }
 
 /** A waiting suggestion as the one that may take it back reads it. */
@@ -271,21 +316,34 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
 
   switch (method) {
     case "list_tasks": {
-      // Their Gooko sees every assistant's list unless it asks for its own: people ask it about work another assistant holds.
-      const all = isMainId(row.id) ? input.list !== "mine" : false;
-      // A routine reads the list of the conversation it runs for (every list when that is their Gooko).
+      // A routine reads the list of the conversation it runs for.
       const list = row.kind === "run" ? row.ownerConversation : row.id;
-      const everything = all || (row.kind === "run" && isMainId(list));
-      // With a project: only its open ones, to see before create_session whether one of them is this work already.
-      const project = row.kind === "run" ? undefined : text("project");
+      // Their Gooko sees every assistant's list unless it asks for its own: people ask it about work another assistant
+      // holds. Another assistant sees its own unless it asks for every one.
+      const everything = isMainId(list) ? input.list !== "mine" : input.list === "all";
       const listed = tasks.list(row.userId, everything ? {} : { list });
-      const found = project ? listed.filter((task) => !task.doneAt && task.projectId === project) : listed;
+      const { places, since } = narrowedTo(input);
+      const project = text("project");
+      const found = listed
+        .filter((task) => !project || task.projectId === project)
+        // Finished ones only when they are asked for: they are most of a busy list.
+        .filter((task) => (places ? places.includes(task.status.attention) || (places.includes("running") && ctx.atWork(task.id)) : !task.doneAt))
+        .map((task) => ({ task, session: ctx.sessionOf(task.id) }))
+        .filter(({ task, session }) => since === undefined || lastActive(task, session) >= since);
+      const leftOut = listed.length - found.length;
+      const names = new Map<string, string>();
+      const nameOf = (of: string) => {
+        if (!everything) return undefined;
+        const name = names.get(of) ?? ctx.listName(of);
+        names.set(of, name);
+        return name;
+      };
       const waiting = input.suggestions === true ? ctx.suggestions.waiting(row.userId, everything ? {} : { list }) : undefined;
       return {
-        tasks: found.map((task) => taskForModel(task, everything ? ctx.listName(task.list) : undefined)),
-        ...(waiting
-          ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), everything ? ctx.listName(s.list) : undefined)) }
-          : {}),
+        tasks: found.map(({ task, session }) => listedForModel(task, session, ctx.atWork(task.id), nameOf(task.list))),
+        // So that an empty answer is not read as "there are none".
+        ...(leftOut > 0 ? { left_out: leftOut } : {}),
+        ...(waiting ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), nameOf(s.list))) } : {}),
       };
     }
     case "suggest_task": {
