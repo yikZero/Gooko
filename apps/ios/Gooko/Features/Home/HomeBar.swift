@@ -25,6 +25,9 @@ struct HomeBar: View {
 
     private static let pill = CGSize(width: 66, height: 40)
     private static let gap: CGFloat = 20
+    /// The icons are 18 to 21 pt, as in the bars of other apps. They grow with the text as far as the pill has room.
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 21
+    private static let largestIcon: CGFloat = 28
     private static let step = pill.width + gap
     private static let touchRoom: CGFloat = 6
     /// Lifted this far from the bar, the finger lets go of it: nothing is switched, as with a button.
@@ -56,6 +59,7 @@ struct HomeBar: View {
             HomeBarLens(
                 symbols: AppTab.allCases.map { ($0.title, $0.icon(isOpen: false), $0.icon(isOpen: true)) },
                 selected: AppTab.allCases.firstIndex(of: shown) ?? 0, pill: Self.pill, step: Self.step,
+                iconSize: min(iconSize, Self.largestIcon),
                 touchRoom: Self.touchRoom, slack: Self.slack,
                 onPick: { pick(AppTab.allCases[$0], isTap: $1) })
         }
@@ -72,7 +76,7 @@ struct HomeBar: View {
         let isOpen = item == shown
         // Drawn under it (`HomeBarLens`); here for its size, its dot and VoiceOver.
         return Image(icon: item.icon(isOpen: false))
-            .font(GookoFont.bodyMedium)
+            .font(.system(size: min(iconSize, Self.largestIcon), weight: .medium))  // guard: fixed-icon
             .hidden()
             .overlay(alignment: .topTrailing) {
                 if item == .inbox, !isOpen, isWaiting { AlertDot(tone: .waiting).offset(x: 6, y: -4) }

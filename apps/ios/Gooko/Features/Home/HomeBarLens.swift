@@ -14,6 +14,7 @@ struct HomeBarLens: UIViewRepresentable {
     let selected: Int
     let pill: CGSize
     let step: CGFloat
+    let iconSize: CGFloat
     /// How far around the bar a finger may be: above and below it to touch it, and on every side to stay on it.
     let touchRoom: CGFloat
     let slack: CGFloat
@@ -24,7 +25,7 @@ struct HomeBarLens: UIViewRepresentable {
 
     func updateUIView(_ control: LensControl, context: Context) {
         control.bar = self
-        control.setTextSize(UIContentSizeCategory(context.environment.dynamicTypeSize))
+        control.setIconSize(iconSize)
         for (view, symbol) in zip(control.large, symbols) { view.largeContentTitle = symbol.title }
         control.select(selected)
     }
@@ -53,7 +54,7 @@ struct HomeBarLens: UIViewRepresentable {
         private var icons: [UIImageView] = []
         /// What a long press shows of each at the largest text sizes.
         fileprivate private(set) var large: [UIView] = []
-        private var textSize: UIContentSizeCategory?
+        private var iconSize: CGFloat = 0
         private weak var lens: UIView?
         private weak var systemPill: UIView?
         private weak var backdrop: UIView?
@@ -108,12 +109,10 @@ struct HomeBarLens: UIViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-        func setTextSize(_ category: UIContentSizeCategory) {
-            guard category != textSize else { return }
-            textSize = category
-            let font = UIFont.preferredFont(
-                forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-            for icon in icons { icon.preferredSymbolConfiguration = .init(pointSize: font.pointSize, weight: .medium) }
+        func setIconSize(_ size: CGFloat) {
+            guard size != iconSize else { return }
+            iconSize = size
+            for icon in icons { icon.preferredSymbolConfiguration = .init(pointSize: size, weight: .medium) }
         }
 
         func select(_ index: Int) {
