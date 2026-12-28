@@ -1177,6 +1177,41 @@ test("a park's time comes: back on its person's list and told once, not while it
   store.close();
 });
 
+test("tasks set aside until the same moment come back as one notification; a lone one and a question are told as their own", async () => {
+  const { tasks, watch, sent, session, add, store, biscuit } = setup("task-parks-together");
+  const ids = ["续费提醒", "发布说明", "整理相册", "换主题"].map((title) => {
+    const id = session(biscuit.id);
+    tasks.update(id, { title });
+    add(id, person("提醒我"), title === "换主题" ? asked("用哪个主题？") : said("好的。"));
+    return id;
+  });
+  const [first, second, third, asking] = ids as [string, string, string, string];
+  watch.sync();
+  sent.length = 0;
+  const until = Date.now() + 20;
+  tasks.park(first, until, "等财务");
+  tasks.park(second, until);
+  tasks.park(third, until + 100);
+  tasks.park(asking, until);
+  await new Promise((done) => setTimeout(done, 40));
+  watch.sync();
+  assert.deepEqual(
+    sent.map((e) => [e.conversationId, e.kind, e.tasks?.map((task) => task.id).sort()]),
+    [
+      [asking, "ask_user", undefined],
+      ["@inbox", "reply", [first, second].sort()],
+    ],
+  );
+  await new Promise((done) => setTimeout(done, 100));
+  watch.sync();
+  assert.deepEqual(
+    sent.slice(2).map((e) => [e.conversationId, e.title]),
+    [[third, "整理相册"]],
+  );
+  watch.stop();
+  store.close();
+});
+
 test("a task stopped on its person can be set aside on their word: off their list as it stands, back when it stops again or its time comes", async () => {
   const { tasks, call, biscuit, session, add, watch, running, sent, store } = setup("task-aside-stopped");
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));

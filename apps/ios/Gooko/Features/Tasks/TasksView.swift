@@ -179,6 +179,8 @@ struct TasksView: View {
         .listStyle(.plain)
         .listSectionSpacing(.compact)
         .refreshable { await appState.refresh() }
+        .onAppear { appState.showInbox(true) }
+        .onDisappear { appState.showInbox(false) }
         .navigationTitle(L10n.t("home.inbox"))
         .toolbarTitleDisplayMode(.inlineLarge)
         .taskDesk(desk, appState: appState)

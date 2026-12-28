@@ -72,6 +72,8 @@ public final class AppState {
     @ObservationIgnored var subscriptionStack: [String] = [] {
         didSet { handoff.show(activeConversationId) }
     }
+    /// The inbox is the page shown (`showInbox`).
+    @ObservationIgnored var inboxOnScreen = false
     @ObservationIgnored var cursors: [String: ConversationCursor] = [:]
     @ObservationIgnored var awaitingSnapshot = Set<String>()
     /// Every request for older history, kept until it is answered or the history it was for changes.

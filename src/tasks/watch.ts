@@ -10,6 +10,7 @@ import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
+import { inboxEvent } from "../push/inbox.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
@@ -135,16 +136,25 @@ export function parkNotification(home: GookoHome, store: Store, task: TaskView):
   return taskEvent(home, store, task, status, task.status.line);
 }
 
-/** Told in its conversation, under its title. */
+/** Told in its conversation, under its title; one stopped on its person as a question is (`byPress` in src/push/routing.ts). */
 function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
-  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: "reply" });
+  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: task.status.attention === "blocked" ? "ask_user" : "reply" });
 }
 
-/** What keeps the app icon's count: how many tasks stop on each person, and when that number moved. */
-type AppBadge = { countBlockedTasks(count: (userId: string) => number): void; syncBadge(userId: string): void };
+/**
+ * What follows the tasks: the app icon's count (how many stop on each person, and when that number moved), and the
+ * inbox's notice (which of its tasks are still their person's turn).
+ */
+type AppBadge = {
+  countBlockedTasks(count: (userId: string) => number): void;
+  syncBadge(userId: string): void;
+  onTasksChanged(userId: string, yours: ReadonlySet<string>): void;
+};
 
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
+
+const yoursIn = (tasks: readonly TaskView[]): ReadonlySet<string> => new Set(tasks.filter((task) => task.status.attention === "yours").map((task) => task.id));
 
 export class TaskWatch {
   readonly tasks: Tasks;
@@ -212,7 +222,11 @@ export class TaskWatch {
     // Stock is taken now, at the start: what happens first after it (a pull request merged, a turn that fails) is then
     // a change like any other, not the baseline.
     // The tasks stopped on each person are counted with it, so the first change after a start is synced to their phone.
-    for (const userId of this.tasks.owners()) this.#blocked.set(userId, blockedIn(this.tasks.changes(userId).tasks));
+    for (const userId of this.tasks.owners()) {
+      const { tasks } = this.tasks.changes(userId);
+      this.#blocked.set(userId, blockedIn(tasks));
+      badge?.onTasksChanged(userId, yoursIn(tasks));
+    }
     // Time alone changes what a card shows (a park whose time came, a finished one leaving the list) and what the server
     // tidies up (a day, a week gone by): looked at every hour, whether or not anything happened, and when a park ends.
     this.#clock = setInterval(() => this.later(), 3_600_000);
@@ -412,6 +426,7 @@ export class TaskWatch {
       const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
       const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
       this.#suggested.set(userId, shown);
+      if (seen.changed) this.#badge?.onTasksChanged(userId, yoursIn(seen.tasks));
       if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
@@ -434,11 +449,17 @@ export class TaskWatch {
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);
       }
+      // Set aside until the same moment (most often a morning's nine o'clock), they come back as one notification. One
+      // that is stopped on its person is told by itself: what it asks would be lost in a list of titles.
+      const together: PushNotifyEvent[] = [];
       for (const task of woke) {
         const event = parkNotification(this.#home, this.#store, task);
         if (event.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
-        this.#notify(event);
+        if (task.status.attention === "blocked") this.#notify(event);
+        else together.push(event);
       }
+      const [only] = together;
+      if (only) this.#notify(together.length > 1 ? inboxEvent(userId, together) : only);
     }
     for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
     this.#armParkTimer();

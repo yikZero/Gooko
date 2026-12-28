@@ -1,7 +1,7 @@
 // Tracks OS-level desktop presence (focused / present / away) via Electron powerMonitor and BrowserWindow focus
 // so the host routes iOS pushes like Slack: silent while actively at the Mac, immediate on lock/sleep/idle.
 import { requestFrame } from "../../../src/shared/request-frame.ts";
-import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
+import { handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 
 export const IDLE_AWAY_SECONDS = 120;
 const POLL_INTERVAL_MS = 15_000;
@@ -18,6 +18,8 @@ export type DesktopPresence = "focused" | "present" | "away";
 export interface PresenceState {
   state: DesktopPresence;
   conversationId: string | null;
+  /** The inbox is on screen, and no conversation. */
+  inbox: boolean;
   canNotify: boolean;
 }
 
@@ -92,6 +94,8 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   /** Away only because nobody has touched the Mac for a while (not locked, not asleep): the person may return any time. */
   let idleAway = false;
   let started = false;
+  /** The page the window shows is the inbox (it says so: `gooko:inboxOpen`). */
+  let inboxOpen = false;
 
   const snapshot = (): PresenceState => {
     let idleSeconds = 0;
@@ -105,13 +109,14 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     const state = resolveDesktopPresence({ windowFocused, screenLocked: screenLocked || osLocked, suspended, idleSeconds, idleAwaySeconds });
     idleAway = state === "away" && !screenLocked && !osLocked && !suspended;
     const conversationId = state === "focused" ? (deps.getActiveConversationId() ?? null) : null;
+    const inbox = inboxOpen && state === "focused" && conversationId === null;
     const canNotify = Boolean(deps.canNotify());
-    return { state, conversationId, canNotify };
+    return { state, conversationId, inbox, canNotify };
   };
 
   const sync = (force = false) => {
     const next = snapshot();
-    const key = `${next.state}|${next.conversationId ?? ""}|${next.canNotify ? 1 : 0}`;
+    const key = `${next.state}|${next.conversationId ?? ""}|${next.inbox ? 1 : 0}|${next.canNotify ? 1 : 0}`;
     let sent = false;
     if (force || key !== lastKey) {
       sent = deps.sendState(next);
@@ -140,6 +145,11 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   const current = (): DesktopPresence => {
     sync();
     return told ?? snapshot().state;
+  };
+
+  const setInboxOpen = (open: boolean) => {
+    inboxOpen = open;
+    sync();
   };
 
   const onLock = () => {
@@ -206,7 +216,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     browserWindow.on("restore", () => sync());
   };
 
-  return { start, stop, sync, reset, snapshot, current, attachWindow };
+  return { start, stop, sync, reset, snapshot, current, setInboxOpen, attachWindow };
 }
 
 /** Sends a `client.setState` request frame over an Electron `Connection` if authenticated. */
@@ -242,17 +252,24 @@ export function createMainPresenceTracker(
   });
 }
 
-/** The window asks for the presence now (`gooko:presence`); changes reach it through `onPresence`. */
+/** The window asks for the presence now (`gooko:presence`; changes reach it through `onPresence`), and says when it shows the inbox. */
 export function registerPresenceIpc({
   ipcMain,
   trusted,
   presence,
 }: {
-  ipcMain: Pick<IpcRegistrar, "handle">;
+  ipcMain: IpcRegistrar;
   trusted: Trusted;
-  presence: { current(): DesktopPresence };
+  presence: { current(): DesktopPresence; setInboxOpen(open: boolean): void };
 }) {
-  return handleIpc(ipcMain, {
-    "gooko:presence": (event) => (trusted(event) ? presence.current() : undefined),
-  });
+  return [
+    ...handleIpc(ipcMain, {
+      "gooko:presence": (event) => (trusted(event) ? presence.current() : undefined),
+    }),
+    ...onIpc(ipcMain, {
+      "gooko:inboxOpen": (event, open) => {
+        if (trusted(event)) presence.setInboxOpen(open === true);
+      },
+    }),
+  ];
 }
