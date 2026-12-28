@@ -269,15 +269,15 @@ test("notify_owner: waking is apart from loudness; agreed on the routine, or the
     } as unknown as Parameters<typeof handleGookoDialog>[0];
     const save = (extra: Record<string, unknown>) =>
       handleGookoDialog(scheduleCtx, store.conversation(TEST_MAIN)!, "save_schedule", { id: "daily", ...extra }) as Promise<{
-        schedule: ScheduleInfo;
+        schedule: { time_sensitive?: boolean };
         note: string;
       }>;
     const refused = await save({ time_sensitive: true });
-    assert.equal(refused.schedule.timeSensitive, undefined);
+    assert.equal(refused.schedule.time_sensitive, undefined);
     assert.match(refused.note, /turned off time-sensitive notifications/);
-    assert.equal((await save({ id: "deploy-watch", time_sensitive: false })).schedule.timeSensitive, undefined);
+    assert.equal((await save({ id: "deploy-watch", time_sensitive: false })).schedule.time_sensitive, undefined);
     savePersonSettings(home, TEST_USER, { aiTimeSensitive: true });
-    assert.equal((await save({ time_sensitive: true })).schedule.timeSensitive, true);
+    assert.equal((await save({ time_sensitive: true })).schedule.time_sensitive, true);
   } finally {
     cleanup();
   }

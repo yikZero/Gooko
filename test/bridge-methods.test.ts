@@ -171,8 +171,6 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "list_tasks",
     "read_history",
     "recall_history",
-    "routine_run",
-    "routine_runs",
   ]);
 });
 

@@ -257,9 +257,10 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   cacheMarkers(session, "5m");
 
   // A routine in the project, saved and run by hand.
-  const routine = { id: "lab-routine", name: "Lab routine", kind: "manual", prompt: "LAB-ROUTINE-PROMPT check the thing", project: lab.project };
+  const routine = { name: "Lab routine", kind: "manual", prompt: "LAB-ROUTINE-PROMPT check the thing", project: lab.project };
   await lab.say(lab.main, `save it [TOOLJSON:save_schedule:${JSON.stringify(routine)}]`);
-  const run = await lab.started("run", () => lab.say(lab.main, `run it [TOOLJSON:run_schedule:${JSON.stringify({ id: "lab-routine" })}]`));
+  const [saved] = lab.store.listSchedules().filter((s) => s.name === routine.name);
+  const run = await lab.started("run", () => lab.say(lab.main, `run it [TOOLJSON:run_schedule:${JSON.stringify({ id: saved!.id })}]`));
   carries(run, {
     "LAB-SOUL-MD": 1,
     "LAB-USER-MD": 1,

@@ -20,7 +20,7 @@ export const DONE_VISIBLE_MS = 3 * 24 * 3600_000;
 const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 const NOTE_MAX = 280;
-const RESOURCES_MAX = 5;
+export const RESOURCES_MAX = 5;
 /** Set aside with no time given (apps up to 0.3.5 offer that): this long. */
 export const PARK_DEFAULT_MS = 7 * 24 * 3600_000;
 
@@ -136,7 +136,7 @@ export class Tasks {
     return { tasks: rows.slice(0, limit).map((row) => this.view(row)), more: rows.length > limit };
   }
 
-  /** Changes a task's own fields and marks. The marks follow `#marks`. */
+  /** Changes a task's own fields and marks. The marks follow `#marks`; a finished task takes none, as nothing shows them. */
   update(id: string, input: TaskFieldsInput, by: "assistant" | "session" | "session_person" = "assistant"): TaskView {
     const task = this.#need(id);
     const patch: { -readonly [K in keyof TaskPatch]: TaskPatch[K] } = {};
@@ -146,7 +146,7 @@ export class Tasks {
     if (input.list !== undefined) patch.list = input.list;
     if (input.sourceKey !== undefined) patch.sourceKey = input.sourceKey;
     if (input.sourceLink !== undefined) patch.sourceLink = input.sourceLink;
-    Object.assign(patch, this.#marks(task, input, by));
+    if (!task.doneAt) Object.assign(patch, this.#marks(task, input, by));
     const next = this.#store.update(id, patch, this.#now())!;
     this.#changed();
     return this.view(next);

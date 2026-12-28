@@ -315,12 +315,12 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
         listed.schedules.map((s) => s.id),
         ["sched-scout"],
       );
-      const runs = (await handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-scout" })) as { runs: { id: number }[] };
-      assert.equal(runs.runs[0]?.id, scoutRunId);
-      const runDetail = (await handleGookoDialog(ctx, runRow, "routine_run", { run: scoutRunId })) as { run: { id: number } };
-      assert.equal(runDetail.run.id, scoutRunId);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-main" }), /does not belong|不属于/);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_run", { run: mainRunId }), /does not belong|不属于/);
+      const runs = (await handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-scout" })) as { runs: { run: number }[] };
+      assert.equal(runs.runs[0]?.run, scoutRunId);
+      const runDetail = (await handleGookoDialog(ctx, runRow, "list_schedules", { run: scoutRunId })) as { run: number };
+      assert.equal(runDetail.run, scoutRunId);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-main" }), /does not belong|不属于/);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { run: mainRunId }), /does not belong|不属于/);
       await assert.rejects(() => handleGookoDialog(ctx, runRow, "save_schedule", { id: "sched-scout", name: "x" }), /not allowed in a background routine/);
       // Fail closed once activeRuns no longer tracks the run.
       activeRuns.delete("run-1");
