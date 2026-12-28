@@ -262,7 +262,6 @@
 "home.time.hoursAgo.one" = "%lld 小时前";
 "home.time.hoursAgo.other" = "%lld 小时前";
 "home.time.yesterday" = "昨天";
-"chat.date.today" = "今天";
 "composer.tapToRetry" = "轻点重试";
 "home.time.daysAgo.one" = "%lld 天前";
 "home.time.daysAgo.other" = "%lld 天前";

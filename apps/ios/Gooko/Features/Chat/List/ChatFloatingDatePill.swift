@@ -1,11 +1,11 @@
 import Foundation
 import UIKit
 
-/// Telegram-style floating Liquid Glass date capsule shown below the top bar while scrolling through chat history,
-/// updating dynamically from the topmost visible message and fading out shortly after scrolling settles.
+/// The day of the topmost message, under the top bar while the chat is scrolled through an earlier day than today. Small
+/// gray words on the chat's own ground, only so solid that they can be read over a message: no glass, which would look
+/// like something to tap.
 @MainActor
 final class ChatFloatingDatePill: UIView {
-    private let glassView = UIVisualEffectView(effect: UIGlassEffect())
     private let label = UILabel()
     private var hideWorkItem: DispatchWorkItem?
     private var isShown = false
@@ -18,15 +18,15 @@ final class ChatFloatingDatePill: UIView {
             transform = CGAffineTransform(translationX: 0, y: -4).scaledBy(x: 0.96, y: 0.96)
         }
 
-        glassView.clipsToBounds = true
-        addSubview(glassView)
+        backgroundColor = ChatPalette.canvasBackground.withAlphaComponent(0.85)
+        cornerConfiguration = .capsule()
 
         label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
-            for: .systemFont(ofSize: 12, weight: .medium), maximumPointSize: 19)
+            for: .systemFont(ofSize: 12), maximumPointSize: 19)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.adjustsFontForContentSizeCategory = true
-        glassView.contentView.addSubview(label)
+        addSubview(label)
     }
 
     @available(*, unavailable)
@@ -34,8 +34,6 @@ final class ChatFloatingDatePill: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        glassView.frame = bounds
-        glassView.layer.cornerRadius = bounds.height / 2
         label.frame = bounds.insetBy(dx: 11, dy: 0)
     }
 
@@ -85,7 +83,8 @@ final class ChatFloatingDatePill: UIView {
         }
     }
 
-    /// Formats a message timestamp (`ms` since epoch) as Telegram-style relative day header (`今天` / `昨天` / `M月d日` / `yyyy年M月d日`).
+    /// What the day of a message (ms) is called: yesterday, or its date, with the year when it is another. Nil for today,
+    /// which goes without saying.
     nonisolated static func label(
         for timestampMs: Double,
         now: Date = Date(),
@@ -94,9 +93,7 @@ final class ChatFloatingDatePill: UIView {
     ) -> String? {
         guard timestampMs.isFinite, timestampMs > 0 else { return nil }
         let date = Date(timeIntervalSince1970: timestampMs / 1000)
-        if calendar.isDate(date, inSameDayAs: now) {
-            return L10n.t("chat.date.today")
-        }
+        if calendar.isDate(date, inSameDayAs: now) { return nil }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
             calendar.isDate(date, inSameDayAs: yesterday)
         {

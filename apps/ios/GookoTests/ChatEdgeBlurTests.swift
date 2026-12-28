@@ -84,7 +84,7 @@ struct ChatEdgeBlurTests {
         }
     }
 
-    @Test("Floating date pill formats today, yesterday, same-year, and older dates")
+    @Test("The floating date says nothing of today, and names yesterday, same-year, and older dates")
     func floatingDatePillFormatting() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
@@ -99,8 +99,7 @@ struct ChatEdgeBlurTests {
             cal.date(from: DateComponents(year: 2025, month: 11, day: 3, hour: 10))!.timeIntervalSince1970 * 1000
         let zh = Locale(identifier: "zh_Hans")
 
-        #expect(
-            ChatFloatingDatePill.label(for: todayMs, now: now, calendar: cal, locale: zh) == L10n.t("chat.date.today"))
+        #expect(ChatFloatingDatePill.label(for: todayMs, now: now, calendar: cal, locale: zh) == nil)
         #expect(
             ChatFloatingDatePill.label(for: yesterdayMs, now: now, calendar: cal, locale: zh)
                 == L10n.t("home.time.yesterday"))

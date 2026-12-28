@@ -1100,7 +1100,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 if let found = rows[idx].timestampMs { ts = found; break }
             }
         }
-        guard let ts, let text = ChatFloatingDatePill.label(for: ts) else { return }
+        guard let ts else { return }
+        guard let text = ChatFloatingDatePill.label(for: ts) else { return floatingDatePill.hideNow() }
         floatingDatePill.show(text: text)
     }
 

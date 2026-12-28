@@ -262,7 +262,6 @@
 "home.time.hoursAgo.one" = "%lldh";
 "home.time.hoursAgo.other" = "%lldh";
 "home.time.yesterday" = "Yesterday";
-"chat.date.today" = "Today";
 "composer.tapToRetry" = "Tap to retry";
 "home.time.daysAgo.one" = "%lldd";
 "home.time.daysAgo.other" = "%lldd";
