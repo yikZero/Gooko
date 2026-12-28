@@ -13,6 +13,7 @@ enum AppIcon: String, CaseIterable, Sendable {
     case arrowInbox
     case arrowRotateClockwise
     case arrowRotateRightLeft
+    case arrowUndoUp
     case arrowUp
     case arrowUpRight
     case bell
@@ -96,12 +97,11 @@ enum AppIcon: String, CaseIterable, Sendable {
     case stopFill
     case studioDisplay
     case sun
+    case textIndicator
     case textQuote
-    case textSelect
     case torch
     case torchFill
     case trashCan
-    case undo
     case video
     case voiceHigh
     case wifiOff

@@ -203,7 +203,7 @@ struct TaskRows: View {
             if task.isDone { desk.act(appState, .tasksReopen, task.id) } else { desk.done(appState, task.id) }
         } label: {
             task.isDone
-                ? Label(L10n.t("tasks.reopen"), icon: .undo)
+                ? Label(L10n.t("tasks.reopen"), icon: .arrowUndoUp)
                 : Label(L10n.t("tasks.markDone"), icon: .checkmark1)
         }
     }

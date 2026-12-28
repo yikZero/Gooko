@@ -144,7 +144,7 @@ public struct SessionDetailSheet: View {
                 Button {
                     desk.act(appState, .tasksReopen, conversation.id)
                 } label: {
-                    Label(L10n.t("tasks.reopen"), icon: .undo)
+                    Label(L10n.t("tasks.reopen"), icon: .arrowUndoUp)
                 }
             }
         } label: {
