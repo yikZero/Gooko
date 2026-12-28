@@ -10,6 +10,7 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { sx } from "@/components/ui/sx";
 import { TextButton } from "@/components/ui/TextButton";
 import { IconChevronRightMedium, IconFileText } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantMemory as Memory, MemoryNote } from "../../../../../src/protocol.ts";
 import { plainPreview } from "../../../../../src/shared/plain-preview.ts";
 import type { GookoClient } from "../../client.ts";
@@ -52,7 +53,7 @@ export function AssistantMemory({
   const [allNotes, setAllNotes] = useState(false);
   const notes = data?.notes ?? [];
   const files = data?.files ?? [];
-  if (error && !data) return <EmptyState bare title={t("settings.loadFailed")} text={errorText(error)} xstyle={styles.empty} />;
+  if (error && !data) return <EmptyState bare title={t("settings.loadFailed")} error={errorText(error)} xstyle={styles.empty} />;
   if (!data) return null;
   if (notes.length === 0 && files.length === 0) return <EmptyState bare title={t("assistants.memoryEmpty", { name })} xstyle={styles.empty} />;
   const days = byDay(allNotes ? notes : notes.slice(0, NOTES_AT_FIRST));
@@ -182,7 +183,7 @@ function MemoryFileDialog({
             </Markdown>
           </div>
         ) : error ? (
-          <p {...stylex.props(styles.quiet)}>{errorText(error)}</p>
+          <p {...stylex.props(styles.quiet, sharedStyles.selectable)}>{errorText(error)}</p>
         ) : (
           <Loading label={t("chat.loading")} xstyle={styles.group}>
             <Skeleton width="90%" line />

@@ -5,9 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Activity,
   addTransitionType,
-  lazy,
   type ReactNode,
-  Suspense,
   startTransition,
   useCallback,
   useEffect,
@@ -28,6 +26,7 @@ import { stepNamesOf } from "../components/stepWords.ts";
 import { StepNamesContext } from "../components/TurnProcess.tsx";
 import { useT } from "../i18n.ts";
 import { isPrimaryModifier } from "../keys.ts";
+import { lazyView } from "../lazyView.ts";
 import type { ModelChoices } from "../models.ts";
 import { type ChatColumnHandle, ConversationChatColumn } from "./conversation/ConversationChatColumn.tsx";
 import { ConversationHeader } from "./conversation/ConversationHeader.tsx";
@@ -42,10 +41,10 @@ import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionInfo.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
 
-const SessionDetails = lazy(() => import("./SessionDetails.tsx").then((m) => ({ default: m.SessionDetails })));
-const AssistantPanel = lazy(() => import("./assistant/AssistantPanel.tsx").then((m) => ({ default: m.AssistantPanel })));
-const ConversationHistory = lazy(() => import("./history/ConversationHistory.tsx").then((m) => ({ default: m.ConversationHistory })));
-const MergePrDialog = lazy(() => import("./conversation/MergePrDialog.tsx").then((m) => ({ default: m.MergePrDialog })));
+const SessionDetails = lazyView(() => import("./SessionDetails.tsx").then((m) => m.SessionDetails));
+const AssistantPanel = lazyView(() => import("./assistant/AssistantPanel.tsx").then((m) => m.AssistantPanel));
+const ConversationHistory = lazyView(() => import("./history/ConversationHistory.tsx").then((m) => m.ConversationHistory));
+const MergePrDialog = lazyView(() => import("./conversation/MergePrDialog.tsx").then((m) => m.MergePrDialog));
 
 export { clearLostSends } from "./conversation/ConversationChatColumn.tsx";
 
@@ -279,7 +278,7 @@ export function ConversationPage({
     return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
   });
   const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : "";
-  const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
+  const { sessionInfo, sessionRefreshTick, sessionLoading, sessionAsking, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
     session,
@@ -379,7 +378,7 @@ export function ConversationPage({
 
   const panelLabel = t(drawn === "history" ? "history.title" : "session.details");
   const sidePanel = (
-    <Suspense fallback={null}>
+    <>
       {drawn === "history" && (
         <ConversationHistory
           client={client}
@@ -427,6 +426,7 @@ export function ConversationPage({
             data={sessionInfo}
             refreshTick={sessionRefreshTick}
             loading={sessionLoading}
+            asking={sessionAsking}
             failed={sessionFailed}
             tab={detailsTab}
             workspace={selectedWorkspace ?? sessionInfo?.activeWorkspace}
@@ -440,7 +440,7 @@ export function ConversationPage({
           />
         </Activity>
       )}
-    </Suspense>
+    </>
   );
 
   return (
@@ -525,17 +525,15 @@ export function ConversationPage({
       </section>
 
       {mergeOpen && pr && (
-        <Suspense fallback={null}>
-          <MergePrDialog
-            client={client}
-            conversationId={id}
-            workspace={sessionInfo?.activeWorkspace ?? selectedWorkspace}
-            pr={pr}
-            onClose={closeMergeDialog}
-            onMerged={refreshSession}
-            onMergingChange={setMerging}
-          />
-        </Suspense>
+        <MergePrDialog
+          client={client}
+          conversationId={id}
+          workspace={sessionInfo?.activeWorkspace ?? selectedWorkspace}
+          pr={pr}
+          onClose={closeMergeDialog}
+          onMerged={refreshSession}
+          onMergingChange={setMerging}
+        />
       )}
     </>
   );

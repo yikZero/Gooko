@@ -197,7 +197,6 @@ export const lightboxStyles = stylex.create({
     height: "auto",
     borderRadius: radii.xs,
     objectFit: "contain",
-    userSelect: "none",
     outlineWidth: "0.5px",
     outlineStyle: "solid",
     outlineColor: "rgba(255, 255, 255, 0.09)",

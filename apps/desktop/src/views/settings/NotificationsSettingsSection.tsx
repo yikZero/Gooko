@@ -255,7 +255,6 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.faint,
-    userSelect: "none",
   },
   // As it was when the page opened: only a press on the switch moves it.
   instant: { transitionProperty: "none" },

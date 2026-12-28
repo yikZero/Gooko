@@ -43,7 +43,7 @@ export function MentionChip({ target, onOpen }: { target: MentionTarget; onOpen?
       {...(open ? { role: "link", tabIndex: 0, title: t("chat.openAssistant", { name: target.name }), onClick: open, onKeyDown } : {})}
     >
       {src ? (
-        <img src={src} alt="" draggable={false} {...stylex.props(styles.avatar, styles.picture)} />
+        <img src={src} alt="" {...stylex.props(styles.avatar, styles.picture)} />
       ) : (
         // The avatar's tint for this name; the initial is generated content, so it is never selected or copied.
         <span data-initial={initialsOf(target.name)} aria-hidden="true" {...monogram} style={{ ...monogram.style, ...avatarTint(target.id) }} />

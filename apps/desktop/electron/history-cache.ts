@@ -26,7 +26,7 @@ function isCorruption(error: unknown): boolean {
 
 type SearchRole = LocalCacheSearchResult["messages"][number]["role"];
 /** The methods that touch the file: each runs under `#guard`, so a damaged cache is rebuilt instead of failing. */
-const GUARDED = ["bindDevice", "loadLatest", "loadOlder", "adoptEpoch", "save", "replaceEntries", "searchLocal", "clearAll"] as const;
+const GUARDED = ["bindDevice", "loadLatest", "loadOlder", "adoptEpoch", "save", "replaceEntries", "searchLocal", "loadLists", "saveLists", "clearAll"] as const;
 
 export class HistoryCache {
   #dbPath: string;
@@ -191,6 +191,16 @@ export class HistoryCache {
     if (stored && (key ? stored !== key : !sameDevice || protocolMismatch)) this.clearAll();
     if (key || !sameDevice || protocolMismatch) this.#stmt(db, "INSERT OR REPLACE INTO meta (key, value) VALUES ('device_id', ?)").run(key ?? deviceId);
     this.#boundDeviceId = key ?? deviceId;
+  }
+
+  /** The lists of the last connection, as `saveLists` got them (kept-lists.ts). */
+  loadLists(): string | undefined {
+    const kept = this.#stmt(this.#open(), "SELECT value FROM meta WHERE key = 'lists'").get()?.value;
+    return typeof kept === "string" ? kept : undefined;
+  }
+
+  saveLists(lists: string): void {
+    this.#stmt(this.#open(), "INSERT OR REPLACE INTO meta (key, value) VALUES ('lists', ?)").run(lists);
   }
 
   /** Loads the newest contiguous cached slice of a conversation for instant cold-start rendering. */

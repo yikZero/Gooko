@@ -302,6 +302,7 @@ const styles = stylex.create({
     marginBottom: 8,
   },
   pathDesc: {
+    userSelect: "text",
     fontFamily: typography.mono,
   },
 });

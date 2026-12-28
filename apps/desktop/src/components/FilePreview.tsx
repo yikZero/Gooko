@@ -236,6 +236,7 @@ const styles = stylex.create({
     objectFit: "contain",
   },
   tableBox: {
+    userSelect: "text",
     maxHeight: "60vh",
     overflow: "auto",
     // A border, not an inset shadow: the heading row has its own background and would cover a shadow.

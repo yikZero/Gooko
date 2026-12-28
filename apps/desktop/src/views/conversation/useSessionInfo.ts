@@ -1,10 +1,29 @@
 // A session's sessions.get, kept per session and workspace by TanStack Query (a session opened again shows its last
 // answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window
 // comes back, and every 1.2 s while its setup is preparing (not while the window is hidden).
-import { useQuery } from "@tanstack/react-query";
+import { noop, type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { ConversationInfo, GookoClient } from "../../client.ts";
+
+/** `sessions.get` as the window keeps it. A page that opens always asks: nobody listened for what changed since. */
+export const sessionInfoQuery = (client: GookoClient, id: string, workspace?: string) =>
+  queryOptions({
+    queryKey: ["session-info", id, workspace ?? ""],
+    queryFn: () => client.request("sessions.get", { id, ...(workspace ? { workspace } : {}) }),
+    // Small, but one per session opened: a session unseen for half an hour starts over.
+    gcTime: 30 * 60_000,
+  });
+
+/**
+ * What a session's header and changes start from, asked before it is opened unless this window has it. Not of one at
+ * work or being set up: the answer could be from before its end, and the page would join it without asking again.
+ */
+export function askSessionAhead(queryClient: QueryClient, client: GookoClient, id: string): void {
+  const row = client.conversations.find((c) => c.id === id);
+  if (client.status !== "connected" || row?.kind !== "session" || row.setup !== "ready" || row.running) return;
+  void queryClient.query({ ...sessionInfoQuery(client, id), staleTime: "static" }).catch(noop);
+}
 
 export interface UseSessionInfoResult {
   sessionInfo?: SessionInfo;
@@ -12,6 +31,8 @@ export interface UseSessionInfoResult {
   sessionRefreshTick: number;
   /** The first answer, or one asked for by hand, is on its way. */
   sessionLoading: boolean;
+  /** Any answer is on its way: what is read again after it waits, or it is read twice. */
+  sessionAsking: boolean;
   /** No answer at all, or the one asked for by hand failed. */
   sessionFailed: boolean;
   loadSessionInfo: (quiet?: boolean) => Promise<void>;
@@ -29,11 +50,8 @@ export function useSessionInfo(
   finishKey?: string,
 ): UseSessionInfoResult {
   const query = useQuery({
-    queryKey: ["session-info", id, workspace ?? ""],
-    queryFn: () => client.request("sessions.get", { id: id, ...(workspace ? { workspace } : {}) }),
+    ...sessionInfoQuery(client, id, workspace),
     enabled: session,
-    // Small, but one per session opened: a session unseen for half an hour starts over.
-    gcTime: 30 * 60_000,
     refetchInterval: session && setup === "preparing" ? 1200 : false,
   });
   const { refetch } = query;
@@ -90,6 +108,7 @@ export function useSessionInfo(
     sessionInfo: session ? query.data : undefined,
     sessionRefreshTick: session ? query.dataUpdatedAt : 0,
     sessionLoading: session && (query.isLoading || (mine !== undefined && mine.failedAt === undefined)),
+    sessionAsking: session && query.isFetching,
     sessionFailed: session && query.isError && (query.data === undefined || (mine?.failedAt !== undefined && mine.failedAt === query.dataUpdatedAt)),
     loadSessionInfo,
     refreshSession,

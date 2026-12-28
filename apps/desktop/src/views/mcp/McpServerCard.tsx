@@ -397,6 +397,7 @@ const styles = stylex.create({
     flex: 1,
   },
   toolName: {
+    userSelect: "text",
     fontFamily: typography.mono,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,

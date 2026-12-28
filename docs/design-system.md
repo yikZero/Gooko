@@ -257,10 +257,11 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
 
 ## 6. Loading
 
-A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A lazily
-loaded page uses the same skeleton for its `Suspense` fallback as for its own loading state. They live in
+A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A view in a file
+of its own is a `lazyView` (`apps/desktop/src/lazyView.ts`), not React's `lazy`, which holds its fallback for 300 ms
+even for code already here; its `fallback` is the same skeleton as its own loading state. Skeletons live in
 `apps/desktop/src/views/settings/`: `SettingsSkeletons.tsx` (rows, cards, lists) and `PageSkeletons.tsx` (whole lazy
-pages). Skeletons appear after 150 ms, so fast loads don't flash.
+pages). They appear after 150 ms, so fast loads don't flash.
 
 ## 7. Stacking
 
@@ -280,6 +281,15 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   behavior (focus, keys, floating, dismissal) and on plain elements otherwise. They take `xstyle` for StyleX overrides;
   Base UI's state is styled through a `className` function (`sx()`), not `[data-…]` selectors. A component for one
   feature lives beside the screen that uses it, not here. How to write one: `.agents/skills/gooko-ui/SKILL.md`.
+- **What can be selected.** As in a native app, dragging, a double click or ⌘A colors no part of the interface: titles, labels,
+  hints, rows, times and states can't be selected (`body` in `base.css`). What a person may want to copy says so with
+  `userSelect: "text"`: the conversation, code and changes, a preview, a path, a branch, a version, an address, an error.
+  Most of it already does, through what shows it: a field, `code`, `pre`, `role="alert"`, `Markdown`, `HoverCard`, `EmptyState error`,
+  `sharedStyles.mono`, `noteError`, `settingsStyles.errorText`. For the rest there is `sharedStyles.selectable`.
+  When in doubt, let it be selected: words that can't be copied annoy more than a label that can.
+  `userSelect: "none"` is only for what is no words inside such text (line numbers, times). A button can't be selected, but
+  for one whose words belong to the text around it, a file or an error: `data-selectable`.
+  Behind selected words is `--gooko-selection`, ink at some strength, not the system's blue.
 - A picture and a video open in one kind of dark viewer (`ImageLightbox`, `VideoViewer`): name on the left, close on the right,
   one bar at the bottom, all gone while the pointer rests (`useIdleChrome.ts`). Its pixels and bytes head the "···" menu. The
   bar stands below a video, not on it, as most are screen recordings with something to see at the bottom; only in full screen

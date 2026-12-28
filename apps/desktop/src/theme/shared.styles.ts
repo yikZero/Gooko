@@ -3,7 +3,12 @@ import { colors, focusRing, motion, radii, typography } from "./tokens.stylex";
 
 // Cross-cutting reusable StyleX primitives shared by dialogs, settings, and forms.
 export const sharedStyles = stylex.create({
+  /** What a person may want to copy. The rest of the window can't be selected (`styles/base.css`). */
+  selectable: {
+    userSelect: "text",
+  },
   mono: {
+    userSelect: "text",
     fontFamily: typography.mono,
     fontSize: 12,
   },
@@ -17,6 +22,7 @@ export const sharedStyles = stylex.create({
     color: colors.muted,
   },
   noteError: {
+    userSelect: "text",
     color: colors.ink,
   },
   folderList: {

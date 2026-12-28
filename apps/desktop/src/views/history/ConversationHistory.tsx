@@ -167,7 +167,7 @@ export function ConversationHistory({
     if (found.pending) return null;
     if (found.offline && !(search.kind === "message" && query))
       return <EmptyState bare icon={null} title={t("history.offline")} text={t("history.offlineHint")} />;
-    if (found.error) return <EmptyState bare icon={null} title={t("history.failed")} text={found.error} />;
+    if (found.error) return <EmptyState bare icon={null} title={t("history.failed")} error={found.error} />;
     return <EmptyState bare icon={null} title={narrowed ? t("search.emptyTitle") : t(`history.empty.${search.kind}`)} />;
   };
 

@@ -13,7 +13,7 @@ export function IntegrationLogo({ server, off = false }: { server: Pick<McpServe
   const logo = brand && FILES[`../../assets/brands/${brand}.svg`];
   return (
     <span aria-hidden="true" {...stylex.props(settingsStyles.logo, styles.tile, off && styles.off)}>
-      {logo ? <img src={logo} alt="" draggable={false} {...stylex.props(styles.image)} /> : /[\p{L}\p{N}]/u.exec(server.name)?.[0].toUpperCase()}
+      {logo ? <img src={logo} alt="" {...stylex.props(styles.image)} /> : /[\p{L}\p{N}]/u.exec(server.name)?.[0].toUpperCase()}
     </span>
   );
 }

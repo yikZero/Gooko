@@ -671,7 +671,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
                 (dragging || !smooth) && styles.imgInstant,
                 dragging && styles.imgDragging,
               )}
-              draggable={false}
               fetchPriority="high"
               data-zoomed={scale > 1 || undefined}
               data-dragging={dragging || undefined}

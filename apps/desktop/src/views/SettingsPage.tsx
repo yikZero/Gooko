@@ -1,10 +1,11 @@
 // Settings router shell: delegates each section to its focused component and isolates live presence subscriptions.
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { type AssistantInfo, type ConnectionStatus, type GookoClient, type ProjectInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
+import { lazyView } from "../lazyView.ts";
 import type { ModelChoices } from "../models.ts";
 import { projectSectionId, type SettingsSection } from "./Sidebar.tsx";
 import { AboutSettingsSection } from "./settings/AboutSettingsSection.tsx";
@@ -23,13 +24,13 @@ import { settingsStyles } from "./settings/settings.styles.ts";
 import { UsageSettingsSection } from "./settings/UsageSettingsSection.tsx";
 import { useSettingsSnapshot } from "./settings/useSettingsSnapshot.ts";
 
-const AssistantsSettingsView = lazy(() => import("./AssistantsSettingsView.tsx").then((m) => ({ default: m.AssistantsSettingsView })));
-const AutomationSettingsView = lazy(() => import("./AutomationSettingsView.tsx").then((m) => ({ default: m.AutomationSettingsView })));
-const McpSettingsView = lazy(() => import("./McpSettingsView.tsx").then((m) => ({ default: m.McpSettingsView })));
-const ProjectSettingsView = lazy(() => import("./ProjectSettingsView.tsx").then((m) => ({ default: m.ProjectSettingsView })));
-const RoutinesSettingsView = lazy(() => import("./RoutinesSettingsView.tsx").then((m) => ({ default: m.RoutinesSettingsView })));
-const SecretsSettingsView = lazy(() => import("./SecretsSettingsView.tsx").then((m) => ({ default: m.SecretsSettingsView })));
-const SkillsSettingsView = lazy(() => import("./SkillsSettingsView.tsx").then((m) => ({ default: m.SkillsSettingsView })));
+const AssistantsSettingsView = lazyView(() => import("./AssistantsSettingsView.tsx").then((m) => m.AssistantsSettingsView));
+const AutomationSettingsView = lazyView(() => import("./AutomationSettingsView.tsx").then((m) => m.AutomationSettingsView));
+const McpSettingsView = lazyView(() => import("./McpSettingsView.tsx").then((m) => m.McpSettingsView));
+const ProjectSettingsView = lazyView(() => import("./ProjectSettingsView.tsx").then((m) => m.ProjectSettingsView));
+const RoutinesSettingsView = lazyView(() => import("./RoutinesSettingsView.tsx").then((m) => m.RoutinesSettingsView));
+const SecretsSettingsView = lazyView(() => import("./SecretsSettingsView.tsx").then((m) => m.SecretsSettingsView));
+const SkillsSettingsView = lazyView(() => import("./SkillsSettingsView.tsx").then((m) => m.SkillsSettingsView));
 
 export function SettingsPage({
   client,
@@ -94,54 +95,46 @@ export function SettingsPage({
       <div ref={bodyRef} {...stylex.props(settingsStyles.body)}>
         <div {...stylex.props(settingsStyles.inner)}>
           {section === "assistants" && (
-            <Suspense fallback={<AssistantsSkeleton label={t("chat.loading")} />}>
-              <AssistantsSettingsView
-                client={client}
-                assistants={assistants}
-                models={models}
-                onAddAssistant={onAddAssistant}
-                onOpenConversation={onOpenConversation}
-                onEditAssistant={onEditAssistant}
-                onOpenModels={() => onSelectSection("models")}
-              />
-            </Suspense>
+            <AssistantsSettingsView
+              fallback={<AssistantsSkeleton label={t("chat.loading")} />}
+              client={client}
+              assistants={assistants}
+              models={models}
+              onAddAssistant={onAddAssistant}
+              onOpenConversation={onOpenConversation}
+              onEditAssistant={onEditAssistant}
+              onOpenModels={() => onSelectSection("models")}
+            />
           )}
 
           {section === "routines" && (
-            <Suspense fallback={<RoutinesSkeleton label={t("chat.loading")} withHead />}>
-              <RoutinesSettingsView
-                client={client}
-                controller={controller}
-                projects={projects}
-                assistants={assistants}
-                models={models}
-                onOpenRun={onOpenConversation}
-              />
-            </Suspense>
+            <RoutinesSettingsView
+              fallback={<RoutinesSkeleton label={t("chat.loading")} withHead />}
+              client={client}
+              controller={controller}
+              projects={projects}
+              assistants={assistants}
+              models={models}
+              onOpenRun={onOpenConversation}
+            />
           )}
 
           {section === "skills" && (
-            <Suspense fallback={<SkillsSkeleton label={t("chat.loading")} gridLabel={t("skills.listSection")} withHead />}>
-              <SkillsSettingsView client={client} projects={projects} />
-            </Suspense>
+            <SkillsSettingsView
+              fallback={<SkillsSkeleton label={t("chat.loading")} gridLabel={t("skills.listSection")} withHead />}
+              client={client}
+              projects={projects}
+            />
           )}
 
-          {section === "mcp" && (
-            <Suspense fallback={<PageSkeleton label={t("chat.loading")} variant="list" rows={3} showSubtitle />}>
-              <McpSettingsView client={client} />
-            </Suspense>
-          )}
+          {section === "mcp" && <McpSettingsView fallback={<PageSkeleton label={t("chat.loading")} variant="list" rows={3} showSubtitle />} client={client} />}
 
           {section === "secrets" && (
-            <Suspense fallback={<PageSkeleton label={t("chat.loading")} variant="list" rows={2} showSubtitle />}>
-              <SecretsSettingsView client={client} />
-            </Suspense>
+            <SecretsSettingsView fallback={<PageSkeleton label={t("chat.loading")} variant="list" rows={2} showSubtitle />} client={client} />
           )}
 
           {section === "automation" && (
-            <Suspense fallback={<PageSkeleton label={t("chat.loading")} variant="toggle" rows={2} showSubtitle />}>
-              <AutomationSettingsView client={client} />
-            </Suspense>
+            <AutomationSettingsView fallback={<PageSkeleton label={t("chat.loading")} variant="toggle" rows={2} showSubtitle />} client={client} />
           )}
 
           {/* The members page is the owner's: anyone else landing there gets the preferences. */}
@@ -167,15 +160,14 @@ export function SettingsPage({
           )}
 
           {activeProjectId && (
-            <Suspense fallback={<ProjectDetailSkeleton label={t("chat.loading")} />}>
-              <ProjectSettingsView
-                key={section}
-                client={client}
-                projectId={activeProjectId}
-                onRemoved={() => onSelectSection("projects")}
-                onBack={() => onSelectSection("projects")}
-              />
-            </Suspense>
+            <ProjectSettingsView
+              fallback={<ProjectDetailSkeleton label={t("chat.loading")} />}
+              key={section}
+              client={client}
+              projectId={activeProjectId}
+              onRemoved={() => onSelectSection("projects")}
+              onBack={() => onSelectSection("projects")}
+            />
           )}
 
           {section === "usage" && <UsageSettingsSection controller={controller} loadError={loadError} />}

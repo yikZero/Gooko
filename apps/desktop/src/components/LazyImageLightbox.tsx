@@ -1,16 +1,13 @@
 // Lazy-loaded wrapper around ImageLightbox so the 795-line lightbox + dock/motion/actions stay out of the startup bundle.
-import { type ComponentProps, lazy, Suspense } from "react";
+import type { ComponentProps } from "react";
+import { lazyView } from "../lazyView.ts";
 import type { ImageLightbox as ImageLightboxType, LightboxImage } from "./ImageLightbox.tsx";
 
 export type { LightboxImage };
 
-const LazyLightbox = lazy(() => import("./ImageLightbox.tsx").then((m) => ({ default: m.ImageLightbox })));
+const LazyLightbox = lazyView(() => import("./ImageLightbox.tsx").then((m) => m.ImageLightbox));
 
 export function ImageLightbox(props: ComponentProps<typeof ImageLightboxType>) {
   if (!props.open) return null;
-  return (
-    <Suspense fallback={null}>
-      <LazyLightbox {...props} />
-    </Suspense>
-  );
+  return <LazyLightbox {...props} />;
 }
