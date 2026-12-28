@@ -524,7 +524,9 @@ public struct ChatView: View {
                             },
                             onPreviewImages: {
                                 ChatImageViewerController.present($0, at: $1, appState: appState)
-                            }
+                            },
+                            dictationHints: { await appState.dictationHints(for: conversationId) },
+                            onSaveCorrection: { try await appState.saveDictationCorrection($0) }
                         )
                         .syncComposerDraft(
                             store: appState.draftStore,

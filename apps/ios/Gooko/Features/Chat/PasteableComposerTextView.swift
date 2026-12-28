@@ -8,6 +8,8 @@ struct PasteableComposerTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
     let placeholder: String
+    /// Text is written into it by something other than the keyboard: its last line stays in sight.
+    var followsEnd = false
     let canPasteImages: Bool
     let onPasteImages: ([Data]) -> Void
 
@@ -50,6 +52,7 @@ struct PasteableComposerTextView: UIViewRepresentable {
         // Never overwrite text while Chinese/Japanese IME composition (`markedTextRange`) is active.
         if uiView.markedTextRange == nil, uiView.text != text {
             uiView.text = text
+            uiView.showsEndNext = followsEnd
             uiView.updatePlaceholderVisibility()
             uiView.invalidateIntrinsicContentSize()
         }
@@ -130,6 +133,8 @@ struct PasteableComposerTextView: UIViewRepresentable {
 final class PasteableUITextView: UITextView {
     var isPasteImageEnabled = true
     var onPasteImages: (([Data]) -> Void)?
+    /// Scrolls to the last line once it is laid out.
+    var showsEndNext = false
 
     private let placeholderLabel = UILabel()
 
@@ -198,6 +203,10 @@ final class PasteableUITextView: UITextView {
         super.layoutSubviews()
         syncTypographyMetrics()
         updateScrollEnabledIfNeeded()
+        if showsEndNext {
+            showsEndNext = false
+            if isScrollEnabled { scrollRangeToVisible(NSRange(location: text.utf16.count, length: 0)) }
+        }
         placeholderLabel.font = font
         let left = textContainerInset.left + textContainer.lineFragmentPadding
         let right = textContainerInset.right + textContainer.lineFragmentPadding
