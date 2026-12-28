@@ -85,6 +85,8 @@ export const BRIDGE_METHODS = {
   update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
+  // Whether a session's task says why it stops, and what its closing message says (extensions/task-standing.ts).
+  own_task_standing: { for: SESSION, area: "tasks", tool: false },
   suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
   dismiss_suggestion: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
 

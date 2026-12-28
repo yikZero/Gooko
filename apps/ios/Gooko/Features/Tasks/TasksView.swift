@@ -25,6 +25,8 @@ enum TaskText {
         case .preparing: L10n.t("tasks.state.preparing")
         case .jobs: L10n.t("tasks.state.jobs")
         case .checks: L10n.t("tasks.state.checks")
+        case .watching: L10n.t("tasks.state.watching")
+        case .pr: L10n.t("tasks.state.pr")
         case .handingBack: L10n.t("tasks.state.handingBack", listName)
         case .unknown: ""
         }
@@ -36,14 +38,17 @@ enum TaskText {
             ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
     }
 
-    /// The line under a task's title: its word, its line or both, then until when it is set aside.
+    /// The line under a task's title: its word, its line or both, then until when it is set aside, or when its follow-up
+    /// looks next.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
         let word = row.word.map { self.word($0, listName: listName) } ?? ""
         let line = row.line ?? ""
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
-        let until = row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) } ?? ""
-        return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
+        let when =
+            row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
+            ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) } ?? ""
+        return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another

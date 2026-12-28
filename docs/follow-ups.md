@@ -26,7 +26,7 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
 - **Attached to a task**: when `save_schedule` carries `task` (a task id; one of the person's tasks that is
   not done), the result, or "nothing came by the last day", becomes that task's to-do, and a task set aside for
   later comes back with it. While the follow-up is on, the server does not finish the task by itself, neither after a
-  week nor for a merged PR. Finishing the task turns the follow-up off. `task: "none"` detaches
+  week nor for a merged PR, and a quiet task says when it looks next. Finishing the task turns the follow-up off. `task: "none"` detaches
   it.
 - **Permissions**: the same as any other routine, with no extra read-only restriction. The run's prompt asks it to
   check and change nothing; a secret still needs the person's approval one by one (`src/routines/secrets.ts`).

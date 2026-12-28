@@ -845,6 +845,8 @@
 "tasks.state.queued" = "Queued";
 "tasks.state.handingBack" = "Handing back to %@";
 "tasks.state.checks" = "Waiting for checks";
+"tasks.state.pr" = "PR waiting to be merged";
+"tasks.state.watching" = "Waiting for a result";
 "tasks.markDone" = "Mark as done";
 "tasks.reopen" = "Reopen";
 "tasks.remove" = "Remove";
@@ -895,6 +897,7 @@
 "tasks.parkedEmpty" = "Nothing set aside";
 "tasks.runningEmpty" = "Nothing running";
 "tasks.parkedUntil" = "Until %@";
+"tasks.nextCheck" = "Next check %@";
 "tasks.park" = "Later";
 "tasks.unpark" = "Look now";
 "tasks.parkTitle" = "Set aside until";

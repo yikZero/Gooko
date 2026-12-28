@@ -891,11 +891,11 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
 export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
 /** The few words for where a task stands, as a key the apps word: its reason, or what it is busy with or waits for. */
-export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
 
 /**
  * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
- * is (nothing when there is neither), then until when. What each says is decided by the server
+ * is (nothing when there is neither), then until when, or when it is looked at next. What each says is decided by the server
  * (src/shared/task-view.ts); the apps word the key and write the time their person's way.
  */
 export interface TaskRowText {
@@ -903,6 +903,8 @@ export interface TaskRowText {
   readonly line?: string;
   /** `parked`: until when. */
   readonly until?: number;
+  /** `watching`: when its follow-up looks next. */
+  readonly next?: number;
 }
 
 /** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside the inbox. */
@@ -938,10 +940,13 @@ export interface TaskInfo {
    */
   readonly line?: string;
   /**
-   * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: `checks` while its
-   * pull request's checks run.
+   * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: what it waits for
+   * as the server sees it: `watching` while a follow-up about it looks for something, `checks` while its pull request's
+   * checks run, `pr` while that is open.
    */
-  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+  /** `watching`: when the follow-up looks next. */
+  readonly nextCheck?: number;
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
   readonly project?: string;
   /** `parked`: when its person set it aside, */

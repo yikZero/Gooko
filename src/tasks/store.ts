@@ -199,6 +199,15 @@ export class TaskStore {
     return this.#db.prepare("SELECT 1 FROM schedules WHERE task_id = ? AND enabled = 1 LIMIT 1").get(id) !== undefined;
   }
 
+  /** The follow-ups about a task that still look for something, as one: when the next of them looks (none: one does now). */
+  followUpOf(id: string): { readonly next?: number } | undefined {
+    const row = this.#db.prepare("SELECT COUNT(*) AS n, MIN(next_run_at) AS next FROM schedules WHERE task_id = ? AND enabled = 1").get(id) as {
+      n: number;
+      next: number | null;
+    };
+    return row.n > 0 ? { ...(row.next === null ? {} : { next: row.next }) } : undefined;
+  }
+
   /** Everyone who ever had one: a person whose last task was just finished is still looked at. */
   owners(): string[] {
     return (this.#db.prepare("SELECT DISTINCT user_id FROM conversations WHERE kind = 'session'").all() as { user_id: string }[]).map((r) => r.user_id);

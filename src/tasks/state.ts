@@ -23,6 +23,10 @@ export interface SessionFacts {
   readonly unread?: boolean;
   /** Its pull request's checks are still running. */
   readonly checksPending?: boolean;
+  /** Its pull request is open for review, and not merged. */
+  readonly prOpen?: boolean;
+  /** A follow-up about it still looks for something, and when next (none: it looks now). */
+  readonly followUp?: { readonly next?: number };
   /** Finished, and its result is on its way to the assistant that opened it (waits for the turn's other sessions). */
   readonly handingBack?: boolean;
 }
@@ -41,6 +45,8 @@ export interface SessionSignals {
   readonly pendingQuestions?: readonly string[];
   readonly unread?: boolean;
   readonly checksPending?: boolean;
+  readonly prOpen?: boolean;
+  readonly followUp?: { readonly next?: number };
   readonly handingBack?: boolean;
 }
 
@@ -53,6 +59,8 @@ export function sessionFacts(s: SessionSignals): SessionFacts {
   const notes = {
     ...(s.unread ? { unread: true } : {}),
     ...(s.checksPending ? { checksPending: true } : {}),
+    ...(s.prOpen ? { prOpen: true } : {}),
+    ...(s.followUp ? { followUp: s.followUp } : {}),
     ...(s.handingBack ? { handingBack: true } : {}),
   };
   if (s.running) return { phase: "running", activity: "running" };
@@ -92,8 +100,10 @@ export interface TaskStatus {
   readonly reason: TaskReason;
   /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note. */
   readonly line?: string;
-  /** `running`: what keeps it busy. `idle`: `checks` while its pull request's checks run. */
-  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+  /** `running`: what keeps it busy. `idle`: what the server sees it wait for (`waitsFor`). */
+  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+  /** `watching`: when its follow-up looks next. */
+  readonly nextCheck?: number;
   readonly mark?: RowMark;
 }
 
@@ -150,5 +160,11 @@ function placeOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus 
   if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
   if (facts.unread) return { attention: "news", reason: "reply", ...withLine(task.waitingOn) };
-  return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...(facts.checksPending ? { activity: "checks" as const } : {}) };
+  return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...waitsFor(facts) };
+}
+
+/** What a quiet task waits for as far as the server sees by itself: a follow-up's news, its pull request's checks, its merge. */
+function waitsFor({ followUp, checksPending, prOpen }: SessionFacts): Pick<TaskStatus, "activity" | "nextCheck"> {
+  if (followUp) return { activity: "watching", ...(followUp.next ? { nextCheck: followUp.next } : {}) };
+  return checksPending ? { activity: "checks" } : prOpen ? { activity: "pr" } : {};
 }

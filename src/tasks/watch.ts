@@ -81,6 +81,8 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
     pendingQuestions,
     unread: row.unread,
     checksPending: info?.pr?.checks === "pending",
+    prOpen: info?.pr?.state === "OPEN" && !info.pr.draft,
+    followUp: store.tasks.followUpOf(id),
     handingBack: reportsBack(store, row.ownerConversation, id),
   });
 }
@@ -241,13 +243,16 @@ export class TaskWatch {
    */
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
-    if (this.#host.isRunning(conversationId)) return;
+    if (this.#host.isRunning(conversationId)) {
+      this.tasks.standingRead(conversationId, undefined);
+      return;
+    }
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
     const last = lastWord(this.#store, conversationId, fromSeq);
     // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
-    const todo = last && !last.error && !last.aborted ? last.todo : undefined;
-    this.tasks.turnEnded(conversationId, todo, by);
+    const broken = !last || Boolean(last.error) || last.aborted;
+    this.tasks.turnEnded(conversationId, broken ? undefined : last.todo, by, broken);
   }
 
   /**

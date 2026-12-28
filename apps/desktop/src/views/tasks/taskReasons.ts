@@ -19,6 +19,8 @@ const WORD_KEY = {
   preparing: "tasks.state.preparing",
   jobs: "tasks.state.jobs",
   checks: "tasks.state.checks",
+  watching: "tasks.state.watching",
+  pr: "tasks.state.pr",
 } as const satisfies Record<Exclude<TaskWord, "handing_back">, PlainMessageKey>;
 
 export interface RowTextOptions {
@@ -42,8 +44,9 @@ export const markWord = ({ mark, attention, word }: Pick<TaskInfo, "mark" | "att
 
 /** The one muted line of a task's row ("Time’s up: waiting on the invoice", "Needs the design · Until 18:00"). `lead`: the word it starts with. */
 export function rowText(task: Pick<TaskInfo, "list" | "row">, t: Translate, opts: RowTextOptions, lead: TaskWord | undefined = task.row.word): string {
-  const { line, until } = task.row;
+  const { line, until, next } = task.row;
   const word = lead && wordText(task, lead, t, opts);
   const says = word && line ? t("tasks.reason.withLine", { word, line }) : word || line;
-  return [says, until ? t("tasks.parkedUntil", { when: opts.when(until) }) : ""].filter(Boolean).join(" · ");
+  const when = until ? t("tasks.parkedUntil", { when: opts.when(until) }) : next ? t("tasks.nextCheck", { when: opts.when(next) }) : "";
+  return [says, when].filter(Boolean).join(" · ");
 }

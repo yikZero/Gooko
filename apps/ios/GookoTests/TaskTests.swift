@@ -424,6 +424,10 @@ struct TaskTests {
             let held = TaskRowText(line: "Dana: the numbers", until: nowMs + 2 * 3_600_000)
             #expect(line(held).hasPrefix("Dana: the numbers · Until "))
             #expect(line(TaskRowText(until: nowMs + 2 * 3_600_000)).hasPrefix("Until "))
+            // A follow-up looks for it: when next.
+            #expect(
+                line(TaskRowText(word: .watching, next: nowMs + 2 * 3_600_000)).hasPrefix(
+                    "Waiting for a result · Next check "))
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
             #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))
