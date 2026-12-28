@@ -5,8 +5,8 @@
 // "compact" is followed by a compaction like the long-term memory's (no prompt is taken until it ends; "compact forever":
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
-// in the queue at once and answered 300 ms later (one "read at once" too, which has left the queue and is in the conversation by then); one "busy when it comes"
-// keeps it from reading anything for 200 ms.
+// in the queue at once and answered 300 ms later (one "read at once" too, which has left the queue and is in the conversation by then; one
+// "read and lost" has left it and is stored nowhere, as its agent dies on answering); one "busy when it comes" keeps it from reading anything for 200 ms.
 // FAKE_AGENT_QUEUE_FILE: where the messages that wait are kept for the next one, as the real one keeps them.
 // It keeps nothing else of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
 // default; "hold"; "crash"; "nothing left"; "late start": the first dies as it begins, and is read to begin after that).
@@ -133,10 +133,16 @@ function handle(command) {
       queue.push(command.queue);
       keepQueue();
       write({ type: "queue_update", waiting: waiting() });
-      if (command.message.includes("read at once")) {
+      if (/read (at once|and lost)/.test(command.message)) {
         const { id } = queue.pop();
         keepQueue();
         write({ type: "queue_update", waiting: waiting(), taken: id });
+        if (command.message.includes("and lost")) {
+          return setTimeout(() => {
+            reply({ disposition: "queued" });
+            process.exit(1);
+          }, 300);
+        }
         entry("user", command.message, id);
       }
       if (/slow to queue|read at once/.test(command.message)) return setTimeout(() => reply({ disposition: "queued" }), 300);

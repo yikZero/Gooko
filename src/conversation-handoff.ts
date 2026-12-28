@@ -68,10 +68,9 @@ export class Handoff {
     if (held) held.started = true;
   }
 
-  /** Whether the agent has read it, while it is still being handed over: it is stored, or about to be. */
-  wasRead(key: string): boolean {
-    const held = this.#held.find((one) => one.item.commandKey === key);
-    return !held || held.taken === true;
+  /** Whether the agent took it from its queue and is about to store it. One not here is stored, or was lost with its agent. */
+  isRead(key: string): boolean {
+    return this.#held.some((held) => held.taken === true && held.item.commandKey === key);
   }
 
   /** Leaves unless a run started with it (failed, stopped, refused, queued). True if it left. */

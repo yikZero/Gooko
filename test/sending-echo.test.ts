@@ -8,6 +8,7 @@ import {
   queueingMessages,
   type SendingMessage,
   sendingEntry,
+  wasEdited,
 } from "../apps/desktop/src/views/conversation/sendingEcho.ts";
 import type { HandoffMessage, ProjectedEntry, QueuedMessage } from "../src/protocol.ts";
 
@@ -94,4 +95,13 @@ test("an answer is shown as giving way only for what the turn reads next, not fo
 test("a queued message that another device sends now can no longer be edited here", () => {
   assert.equal(canBeEdited("k1", [queued("k0", "first"), queued("k1", "second")]), true);
   assert.equal(canBeEdited("k1", [{ ...queued("k1", "second"), mode: "steer" }, queued("k0", "first")]), false);
+});
+
+test("a file put to a queued message counts as an edit of it, still uploading or not", () => {
+  const file = (id: string) => ({ id, name: `${id}.png`, mediaType: "image/png", size: 1 }) as NonNullable<QueuedMessage["files"]>[number];
+  const item = { ...queued("k1", "look at this"), files: [file("f1")] };
+  assert.equal(wasEdited(item, " look at this ", [{ uploaded: file("f1") }]), false);
+  assert.equal(wasEdited(item, "look at that", [{ uploaded: file("f1") }]), true);
+  assert.equal(wasEdited(item, "look at this", [{ uploaded: file("f1") }, { uploaded: file("f2") }]), true);
+  assert.equal(wasEdited(item, "look at this", [{ uploaded: file("f1") }, {}]), true);
 });

@@ -1076,6 +1076,11 @@ export class Store {
     return queryUndeliveredCommands(this.#db, conversationId, inFlight, waiting);
   }
 
+  /** Whether the message of this command is in the conversation. */
+  isStored(conversationId: string, key: string): boolean {
+    return this.#db.prepare("SELECT 1 FROM entries WHERE conversation_id = ? AND command_key = ?").get(conversationId, key) !== undefined;
+  }
+
   /** The person's own messages no agent got, until a device takes them back or dismisses them (they stay in the conversation's snapshot). */
   unsentMessages(conversationId: string): QueuedMessage[] {
     return queryUnsentMessages(this.#db, conversationId);

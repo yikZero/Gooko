@@ -871,7 +871,7 @@ export class ConversationHost {
         // This one's sender hears that it was not sent and still has it.
         const others = cleared.filter((item) => item.commandKey !== key);
         if (dropQueued(runtime, this.#store, id, others).length > 0) this.#showUnsentLeft(id);
-        if (!runtime.handoff.wasRead(key)) return failCancelled(disposition);
+        if (!runtime.handoff.isRead(key) && !this.#store.isStored(id, key)) return failCancelled(disposition);
       }
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);

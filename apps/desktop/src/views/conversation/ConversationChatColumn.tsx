@@ -168,8 +168,9 @@ export function ConversationChatColumn({
     // While its edit is being stored, the host's answer says what became of it.
     if (!editingQueueItem || busyQueueId === editingQueueItem.id) return;
     if (!canBeEdited(editingQueueItem.id, queuedItems)) {
+      // What was changed in it stays, and the composer says that instead.
+      if (!composerRef.current?.hasQueueEdits()) toast.info(t("queue.alreadySent"));
       setEditingQueueItem(null);
-      toast.info(t("queue.alreadySent"));
     }
   }, [busyQueueId, editingQueueItem, queuedItems, t]);
 

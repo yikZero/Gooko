@@ -41,6 +41,7 @@ import { ComposerNotice, useComposerNotice } from "./ComposerNotice.tsx";
 import { ComposerQuote, useDraftQuote } from "./ComposerQuote.tsx";
 import { composerActions } from "./composerActions.ts";
 import { escapeOutcome, windowEscContext } from "./conversation/escapeStop.ts";
+import { wasEdited } from "./conversation/sendingEcho.ts";
 import { useRefusedFiles } from "./useRefusedFiles.ts";
 import { unsentTextFallback, useUnsentFirstMessage } from "./useUnsentFirstMessage.ts";
 
@@ -55,6 +56,8 @@ export interface ComposerHandle {
   focus(): void;
   /** Drops the queued-message edit in progress and restores the draft that was there before it. */
   cancelQueueEdit(): void;
+  /** Whether the queued message being edited was changed: it is kept, and said so, if the message leaves the queue. */
+  hasQueueEdits(): boolean;
 }
 
 const LONG_PASTE_CHARS = 8000;
@@ -193,6 +196,7 @@ export const Composer = memo(function Composer({
   /** Between the draft and a queued message being edited: what was added to that message, or refused, stays behind. */
   const dropEditItems = useCallback(() => {
     for (const item of editItemsRef.current) release(item);
+    editItemsRef.current = [];
     setEditItems([]);
     clearRefused();
   }, [clearRefused]);
@@ -238,30 +242,27 @@ export const Composer = memo(function Composer({
 
   // The queued message left the queue with edits not saved: they stay, under the draft that was set aside.
   const keepEdited = useCallback(() => {
+    for (const item of editItemsRef.current) draftStore.appendAttachment(draftKey, item);
+    // They are the draft's now, uploads included: not let go of with the edit.
+    editItemsRef.current = [];
+    dropEditItems();
     const kept = joinDraft(savedDraftTextRef.current ?? "", textRef.current);
     savedDraftTextRef.current = null;
     draftStore.setText(draftKey, kept);
     textRef.current = kept;
     setTextState(kept);
     toast.info(t("queue.alreadySentKept"));
-  }, [draftKey, t]);
+  }, [draftKey, dropEditItems, t]);
 
   useEffect(() => {
     const prev = prevEditingItemRef.current;
     if (!editingQueueItem) {
       if (prev) {
         prevEditingItemRef.current = null;
-        dropEditItems();
         // If the item disappeared externally (Pi sent it) without edits, restore the pre-edit draft;
-        // if the user already modified it, keep their edited text as a normal draft and let them know.
-        const currentTrimmed = textRef.current.trim();
-        if (currentTrimmed === prev.text.trim()) {
-          restoreSavedDraft();
-        } else if (currentTrimmed) {
-          keepEdited();
-        } else {
-          restoreSavedDraft();
-        }
+        // if the user already modified it, keep their edit as a normal draft and let them know.
+        if (wasEdited(prev, textRef.current, editItemsRef.current)) keepEdited();
+        else restoreSavedDraft();
       }
       return;
     }
@@ -312,13 +313,12 @@ export const Composer = memo(function Composer({
   }, []);
 
   const uploadEntry = useCallback(
-    (id: string, file: File, targetEditMode: boolean) => {
+    (id: string, file: File) => {
       if (!onUploadFile) return;
-      // One staged item changes, wherever it is kept (queue edit or draft store); nothing does once it is taken out.
+      // One staged item changes, wherever it is kept by now (queue edit or draft store); nothing does once it is taken out.
       const patch = (change: Partial<DraftAttachment>) => {
-        if (targetEditMode) {
-          if (mountedRef.current) setEditItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
-        } else draftStore.updateAttachment(draftKey, id, change);
+        if (mountedRef.current) setEditItems((prev) => (prev.some((it) => it.id === id) ? prev.map((it) => (it.id === id ? { ...it, ...change } : it)) : prev));
+        draftStore.updateAttachment(draftKey, id, change);
       };
       const stop = new AbortController();
       patch({ status: "uploading", error: undefined, progress: undefined, cancel: () => stop.abort() });
@@ -367,7 +367,7 @@ export const Composer = memo(function Composer({
         };
         if (isEditingQueue) setEditItems((prev) => [...prev, entry]);
         else draftStore.appendAttachment(draftKey, entry, initialText && !initialFiles?.length ? textRef.current : undefined);
-        uploadEntry(id, file, isEditingQueue);
+        uploadEntry(id, file);
         added.push(id);
       }
       return added;
@@ -378,9 +378,9 @@ export const Composer = memo(function Composer({
   const retryItem = useCallback(
     (item: DraftAttachment) => {
       if (!item.file || !onUploadFile) return;
-      uploadEntry(item.id, item.file, isEditingQueue);
+      uploadEntry(item.id, item.file);
     },
-    [isEditingQueue, onUploadFile, uploadEntry],
+    [onUploadFile, uploadEntry],
   );
 
   const removeItem = (id: string) => {
@@ -451,6 +451,7 @@ export const Composer = memo(function Composer({
       },
       focus: () => focusInput(),
       cancelQueueEdit,
+      hasQueueEdits: () => prevEditingItemRef.current !== null && wasEdited(prevEditingItemRef.current, textRef.current, editItemsRef.current),
     }),
     [cancelQueueEdit, setQuote, enqueueFiles, focusInput, updateText],
   );
@@ -522,7 +523,6 @@ export const Composer = memo(function Composer({
     }
     const editedRaw = textRef.current;
     const editedTrimmed = textToSend(editedRaw);
-    const origTrimmed = editingQueueItem.text.trim();
     busyRef.current = true;
     setBusy(true);
     try {
@@ -533,8 +533,7 @@ export const Composer = memo(function Composer({
         restoreSavedDraft();
       } else if (outcome === "already_sent") {
         prevEditingItemRef.current = null;
-        dropEditItems();
-        if (editedTrimmed && editedTrimmed !== origTrimmed) {
+        if (wasEdited(editingQueueItem, editedTrimmed, editItemsRef.current)) {
           keepEdited();
         } else {
           restoreSavedDraft();
