@@ -238,6 +238,24 @@ test("a changed conversation takes the place of its row, and the others stay as 
   assert.equal(client.conversations[0], first);
 });
 
+test("opening a conversation takes its new-reply mark off at once, on its row and on its task, but not that it needs its person", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
+    if (message.t === "request") reply({ t: "response", key: message.key, result: {} as never });
+  });
+  const mark = (id: string) => client.conversations.find((c) => c.id === id)?.mark ?? client.tasks.find((task) => task.id === id)?.mark;
+  bridge.onMessage({
+    t: "conversations",
+    conversations: [
+      { id: "a1", kind: "assistant", unread: true, mark: "new" },
+      { id: "a2", kind: "assistant", unread: true, mark: "needs" },
+      { id: "s1", kind: "session", unread: true },
+    ] as never,
+  });
+  bridge.onMessage({ t: "tasks", tasks: [{ id: "s1", mark: "new" }] as never });
+  for (const id of ["a1", "a2", "s1"]) client.markRead(id);
+  assert.deepEqual(["a1", "a2", "s1"].map(mark), [undefined, "needs", undefined]);
+});
+
 test("a page read around a search hit keeps its messages when the conversation list changes", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t === "request" && message.method === "conversations.history.getAround") {

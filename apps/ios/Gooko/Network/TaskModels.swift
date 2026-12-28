@@ -12,6 +12,24 @@ public enum TaskAttention: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// The one mark at the end of a row, decided by the server (src/protocol.ts `RowMark`). One from a newer server is
+/// `unknown`, and is not drawn.
+public enum RowMark: String, Codable, Sendable {
+    case needs, running, new
+    case unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RowMark(rawValue: raw) ?? .unknown
+    }
+
+    /// The mark of what stands for several rows (a project, the assistants in a menu): one that needs the person, else a
+    /// new reply. What only runs is not shown there: nothing is to be done in it.
+    static func of(_ rows: [RowMark?]) -> RowMark? {
+        rows.contains(.needs) ? .needs : rows.contains(.new) ? .new : nil
+    }
+}
+
 /// Why a task is where it is (src/protocol.ts `TaskReason`). A value from a newer server reads as `idle`.
 public enum TaskReason: String, Codable, Sendable, CaseIterable {
     case question, failed, todo, ready, woke, reply, running, parked, idle, done
@@ -52,7 +70,7 @@ public struct TaskCounts: Codable, Sendable, Equatable {
 }
 
 /// A task as the server sends it (src/protocol.ts `TaskInfo`): a piece of work and its conversation, which are one.
-/// Where it stands and what its row says (`attention`, `reason`, `word`, `row`) are worked out by the server and never
+/// Where it stands and what its row says (`attention`, `reason`, `word`, `row`, `mark`) are worked out by the server and never
 /// set here.
 public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public struct Resource: Codable, Sendable, Equatable, Hashable {
@@ -74,6 +92,7 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var word: TaskWord? = nil
     /// What its row says under its title.
     public var row: TaskRowText? = nil
+    public var mark: RowMark? = nil
     /// What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
     /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `checks` while its pull request's

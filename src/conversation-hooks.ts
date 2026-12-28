@@ -36,7 +36,10 @@ export interface Launch {
 }
 
 /** What a conversation's owner knows of it beyond its row (src/gooko/listed.ts). */
-export type ListedExtras = Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "ownModel" | "runningJobs" | "pendingJobs" | "waiting">>;
+export type ListedExtras = Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "ownModel" | "runningJobs" | "pendingJobs">> & {
+  /** Gooko or an assistant that goes no further until its person answers: a question, an update to agree to, a secret to give. */
+  readonly waiting?: boolean;
+};
 
 /** What the layer above the host (Gooko: main conversation, sessions) plugs in. */
 export interface HostHooks {

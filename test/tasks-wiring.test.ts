@@ -1032,6 +1032,57 @@ test("a park's time comes: back on its person's list and told once, not while it
   store.close();
 });
 
+test("a task stopped on its person can be set aside on their word: off their list as it stands, back when it stops again or its time comes", async () => {
+  const { tasks, call, biscuit, session, add, watch, running, sent, store } = setup("task-aside-stopped");
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const failed = session(biscuit.id, { title: "升级依赖" });
+  const asking = session(biscuit.id, { title: "换主题" });
+  const fail = () => add(failed, person("升级"), said("", { stopReason: "error", errorMessage: "The network is down" }));
+  fail();
+  add(asking, asked("用哪个主题？"));
+  watch.sync();
+  assert.deepEqual([tasks.get(failed)?.status.mark, tasks.get(asking)?.status.mark], ["needs", "needs"]);
+
+  add(biscuit.id, person("这两个先不做"));
+  const until = { later_until: "2099-01-05T09:00:00+08:00" };
+  for (const task of [failed, asking]) await call(biscuit, "update_task", { task, ...until });
+  watch.sync();
+  for (const [id, line] of [
+    [failed, "The network is down"],
+    [asking, "用哪个主题？"],
+  ] as const) {
+    const { attention, mark, line: says } = tasks.get(id)!.status;
+    assert.deepEqual([attention, mark, says], ["parked", undefined, line]);
+  }
+  assert.equal(watch.blockedSeen(biscuit.userId), 0, "nor in the app icon's count");
+
+  // It runs again and stops on the very same: that is new.
+  running.add(failed);
+  watch.listChanged([{ id: failed, kind: "session", running: true }]);
+  fail();
+  running.delete(failed);
+  watch.listChanged([{ id: failed, kind: "session", running: false }]);
+  watch.sync();
+  assert.deepEqual([tasks.get(failed)?.status.attention, tasks.get(failed)?.parkedAt], ["blocked", null]);
+  // Another question in the one set aside is not what they set aside.
+  tasks.park(asking, Date.now() + 60_000);
+  store.attention.resolveConversation(asking, "answered", "k-new");
+  add(asking, asked("深色也要吗？"));
+  watch.sync();
+  assert.deepEqual([tasks.get(asking)?.status.line, tasks.get(asking)?.parkedAt], ["深色也要吗？", null]);
+
+  // Its time comes with the question still open: told once, with the question.
+  tasks.park(asking, Date.now() + 20);
+  watch.sync();
+  const before = sent.length;
+  await wait(40);
+  watch.sync();
+  watch.sync();
+  assert.deepEqual([tasks.get(asking)?.status.mark, sent.slice(before).map((e) => e.body)], ["needs", ["Time’s up: 深色也要吗？"]]);
+  watch.stop();
+  store.close();
+});
+
 test("finishing deletes nothing: the person writing in the session again opens the task, and what it waited on goes with the new turn", () => {
   const { tasks, watch, running, session, add, store, biscuit } = setup("task-done-reopens");
   const id = session(biscuit.id);

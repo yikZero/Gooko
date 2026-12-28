@@ -29,6 +29,7 @@ import {
   IconTicket,
 } from "@/icons/central";
 import { asLinkIconKind } from "../../../../src/shared/link-icons.ts";
+import { waitsOnPerson } from "../../../../src/shared/task-view.ts";
 import {
   type AssistantInfo,
   type ConversationInfo,
@@ -48,8 +49,6 @@ import { ago } from "../time.ts";
 import type { Page } from "../views/Sidebar.tsx";
 import { settingsPagesFor } from "../views/settings/settingsPages.ts";
 import type { NewTaskSeed } from "../views/tasks/NewTaskDialog.tsx";
-import { markOf } from "../views/tasks/sidebarTasks.ts";
-import { ALERT_TONE } from "../views/tasks/TaskRow.tsx";
 import { styles } from "./CommandPalette.styles.ts";
 import { conversationState, narrowResponse, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
 import { HighlightedSnippet } from "./HighlightedSnippet.tsx";
@@ -196,7 +195,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   );
   const tasks = useClient(client, () => client.tasks);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-  // The second line of a conversation: where it stands (what its dot says first), then its project (left out once a project is picked).
+  // The second line of a conversation: where it stands (what its mark says first), then its project (left out once a project is picked).
   const stateLabels = useMemo(
     () => ({ waiting: t("chat.waitingForAnswer"), running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }),
     [t],
@@ -204,7 +203,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   const whereItStands = useCallback(
     (live: ConversationInfo | undefined, projectId?: string, branch?: string) => {
       const task = live && taskById.get(live.id);
-      const state = task && ALERT_TONE[markOf(task)] ? t(`tasks.reason.${task.reason}`) : conversationState(live, stateLabels);
+      const state = task && (waitsOnPerson(task) || task.mark === "new") ? t(`tasks.reason.${task.reason}`) : conversationState(live, stateLabels);
       return [state, project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined;
     },
     [project, projectTitle, stateLabels, taskById, t],
@@ -225,7 +224,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       subtitle: whereItStands(s, s.project, s.branch),
       meta: ago(s.updatedAt),
       badge: doneBadge(Boolean(s.doneAt)),
-      icon: <SessionGlyph info={s} task={taskById.get(s.id)} />,
+      icon: <SessionGlyph task={taskById.get(s.id)} />,
       onSelect: () => jumpTo(s.id, s.title),
     }),
     [jumpTo, whereItStands, doneBadge, taskById],
@@ -253,7 +252,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         ) : specialist ? (
           <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} />
         ) : (
-          <SessionGlyph info={live} task={taskById.get(c.id)} />
+          <SessionGlyph task={taskById.get(c.id)} />
         );
       return {
         key: `conv:${c.id}`,

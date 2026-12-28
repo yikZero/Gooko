@@ -60,7 +60,14 @@ import { ensureEveryonesGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
 import { settingsSnapshot, settleModels } from "./gooko/settings-requests.ts";
-import { hasOtherActiveFollowUp, reportAssistantSettlement, reportSessionSettlement, type SettlementReportDeps, stopJobFor } from "./gooko/settled.ts";
+import {
+  hasOtherActiveFollowUp,
+  reportAssistantSettlement,
+  reportSessionSettlement,
+  type SettlementReportDeps,
+  stopJobFor,
+  toldSessions,
+} from "./gooko/settled.ts";
 import { ConversationTeardown } from "./gooko/teardown.ts";
 import { UpkeepCoordinator } from "./gooko/upkeep.ts";
 import { WakeGate } from "./gooko/wake-gate.ts";
@@ -1081,6 +1088,7 @@ export class Gooko {
       if (this.#store.pendingScheduleRunTargets().includes(row.id)) this.#flushDeliveries(row.id);
       void commitAssistantHome(row.cwd, "conversation");
       if (continuing) return;
+      for (const id of toldSessions(this.#store, row, run)) this.reads.told(row.userId, id);
       this.#upkeep.capture.conversationSettled(row);
       const repliedToOwner = this.#batches.takeReplied(row.id, row.ownerConversation);
       reportAssistantSettlement(this.#reportDeps(), row, run, { manualAbort, pendingSecret, repliedToOwner });

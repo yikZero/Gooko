@@ -2,10 +2,15 @@
 // every app, worked out as the server sends the tasks (src/tasks/requests.ts); an app filters, words the keys and writes
 // the times.
 
-import type { TaskAttention, TaskCounts, TaskInfo, TaskRowText, TaskWord } from "../protocol.ts";
+import type { RowMark, TaskAttention, TaskCounts, TaskInfo, TaskRowText, TaskWord } from "../protocol.ts";
 
 /** A task before its row is worked out. */
 export type TaskFacts = Omit<TaskInfo, "word" | "row">;
+
+/** The one mark a row has room for: what cannot go on without its person, then that it is at work, then a reply they have not opened. */
+export function rowMark(row: { readonly needs?: boolean; readonly running?: boolean; readonly unread?: boolean }): RowMark | undefined {
+  return row.needs ? "needs" : row.running ? "running" : row.unread ? "new" : undefined;
+}
 
 /** Whether a task waits on its person: stopped on them, or their turn. To them it is one thing; its row says which. */
 export const waitsOnPerson = (task: Pick<TaskInfo, "attention">): boolean => task.attention === "blocked" || task.attention === "yours";
@@ -23,7 +28,7 @@ export const byPlace = (a: TaskFacts, b: TaskFacts): number =>
 
 /**
  * The numbers beside the inbox (the sidebar, the page, the tab): `waiting` is the one shown. Only what cannot go on
- * without the person is counted there; their turn (`yours`: a to-do, a result to look at) is listed and marked, not counted.
+ * without the person is counted there; their turn (`yours`: a to-do, a result to look at) is listed, not counted.
  */
 export function taskCountsOf(tasks: readonly TaskFacts[]): TaskCounts {
   return { waiting: tasks.filter((task) => task.attention === "blocked").length, news: tasks.filter((task) => task.attention === "news").length };

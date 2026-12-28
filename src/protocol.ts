@@ -439,6 +439,12 @@ export interface SessionFolderWorktreeInput {
   readonly branch?: string;
 }
 
+/**
+ * The one mark at the end of a row, decided by the server (src/shared/task-view.ts `rowMark`): `needs`, it goes no
+ * further until its person acts (a question, a failure); `running`; `new`, a reply they have not opened. None: nothing to do there.
+ */
+export type RowMark = "needs" | "running" | "new";
+
 export interface ConversationInfo {
   readonly id: string;
   readonly kind: "main" | "assistant" | "session" | "run";
@@ -457,8 +463,8 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
-  /** An assistant's that goes no further until its person answers: a question, an update to agree to, a secret to give. A task says so itself (`TaskInfo.attention`). */
-  readonly waiting?: true;
+  /** Gooko's and an assistant's: the mark at the end of its row. A session's is its task's (`TaskInfo.mark`). */
+  readonly mark?: RowMark;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -924,6 +930,7 @@ export interface TaskInfo {
   readonly word: TaskWord;
   /** What its row says under the title. */
   readonly row: TaskRowText;
+  readonly mark?: RowMark;
   /**
    * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who

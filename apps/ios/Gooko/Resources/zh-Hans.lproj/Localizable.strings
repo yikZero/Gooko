@@ -256,8 +256,6 @@
 "home.setupPreparing" = "正在初始化工作区…";
 "home.running" = "处理中…";
 "home.reconnectHint" = "立即重新连接";
-"home.runningA11y" = "运行中";
-"home.unreadA11y" = "未读";
 "home.unreadCountA11y.one" = "%lld 条未读";
 "home.unreadCountA11y.other" = "%lld 条未读";
 "home.time.justNow" = "刚刚";

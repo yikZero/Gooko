@@ -6,7 +6,7 @@ import { Type } from "typebox";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged, or ready with nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
 
 const resources = Type.Optional(
   Type.Array(
@@ -71,7 +71,7 @@ const marksFor = (session: boolean) => ({
   later_until: Type.Optional(
     Type.String({
       description:
-        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
+        'Your person asks to leave this task until a time ("next Monday"), or not to do it now (a week from now): it goes off their list and comes back then, or sooner when it needs them. That goes for one stopped on a question or a failure too. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
     }),
   ),
   ready_to_close: Type.Optional(

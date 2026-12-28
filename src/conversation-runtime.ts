@@ -46,6 +46,7 @@ import type {
 } from "./protocol.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
+import { rowMark } from "./shared/task-view.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Store } from "./store.ts";
@@ -227,7 +228,9 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
 }
 
 export function buildConversationInfo(row: ConversationRow, runtime: Runtime | undefined, extra?: ListedExtras): ConversationInfo {
-  const active = activeRunOf(runtime?.runs);
+  const running = activeRunOf(runtime?.runs) !== undefined;
+  const { waiting, ...shown } = extra ?? {};
+  const mark = row.kind === "main" || row.kind === "assistant" ? rowMark({ needs: waiting, running, unread: row.unread }) : undefined;
   return {
     id: row.id,
     kind: row.kind,
@@ -240,7 +243,7 @@ export function buildConversationInfo(row: ConversationRow, runtime: Runtime | u
     setup: row.status,
     error: row.error ?? undefined,
     ...(row.doneAt ? { doneAt: row.doneAt } : {}),
-    running: active !== undefined,
+    running,
     createdAt: row.createdAt,
     extraDirs: row.extraDirs,
     ...(row.workspaces.length ? { workspaces: row.workspaces } : {}),
@@ -251,7 +254,8 @@ export function buildConversationInfo(row: ConversationRow, runtime: Runtime | u
     preview: row.lastPreview === null ? undefined : plainPreview(row.lastPreview),
     ...(row.firstMessage !== null ? { unsentMessage: row.firstMessage, unsentFiles: row.firstFiles } : {}),
     ...(runtime?.lastClient ? { lastClientDeviceId: runtime.lastClient.deviceId } : {}),
-    ...(extra ?? {}),
+    ...shown,
+    ...(mark ? { mark } : {}),
   };
 }
 

@@ -11,7 +11,7 @@
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
-import { attentionOf, DONE_BY_SERVER, parkDue, parkHolds } from "./state.ts";
+import { attentionOf, DONE_BY_SERVER, parkDue, parkedOver, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
 
 /** Finished tasks are still sent with the open ones this long (an assistant reads them to not start one again). */
@@ -80,7 +80,7 @@ export interface TasksDeps {
 /** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
 const MARKS_OFF = { needsKind: null, needsText: null, proposedDone: false, doneNote: null, waitingOn: null, markedBy: null } satisfies TaskPatch;
 /** A park off: nobody set it aside, and nothing came back from one. */
-const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, wokeAt: null } satisfies TaskPatch;
+const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, parkOver: null, wokeAt: null } satisfies TaskPatch;
 
 export const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -177,7 +177,9 @@ export class Tasks {
     if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
-    if (task.waitingOn || task.needsKind || task.proposedDone) this.#store.update(task.id, MARKS_OFF, this.#now());
+    // Of what it was stopped on, the park covers no more: if it stops on the same again, that is new.
+    if (task.waitingOn || task.needsKind || task.proposedDone || task.parkOver !== null)
+      this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
   }
 
   /**
@@ -207,7 +209,7 @@ export class Tasks {
   prMerged(id: string, pr: number, note = `PR #${pr} merged`, followedUp = false): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || task.autoDonePr === pr) return undefined;
-    // The server's other to-do, a week without news (`stillWaiting`), keeps what it waits on: the merge answers that one.
+    // The server's other to-do, a week without news (`weekWithoutNews`), keeps what it waits on: the merge answers that one.
     const found = task.needsKind === "review" && task.markedBy === "server" && !task.waitingOn;
     if (task.parkedAt || task.wokeAt || followedUp || found) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
     if (task.needsKind === "input" || this.#facts(id).phase !== "idle") return undefined;
@@ -217,12 +219,12 @@ export class Tasks {
   }
 
   /**
-   * A task that waits on someone, and nothing came for a week: its person is asked, with that line as the to-do, rather
-   * than having it finished for them.
+   * Nothing came for a week on a task that waits on someone, or that never said why it stopped: its person is asked, with
+   * that line as the to-do, rather than having it finished for them.
    */
-  stillWaiting(id: string, text: string): void {
+  weekWithoutNews(id: string, text: string): void {
     const task = this.#store.get(id);
-    if (!task || task.doneAt || !task.waitingOn) return;
+    if (!task || task.doneAt) return;
     this.#changed();
     this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: text }, "server"), waitingOn: task.waitingOn }, this.#now());
   }
@@ -253,7 +255,7 @@ export class Tasks {
     return this.view(open);
   }
 
-  /** Set aside by its person until a time, with a line on why. A to-do on it stays and comes back with it. */
+  /** Set aside by its person until a time, with a line on why. A to-do on it, or what it is stopped on, stays and comes back with it. */
   park(id: string, until: number, note?: string): TaskView {
     const task = this.#need(id);
     if (task.doneAt) throw new Error("this task is done");
@@ -263,6 +265,7 @@ export class Tasks {
       parkedAt: this.#now(),
       parkUntil: until,
       parkNote: note?.trim() ? cutLine(note, NOTE_MAX) : null,
+      parkOver: parkedOver(this.view(task).status),
       wokeAt: null,
     };
     return this.view(this.#store.update(id, patch, this.#now())!);
@@ -299,9 +302,9 @@ export class Tasks {
     if (task && (task.parkedAt || task.wokeAt)) this.#parkEnds(id);
   }
 
-  /** Its session needs its person now (a question, a failure): a park does not hide that, and does not come back after. */
-  needsPerson(id: string): void {
-    if (this.#store.get(id)?.parkedAt) this.#parkEnds(id);
+  /** Its session needs its person now (a question, a failure): a park from before does not hide that, and does not come back after. */
+  needsPerson(id: string): TaskView | undefined {
+    return this.#store.get(id)?.parkedAt ? this.#parkEnds(id) : undefined;
   }
 
   /**

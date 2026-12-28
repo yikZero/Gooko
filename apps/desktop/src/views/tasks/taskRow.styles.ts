@@ -44,7 +44,7 @@ export const rowStyles = stylex.create({
     transitionTimingFunction: layout.ease,
   },
   mainOn: { backgroundColor: colors.hover },
-  markBox: { display: "grid", flex: "none", placeItems: "center", width: 12, height: 20 },
+  markBox: { display: "flex", flex: "none", alignItems: "center", justifyContent: "center", width: 12, height: 20 },
   text: { display: "flex", flex: 1, flexDirection: "column", gap: 2, minWidth: 0 },
   title: {
     overflow: "hidden",
