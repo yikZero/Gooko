@@ -235,6 +235,8 @@ function runApp(userData: string, deviceId: string) {
       ipcMain: { handle: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler), on() {} },
       net: {},
       nativeTheme: {},
+      // What a revoked Mac takes out of Notification Center.
+      Notification: { removeAll() {} },
       screen: { getAllDisplays: () => [], getPrimaryDisplay: () => undefined },
       BrowserWindow: TestWindow,
     },
