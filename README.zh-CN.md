@@ -96,6 +96,7 @@ Gooko 还在早期开发阶段，变化会比较频繁。
 |---|---|
 | 安装、卸载，或者查看数据存在哪里 | [docs/install.md](docs/install.md) |
 | 不装应用，只运行服务 | [docs/server.md](docs/server.md) |
+| 从 Raycast 或别的应用打开 Gooko | [docs/links.md](docs/links.md) |
 | 让助手用自己的 GitHub 身份 | [docs/github-app.md](docs/github-app.md) |
 | 了解怎么更新 | [docs/update.md](docs/update.md) |
 | 了解它会记住什么 | [docs/memory.md](docs/memory.md) |

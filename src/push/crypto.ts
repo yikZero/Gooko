@@ -4,6 +4,7 @@
 // localized fallback key.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { clientError } from "../client-errors.ts";
+import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { clipUtf8 } from "../utf8.ts";
 
 export const PUSH_PROTOCOL_VERSION = 1;
@@ -185,8 +186,8 @@ const NOTIFICATION_BODY_BYTES = 600;
 /** A notification's title and body as shown, on a phone and on a desktop alike: one line each, cut to a preview's length. */
 export function notificationWords(title: string, body: string): { readonly title: string; readonly body: string } {
   return {
-    title: truncateUtf8(title.replace(/\s+/g, " ").trim() || "Gooko", NOTIFICATION_TITLE_BYTES),
-    body: truncateUtf8(body.replace(/\s+/g, " ").trim(), NOTIFICATION_BODY_BYTES),
+    title: truncateUtf8(humanizeGookoUris(title).replace(/\s+/g, " ").trim() || "Gooko", NOTIFICATION_TITLE_BYTES),
+    body: truncateUtf8(humanizeGookoUris(body).replace(/\s+/g, " ").trim(), NOTIFICATION_BODY_BYTES),
   };
 }
 

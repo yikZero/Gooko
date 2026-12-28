@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
@@ -151,9 +152,9 @@ export function SkillEditorDialog({
         }}
       >
         {skill?.problem && (
-          <p role="status" {...stylex.props(settingsStyles.noteBox, styles.note)}>
+          <Notice role="status" icon={null}>
             {t(SKILL_PROBLEM[skill.problem])}
-          </p>
+          </Notice>
         )}
         {!skill && (
           <SkillFileDrop
@@ -248,9 +249,6 @@ export function SkillEditorDialog({
 }
 
 const styles = stylex.create({
-  note: {
-    marginTop: 0,
-  },
   foot: {
     display: "flex",
     alignItems: "center",

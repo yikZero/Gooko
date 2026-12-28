@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Fold } from "@/components/ui/Fold";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
@@ -110,12 +111,9 @@ export function NotificationsSettingsSection({
       {hasDesktopNotifications && (
         <>
           <SettingsSectionHeader title={t("notify.thisMacSection")} first />
-          <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.thisMacSection")}>
-            <div {...stylex.props(settingsStyles.row)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.desktopTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.desktopDesc")}</small>
-              </span>
+          <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("notify.thisMacSection")}>
+            <CardRow roomy>
+              <RowText title={t("notify.desktopTitle")} description={t("notify.desktopDesc")} />
               <div {...stylex.props(settingsStyles.control)}>
                 <Switch
                   aria-label={t("notify.desktopTitle")}
@@ -124,18 +122,15 @@ export function NotificationsSettingsSection({
                   onCheckedChange={(next) => saveDesktopNotifications(next)}
                 />
               </div>
-            </div>
-          </section>
+            </CardRow>
+          </Card>
         </>
       )}
 
       <SettingsSectionHeader title={t("notify.allDevicesSection")} first={!hasDesktopNotifications} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.allDevicesSection")}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.quietHoursTitle")}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.quietHoursDesc")}</small>
-          </span>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("notify.allDevicesSection")}>
+        <CardRow roomy>
+          <RowText title={t("notify.quietHoursTitle")} description={t("notify.quietHoursDesc")} />
           <div {...stylex.props(settingsStyles.control)}>
             {quietHours.enabled && (
               <div {...stylex.props(styles.timeRange)}>
@@ -170,16 +165,13 @@ export function NotificationsSettingsSection({
               }}
             />
           </div>
-        </div>
+        </CardRow>
         <Fold open={quietHours.enabled} xstyle={!animateBar && styles.instant}>
           <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} live={quietHours.enabled} />
         </Fold>
         {snapshot && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.timeSensitiveTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.timeSensitiveDesc")}</small>
-            </span>
+          <CardRow roomy>
+            <RowText title={t("notify.timeSensitiveTitle")} description={t("notify.timeSensitiveDesc")} />
             <div {...stylex.props(settingsStyles.control)}>
               <Switch
                 aria-label={t("notify.timeSensitiveTitle")}
@@ -188,22 +180,20 @@ export function NotificationsSettingsSection({
                 onCheckedChange={(next) => void saveTimeSensitive(next)}
               />
             </div>
-          </div>
+          </CardRow>
         )}
-      </section>
+      </Card>
       {!controller.loading && !snapshot && loadError}
 
       {snapshot && push && phonePushVisible(snapshot) && (
         <>
           <SettingsSectionHeader title={t("notify.phoneSection")} />
-          <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.phoneSection")}>
-            <div {...stylex.props(settingsStyles.row)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.phoneDeliveryTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>
-                  {push.alwaysPushToPhone ? t("notify.phoneDeliveryAlwaysDesc") : t("notify.phoneDeliveryAwayDesc")}
-                </small>
-              </span>
+          <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("notify.phoneSection")}>
+            <CardRow roomy>
+              <RowText
+                title={t("notify.phoneDeliveryTitle")}
+                description={push.alwaysPushToPhone ? t("notify.phoneDeliveryAlwaysDesc") : t("notify.phoneDeliveryAwayDesc")}
+              />
               <div {...stylex.props(settingsStyles.control)}>
                 <SegmentedControl<"away" | "always">
                   size="sm"
@@ -220,12 +210,9 @@ export function NotificationsSettingsSection({
                   }}
                 />
               </div>
-            </div>
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.taskAskTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.taskAskDesc")}</small>
-              </span>
+            </CardRow>
+            <CardRow roomy>
+              <RowText title={t("notify.taskAskTitle")} description={t("notify.taskAskDesc")} />
               <div {...stylex.props(settingsStyles.control)}>
                 <Switch
                   aria-label={t("notify.taskAskTitle")}
@@ -234,8 +221,8 @@ export function NotificationsSettingsSection({
                   onCheckedChange={(next) => void savePush({ sessionAskUser: next })}
                 />
               </div>
-            </div>
-          </section>
+            </CardRow>
+          </Card>
         </>
       )}
     </>

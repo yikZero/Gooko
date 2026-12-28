@@ -4,6 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useId, useState } from "react";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
@@ -36,39 +37,28 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
       <SetupChecklist client={client} />
 
       <SettingsSectionHeader title={t("settings.appearanceSection")} first={!hasChecklist} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.appearanceSection")}>
-        <div {...stylex.props(settingsStyles.row, styles.themeRow)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b id={themeLabelId} {...stylex.props(settingsStyles.labelTitle)}>
-              {t("settings.theme")}
-            </b>
-          </span>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.appearanceSection")}>
+        <CardRow roomy xstyle={styles.themeRow}>
+          <RowText titleId={themeLabelId} title={t("settings.theme")} />
           <ThemePicker value={theme} onChange={setThemeMode} labelledBy={themeLabelId} />
-        </div>
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.language")}</b>
-          </span>
+        </CardRow>
+        <CardRow roomy>
+          <RowText title={t("settings.language")} />
           <LanguageSelect labeled xstyle={settingsStyles.selectLang} />
-        </div>
-      </section>
+        </CardRow>
+      </Card>
 
       <SettingsSectionHeader title={t("settings.interactionSection")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.interactionSection")}>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.interactionSection")}>
         <MidTurnRow client={client} />
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
-          </span>
+        <CardRow roomy>
+          <RowText title={t("settings.linkPreviews")} description={t("settings.linkPreviewsHint")} />
           <span {...stylex.props(settingsStyles.control)}>
             <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
           </span>
-        </div>
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.pointer")}</b>
-          </span>
+        </CardRow>
+        <CardRow roomy>
+          <RowText title={t("settings.pointer")} />
           <span {...stylex.props(settingsStyles.control)}>
             <Switch
               aria-label={t("settings.pointer")}
@@ -80,8 +70,8 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
               }}
             />
           </span>
-        </div>
-      </section>
+        </CardRow>
+      </Card>
     </>
   );
 }
@@ -104,11 +94,8 @@ function MidTurnRow({ client }: GeneralSettingsSectionProps) {
     }
   };
   return (
-    <div {...stylex.props(settingsStyles.row)}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.midTurn")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.midTurnHint")}</small>
-      </span>
+    <CardRow roomy>
+      <RowText title={t("settings.midTurn")} description={t("settings.midTurnHint")} />
       <span {...stylex.props(settingsStyles.control)}>
         <SegmentedControl<QueueMode>
           aria-label={t("settings.midTurn")}
@@ -122,7 +109,7 @@ function MidTurnRow({ client }: GeneralSettingsSectionProps) {
           onChange={(next) => void save(next)}
         />
       </span>
-    </div>
+    </CardRow>
   );
 }
 

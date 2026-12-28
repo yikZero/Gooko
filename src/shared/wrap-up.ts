@@ -3,6 +3,7 @@
 // checks a call with `wrapUpCheck`; the server reads the same arguments back from the stored messages for the to-do line
 // and the dock's buttons (`Dock.next`). An older reply's hidden to-do comment still counts where no call gives one.
 
+import { humanizeGookoUris } from "./gooko-uri.ts";
 import { ownerTodo } from "./owner-todo.ts";
 
 export const WRAP_UP_TOOL = "wrap_up";
@@ -19,7 +20,7 @@ export interface WrapUp {
   readonly replies: readonly string[];
 }
 
-const clean = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
+const clean = (value: unknown) => (typeof value === "string" ? humanizeGookoUris(value).replace(/\s+/g, " ").trim() : "");
 // East Asian Wide and Fullwidth (Hangul Jamo, CJK punctuation and ideographs, kana, Hangul syllables, compatibility
 // and full-width forms, the supplementary ideograph planes) and emoji drawn as emoji.
 const WIDE =

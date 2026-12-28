@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardRow } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FoldChevron } from "@/components/ui/Fold";
+import { TextButton } from "@/components/ui/TextButton";
 import { IconClock, IconPlusMedium } from "@/icons/central";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
@@ -81,16 +81,10 @@ export function AssistantRoutines({
       </Card>
       {list.ended.length > 0 && (
         <div {...stylex.props(styles.group)}>
-          <button
-            type="button"
-            {...stylex.props(routineStyles.endedToggle, styles.endedToggle)}
-            aria-expanded={endedOpen}
-            onClick={() => setEndedOpen((open) => !open)}
-          >
+          <TextButton open={endedOpen} xstyle={[routineStyles.endedToggle, styles.endedToggle]} onClick={() => setEndedOpen((open) => !open)}>
             <span>{t("routines.ended")}</span>
             <span {...stylex.props(routineStyles.endedCount)}>{list.ended.length}</span>
-            <FoldChevron open={endedOpen} />
-          </button>
+          </TextButton>
           {endedOpen && (
             <Card flush xstyle={styles.outset}>
               <ScheduleList label={t("routines.ended")}>{list.ended.map((item) => list.row(item, false))}</ScheduleList>

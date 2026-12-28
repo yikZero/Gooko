@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef, ReactNode, SyntheticEvent } from "react";
 import { colors, controlHeight, fontSize, layout, lineHeight, motion, shadows, typography } from "@/theme/tokens.stylex";
+import { hasContent } from "./hasContent.ts";
 import { withClass, type XStyle } from "./sx.ts";
 
 export type ButtonProps = ComponentPropsWithRef<"button"> & {
@@ -32,7 +33,7 @@ export function Button({
 }: ButtonProps) {
   // The shimmer copies the label, so it only works on plain text.
   const text = typeof children === "string" ? children : undefined;
-  const hasLabel = children != null && children !== false && children !== "";
+  const hasLabel = hasContent(children);
   const iconOnly = !hasLabel && Boolean(icon || iconRight);
   return (
     <button
@@ -126,6 +127,8 @@ const styles = stylex.create({
     fontFamily: typography.sans,
     fontWeight: 500,
     letterSpacing: 0,
+    // What it does is not what gives way to long words beside it; only a place narrower than itself cuts it.
+    flexShrink: 0,
     maxWidth: "100%",
     minWidth: 0,
     whiteSpace: "nowrap",

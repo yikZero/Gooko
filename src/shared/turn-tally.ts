@@ -6,7 +6,7 @@
 // is neither (a message, a wake-up, a notice, a compaction).
 
 import type { ProjectedEntry } from "../protocol.ts";
-import { joinReceipts, type ToolReceipt } from "./receipts.ts";
+import { deletedKey, joinReceipts, type ToolReceipt } from "./receipts.ts";
 import { DAY_MS } from "./step-time.ts";
 import { joinTriggerLines, type TriggerLine } from "./system-trigger.ts";
 
@@ -68,6 +68,14 @@ function brokenOff({ calls }: TurnTally): string[] {
   return steps.filter(({ failed }, index) => failed === "silent" || (failed && index === steps.length - 1)).map(({ callId }) => callId);
 }
 
+/** What was deleted is forgotten: saved again under its name, it is a new thing. */
+function withReceipt(receipts: TurnTally["receipts"], receipt: ToolReceipt): TurnTally["receipts"] {
+  const next = new Map([...receipts, [receipt.key, receipt]]);
+  const gone = deletedKey(receipt);
+  if (gone) next.delete(gone);
+  return next;
+}
+
 /** One entry counted into its turn's tally, and the entry with what the turn has come to at it. */
 function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   switch (entry.kind) {
@@ -111,7 +119,7 @@ function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: 
         tally: {
           ...worked,
           ...(card && entry.answers?.length ? { waitedMs: tally.waitedMs + (entry.durationMs ?? 0) } : {}),
-          ...(receipt ? { receipts: new Map([...tally.receipts, [receipt.key, receipt]]) } : {}),
+          ...(receipt ? { receipts: withReceipt(tally.receipts, receipt) } : {}),
           ...(entry.isError
             ? { calls: tally.calls.map((call) => (call.callId === entry.callId ? { ...call, failed: entry.output ? "said" : "silent" } : call)) }
             : {}),

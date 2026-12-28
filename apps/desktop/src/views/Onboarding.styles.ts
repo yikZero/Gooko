@@ -16,24 +16,6 @@ const paneBack = stylex.keyframes({
 const noteIn = stylex.keyframes({ from: { opacity: 0 } });
 
 export const styles = stylex.create({
-  alert: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.chip,
-    color: colors.ink,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    overflowWrap: "anywhere",
-  },
-  alertIcon: {
-    flexShrink: 0,
-    marginTop: 2,
-    color: colors.warn,
-  },
   choices: {
     display: "flex",
     flexDirection: "column",
@@ -189,25 +171,6 @@ export const styles = stylex.create({
     animationName: { default: noteIn, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
-  },
-  mountNote: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    boxShadow: shadows.hairline,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    color: colors.ink,
-    overflowWrap: "anywhere",
-  },
-  mountNoteIcon: {
-    flexShrink: 0,
-    marginTop: 2,
-    color: colors.warn,
   },
   banner: {
     display: "flex",

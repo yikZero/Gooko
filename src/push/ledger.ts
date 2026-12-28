@@ -2,7 +2,7 @@
 // SQLite (`push_notices`) so a restart forgets neither what is waiting for a phone nor which phone has to be cleared
 // once it is read. It holds no policy: src/push/routing.ts decides, src/push/service.ts carries the decision out. Its
 // one timer wakes the service at the earliest moment any notice asked to be looked at again.
-import type { DevicePlatform } from "../protocol.ts";
+import type { DevicePlatform, NotificationReply } from "../protocol.ts";
 import type { PushNotificationKind } from "./crypto.ts";
 import type { PushNoticeRow } from "./store.ts";
 
@@ -13,6 +13,8 @@ export interface NoticeText {
   readonly kind: PushNotificationKind;
   readonly senderId: string;
   readonly conversationKind: "main" | "assistant" | "session";
+  /** What can be sent from the notification that says it. */
+  readonly reply?: NotificationReply;
 }
 
 /** A task the inbox's notice names, with what its own notification would say. */

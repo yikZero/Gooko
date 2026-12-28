@@ -76,6 +76,81 @@
       }
     },
     {
+      "uri": "gooko://tasks/s_0a1b2c3d",
+      "parsed": {
+        "kind": "task",
+        "id": "s_0a1b2c3d"
+      }
+    },
+    {
+      "uri": "gooko://tasks/a/b",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://tasks/",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://assistants/main_u1",
+      "parsed": {
+        "kind": "assistant",
+        "id": "main_u1"
+      }
+    },
+    {
+      "uri": "gooko://assistants/assistant_u1_research",
+      "parsed": {
+        "kind": "assistant",
+        "id": "assistant_u1_research"
+      }
+    },
+    {
+      "uri": "gooko://assistants/s_0a1b2c3d",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://new",
+      "parsed": {
+        "kind": "new",
+        "prompt": ""
+      }
+    },
+    {
+      "uri": "gooko://new?prompt=Fix%20the%20login%20%26%20tests%2B%0A%E4%BF%AE%E5%A4%8D&project=acme%2Fapp",
+      "parsed": {
+        "kind": "new",
+        "prompt": "Fix the login & tests+\n修复",
+        "project": "acme/app"
+      }
+    },
+    {
+      "uri": "gooko://new/?prompt=one+two",
+      "parsed": {
+        "kind": "new",
+        "prompt": "one two"
+      }
+    },
+    {
+      "uri": "gooko://new?prompt=a%00b%1B%5B31mc%E2%80%AEd%E2%80%8Be%F3%A0%81%81f%0D%0Ag%E2%80%8Dh",
+      "parsed": {
+        "kind": "new",
+        "prompt": "ab[31mcdef\ngh"
+      }
+    },
+    {
+      "uri": "gooko://new?prompt=%F0%9F%91%A9%E2%80%8D%F0%9F%92%BB%20%E2%9D%A4%EF%B8%8F",
+      "parsed": {
+        "kind": "new",
+        "prompt": "👩‍💻 ❤️"
+      }
+    },
+    {
       "uri": "https://example.com/gooko://files",
       "parsed": null
     }
@@ -125,6 +200,16 @@
       "why": "a lone backtick opens nothing",
       "markdown": "it`s [d](gooko://fs?path=%2Fd)",
       "text": "it`s [d](/d)"
+    },
+    {
+      "why": "a task is its name, without the marks that keep a bracket in it",
+      "markdown": "Done: [\\[ios\\] Fix the \\*list\\*](gooko://tasks/s_0a1b2c3d), next [b](gooko://tasks/s_1).",
+      "text": "Done: [ios] Fix the *list*, next b."
+    },
+    {
+      "why": "a task link in code stays",
+      "markdown": "`[a](gooko://tasks/s_0a1b2c3d)`",
+      "text": "`[a](gooko://tasks/s_0a1b2c3d)`"
     }
   ]
 }

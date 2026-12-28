@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { createHandoff } from "../apps/desktop/electron/handoff.ts";
 import identity from "../apps/desktop/electron/identity.json" with { type: "json" };
+import { createWindowAsks } from "../apps/desktop/electron/window-asks.ts";
 
 function setup({ paired = true } = {}) {
   const state = { paired, viewing: undefined as string | undefined };
@@ -16,22 +17,24 @@ function setup({ paired = true } = {}) {
     },
     invalidateCurrentActivity: () => offers.push(undefined),
   });
-  const handoff = createHandoff({ app, paired: () => state.paired, viewing: () => state.viewing, open: (id) => opened.push(id) });
+  const window = { webContents: { isLoading: () => false } } as never;
+  const asks = createWindowAsks({ paired: () => state.paired, reveal: () => window, toRenderer: (_channel, ...[id]) => void opened.push(String(id)) });
+  const handoff = createHandoff({ app, viewing: () => state.viewing, open: asks.openConversation });
   const arrive = (type: string, userInfo: unknown) => {
     let taken = false;
     app.emit("continue-activity", { preventDefault: () => (taken = true) }, type, userInfo);
     return taken;
   };
-  return { state, opened, offers, handoff, arrive };
+  return { state, opened, offers, asks, handoff, arrive };
 }
 
 test("a conversation handed off to an app that is still starting opens once it has its server, and once only", () => {
-  const { state, opened, handoff, arrive } = setup({ paired: false });
+  const { state, opened, asks, arrive } = setup({ paired: false });
   assert.equal(arrive(identity.handoffActivity, { conversationId: "main_a" }), true);
   assert.deepEqual(opened, []);
   state.paired = true;
-  handoff.openAsked();
-  handoff.openAsked();
+  asks.openAsked();
+  asks.openAsked();
   assert.deepEqual(opened, ["main_a"]);
 });
 

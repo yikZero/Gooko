@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowLine, RowText } from "@/components/ui/Card";
 import { Dot, type DotTone } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -67,19 +68,24 @@ function SystemStatus({ client }: { client: GookoClient }) {
   const { isLocal, host } = useHostPlace(client);
   const hinted = [...attention, ...(detailsOpen ? details : [])].some((c) => c.hint);
 
-  const checkRow = (c: DoctorCheck, divided: boolean) => {
+  const checkRow = (c: DoctorCheck) => {
     const tone = checkTone(c);
     return (
-      <div key={c.id} {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
-            <CheckDot tone={tone} />
-            {c.title}
-          </b>
-          <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{c.detail}</small>
-          {c.hint && <small {...stylex.props(settingsStyles.labelDesc, local.hint)}>{c.hint}</small>}
-        </span>
-      </div>
+      <CardRow key={c.id} roomy>
+        <RowText
+          title={
+            <>
+              <CheckDot tone={tone} />
+              {c.title}
+            </>
+          }
+          titleXstyle={local.checkTitle}
+          description={c.detail}
+          descriptionXstyle={sharedStyles.mono}
+        >
+          {c.hint && <RowLine xstyle={local.hint}>{c.hint}</RowLine>}
+        </RowText>
+      </CardRow>
     );
   };
 
@@ -124,44 +130,45 @@ function SystemStatus({ client }: { client: GookoClient }) {
       {!checks ? (
         <CardSkeleton rows={1} label={t("chat.loading")} />
       ) : (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("about.statusTitle")}>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("about.statusTitle")}>
           {/* What needs the person always shows; the rest (in the server's own words) waits behind "Show details". */}
           {attention.length === 0 && (
-            <div {...stylex.props(settingsStyles.row)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
-                  <CheckDot tone="ok" />
-                  {t("about.allGood")}
-                </b>
-              </span>
+            <CardRow roomy>
+              <RowText
+                title={
+                  <>
+                    <CheckDot tone="ok" />
+                    {t("about.allGood")}
+                  </>
+                }
+                titleXstyle={local.checkTitle}
+              />
               {detailsButton}
-            </div>
+            </CardRow>
           )}
-          {attention.map((c, i) => checkRow(c, i > 0))}
-          {attention.length > 0 && detailsButton && <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>{detailsButton}</div>}
-          {detailsOpen && details.map((c) => checkRow(c, true))}
-        </section>
+          {attention.map(checkRow)}
+          {attention.length > 0 && detailsButton && <CardRow roomy>{detailsButton}</CardRow>}
+          {detailsOpen && details.map(checkRow)}
+        </Card>
       )}
     </>
   );
 }
 
-function LicensesRow({ openNotices, divided }: { openNotices: () => Promise<boolean>; divided: boolean }) {
+function LicensesRow({ openNotices }: { openNotices: () => Promise<boolean> }) {
   const t = useT();
   const open = async () => {
     if (!(await openNotices())) toast.error(t("update.licensesFailed"));
   };
   return (
-    <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
-      </span>
+    <CardRow roomy>
+      <RowText title={t("update.licenses")} />
       <span {...stylex.props(settingsStyles.control)}>
         <Button size="sm" variant="secondary" onClick={() => void open()}>
           {t("update.licensesOpen")}
         </Button>
       </span>
-    </div>
+    </CardRow>
   );
 }
 
@@ -180,19 +187,19 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
       {(update || serverUpdate.shown) && (
         <>
           <SettingsSectionHeader title={t("update.sectionTitle")} first />
-          <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
+          <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("update.sectionTitle")}>
             {update && <AppUpdateRows update={update} />}
-            {serverUpdate.shown && <ServerUpdateRow client={client} update={serverUpdate} divided={Boolean(update)} />}
-          </section>
+            {serverUpdate.shown && <ServerUpdateRow client={client} update={serverUpdate} />}
+          </Card>
         </>
       )}
       {role === "owner" && <SystemStatus client={client} />}
       {(exportOffer || exportPending || openNotices) && (
-        <section {...stylex.props(settingsStyles.card, local.last)}>
+        <Card as="section" flush xstyle={[settingsStyles.card, local.last]}>
           {exportPending && <DataExportRowSkeleton />}
           {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
-          {openNotices && <LicensesRow openNotices={openNotices} divided={exportPending || Boolean(exportOffer)} />}
-        </section>
+          {openNotices && <LicensesRow openNotices={openNotices} />}
+        </Card>
       )}
     </>
   );

@@ -20,11 +20,16 @@ export const lastOf = (branch: readonly BranchEntry[], customType: string) =>
 /** Whether the branch's latest compaction has no hint after it. */
 export const hintDue = (branch: readonly BranchEntry[]): boolean => lastOf(branch, HISTORY_HINT_MESSAGE) === "compaction";
 
-/** Every message so far, a line each, without the bytes of its pictures. */
-function writeHistory(file: string, branch: readonly SessionEntry[]): void {
-  const lines = branch
-    .filter((entry) => entry.type === "message")
-    .map((entry) => JSON.stringify(entry, (_key, value) => (value?.type === "image" ? { type: "image" } : value)));
+/**
+ * Every message so far as the model was sent it, a line each: without a result's `details`, which are for the app and
+ * the person, and without the bytes of its pictures.
+ */
+export function writeHistory(file: string, branch: readonly SessionEntry[]): void {
+  const lines = branch.flatMap((entry) => {
+    if (entry.type !== "message") return [];
+    const { details: _notSent, ...message } = entry.message as typeof entry.message & { details?: unknown };
+    return [JSON.stringify({ ...entry, message }, (_key, value) => (value?.type === "image" ? { type: "image" } : value))];
+  });
   writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
 }
 

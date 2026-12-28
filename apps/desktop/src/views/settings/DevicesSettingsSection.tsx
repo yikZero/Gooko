@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
@@ -192,8 +193,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         devices.length === 0 ? (
           <EmptyState icon={IconImac} title={t("settings.devicesEmpty")} xstyle={settingsStyles.empty} />
         ) : (
-          <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.devicesSection")}>
-            {devices.map((device, i) => {
+          <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.devicesSection")}>
+            {devices.map((device) => {
               const selfId = selfInfo?.deviceId ?? connection?.deviceId;
               const isSelf = device.id === selfId;
               const live = onlineDevices.find((d) => d.deviceId === device.id);
@@ -211,9 +212,11 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               const usable = !isSelf && machines?.some(({ id }) => id === device.id);
               if (editing) {
                 return (
-                  <form
+                  <CardRow
                     key={device.id}
-                    {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider, settingsStyles.rootForm)}
+                    as="form"
+                    roomy
+                    xstyle={settingsStyles.rootForm}
                     onSubmit={(e) => {
                       e.preventDefault();
                       void commitRenameDevice(device);
@@ -252,14 +255,13 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                         {t("settings.save")}
                       </Button>
                     </span>
-                  </form>
+                  </CardRow>
                 );
               }
               return (
                 <Fragment key={device.id}>
                   <MenuRow
                     name={friendlyDeviceName(device.name)}
-                    divided={i > 0}
                     disabled={status !== "connected"}
                     items={
                       confirming
@@ -319,21 +321,24 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                         <Icon icon={deviceIcon} />
                       </span>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(settingsStyles.labelTitle)} title={device.name}>
-                          {friendlyDeviceName(device.name)}
-                          {isSelf && <StatusText dot={false}>{t("settings.deviceCurrent")}</StatusText>}
-                          {isOnline && <StatusText tone="ok">{t("settings.deviceOnline")}</StatusText>}
-                        </b>
-                        <small {...stylex.props(settingsStyles.labelDesc)}>{usable ? t("machines.usable", { device: seen }) : seen}</small>
-                      </span>
+                      <RowText
+                        titleTip={device.name}
+                        title={
+                          <>
+                            {friendlyDeviceName(device.name)}
+                            {isSelf && <StatusText dot={false}>{t("settings.deviceCurrent")}</StatusText>}
+                            {isOnline && <StatusText tone="ok">{t("settings.deviceOnline")}</StatusText>}
+                          </>
+                        }
+                        description={usable ? t("machines.usable", { device: seen }) : seen}
+                      />
                     </span>
                   </MenuRow>
                   {isSelf && machines && <MachineAccessRow client={client} />}
                 </Fragment>
               );
             })}
-          </section>
+          </Card>
         )
       ) : (
         loadError
@@ -346,13 +351,11 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
           selfInfo?.user.role === "owner" && snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && snapshot.settings.httpProxyScope === "all",
         )}
       >
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.serverAddress")}</b>
-            </span>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.advanced")}>
+          <CardRow roomy>
+            <RowText title={t("settings.serverAddress")} />
             <span {...stylex.props(settingsStyles.monoVal)}>{connection?.activeUrl ?? connection?.urls?.[0] ?? "—"}</span>
-          </div>
+          </CardRow>
           {snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && (
             <ProxyScopeRow
               client={client}
@@ -361,61 +364,48 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               applySnapshot={applySnapshot}
               enqueuePatch={controller.enqueuePatch}
               showToast={controller.showToast}
-              divided
             />
           )}
           {appInstalled && (
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t(off ? "devices.pausedTitle" : "devices.pauseTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t(off ? "devices.pausedDesc" : "devices.pauseHint")}</small>
-              </span>
+            <CardRow roomy>
+              <RowText title={t(off ? "devices.pausedTitle" : "devices.pauseTitle")} description={t(off ? "devices.pausedDesc" : "devices.pauseHint")} />
               <Button size="sm" variant="secondary" disabled={!installChecked} loading={resuming} onClick={() => (off ? void resume() : setPauseOpen(true))}>
                 {t(off ? "devices.resumeAction" : "devices.pauseAction")}
               </Button>
-            </div>
+            </CardRow>
           )}
           {appInstalled && (
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.repairTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.repairHint")}</small>
-              </span>
+            <CardRow roomy>
+              <RowText title={t("devices.repairTitle")} description={t("devices.repairHint")} />
               <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRepairOpen(true)}>
                 {t("devices.repairAction")}
               </Button>
-            </div>
+            </CardRow>
           )}
-        </section>
+        </Card>
 
         {/* The addresses pairing links carry: the owner's setup. */}
         {owner && <PublicUrlsSection client={client} controller={controller} loadError={loadError} />}
 
         {/* Apart from the rest: these end the connection or take the server away. */}
         <SettingsSectionHeader title={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")} />
-        <section {...stylex.props(settingsStyles.card)} aria-label={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")}>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")}>
           {/* Always here: a pairing link for another server asks its person to disconnect first. */}
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.disconnectTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.disconnectHint")}</small>
-            </span>
+          <CardRow roomy>
+            <RowText title={t("devices.disconnectTitle")} description={t("devices.disconnectHint")} />
             <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} />} onClick={() => setDisconnectOpen(true)}>
               {t("devices.disconnectAction")}
             </Button>
-          </div>
+          </CardRow>
           {appInstalled && (
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.removeLocalTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.removeLocalHint")}</small>
-              </span>
+            <CardRow roomy>
+              <RowText title={t("devices.removeLocalTitle")} description={t("devices.removeLocalHint")} />
               <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRemoveLocalOpen(true)}>
                 {t("devices.removeLocalAction")}
               </Button>
-            </div>
+            </CardRow>
           )}
-        </section>
+        </Card>
       </SettingsFold>
 
       <PairDeviceDialog

@@ -355,6 +355,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             _ = viewModel.handoff
             _ = viewModel.dockNext
             _ = viewModel.pendingDecisions
+            _ = appState.board.refs
             return viewModel.loadingHistory
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -393,6 +394,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     // MARK: Update pipeline
 
     private var stepNames = StepNames()
+    private var taskRefs: [String: TaskRef] = [:]
     private var rowImageVersions: [String: Int] = [:]
     private var pendingImageKeys: Set<String> = []
 
@@ -412,7 +414,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             answered: row.answered, pendingNote: row.pendingNote, handedOn: row.handedOn,
             indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
             lead: ProcessLive.leadThought(row.stored, expanded: expanded),
-            names: row.refNames(stepNames), mentions: mentionTargets, language: L10n.currentLanguage,
+            names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
+            mentions: mentionTargets, language: L10n.currentLanguage,
             elapsedSec: row.elapsedSeconds(nowMs: nowMs, startedAt: liveStartedAt)
         )
     }
@@ -486,6 +489,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let allRows = buildRows()
         stepNames = StepNames(
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
+        taskRefs = appState.board.refs
         adoptDraftExpansion(allRows)
         // A first open shows the newest screenful first, then prepends the rest above the visible area
         // (skip partial batching when a search jump target is pending so we never flash the bottom before jumping).
@@ -509,10 +513,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             for (row, key) in missing {
                 let context = ChatLayoutContext(
                     width: width, palette: palette, expanded: expanded, collapsed: collapsed, tails: Set(key.tails),
-                    names: stepNames, mentions: key.mentions, elapsedSec: key.elapsedSec)
+                    names: stepNames, tasks: taskRefs, mentions: key.mentions, elapsedSec: key.elapsedSec)
                 let layout = ChatRowLayoutEngine.layout(row, context: context)
                 for text in Self.texts(in: layout) { ChatTextRenderer.shared.render(text, scale: scale) }
-                prepared[key.id] = (key, layout)
+                prepared[key.id] = (key.showing(layout.tasks(taskRefs)), layout)
             }
             missing = []
         }
@@ -527,6 +531,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let expanded = expanded
         let collapsed = collapsed
         let names = stepNames
+        let tasks = taskRefs
         let scale = traitCollection.displayScale
         let preferBottom = reader.sticksToBottom || nearBottom
         // Pre-render the part near the screen of every row on screen or about to appear, off the main thread: the first
@@ -559,7 +564,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             for (row, key) in missing {
                 let context = ChatLayoutContext(
                     width: width, palette: palette, expanded: expanded, collapsed: collapsed, tails: Set(key.tails),
-                    names: names, mentions: key.mentions, elapsedSec: key.elapsedSec)
+                    names: names, tasks: tasks, mentions: key.mentions, elapsedSec: key.elapsedSec)
                 let layout = ChatRowLayoutEngine.layout(row, context: context)
                 if let region = onScreen[row.id] { Self.prerenderSync(layout, scale: scale, region: region) }
                 computed.append((layout, key))
@@ -571,7 +576,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 let arrivedImageKeys = self.pendingImageKeys
                 self.pendingImageKeys.removeAll(keepingCapacity: true)
                 for (layout, key) in result {
-                    self.prepared[key.id] = (key, layout)
+                    self.prepared[key.id] = (key.showing(layout.tasks(tasks)), layout)
                     if arrivedImageKeys.contains(where: { layout.containsImage(cacheKey: $0) }) {
                         self.rowImageVersions[key.id, default: 0] += 1; self.dirty = true
                     }
@@ -1099,13 +1104,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.show(text: text)
     }
 
-    func notifyCopied() { notifyDone(L10n.t("common.copied")) }
-
-    func notifyDone(_ message: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onDone(message)
-    }
-
     private func reportEdges() {
         let offset = collectionView.contentOffset.y
         let distanceFromBottom = maxOffsetY() - offset
@@ -1271,7 +1269,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         case .openFile(let file):
             openFile(file)
         case .openConversation(let conversationId):
-            appState.pendingMentionConversationId = conversationId
+            openConversation(conversationId)
         case .quickReply(let callId, let label):
             sendQuickReply(label, callId: callId)
         case .openQuote(let seq):

@@ -3,6 +3,7 @@
 // apps only cut it to the room they have.
 
 import { stripGookoComments } from "./gooko-comments.ts";
+import { humanizeGookoUris } from "./gooko-uri.ts";
 import { cut } from "./message-format.ts";
 
 /** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
@@ -36,7 +37,7 @@ const strip = (text: string): string =>
  */
 export const plainPreview = (text: string): string => {
   // Bounded before the regex passes, so a pathological message never stalls a transaction.
-  const start = text.slice(0, 4096);
+  const start = humanizeGookoUris(text.slice(0, 4096));
   return strip(start) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
 };
 

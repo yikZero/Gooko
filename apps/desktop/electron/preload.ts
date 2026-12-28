@@ -98,8 +98,13 @@ const bridge: Required<DesktopBridge> = {
   cacheNotificationAvatar: (key, dataUrl) => tell("gooko:cacheAvatar", { key, dataUrl }),
   /** The window opened the conversation a notification asked for. */
   selected: (id) => tell("gooko:selected", id),
+  unsentReplies: () => ask("gooko:getUnsentReplies"),
+  repliesPlaced: (keys) => tell("gooko:repliesPlaced", keys),
+  onUnsentReplies: (listener) => hear("gooko:unsentReplies", listener),
   onSelect: (listener) => hear("gooko:select", listener),
   onPairLink: (listener) => hear("gooko:pairLink", listener),
+  onNewTask: (listener) => hear("gooko:newTask", listener),
+  newTaskTaken: () => tell("gooko:newTaskTaken"),
   onStatus: (listener) => hear("gooko:status", listener),
   getUpdateState: () => ask("gooko:updateState"),
   checkForUpdate: (quiet) => ask("gooko:checkForUpdate", quiet),

@@ -80,7 +80,7 @@ async function fakeClient(
     onMessage: () => {},
   };
   const globals = {
-    document: { documentElement: {} },
+    document: { documentElement: { dataset: {} } },
     localStorage: { getItem: () => "en" },
     window: {
       addEventListener() {},

@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
@@ -73,39 +74,39 @@ export function ProjectSecretsSection({ client, projectId }: { client: GookoClie
           />
         }
       />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("project.secrets")}>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.secrets")}>
         {secretsQuery.isError || granted.length === 0 ? (
-          <div {...stylex.props(settingsStyles.row)}>
+          <CardRow roomy>
             <span {...stylex.props(settingsStyles.mutedVal, secretsQuery.isError && sharedStyles.selectable)}>
               {secretsQuery.isError ? errorText(secretsQuery.error) : t("project.secretsEmpty")}
             </span>
-          </div>
+          </CardRow>
         ) : (
-          granted.map((secret, index) => (
-            <div key={secret.name} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
+          granted.map((secret) => (
+            <CardRow key={secret.name} roomy>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                   <Icon icon={IconKey1} />
                 </span>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>
-                    <code {...stylex.props(styles.codeName)}>{secret.name}</code>
-                    {secret.label && <span {...stylex.props(styles.itemLabel)}>{secret.label}</span>}
-                  </b>
-                  <small {...stylex.props(settingsStyles.labelDesc)}>
-                    {secret.lastUsedAt ? t("secrets.lastUsedAt", { time: ago(secret.lastUsedAt) }) : t("project.secretsNeverUsed")}
-                  </small>
-                </span>
+                <RowText
+                  title={
+                    <>
+                      <code {...stylex.props(styles.codeName)}>{secret.name}</code>
+                      {secret.label && <span {...stylex.props(styles.itemLabel)}>{secret.label}</span>}
+                    </>
+                  }
+                  description={secret.lastUsedAt ? t("secrets.lastUsedAt", { time: ago(secret.lastUsedAt) }) : t("project.secretsNeverUsed")}
+                />
               </span>
               <span {...stylex.props(settingsStyles.control)}>
                 <Tooltip content={t("project.secretsRemove")} side="bottom">
                   <IconButton icon={IconTrashCan} size="sm" label={t("project.secretsRemove")} title="" onClick={() => toggle(secret.name, false)} />
                 </Tooltip>
               </span>
-            </div>
+            </CardRow>
           ))
         )}
-      </section>
+      </Card>
     </>
   );
 }

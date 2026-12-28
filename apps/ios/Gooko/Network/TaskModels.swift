@@ -141,12 +141,26 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
     public var expiresAt: Double? = nil
 }
 
+/// A task as a link to it (`gooko://tasks/<id>`) shows it.
+struct TaskRef: Sendable, Equatable {
+    let title: String
+    let done: Bool
+}
+
 /// The person's tasks and waiting suggestions as the server last sent them, whole (`welcome`, then `tasks`).
 @MainActor
 @Observable
 public final class TaskBoard {
-    public private(set) var tasks: [TaskInfo] = []
+    public private(set) var tasks: [TaskInfo] = [] {
+        didSet {
+            let now = Dictionary(tasks.map { ($0.id, TaskRef(title: $0.title, done: $0.isDone)) }) { first, _ in first }
+            if now != refs { refs = now }
+        }
+    }
     public private(set) var suggestions: [SuggestionInfo] = []
+    /// What a link to one of the tasks shows. Apart from `tasks`: a conversation watches it, and most of what changes there
+    /// is nothing to a link.
+    private(set) var refs: [String: TaskRef] = [:]
     /// The numbers beside the inbox, as the server counts them.
     public private(set) var counts = TaskCounts()
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.

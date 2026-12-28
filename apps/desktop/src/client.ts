@@ -43,24 +43,27 @@ import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
 import { offlineSearch } from "./clientOfflineSearch.ts";
-import type {
-  CommandResult,
-  ConnectionInfo,
-  ConnectionStatus,
-  ConversationView,
-  LocalInstallStep,
-  LocalServerStatus,
-  PairByCode,
-  SafePairLink,
-  SearchRequestParams,
-  UnpairResult,
+import {
+  type CommandResult,
+  type ConnectionInfo,
+  type ConnectionStatus,
+  type ConversationView,
+  isUnpaired,
+  type LocalFile,
+  type LocalInstallStep,
+  type LocalServerStatus,
+  type NewTaskAsk,
+  type PairByCode,
+  type SafePairLink,
+  type SearchRequestParams,
+  type UnpairResult,
 } from "./clientTypes.ts";
 import { whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
-import type { Failure } from "./requestError.ts";
+import { type Failure, RequestError } from "./requestError.ts";
 import { sameRows } from "./sameRows.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
@@ -122,6 +125,8 @@ export class GookoClient {
   onlineDevices: readonly OnlineDeviceInfo[] = [];
   pendingSelect?: string;
   pendingPairLink?: SafePairLink;
+  /** Asked for outside the window (a link, the Dock), until the new-task dialog takes it. */
+  pendingNewTask?: NewTaskAsk;
   /** Set while `localConnect` runs: a pairing link must not open a second way in beside it. */
   #whileLocal?: { pairLink?: SafePairLink };
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
@@ -190,13 +195,16 @@ export class GookoClient {
       this.#emit();
     });
     if (unsubPairLink) this.#unsubs.push(unsubPairLink);
+    const unsubNewTask = this.#bridge.onNewTask?.((task) => {
+      this.pendingNewTask = task;
+      this.#emit();
+    });
+    if (unsubNewTask) this.#unsubs.push(unsubNewTask);
     // The window may open (or reload) after the connection is up: take the current state now,
     // without overwriting fresher live events that arrived before this async IPC resolved.
     void this.#bridge.state().then((state) => {
       if (this.#disposed || !state) return;
-      const terminal =
-        this.#receivedLiveStatus &&
-        (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
+      const terminal = this.#receivedLiveStatus && isUnpaired(this.status);
       if (!terminal) {
         if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
@@ -205,18 +213,19 @@ export class GookoClient {
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
-        if (!this.#liveFields.has("drafts") && state.drafts) {
-          if (this.#onDrafts) this.#onDrafts(state.drafts);
-          else this.#pendingDrafts = state.drafts;
-        }
         this.connection = state.connection;
       }
       if (state.select && !this.pendingSelect) this.pendingSelect = state.select;
       if (state.pairLink && !this.pendingPairLink) this.pendingPairLink = state.pairLink;
+      this.pendingNewTask ??= state.newTask;
       if (!this.#receivedLiveStatus) {
         this.isLocal = state.isLocal;
         this.#setStatus(state.status);
       } else this.#emit();
+      // After the status: they are the server's current ones only while connected (replyPlacing.ts).
+      if (terminal || this.#liveFields.has("drafts") || !state.drafts) return;
+      if (this.#onDrafts) this.#onDrafts(state.drafts);
+      else this.#pendingDrafts = state.drafts;
     });
   }
 
@@ -270,6 +279,16 @@ export class GookoClient {
     return this.views.get(id) ?? EMPTY;
   }
 
+  /** Whether the server has `id` for this person; also when it cannot say. */
+  async hasConversation(id: string): Promise<boolean> {
+    try {
+      await this.request("conversations.history.getAround", { id, seq: 0, before: 0, after: 1 }, undefined, 10_000);
+      return true;
+    } catch (reason) {
+      return !(reason instanceof RequestError && reason.code === "not_found");
+    }
+  }
+
   consumeSelect(): void {
     const id = this.pendingSelect;
     if (!id) return;
@@ -277,6 +296,12 @@ export class GookoClient {
     this.#bridge?.selected?.(id);
     // It opens at its latest: left at an old message a search had jumped to, it holds the history around that one only.
     this.exitAnchorMode(id);
+    this.#emit();
+  }
+
+  consumeNewTask(): void {
+    this.pendingNewTask = undefined;
+    this.#bridge?.newTaskTaken?.();
     this.#emit();
   }
 
@@ -386,8 +411,8 @@ export class GookoClient {
     return (await this.#bridge?.machineAccess?.(on)) ?? null;
   }
 
-  /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
-  uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
+  /** Uploads a file over pinned-TLS binary HTTPS (`POST /v1/files`). */
+  uploadFile(conversation: string, file: File | LocalFile, options?: UploadOptions): Promise<FileObject> {
     return uploadFileViaBridge(this.#bridge, conversation, file, options);
   }
 
@@ -783,7 +808,7 @@ export class GookoClient {
   #setStatus(status: ConnectionStatus): void {
     this.status = status;
     this.#flushDirtyViews();
-    if (status === "unpaired" || status === "revoked" || status === "unauthorized" || status === "fingerprint") {
+    if (isUnpaired(status)) {
       this.conversations = [];
       this.projects = [];
       this.assistants = [];
@@ -793,6 +818,7 @@ export class GookoClient {
       this.selfInfo = undefined;
       this.onlineDevices = [];
       this.pendingSelect = undefined;
+      this.pendingNewTask = undefined;
       this.#liveFields.clear();
       this.views.clear();
       this.#earlier.clear();

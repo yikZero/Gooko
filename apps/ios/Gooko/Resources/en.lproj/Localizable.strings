@@ -3,6 +3,7 @@
 "common.save" = "Save";
 "common.done" = "Done";
 "common.close" = "Close";
+"link.notFound" = "Couldn’t find this task or assistant. It may be deleted or belong to someone else.";
 "common.add" = "Add";
 "common.delete" = "Delete";
 "common.clear" = "Clear";
@@ -882,6 +883,8 @@
 "tasks.new" = "New task";
 "tasks.newWhat" = "What needs doing?";
 "tasks.newNoProject" = "None";
+"tasks.newLinkCut" = "The link’s text is too long. Only its first %lld characters are here.";
+"tasks.newLinkProject" = "Couldn’t find the link’s project. Choose another.";
 "tasks.startAction" = "Start";
 "home.noProject" = "No project";
 "tab.home" = "Home";
