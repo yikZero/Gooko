@@ -17,6 +17,8 @@ public struct ChatComposerBar: View {
     /// How many files go with a message, as the server says.
     let maxAttachments: Int
     let isRunning: Bool
+    /// What is sent while a turn runs waits for its end; otherwise the turn takes it in at once.
+    let queuesMidTurn: Bool
     /// Stop applies though no turn runs (a compaction, a message on its way): an empty composer offers Stop.
     let canStop: Bool
     /// Stop was pressed and what it ends has not ended yet.
@@ -28,7 +30,8 @@ public struct ChatComposerBar: View {
     let quote: MessageQuote?
     let onRemoveQuote: () -> Void
     let onSend: () -> Void
-    let onQueue: () -> Void
+    /// Sends mid-turn what `queuesMidTurn` would not do.
+    let onSendOther: () -> Void
     let onSaveQueueEdit: () -> Void
     let onCancelQueueEdit: () -> Void
     let onAbort: () -> Void
@@ -56,6 +59,7 @@ public struct ChatComposerBar: View {
         isInputFocused: Binding<Bool>,
         maxAttachments: Int,
         isRunning: Bool,
+        queuesMidTurn: Bool = false,
         canStop: Bool = false,
         isStopping: Bool = false,
         isConnected: Bool,
@@ -64,7 +68,7 @@ public struct ChatComposerBar: View {
         quote: MessageQuote? = nil,
         onRemoveQuote: @escaping () -> Void = {},
         onSend: @escaping () -> Void,
-        onQueue: @escaping () -> Void = {},
+        onSendOther: @escaping () -> Void = {},
         onSaveQueueEdit: @escaping () -> Void = {},
         onCancelQueueEdit: @escaping () -> Void = {},
         onAbort: @escaping () -> Void,
@@ -84,6 +88,7 @@ public struct ChatComposerBar: View {
         self._isInputFocused = isInputFocused
         self.maxAttachments = maxAttachments
         self.isRunning = isRunning
+        self.queuesMidTurn = queuesMidTurn
         self.canStop = canStop
         self.isStopping = isStopping
         self.isConnected = isConnected
@@ -92,7 +97,7 @@ public struct ChatComposerBar: View {
         self.quote = quote
         self.onRemoveQuote = onRemoveQuote
         self.onSend = onSend
-        self.onQueue = onQueue
+        self.onSendOther = onSendOther
         self.onSaveQueueEdit = onSaveQueueEdit
         self.onCancelQueueEdit = onCancelQueueEdit
         self.onAbort = onAbort
@@ -133,12 +138,12 @@ public struct ChatComposerBar: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let editing = editingQueueItem {
+            if isEditingQueue {
                 HStack(spacing: 6) {
                     Image(systemName: "pencil")
                         .font(GookoFont.badgeSemibold)
                         .foregroundStyle(.primary)
-                    Text(editing.isSteer ? L10n.t("composer.editingMessage") : L10n.t("composer.editingQueue"))
+                    Text(L10n.t("composer.editingQueue"))
                         .font(GookoFont.metaMedium)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.clearToDelete"))
@@ -197,7 +202,7 @@ public struct ChatComposerBar: View {
                     isFocused: $isInputFocused,
                     placeholder: isEditingQueue
                         ? L10n.t("composer.editPlaceholder")
-                        : (isRunning ? L10n.t("composer.queuePlaceholder") : placeholder),
+                        : (isRunning && queuesMidTurn ? L10n.t("composer.queuePlaceholder") : placeholder),
                     canPasteImages: canAddAttachments,
                     onPasteImages: onPasteImages
                 )
@@ -302,6 +307,21 @@ public struct ChatComposerBar: View {
             .contentShape(Rectangle())
     }
 
+    private var queueCapsule: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "arrow.up")
+                .font(GookoFont.badgeSemibold)
+            Text(L10n.t("composer.queueButton"))
+                .font(GookoFont.metaMedium)
+        }
+        .foregroundStyle(Color(uiColor: tone.onSend))
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(Capsule().fill(Color(uiColor: tone.send)))
+        .padding(5)
+        .contentShape(Rectangle())
+    }
+
     private var busyAction: some View {
         ProgressView()
             .controlSize(.small)
@@ -342,22 +362,22 @@ public struct ChatComposerBar: View {
             busyAction
                 .accessibilityLabel(isUploadingAny ? L10n.t("composer.uploadingA11y") : L10n.t("composer.sendingA11y"))
         } else if canSend && isRunning {
-            Button(action: onQueue) {
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.up")
-                        .font(GookoFont.badgeSemibold)
-                    Text(L10n.t("composer.queueButton"))
-                        .font(GookoFont.metaMedium)
+            // A tap does what the person chose for messages sent meanwhile; held, it offers the other.
+            Menu {
+                Button(action: onSendOther) {
+                    if queuesMidTurn {
+                        Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
+                    } else {
+                        Label(L10n.t("composer.enqueueA11y"), systemImage: "clock")
+                    }
                 }
-                .foregroundStyle(Color(uiColor: tone.onSend))
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(Color(uiColor: tone.send)))
-                .padding(5)
-                .contentShape(Rectangle())
+            } label: {
+                if queuesMidTurn { queueCapsule } else { roundAction("arrow.up", size: 16) }
+            } primaryAction: {
+                onSend()
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.t("composer.enqueueA11y"))
+            .accessibilityLabel(queuesMidTurn ? L10n.t("composer.enqueueA11y") : L10n.t("composer.sendA11y"))
         } else {
             Button(action: onSend) {
                 roundAction("arrow.up", size: 16, enabled: canSend)

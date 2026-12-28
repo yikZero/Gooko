@@ -19,6 +19,13 @@ export function nextFence(open: string | undefined, line: string): string | unde
   return match[1];
 }
 
+/** The fence open after all the lines of `text`, as `nextFence` says it. */
+export function openFence(open: string | undefined, text: string): string | undefined {
+  let state = open;
+  for (const line of text.split("\n")) state = nextFence(state, line);
+  return state;
+}
+
 /** A reader fed the lines in order: true for each line of a fenced block, its fence lines included. */
 export function fenceReader(): (line: string) => boolean {
   let open: string | undefined;

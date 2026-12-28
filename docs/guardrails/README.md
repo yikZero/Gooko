@@ -11,6 +11,7 @@ Which files call for which page is the table in `AGENTS.md`; the Scope of each p
 - [Protocol and projection](./protocol-and-projection.md)
 - [Files and security](./files-and-security.md)
 - [Runs and attention](./runs-and-attention.md)
+- [Waiting messages](./waiting-messages.md)
 - [Push and presence](./push-and-presence.md)
 - [Scroll and chat list](./scroll-and-chat-list.md)
 - [Electron and updater](./electron-and-updater.md)

@@ -23,6 +23,7 @@ import type {
   InputOrigin,
   MessageQuote,
   QueuedSender,
+  QueueMode,
   ServerMessage,
 } from "./protocol.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
@@ -151,10 +152,10 @@ export function prepareCommandInput(
   };
 }
 
-/** Maps Pi's raw `disposition` + command type into the wire ack disposition (`started` | `queued` | `steered`). */
-export function ackDispositionOf(disposition: Accepted | undefined, commandType: Command["type"]): "started" | "queued" | "steered" | undefined {
+/** What a message's sender is told became of it, from what the agent said and where the message waits. */
+export function ackDispositionOf(disposition: Accepted | undefined, mode: QueueMode): "started" | "queued" | "steered" | undefined {
   if (disposition === "started") return "started";
-  if (disposition === "queued") return commandType === "steer" ? "steered" : "queued";
+  if (disposition === "queued") return mode === "steer" ? "steered" : "queued";
   return undefined;
 }
 

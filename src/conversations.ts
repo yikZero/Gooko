@@ -36,7 +36,7 @@ import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
-import { agentMode, changeQueue, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
+import { agentMode, changeQueue, type QueueMutation, type TrackedQueuedItem, wholeMessage } from "./conversation-queue.ts";
 import { adoptWaiting, fateOf, mayResume, resumeTurn, turnBegan } from "./conversation-resume.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
@@ -63,6 +63,7 @@ import type {
   ServerMessage,
 } from "./protocol.ts";
 import { SessionTurns } from "./sessions/turns.ts";
+import { loadPersonSettings } from "./settings.ts";
 import { runningParts } from "./shared/draft-parts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { opensTurn } from "./shared/turn-start.ts";
@@ -459,8 +460,8 @@ export class ConversationHost {
         try {
           const input = { home: this.#home, store: this.#store, agent, conversationId: id, queue: runtime, mutation: resolvedMutation };
           const { alreadySent, withdrawn } = await changeQueue(input);
-          const removed = resolvedMutation.action === "clear_all" ? { removed: toPublicQueue(withdrawn) } : {};
-          return { ok: true as const, alreadySent, queue: toPublicQueue(runtime.queuedItems), ...removed };
+          if (mutation.action === "delete" && mutation.giveBack) this.#showUnsentLeft(id);
+          return { ok: true as const, alreadySent, queue: rt.publicQueue(runtime), removed: withdrawn.map(wholeMessage) };
         } finally {
           this.broadcastDock(id);
         }
@@ -602,10 +603,12 @@ export class ConversationHost {
     }
     runtime.pending += 1;
     const epoch = runtime.stopEpoch;
-    runtime.handoff.add(key, command, prepared!, runState.hasActiveRun(runtime.runs), fromPerson);
+    const midTurn = fromPerson && prepared!.intent === "chat" ? loadPersonSettings(this.#home, row.userId).midTurn : "follow_up";
+    const tracked = Handoff.track(key, command, prepared!, fromPerson, midTurn);
+    runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs));
     this.broadcastDock(id);
     const result = runtime.dispatch
-      .then(() => this.#deliver(key, id, command, prepared!, epoch, client, actor))
+      .then(() => this.#deliver(key, id, command, prepared!, tracked, epoch, client))
       .finally(() => {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
@@ -744,9 +747,9 @@ export class ConversationHost {
     id: string,
     command: MessageCommand,
     prepared: PreparedCommand,
+    tracked: TrackedQueuedItem,
     stopEpoch: number,
     client: ClientContext | undefined,
-    actor: CommandActor,
   ): Promise<ServerMessage> {
     const runtime = this.#runtime(id);
     const releaseClaim = (silent = false) =>
@@ -828,12 +831,11 @@ export class ConversationHost {
       }
       if (client) runtime.lastClient = client;
       const images = loadPiImagesForFiles(this.#home, prepared.files ?? []);
-      const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared, actor.kind === "owner" && !actor.continuation && Boolean(client));
       const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
       const inFlight: rt.InFlight = { item: tracked, runId: promptRunId, sentDuringRunId, taken: false };
       runtime.inFlight = inFlight;
       try {
-        const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
+        const queue = { id: tracked.id, mode: agentMode(tracked.mode), now: tracked.fromPerson && tracked.intent !== "answer", shown: tracked };
         const answers = answeredCall(this.#store.attention, command);
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
@@ -879,7 +881,7 @@ export class ConversationHost {
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
       if (this.#store.clearFirstMessage(id)) this.listChanged();
-      const reported = convInput.ackDispositionOf(disposition, command.type);
+      const reported = convInput.ackDispositionOf(disposition, tracked.mode);
       return { t: "ack", key, status: "accepted", ...(reported ? { disposition: reported } : {}) };
     } catch (error) {
       cancelPromptRun();
@@ -1338,7 +1340,7 @@ export class ConversationHost {
       void this.#queueSync(id).then(() => this.#sayState(runtime));
     }
     if (event.type === "queue_update") {
-      rt.adoptQueueUpdate(runtime, this.#store, event.waiting, () => this.#turnChanged(runtime));
+      rt.adoptQueueUpdate(runtime, this.#store, event, () => this.#turnChanged(runtime));
       this.broadcastDock(id);
       return;
     }
@@ -1388,8 +1390,7 @@ export class ConversationHost {
         }
         // The turn that is going on counts from the message that began it.
         if (projected.some(opensTurn)) this.#sayState(runtime);
-        const landed = added.flatMap(({ commandKey }) => commandKey ?? []);
-        if (runtime.agent === agent && runtime.handoff.landed(landed)) this.broadcastDock(id);
+        if (runtime.agent === agent && runtime.handoff.landed(added.flatMap(({ commandKey }) => commandKey ?? []))) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;
         if (conversation)
           this.#hooks.stored!(

@@ -31,7 +31,7 @@ import { useT } from "../../i18n.ts";
 import { useLocalPaused } from "../../localService.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
-import { type Failure, failureOf } from "../../requestError.ts";
+import { errorText, type Failure, failureOf } from "../../requestError.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
 import { composerStyles } from "../Composer.styles.ts";
@@ -46,7 +46,8 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { isOwnWords, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import type { QueuedActions } from "./UserItem.tsx";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
 
@@ -119,6 +120,7 @@ export function ConversationChatColumn({
   // Subscribing here isolates 60fps streaming token deltas from ConversationHeader, ResizablePanelGroup, and SessionDetails.
   const view = useConversationView(client, id);
   const connected = useClient(client, () => client.status === "connected");
+  const midTurn = useClient(client, () => client.midTurn);
   /** Why the last message or answer was not sent. */
   const [notice, setNotice] = useState<Failure>();
   useEffect(() => {
@@ -142,7 +144,7 @@ export function ConversationChatColumn({
   const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
   const running = !readOnly && view.state.turnStartedAt !== undefined;
   const dock = view.draft.dock;
-  const queuedItems = dock?.queue ?? EMPTY_QUEUE;
+  const queuedItems = useMemo(() => notStored(dock?.queue ?? EMPTY_QUEUE, view.entries), [dock?.queue, view.entries]);
   // Taken by the host, not by the agent yet (`HandoffMessage`): each shows where it will be, waiting.
   const handoff = dock?.handoff ?? EMPTY_HANDOFF;
   const pendingDecision = useMemo(() => dockDecisionOf(dock), [dock]);
@@ -229,25 +231,26 @@ export function ConversationChatColumn({
     [client, id],
   );
 
-  const handleQueueDelete = useCallback(
-    (item: QueuedMessage) => {
-      if (busyQueueId) return;
+  /** Takes a message out of the queue; the message, unless it is not: it was read by then, or the server did not hear. */
+  const withdraw = useCallback(
+    async (item: QueuedMessage, giveBack = false) => {
+      if (busyQueueId) return undefined;
       setBusyQueueId(item.id);
       if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
-      void client
-        .request("conversations.queue.delete", { id, itemId: item.id })
-        .then((res) => {
-          if (res.alreadySent) toast.info(t("queue.alreadySent"));
-        })
-        .catch((err) => {
-          toast.error(err instanceof Error ? err.message : String(err));
-        })
-        .finally(() => {
-          setBusyQueueId(null);
-        });
+      try {
+        const res = await client.request("conversations.queue.delete", { id, itemId: item.id, giveBack });
+        if (!res.alreadySent) return res.removed?.[0] ?? item;
+        toast.info(t("queue.alreadySent"));
+      } catch (err) {
+        toast.error(errorText(err));
+      } finally {
+        setBusyQueueId(null);
+      }
+      return undefined;
     },
     [busyQueueId, client, editingQueueItem?.id, id, t],
   );
+  const handleQueueDelete = useCallback((item: QueuedMessage) => void withdraw(item), [withdraw]);
 
   const handleQueueClearAll = useCallback(() => {
     if (busyQueueId) return;
@@ -297,10 +300,32 @@ export function ConversationChatColumn({
       });
   }, [busyQueueId, client, id, t]);
 
+  // Taken out before it is changed: the model could read it in the middle of that.
+  const takeBackQueued = useCallback(
+    async (item: QueuedMessage) => {
+      const taken = await withdraw(item, true);
+      if (!taken) return;
+      takeBack(client, id, [taken]);
+      if (activeIdRef.current === id) composerRef.current?.focus();
+    },
+    [client, id, withdraw],
+  );
+  const steerActions = useMemo<QueuedActions>(
+    () => ({ edit: (item) => void takeBackQueued(item), withdraw: handleQueueDelete }),
+    [takeBackQueued, handleQueueDelete],
+  );
+
+  /** The one of theirs sent last that the model has not read. */
+  const lastQueued = useMemo(
+    () =>
+      queuedItems.reduce<QueuedMessage | undefined>((last, item) => (!isOwnWords(item) || item.createdAt < (last?.createdAt ?? 0) ? last : item), undefined),
+    [queuedItems],
+  );
   const handleEditLastQueued = useCallback(() => {
-    const last = [...followUps].reverse().find((item) => !item.sender);
-    if (last && !busyQueueId) setEditingQueueItem(last);
-  }, [busyQueueId, followUps]);
+    if (!lastQueued || busyQueueId) return;
+    if (lastQueued.mode === "steer") void takeBackQueued(lastQueued);
+    else setEditingQueueItem(lastQueued);
+  }, [busyQueueId, lastQueued, takeBackQueued]);
 
   const handleCancelQueueEdit = useCallback(() => setEditingQueueItem(null), []);
   const handleOpenModels = useMemo(() => (onOpenSettings ? () => onOpenSettings("models") : undefined), [onOpenSettings]);
@@ -376,10 +401,10 @@ export function ConversationChatColumn({
 
   /** A message sent now waits behind a turn or another message, rather than starting a turn. */
   const waitsBehind = running || outgoing.length > 0 || handoff.length > 0;
-  const sendStateRef = useRef({ waitsBehind, anchorHasNewer: view.anchorHasNewer });
+  const sendStateRef = useRef({ waitsBehind, midTurn, anchorHasNewer: view.anchorHasNewer });
   useLayoutEffect(() => {
-    sendStateRef.current = { waitsBehind, anchorHasNewer: view.anchorHasNewer };
-  }, [waitsBehind, view.anchorHasNewer]);
+    sendStateRef.current = { waitsBehind, midTurn, anchorHasNewer: view.anchorHasNewer };
+  }, [waitsBehind, midTurn, view.anchorHasNewer]);
 
   const sayNotSent = useCallback(
     ({ error, unsent }: Partial<Failure>) => setNotice({ error: error ? t("composer.notSentWhy", { error }) : t("composer.notSent"), unsent }),
@@ -399,7 +424,7 @@ export function ConversationChatColumn({
           ? {
               key: crypto.randomUUID(),
               conversation: targetId,
-              mode: !snap.waitsBehind ? "prompt" : how === "steer" ? "steer" : "follow_up",
+              mode: !snap.waitsBehind ? "prompt" : how === "prompt" ? snap.midTurn : how,
               text: message,
               files,
               quote,
@@ -602,6 +627,7 @@ export function ConversationChatColumn({
               pendingAskCallId={cardShown ? pendingBatch?.callId : undefined}
               pendingSteers={pendingSteers}
               waitingIds={waitingIds}
+              queuedActions={readOnly ? undefined : steerActions}
               sending={outgoing}
               jumpSeq={jumpSeq}
               jumpNonce={jumpNonce}
@@ -677,6 +703,7 @@ export function ConversationChatColumn({
               focusIfDraft={!jumpSeq}
               composerRef={composerRef}
               running={running}
+              midTurn={midTurn}
               questionWaits={cardShown && turnWaitsOn(pendingDecision)}
               stoppable={stoppable}
               stopping={isStopping(view)}
@@ -689,7 +716,7 @@ export function ConversationChatColumn({
               editingQueueItem={editingQueueItem}
               onSaveQueueEdit={handleSaveQueueEdit}
               onCancelQueueEdit={handleCancelQueueEdit}
-              onEditLastQueued={followUps.some((item) => !item.sender) ? handleEditLastQueued : undefined}
+              onEditLastQueued={lastQueued ? handleEditLastQueued : undefined}
               followsDefault={longTerm && info ? !info.ownModel : undefined}
               onModel={onModel}
               onUploadFile={uploadFile}

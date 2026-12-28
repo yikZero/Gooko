@@ -5,10 +5,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import { HoverCard } from "@/components/ui/HoverCard";
+import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { IconPencil, IconTrashCan } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import type { ProjectedEntry, QueuedSender } from "../../../../../src/protocol.ts";
-import type { GookoClient } from "../../client.ts";
+import type { GookoClient, QueuedMessage } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { type AskQuestion, isSkippedAnswer } from "../../decisions.ts";
 import { useRegionLocale, useT } from "../../i18n.ts";
@@ -20,6 +22,7 @@ import { MessageCopy } from "./MessageCopy.tsx";
 import { AskPreviewContent } from "./PreviewCards.tsx";
 import { QuotedPassage } from "./QuotedPassage.tsx";
 import { gapAbove } from "./rhythm.ts";
+import { isOwnWords } from "./sendingEcho.ts";
 import { UserAttachments } from "./UserAttachments.tsx";
 import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
 
@@ -39,6 +42,13 @@ export function MessageTimestamp({ at, hoverOnly }: { at: number; hoverOnly?: bo
   );
 }
 
+/** What a person can do with a message of theirs until the model has read it. */
+export interface QueuedActions {
+  /** Takes it back into the composer. */
+  readonly edit: (item: QueuedMessage) => void;
+  readonly withdraw: (item: QueuedMessage) => void;
+}
+
 interface UserItemProps {
   entry: UserEntryLike;
   client: GookoClient;
@@ -47,6 +57,9 @@ interface UserItemProps {
   highlighted?: boolean;
   /** Not with the agent yet: drawn faded, this line in place of the time and copy. */
   pendingNote?: string;
+  /** In the agent's queue, not read yet: its person can still take it back. */
+  queued?: QueuedMessage;
+  queuedActions?: QueuedActions;
   onSelectConversation?: (id: string) => void;
 }
 
@@ -66,14 +79,14 @@ export const UserItem = memo(function UserItem(props: UserItemProps) {
 });
 
 /** What the person wrote to an assistant that then handed work out: as they sent it, with where it comes from above it. */
-function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, onSelectConversation }: UserItemProps & { said: readonly string[] }) {
+function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, queued, onSelectConversation }: UserItemProps & { said: readonly string[] }) {
   const t = useT();
   const { peer, files } = entry;
   const text = said.join("\n\n");
   return (
     <article
       aria-label={t("search.roleUser")}
-      {...stylex.props(styles.msgUserWrap, styles.msgInHanded, pendingNote !== undefined && styles.msgPending, messageHoverMarker)}
+      {...stylex.props(styles.msgUserWrap, styles.msgInHanded, pendingNote !== undefined && styles.msgPending, queued && styles.msgUnread, messageHoverMarker)}
       data-ui-message=""
     >
       {peer && <UserSenderEyebrow sender={{ kind: "assistant", ...peer }} forwarded onSelectConversation={onSelectConversation} />}
@@ -83,7 +96,7 @@ function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, on
           <CollapsibleUserBubble text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
         </div>
       ))}
-      {pendingNote === undefined && <UserFooter at={entry.timestamp} text={text} seq={entry.seq} />}
+      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={text} seq={entry.seq} />}
     </article>
   );
 }
@@ -99,6 +112,21 @@ function UserFooter({ at, text, seq }: { at: number | undefined; text: string; s
   );
 }
 
+/** Beside each other and quiet as copy and quote are, in their place: the message stays where it is once it is read. */
+function QueuedFooter({ item, actions }: { item: QueuedMessage; actions: QueuedActions }) {
+  const t = useT();
+  return (
+    <div {...stylex.props(styles.msgUserFooter)}>
+      <Tooltip content={t("queue.edit")} side="bottom">
+        <IconButton icon={IconPencil} label={t("queue.edit")} title="" size="sm" onClick={() => actions.edit(item)} />
+      </Tooltip>
+      <Tooltip content={t("queue.delete")} side="bottom">
+        <IconButton icon={IconTrashCan} label={t("queue.delete")} title="" size="sm" onClick={() => actions.withdraw(item)} />
+      </Tooltip>
+    </div>
+  );
+}
+
 function UserMessage({
   entry,
   client,
@@ -106,6 +134,8 @@ function UserMessage({
   itemId,
   highlighted,
   pendingNote,
+  queued,
+  queuedActions,
   handed,
   onSelectConversation,
 }: UserItemProps & {
@@ -144,8 +174,10 @@ function UserMessage({
         highlighted && !handed && styles.msgJumpHighlight,
         highlighted && !handed && styles.msgJumpHighlightBubble,
         pendingNote !== undefined && styles.msgPending,
+        queued && styles.msgUnread,
         messageHoverMarker,
       )}
+      aria-description={queued && t("queue.steerPending")}
       data-ui-message=""
       data-item-id={handed ? undefined : itemId}
     >
@@ -183,7 +215,8 @@ function UserMessage({
           {pendingNote}
         </div>
       )}
-      {pendingNote === undefined && <UserFooter at={entry.timestamp} text={userText} seq={entry.seq} />}
+      {queued && queuedActions && isOwnWords(queued) && <QueuedFooter item={queued} actions={queuedActions} />}
+      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={userText} seq={entry.seq} />}
     </article>
   );
 }

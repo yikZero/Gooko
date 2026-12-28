@@ -46,6 +46,8 @@ export interface QueuedId {
 }
 /** With what the server shows of it (`TrackedQueuedItem`): the agent keeps that beside the message, for a server that starts after it. */
 export interface QueuedPlace extends QueuedId {
+  /** Its person waits for it: as a steer, it does not wait for the answer being given to end. */
+  readonly now?: boolean | undefined;
   readonly shown?: unknown;
 }
 /** Where a waiting message goes, and what it says and shows from now on (as it was, when `message` is not given). */
@@ -110,8 +112,14 @@ export interface ExtensionError {
   readonly error: string;
 }
 
-export type AgentEvent =
-  Exclude<JsonAgentSessionEvent, { type: "queue_update" }> | { readonly type: "queue_update"; readonly waiting: readonly QueuedId[] } | ExtensionError;
+/** What waits now; `taken`: the one that left to be read, which is in the conversation a moment later. */
+export interface QueueUpdate {
+  readonly type: "queue_update";
+  readonly waiting: readonly QueuedId[];
+  readonly taken?: string;
+}
+
+export type AgentEvent = Exclude<JsonAgentSessionEvent, { type: "queue_update" }> | QueueUpdate | ExtensionError;
 
 /** Server to agent. */
 export type ToAgent = (AgentCommand & { readonly id: string }) | { readonly type: "host_answer"; readonly id: string; readonly answer?: unknown };

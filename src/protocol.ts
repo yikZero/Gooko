@@ -648,6 +648,11 @@ export interface ClientSelfInfo {
   readonly isLocal: boolean;
   readonly platform: DevicePlatform;
   readonly push?: ClientPushStatus;
+  /**
+   * Where this person's `prompt` waits while a turn runs, for an app to draw it there at once and to know what the other
+   * way is. Missing: a server from before it was theirs to choose, where it is `follow_up`.
+   */
+  readonly midTurn?: QueueMode;
 }
 
 /** Server host metadata, sent in `welcome`. */
@@ -1548,6 +1553,7 @@ export interface QueuedSender {
   readonly avatar?: AvatarSpec;
 }
 
+/** Where a message sent while a turn runs waits: for its next step, or for its end. */
 export type QueueMode = "steer" | "follow_up";
 
 export interface QueuedMessage {
@@ -1888,6 +1894,11 @@ export type ClientMessage =
     };
 
 export type Command =
+  /**
+   * `prompt` is a person's message as they usually send one: while a turn runs it waits where their setting says
+   * (`self.midTurn`); what an assistant, a session or a routine sends so waits for the turn to end. `steer` and
+   * `follow_up` say it with the message.
+   */
   | {
       readonly type: "prompt";
       readonly message: string;
@@ -1919,6 +1930,8 @@ export type ServerMessage =
       readonly self?: ClientSelfInfo;
       readonly onlineDevices?: readonly OnlineDeviceInfo[];
     }
+  /** `self.midTurn` is another now, changed on this device or another of theirs. */
+  | { readonly t: "mid_turn"; readonly mode: QueueMode }
   | { readonly t: "presence"; readonly onlineDevices: readonly OnlineDeviceInfo[] }
   | { readonly t: "notify"; readonly notification: DesktopNotification }
   | {

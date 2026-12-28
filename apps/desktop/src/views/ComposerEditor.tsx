@@ -29,7 +29,7 @@ export interface ComposerEditorProps {
   value: string;
   onChange: (value: string) => void;
   /** Enter without Shift: send (the modifiers pick how). */
-  onEnter: (modifiers: { readonly steer: boolean }) => void;
+  onEnter: (modifiers: { readonly other: boolean }) => void;
   /** ArrowUp: true when it was used (the caret stays). */
   onArrowUp?: () => boolean;
   /** Files pasted in (screenshots, copied files); text is pasted as text. */
@@ -126,7 +126,7 @@ export function ComposerEditor({ ref, value, onChange, onEnter, onArrowUp, onPas
             return ed.commands.splitListItem("listItem") || ed.commands.liftListItem("listItem") || true;
           }
           event.preventDefault();
-          latest.current.onEnter({ steer: event.metaKey || event.ctrlKey || event.altKey });
+          latest.current.onEnter({ other: event.metaKey || event.ctrlKey || event.altKey });
           return true;
         }
         if (event.key === "ArrowUp" && !event.shiftKey && latest.current.onArrowUp?.()) return true;

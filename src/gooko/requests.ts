@@ -299,7 +299,8 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       return ctx.host.historyAround(conversation, rawSeq, before, after);
     },
     "conversations.queue.edit": ({ need, params }) => ctx.host.updateQueue(need("id"), parseQueueEdit(need("itemId"), params)),
-    "conversations.queue.delete": ({ need }) => ctx.host.updateQueue(need("id"), { action: "delete", itemId: need("itemId") }),
+    "conversations.queue.delete": ({ need, bool }) =>
+      ctx.host.updateQueue(need("id"), { action: "delete", itemId: need("itemId"), giveBack: bool("giveBack") === true }),
     "conversations.queue.reorder": ({ need, params }) => ctx.host.updateQueue(need("id"), { action: "reorder", itemIds: parseQueueOrder(params.itemIds) }),
     "conversations.queue.sendNow": ({ need }) => ctx.host.updateQueue(need("id"), { action: "steer_now", itemId: need("itemId") }),
     "conversations.queue.clear": ({ need, bool }) =>

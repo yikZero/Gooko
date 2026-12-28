@@ -8,6 +8,7 @@ import type { SubmissionRecord } from "@earendil-works/pi-durable";
 import { CacheWarmer } from "./cache-warmer.ts";
 import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
+import { GivingWay, gaveWay } from "./giving-way.ts";
 import { readRetryAfter, requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
@@ -17,6 +18,8 @@ export interface AnswersHost {
   readonly turn: () => number;
   /** The whole system prompt, when an extension replaced it for this run. */
   readonly systemPrompt: () => string | undefined;
+  /** The person wrote something they wait to be read. */
+  readonly isCalled: () => boolean;
   /** The whole answer, before it is stored. */
   finished(answer: AssistantMessage): Promise<void>;
 }
@@ -27,6 +30,8 @@ export class Answers {
   readonly #warmer: CacheWarmer;
   /** The wait the provider asked for when it refused the last request. */
   waitAsked: number | undefined;
+  /** What ends the answer being given early. */
+  #way: GivingWay | undefined;
 
   constructor(core: Core, host: AnswersHost) {
     this.#core = core;
@@ -52,6 +57,11 @@ export class Answers {
     this.#warmer.stop();
   }
 
+  /** What is being answered gives way to what the person wrote, if they did. */
+  giveWay(): void {
+    if (this.#host.isCalled()) this.#way?.begin();
+  }
+
   /** What Durable calls for an answer. */
   stream(...[model, _context, request = {}]: StreamCall) {
     const whole = createAssistantMessageEventStream();
@@ -73,14 +83,20 @@ export class Answers {
     if (!signal) return failedAnswer(model, "The agent is starting", true);
     this.waitAsked = undefined;
     let message: AssistantMessage | undefined;
+    const way = new GivingWay();
+    this.#way = way;
+    let whole = false;
+    const cutShort = () => (!whole && way.signal.aborted && !signal.aborted ? way.kept(failedAnswer(model, "", false)) : undefined);
     try {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
       const { onPayload: _payload, telemetry: _telemetry, ...rest } = request;
-      const options = requestOptions(settings, { ...rest, signal, sessionId: transcript.getSessionId() });
+      const options = requestOptions(settings, { ...rest, signal: AbortSignal.any([signal, way.signal]), sessionId: transcript.getSessionId() });
       const messages = sentMessages(convertToLlm(transcript.messages), settings);
       const systemPrompt = this.#host.systemPrompt();
       const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
+      // It came after the last look at what waits.
+      this.giveWay();
       const onResponse: SimpleStreamOptions["onResponse"] = async (response, responding) => {
         this.waitAsked = response.status >= 400 ? readRetryAfter(response.headers) : undefined;
         await options.onResponse?.(response, responding);
@@ -88,8 +104,10 @@ export class Answers {
       const events = models.streamSimple(model, context, { ...options, onResponse });
       let started = false;
       for await (const event of events) {
+        whole = event.type === "done";
         if (event.type === "done" || event.type === "error") break;
         const partial = { ...event.partial };
+        if (way.endsWith(partial)) break;
         if (event.type === "start") {
           started = true;
           await this.announce(partial);
@@ -98,12 +116,17 @@ export class Answers {
           emit(updateEvent(event));
         }
       }
-      message = await events.result();
+      message = cutShort() ?? (await events.result());
       message.thinkingLevel = this.#core.thinkingLevel;
       if (!started) await this.announce(message);
+      // Nothing is stored that would take the place of the thought the apps show: they start anew.
+      else if (gaveWay(message) && message.content.length === 0) emit({ type: "message_start", message: { ...message } });
     } catch (error) {
-      message = failedAnswer(model, messageOf(error), signal.aborted);
+      message = cutShort() ?? failedAnswer(model, messageOf(error), signal.aborted);
       await this.announce(message);
+    } finally {
+      way.close();
+      this.#way = undefined;
     }
     return this.#finish(message);
   }

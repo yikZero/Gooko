@@ -704,6 +704,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       self: {
         deviceId: "dev-2",
         user: { id: "u1", name: "Alice", role: "owner" },
+        midTurn: "steer",
         deviceName: "iPhone",
         isLocal: false,
         platform: "ios",
@@ -729,6 +730,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
     message: { t: "tasks", tasks: [taskFull, taskWorded, taskMinimal], suggestions: [suggestionFull, suggestionMinimal], taskCounts: { waiting: 1, news: 0 } },
   },
   { name: "badge", message: { t: "badge", badge: 3 } },
+  { name: "mid_turn", message: { t: "mid_turn", mode: "follow_up" } },
   { name: "tasks, none", message: { t: "tasks", tasks: [] } },
   {
     name: "presence",

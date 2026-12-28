@@ -72,7 +72,7 @@ class QueueModelApp {
   readonly runtime = createRuntime(CONV, false);
 
   /** The agent's side. */
-  readonly #queue = new MessageQueue((waiting) => this.#say(() => adoptQueueUpdate(this.runtime, this.store, waiting)));
+  readonly #queue = new MessageQueue((waiting, taken) => this.#say(() => adoptQueueUpdate(this.runtime, this.store, { waiting, ...(taken ? { taken } : {}) })));
   #running = true;
   readonly #got: string[] = [];
   readonly #stored: Parameters<MessageQueue["restore"]>[0] = { order: [], words: {} };

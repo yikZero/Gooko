@@ -9,6 +9,7 @@ import type {
   PrInfo,
   PrTone,
   PushConfigView,
+  QueueMode,
   QuietHoursSettings,
   SessionCommitInfo,
   SessionRunnerState,
@@ -214,6 +215,8 @@ export interface SettingsSnapshot {
   readonly aiTimeSensitive: boolean;
   /** This person's pull requests are followed without asking (default off). */
   readonly autoFollowPrs: boolean;
+  /** Where this person's `prompt` goes while the agent works (`self.midTurn` in `welcome`). */
+  readonly midTurn: QueueMode;
   /** Pushes to this person's phone: on at all, also while they are at a Mac, and when a task asks them something. */
   readonly push: PersonPushSettings;
   readonly pushConfig?: PushConfigView;
@@ -268,6 +271,7 @@ export interface SettingsChange {
   readonly quietHours?: Partial<QuietHoursSettings>;
   readonly aiTimeSensitive?: boolean;
   readonly autoFollowPrs?: boolean;
+  readonly midTurn?: QueueMode;
   readonly push?: Partial<PersonPushSettings>;
 }
 

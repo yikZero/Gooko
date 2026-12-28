@@ -148,6 +148,7 @@ const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "quietHours",
   "aiTimeSensitive",
   "autoFollowPrs",
+  "midTurn",
   "push",
   ...PERSONAL_SWITCHES,
   ...DEFAULT_MODEL_KEYS,

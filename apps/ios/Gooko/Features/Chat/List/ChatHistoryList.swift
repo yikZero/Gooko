@@ -27,6 +27,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void
     var onDone: (String) -> Void = { _ in }
+    var onEditSteer: (QueuedMessage) -> Void = { _ in }
+    var onDeleteSteer: (QueuedMessage) -> Void = { _ in }
     /// Once: the first messages are on screen, or it has loaded and has none to show.
     var onShown: () -> Void = {}
 
@@ -126,6 +128,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onQuote = onQuote
         controller.onOpenQuote = onOpenQuote
         controller.onDone = onDone
+        controller.onEditSteer = onEditSteer
+        controller.onDeleteSteer = onDeleteSteer
     }
 
     private func flushPendingCallbacks(from controller: ChatHistoryController, coordinator: Coordinator) {

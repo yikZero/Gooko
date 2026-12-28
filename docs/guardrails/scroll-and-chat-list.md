@@ -75,6 +75,11 @@ Read this before changing how a conversation scrolls or lays out its rows:
   message's menu is open the list keeps its insets, since the keyboard goes away for the menu and comes back after it.
   A cell shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read
   where they are. Going to the bottom ends the selection, or the reply coming in would not be followed.
+- **I13 A message sent mid-turn changes nothing above it.** It is drawn at the tail as the message it will be, and as it
+  is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
+  the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
+  conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
+  anew, it is folded as any other (`sendWhileThinking` in the scroll lab).
 
 ## Before you change it
 

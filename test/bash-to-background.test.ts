@@ -52,6 +52,7 @@ function setup(
   const asked: string[] = [];
   const handlers = new Map<string, Handler[]>();
   let tool!: ToolDefinition;
+  let isSteered = false;
   registerDescribedBash(
     {
       registerTool: (each: ToolDefinition) => {
@@ -63,6 +64,7 @@ function setup(
       dir,
       foregroundMs: options.foregroundMs ?? 400,
       steeredMs: options.steeredMs ?? 100,
+      steered: () => isSteered,
       ...(options.maxLogBytes ? { maxLogBytes: options.maxLogBytes } : {}),
       ...(options.quietMs ? { quietMs: options.quietMs } : {}),
       host: async <T>(method: string, payload: unknown, signal?: AbortSignal) => {
@@ -76,18 +78,11 @@ function setup(
   );
   const emit = (event: string, data: Record<string, unknown> = {}) =>
     (handlers.get(event) ?? []).map((handler) => handler(data)).find((answer) => answer !== undefined);
-  let queued = 0;
-  const steer = () => {
-    queued += 1;
-    emit("input", { streamingBehavior: "steer" });
-  };
-  const steerRead = () => {
-    queued -= 1;
-    emit("message_start", { message: { role: "user" } });
+  const steer = (waits = true) => {
+    isSteered = waits;
   };
   const ctx = {
     cwd,
-    hasPendingMessages: () => queued > 0,
     sessionManager: { getSessionId: () => "pi-1", getSessionFile: () => undefined },
   } as unknown as ExtensionContext;
   const run = async (command: string, extra: { timeout?: number; id?: string; signal?: AbortSignal; tool?: ToolDefinition } = {}): Promise<Outcome> => {
@@ -139,7 +134,7 @@ function setup(
     for (const end = Date.now() + 300; Date.now() < end; await sleep(20)) take();
     return out;
   };
-  return { root, cwd, dir, run, emit, steer, steerRead, asked, told, restart, jobs: () => jobs, list: () => jobs.list(row()) };
+  return { root, cwd, dir, run, emit, steer, asked, told, restart, jobs: () => jobs, list: () => jobs.list(row()) };
 }
 
 /** For `quietMs`: what a command left running is waited for to its end. */
@@ -265,23 +260,15 @@ test("Stop ends a command that is still in the foreground, also while it is bein
   assert.deepEqual(await late.told(0), [], "the person stopped it: no news");
 });
 
-test("a message to be read now frees the conversation sooner; one to be read later does not", async (t) => {
-  const { run, emit, steer, steerRead, list } = setup(t, "bash-steer", { foregroundMs: 60_000, steeredMs: 200 });
-  emit("input", { streamingBehavior: "followUp" });
+test("a message to be read now frees the conversation sooner", async (t) => {
+  const { run, emit, steer, list } = setup(t, "bash-steer", { foregroundMs: 60_000, steeredMs: 200 });
   assert.match((await run("sleep 0.6; echo waited")).text, /^waited/);
-  setTimeout(() => {
-    steer();
-    steer();
-  }, 300);
+  setTimeout(() => steer(), 300);
   assert.match((await run("sleep 90")).text, /goes on in the background/);
   assert.equal(list().length, 1);
-  // Pi hands over one a turn: the other still waits.
+  // Read: the next command has its full time again.
   emit("turn_start");
-  steerRead();
-  assert.match((await run("sleep 91")).text, /goes on in the background/);
-  // Both read: the next command has its full time again.
-  emit("turn_start");
-  steerRead();
+  steer(false);
   assert.match((await run("sleep 0.6; echo again")).text, /^again/);
 });
 

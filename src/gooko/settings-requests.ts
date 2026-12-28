@@ -75,6 +75,7 @@ export function settingsSnapshot(
     quietHours: own.quietHours,
     aiTimeSensitive: own.aiTimeSensitive,
     autoFollowPrs: own.autoFollowPrs,
+    midTurn: own.midTurn,
     // The language they named for replies; absent: the one they write in.
     ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
@@ -211,6 +212,11 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   if (aiTimeSensitive !== undefined) savePersonSettings(ctx.home, client.userId, { aiTimeSensitive });
   const autoFollowPrs = typed("autoFollowPrs", "boolean");
   if (autoFollowPrs !== undefined) savePersonSettings(ctx.home, client.userId, { autoFollowPrs });
+  const midTurn = str("midTurn");
+  if (midTurn !== undefined) {
+    if (midTurn !== "steer" && midTurn !== "follow_up") throw invalidParams("midTurn must be steer or follow_up");
+    savePersonSettings(ctx.home, client.userId, { midTurn });
+  }
   const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
   if (pushRaw !== undefined) {
     const curPush = loadPersonSettings(ctx.home, client.userId).push;

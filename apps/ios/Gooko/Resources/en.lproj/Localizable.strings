@@ -57,6 +57,8 @@
 "settings.appearance.system" = "System";
 "settings.appearance.light" = "Light";
 "settings.appearance.dark" = "Dark";
+"settings.midTurn" = "Messages sent while AI works";
+"settings.midTurnSteer" = "Send now";
 "settings.hostFallback" = "Your computer";
 "settings.reconnect" = "Reconnect";
 "settings.connection.status" = "Status";
@@ -363,7 +365,6 @@
 "chat.history.offlineResults" = "Messages kept offline";
 
 /* Chat Composer & Queue */
-"composer.editingMessage" = "Editing message";
 "composer.editingQueue" = "Editing queued item";
 "composer.clearToDelete" = "Clear to delete";
 "composer.editPlaceholder" = "Edit message…";
@@ -403,7 +404,6 @@
 "queue.header" = "%lld queued";
 "queue.clear" = "Clear";
 "queue.sending" = "Sending…";
-"queue.steerPending" = "Applies after this step";
 "queue.afterCompaction" = "Sends after memory is organized";
 "queue.rank" = "#%lld in line";
 "queue.followUpPending" = "Sends after this turn";
@@ -416,7 +416,7 @@
 "queue.cancelEditA11y" = "Cancel editing";
 "queue.editItemA11y" = "Edit queued message";
 "queue.previewImageA11y" = "Preview %@";
-"queue.notice.alreadySent" = "Queued message already sent";
+"queue.notice.alreadySent" = "That message was already sent";
 "queue.notice.sentKeptDraft" = "That message is no longer queued. Your edits were kept.";
 
 /* Chat Media Viewer */

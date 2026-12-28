@@ -57,6 +57,8 @@
 "settings.appearance.system" = "跟随系统";
 "settings.appearance.light" = "浅色";
 "settings.appearance.dark" = "深色";
+"settings.midTurn" = "AI 工作时发送的消息";
+"settings.midTurnSteer" = "插话";
 "settings.hostFallback" = "你的电脑";
 "settings.reconnect" = "重新连接";
 "settings.connection.status" = "状态";
@@ -363,7 +365,6 @@
 "chat.history.offlineResults" = "离线保存的消息";
 
 /* Chat Composer & Queue */
-"composer.editingMessage" = "正在编辑消息";
 "composer.editingQueue" = "正在编辑排队消息";
 "composer.clearToDelete" = "清空即删除";
 "composer.editPlaceholder" = "编辑消息…";
@@ -403,7 +404,6 @@
 "queue.header" = "%lld 条待发送";
 "queue.clear" = "清空";
 "queue.sending" = "发送中…";
-"queue.steerPending" = "这一步做完后发送";
 "queue.afterCompaction" = "整理完记忆后发出";
 "queue.rank" = "排队第 %lld 条";
 "queue.followUpPending" = "本轮结束后发送";
@@ -416,7 +416,7 @@
 "queue.cancelEditA11y" = "取消编辑";
 "queue.editItemA11y" = "编辑排队消息";
 "queue.previewImageA11y" = "预览图片 %@";
-"queue.notice.alreadySent" = "原排队消息已经发出";
+"queue.notice.alreadySent" = "这条消息已经发出";
 "queue.notice.sentKeptDraft" = "这条消息已不在队列中，修改内容已保留";
 
 /* Chat Media Viewer */

@@ -6,6 +6,7 @@ public struct ConnectionSettingsView: View {
     @Bindable var appState: AppState
     @State private var language = AppLanguage.shared
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.system.rawValue
+    @State private var midTurnError: String?
 
     public init(appState: AppState) {
         self.appState = appState
@@ -71,6 +72,33 @@ public struct ConnectionSettingsView: View {
                 RoutinesView(appState: appState)
             } label: {
                 SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
+            }
+
+            if let midTurn = appState.selfInfo?.midTurn {
+                Picker(selection: Binding(get: { midTurn }, set: { setMidTurn($0, from: midTurn) })) {
+                    Text(L10n.t("settings.midTurnSteer")).tag("steer")
+                    Text(L10n.t("composer.queueButton")).tag("follow_up")
+                } label: {
+                    SettingsRowLabel(
+                        title: L10n.t("settings.midTurn"), systemImage: "bubble.left.and.text.bubble.right")
+                }
+                if let midTurnError {
+                    ProblemText(midTurnError)
+                }
+            }
+        }
+    }
+
+    /// Theirs on every device: shown at once, back as it was when the host did not take it.
+    private func setMidTurn(_ mode: String, from before: String) {
+        appState.selfInfo?.midTurn = mode
+        midTurnError = nil
+        Task {
+            do {
+                _ = try await appState.request(method: .settingsUpdate, params: ["midTurn": .string(mode)])
+            } catch {
+                if appState.selfInfo?.midTurn == mode { appState.selfInfo?.midTurn = before }
+                midTurnError = error.textUnlessCancelled
             }
         }
     }

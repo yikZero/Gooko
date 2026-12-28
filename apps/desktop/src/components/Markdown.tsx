@@ -35,7 +35,7 @@ import type { FileObject, PrTone } from "../../../../src/protocol.ts";
 import { parseGookoUri } from "../../../../src/shared/gooko-uri.ts";
 import { resolveLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import { isLocalTarget } from "../../../../src/shared/local-target.ts";
-import { nextFence } from "../../../../src/shared/markdown-fences.ts";
+import { openFence } from "../../../../src/shared/markdown-fences.ts";
 import type { GookoClient } from "../client.ts";
 import { codePlugin } from "../codeHighlighter.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
@@ -242,13 +242,6 @@ interface PrepCache {
   lastLine: string;
 }
 
-/** The fence open after `text` (its opening marker, which `transformChunk` writes back above the next chunk). */
-function advanceFence(fence: string | undefined, text: string): string | undefined {
-  let state = fence;
-  for (const line of text.split("\n")) state = nextFence(state, line);
-  return state;
-}
-
 // Matches `NOT_TEXT` in `markdownBreaks.ts` so `transformChunk` can carry list-separation context without echoing a closing fence line.
 const PREV_NOT_TEXT = /^(\s|[-*+][ \t]|\d{1,9}[.)](\s|$)|[|>#])/;
 
@@ -278,7 +271,7 @@ function prepareIncremental(raw: string, cacheRef: { current: PrepCache | null }
   if (prev && nextPrefix.startsWith(prev.rawPrefix)) {
     const delta = nextPrefix.slice(prev.rawPrefix.length);
     const preparedDelta = transformChunk(delta, prev.fence, prev.lastLine);
-    const fenceAfter = advanceFence(prev.fence, delta.slice(0, -1));
+    const fenceAfter = openFence(prev.fence, delta.slice(0, -1));
     const prevNl = nextPrefix.lastIndexOf("\n", nextPrefix.length - 2);
     const nextLastLine = nextPrefix.slice(prevNl + 1, -1);
     const nextCache: PrepCache = {
@@ -295,7 +288,7 @@ function prepareIncremental(raw: string, cacheRef: { current: PrepCache | null }
   const nextCache: PrepCache = {
     rawPrefix: nextPrefix,
     preparedPrefix,
-    fence: advanceFence(undefined, nextPrefix.slice(0, -1)),
+    fence: openFence(undefined, nextPrefix.slice(0, -1)),
     lastLine: nextPrefix.slice(prevNl + 1, -1),
   };
   cacheRef.current = nextCache;

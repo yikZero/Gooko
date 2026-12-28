@@ -1,6 +1,7 @@
 // What a conversation's requests to its model carry besides the conversation.
 import { type ClientIdentity, getCurrentSystemMessage, type Message, PI_ATTRIBUTION, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { type ModelRuntime, type SettingsManager, VERSION } from "@earendil-works/pi-coding-agent";
+import { withoutThoughts } from "./giving-way.ts";
 
 /** Providers know the coding agent by this; a new name would change what some of them allow or bill. */
 const IDENTITY: ClientIdentity = {
@@ -48,9 +49,10 @@ function withoutImages(message: Message): Message {
   return { ...message, content: replaced.filter((part, index) => part !== NO_IMAGES || replaced[index - 1] !== NO_IMAGES) } as Message;
 }
 
-/** The conversation as it is sent: pictures only where the settings allow them. */
+/** The conversation as it is sent: pictures only where the settings allow them, no thoughts of an answer that gave way. */
 export function sentMessages(messages: readonly Message[], settings: SettingsManager): Message[] {
-  return settings.getBlockImages() ? messages.map(withoutImages) : [...messages];
+  const sent = messages.map(withoutThoughts);
+  return settings.getBlockImages() ? sent.map(withoutImages) : sent;
 }
 
 /** `messages` with a system prompt that an extension wrote whole for this run, in place of all they say of it. */

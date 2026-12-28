@@ -4,6 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 export interface HostChannel {
   ask(method: string, payload: unknown, signal: AbortSignal | undefined): Promise<unknown>;
+  /** Whether somebody wrote something that the model is to read at its next step. */
+  steered?(): boolean;
   /** A line for the server's log: something of its own that failed and that nobody asked for. */
   log(line: string): void;
 }
@@ -50,6 +52,8 @@ export async function askUntil<T>(
 
 export const host: HostCall = async <T>(method: string, payload: unknown, signal?: AbortSignal) =>
   (await channel?.ask(method, payload ?? null, signal)) as T | undefined;
+
+export const isSteered = (): boolean => channel?.steered?.() ?? false;
 
 export const logToHost = (line: string): void => channel?.log(line);
 

@@ -27,9 +27,9 @@ struct ChatNoticeToast: View {
     }
 }
 
-/// Glass queue dock rendered directly above `ChatComposerBar`: one row per message, each with what happens to it next
-/// (a status line), its text across the full width, and its actions on the right — send now for a follow-up, and a
-/// menu for edit / delete. The header (count and clear all) only shows when several wait.
+/// Glass queue dock rendered directly above `ChatComposerBar`, for the messages that wait for the turn to end: one row
+/// each, with its place in line (a status line), its text across the full width, and its actions on the right (send now,
+/// and a menu for edit / delete). The header (count and clear all) only shows when several wait.
 public struct ChatQueueDockView: View {
     let appState: AppState
     let queue: [QueuedMessage]
@@ -51,22 +51,8 @@ public struct ChatQueueDockView: View {
     private static let cornerRadius: CGFloat = 22
     @State private var rowsHeight: CGFloat = hitTarget
 
-    private var followUpRanks: [String: Int] {
-        var ranks: [String: Int] = [:]
-        var n = 0
-        for item in queue where !item.isSteer {
-            n += 1
-            ranks[item.id] = n
-        }
-        return ranks
-    }
-
     private var ownQueueCount: Int {
         queue.reduce(0) { $0 + ($1.sender == nil ? 1 : 0) }
-    }
-
-    private var followUpTotal: Int {
-        queue.reduce(0) { $0 + ($1.isSteer ? 0 : 1) }
     }
 
     public var body: some View {
@@ -205,23 +191,15 @@ public struct ChatQueueDockView: View {
 
     /// What happens to the message next, who sent it, and whether it is in the composer being edited.
     private func statusLine(_ item: QueuedMessage, isEditing: Bool) -> some View {
-        let status: (symbol: String, text: String) =
-            item.isSteer
-            ? ("bolt.fill", L10n.t("queue.steerPending"))
-            : (
-                "clock",
-                followUpTotal >= 2
-                    ? followUpRanks[item.id].map { L10n.t("queue.rank", $0) } ?? L10n.t("queue.followUpPending")
-                    : L10n.t("queue.followUpPending")
-            )
+        let rank = queue.count >= 2 ? queue.firstIndex { $0.id == item.id }.map { $0 + 1 } : nil
         return HStack(spacing: 4) {
             Label {
-                Text(status.text).lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                Text(rank.map { L10n.t("queue.rank", $0) } ?? L10n.t("queue.followUpPending"))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             } icon: {
-                Image(systemName: status.symbol).imageScale(.small)
+                Image(systemName: "clock").imageScale(.small)
             }
             .labelStyle(QueueStatusLabelStyle())
-            .foregroundStyle(item.isSteer ? Color.primary : Color.secondary)
             .layoutPriority(1)
             if let sender = item.sender {
                 Text("·")
@@ -308,7 +286,7 @@ public struct ChatQueueDockView: View {
         }
     }
 
-    /// Send now (a follow-up only: a steer already goes in after this step) and a menu with edit / delete.
+    /// Send now and a menu with edit / delete.
     private func rowActions(_ item: QueuedMessage, isEditing: Bool, isBusy: Bool) -> some View {
         HStack(spacing: 0) {
             Menu {
@@ -324,21 +302,19 @@ public struct ChatQueueDockView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.t("common.more"))
-            if !item.isSteer {
-                Button {
-                    onSteerNow(item)
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(GookoFont.metaMedium)
-                        .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color(uiColor: ChatPalette.composerActionFill)))
-                        .frame(width: 40, height: Self.hitTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.t("queue.steerNowA11y"))
+            Button {
+                onSteerNow(item)
+            } label: {
+                Image(systemName: "arrow.up")
+                    .font(GookoFont.metaMedium)
+                    .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color(uiColor: ChatPalette.composerActionFill)))
+                    .frame(width: 40, height: Self.hitTarget)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("queue.steerNowA11y"))
         }
         .disabled(isBusy)
         .opacity(isBusy ? 0.45 : 1)
@@ -346,12 +322,10 @@ public struct ChatQueueDockView: View {
 
     @ViewBuilder
     private func rowMenuItems(_ item: QueuedMessage, isEditing: Bool) -> some View {
-        if !item.isSteer {
-            Button {
-                onSteerNow(item)
-            } label: {
-                Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
-            }
+        Button {
+            onSteerNow(item)
+        } label: {
+            Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
         }
         Button {
             if isEditing { onCancelEdit() } else { onEdit(item) }

@@ -48,7 +48,24 @@ extension ChatHistoryController {
                 text, copying: { row.readableText ?? text }, quoting: row.quotableText ?? text, of: row, press?.target)
             children.append(UIMenu(options: .displayInline, preferredElementSize: .medium, children: actions))
         }
+        if let item = viewModel.ownSteer(rowId: row.id) { children.append(steerMenu(item)) }
         return UIMenu(children: children)
+    }
+
+    /// What its person can do with a message the model has not read.
+    private func steerMenu(_ item: QueuedMessage) -> UIMenu {
+        UIMenu(
+            options: .displayInline,
+            children: [
+                UIAction(title: L10n.t("queue.edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    self?.onEditSteer(item)
+                },
+                UIAction(
+                    title: L10n.t("common.delete"), image: UIImage(systemName: "trash"), attributes: .destructive
+                ) { [weak self] _ in
+                    self?.onDeleteSteer(item)
+                },
+            ])
     }
 
     /// - Parameters:

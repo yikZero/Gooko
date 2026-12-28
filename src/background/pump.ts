@@ -197,12 +197,14 @@ export class BackgroundPump {
     for (const raw of entries) {
       const entry = raw as {
         type?: unknown;
-        message?: { role?: unknown; stopReason?: unknown };
+        message?: { role?: unknown; stopReason?: unknown; content?: unknown[] };
         customType?: unknown;
         details?: { commandKey?: unknown; deliveryIds?: unknown; noteIds?: unknown };
       } | null;
-      const { role, stopReason } = entry?.message ?? {};
-      if (role === "assistant" && stopReason !== "error" && stopReason !== "aborted") for (const source of this.#sources) source.replyStored?.(conversationId);
+      const { role, stopReason, content } = entry?.message ?? {};
+      // One without content gave way before it said anything (src/agent/giving-way.ts).
+      if (role === "assistant" && stopReason !== "error" && stopReason !== "aborted" && content?.length)
+        for (const source of this.#sources) source.replyStored?.(conversationId);
       if (entry?.type !== "custom_message") continue;
       const cmdKey = typeof entry.details?.commandKey === "string" ? entry.details.commandKey : undefined;
       if (tracked && cmdKey) {

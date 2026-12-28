@@ -146,7 +146,7 @@ class SessionApp {
       case "write": {
         const text = `w-${this.#written.size + 1}`;
         this.#written.set(text, undefined);
-        const became = await this.#send(text, { queue: { id: text, mode: a.mode } });
+        const became = await this.#send(text, { queue: { id: text, mode: a.mode, now: true } });
         // Withdrawn before its sender heard of it.
         if (this.#written.get(text) === undefined) this.#written.set(text, became);
         return;

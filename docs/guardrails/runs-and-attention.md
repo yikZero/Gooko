@@ -2,6 +2,8 @@
 
 ## Scope
 
+The messages that wait while a turn runs have a page of their own: `waiting-messages.md`.
+
 Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
 `src/conversations.ts`, `src/conversation-resume.ts`, `src/open-turns.ts`, `src/agent/`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
 and teardown code in `src/gooko.ts`.
@@ -85,11 +87,12 @@ and teardown code in `src/gooko.ts`.
   result it was given when it was parked. A turn rests on one question; a second one of the same answer just ends. A Stop on a turn that rests cancels the card and starts nothing. The run that
   goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: they are not told of a wait
   over a day, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
-- **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
-  process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
-  end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
-  then goes through `stop_job`, which tells nothing). The command runs from its start under the job's wrapper with its
-  output in the job's log, so nothing about the process changes when it is handed over.
+- **I12 A command handed over has one teller.** A `bash` command that runs for a minute, or for a second while a
+  steered message waits (`STEERED_MS`), becomes a job of the same process (`Jobs.adopt`, asked by
+  `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its end; from then on only the job
+  does, also when the command ended or was stopped while it was being handed over (Stop then goes through `stop_job`,
+  which tells nothing). The command runs from its start under the job's wrapper with its output in the job's log, so
+  nothing about the process changes when it is handed over.
 - **I13 Delegated work that waits for a command is not done.** A delegated turn that ends well while a job of its
   conversation is sure to wake it (`Jobs.awaited`: running with `on_complete`, or ended untold) keeps `followUp`, so the
   turn that job starts reports the result; until then its owner gets an `info` note and its batch waits. A job that ends
@@ -104,17 +107,6 @@ and teardown code in `src/gooko.ts`.
 - **I15 A wait holds nothing back.** `list_jobs` with `wait_seconds` ends when a command ends, a message waits in Pi's
   queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
   not wait for it). It lives in memory only. A wait for room (`src/jobs/room.ts`) is no work others wait for.
-- **I16 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
-  `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
-  or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`conversations.unsent.dismiss` with its
-  key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
-  nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
-  waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When an agent dies,
-  what waited is in its store (`gooko.waiting`, I18): it goes on waiting for a turn that is resumed, and comes back as
-  `unsent` when none is. A device dismisses only what its draft had room for. When an extension ends a turn, not a Stop,
-  the agent answers what waits in a turn of its own; the server's list of what waits changes only with the agent's
-  `queue_update`.
-
 - **I17 A turn cut off goes on in the same run, or is reported lost once.** From `agent_start` until it is over a turn
   has a row in `open_turns` (`src/open-turns.ts`). When its agent dies the run stays (`holdForNextAgent`: `starting`,
   `resumes` set, same id, start and commands) and `resumeTurn` (`src/conversation-resume.ts`) hands it to a new agent
@@ -130,13 +122,6 @@ and teardown code in `src/gooko.ts`.
   A command can outlive an agent that was killed: it is left alone, and the model is told that it may still run
   (`goOnNote`, `ToolCalls.explain`).
   A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
-- **I18 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
-  (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent).
-  A message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
-  exactly one of the two. Do not give it to Durable's own inbox: that hands messages over by itself after each answer,
-  before a compaction, a changed system prompt or a waiting `/compact` had their turn. What an extension queues is not
-  stored: its source tells it again. A new server learns what waits from `get_state` (`adoptWaiting`), which is also
-  right where the `commands` row still has the text from before a change (`recordAsWaits`).
 
 ## Before you change it
 
@@ -160,10 +145,6 @@ and teardown code in `src/gooko.ts`.
 - **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
   `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
   dropping it.
-- **A waiting message is known by its id, never by its text.** The agent's `queue_update` and the answers of
-  `arrange_queue` and `clear_queue` name ids (`src/agent/message-queue.ts`); a `/skill:name` waits expanded there while
-  the item keeps the person's text. A message the model got meanwhile is in neither list of the answer: it is not
-  withdrawn, and putting it back would send it twice.
 - **`onUnblocked` firing too early.** Code that resolves a secret and then queues a resume command passes
   `deferUnblocked: true` and calls `notifyUnblockedIfClear` after the command is queued (`src/vault/requests.ts`).
 

@@ -6,7 +6,7 @@ import { type MoveCall, MovedToBackground, type MoveOptions, movingBashOperation
 import { waitForRoom } from "./command-room.ts";
 import type { HostCall } from "./host.ts";
 
-interface Moving extends MoveOptions {
+interface Moving extends MoveOptions, Pick<MoveCall, "steered"> {
   readonly host: HostCall;
 }
 
@@ -24,20 +24,8 @@ interface Moving extends MoveOptions {
  */
 export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
   const bash = createBashToolDefinition(process.cwd());
-  /** Messages to be read now that the model has not got yet: Pi hands them over one a turn. */
-  let steers = 0;
   let movedId: string | undefined;
   if (moving) {
-    pi.on("input", (event) => {
-      if (event.streamingBehavior === "steer") steers += 1;
-      return undefined;
-    });
-    pi.on("message_start", (event) => {
-      if (event.message.role === "user" && steers > 0) steers -= 1;
-    });
-    pi.on("agent_end", () => {
-      steers = 0;
-    });
     pi.on("turn_start", () => {
       movedId = undefined;
     });
@@ -78,7 +66,7 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
           `Not started: this same command still runs in the background as ${twin}, and a message comes when it ends. To run it anew, stop_job ${twin} first.`,
         );
       }
-      const steered = () => steers > 0 && ctx.hasPendingMessages();
+      const { steered } = moving;
       await waitForRoom(moving.host, input.command, { signal, steered, onUpdate });
       if (nested) return bash.execute(toolCallId, input, signal, onUpdate, ctx);
       const call: MoveCall = {
