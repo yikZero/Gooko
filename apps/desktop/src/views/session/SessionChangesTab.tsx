@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
@@ -22,6 +22,7 @@ import { useRetryOnReconnect } from "../../retryOnReconnect.ts";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { fileTone } from "./sessionInfo.ts";
+import { useReadAfter } from "./useReadAfter.ts";
 
 type DiffScope = "working" | "branch";
 
@@ -219,14 +220,8 @@ export const SessionChangesTab = memo(function SessionChangesTab({
     [client, conversationId, workspace, setup, queryClient, lastKey],
   );
 
-  // Fetch diff whenever Changes tab is visible (React <Activity> suspends this effect while hidden).
-  // Including `asking` ensures a failed initial sessions.get (refreshTick === 0) still triggers diff load once it settles.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick triggers refresh after turns & manual refresh
-  useEffect(() => {
-    if (setup !== "ready") return;
-    if (asking) return;
-    loadDiff(diffScope, selectedFileRef.current);
-  }, [diffScope, setup, refreshTick, asking, loadDiff]);
+  // Whenever the tab is seen (React <Activity> suspends effects while it is hidden), and after each answer about the session.
+  useReadAfter(setup === "ready" ? `${diffScope} ${refreshTick}` : undefined, { asking, loading }, () => loadDiff(diffScope, selectedFileRef.current));
   useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
