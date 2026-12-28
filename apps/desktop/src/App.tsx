@@ -104,7 +104,14 @@ export function App() {
       (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
       (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files, msg.quote),
     );
+    // Written on a notification and not sent: it waits in that conversation's input box.
+    const takeReplies = async () => {
+      for (const reply of (await window.gooko?.takeUnsentReplies?.()) ?? []) draftStore.putBack(reply.conversationId, [reply]);
+    };
+    const offReplies = window.gooko?.onUnsentReplies?.(() => void takeReplies());
+    void takeReplies();
     return () => {
+      offReplies?.();
       draftStore.setCloudPusher(undefined);
       client.setDraftHandlers(undefined, undefined);
     };

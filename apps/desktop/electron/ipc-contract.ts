@@ -35,6 +35,7 @@ import type { SystemClock } from "../src/systemClock.ts";
 import type { ErrorReport } from "./error-log.ts";
 import type { FileAppInfo } from "./file-apps.ts";
 import type { MacAppIcons } from "./mac-app-icons.ts";
+import type { UnsentReply } from "./notification-replies.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -192,6 +193,9 @@ export interface DesktopBridge {
   onDismissMediaOverlay?(listener: () => void): () => void;
   cacheNotificationAvatar?(key: string, dataUrl: string): void;
   selected?(conversation: string): void;
+  /** Written on notifications and not sent: the window puts them in the input boxes, and has them from then on. */
+  takeUnsentReplies?(): Promise<readonly UnsentReply[]>;
+  onUnsentReplies?(listener: () => void): () => void;
   getUpdateState?(): Promise<DesktopUpdateState | undefined>;
   /** `quiet`: as the periodic check, with nothing on screen while it runs or when it fails. */
   checkForUpdate?(quiet?: boolean): Promise<DesktopUpdateState | undefined>;
@@ -251,6 +255,7 @@ export interface IpcInvokeMap {
   "gooko:cacheSearch": Asks<"cacheSearch">;
   "gooko:presence": Asks<"presence">;
   "gooko:notifications": Asks<"getNotifications">;
+  "gooko:takeUnsentReplies": Asks<"takeUnsentReplies">;
   "gooko:systemClock": Asks<"systemClock">;
   "gooko:systemLocale": Asks<"systemLocale">;
   "gooko:updateState": Asks<"getUpdateState">;
@@ -285,6 +290,7 @@ export interface IpcEventMap {
   "gooko:status": [status: ConnectionStatus, isLocal: boolean];
   "gooko:presence": [state: ClientPresenceState];
   "gooko:select": [conversation: string];
+  "gooko:unsentReplies": [];
   "gooko:pairLink": [payload: SafePairLink];
   "gooko:updateState": [state: DesktopUpdateState];
   "gooko:localInstallProgress": [step: LocalInstallStep];

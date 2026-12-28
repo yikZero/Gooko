@@ -556,6 +556,12 @@ export interface UserInfo {
 
 export type DevicePlatform = "macos" | "ios" | "android" | "windows" | "linux" | "web" | "unknown";
 
+/** What its person can send from a notification, without opening the app. */
+export interface NotificationReply {
+  /** The card it answers: one question, with the labels of its choices. Without one, what is written is a message. */
+  readonly question?: { readonly request: string; readonly header?: string; readonly question: string; readonly options: readonly string[] };
+}
+
 /**
  * A notification the server decided this desktop should show (src/push/routing.ts): the same event an iPhone gets as a
  * push, with the same title and body. The app only draws it (its avatar, by the conversation) and opens the conversation.
@@ -570,6 +576,8 @@ export interface DesktopNotification {
   /** An emergency an agent marked: with a sound at any hour, and shown with Gooko in front too unless this conversation
    * is the one on screen (an older app shows it as any other). */
   readonly timeSensitive?: boolean;
+  /** Absent: it only opens the conversation (src/push/notice.ts; an older app never offers a reply). */
+  readonly reply?: NotificationReply;
 }
 
 /** OS-level presence state reported by desktop (via powerMonitor + window focus) and iOS clients. */

@@ -32,15 +32,20 @@ export function createHandoff({ app, paired, viewing, open }: HandoffDeps) {
     asked = undefined;
     open(id);
   };
+  /** Opens a conversation asked for from outside the window, now or once there is a server. */
+  const ask = (conversationId: string): void => {
+    asked = conversationId;
+    openAsked();
+  };
   app.on("continue-activity", (event, type, userInfo) => {
     const id = type === identity.handoffActivity ? conversationOf(userInfo) : undefined;
     if (!id) return;
     event.preventDefault();
-    asked = id;
-    openAsked();
+    ask(id);
   });
   return {
     openAsked,
+    ask,
     /** Offers what is on screen now. */
     sync(): void {
       const id = viewing();

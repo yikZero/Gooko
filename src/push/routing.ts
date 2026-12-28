@@ -1,7 +1,7 @@
 // The decision about a notice, pure (docs/plans/2026-12-20-push-notices.md, D2): what a new event makes of it
 // (`raise`), which desktops show it and what its phones do (`plan`), how loud (`level`), and when it has been seen
 // (`seen`). src/push/service.ts carries the decision out.
-import type { ClientPresenceState, DesktopNotification, DevicePlatform } from "../protocol.ts";
+import type { ClientPresenceState, DesktopNotification, DevicePlatform, NotificationReply } from "../protocol.ts";
 import type { AlertLevel, PushNotificationKind } from "./crypto.ts";
 import type { Notice, NoticeTask } from "./ledger.ts";
 
@@ -28,6 +28,8 @@ export interface PushNotifyEvent {
   readonly covers?: readonly string[];
   /** The tasks an event about the inbox names (src/push/inbox.ts). */
   readonly tasks?: readonly NoticeTask[];
+  /** What its person can send from the notification; absent: it only opens the conversation. */
+  readonly reply?: NotificationReply;
 }
 
 export interface ClientPresenceSnapshot {
@@ -224,7 +226,14 @@ export function raise(prev: Notice | undefined, event: PushNotifyEvent, now: num
     conversationId: event.conversationId,
     rev,
     subjects: nextSubjects,
-    words: { title: event.title, body: event.body, kind: event.kind, senderId: event.senderId, conversationKind: event.conversationKind },
+    words: {
+      title: event.title,
+      body: event.body,
+      kind: event.kind,
+      senderId: event.senderId,
+      conversationKind: event.conversationKind,
+      ...(event.reply ? { reply: event.reply } : {}),
+    },
     ...urgent,
     ...origin,
     raisedAt: now,

@@ -55,6 +55,11 @@ const TEXT = {
   rendererCrashedMessage: { en: "The window keeps crashing", "zh-CN": "窗口反复崩溃" },
   rendererCrashedReload: { en: "Reload", "zh-CN": "重新加载" },
   rendererCrashedClose: { en: "Close window", "zh-CN": "关闭窗口" },
+  // Answering a notification (notifications.ts); iOS says the same (`push.reply…`).
+  replyPlaceholder: { en: "Message", "zh-CN": "消息" },
+  replyNotSent: { en: "Couldn’t send your reply", "zh-CN": "回复没有发出" },
+  replyNotSentHint: { en: "Open Gooko to look it over and send it from the input box", "zh-CN": "已放进输入框，打开 Gooko 查看并发送" },
+  choiceNotSentHint: { en: "Open Gooko to answer", "zh-CN": "打开 Gooko 回答" },
   // The application menu (menu.ts).
   menuAbout: (app: string) => ({ en: `About ${app}`, "zh-CN": `关于 ${app}` }),
   menuSettings: { en: "Settings…", "zh-CN": "设置…" },
