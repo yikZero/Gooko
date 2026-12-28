@@ -22,6 +22,7 @@ import {
   type TaskInfo,
 } from "../src/protocol.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
+import type { RpcResult } from "../src/shared/rpc-contracts.ts";
 import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
 import { systemTriggerOf } from "../src/shared/system-trigger.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
@@ -589,6 +590,11 @@ const automaticSettings: Pick<SettingsSnapshot, "autoFollowPrs"> & {
     settleCheck: { enabled: true },
     suggestions: { enabled: false },
   },
+};
+
+const dictation: RpcResult<"dictation.get"> = {
+  words: ["Gooko", "李雷", "Claude Code"],
+  corrections: [{ heard: "购酷", meant: "Gooko" }],
 };
 
 const LIVE_KINDS: { readonly [K in LiveEvent["type"]]: true } = {
@@ -1173,6 +1179,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
   { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
+  { name: "response, dictation", message: { t: "response", key: "r5", result: dictation } },
   { name: "response, automatic features", message: { t: "response", key: "r4", result: automaticSettings } },
   { name: "response, failed", message: { t: "response", key: "r2", error: { code: "not_found", message: "Not found" } } },
   { name: "error", message: { t: "error", message: "bad request" } },

@@ -249,6 +249,13 @@ them into topic files, and prunes those files. What the rules below were tried o
   (not a link or a folder). If any step is wrong, or a write or the commit fails, nothing is applied and the notes stay.
 - One commit per pass in the home's git (`gooko: dream: …`), holding only the files this pass wrote.
 
+**The words dictation listens for**
+
+A pass ends with a line `Words: …`: the names in `memory/` a speech recognizer would get wrong. It costs no run of its
+own, and it is the only way to a name written in Chinese, which is spelled like any other words. They are kept in kv
+(`dictation:words:<conversation id>`), shown to the next pass to bring up to date, and given to the iPhone among the
+at most 100 words its dictation can expect (`src/dictation/words.ts`). A pass that was refused leaves them as they were.
+
 **When and how it runs**
 
 - **When**: the first time after 04:00 each day (after the server updates at 03:00), or when 30 new notes have piled

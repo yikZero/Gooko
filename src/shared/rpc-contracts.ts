@@ -61,6 +61,7 @@ import type {
   AddedSessionWorktree,
   AutomationControlChange,
   DeviceInfo,
+  DictationCorrection,
   HostFolder,
   MacAppsChange,
   McpLoginView,
@@ -446,6 +447,16 @@ export interface RpcContracts {
     params: Partial<InConversation> & { readonly name?: string; readonly scope?: "temporary" | "all" };
     result: { readonly ok: true; readonly revoked: number; readonly snapshot: SecretsSnapshot };
   };
+
+  // Dictation on the iPhone
+  /** `words`: what the recognizer is to expect in that conversation, the most needed first, as many as it takes. */
+  "dictation.get": {
+    params: Partial<InConversation>;
+    result: { readonly words: readonly string[]; readonly corrections: readonly DictationCorrection[] };
+  };
+  /** In place of the one for the same `heard`. */
+  "dictation.corrections.save": { params: DictationCorrection; result: { readonly corrections: readonly DictationCorrection[] } };
+  "dictation.corrections.delete": { params: { readonly heard: string }; result: { readonly corrections: readonly DictationCorrection[] } };
 
   // Settings, setup, browser and computer
   "settings.get": { params: None; result: SettingsSnapshot };
