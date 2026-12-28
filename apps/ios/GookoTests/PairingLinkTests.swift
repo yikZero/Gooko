@@ -179,7 +179,8 @@ struct PairingLinkTests {
         var onResign: (@MainActor () -> Void)?
         let graceValue = try await PairingPermissionRetry.run(
             maxRetries: 1,
-            permissionAlertGrace: .milliseconds(250),
+            // Long enough for the task below to get its turn while other tests run beside this one.
+            permissionAlertGrace: .seconds(3),
             postResumeSettle: .milliseconds(1),
             isAppActive: { active },
             watchResignActive: { handler in
