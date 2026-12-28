@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
+import { formatBridgeJson } from "../extensions/bridge-format.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
@@ -411,6 +412,17 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     env_set: { FOO: "1" },
   })) as { changed: string[] };
   assert.deepEqual(edited.changed.sort(), ["env", "setupScript"]);
+  // The person's card over the receipt names the variables, and never says a value.
+  const changesOf = (answer: unknown) => (answer as { for_person: { changes: unknown[] } }).for_person.changes;
+  assert.deepEqual(changesOf(edited), [
+    { field: "setupScript", folder: basename(repoA), to: "#!/bin/bash\necho ok" },
+    { field: "env", to: "FOO" },
+  ]);
+  const revalued = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { env_set: { FOO: "value-2", BAR: "value-3" } });
+  assert.deepEqual(changesOf(revalued), [
+    { field: "env", to: "BAR\nFOO", pieces: [{ added: "BAR" }] },
+    { field: "envValues", to: "FOO" },
+  ]);
 
   // A short script comes with its text; of a long one the agent gets the file to read, not the text, after a save neither.
   const long = `#!/bin/bash\n${"echo a long setup step\n".repeat(100)}`;
@@ -422,7 +434,8 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const saved = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { folder: repoA, setup_script: long });
   const read = await handleGookoDialog(dialogCtx, sessionRow, "get_project", {});
   for (const answer of [saved, read]) {
-    assert.doesNotMatch(JSON.stringify(answer), /long setup step/);
+    // As the agent gets it: the card over the person's receipt does have the text.
+    assert.doesNotMatch(formatBridgeJson(answer).content[0]!.text, /long setup step/);
     const { setup } = setupIn(answer);
     assert.equal(setup?.lines, 101);
     assert.equal(readFileSync(setup.path, "utf8"), long);

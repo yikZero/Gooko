@@ -9,9 +9,11 @@ import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.t
 import { pushEvent } from "../push/notice.ts";
 import type { TimeSensitiveSource } from "../push/routing.ts";
 import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../push/time-sensitive.ts";
+import { scheduleChanges } from "../receipt-changes.ts";
 import { personLanguage } from "../reply-language.ts";
 import { loadPersonSettings, settingsFor } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
+import { FOR_PERSON } from "../shared/receipts.ts";
 import type { ConversationRow } from "../store.ts";
 import { hangSuggestion, noSuchTask } from "../tasks/dialog.ts";
 import { hasEnded } from "./cron.ts";
@@ -293,6 +295,7 @@ export async function handleRoutineDialog(
         schedule: scheduleForModel(schedule, task),
         ...(missing.length ? { missing_secrets: missing } : {}),
         note: notes.length ? `Saved. ${notes.join(" ")}` : "Saved. Your person can view or adjust it anytime in Settings → Schedules.",
+        [FOR_PERSON]: { changes: scheduleChanges(existing, schedule) },
       };
     }
     case "delete_schedule": {

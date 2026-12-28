@@ -1,7 +1,7 @@
 // A turn's "learning & maintenance receipts" (profile, memory, project, action, skill and scheduled-task writes) as the
 // desktop shows them. What each call changed comes from the server with the call's result (`tool_result.receipt`,
 // src/shared/receipts.ts); here a project's id becomes its name, each receipt gets the settings page it opens, and its words.
-import type { ReceiptKind, ReceiptPreview, ToolReceipt } from "../../../src/shared/receipts.ts";
+import type { ReceiptChange, ReceiptKind, ReceiptPreview, ToolReceipt } from "../../../src/shared/receipts.ts";
 import type { useT } from "./i18n.ts";
 import type { SettingsSection } from "./navigation.ts";
 
@@ -12,6 +12,7 @@ export interface MaintenanceReceipt {
   readonly detail?: string;
   readonly section?: SettingsSection;
   readonly preview?: ReceiptPreview;
+  readonly changes?: readonly ReceiptChange[];
 }
 
 function sectionOf(receipt: ToolReceipt): SettingsSection | undefined {
@@ -53,11 +54,12 @@ export function shownReceipts(receipts: readonly ToolReceipt[], projectTitle: (i
       ...(detail ? { detail } : {}),
       ...(section ? { section } : {}),
       ...(receipt.preview ? { preview: receipt.preview } : {}),
+      ...(receipt.changes ? { changes: receipt.changes } : {}),
     };
   });
 }
 
-/** The receipt pill's words. */
+/** The receipt line's words. */
 export function receiptLabel(t: ReturnType<typeof useT>, r: MaintenanceReceipt): string {
   switch (r.kind) {
     case "profile":

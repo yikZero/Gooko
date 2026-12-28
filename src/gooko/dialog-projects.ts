@@ -1,6 +1,7 @@
 // Project- and skill-domain bridge dialog handlers (`get_project`, `note_project`, `save_project`, `save_skill`, `delete_skill`).
 import { clientError } from "../client-errors.ts";
 import { serverEnv } from "../home.ts";
+import { projectDifferences, summarizeProjectChanges } from "../projects/changes.ts";
 import {
   commitProjectsHome,
   getProjectDetail,
@@ -11,10 +12,11 @@ import {
   saveProject,
   saveProjectNote,
   scriptLines,
-  summarizeProjectChanges,
 } from "../projects.ts";
 import type { ProjectFolderDetail, ProjectScriptDetail } from "../protocol.ts";
-import { carrySkillChoices, deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
+import { projectChanges, skillChanges } from "../receipt-changes.ts";
+import { FOR_PERSON } from "../shared/receipts.ts";
+import { carrySkillChoices, deleteSkill, makeSkillId, readSkillText, saveSkill } from "../skills.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { snakeFields } from "./helpers.ts";
@@ -168,8 +170,9 @@ export async function handleProjectDialog(
         await invalidateWarmWorktree(savedProject, serverEnv(ctx.home), prevProject ? [prevProject.repo] : []);
       }
       const after = getProjectDetail(ctx.home, id);
+      const differences = projectDifferences(before, after);
       const diff = before
-        ? summarizeProjectChanges(before, after)
+        ? summarizeProjectChanges(differences)
         : { changed: ["created"], summary: `created ${after.title} (${after.folders.length} folder(s))` };
       if (diff.changed.length > 0) {
         void commitProjectsHome(ctx.home, `gooko: ${id} ${before ? `update ${diff.changed.join(", ")}` : "create project"}`);
@@ -179,18 +182,22 @@ export async function handleProjectDialog(
       const sharedWith = [
         ...new Set([...after.scripts.start.sharedWith, ...after.folders.flatMap((f) => [...f.scripts.setup.sharedWith, ...f.scripts.archive.sharedWith])]),
       ];
-      return snakeFields({
-        id,
-        created: !before,
-        folders: after.folders.map((folder) => folderInfo(folder, false)),
-        changed: diff.changed,
-        summary: diff.summary,
-        ...(sharedWith.length ? { sharedWith } : {}),
-      });
+      return {
+        ...snakeFields({
+          id,
+          created: !before,
+          folders: after.folders.map((folder) => folderInfo(folder, false)),
+          changed: diff.changed,
+          summary: diff.summary,
+          ...(sharedWith.length ? { sharedWith } : {}),
+        }),
+        [FOR_PERSON]: { changes: projectChanges(differences, after) },
+      };
     }
     case "save_skill": {
       const scope = input.scope === "shared" ? "shared" : "assistant";
       const name = text("name")!;
+      const before = readSkillText(ctx.home, gookoDir, scope, name);
       const result = saveSkill(ctx.home, gookoDir, {
         scope,
         name,
@@ -205,6 +212,7 @@ export async function handleProjectDialog(
         path: result.filePath,
         existed: result.existed,
         note: "Saved skill. Discovered automatically on the next turn.",
+        [FOR_PERSON]: { changes: skillChanges(before, readSkillText(ctx.home, gookoDir, scope, name)!) },
       };
     }
     case "delete_skill": {
