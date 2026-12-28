@@ -10,14 +10,11 @@ import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
-import { cut } from "../shared/message-format.ts";
+import { cut, opening } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
-
-/** The first sentence of a brief, as a task's first summary. */
-const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
 
 const SESSION_METHODS = new Set([
   "add_own_worktree",
@@ -146,7 +143,7 @@ export async function handleSessionDialog(
         client: ctx.host.lastClient(row.id),
       });
       const createdRow = ctx.store.conversation(id)!;
-      ctx.tasks.update(id, { summary: firstSentence(text("message")!), ...(suggestion ? takenFrom(suggestion) : {}) });
+      ctx.tasks.update(id, { summary: opening(text("message")!, 200), ...(suggestion ? takenFrom(suggestion) : {}) });
       if (suggestion) ctx.store.suggestions.added(suggestion.id, id);
       return {
         session: id,
