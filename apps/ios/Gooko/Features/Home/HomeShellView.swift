@@ -255,12 +255,14 @@ struct AssistantRow: View {
     let draft: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// In the bar of its chat too (`ChatAssistantTitle`).
+    static let pictureSize: CGFloat = 54
     static let insets = EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
 
     var body: some View {
         HStack(spacing: 14) {
             AssistantAvatar(conversation: conversation, spec: avatar)
-                .frame(width: 54, height: 54)
+                .frame(width: Self.pictureSize, height: Self.pictureSize)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(conversation.title)

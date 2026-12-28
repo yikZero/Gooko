@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// An assistant's chat in the bar: its picture, larger than on Home, from the top of the buttons; its name under it, the
+/// An assistant's chat in the bar: its picture, as large as on Home, from the top of the buttons; its name under it, the
 /// picture's edge on the name's. Both hang out of the bar, and `Overhang` keeps the chat clear of them.
 struct ChatAssistantTitle: View {
     let conversation: ConversationInfo
     /// The assistant's own (Gooko's is its conversation's).
     let spec: AvatarSpec?
 
-    private static let pictureSize: CGFloat = 60
+    private static let pictureSize = AssistantRow.pictureSize
     /// How tall the bar's buttons are.
     private static let buttonHeight: CGFloat = 44
     /// How far the picture stands on the name: less than the space over the name's letters.
