@@ -42,7 +42,7 @@ struct NotificationSettingsView: View {
     }
 
     var body: some View {
-        List {
+        GookoForm {
             if let errorText = problem.text {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -75,7 +75,6 @@ struct NotificationSettingsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("notify.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -106,7 +105,7 @@ struct NotificationSettingsView: View {
                     .controlSize(.small)
             case .sent:
                 Image(systemName: "checkmark")
-                    .font(GookoFont.metaSemibold)
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(.primary)
             }
         }

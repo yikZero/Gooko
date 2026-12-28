@@ -11,7 +11,7 @@ struct AutomaticSettingsView: View {
     private var isConnected: Bool { appState.connectionStatus == .connected }
 
     var body: some View {
-        List {
+        GookoForm {
             if let errorText = problem.text {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -47,7 +47,6 @@ struct AutomaticSettingsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("automatic.title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await askAgain() }

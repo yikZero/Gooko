@@ -28,7 +28,7 @@ struct ChatRoutineSecretNotice: View {
                             .controlSize(.mini)
                     }
                     Text(L10n.t("secrets.routineAllow"))
-                        .font(GookoFont.metaSemibold)
+                        .font(GookoFont.metaMedium)
                 }
                 .foregroundStyle(Color(.systemBackground))
                 .tint(Color(.systemBackground))

@@ -37,13 +37,12 @@ public struct ConnectionSettingsView: View {
     }
 
     public var body: some View {
-        List {
+        GookoForm {
             computerSection
             workSection
             displaySection
             accountSection
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("settings.title"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -78,7 +77,7 @@ public struct ConnectionSettingsView: View {
                             Text(appState.connectionStatus.displayLabel)
                                 .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
                         }
-                        .font(GookoFont.meta)
+                        .font(GookoFont.secondary)
                         .lineLimit(1)
                     }
                 }

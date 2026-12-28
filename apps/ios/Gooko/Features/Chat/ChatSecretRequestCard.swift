@@ -188,7 +188,7 @@ struct ChatSecretRequestCard: View {
                                 .font(GookoFont.badgeSemibold)
                         }
                         Text(L10n.t("secrets.card.authorize"))
-                            .font(GookoFont.metaSemibold)
+                            .font(GookoFont.metaMedium)
                     }
                     .foregroundStyle(Color(.systemBackground))
                     .tint(Color(.systemBackground))
@@ -289,7 +289,7 @@ struct ChatSecretRequestCard: View {
                                 .controlSize(.mini)
                         }
                         Text(L10n.t("common.submit"))
-                            .font(GookoFont.metaSemibold)
+                            .font(GookoFont.metaMedium)
                     }
                     .foregroundStyle(Color(.systemBackground))
                     .tint(Color(.systemBackground))

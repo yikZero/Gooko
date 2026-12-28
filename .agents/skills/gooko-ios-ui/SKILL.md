@@ -29,7 +29,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 ## Typography (Apple HIG Dynamic Type)
 
 - SwiftUI views use `GookoFont` (`apps/ios/Gooko/App/AppTypography.swift`): `hero` (`.largeTitle`), `body` (`.body`,
-  17pt), `secondary` (`.subheadline`, 15pt), `meta` (`.footnote`, 13pt), `badge` (`.caption`, 12pt). Use `*Digits` /
+  17pt), `secondary` (`.subheadline`, 15pt), `meta` (`.footnote`, 13pt), `badge` (`.caption`, 12pt). Which text takes
+  which size and weight is the table at the top of that file: the same kind of text is set the same on every page. Use `*Digits` /
   `.monospacedDigit()` on timestamps, latencies, and counters so ticking numbers never jitter layout.
 - Chat UIKit/CoreText uses `ChatTypography` (`apps/ios/Gooko/Features/Chat/List/ChatTypography.swift`): `.callout`
   (16pt, capped at 26pt) for prose, bubbles, and blockquotes; 15pt for tables; 14pt scaled mono for inline code and code
@@ -53,9 +54,12 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   neighboring chips never jump sideways).
 - Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
   double-dimming).
-- Alignment axis: navigation large titles, headers, home avatars, and avatar-free session rows align flush at `16pt` on both edges:
-  nothing stands left of a title. A row's mark ends its second line (`RowMarkView`), which is as tall as that line at every
-  Dynamic Type size.
+- Alignment axis: section headings, home avatars, rows and the composer start and end `16pt` from the screen's edges:
+  nothing stands left of a title. A row's mark (`RowMarkView`), count or value is at its end, in one column down the list.
+- Lists have no lines between rows and no cards: `.gookoList()` with `.gookoListRow()` for Home, the inbox, search and a
+  project, `GookoForm` for settings and sheets. Groups are kept apart by white space, titles stand in the bar (inline).
+- The app's own bar (`HomeBar`) is at the bottom of every page, chats included. Its room is part of the safe area, so a
+  page does nothing for it; do not put a second bar or a `.tabBar` toolbar there.
 
 ## Contrast, Motion, and Copy
 

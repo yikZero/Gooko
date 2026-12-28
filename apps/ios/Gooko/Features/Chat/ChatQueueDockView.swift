@@ -315,7 +315,7 @@ public struct ChatQueueDockView: View {
                 rowMenuItems(item, isEditing: isEditing)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(GookoFont.metaSemibold)
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
                     .background(Color(.tertiarySystemFill), in: Circle())
@@ -329,7 +329,7 @@ public struct ChatQueueDockView: View {
                     onSteerNow(item)
                 } label: {
                     Image(systemName: "arrow.up")
-                        .font(GookoFont.metaSemibold)
+                        .font(GookoFont.metaMedium)
                         .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(Color(uiColor: ChatPalette.composerActionFill)))

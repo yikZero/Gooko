@@ -24,9 +24,8 @@
 "common.loadFailed" = "加载失败";
 "common.offline" = "离线";
 "common.search" = "搜索";
-"common.all" = "全部";
-"common.type" = "类型";
 "common.recent" = "最近";
+"common.showAll" = "查看全部";
 "common.image" = "图片";
 "common.file" = "文件";
 "common.files" = "文件";
@@ -236,12 +235,9 @@
 "home.context.notice" = "%@：%@";
 "home.project.empty" = "暂无任务";
 "home.markRead" = "标为已读";
-"home.markAllRead" = "全部标为已读";
 "home.openConversation" = "打开对话";
 "home.copyTitle" = "复制标题";
 "home.empty.noMatches" = "暂无匹配结果";
-"home.empty.searchPrompt" = "输入关键词搜索消息";
-"home.empty.noConversations" = "还没有对话";
 "home.empty.noProjects" = "暂无项目与助手";
 "home.empty.connecting" = "正在连接你的电脑…";
 "home.terminalBanner" = "请重新配对以恢复连接";
@@ -252,7 +248,6 @@
 "compat.appOlder" = "App 需要更新";
 "compat.appOlderDesc" = "服务端已是新版本，请在 TestFlight 中更新 App";
 "home.draftTag" = "[草稿] ";
-"home.setupPreparing" = "正在初始化工作区…";
 "home.running" = "处理中…";
 "home.reconnectHint" = "立即重新连接";
 "home.unreadCountA11y.one" = "%lld 条未读";
@@ -274,6 +269,7 @@
 "home.time.daysAgoA11y.one" = "%lld 天前";
 "home.time.daysAgoA11y.other" = "%lld 天前";
 "search.indexing" = "正在建立索引 %lld/%lld…";
+"search.kind.work" = "PR 和 Jira";
 "search.openInBrowser" = "在浏览器中打开";
 "search.copyLink" = "复制链接";
 "chat.a11y.openFile" = "打开 %@";
@@ -297,29 +293,32 @@
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@，%@";
 "session.detail.title" = "任务详情";
+"session.detail.open" = "详情";
+"session.detail.checksPending.one" = "%lld 项检查运行中";
+"session.detail.checksPending.other" = "%lld 项检查运行中";
+"session.detail.checksFailed.one" = "%lld 项检查未通过";
+"session.detail.checksFailed.other" = "%lld 项检查未通过";
+"session.detail.checksPassed.one" = "%lld 项检查已通过";
+"session.detail.checksPassed.other" = "%lld 项检查已通过";
+"session.detail.prStatusSeparator" = "，";
+"session.detail.prStatus" = "PR #%@ %@";
+"session.detail.branchInfo" = "分支信息";
+"session.detail.deleteBranch" = "同时删除 GitHub 上的分支";
+"session.detail.mergeConfirm" = "合并";
+"session.detail.merge" = "合并 PR";
 "session.detail.retrySetup" = "重试初始化";
 "session.detail.skipSetup" = "跳过初始化脚本";
-"session.detail.setupFailedHeader" = "初始化失败";
-"session.detail.mergeConfirmTitle" = "合并 PR？";
-"session.detail.mergeDeleteBranch" = "%@，然后删除远程分支";
-"session.detail.mergeKeepBranch" = "%@，保留远程分支";
 "session.detail.method.squash" = "压缩并合并";
 "session.detail.method.merge" = "创建合并提交";
 "session.detail.method.rebase" = "变基并合并";
-"session.detail.prHeader" = "PR #%@";
 "session.detail.branch" = "分支";
 "session.detail.base" = "基础分支";
-"session.detail.env" = "工作区";
-"session.detail.workspaceHeader" = "工作区";
 "session.detail.viewOnGitHub" = "在 GitHub 查看 PR";
 "session.detail.autoFollowUp" = "自动处理此 PR";
 "session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时，任务会自己接着做";
-"session.detail.squashMerge" = "压缩并合并 PR";
-"session.detail.otherMethods" = "其他方式";
 "session.setup.ready" = "已就绪";
 "session.setup.preparing" = "初始化中…";
 "session.setup.failed" = "初始化失败";
-"session.next.header" = "下一步";
 "session.next.resolveConflicts" = "解决冲突";
 "session.next.fixCi" = "修复 CI";
 "session.next.addressReviews" = "处理评论";
@@ -332,7 +331,6 @@
 "pr.state.pending" = "CI 运行中";
 "pr.mergeable.ready" = "可合并";
 "pr.mergeable.conflicting" = "有冲突";
-"pr.mergeable.checking" = "检查中";
 
 /* Chat */
 "chat.fallbackTitle" = "对话";
@@ -861,8 +859,8 @@
 "tool.live.task" = "正在更新任务…";
 "home.inbox" = "收件箱";
 "home.section.projects" = "项目";
+"home.section.assistants" = "助手";
 "tasks.inboxEmpty" = "都处理完了";
-"tasks.inboxEmptyHint" = "暂无需要你处理的事项";
 "tasks.doneEmpty" = "还没有已完成的任务";
 "tasks.stopFirst" = "先停下再操作";
 "tasks.offlineDraftHint" = "当前离线，草稿已保存在本地";
@@ -885,12 +883,9 @@
 "tasks.reason.idle" = "空闲";
 "tasks.reason.done" = "已完成";
 "tasks.reason.withLine" = "%1$@：%2$@";
-"tasks.section.other" = "其他任务";
 "tasks.shelf.running" = "进行中";
 "tasks.shelf.parked" = "稍后";
 "tasks.shelf.done" = "已完成";
-"tasks.moreSuggestions.one" = "还有 %lld 条建议";
-"tasks.moreSuggestions.other" = "还有 %lld 条建议";
 "tasks.parkedEmpty" = "没有稍后再看的任务";
 "tasks.runningEmpty" = "没有进行中的任务";
 "tasks.parkedUntil" = "%@ 提醒";
@@ -954,6 +949,8 @@
 "tasks.rename" = "重命名";
 "tasks.renameTitle" = "重命名任务";
 "tasks.section.asked" = "待开始";
+"tasks.toStartEmpty" = "没有待开始的任务";
+"tasks.section.noted" = "你记下的";
 "tasks.done.today" = "今天";
 "tasks.done.yesterday" = "昨天";
 "tasks.done.week" = "最近 7 天";

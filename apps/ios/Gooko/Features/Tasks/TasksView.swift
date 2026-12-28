@@ -104,96 +104,113 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, new replies,
-/// then what waits to be started: what they asked to have noted, and the suggestions. The rest needs nothing from them:
-/// a row each at the end leads to what is running, set aside and done (`TaskShelfView`). Nothing here has a mark, as
-/// all of it asks for them; the line under a title says why, in the color of its `AlertTone` when the task has stopped
-/// on them.
+/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies.
+/// Under a line, always the same four rows, lead to what needs nothing from them now: what is running (`TaskShelfView`),
+/// what waits to be started (`ToStartView`), what is set aside and what is done.
 struct TasksView: View {
     @Bindable var appState: AppState
-    let onOpen: (HomeRoute) -> Void
 
     @State private var desk = TaskDesk()
-    @State private var suggestionDetail: SuggestionInfo?
-    @State private var showAllSuggestions = false
 
     var body: some View {
         let tasks = appState.tasks
         let sections = TaskInbox.sections(tasks)
-        let asked = appState.suggestions.filter { $0.asked == true }
-        let suggested = appState.suggestions.filter { $0.asked != true }
-        let shownSuggestions = showAllSuggestions ? suggested : Array(suggested.prefix(TaskInbox.suggestionsShown))
-        // What is done is always there to go to: its page asks for all of it, the list has only the last days'.
-        let shelves = TaskInbox.Shelf.allCases.map { ($0, TaskInbox.on($0, tasks).count) }
-            .filter { $0.0 == .done || $0.1 > 0 }
 
         List {
             ForEach(sections, id: \.zone) { section in
                 Section {
                     TaskRows(
-                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
-                        onOpen: onOpen)
+                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false)
                 } header: {
-                    // Only where there is more than one kind of thing to tell apart.
-                    if sections.count > 1 || !appState.suggestions.isEmpty {
-                        gookoListHeader(TaskText.zoneTitle(section.zone))
-                    }
+                    gookoListHeader(TaskText.zoneTitle(section.zone))
                 }
                 .listSectionSeparator(.hidden)
             }
-            if sections.isEmpty && appState.suggestions.isEmpty {
-                // A row, not over the list: what is running or set aside is still there to go to.
-                ContentUnavailableView {
-                    Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
-                } description: {
-                    Text(L10n.t("tasks.inboxEmptyHint"))
-                }
-                .listRowSeparator(.hidden)
-            }
-            if !asked.isEmpty {
-                SuggestionsSection(
-                    title: L10n.t("tasks.section.asked"), suggestions: asked, appState: appState, desk: desk,
-                    onDetail: { suggestionDetail = $0 }, onOpen: onOpen)
-            }
-            if !suggested.isEmpty {
-                SuggestionsSection(
-                    title: L10n.t("tasks.section.suggestions"), suggestions: shownSuggestions,
-                    hidden: suggested.count - shownSuggestions.count, appState: appState, desk: desk,
-                    onShowAll: { showAllSuggestions = true }, onDetail: { suggestionDetail = $0 }, onOpen: onOpen)
+            if sections.isEmpty {
+                // A row, not over the list: the four rows are still there to go to.
+                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
+                    .listRowSeparator(.hidden)
             }
             Section {
-                ForEach(shelves, id: \.0) { shelf, count in
-                    NavigationLink(value: HomeRoute.tasks(shelf)) {
-                        HStack(spacing: 8) {
-                            Text(TaskText.shelfTitle(shelf)).font(GookoFont.body)
-                            Spacer(minLength: 4)
-                            // How many were ever done says nothing.
-                            if shelf != .done {
-                                Text(verbatim: "\(count)")
-                                    .font(GookoFont.secondary)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .gookoListRow()
-                }
-            } header: {
-                gookoListHeader(L10n.t("tasks.section.other"))
+                // A row lays its content out sideways, where a divider would stand upright.
+                VStack { Divider() }
+                    .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 10, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .accessibilityHidden(true)
+                shelfRow(.running, count: TaskInbox.running(tasks).count)
+                row(L10n.t("tasks.section.asked"), count: appState.suggestions.count, opens: .toStart)
+                shelfRow(.parked, count: TaskInbox.parked(tasks).count)
+                // How many were ever done says nothing.
+                shelfRow(.done, count: 0)
             }
             .listSectionSeparator(.hidden)
         }
-        .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .gookoList()
         .refreshable { await appState.refresh() }
         .onAppear { appState.showInbox(true) }
         .onDisappear { appState.showInbox(false) }
         .navigationTitle(L10n.t("home.inbox"))
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .navigationBarTitleDisplayMode(.inline)
         .taskDesk(desk, appState: appState)
-        .sheet(item: $suggestionDetail) { suggestion in
+    }
+
+    private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {
+        row(TaskText.shelfTitle(shelf), count: count, opens: .tasks(shelf))
+    }
+
+    private func row(_ title: String, count: Int, opens route: HomeRoute) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(GookoFont.body)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text(verbatim: "\(count)")
+                        .font(GookoFont.secondaryDigits)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .gookoListRow()
+    }
+}
+
+/// What waits to be started, a page behind the inbox: what the person asked to have noted, then what a scheduled task or
+/// an assistant suggests.
+struct ToStartView: View {
+    @Bindable var appState: AppState
+    let onOpen: (HomeRoute) -> Void
+
+    @State private var desk = TaskDesk()
+    @State private var detail: SuggestionInfo?
+
+    var body: some View {
+        let noted = appState.suggestions.filter { $0.asked == true }
+        let suggested = appState.suggestions.filter { $0.asked != true }
+        List {
+            if !noted.isEmpty { section(L10n.t("tasks.section.noted"), noted) }
+            if !suggested.isEmpty { section(L10n.t("tasks.section.suggestions"), suggested) }
+        }
+        .gookoList()
+        .overlay {
+            if appState.suggestions.isEmpty {
+                ContentUnavailableView(L10n.t("tasks.toStartEmpty"), systemImage: "checkmark.circle")
+            }
+        }
+        .refreshable { await appState.refresh() }
+        .navigationTitle(L10n.t("tasks.section.asked"))
+        .navigationBarTitleDisplayMode(.inline)
+        .taskDesk(desk, appState: appState)
+        .sheet(item: $detail) { suggestion in
             SuggestionDetailSheet(appState: appState, opened: suggestion, onOpen: onOpen)
         }
+    }
+
+    private func section(_ title: String, _ suggestions: [SuggestionInfo]) -> some View {
+        SuggestionsSection(
+            title: title, suggestions: suggestions, appState: appState, desk: desk, onDetail: { detail = $0 },
+            onOpen: onOpen)
     }
 }
 
@@ -201,23 +218,21 @@ struct TasksView: View {
 struct TaskShelfView: View {
     @Bindable var appState: AppState
     let shelf: TaskInbox.Shelf
-    let onOpen: (HomeRoute) -> Void
     @State private var desk = TaskDesk()
 
     var body: some View {
         Group {
             if shelf == .done {
-                DoneTasksList(appState: appState, desk: desk, onOpen: onOpen)
+                DoneTasksList(appState: appState, desk: desk)
             } else {
                 let tasks = TaskInbox.on(shelf, appState.tasks)
                 List {
                     TaskRows(
-                        tasks: tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
-                        onOpen: onOpen
+                        tasks: tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false
                     )
                     .listSectionSeparator(.hidden)
                 }
-                .listStyle(.plain)
+                .gookoList()
                 .overlay {
                     if tasks.isEmpty {
                         if shelf == .running {
@@ -231,7 +246,7 @@ struct TaskShelfView: View {
             }
         }
         .navigationTitle(TaskText.shelfTitle(shelf))
-        .toolbarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.inline)
         .taskDesk(desk, appState: appState)
     }
 }
@@ -241,7 +256,6 @@ struct TaskShelfView: View {
 private struct DoneTasksList: View {
     let appState: AppState
     let desk: TaskDesk
-    let onOpen: (HomeRoute) -> Void
 
     @State private var pages: [TaskInfo] = []
     /// Whether there is more to ask for: until the first page has said, there may be.
@@ -258,8 +272,7 @@ private struct DoneTasksList: View {
             ForEach(groups) { group in
                 Section {
                     TaskRows(
-                        tasks: group.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
-                        onOpen: onOpen)
+                        tasks: group.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false)
                 } header: {
                     gookoListHeader(TaskText.span(group.span))
                 }
@@ -280,8 +293,7 @@ private struct DoneTasksList: View {
                 .listRowSeparator(.hidden)
             }
         }
-        .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .gookoList()
         .overlay {
             if groups.isEmpty {
                 if !more {
@@ -359,71 +371,41 @@ extension RowMark {
     }
 }
 
-/// A task in a list, two lines: its title and time, then where it is filed, what there is to say of it and its mark.
+/// A task in a list: its title over one line of what there is to say of it, and its mark. When it was finished shows on
+/// what is done, where that is the order; elsewhere the order says enough.
 struct TaskRow: View {
     let task: TaskInfo
+    /// What there is to say of it, else where it is filed.
     var line = ""
-    /// Its project or assistant, where the list has several.
-    var who: String?
-    /// Whether it has its mark (`RowMarkView`). Without one, words in the second line say that it has stopped on the person.
+    /// Whether every mark shows (`RowMarkView`), or only the one of a task that has stopped on the person: a list of what
+    /// runs, or of new replies, says so once in its heading.
     var marked = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let large = dynamicTypeSize.isAccessibilitySize
-        let second = secondLine
-        let mark = marked ? task.mark : nil
-        VStack(alignment: .leading, spacing: 3) {
-            if large {
-                title.lineLimit(2)
-                time
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    title.lineLimit(1).layoutPriority(1)
-                    Spacer(minLength: 4)
-                    time
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(task.title)
+                    .font(GookoFont.bodyMedium)
+                    .foregroundStyle(task.isDone ? .secondary : .primary)
+                if !line.isEmpty {
+                    Text(line)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if !second.characters.isEmpty || mark != nil {
-                Text(second)
-                    .font(GookoFont.secondary)
+            .lineLimit(large ? 2 : 1)
+            Spacer(minLength: 0)
+            if task.isDone, let at = task.doneAt {
+                RelativeTimeText(millis: at)
+                    .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
-                    .lineLimit(large ? 2 : 1)
-                    .endingIn(mark)
+                    .fixedSize()
             }
+            if let mark = task.mark, marked || mark == .needs { RowMarkView(mark: mark) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-    }
-
-    private var title: some View {
-        Text(task.title)
-            .font(task.isDone ? GookoFont.body : GookoFont.bodyMedium)
-            .foregroundStyle(task.isDone ? .secondary : .primary)
-    }
-
-    /// When it last changed, or was finished.
-    @ViewBuilder
-    private var time: some View {
-        let at = task.isDone ? task.doneAt ?? task.updatedAt : task.updatedAt
-        if at > 0 {
-            RelativeTimeText(millis: at)
-                .font(GookoFont.metaDigits)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    private var secondLine: AttributedString {
-        var parts = [who, line].compactMap { $0 }.filter { !$0.isEmpty }.map { AttributedString($0) }
-        if !marked, task.attention == .blocked {
-            let word = TaskText.word(task, listName: "")
-            if line == word { parts.removeLast() }
-            var stopped = AttributedString(word)
-            stopped.foregroundColor = AlertTone.waiting.ink
-            parts.insert(stopped, at: who?.isEmpty == false ? 1 : 0)
-        }
-        return parts.dropFirst().reduce(parts.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }
     }
 }

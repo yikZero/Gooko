@@ -18,7 +18,7 @@ extension HomeRoute {
     }
 
     /// A tab's stack once its chat is left for another tab (a link to the inbox): the conversations on top go, so coming back
-    /// to the tab shows its list, not the chat with the tab bar hidden again.
+    /// to the tab shows its list.
     static func leavingConversations(_ path: [HomeRoute]) -> [HomeRoute] {
         var path = path
         while case .conversation = path.last { path.removeLast() }

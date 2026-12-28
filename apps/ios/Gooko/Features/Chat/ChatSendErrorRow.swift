@@ -21,10 +21,9 @@ struct ChatSendErrorRow: View {
                 Button(action: onRetry) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
-                            .font(GookoFont.badgeSemibold)
                         Text(L10n.t("common.retry"))
-                            .font(GookoFont.badgeSemibold)
                     }
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)

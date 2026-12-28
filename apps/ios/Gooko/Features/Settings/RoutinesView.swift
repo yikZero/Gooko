@@ -54,7 +54,7 @@ struct RoutinesView: View {
         // What runs next comes first, as the server lists them.
         let all = routines ?? []
         let ended = all.filter { $0.hasEnded }
-        List {
+        GookoForm {
             if let errorMessage {
                 Text(errorMessage)
                     .font(GookoFont.meta)
@@ -68,7 +68,6 @@ struct RoutinesView: View {
             )
             section(ended, header: L10n.t("routines.ended"))
         }
-        .listStyle(.insetGrouped)
         .overlay {
             if routines == nil && errorMessage == nil {
                 ProgressView()
@@ -150,7 +149,7 @@ private struct RoutineDetailView: View {
     private var isRunning: Bool { askedAfter == newestRun || routine.isRunning || runs?.first?.status == "running" }
 
     var body: some View {
-        List {
+        GookoForm {
             Section {
                 if !routine.hasEnded && routine.kind != "manual" {
                     Toggle(
@@ -213,7 +212,6 @@ private struct RoutineDetailView: View {
                 gookoSectionHeader(L10n.t("routines.recentRuns"))
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(routine.name)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -232,16 +230,16 @@ private struct RoutineDetailView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
                 Text(RoutineText.when(run.startedAt))
-                    .font(GookoFont.secondaryDigits)
+                    .font(GookoFont.bodyMedium)
                 Spacer(minLength: 8)
                 Text(count > 1 ? L10n.t("routines.skippedTimes", count) : RoutineText.outcome(run.status))
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(
                         run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
                 Text(summary)
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }

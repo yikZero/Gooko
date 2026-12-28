@@ -55,63 +55,30 @@ struct HomeProjectItem: Identifiable, Equatable {
     }
 }
 
-/// A project row on Home, shaped like an assistant's: a folder badge the size of its avatar, the name, then the task
-/// that most needs the person (its time and its title), and at the end the project's mark.
+/// A project on Home: an icon, its name and its mark. What is in it shows inside.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
     /// The assistant whose list the task it speaks for is on.
     let listName: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: ConversationRow.avatarGap) {
+        HStack(spacing: AssistantRow.avatarGap) {
             // "No project" is not the inbox (a tray): loose things, stacked.
-            Image(systemName: item.isProject ? "folder.fill" : "rectangle.stack.fill")
-                .font(GookoFont.bodyMedium)
+            Image(systemName: item.isProject ? "folder" : "rectangle.stack")
+                .font(GookoFont.body)
+                .imageScale(.large)
                 .foregroundStyle(.secondary)
-                .frame(width: ConversationRow.avatarSize, height: ConversationRow.avatarSize)
-                .background(Color(uiColor: ChatPalette.assistantBubbleFill), in: Circle())
-                .overlay { Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
-                .padding(.top, 2)
+                .frame(width: AssistantRow.avatarSize)
                 .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .center, spacing: 8) {
-                    Text(item.title)
-                        .font(GookoFont.bodySemibold)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 4)
-                    trailing
-                }
-                Text(summary)
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .endingIn(item.mark)
-            }
+            Text(item.title)
+                .font(GookoFont.body)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let mark = item.mark { RowMarkView(mark: mark) }
         }
         .contentShape(Rectangle())
         // The mark is drawn only: what it says, or where the task the row speaks for stands, is said.
         .accessibilityValue(item.mark?.word ?? item.lead.map { TaskText.word($0, listName: listName) } ?? "")
-    }
-
-    /// The task that most needs the person (the list is in that order); with all of it set aside, how many are.
-    private var summary: String {
-        if let lead = item.lead { return lead.title }
-        if !item.parked.isEmpty { return L10n.plural("home.project.parked", count: item.parked.count) }
-        return L10n.t("home.project.empty")
-    }
-
-    /// The time of the task named under it. How many tasks it holds shows inside, not here.
-    @ViewBuilder
-    private var trailing: some View {
-        if let lead = item.lead {
-            RelativeTimeText(millis: lead.updatedAt)
-                .font(GookoFont.metaDigits)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
     }
 }

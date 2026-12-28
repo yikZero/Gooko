@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// Unified iOS typography scale mapped directly onto Apple HIG Dynamic Type text styles (default `.large` metrics):
+/// The type of the iPhone app: four sizes, each an Apple text style that grows with Dynamic Type (points at `.large`), and
+/// three weights. What a text is decides both, the same on every page:
 ///
-/// - `hero`      (`.largeTitle` / 34pt bold)   — Pairing hero display title only
-/// - `code`      (`.title2` / 22pt medium)   — the digits of a pairing code only
-/// - `body`      (`.body` / 17pt)              — primary rows, screen/row titles (semibold), hero CTAs (chat prose uses `.callout` / 16pt in `ChatTypography`)
-/// - `secondary` (`.subheadline` / 15pt)       — subtitles, previews, trailing values, sheet buttons, chat tables (chat code uses 14pt mono in `ChatTypography`)
-/// - `meta`      (`.footnote` / 13pt)          — section headers, footers, timestamps, process steps, inline pills, errors
-/// - `badge`     (`.caption` / 12pt)           — compact pills, tags, and counters only (never prose or dates)
+/// - `bodySemibold` (17)     what a page or a card is about, once at its top; the one button across a page
+/// - `bodyMedium` (17)       a name with a second line under it
+/// - `body` (17)             a row of one line, a field, prose
+/// - `secondary` (15)        the line under a name, the value or count at the end of a row; `secondaryMedium` for a choice,
+///                           `secondarySemibold` for a button in a sheet and a name in a chat's bar
+/// - `meta` (13)             a hint, a footer, an error; `metaDigits` a time; `metaMedium` a section's heading, a small button
+/// - `badge` (12)            a tag, a counter, what stands under a name in a chat's bar; never prose
+///
+/// The bar's titles are the system's own (17 semibold). `hero` (34) and `code` (22) are for pairing only. The chat's own
+/// text is in `ChatTypography`.
 public enum GookoFont {
     // 1. Display (34pt)
     public static let hero = Font.largeTitle.weight(.bold)
@@ -32,7 +37,6 @@ public enum GookoFont {
     // 4. Meta (13pt — `.footnote`)
     public static let meta = Font.footnote
     public static let metaMedium = Font.footnote.weight(.medium)
-    public static let metaSemibold = Font.footnote.weight(.semibold)
     public static let metaMono = Font.footnote.monospaced()
     public static let metaMonoSemibold = Font.footnote.monospaced().weight(.semibold)
     public static let metaDigits = Font.footnote.monospacedDigit()

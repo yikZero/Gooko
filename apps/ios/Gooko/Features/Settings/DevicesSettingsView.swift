@@ -38,7 +38,7 @@ struct DevicesSettingsView: View {
     private var canAct: Bool { appState.connectionStatus == .connected && !busy }
 
     var body: some View {
-        List {
+        GookoForm {
             if let errorText {
                 Section {
                     Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
@@ -69,7 +69,6 @@ struct DevicesSettingsView: View {
                 .disabled(appState.connectionStatus != .connected)
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("devices.title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -128,7 +127,7 @@ struct DevicesSettingsView: View {
                         .truncationMode(.middle)
                     if device.id == selfId {
                         Text(L10n.t("settings.thisDevice"))
-                            .font(GookoFont.meta)
+                            .font(GookoFont.secondary)
                             .foregroundStyle(.secondary)
                             .fixedSize()
                     }
@@ -139,7 +138,7 @@ struct DevicesSettingsView: View {
                     }
                     Text(status(device))
                 }
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)

@@ -11,7 +11,7 @@ struct ComputerSettingsView: View {
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
-        List {
+        GookoForm {
             Section {
                 valueRow(
                     L10n.t("settings.connection.status"), appState.connectionStatus.displayLabel,
@@ -57,7 +57,6 @@ struct ComputerSettingsView: View {
                 .font(GookoFont.body)
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(ConnectionSettingsView.computerName(appState))
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
@@ -104,7 +103,7 @@ private struct CandidateURLsView: View {
     @State private var urlError: String?
 
     var body: some View {
-        List {
+        GookoForm {
             if let pairing = appState.pairing {
                 Section {
                     ForEach(pairing.urls, id: \.self) { url in
@@ -116,13 +115,13 @@ private struct CandidateURLsView: View {
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Text(PairingLinkParser.routeKind(for: url).displayName)
-                                    .font(GookoFont.meta)
+                                    .font(GookoFont.secondary)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if url == appState.activeURL {
                                 Image(systemName: "checkmark")
-                                    .font(GookoFont.metaSemibold)
+                                    .font(GookoFont.bodyMedium)
                                     .foregroundStyle(.primary)
                             }
                         }
@@ -170,7 +169,6 @@ private struct CandidateURLsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("settings.candidateUrls"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -180,7 +178,7 @@ private struct DiagnosticsLogView: View {
     let logs: [ConnectionLogEntry]
 
     var body: some View {
-        List {
+        GookoForm {
             if logs.isEmpty {
                 ContentUnavailableView(L10n.t("settings.logs.empty"), systemImage: "doc.text")
             } else {
@@ -198,7 +196,6 @@ private struct DiagnosticsLogView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("settings.diagnosticsLogs"))
         .navigationBarTitleDisplayMode(.inline)
     }

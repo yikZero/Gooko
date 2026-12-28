@@ -202,7 +202,7 @@ struct ChatHistorySheet: View {
                 }
             }
             .buttonStyle(.plain)
-            .gookoListRow(separatorFrom: ChatHistoryItemRow<EmptyView>.textInset)
+            .gookoListRow()
             .contextMenu {
                 let actions = HostFileActions(appState: appState, presenter: { UIViewController.topMost })
                 Button {
@@ -219,7 +219,7 @@ struct ChatHistorySheet: View {
             }
         case .link(let link):
             ChatHistoryLinkRow(link: link, timestampMs: record.timestampMs)
-                .gookoListRow(separatorFrom: ChatHistoryItemRow<EmptyView>.textInset)
+                .gookoListRow()
                 .contextMenu {
                     Button {
                         UIPasteboard.general.string = link.url

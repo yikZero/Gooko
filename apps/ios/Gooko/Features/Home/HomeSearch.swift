@@ -1,457 +1,236 @@
 import SwiftUI
 
-// Search on the home screen, after Cursor's: picked up where the owner left off (the recent sessions before anything
-// is typed), filtered first by project, and the kind of result (messages, links, PR, files) a quieter second choice.
-// Conversations found look like the rows of the lists they come from.
-
-enum HomeSearchScope: String, CaseIterable, Identifiable {
-    case all
-    case sessions
-    case work
-    case links
-    case files
-    case messages
+/// The kinds of things a search finds, in the order their groups show.
+enum HomeSearchKind: String, CaseIterable, Identifiable {
+    case tasks, assistants, messages, work, links, files
 
     var id: String { rawValue }
 
-    var label: String {
+    var title: String {
         switch self {
-        case .all: L10n.t("common.all")
-        case .sessions: L10n.t("tasks.title")
-        case .work: "PR & JIRA"
+        case .tasks: L10n.t("tasks.title")
+        case .assistants: L10n.t("home.section.assistants")
+        case .messages: L10n.t("common.messages")
+        case .work: L10n.t("search.kind.work")
         case .links: L10n.t("common.links")
         case .files: L10n.t("common.files")
-        case .messages: L10n.t("common.messages")
         }
     }
 
-    /// "All" is sessions, PRs and issues, links and files; messages only when asked for.
-    var kinds: [String] {
+    /// What the host calls it (`src/search.ts`).
+    var hostKinds: [String] {
         switch self {
-        case .all: ["conversation", "pr", "ticket", "link", "file"]
-        case .sessions: ["conversation"]
+        case .tasks, .assistants: ["conversation"]
+        case .messages: ["message"]
         case .work: ["pr", "ticket"]
         case .links: ["link"]
         case .files: ["file"]
-        case .messages: ["message"]
+        }
+    }
+
+    static var allHostKinds: [String] {
+        allCases.filter { $0 != .assistants }.flatMap(\.hostKinds)
+    }
+
+    /// How many of a kind show beside the others.
+    static let shownPerKind = 3
+
+    struct Group: Identifiable, Equatable {
+        let kind: HomeSearchKind
+        let hits: [HomeSearchHit]
+        /// There are more of them than shown.
+        let hasMore: Bool
+        var id: String { kind.id }
+    }
+
+    /// What was found, by kind: the first few of each, or all of the one asked for.
+    static func groups(_ response: SearchResponse, only: HomeSearchKind? = nil) -> [Group] {
+        (only.map { [$0] } ?? allCases).compactMap { kind in
+            let hits = kind.hits(response)
+            guard !hits.isEmpty else { return nil }
+            let shown = only == nil ? Array(hits.prefix(shownPerKind)) : hits
+            return Group(kind: kind, hits: shown, hasMore: shown.count < hits.count)
+        }
+    }
+
+    private func hits(_ response: SearchResponse) -> [HomeSearchHit] {
+        switch self {
+        case .tasks: response.conversations.filter { $0.kind == "session" }.map(HomeSearchHit.conversation)
+        case .assistants: response.conversations.filter { $0.kind != "session" }.map(HomeSearchHit.conversation)
+        case .messages: response.messages.map(HomeSearchHit.message)
+        case .work, .links, .files:
+            response.entities.filter { hostKinds.contains($0.kind) }.map(HomeSearchHit.entity)
         }
     }
 }
 
-/// The project chips (all + each project) and, at their end, the kind-of-result menu.
-struct HomeSearchFilterBar: View {
-    let projects: [ProjectInfo]
-    @Binding var project: String?
-    @Binding var scope: HomeSearchScope
-    let isLoading: Bool
-    let isOffline: Bool
-    let indexing: SearchIndexingProgress?
+enum HomeSearchHit: Identifiable, Equatable {
+    case conversation(SearchConversationHit)
+    case entity(SearchEntityHit)
+    case message(SearchMessageHit)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip(L10n.t("common.all"), active: project == nil) { project = nil }
-                        ForEach(projects) { item in
-                            chip(item.title, active: project == item.id) { project = item.id }
-                        }
-                    }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 4)
-                }
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
-                } else if isOffline {
-                    Text(L10n.t("common.offline"))
-                        .font(GookoFont.badgeMedium)
-                        .foregroundStyle(.secondary)
-                }
-                Menu {
-                    Picker(L10n.t("common.type"), selection: $scope) {
-                        ForEach(HomeSearchScope.allCases) { item in
-                            Text(item.label).tag(item)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(scope == .all ? L10n.t("common.type") : scope.label)
-                        Image(systemName: "chevron.down")
-                            .font(GookoFont.badgeSemibold)
-                    }
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(scope == .all ? .secondary : .primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                }
-                .padding(.trailing, 8)
-            }
-
-            if let indexing {
-                Text(L10n.t("search.indexing", indexing.done, indexing.total))
-                    .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-            }
+    var id: String {
+        switch self {
+        case .conversation(let hit): "conversation:\(hit.id)"
+        case .entity(let hit): "entity:\(hit.id)"
+        case .message(let hit): "message:\(hit.id)"
         }
     }
 
-    private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(GookoFont.secondaryMedium)
-                .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
-                .padding(.horizontal, 13)
-                .frame(minHeight: 34)
-                .background(active ? Color.primary : Color(.secondarySystemFill), in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+    /// The conversation it is in, at the place it was said.
+    var route: HomeRoute {
+        switch self {
+        case .conversation(let hit): .conversation(hit.id, title: hit.title)
+        case .entity(let hit):
+            .conversation(hit.conversationId, jumpSeq: hit.seq > 0 ? hit.seq : nil, title: hit.conversationTitle)
+        case .message(let hit): .conversation(hit.conversationId, jumpSeq: hit.seq, title: hit.conversationTitle)
         }
-        .buttonStyle(.plain)
     }
 }
 
-/// What the search shows: the recent sessions while nothing is typed, else what the host found.
+/// The groups of what was found.
 struct HomeSearchResults: View {
     let appState: AppState
     let query: String
-    let project: String?
-    let scope: HomeSearchScope
-    let response: SearchResponse
-    let onOpen: (HomeRoute) -> Void
+    let groups: [HomeSearchKind.Group]
     @Environment(\.openURL) private var openURL
 
-    /// Tasks by last activity, of the picked project (or all, then each says its project).
-    nonisolated static func recentSessions(_ conversations: [ConversationInfo], project: String?) -> [ConversationInfo]
-    {
+    /// The tasks and assistants last active.
+    nonisolated static func recent(_ conversations: [ConversationInfo]) -> [ConversationInfo] {
         Array(
             conversations
-                .filter { $0.kind == "session" && $0.setup != "archived" && (project == nil || $0.project == project) }
+                .filter { ["session", "assistant", "main"].contains($0.kind) && $0.setup != "archived" }
                 .sorted { $0.updatedAt > $1.updatedAt }
-                .prefix(15)
+                .prefix(12)
         )
     }
 
     var body: some View {
-        if query.isEmpty && (scope == .all || scope == .sessions) {
-            let recent = Self.recentSessions(appState.conversations, project: project)
-            if !recent.isEmpty {
-                Section {
-                    ForEach(recent) { conversationLink(id: $0.id, title: $0.title, live: $0, hit: nil) }
-                } header: {
-                    header(L10n.t("common.recent"))
-                }
-                .listSectionSeparator(.hidden)
-            }
-        } else {
-            results
-        }
-    }
-
-    @ViewBuilder
-    private var results: some View {
-        let workEntities = response.entities.filter { $0.kind == "pr" || $0.kind == "ticket" }
-        let linkEntities = response.entities.filter { $0.kind == "link" }
-        let fileEntities = response.entities.filter { $0.kind == "file" }
-
-        let taskHits = response.conversations.filter { $0.kind == "session" }
-        if (scope == .all || scope == .sessions) && !taskHits.isEmpty {
+        ForEach(groups) { group in
             Section {
-                ForEach(taskHits) { hit in
-                    let live = appState.conversations.first { $0.id == hit.id }
-                    conversationLink(id: hit.id, title: hit.title, live: live, hit: hit)
-                }
-            } header: {
-                header(L10n.t("tasks.title"))
-            }
-            .listSectionSeparator(.hidden)
-        }
-        entitySection("PR & JIRA", workEntities)
-        entitySection(L10n.t("common.links"), linkEntities)
-        entitySection(L10n.t("common.files"), fileEntities)
-        if !response.messages.isEmpty {
-            Section {
-                ForEach(response.messages) { hit in
-                    NavigationLink(
-                        value: HomeRoute.conversation(
-                            hit.conversationId, jumpSeq: hit.seq, title: hit.conversationTitle)
-                    ) {
-                        SearchMessageHitRow(
-                            hit: hit,
-                            isDone: isDone(hit.conversationId, kind: hit.conversationKind, archived: hit.archived))
+                ForEach(group.hits) { row($0) }
+                if group.hasMore {
+                    NavigationLink(value: HomeRoute.search(HomeSearch(query: query, kind: group.kind))) {
+                        Text(L10n.t("common.showAll"))
+                            .font(GookoFont.secondary)
+                            .foregroundStyle(.secondary)
                     }
-                    .navigationLinkIndicatorVisibility(.hidden)
                     .gookoListRow()
                 }
             } header: {
-                header(L10n.t("common.messages"))
+                gookoListHeader(group.kind.title)
             }
             .listSectionSeparator(.hidden)
         }
-    }
-
-    /// A conversation as its list shows it (one in the list), or the found record (a task finished a while ago).
-    private func conversationLink(
-        id: String, title: String, live: ConversationInfo?, hit: SearchConversationHit?
-    ) -> some View {
-        NavigationLink(value: HomeRoute.conversation(id, title: title)) {
-            if let live {
-                ConversationRow(
-                    conversation: live,
-                    projectBadgeTitle: project == nil ? projectTitle(live.project) : nil,
-                    draftPreview: appState.draftStore.draftPreview(for: live.id),
-                    task: appState.tasks.first { $0.id == live.id }
-                )
-            } else if let hit {
-                SearchConversationHitRow(hit: hit, projectTitle: projectTitle(hit.project))
-            }
-        }
-        .navigationLinkIndicatorVisibility(.hidden)
-        .gookoListRow(separatorFrom: live != nil ? 0 : 42)
     }
 
     @ViewBuilder
-    private func entitySection(_ title: String, _ entities: [SearchEntityHit]) -> some View {
-        if !entities.isEmpty {
-            Section {
-                ForEach(entities) { entityRow($0) }
-            } header: {
-                header(title)
+    private func row(_ hit: HomeSearchHit) -> some View {
+        NavigationLink(value: hit.route) {
+            switch hit {
+            case .conversation(let found):
+                // Called what its list calls it now.
+                let live = appState.conversations.first { $0.id == found.id }
+                SearchHitRow(
+                    title: AttributedString(live?.title ?? found.title),
+                    line: projectTitle(live?.project ?? found.project) ?? live?.preview ?? found.preview,
+                    at: live?.updatedAt ?? found.updatedAt)
+            case .message(let found):
+                SearchHitRow(
+                    title: HighlightedSnippet.text(found.snippet, highlights: found.highlights),
+                    line: found.conversationTitle, at: found.timestampMs, titleLines: 2)
+            case .entity(let found):
+                SearchHitRow(
+                    title: AttributedString(found.title), line: found.subtitle ?? found.conversationTitle,
+                    at: found.timestampMs, url: found.url.flatMap(URL.init(string:)))
             }
-            .listSectionSeparator(.hidden)
         }
+        .contextMenu {
+            if case .entity(let found) = hit { menu(found) }
+        }
+        .gookoListRow()
     }
 
-    private func entityRow(_ entity: SearchEntityHit) -> some View {
-        let route = HomeRoute.conversation(
-            entity.conversationId,
-            jumpSeq: entity.seq > 0 ? entity.seq : nil,
-            title: entity.conversationTitle
-        )
-        return HStack(spacing: 8) {
-            NavigationLink(value: route) {
-                SearchEntityHitRow(
-                    entity: entity,
-                    isDone: isDone(entity.conversationId, kind: entity.conversationKind, archived: entity.archived))
-            }
-            .navigationLinkIndicatorVisibility(.hidden)
-
-            if let urlStr = entity.url, let url = URL(string: urlStr) {
-                Button {
-                    openURL(url)
-                } label: {
-                    Image(systemName: "arrow.up.right.square")
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(L10n.t("search.openInBrowser"))
-            }
-        }
-        .gookoListRow(separatorFrom: 42)
-        .contextMenu {
-            if let urlStr = entity.url, let url = URL(string: urlStr) {
-                Button {
-                    UIPasteboard.general.string = urlStr
-                } label: {
-                    Label(L10n.t("search.copyLink"), systemImage: "doc.on.doc")
-                }
-                Button {
-                    openURL(url)
-                } label: {
-                    Label(L10n.t("search.openInBrowser"), systemImage: "safari")
-                }
-            } else {
-                Button {
-                    UIPasteboard.general.string = entity.key
-                } label: {
-                    Label(
-                        entity.kind == "file" ? L10n.t("search.copyPath") : L10n.t("search.copyId"),
-                        systemImage: "doc.on.doc")
-                }
+    @ViewBuilder
+    private func menu(_ entity: SearchEntityHit) -> some View {
+        if let link = entity.url, let url = URL(string: link) {
+            Button {
+                UIPasteboard.general.string = link
+            } label: {
+                Label(L10n.t("search.copyLink"), systemImage: "doc.on.doc")
             }
             Button {
-                onOpen(route)
+                openURL(url)
             } label: {
-                Label(L10n.t("search.jumpToMessage"), systemImage: "bubble.left")
+                Label(L10n.t("search.openInBrowser"), systemImage: "safari")
+            }
+        } else {
+            Button {
+                UIPasteboard.general.string = entity.key
+            } label: {
+                Label(
+                    entity.kind == "file" ? L10n.t("search.copyPath") : L10n.t("search.copyId"),
+                    systemImage: "doc.on.doc")
             }
         }
-    }
-
-    /// A finished task: its folder was put away, or it is in the list and says so.
-    private func isDone(_ id: String, kind: String, archived: Bool) -> Bool {
-        kind == "session" && (archived || appState.conversations.first { $0.id == id }?.doneAt != nil)
     }
 
     private func projectTitle(_ id: String?) -> String? {
         guard let id else { return nil }
         return appState.projects.first { $0.id == id }?.title
     }
-
-    private func header(_ title: String) -> some View {
-        gookoListHeader(title)
-    }
 }
 
-struct SearchConversationHitRow: View {
-    let hit: SearchConversationHit
-    let projectTitle: String?
+/// Anything found, set the same whatever its kind: what it is called and when, over one line of where it is from.
+struct SearchHitRow: View {
+    let title: AttributedString
+    let line: String?
+    let at: Double
+    /// Two for words someone said, which are no name.
+    var titleLines = 1
+    /// A page on the web, which a button at the end of the second line opens.
+    var url: URL?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: hit.kind == "main" || hit.kind == "assistant" ? "sparkles" : "bubble.left")
-                .font(GookoFont.secondaryMedium)
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 30)
-                .background(Color(.secondarySystemFill), in: Circle())
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(hit.title)
-                        .font(GookoFont.bodyMedium)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if hit.archived {
-                        Text(L10n.t("tasks.reason.done"))
-                            .font(GookoFont.badgeMedium)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                    }
-                }
-                let sub = [projectTitle, hit.branch, hit.preview].compactMap { $0?.isEmpty == false ? $0 : nil }
-                    .joined(separator: " / ")
-                if !sub.isEmpty {
-                    Text(sub)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            RelativeTimeText(millis: hit.updatedAt)
-                .font(GookoFont.metaDigits)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-struct SearchEntityHitRow: View {
-    let entity: SearchEntityHit
-    /// Found in a finished task.
-    let isDone: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color(.secondarySystemFill))
-                    .frame(width: 30, height: 30)
-                if let brand = ChatLinkIcon.fromServerKind(entity.iconKind) {
-                    ChatLinkBrandView(icon: brand, size: 16)
-                } else {
-                    Image(systemName: fallbackSystemImage)
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(entity.title)
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if let tone = entity.prTone {
-                        Text(tone.label)
-                            .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(tone.color)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                    } else if isDone {
-                        Text(L10n.t("tasks.reason.done"))
-                            .font(GookoFont.badge)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                    } else if entity.count > 1 {
-                        Text("×\(entity.count)")
-                            .font(GookoFont.badgeDigits)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                let meta = [entity.subtitle, entity.conversationTitle].compactMap { $0?.isEmpty == false ? $0 : nil }
-                    .joined(separator: " / ")
-                HStack(spacing: 4) {
-                    Text(meta)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    RelativeTimeText(millis: entity.timestampMs)
-                        .font(GookoFont.metaDigits)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var fallbackSystemImage: String {
-        switch entity.kind {
-        case "pr": return "arrow.triangle.pull"
-        case "ticket": return "ticket"
-        case "file": return "doc"
-        default: return "link"
-        }
-    }
-}
-
-struct SearchMessageHitRow: View {
-    let hit: SearchMessageHit
-    /// Found in a finished task.
-    let isDone: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text(hit.conversationTitle)
-                    .font(GookoFont.metaSemibold)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if isDone {
-                    Text(L10n.t("tasks.reason.done"))
-                        .font(GookoFont.badge)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                }
-                Text(roleLabel)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(titleLines == 1 ? GookoFont.bodyMedium : GookoFont.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(titleLines)
+                    .multilineTextAlignment(.leading)
+                    .layoutPriority(1)
                 Spacer(minLength: 4)
-                RelativeTimeText(millis: hit.timestampMs)
+                RelativeTimeText(millis: at)
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
+                    .fixedSize()
             }
-            Text(HighlightedSnippet.text(hit.snippet, highlights: hit.highlights))
-                .font(GookoFont.secondary)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-        }
-    }
-
-    private var roleLabel: String {
-        switch hit.role {
-        case "user": L10n.t("common.you")
-        case "assistant": L10n.t("common.assistant")
-        case "tool": L10n.t("common.tool")
-        default: L10n.t("common.notice")
+            HStack(spacing: 8) {
+                if let line, !line.isEmpty {
+                    Text(line)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let url {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Image(systemName: "arrow.up.right")
+                            .font(GookoFont.metaMedium)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    // The room for the finger does not make the row taller.
+                    .padding(.vertical, -14)
+                    .accessibilityLabel(L10n.t("search.openInBrowser"))
+                }
+            }
         }
     }
 }
@@ -470,7 +249,8 @@ enum HighlightedSnippet {
                 let lower = AttributedString.Index(stringRange.lowerBound, within: attr),
                 let upper = AttributedString.Index(stringRange.upperBound, within: attr)
             else { continue }
-            attr[lower..<upper].font = GookoFont.secondarySemibold
+            // Heavier than the words around it, in whatever size they are set.
+            attr[lower..<upper].inlinePresentationIntent = .stronglyEmphasized
             attr[lower..<upper].backgroundColor = Color.primary.opacity(0.12)
         }
         return attr

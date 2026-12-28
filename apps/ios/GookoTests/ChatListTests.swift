@@ -1136,11 +1136,13 @@ struct ChatListTests {
     }
 
     @Test(
-        "Search shows the recent sessions before anything is typed: newest first, of the picked project, none archived")
+        "Search shows the tasks and assistants last active before anything is typed: newest first, none archived")
     func recentSessionsForSearch() {
-        func session(_ id: String, project: String, setup: String = "ready", updatedAt: Double) -> ConversationInfo {
+        func session(
+            _ id: String, kind: String = "session", project: String, setup: String = "ready", updatedAt: Double
+        ) -> ConversationInfo {
             ConversationInfo(
-                id: id, kind: "session", title: id, cwd: "/tmp", project: project, branch: nil,
+                id: id, kind: kind, title: id, cwd: "/tmp", project: project, branch: nil,
                 origin: "owner", setup: setup, setupStage: nil, error: nil, running: false, createdAt: 0,
                 extraDirs: [], workspaces: nil, model: nil, unread: false, unsentMessage: nil, updatedAt: updatedAt,
                 preview: nil, lastClientDeviceId: nil, pr: nil
@@ -1149,9 +1151,9 @@ struct ChatListTests {
         let all = [
             session("a", project: "p1", updatedAt: 100), session("b", project: "p2", updatedAt: 300),
             session("c", project: "p1", updatedAt: 200), session("d", project: "p1", setup: "archived", updatedAt: 400),
+            session("pip", kind: "assistant", project: "", updatedAt: 250),
         ]
-        #expect(HomeSearchResults.recentSessions(all, project: nil).map(\.id) == ["b", "c", "a"])
-        #expect(HomeSearchResults.recentSessions(all, project: "p1").map(\.id) == ["c", "a"])
+        #expect(HomeSearchResults.recent(all).map(\.id) == ["b", "pip", "c", "a"])
     }
 
     @MainActor

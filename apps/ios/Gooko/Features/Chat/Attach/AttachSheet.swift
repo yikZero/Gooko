@@ -238,7 +238,7 @@ struct AttachSheet: View {
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                 Text(L10n.t(refused ? "attach.openSettings" : "attach.allowAccess"))
-                    .font(GookoFont.metaSemibold)
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
                     .padding(.horizontal, 14)
                     .frame(minHeight: GookoButton.pillMinHeight)

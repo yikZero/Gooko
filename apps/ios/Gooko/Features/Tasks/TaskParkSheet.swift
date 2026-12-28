@@ -22,7 +22,7 @@ struct TaskParkSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GookoForm {
                 Section {
                     TextField(L10n.t("tasks.parkNote"), text: $note)
                         .font(GookoFont.body)
@@ -67,7 +67,6 @@ struct TaskParkSheet: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle(L10n.t("tasks.parkTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

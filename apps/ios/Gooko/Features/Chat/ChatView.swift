@@ -47,6 +47,8 @@ public struct ChatView: View {
     @State private var isSendingContinue = false
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
+    /// The search was asked for in the details: it opens when they are away.
+    @State private var searchAfterDetail = false
     @State private var showDecisionSheet = false
     @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
@@ -304,7 +306,7 @@ public struct ChatView: View {
                                 Image(systemName: "arrow.down")
                                     .font(GookoFont.badgeSemibold)
                                 Text(L10n.t("chat.jumpLatest"))
-                                    .font(GookoFont.metaSemibold)
+                                    .font(GookoFont.metaMedium)
                             }
                             .padding(.horizontal, 14)
                             .frame(height: 34)
@@ -380,10 +382,9 @@ public struct ChatView: View {
                                 } label: {
                                     HStack(spacing: 4) {
                                         Image(systemName: "arrow.clockwise")
-                                            .font(GookoFont.badgeSemibold)
                                         Text(L10n.t("common.retry"))
-                                            .font(GookoFont.badgeSemibold)
                                     }
+                                    .font(GookoFont.metaMedium)
                                     .foregroundStyle(.primary)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
@@ -481,7 +482,7 @@ public struct ChatView: View {
                                     .font(GookoFont.secondaryMedium)
                                     .foregroundStyle(.secondary)
                                 Text(batch.questions.first?.header ?? L10n.t("chat.decisionPending"))
-                                    .font(GookoFont.metaSemibold)
+                                    .font(GookoFont.metaMedium)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
@@ -629,21 +630,38 @@ public struct ChatView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: openHistory) {
-                        // Quieter than Back: it is there on every chat and seldom needed.
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+                    // Quieter than Back: it is there on every chat and seldom needed.
+                    if conversationInfo?.kind == "session" {
+                        // Its search is in there.
+                        Button {
+                            isInputFocused = false
+                            showSessionDetail = true
+                        } label: {
+                            Text(L10n.t("session.detail.open")).foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                    } else {
+                        Button(action: openHistory) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                        .accessibilityLabel(L10n.t("chat.history.title"))
                     }
-                    .accessibilityLabel(L10n.t("chat.history.title"))
                 }
             }
-            .sheet(isPresented: $showSessionDetail) {
+            .sheet(
+                isPresented: $showSessionDetail,
+                onDismiss: {
+                    if searchAfterDetail { openHistory() }
+                    searchAfterDetail = false
+                }
+            ) {
                 if let info = conversationInfo {
                     SessionDetailSheet(
                         appState: appState,
                         conversation: info,
                         onSendPrompt: { prompt in
                             Task { await sendQuickPrompt(prompt) }
-                        }
+                        },
+                        onSearch: { searchAfterDetail = true }
                     )
                 }
             }
@@ -792,7 +810,7 @@ public struct ChatView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
-                    .font(GookoFont.metaSemibold)
+                    .font(GookoFont.metaMedium)
                     .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
                 if !isReadOnly {

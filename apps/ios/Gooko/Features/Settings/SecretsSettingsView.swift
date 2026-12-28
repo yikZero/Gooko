@@ -18,7 +18,7 @@ public struct SecretsSettingsView: View {
     }
 
     public var body: some View {
-        List {
+        GookoForm {
             if let errorMessage {
                 Section {
                     Text(errorMessage)
@@ -32,7 +32,6 @@ public struct SecretsSettingsView: View {
             }
             permanentSection
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(L10n.t("secrets.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -129,7 +128,7 @@ public struct SecretsSettingsView: View {
                                     .fixedSize()
                             }
                             Text(item.conversationTitle ?? item.conversationId)
-                                .font(GookoFont.meta)
+                                .font(GookoFont.secondary)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
