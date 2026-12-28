@@ -146,7 +146,8 @@ export interface RpcContracts {
     params: ById & { readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] };
     result: QueueChange;
   };
-  "conversations.queue.delete": { params: ById & { readonly itemId: string }; result: QueueChange };
+  /** `giveBack`: it is `unsent` until this device, which puts it where messages are written, dismisses it there. */
+  "conversations.queue.delete": { params: ById & { readonly itemId: string; readonly giveBack?: boolean }; result: QueueChange };
   "conversations.queue.reorder": { params: ById & { readonly itemIds: readonly string[] }; result: QueueChange };
   /** Into the turn that runs, now. */
   "conversations.queue.sendNow": { params: ById & { readonly itemId: string }; result: QueueChange };

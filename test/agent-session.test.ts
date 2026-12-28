@@ -711,15 +711,21 @@ test("a message that waited when the last process died is sent now as any other"
   assert.deepEqual(lab.said().slice(-2), ["user: later", "assistant: ok"]);
 });
 
-test("a message taken back once the answer has given way does not end the work", async () => {
-  const lab = await agentLab({
-    replies: [{ hangs: true, soFar: [thought] }],
-    extension: (pi) => pi.on("message_end", async ({ message }) => void (message.role === "assistant" && (await lab.session.clearQueue()))),
-  });
-  const { over } = lab.send("go");
-  await until(() => lab.requests.length === 1);
-  await lab.send("wait", now("wait")).became;
-  await over;
-  assert.match(texts(lab.requests[1]).at(-1)![1]!, /taken back/);
-  assert.equal(lab.said().at(-1), "assistant: ok");
+test("a message taken back once the answer has given way does not end the work, but a Stop that empties the queue does", async () => {
+  for (const stops of [false, true]) {
+    const takeBack = () => (stops ? lab.session.clearQueue() : lab.session.arrangeQueue([]));
+    const lab = await agentLab({
+      replies: [{ hangs: true, soFar: [thought] }],
+      extension: (pi) => pi.on("message_end", async ({ message }) => void (message.role === "assistant" && (await takeBack()))),
+    });
+    const { over } = lab.send("go");
+    await until(() => lab.requests.length === 1);
+    await lab.send("wait", now("wait")).became;
+    await over;
+    if (stops) assert.equal(lab.requests.length, 1);
+    else {
+      assert.match(texts(lab.requests[1]).at(-1)![1]!, /taken back/);
+      assert.equal(lab.said().at(-1), "assistant: ok");
+    }
+  }
 });

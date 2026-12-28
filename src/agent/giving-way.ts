@@ -1,7 +1,7 @@
 // An answer that gives way to what its person wrote meanwhile (I4 in docs/guardrails/waiting-messages.md). What it has
 // said stays, up to the end of a sentence, with the thought before it; a thought or tool call still being made is dropped.
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { nextFence } from "../shared/markdown-fences.ts";
+import { openFence } from "../shared/markdown-fences.ts";
 
 /** The mark on an answer that gave way. */
 const GAVE_WAY = "gave_way";
@@ -81,7 +81,7 @@ export function withoutThoughts(message: Message): Message {
   return { ...message, content: message.content.filter((part) => part.type !== "thinking") };
 }
 
-const isInCode = (text: string) => text.split("\n").reduce<string | undefined>((open, line) => nextFence(open, line), undefined) !== undefined;
+const isInCode = (text: string) => openFence(undefined, text) !== undefined;
 
 /** Where the sentence that `text` was in at `from` ends; in code and tables, the line. */
 function endOfSentence(text: string, from: number): number | undefined {

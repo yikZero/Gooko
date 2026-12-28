@@ -3,7 +3,7 @@
 import { type EntryDraft, type Harness, LiveDoc, type LiveState, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
 import { CODEMODE } from "./durable-tools.ts";
-import { inputDraft } from "./notes.ts";
+import { inputDraft, noteOf } from "./notes.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
 
 export const CUT_OFF = "Cut off: the process ended while this ran. It is not known how far it came.";
@@ -56,14 +56,10 @@ export function cutOffResults(messages: readonly AgentMessage[]): EntryDraft[] {
   });
 }
 
+const goOn = (content: string) => noteOf({ customType: "gooko-go-on", content, display: false });
+
 /** What the model reads when its answer gave way to a message that was withdrawn before it got it. */
-export const takenBackNote = (): CustomMessage => ({
-  role: "custom",
-  customType: "gooko-go-on",
-  content: "[Gooko] Your answer was cut short for a message that your person has taken back. Go on from where you were.",
-  display: false,
-  timestamp: Date.now(),
-});
+export const takenBackNote = () => goOn("[Gooko] Your answer was cut short for a message that your person has taken back. Go on from where you were.");
 
 /** What the model reads before it goes on, for the `time`th time in this turn. */
 export function goOnNote(time: number): CustomMessage {
@@ -72,5 +68,5 @@ export function goOnNote(time: number): CustomMessage {
     "Whatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it.",
     ...(time > 1 ? [`This has now happened ${time} times in this turn. If the same step was running each time, do it another way.`] : []),
   ];
-  return { role: "custom", customType: "gooko-go-on", content: lines.join("\n"), display: false, timestamp: Date.now() };
+  return goOn(lines.join("\n"));
 }

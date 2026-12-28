@@ -24,6 +24,7 @@ import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPl
 import { type CompactOptionsGiven, Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS } from "./core.ts";
 import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript, takenBackNote } from "./cut-off.ts";
+import { gaveWay } from "./giving-way.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import type { ToolChoice } from "./loadout.ts";
@@ -209,7 +210,7 @@ export class Session {
     return this.#queue.places;
   }
 
-  /** Whether somebody wrote something that the model is to read at its next step. */
+  /** Whether somebody wrote something that the model is to read at its next step, or behind a `/compact` that waits for it. */
   get isSteered(): boolean {
     return this.#queue.items.some((item) => item.mode === "steer" && !("custom" in item) && !compactionIn(item));
   }
@@ -645,12 +646,12 @@ export class Session {
         await this.#beforeNextRequest();
         return "continue";
       }
-      const { gaveWay } = this.#answers;
-      const queued = await this.#reading.take(gaveWay ? ["steer"] : ["steer", "followUp"], () => this.#beforeNextRequest());
+      const madeWay = gaveWay(answer);
+      const queued = await this.#reading.take(madeWay ? ["steer"] : ["steer", "followUp"], () => this.#beforeNextRequest());
       if (queued) return queued;
       if (goOn) return "continue";
-      // Its person took the message back after the answer had made way for it.
-      if (gaveWay && !this.#stopped) return customInput(takenBackNote());
+      // Its person took the message back after the answer had made way for it. A Stop empties the queue before it stops.
+      if (madeWay && !this.#stopped && !this.#queue.isCleared) return customInput(takenBackNote());
     }
     this.#ended(false);
     if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);

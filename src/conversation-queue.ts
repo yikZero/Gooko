@@ -58,7 +58,8 @@ export interface TrackedQueuedItem {
 }
 
 export type QueueMutation =
-  | { readonly action: "delete"; readonly itemId: string }
+  /** `giveBack`: to be written anew, so it is kept as unsent until that device says it has it. */
+  | { readonly action: "delete"; readonly itemId: string; readonly giveBack?: boolean }
   | {
       readonly action: "edit";
       readonly itemId: string;
@@ -217,7 +218,7 @@ export const agentMode = (mode: QueueMode): QueuedId["mode"] => (mode === "steer
 
 export interface QueueChangeInput {
   readonly home: GookoHome;
-  readonly store: Pick<Store, "cancelQueued" | "updateQueuedCommand">;
+  readonly store: Pick<Store, "cancelQueued" | "setCommandState" | "updateQueuedCommand">;
   readonly agent: Pick<AgentProcess, "call">;
   readonly conversationId: string;
   readonly queue: { queuedItems: TrackedQueuedItem[] };
@@ -264,10 +265,9 @@ export async function executeQueueMutation(input: QueueChangeInput): Promise<Que
   // Never more than is there now: the model may have got one more since the agent answered.
   queue.queuedItems = arrangeAs(answer.waiting, queue.queuedItems);
   const withdrawn = answer.withdrawn.flatMap(({ id }) => before.get(id) ?? []);
-  store.cancelQueued(
-    conversationId,
-    withdrawn.map((item) => item.commandKey),
-  );
+  const keys = withdrawn.map((item) => item.commandKey);
+  if (mutation.action === "delete" && mutation.giveBack) for (const key of keys) store.setCommandState(key, "interrupted");
+  else store.cancelQueued(conversationId, keys);
   const changed = target === undefined ? undefined : nextItems.find((item) => item.id === target);
   if (!changed) return { alreadySent: target !== undefined && !withdrawn.some((item) => item.id === target), withdrawn };
   if (!answer.waiting.some(({ id }) => id === target)) return { alreadySent: true, withdrawn };

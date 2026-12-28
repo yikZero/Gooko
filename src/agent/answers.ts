@@ -8,7 +8,7 @@ import type { SubmissionRecord } from "@earendil-works/pi-durable";
 import { CacheWarmer } from "./cache-warmer.ts";
 import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
-import { GivingWay } from "./giving-way.ts";
+import { GivingWay, gaveWay } from "./giving-way.ts";
 import { readRetryAfter, requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
@@ -32,8 +32,6 @@ export class Answers {
   waitAsked: number | undefined;
   /** What ends the answer being given early. */
   #way: GivingWay | undefined;
-  /** The last answer gave way to the person: what it was about to do is not done. */
-  gaveWay = false;
 
   constructor(core: Core, host: AnswersHost) {
     this.#core = core;
@@ -84,15 +82,11 @@ export class Answers {
     const signal = this.#host.signal();
     if (!signal) return failedAnswer(model, "The agent is starting", true);
     this.waitAsked = undefined;
-    this.gaveWay = false;
     let message: AssistantMessage | undefined;
     const way = new GivingWay();
     this.#way = way;
     let whole = false;
-    const gaveWay = () => {
-      this.gaveWay = !whole && way.signal.aborted && !signal.aborted;
-      return this.gaveWay ? way.kept(failedAnswer(model, "", false)) : undefined;
-    };
+    const cutShort = () => (!whole && way.signal.aborted && !signal.aborted ? way.kept(failedAnswer(model, "", false)) : undefined);
     try {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
       const { onPayload: _payload, telemetry: _telemetry, ...rest } = request;
@@ -122,13 +116,13 @@ export class Answers {
           emit(updateEvent(event));
         }
       }
-      message = gaveWay() ?? (await events.result());
+      message = cutShort() ?? (await events.result());
       message.thinkingLevel = this.#core.thinkingLevel;
       if (!started) await this.announce(message);
       // Nothing is stored that would take the place of the thought the apps show: they start anew.
-      else if (this.gaveWay && message.content.length === 0) emit({ type: "message_start", message: { ...message } });
+      else if (gaveWay(message) && message.content.length === 0) emit({ type: "message_start", message: { ...message } });
     } catch (error) {
-      message = gaveWay() ?? failedAnswer(model, messageOf(error), signal.aborted);
+      message = cutShort() ?? failedAnswer(model, messageOf(error), signal.aborted);
       await this.announce(message);
     } finally {
       way.close();

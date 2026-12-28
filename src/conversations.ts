@@ -460,6 +460,7 @@ export class ConversationHost {
         try {
           const input = { home: this.#home, store: this.#store, agent, conversationId: id, queue: runtime, mutation: resolvedMutation };
           const { alreadySent, withdrawn } = await changeQueue(input);
+          if (mutation.action === "delete" && mutation.giveBack) this.#showUnsentLeft(id);
           return { ok: true as const, alreadySent, queue: rt.publicQueue(runtime), removed: withdrawn.map(wholeMessage) };
         } finally {
           this.broadcastDock(id);
@@ -1389,8 +1390,7 @@ export class ConversationHost {
         }
         // The turn that is going on counts from the message that began it.
         if (projected.some(opensTurn)) this.#sayState(runtime);
-        const landed = added.flatMap(({ commandKey }) => commandKey ?? []);
-        if (runtime.agent === agent && runtime.handoff.landed(landed)) this.broadcastDock(id);
+        if (runtime.agent === agent && runtime.handoff.landed(added.flatMap(({ commandKey }) => commandKey ?? []))) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;
         if (conversation)
           this.#hooks.stored!(

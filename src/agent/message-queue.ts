@@ -53,6 +53,7 @@ export class MessageQueue {
   #leaving: Queued[] = [];
   /** The ones in the store, as they are there. */
   #kept: readonly Kept[] = [];
+  #cleared = false;
   readonly #changed: (waiting: QueuedId[], taken?: string) => void;
 
   constructor(changed: (waiting: QueuedId[], taken?: string) => void) {
@@ -69,11 +70,21 @@ export class MessageQueue {
     return [...kept.filter(({ mode }) => mode === "steer"), ...kept.filter(({ mode }) => mode === "followUp")];
   }
 
-  /** Whether an answer gives way to one of them. What is behind a `/compact` waits for that. */
-  get isUrgent(): boolean {
+  /** What the model can read now: a `/compact` has its turn after the steers before it, and holds those behind it. */
+  get steers(): readonly Queued[] {
     const steers = this.#items.filter(({ mode }) => mode === "steer");
-    const compaction = steers.findIndex((item) => compactionIn(item));
-    return steers.slice(0, compaction < 0 ? undefined : compaction).some((item) => isKept(item) && item.now);
+    const compaction = steers.findIndex(compactionIn);
+    return compaction < 0 ? steers : steers.slice(0, compaction);
+  }
+
+  /** Whether an answer gives way to one of them. */
+  get isUrgent(): boolean {
+    return this.steers.some((item) => isKept(item) && item.now);
+  }
+
+  /** Emptied by `clear`, and nothing came since: its person stops the agent. */
+  get isCleared(): boolean {
+    return this.#cleared;
   }
 
   get waiting(): QueuedId[] {
@@ -104,6 +115,7 @@ export class MessageQueue {
 
   push(item: Queued): void {
     this.#items.push(item);
+    this.#cleared = false;
     if (idOf(item)) this.#changed(this.waiting);
   }
 
@@ -122,6 +134,7 @@ export class MessageQueue {
   clear(): QueuedId[] {
     const { waiting } = this;
     this.#items = [];
+    this.#cleared = true;
     this.#changed([]);
     return waiting;
   }

@@ -49,10 +49,8 @@ export class Reading {
     return arranged;
   }
 
-  /** Whether one waits that the model can read now: a `/compact` has its turn after what came before it. */
   get hasSteer(): boolean {
-    const next = this.#queue.peek(["steer"]);
-    return !this.#host.stopped() && next !== undefined && !compactionIn(next);
+    return !this.#host.stopped() && this.#queue.steers.length > 0;
   }
 
   /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
@@ -81,13 +79,8 @@ export class Reading {
     const first = await this.peek(modes);
     if (!first) return undefined;
     // All at once: were one withdrawn while another is stored, nobody would ask the model about that other.
-    this.#queue.take(first);
-    const items = [first];
-    while (first.mode === "steer" && this.hasSteer) {
-      const next = this.#queue.peek(["steer"])!;
-      this.#queue.take(next);
-      items.push(next);
-    }
+    const items = first.mode === "steer" ? [...this.#queue.steers] : [first];
+    for (const item of items) this.#queue.take(item);
     for (;;) {
       const item = items.shift()!;
       const input = "custom" in item ? customInput(item.custom) : saidInput(await fitPrompt(item.text, item.images ?? [], this.#core), item.id);

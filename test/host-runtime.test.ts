@@ -184,7 +184,7 @@ test("a Stop while the queue is being changed gives back what the change left wa
   }
 });
 
-test("a long message taken out of the queue comes back whole", async () => {
+test("a long message taken out of the queue to be written anew comes back whole, and stays with the host until a device has it", async () => {
   const { host, store, frames } = fakeHost("host-take-back");
   try {
     await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
@@ -192,11 +192,15 @@ test("a long message taken out of the queue comes back whole", async () => {
     const message = "words ".repeat(2000).trim();
     await host.command("k2", "c1", { type: "follow_up", message }, device, undefined, true);
     const [item] = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
-    const { removed } = await host.updateQueue("c1", { action: "delete", itemId: item!.id });
+    const { removed } = await host.updateQueue("c1", { action: "delete", itemId: item!.id, giveBack: true });
     assert.deepEqual(
       removed?.map(({ text }) => text),
       [message],
     );
+    const unsent = () => store.unsentMessages("c1").map(({ id, text }) => [id, text]);
+    assert.deepEqual(unsent(), [["k2", message]], "the answer may be lost");
+    host.dismissInterrupted("c1", ["k2"]);
+    assert.deepEqual(unsent(), []);
   } finally {
     await host.drainAll(1000);
     store.close();
