@@ -2,7 +2,6 @@
 import { clientError } from "../client-errors.ts";
 import { serverEnv } from "../home.ts";
 import {
-  appendProjectNote,
   commitProjectsHome,
   getProjectDetail,
   invalidateWarmWorktree,
@@ -10,6 +9,7 @@ import {
   mergeProjectEnv,
   type ProjectFolderInput,
   saveProject,
+  saveProjectNote,
   summarizeProjectChanges,
 } from "../projects.ts";
 import { carrySkillChoices, deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
@@ -38,14 +38,17 @@ export async function handleProjectDialog(
       const found = loadProjects(ctx.home).find((p) => p.id === projectId && p.userId === row.userId);
       if (!found) throw clientError(`No such project: ${projectId}`, `没有这个项目：${projectId}`, "not_found");
       if (typeof input.note !== "string") throw clientError("Project note must be a string", "项目笔记必须是文本");
-      const result = appendProjectNote(ctx.home, projectId, input.note);
-      if (result.added) {
+      const result = saveProjectNote(ctx.home, projectId, input.note, text("replaces", false));
+      if (result.line) {
+        const news = result.replaced
+          ? `A project note was replaced (${result.path}): ${result.replaced}\nIt now says: ${result.line}`
+          : `A project note was added (${result.path}): ${result.line}`;
         void commitProjectsHome(ctx.home, `gooko: ${projectId} note (${row.id})`);
         // Sessions of the project already under way read the notes when they started: they hear of this one at their next turn.
         for (const other of ctx.store.listActiveConversations()) {
           if (other.kind !== "session" || other.project !== projectId || other.userId !== row.userId || other.id === row.id) continue;
           if (!ctx.host.launchEnv(other.id)) continue;
-          ctx.store.addNote(other.id, `A project note was added (${result.path}): ${result.line}`, "Project note");
+          ctx.store.addNote(other.id, news, "Project note");
           ctx.host.notifyNotesChanged(other.id);
         }
       }

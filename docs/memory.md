@@ -399,9 +399,11 @@ committed with the git history of `~/.gooko/projects`), never in the code reposi
   how outside services behave, and why something was decided. Personal preferences and facts across projects stay in
   the personal `memory/`; one thing lives in one place.
 - **Writing**: only through the `note_project` tool (`src/projects/notes.ts`, `extensions/project-notes.ts`), one
-  appended line at a time (at most 300 characters; the server adds the date, refuses several lines and anything
-  shaped like a secret, deduplicates by `noteKey`, commits one at a time and records the conversation id that wrote
-  it). The person's Gooko, assistants and the project's own `session` can write (a `session` is held to its own
+  line at a time (at most 300 characters; the server adds the date, refuses several lines and anything shaped like a
+  secret, deduplicates by `noteKey`, commits one at a time and records the conversation id that wrote it). With
+  `replaces` the line takes the place of an outdated note, named by its text: when another session changed that note
+  meanwhile, the call is refused and the notes are to be read again. What a note said before stays in the git history.
+  The person's Gooko, assistants and the project's own `session` can write (a `session` is held to its own
   project by `scopeToOwnProject`); a background `run` cannot. Nothing is captured automatically from session
   transcripts.
 - **Reading**: a `session` and a project-level `run` get only the path and line count of `notes.md` in their opening
