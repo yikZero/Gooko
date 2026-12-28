@@ -33,6 +33,12 @@ export const withoutImages = (markdown: string): string => markdown.replace(IMAG
 /** `markdown` without its fenced code, also code still open at the end. */
 export const withoutCode = (markdown: string): string => markdown.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ");
 
+/** Emphasis in single marks (and `***`), not a glob, a product or a name with underscores. An escaped mark is a character. */
+const withoutEmphasis = (markdown: string): string =>
+  markdown
+    .replace(/(?<![\w*`/.\\-])(\*{3}|\*)(?=[^\s*])([^*\n`]+?)(?<=[^\s\\])\1(?![\w*`/.])/g, "$2")
+    .replace(/(?<![\w`/.\\-])_(?=[^\s_])([^_\n`]+?)(?<=[^\s\\])_(?![\w`/.])/g, "$1");
+
 const strip = (text: string): string =>
   imagesAsWords(cellsInline(withoutCode(stripGookoComments(text, { unclosed: true }))).replace(/<br\s*\/?>/gi, " "))
     .replace(LINK, "$1")
@@ -43,8 +49,6 @@ const strip = (text: string): string =>
     .replace(/(^|\s)#{1,6}\s+/g, "$1")
     .replace(/(\*\*|~~)([^\n]*?)\1/g, "$2")
     .replace(/(^|[^\w`])__([^\n`]+?)__(?=[^\w`]|$)/g, "$1$2")
-    .replace(/(^|[^\w*`/.-])\*(?=\S)([^*\n`]+?)(?<=\S)\*(?![\w*`/.])/g, "$1$2")
-    .replace(/(^|[^\w`/.-])_(?=\S)([^_\n`]+?)(?<=\S)_(?![\w`/.])/g, "$1$2")
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
@@ -55,7 +59,7 @@ const strip = (text: string): string =>
  */
 export const plainPreview = (text: string): string => {
   // Bounded before the regex passes, so a pathological message never stalls a transaction.
-  const start = humanizeGookoUris(safeSlice(text, 0, 4096));
+  const start = humanizeGookoUris(withoutEmphasis(safeSlice(text, 0, 4096)));
   return strip(start) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
 };
 
