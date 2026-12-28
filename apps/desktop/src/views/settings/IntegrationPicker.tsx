@@ -248,7 +248,6 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     // Much fainter than the picked row: passing over a row picks nothing.
     backgroundColor: { default: "transparent", ":hover": `color-mix(in srgb, ${colors.strong} 2.5%, transparent)` },
-    userSelect: "none",
   },
   rowOn: { backgroundColor: { default: colors.select, ":hover": colors.select } },
   rowText: { display: "grid", flex: 1, minWidth: 0 },

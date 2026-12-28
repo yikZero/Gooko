@@ -261,6 +261,7 @@ const styles = stylex.create({
     width: "100%",
   },
   table: {
+    userSelect: "text",
     display: "flex",
     flexDirection: "column",
     width: "max-content",

@@ -136,6 +136,7 @@ const styles = stylex.create({
     paddingBlock: 32,
   },
   error: {
+    userSelect: "text",
     paddingBlock: 16,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,

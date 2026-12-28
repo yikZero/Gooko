@@ -52,7 +52,7 @@ export const ChatVideo = memo(function ChatVideo({ client, fileId, name, duratio
         </>
       }
       fallback={
-        <button type="button" {...stylex.props(styles.tile, size === "thumb" && styles.tileThumb)} onClick={open} aria-label={label}>
+        <button type="button" data-selectable="" {...stylex.props(styles.tile, size === "thumb" && styles.tileThumb)} onClick={open} aria-label={label}>
           <Icon icon={IconVideo} />
           {size !== "thumb" && <span {...stylex.props(styles.tileName)}>{name || t("media.video")}</span>}
           {length && <span {...stylex.props(styles.tileLength)}>{length}</span>}

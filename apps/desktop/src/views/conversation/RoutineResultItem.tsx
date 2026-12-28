@@ -40,7 +40,7 @@ export const RoutineResultItem = memo(function RoutineResultItem({
     <div {...stylex.props(styles.item, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={id}>
       {conversationId && onOpenRun ? (
         <Tooltip content={t("routines.openRun")}>
-          <button type="button" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpenRun(conversationId)}>
+          <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpenRun(conversationId)}>
             {title}
             <Icon icon={IconArrowUpRight} size={12} />
           </button>

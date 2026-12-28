@@ -289,7 +289,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           xstyle={sessionStyles.changesEmpty}
           icon={IconExclamationTriangle}
           title={t("session.diffLoadFailed")}
-          text={diffError}
+          error={diffError}
           action={
             <Button size="sm" variant="secondary" onClick={() => loadDiff(diffScope, selectedFileRef.current)}>
               {t("session.refresh")}

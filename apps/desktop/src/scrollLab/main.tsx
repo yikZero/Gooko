@@ -7,17 +7,17 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "streamdown/styles.css";
 import "../index.css";
-import type { DraftToolCall, FileObject, MessageQuote, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
+import type { DraftToolCall, FileObject, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import { GookoClient } from "../client.ts";
 import type { ConversationView } from "../clientTypes.ts";
 import { Conversation, type ConversationHandle } from "../views/Conversation.tsx";
-import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
 import { labConversation } from "./fixture.ts";
 import "./pictures.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
+import { selectionScenarios } from "./selection.tsx";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -730,50 +730,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     limits: { bottom: BOTTOM, hold: HOLD },
   }),
 
-  /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
-  async quoteSelection() {
-    const quotes: MessageQuote[] = [];
-    flushSync(() =>
-      root.render(
-        <QuoteActionsContext value={{ quote: (quote) => quotes.push(quote) }}>
-          <Harness initial={viewOf(LAB.history)} />
-        </QuoteActionsContext>,
-      ),
-    );
-    await sleep(1200);
-    const button = () => document.querySelector<HTMLElement>("[data-quote-toolbar]:not([data-ending-style]) button");
-    const answers = [...box().querySelectorAll<HTMLElement>("[data-final-answer]")];
-    const answer = answers.at(-1)!;
-    const paragraph = answer.querySelector("p")!;
-    paragraph.scrollIntoView({ block: "center" });
-    // As a triple click leaves it: the end is at the start of the block after.
-    const after = document.createRange();
-    after.selectNodeContents(paragraph);
-    after.setEnd(paragraph.nextElementSibling!, 0);
-    const select = async (range: Range | undefined) => {
-      getSelection()!.removeAllRanges();
-      if (range) getSelection()!.addRange(range);
-      await sleep(400);
-    };
-    await select(after);
-    const shown = button()?.getBoundingClientRect();
-    const words = paragraph.getBoundingClientRect();
-    truthy("offered over the selection", Boolean(shown && shown.bottom <= words.top && shown.bottom > words.top - 40), JSON.stringify([shown, words]));
-    button()?.click();
-    await sleep(400);
-    const entry = LAB.history.findLast((e) => e.kind === "assistant");
-    truthy(
-      "the quote is those words, and leads back to the answer",
-      quotes[0]?.text === paragraph.textContent && quotes[0]?.seq === entry?.seq,
-      JSON.stringify(quotes),
-    );
-    truthy("the selection and its button are gone", getSelection()!.isCollapsed && !button(), "");
-    const across = document.createRange();
-    across.setStart(answers.at(-2)!, 0);
-    across.setEnd(answer, 1);
-    await select(across);
-    truthy("not offered across two messages", !button(), "");
-  },
+  ...selectionScenarios({ root, view: () => <Harness initial={viewOf(LAB.history)} />, history: LAB.history, mount, box, sleep, truthy }),
 };
 
 void (async () => {

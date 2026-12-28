@@ -35,7 +35,7 @@ export function AssistantRoutines({
       <EmptyState
         bare
         title={t("settings.loadFailed")}
-        text={list.error}
+        error={list.error}
         xstyle={styles.empty}
         action={
           <Button size="sm" variant="secondary" onClick={() => void list.refetch()}>

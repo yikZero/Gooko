@@ -111,7 +111,7 @@ export function SuggestionCardDialog({
 }
 
 const styles = stylex.create({
-  body: { display: "grid", gap: 12 },
+  body: { userSelect: "text", display: "grid", gap: 12 },
   lead: { margin: 0, color: colors.ink, fontSize: fontSize.body, lineHeight: lineHeight.body, overflowWrap: "anywhere" },
   part: { display: "grid", gap: 2 },
   label: { margin: 0, color: colors.muted, fontSize: fontSize.small, fontWeight: 500, lineHeight: lineHeight.small },

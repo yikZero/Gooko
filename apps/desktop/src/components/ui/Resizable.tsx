@@ -28,7 +28,6 @@ type Group = {
   configOf: (id: string) => Config | undefined;
   /** How small and large the pane `before` can get, given its neighbour after the line. */
   rangeOf: (before: string) => { lo: number; hi: number } | undefined;
-  dragging: (on: boolean) => void;
 };
 
 const Ctx = createContext<Group | null>(null);
@@ -59,7 +58,6 @@ export function ResizablePanelGroup({ direction = "horizontal", onLayout, classN
   const el = useRef<HTMLDivElement | null>(null);
   const configs = useRef(new Map<string, Config>()).current;
   const [sizes, setSizes] = useState<Record<string, number>>({});
-  const [resizing, setResizing] = useState(false);
   const [version, setVersion] = useState(0);
   const sizesRef = useRef(sizes);
   sizesRef.current = sizes;
@@ -107,7 +105,6 @@ export function ResizablePanelGroup({ direction = "horizontal", onLayout, classN
       sizes,
       register,
       configOf: (id) => configs.get(id),
-      dragging: setResizing,
       rangeOf: (before) => {
         const ids = panesOf(el.current);
         const after = ids[ids.indexOf(before) + 1];
@@ -148,7 +145,7 @@ export function ResizablePanelGroup({ direction = "horizontal", onLayout, classN
           el.current = node;
           setRef(ref, node);
         }}
-        {...withClass(className, stylex.props(styles.group, direction === "vertical" && styles.vertical, resizing && styles.resizing, xstyle))}
+        {...withClass(className, stylex.props(styles.group, direction === "vertical" && styles.vertical, xstyle))}
       >
         {children}
       </div>
@@ -205,7 +202,6 @@ export function ResizableHandle({ className, xstyle, "aria-label": ariaLabel, re
     start.current = { pos: horizontal ? e.clientX : e.clientY, px: Math.max(1, px), size: group.sizes[before] ?? 0, before };
     el.setPointerCapture(e.pointerId);
     setDragging(true);
-    group.dragging(true);
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const s = start.current;
@@ -216,7 +212,6 @@ export function ResizableHandle({ className, xstyle, "aria-label": ariaLabel, re
     if (!start.current) return;
     start.current = null;
     setDragging(false);
-    group.dragging(false);
   };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!before || now == null) return;
@@ -272,8 +267,6 @@ const styles = stylex.create({
   // Clipped, not hidden: the focus on something still off the edge would scroll the panes away.
   group: { display: "flex", width: "100%", height: "100%", minWidth: 0, minHeight: 0, overflow: "clip" },
   vertical: { flexDirection: "column" },
-  // While dragging: no text selection, and the panes don't take the pointer.
-  resizing: { userSelect: "none" },
   // Isolated: a pane gliding over its neighbour covers all of it, its floating buttons too.
   panel: { position: "relative", isolation: "isolate", display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflow: "hidden" },
   handle: {
@@ -281,7 +274,6 @@ const styles = stylex.create({
     zIndex: 1,
     flex: "none",
     touchAction: "none",
-    userSelect: "none",
     borderStyle: "solid",
     borderWidth: 0,
     borderColor: { default: colors.line, ":hover": colors.faint, ":focus-visible": colors.faint },

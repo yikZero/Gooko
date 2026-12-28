@@ -142,7 +142,7 @@ const styles = stylex.create({
   },
   timeNow: { color: overlay.ink },
   slider: { flex: 1, minWidth: 40, marginInline: 4 },
-  control: { position: "relative", display: "flex", alignItems: "center", height: 32, touchAction: "none", userSelect: "none" },
+  control: { position: "relative", display: "flex", alignItems: "center", height: 32, touchAction: "none" },
   track: { position: "relative", width: "100%", height: 4, borderRadius: radii.pill, backgroundColor: overlay.track },
   loaded: {
     position: "absolute",

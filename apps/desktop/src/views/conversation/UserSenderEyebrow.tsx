@@ -9,7 +9,9 @@ import { SenderAvatar } from "../../components/SenderAvatar.tsx";
 import { useT } from "../../i18n.ts";
 
 const styles = stylex.create({
+  // Who it came through, over the words: ⌘A leaves it out, as it does the time under them.
   eyebrow: {
+    userSelect: "none",
     display: "inline-flex",
     alignItems: "center",
     gap: 4,
@@ -20,7 +22,6 @@ const styles = stylex.create({
     paddingBlock: 2,
     paddingInline: 4,
     borderRadius: radii.xs,
-    userSelect: "none",
   },
   eyebrowBtn: {
     borderWidth: 0,

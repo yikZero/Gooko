@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import type { RpcParams } from "../../../../src/shared/rpc-contracts.ts";
 import { type AutomationControlSettings, type GookoClient, useClient } from "../client.ts";
 import { friendlyDeviceName } from "../deviceName.ts";
@@ -271,7 +272,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                             <StatusText tone="ok">{t("automation.leasedBy", { who: computer.lease.holderTitle ?? computer.lease.holder })}</StatusText>
                           ) : null}
                         </b>
-                        {computerToggleSubtitle && <small {...stylex.props(settingsStyles.labelDesc)}>{computerToggleSubtitle}</small>}
+                        {computerToggleSubtitle && <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.selectable)}>{computerToggleSubtitle}</small>}
                       </span>
                     </span>
                     <span {...stylex.props(settingsStyles.control)}>
@@ -293,7 +294,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     computer.healthOverall !== "ok" && (
                       <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
                         <span {...stylex.props(settingsStyles.label)}>
-                          <small {...stylex.props(settingsStyles.labelDesc)}>{computer.healthHints.join("; ")}</small>
+                          <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.selectable)}>{computer.healthHints.join("; ")}</small>
                         </span>
                       </div>
                     )}

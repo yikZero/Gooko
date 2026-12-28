@@ -226,7 +226,6 @@ const styles = stylex.create({
     height: ROW,
     paddingInlineEnd: PAD,
     borderRadius: radii.sm,
-    userSelect: "none",
     outlineOffset: focusRing.inside,
     transitionProperty: "background-color",
     transitionDuration: motion.fast,

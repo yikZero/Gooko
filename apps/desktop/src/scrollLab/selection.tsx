@@ -1,0 +1,123 @@
+// What the person can select in the conversation, and what a selection offers.
+import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
+import type { Root } from "react-dom/client";
+import type { MessageQuote, ProjectedEntry } from "../../../../src/protocol.ts";
+import { watchSelection } from "../selection.ts";
+import { QuoteActionsContext } from "../views/conversation/quoting.ts";
+
+interface Lab {
+  readonly root: Root;
+  /** The conversation with `history` in it. */
+  readonly view: () => ReactNode;
+  readonly history: ProjectedEntry[];
+  readonly mount: (entries: ProjectedEntry[]) => Promise<void>;
+  readonly box: () => HTMLElement;
+  readonly sleep: (ms: number) => Promise<unknown>;
+  readonly truthy: (name: string, ok: boolean, detail?: string) => void;
+}
+
+export const selectionScenarios = ({ root, view, history, mount, box, sleep, truthy }: Lab) => ({
+  /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
+  async quoteSelection() {
+    const quotes: MessageQuote[] = [];
+    flushSync(() => root.render(<QuoteActionsContext value={{ quote: (quote) => quotes.push(quote) }}>{view()}</QuoteActionsContext>));
+    await sleep(1200);
+    const button = () => document.querySelector<HTMLElement>("[data-quote-toolbar]:not([data-ending-style]) button");
+    const answers = [...box().querySelectorAll<HTMLElement>("[data-final-answer]")];
+    const answer = answers.at(-1)!;
+    const paragraph = answer.querySelector("p")!;
+    paragraph.scrollIntoView({ block: "center" });
+    // As a triple click leaves it: the end is at the start of the block after.
+    const after = document.createRange();
+    after.selectNodeContents(paragraph);
+    after.setEnd(paragraph.nextElementSibling!, 0);
+    const select = async (range: Range | undefined) => {
+      getSelection()!.removeAllRanges();
+      if (range) getSelection()!.addRange(range);
+      await sleep(400);
+    };
+    await select(after);
+    const shown = button()?.getBoundingClientRect();
+    const words = paragraph.getBoundingClientRect();
+    truthy("offered over the selection", Boolean(shown && shown.bottom <= words.top && shown.bottom > words.top - 40), JSON.stringify([shown, words]));
+    button()?.click();
+    await sleep(400);
+    const entry = history.findLast((e) => e.kind === "assistant");
+    truthy(
+      "the quote is those words, and leads back to the answer",
+      quotes[0]?.text === paragraph.textContent && quotes[0]?.seq === entry?.seq,
+      JSON.stringify(quotes),
+    );
+    truthy("the selection and its button are gone", getSelection()!.isCollapsed && !button(), "");
+    const across = document.createRange();
+    across.setStart(answers.at(-2)!, 0);
+    across.setEnd(answer, 1);
+    await select(across);
+    truthy("not offered across two messages", !button(), "");
+  },
+
+  /** ⌘A takes the conversation last clicked in, without the times and buttons in it, and never the window around it. */
+  async selectAllInConversation() {
+    watchSelection();
+    const label = document.body.insertBefore(document.createElement("h1"), document.body.firstChild);
+    label.textContent = "A heading of the window";
+    await mount(history);
+    const all = () => {
+      document.execCommand("selectAll");
+      return getSelection()!.toString();
+    };
+    getSelection()!.removeAllRanges();
+    truthy("nothing clicked: nothing selected", all() === "", getSelection()!.toString().slice(0, 80));
+    const answers = [...box().querySelectorAll<HTMLElement>("[data-final-answer] p")];
+    getSelection()!.collapse(answers.at(-1)!.firstChild, 0);
+    const text = all();
+    const lost = answers.filter((p) => !text.includes(p.textContent.trim()));
+    truthy(
+      "every answer is in it",
+      answers.length > 1 && lost.length === 0,
+      `${lost.length} of ${answers.length} missing: ${lost[0]?.textContent.slice(0, 80)}`,
+    );
+    truthy("the window's own words are not", !text.includes(label.textContent), "");
+    const chrome = [...box().querySelectorAll<HTMLElement>("time, button:not([data-selectable])")].map((el) => getComputedStyle(el).userSelect);
+    truthy("nor the times and buttons", chrome.length > 0 && chrome.every((value) => value === "none"), chrome.join(" "));
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.dataset.modal = "";
+    getSelection()!.collapse(answers.at(-1)!.firstChild, 0);
+    truthy("nothing behind an open dialog", all() === "", getSelection()!.toString().slice(0, 80));
+    dialog.remove();
+  },
+
+  /** What a message shows in a button (a file, a quote) is copied with the words around it. */
+  async copyWordsInButtons() {
+    await mount([
+      {
+        seq: 1,
+        id: "lab-1",
+        timestamp: Date.UTC(2026, 0, 5, 9),
+        kind: "user",
+        text: "See this.",
+        quote: { text: "the quoted words", seq: 1 },
+        files: [{ id: "file-1", name: "report.pdf", mediaType: "application/pdf", size: 1200 }],
+      } as ProjectedEntry,
+    ]);
+    getSelection()!.selectAllChildren(box());
+    const text = getSelection()!.toString();
+    for (const words of ["See this.", "the quoted words", "report.pdf"]) truthy(`${words} is in it`, text.includes(words), text);
+  },
+
+  /** A click beside the text drops the selection; a press on a scroll bar, to read on, keeps it. */
+  async scrollBarKeepsTheSelection() {
+    watchSelection();
+    const page = document.body.appendChild(document.createElement("div"));
+    page.style.cssText = "position: fixed; inset: 0 auto auto 0; width: 300px; height: 100px; overflow: auto";
+    page.innerHTML = '<p style="user-select: text; margin: 20px">Words</p><div style="height: 500px"></div>';
+    const press = (x: number) => page.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: x, clientY: 90 }));
+    getSelection()!.selectAllChildren(page.querySelector("p")!);
+    press(296);
+    truthy("kept by the scroll bar", getSelection()!.toString() === "Words", getSelection()!.toString());
+    press(100);
+    truthy("dropped beside the text", getSelection()!.isCollapsed, getSelection()!.toString());
+    page.remove();
+  },
+});
