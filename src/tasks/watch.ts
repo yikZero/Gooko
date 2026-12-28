@@ -211,7 +211,14 @@ export class TaskWatch {
       store: store.tasks,
       facts: (id) => this.#factsOf(id),
       changed: () => this.later(),
-      show: (userId) => void this.show(userId),
+      // What the person did is done: that their apps were not told of it now must not fail it. The next look tells them.
+      show: (userId) => {
+        try {
+          this.show(userId);
+        } catch (error) {
+          console.error("sending tasks to the apps failed:", error);
+        }
+      },
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
         store.disableTaskSchedules(id);

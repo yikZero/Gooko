@@ -326,7 +326,10 @@ public struct ChatComposerBar: View {
                     hasSubmittableContent ? L10n.t("composer.saveEditA11y") : L10n.t("composer.clearDeleteA11y"))
             }
         } else if isStopping && !hasSubmittableContent {
-            busyAction
+            // Still a button, as on desktop: a second Stop takes back what was sent since, or tries again.
+            Button(action: onAbort) { busyAction }
+                .buttonStyle(.plain)
+                .disabled(!isConnected)
                 .accessibilityLabel(L10n.t("composer.stoppingA11y"))
         } else if (isRunning || (canStop && !isBusy)) && !hasSubmittableContent {
             Button(action: onAbort) {

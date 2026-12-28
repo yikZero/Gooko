@@ -135,7 +135,7 @@ public struct ChatView: View {
             let batch = viewModel.pendingDecisions,
             !isGenerating || batch.inTurn,
             (!batch.submitting || inFlightDecisionCallId == batch.callId),
-            batch.callId != submittingDecisionCallId
+            batch.callId != submittingDecisionCallId, batch.callId != viewModel.answeringCallId
         else { return nil }
         return batch
     }
@@ -981,6 +981,7 @@ public struct ChatView: View {
         sendError = nil
         viewModel.decisionDraft?.notSent = nil
         (submittingDecisionCallId, isDecisionSheetClosing) = (request, showDecisionSheet)
+        viewModel.answeringCallId = request
         if startsTurn { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
         sendHapticTick += 1
         scrollToBottomTick += 1
@@ -990,6 +991,7 @@ public struct ChatView: View {
             let result = await appState.sendCommand(
                 conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
             viewModel.removeSending(key: key)
+            if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
             guard let reason = result.failure else { return }
             errorHapticTick += 1
             if submittingDecisionCallId == request { submittingDecisionCallId = nil }

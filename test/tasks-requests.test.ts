@@ -218,6 +218,18 @@ test("what a person does to a task or a suggestion has reached their apps by the
   watch.stop();
 });
 
+test("what a person did to a task is not reported as failed when their apps could not be told of it", async () => {
+  const { tasks, watch, ask, make } = setup("task-requests-not-told", true);
+  assert.ok(watch);
+  const { id } = make({ title: "One" });
+  watch.show = () => {
+    throw new Error("the list could not be read");
+  };
+  await ask("tasks.complete", { id });
+  assert.equal(tasks.get(id)?.status.attention, "done");
+  watch.stop();
+});
+
 test("a task that came to need its person just before they renamed it is still told to their phone", async () => {
   const { tasks, watch, notified, ask, make, running } = setup("task-requests-still-told", true);
   assert.ok(watch);

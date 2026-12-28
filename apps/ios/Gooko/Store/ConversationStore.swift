@@ -24,6 +24,9 @@ public final class ConversationViewModel {
     public private(set) var pendingDecisions: PendingDecisionBatch?
     /// What the person has filled in of a question card and not sent (`decisionDraft(for:)`).
     var decisionDraft: DecisionDraft?
+    /// The card whose answers are on their way, which can be long while offline: not asked again meanwhile, also when the
+    /// chat was left and opened again.
+    var answeringCallId: String?
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []
