@@ -1,7 +1,7 @@
 // What a cua-driver failure means for the agent: a code, a reason and the next step, from the driver's answer.
 
 export interface ClassifiedDriverError {
-  readonly code: "CUA_UNAVAILABLE" | "REFUSED" | "DRIVER_ERROR";
+  readonly code: "CUA_UNAVAILABLE" | "REFUSED" | "STALE_ELEMENT_TOKEN" | "DRIVER_ERROR";
   readonly reason?: "app_control_not_allowed" | "screen_locked" | "display_asleep" | "window_gone" | "security_prompt" | "policy" | "driver_error";
   readonly nextStep?: "check_permissions" | "unlock_screen" | "retry" | "rediscover_windows" | "ask_person";
   readonly message: string;
@@ -44,6 +44,8 @@ const BY_CODE: Readonly<Record<string, Omit<ClassifiedDriverError, "message">>> 
   window_id_not_found: { code: "CUA_UNAVAILABLE", reason: "window_gone", nextStep: "rediscover_windows" },
   window_target_not_found: { code: "CUA_UNAVAILABLE", reason: "window_gone", nextStep: "rediscover_windows" },
   target_changed: { code: "CUA_UNAVAILABLE", reason: "window_gone", nextStep: "rediscover_windows" },
+  // As Gooko's own check of it says (src/computer-snapshots.ts).
+  stale_element_token: { code: "STALE_ELEMENT_TOKEN" },
   security_prompt_protected: { code: "REFUSED", reason: "security_prompt", nextStep: "ask_person" },
 };
 

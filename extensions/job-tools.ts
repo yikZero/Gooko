@@ -94,7 +94,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       name: "job_status",
       label: "Check background commands",
       description:
-        "Background commands started in this conversation: without id, all of them (running and recently ended); with id, that one with its last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
+        "Background commands started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
         "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
       parameters: Type.Object({
         id: Type.Optional(Type.String({ description: "A job id from start_job" })),
@@ -109,7 +109,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     defineTool({
       name: "stop_job",
       label: "Stop background command",
-      description: "Stop a running background command and everything it started. Its log stays.",
+      description: "Stop a running background command and everything it started. Its log stays: read its log_path if you need what it printed.",
       parameters: Type.Object({
         id: Type.String({ description: "A job id from start_job" }),
       }),
