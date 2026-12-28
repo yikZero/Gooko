@@ -19,6 +19,7 @@ import type {
   MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
+  QueueMode,
   RequestMethod,
   RowMark,
   SearchResponse,
@@ -230,6 +231,11 @@ export class GookoClient {
 
   get hasFileProtocol(): boolean {
     return Boolean(this.#bridge?.hasFileProtocol?.());
+  }
+
+  /** Where what this person sends waits while a turn runs, when they say nothing else with it. */
+  get midTurn(): QueueMode {
+    return this.selfInfo?.midTurn ?? "follow_up";
   }
 
   /** What the server takes as attachments. */
@@ -912,6 +918,10 @@ export class GookoClient {
             this.selfInfo = { ...this.selfInfo, deviceName: selfOnline.deviceName };
           }
         }
+        this.#emit();
+        return;
+      case "mid_turn":
+        if (this.selfInfo) this.selfInfo = { ...this.selfInfo, midTurn: message.mode };
         this.#emit();
         return;
       case "conversations":

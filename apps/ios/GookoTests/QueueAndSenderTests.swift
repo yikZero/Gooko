@@ -50,20 +50,92 @@ struct QueueAndSenderTests {
         ConversationState(running: true, streaming: true, turnStartedAt: start, model: nil, thinkingLevel: nil)
     }
 
-    @Test("A message sent behind a turn waits in the dock at once, and once: listed by the host, or stored")
+    @Test(
+        "A message sent behind a turn shows at once, in the dock or at the tail, and once: listed by the host, or stored"
+    )
     @MainActor
-    func sentBehindATurnWaitsInTheDock() {
-        let conversation = ConversationViewModel(id: "main")
-        conversation.applyState(turn(from: 1000))
-        #expect(!conversation.sendStartsTurn)
-        conversation.addSending(key: "k1", text: "and this", files: [])
-        #expect(conversation.queueing.map(\.id) == ["k1"])
-        #expect(conversation.outgoing.isEmpty)
-        conversation.handoff = [held("k1", "follow_up")]
-        #expect(conversation.queueing.map(\.id) == ["k1"])
-        conversation.handoff = []
-        conversation.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "and this")))
-        #expect(conversation.queueing.isEmpty)
+    func sentBehindATurnShowsOnce() {
+        for mode in ["follow_up", "steer"] {
+            let conversation = ConversationViewModel(id: "main")
+            var shown: [String] {
+                mode == "steer" ? conversation.steers.map(\.key) : conversation.queueing.map(\.id)
+            }
+            conversation.applyState(turn(from: 1000))
+            #expect(!conversation.sendStartsTurn)
+            conversation.addSending(key: "k1", text: "and this", files: [], midTurn: mode)
+            #expect(shown == ["k1"])
+            #expect(conversation.outgoing.isEmpty)
+            #expect(conversation.steers.count + conversation.queueing.count == 1)
+            conversation.handoff = [held("k1", mode)]
+            #expect(shown == ["k1"])
+            conversation.handoff = []
+            conversation.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "and this")))
+            #expect(shown.isEmpty)
+        }
+    }
+
+    private let turnWithSteps: DisplayItem = .assistant(
+        id: "a1",
+        segments: [
+            .text(id: "t1", markdown: "First the tests."),
+            .process(
+                id: "p1",
+                steps: [
+                    .tool(id: "c1", name: "bash", summary: "pnpm test", isError: false, output: "ok", isRunning: false)
+                ]),
+        ], toolImages: [], files: [:])
+
+    @Test("A message sent while AI thinks or writes stands below what stays of that, and what comes next below it")
+    func answerGivesWay() {
+        let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [])
+        func ids(_ draft: [TurnSegment], _ steers: [SendingMessage]) -> [String] {
+            ChatRow.rows(items: [turnWithSteps], draft: draft, isGenerating: true, steers: steers).map(\.id)
+        }
+        let thought = TurnSegment.process(id: "d0", steps: [.thinking(id: "th", text: "Which one?")])
+        let words = TurnSegment.text(id: "d1", markdown: "It could be")
+        #expect(ids([thought], [steer]) == ["a1", "sending-k1", "live-next"])
+        #expect(ids([thought, words], [steer]) == ["a1", "live-draft", "sending-k1", "live-next"])
+        // A tool runs on: the message waits below it.
+        let command = TurnSegment.process(
+            id: "d0",
+            steps: [.tool(id: "c2", name: "bash", summary: "rg", isError: false, output: nil, isRunning: true)])
+        #expect(ids([command], [steer]) == ["a1", "sending-k1"])
+        // Not for an assistant's message, nor to organize the conversation's memory.
+        let peer = SendingMessage(
+            key: "k2", mode: "steer", text: "Done", files: [],
+            sender: QueuedSender(kind: "assistant", id: "biscuit", conversationId: "assistant_biscuit", name: "Biscuit")
+        )
+        let compact = SendingMessage(key: "k3", mode: "steer", text: "/compact keep the plan", files: [])
+        #expect(ids([thought], [peer, compact]).last == "sending-k3")
+    }
+
+    @Test(
+        "The part of a turn above the person's message does not fold when the message lands, nor when the turn is over")
+    func steeredTurnStaysOpen() throws {
+        let message = DisplayItem.user(id: "u2", text: "In blue", files: [], answers: [])
+        let answer = DisplayItem.assistant(
+            id: "a2", segments: [.text(id: "t2", markdown: "Blue it is.")], toolImages: [], files: [:])
+        var steered = SteeredTurns()
+        let words = SendingMessage(key: "k2", mode: "steer", text: "In blue", files: [])
+        steered.follow([turnWithSteps], isGenerating: true, steers: [words])
+        steered.follow([turnWithSteps, message], isGenerating: true, steers: [])
+        steered.follow([turnWithSteps, message, answer], isGenerating: false, steers: [])
+        #expect(steered.turns == ["a1"])
+        func segments(_ turns: Set<String>) -> Int {
+            let rows = ChatRow.rows(
+                items: [turnWithSteps, message, answer], draft: [], isGenerating: false, steeredTurns: turns)
+            guard case .assistant(let segments, _, _, _, _, _, _, _) = rows[0].kind else { return 0 }
+            #expect(rows[0].staysOpen == turns.contains("a1"))
+            return segments.count
+        }
+        #expect(segments(steered.turns) == 2)
+        #expect(segments([]) == 1)
+
+        // One that waited for the end, or came after it, begins another turn: that one folds as ever.
+        var over = SteeredTurns()
+        over.follow([turnWithSteps], isGenerating: true, steers: [])
+        over.follow([turnWithSteps, message], isGenerating: true, steers: [])
+        #expect(over.turns.isEmpty)
     }
 
     @Test("Stop shows until the turn it was pressed for has ended; one that failed or ended no turn, until its answer")

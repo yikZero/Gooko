@@ -1,14 +1,18 @@
-// Settings → General: local preferences on this computer — Appearance and Interaction. About you, reply language, and
-// Memory live under Profile and Memory & tasks; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
+// Settings → General: Appearance and Interaction, preferences on this computer except for how messages wait while the AI
+// works, which is the person's on all their devices. About you, reply language, and Memory live under Profile and
+// Memory & tasks; host-level controls (keep awake, HTTP proxy) live under Computer & devices.
 
 import * as stylex from "@stylexjs/stylex";
 import { useId, useState } from "react";
 import { Card, CardRow, RowText } from "@/components/ui/Card";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
-import type { GookoClient } from "../../client.ts";
+import { toast } from "@/components/ui/Toaster";
+import { type GookoClient, type QueueMode, useClient } from "../../client.ts";
 import { LanguageSelect } from "../../components/LanguageSelect.tsx";
 import { useT } from "../../i18n.ts";
 import { setLinkPreviews, useLinkPreviews } from "../../linkPreviews.ts";
+import { errorText } from "../../requestError.ts";
 import { applyPointer, POINTER_KEY, setThemeMode, useThemeMode } from "../../theme.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { SetupChecklist, useRemainingSetupSteps } from "./SetupChecklist.tsx";
@@ -29,10 +33,10 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
 
   return (
     <>
-      <SettingsPageHeader title={t("settings.general")} description={hasChecklist ? undefined : t("settings.generalSub")} />
+      <SettingsPageHeader title={t("settings.general")} />
       <SetupChecklist client={client} />
 
-      <SettingsSectionHeader title={t("settings.appearanceSection")} description={hasChecklist ? t("settings.generalSub") : undefined} first={!hasChecklist} />
+      <SettingsSectionHeader title={t("settings.appearanceSection")} first={!hasChecklist} />
       <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.appearanceSection")}>
         <CardRow roomy xstyle={styles.themeRow}>
           <RowText titleId={themeLabelId} title={t("settings.theme")} />
@@ -46,6 +50,7 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
 
       <SettingsSectionHeader title={t("settings.interactionSection")} />
       <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.interactionSection")}>
+        <MidTurnRow client={client} />
         <CardRow roomy>
           <RowText title={t("settings.linkPreviews")} description={t("settings.linkPreviewsHint")} />
           <span {...stylex.props(settingsStyles.control)}>
@@ -68,6 +73,43 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
         </CardRow>
       </Card>
     </>
+  );
+}
+
+/** Whether what is sent while the AI works joins in or waits. Kept on the server: a reply from a notification follows it too. */
+function MidTurnRow({ client }: GeneralSettingsSectionProps) {
+  const t = useT();
+  const saved = useClient(client, () => client.midTurn);
+  const canChoose = useClient(client, () => client.selfInfo?.midTurn !== undefined);
+  // What was just picked, while it is being saved.
+  const [picked, setPicked] = useState<QueueMode>();
+  const save = async (midTurn: QueueMode) => {
+    setPicked(midTurn);
+    try {
+      await client.request("settings.update", { midTurn });
+    } catch (reason) {
+      toast.error(errorText(reason));
+    } finally {
+      setPicked(undefined);
+    }
+  };
+  return (
+    <CardRow roomy>
+      <RowText title={t("settings.midTurn")} description={t("settings.midTurnHint")} />
+      <span {...stylex.props(settingsStyles.control)}>
+        <SegmentedControl<QueueMode>
+          aria-label={t("settings.midTurn")}
+          size="sm"
+          value={picked ?? saved}
+          disabled={!canChoose || picked !== undefined}
+          options={[
+            { value: "steer", label: t("settings.midTurnSteer") },
+            { value: "follow_up", label: t("composer.queue") },
+          ]}
+          onChange={(next) => void save(next)}
+        />
+      </span>
+    </CardRow>
   );
 }
 

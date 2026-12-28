@@ -183,7 +183,8 @@ export interface MessageParams {
   "picker.modelOf": { readonly name: string | number };
   "picker.modelAndEffort": { readonly effort: string | number; readonly name: string | number };
   "picker.context": { readonly size: string | number };
-  "composer.placeholderRunning": { readonly keys: string | number };
+  "composer.placeholderQueues": { readonly keys: string | number };
+  "composer.placeholderSteers": { readonly keys: string | number };
   "queue.title": { readonly count: string | number };
   "queue.cleared": { readonly count: number };
   "queue.attachments": { readonly count: number };

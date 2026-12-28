@@ -40,6 +40,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var onOpenQuote: (Int) -> Void = { _ in }
     /// Says in a word that something was done (copied, saved).
     var onDone: (String) -> Void = { _ in }
+    /// The person takes back a message the model has not read, to write it anew or for good.
+    var onEditSteer: (QueuedMessage) -> Void = { _ in }
+    var onDeleteSteer: (QueuedMessage) -> Void = { _ in }
     var onShown: (() -> Void)?
 
     let listLayout = ChatListLayout()
@@ -122,6 +125,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var lastKeyboardAnim: (duration: TimeInterval, options: UIView.AnimationOptions, at: CFTimeInterval)?
 
     private typealias LayoutKey = ChatLayoutKey
+    private var steered = SteeredTurns()
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
     let clock: ChatFrameClock
@@ -408,7 +412,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             ownerTodo: row.ownerTodo, quickReplies: row.quickReplies, decisionAnswers: row.decisionAnswers,
             isLatestTurn: row.isLatestTurn, settled: row.settled,
             answered: row.answered, pendingNote: row.pendingNote, handedOn: row.handedOn,
-            indicatorBelow: row.indicatorBelow,
+            indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
             lead: ProcessLive.leadThought(row.stored, expanded: expanded),
             names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
             mentions: mentionTargets, language: L10n.currentLanguage,
@@ -427,6 +431,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             longTerm
             ? viewModel.displayItems.filter { if case .compaction = $0 { false } else { true } }
             : viewModel.displayItems
+        let steers = viewModel.steers
+        steered.follow(items, isGenerating: isGenerating, steers: steers)
         let info = appState.conversations.first { $0.id == viewModel.id } ?? viewModel.info
         // Nobody is there to take a note or a quick reply any more.
         let readOnly = info?.isReadOnly == true
@@ -439,7 +445,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             atLatest: !viewModel.anchorHasNewer, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
-            next: next,
+            steers: steers, steeredTurns: steered.turns, next: next,
             replySent: next.map { $0.callId == quickReplySent } ?? false,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
@@ -502,7 +508,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // A message just sent is laid out here (about a millisecond) rather than after a trip through a background task,
         // so it shows in the frame the composer empties. Its text is drawn in the background as before: the bubble fades in
         // while it is (drawing it here would hold this frame for longer than the trip it saves).
-        if !missing.isEmpty, missing.count <= 2, missing.allSatisfy({ $0.0.id.hasPrefix("sending-") }) {
+        if !missing.isEmpty, missing.count <= 3, missing.allSatisfy({ $0.0.isAtTail }) {
             let scale = traitCollection.displayScale
             for (row, key) in missing {
                 let context = ChatLayoutContext(
@@ -1133,6 +1139,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let row = rows[indexPath.item]
         var press: ChatPress?
         var tappedLink: URL?
+        let canTakeBack = viewModel.ownSteer(rowId: row.id) != nil
         if let cell = collectionView.cellForItem(at: indexPath) as? ChatRowCell,
             let layout = displayed[row.id]
         {
@@ -1140,19 +1147,20 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             let pressed = self.press(at: local, of: row, layout, in: cell.rowView)
             press = pressed
             contextMenuPreview = (indexPath, pressed)
-            // Long-pressing an image or a file's chip shows its own actions (never those of a sibling text bubble).
-            if let imageView = cell.rowView.imageNode(at: local) {
+            // Long-pressing an image or a file's chip shows its own actions (never those of a sibling text bubble), but
+            // for a message that can still be taken back.
+            if !canTakeBack, let imageView = cell.rowView.imageNode(at: local) {
                 guard let node = imageView.shownNode else { return nil }
                 return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.mediaMenu(node) })
             }
-            if let file = layout.file(at: local) {
+            if !canTakeBack, let file = layout.file(at: local) {
                 return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.fileMenu(file) })
             }
             tappedLink = cell.rowView.link(at: local).flatMap { ChatMention.conversationId(from: $0) == nil ? $0 : nil }
         } else {
             contextMenuPreview = nil
         }
-        guard tappedLink != nil || press?.region != nil || row.copyableText != nil else { return nil }
+        guard tappedLink != nil || press?.region != nil || row.copyableText != nil || canTakeBack else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             self?.rowMenu(row, link: tappedLink, press: press)
         })

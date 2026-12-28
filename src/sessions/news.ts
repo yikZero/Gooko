@@ -4,6 +4,8 @@
 // - notes about a session the person has talked to since, which are no longer what to act on when they arrive;
 // - what the session itself sends an assistant to act on (`send_to_assistant`); an @ in its reply only shows a name.
 
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { gaveWay } from "../agent/giving-way.ts";
 import { type FileRefRow, toFileObject } from "../files/types.ts";
 import { projectUserText } from "../files/user-entry.ts";
 import { coalesceNotes, formatNotes } from "../gooko/helpers.ts";
@@ -74,18 +76,18 @@ export interface PersonWords {
  * assistant, another assistant's message, a routine's result) or their message was only attachments.
  */
 export function personSaidThisTurn(store: Store, conversation: string): string | undefined {
-  return personWords(store, conversation, undefined).said?.[0];
+  return personWords(store, conversation, undefined).said?.at(-1);
 }
 
 /**
  * The person's own messages in `conversation` that go along with work its assistant hands out, word for word:
- * `count` undefined is their message this turn (personSaidThisTurn), 0 none, n their last n messages here. With the
+ * `count` undefined is what they wrote this turn, 0 none, n their last n messages here. With the
  * files those messages carried (authoritatively bound in `file_refs` as `upload`), newest first.
  */
 export function personWords(store: Store, conversation: string, count: number | undefined): PersonWords {
   const rows =
     count === undefined
-      ? [thisTurnMessage(store, conversation)].filter((row) => row !== undefined)
+      ? thisTurnMessages(store, conversation)
       : count <= 0
         ? []
         : store
@@ -134,27 +136,34 @@ export function personWords(store: Store, conversation: string, count: number | 
   return { ...(texts.length ? { said: texts } : {}), files };
 }
 
-/** The person's newest message, while the turn it began is still the one running. */
-function thisTurnMessage(store: Store, conversation: string): EntryRow | undefined {
-  const newest = store.latestUserMessages(conversation, 1).at(-1);
-  if (!newest || ownerMessages([newest]).length === 0) return undefined;
-  const since = store.entriesAfter(conversation, newest.seq, 500);
-  if (since.length >= 500) return undefined;
-  // An assistant message that did not stop to call a tool ended the turn their message began. So did notes or a
-  // routine's result that woke the assistant after it (that turn may have had no reply, when its run broke off).
-  const ended = since.some((row) => {
-    const entry = row.entry as { type?: string; customType?: string; details?: { mode?: string }; message?: { role?: string; stopReason?: string } };
-    // Notes that came along with their message (mode "idle") are part of the turn it began.
-    if (entry?.type === "custom_message")
-      return (
-        (entry.customType === "gooko-notes" && entry.details?.mode !== "idle") ||
-        entry.customType === "gooko-routine-result" ||
-        entry.customType === "gooko-job" ||
-        entry.customType === "gooko-pr-follow"
-      );
-    return entry?.type === "message" && entry.message?.role === "assistant" && entry.message.stopReason !== "toolUse";
-  });
-  return ended ? undefined : newest;
+/** What the person wrote for the turn that is still running: the message it began with and those it took in since, oldest first. */
+function thisTurnMessages(store: Store, conversation: string): EntryRow[] {
+  const found: EntryRow[] = [];
+  for (const message of store.latestUserMessages(conversation, MAX_HANDED_MESSAGES).reverse()) {
+    if (ownerMessages([message]).length === 0) break;
+    const next = found[0]?.seq ?? Number.POSITIVE_INFINITY;
+    const since = store.entriesAfter(conversation, message.seq, 500).filter(({ seq }) => seq < next);
+    if (since.length >= 500 || since.some(endsTurn)) break;
+    found.unshift(message);
+  }
+  return found;
+}
+
+/**
+ * An assistant message that did not stop to call a tool, nor for a message they wrote meanwhile. So do notes or a
+ * routine's result that woke the assistant (the turn before may have had no reply, when its run broke off).
+ */
+function endsTurn(row: EntryRow): boolean {
+  const entry = row.entry as { type?: string; customType?: string; details?: { mode?: string }; message?: Partial<AssistantMessage> };
+  // Notes that came along with their message (mode "idle") are part of the turn it began.
+  if (entry?.type === "custom_message")
+    return (
+      (entry.customType === "gooko-notes" && entry.details?.mode !== "idle") ||
+      entry.customType === "gooko-routine-result" ||
+      entry.customType === "gooko-job" ||
+      entry.customType === "gooko-pr-follow"
+    );
+  return entry?.type === "message" && entry.message?.role === "assistant" && entry.message.stopReason !== "toolUse" && !gaveWay(entry.message);
 }
 
 /** The messages as the assistant reads them: the newest few, with how many earlier ones are left out. */

@@ -766,9 +766,13 @@ public final class AppState {
                     deviceName: updated.deviceName,
                     isLocal: selfInfo.isLocal,
                     platform: selfInfo.platform,
-                    push: selfInfo.push
+                    push: selfInfo.push,
+                    midTurn: selfInfo.midTurn
                 )
             }
+
+        case .midTurn(let mode):
+            selfInfo?.midTurn = mode
 
         case .draft(let conversation, let draft):
             draftStore.applyRemoteDraft(

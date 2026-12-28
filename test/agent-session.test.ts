@@ -7,6 +7,7 @@ import { StatementSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
+import type { Message } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { readRetryAfter } from "../src/agent/requests.ts";
 import type { SentEntry } from "../src/agent/transcript.ts";
@@ -77,20 +78,109 @@ test("each message is stored with the id it was sent under, so two with the same
   assert.deepEqual(ids(await agentLab({ replies: [], after: lab })), ["k1", "k2", "k3"], "the next agent of the conversation says the same");
 });
 
+test("steers are read together at the next step, each a message of its own; follow-ups wait for the end, one by one", async () => {
+  const lab = await agentLab({ replies: [{ calls: [bash(WAITS_FOR_GO)] }] });
+  const { over } = lab.send("go");
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  await lab.send("later one").became;
+  for (const id of ["one", "two", "three"]) await lab.send(id, { queue: { id, mode: "steer" } }).became;
+  await lab.send("later two").became;
+  lab.go();
+  await over;
+  const of = (request: number) =>
+    lab.requests[request]!.flatMap(({ role, content }) =>
+      role === "user" ? [typeof content === "string" ? content : (content[0] as { text: string }).text] : [],
+    );
+  assert.deepEqual(of(1), ["go", "one", "two", "three"]);
+  assert.deepEqual(of(2).slice(4), ["later one"]);
+  assert.deepEqual(of(3).slice(5), ["later two"]);
+  assert.equal(lab.requests.length, 4);
+});
+
+test("what waits is to be read now if it was sent so or made so later; that is what a long command gives way to", async () => {
+  const lab = await agentLab({ replies: [{ hangs: true }] });
+  const { over } = lab.send("go");
+  await until(() => lab.requests.length === 1);
+  await lab.send("later").became;
+  await lab.send("/compact", { queue: { id: "/compact", mode: "steer" } }).became;
+  assert.equal(lab.session.isSteered, false, "nor is a /compact something to read");
+  await lab.session.arrangeQueue([{ id: "later", mode: "steer" }]);
+  assert.equal(lab.session.isSteered, true);
+  await Promise.all([lab.session.stop(), over]);
+});
+
+test("a /compact between two steers is done between them", async () => {
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [{ text: "one ".repeat(300) }, { calls: [bash(WAITS_FOR_GO)] }, { text: "read" }, { text: "summary" }],
+  });
+  await lab.send("first").over;
+  const { over } = lab.send("second");
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  for (const id of ["before", "/compact", "after"]) await lab.send(id, { queue: { id, mode: "steer", now: true } }).became;
+  lab.go();
+  await over;
+  assert.equal(
+    lab
+      .said()
+      .filter((line) => line.startsWith("assistant: "))
+      .at(-2),
+    "assistant: read",
+    "the first is answered before the memory is organized",
+  );
+  assert.deepEqual(
+    lab.said().filter((line) => line === "user: before" || line === "user: after" || line === "user: /compact"),
+    ["user: before", "user: after"],
+  );
+  assert.equal(lab.session.pendingCount, 0);
+  assert.equal(lab.events.filter((event) => event.type === "compaction_end" && event.result).length, 1);
+});
+
+test("a steer withdrawn as the one before it is stored leaves no message without an answer", async () => {
+  const answer = Promise.withResolvers<{ text: string }>();
+  const lab = await agentLab({
+    replies: [answer.promise],
+    extension: (pi) => pi.on("message_end", ({ message }) => void (JSON.stringify(message).includes("first of two") && void lab.session.clearQueue())),
+  });
+  const { over } = lab.send("go");
+  await until(() => lab.requests.length === 1);
+  for (const id of ["first of two", "second"]) await lab.send(id, { queue: { id, mode: "steer" } }).became;
+  answer.resolve({ text: "done" });
+  await over;
+  assert.equal(lab.requests.length, 2);
+  assert.equal(lab.said().at(-1), "assistant: ok");
+});
+
+test("steers of a process that died are read together by the next one", async () => {
+  const died = await agentLab({ replies: [{ text: "hi" }, { hangs: true }] });
+  await died.send("hello").over;
+  void died.send("go").over;
+  await until(() => died.requests.length === 2);
+  for (const id of ["one", "two"]) await died.send(id, { queue: { id, mode: "steer" } }).became;
+  const lab = await agentLab({ replies: [], after: died });
+  await lab.session.goOn(Date.now(), () => undefined);
+  assert.deepEqual(lab.said().slice(-3), ["user: one", "user: two", "assistant: ok"]);
+  assert.equal(lab.requests.length, 1);
+});
+
 test("a queued message the model was about to get stays in the conversation when the run is stopped", async () => {
   const lab = await agentLab({ replies: [{ calls: [bash(WAITS_FOR_GO)] }] });
   const { over } = lab.send("go");
   await until(() => lab.said().includes("assistant: [toolCall]"));
+  await lab.send("wait", { queue: { id: "wait", mode: "steer" } }).became;
   const look = lab.send("look", { images: [largePicture()], queue: { id: "look", mode: "steer" } });
   assert.equal(await look.became, "queued");
   lab.go();
-  // Taken from the queue, and its picture is being made to fit.
+  // The first is in the conversation. The second is taken from the queue, and its picture is being made to fit.
   await until(() => lab.session.pendingCount === 0);
   assert.deepEqual(await lab.session.clearQueue(), []);
   await lab.session.abort();
   await over;
   const said = lab.said();
-  assert.equal(said.filter((line) => line.startsWith("user: look")).length, 1, said.join("\n"));
+  assert.deepEqual(
+    said.filter((line) => line.startsWith("user: ")).map((line) => line.replace(/\s*\[.*/s, "").trim()),
+    ["user: go", "user: wait", "user: look"],
+  );
   assert.equal(said.at(-1), "assistant: Request was aborted");
 });
 
@@ -527,4 +617,115 @@ test("the wait a provider asks for is read in each way providers write it", () =
   // A date gone by asks for no wait, and nonsense is no wait either: NaN would be no delay at all.
   assert.equal(readRetryAfter({ "retry-after": "Wed, 31 Dec 2025 23:59:00 GMT" }, now), 0);
   assert.equal(readRetryAfter({ "retry-after": "soon" }, now), undefined);
+});
+
+// An answer gives way to what its person writes meanwhile.
+const text = (words: string) => ({ type: "text" as const, text: words });
+const thought = { type: "thinking" as const, thinking: "Which of the two", thinkingSignature: "s1" };
+const now = (id: string) => ({ queue: { id, mode: "steer" as const, now: true } });
+const texts = (messages: readonly Message[] | undefined) =>
+  (messages ?? []).flatMap(({ role, content }) =>
+    role === "system" ? [] : [[role, typeof content === "string" ? content : content.map((part) => ("text" in part ? part.text : part.type)).join("|")]],
+  );
+
+test("a person's message is answered at once while the model thinks or prepares a call, and nothing of either stays", async () => {
+  for (const soFar of [undefined, [thought], [thought, text("Let me look."), { type: "toolCall" as const, ...bash("echo no") }]]) {
+    const lab = await agentLab({ replies: [{ hangs: true, ...(soFar ? { soFar } : {}) }, { text: "Blue it is." }] });
+    const { over } = lab.send("paint it");
+    await until(() => lab.requests.length === 1);
+    await lab.send("in blue", now("in blue")).became;
+    await over;
+    const kept = soFar?.some((part) => part.type === "text") ? [["assistant", "Let me look."]] : [];
+    const asked = texts(lab.requests[1]).filter(([role, words]) => role !== "assistant" || words);
+    assert.deepEqual(asked, [["user", "paint it"], ...kept, ["user", "in blue"]]);
+    const shown = lab.session.transcript.messages.flatMap((message) => (message.role === "assistant" ? message.content.map(({ type }) => type) : []));
+    assert.deepEqual(shown, [...(kept.length > 0 ? ["thinking", "text"] : []), "text"], "the thought before the words that stay is still there to read");
+    assert.equal(lab.said().at(-1), "assistant: Blue it is.");
+    assert.equal(lab.events.filter(({ type }) => type === "agent_settled").length, 1, "one turn to its person");
+  }
+});
+
+test("an answer ends its sentence before it gives way, and keeps all that was shown of it", async () => {
+  const cases: [string, readonly string[], string][] = [
+    ["The search is slow because it sor", ["ts 0", ".", "5 million rows.", " Next I", " will"], "The search is slow because it sorts 0.5 million rows."],
+    ["先看一下", ["现在的搜索", "。然后"], "先看一下现在的搜索。"],
+    ["Done with the first.", [" Now"], "Done with the first."],
+    ["Two things.\n\n**1", [".** Fix the bug", ".\n"], "Two things.\n\n**1.** Fix the bug."],
+    ["Use a tool, e", [".g. ripgrep", ". Then"], "Use a tool, e.g. ripgrep."],
+    ["```ts\nconst a = 1; // one. two", ["\nconst b"], "```ts\nconst a = 1; // one. two"],
+  ];
+  for (const [before, after, kept] of cases) {
+    let write: ((words: string) => void) | undefined;
+    const lab = await agentLab({ replies: [{ hangs: true, soFar: [text(before)], writes: (more) => (write = more) }] });
+    const { over } = lab.send("go");
+    await until(() => write !== undefined);
+    await new Promise(setImmediate);
+    await lab.send("wait", now("wait")).became;
+    for (const words of after) {
+      write!(words);
+      await new Promise(setImmediate);
+    }
+    await over;
+    assert.deepEqual(lab.said(), ["user: go", `assistant: ${kept}`, "user: wait", "assistant: ok"]);
+  }
+});
+
+test("an answer that does not come to the end of its sentence trails off", async () => {
+  const lab = await agentLab({ replies: [{ hangs: true, soFar: [text("It could be that the")] }] });
+  const { over } = lab.send("go");
+  await until(() => lab.events.some(({ type }) => type === "message_update"));
+  await lab.send("wait", now("wait")).became;
+  await over;
+  assert.deepEqual(lab.said(), ["user: go", "assistant: It could be that the…", "user: wait", "assistant: ok"]);
+});
+
+test("an answer gives way to a message only when its person waits for it: not to an assistant's, one that is queued or a /compact", async () => {
+  const lab = await agentLab({ replies: [{ hangs: true, soFar: [thought] }] });
+  lab.send("go");
+  await until(() => lab.requests.length === 1);
+  await lab.send("a report", { queue: { id: "a report", mode: "steer" } }).became;
+  await lab.send("later", { queue: { id: "later", mode: "followUp", now: true } }).became;
+  await lab.send("/compact", now("/compact")).became;
+  await sleep(50);
+  assert.equal(lab.requests.length, 1);
+  // Sent now after all.
+  await lab.session.arrangeQueue([
+    { id: "a report", mode: "steer" },
+    { id: "later", mode: "steer" },
+  ]);
+  await until(() => lab.said().includes("user: later"));
+  await lab.session.close();
+});
+
+test("a message that waited when the last process died is sent now as any other", async () => {
+  const died = await agentLab({ replies: [{ text: "hi" }, { hangs: true }] });
+  await died.send("hello").over;
+  void died.send("go").over;
+  await until(() => died.requests.length === 2);
+  await died.send("later", { queue: { id: "later", mode: "followUp", now: true } }).became;
+  const lab = await agentLab({ replies: [{ hangs: true, soFar: [thought] }], after: died });
+  const over = lab.session.goOn(Date.now(), () => undefined);
+  await until(() => lab.requests.length === 1);
+  await lab.session.arrangeQueue([{ id: "later", mode: "steer" }]);
+  await over;
+  assert.deepEqual(lab.said().slice(-2), ["user: later", "assistant: ok"]);
+});
+
+test("a message taken back once the answer has given way does not end the work, but a Stop that empties the queue does", async () => {
+  for (const stops of [false, true]) {
+    const takeBack = () => (stops ? lab.session.clearQueue() : lab.session.arrangeQueue([]));
+    const lab = await agentLab({
+      replies: [{ hangs: true, soFar: [thought] }],
+      extension: (pi) => pi.on("message_end", async ({ message }) => void (message.role === "assistant" && (await takeBack()))),
+    });
+    const { over } = lab.send("go");
+    await until(() => lab.requests.length === 1);
+    await lab.send("wait", now("wait")).became;
+    await over;
+    if (stops) assert.equal(lab.requests.length, 1);
+    else {
+      assert.match(texts(lab.requests[1]).at(-1)![1]!, /taken back/);
+      assert.equal(lab.said().at(-1), "assistant: ok");
+    }
+  }
 });

@@ -13,7 +13,7 @@ public struct ChatView: View {
     /// The chat it takes the place of (`ChatSwitchFade`).
     private let switchedFrom: ChatSwitchCover?
 
-    @State private var draftText = ""
+    @State var draftText = ""
     @State var attachNotice: String?
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
@@ -24,12 +24,14 @@ public struct ChatView: View {
     @State private var notice: String?
     /// For the composer's message (`sendSignature`), a quick prompt and "继续": each is sent on its own.
     @State private var messageRetry = RetryKey()
+    /// How the composer's message was sent last: one whose answer was lost goes again the same way.
+    @State private var messageMode = SendMode.prompt
     @State private var quickPromptRetry = RetryKey()
     @State private var continueRetry = RetryKey()
     @State private var answerRetry = RetryKey()
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
-    @State private var scrollToBottomTick = 0
+    @State var scrollToBottomTick = 0
     @State private var unseenWhileScrolledUp = 0
     @State private var lastSeenBottomItemId: String?
     @State private var hasLiveReplyBelow = false
@@ -83,7 +85,7 @@ public struct ChatView: View {
         _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
 
-    private var viewModel: ConversationViewModel {
+    var viewModel: ConversationViewModel {
         appState.viewModel(for: conversationId)
     }
 
@@ -116,8 +118,11 @@ public struct ChatView: View {
 
     private var showsQueue: Bool {
         !isReadOnly
-            && (!viewModel.queuedMessages.isEmpty || !viewModel.queueing.isEmpty)
+            && (!viewModel.followUps.isEmpty || !viewModel.queueing.isEmpty)
     }
+
+    /// What a message sent while AI works does, as this person chose; an older server has it wait.
+    private var midTurn: String { appState.selfInfo?.midTurn ?? "follow_up" }
 
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
     private var barsOverComposer: [String] {
@@ -223,6 +228,8 @@ public struct ChatView: View {
                         doneToastNonce += 1
                         withAnimation(.snappy(duration: 0.2)) { doneToast = message }
                     },
+                    onEditSteer: { item in Task { await rewrite(item) } },
+                    onDeleteSteer: { item in Task { await delete(item) } },
                     onShown: { isShown = true }
                 )
                 .onGeometryChange(for: CGRect.self) {
@@ -429,57 +436,7 @@ public struct ChatView: View {
                         .padding(.horizontal, 16)
                     }
                     if showsQueue {
-                        ChatQueueDockView(
-                            appState: appState,
-                            queue: viewModel.queuedMessages,
-                            waiting: viewModel.queueing,
-                            waitingLabel: viewModel.state.isCompacting
-                                ? L10n.t("queue.afterCompaction") : L10n.t("queue.sending"),
-                            editingId: queueEditor.editingItem?.id,
-                            busyItemId: queueEditor.busyItemId,
-                            onSteerNow: { item in
-                                Task {
-                                    if let e = await queueEditor.steerNow(
-                                        item, appState: appState, conversationId: conversationId)
-                                    {
-                                        fail(e)
-                                    }
-                                }
-                            },
-                            onEdit: { item in
-                                queueEditor.beginEdit(
-                                    item, appState: appState, conversationId: conversationId, draftText: $draftText,
-                                    stagedAttachments: $stagedAttachments, focus: $isInputFocused)
-                            },
-                            onCancelEdit: {
-                                queueEditor.cancelEdit(
-                                    appState: appState, conversationId: conversationId, draftText: $draftText,
-                                    stagedAttachments: $stagedAttachments)
-                            },
-                            onDelete: { item in
-                                Task {
-                                    if let e = await queueEditor.deleteItem(
-                                        item, appState: appState, conversationId: conversationId, draftText: $draftText,
-                                        stagedAttachments: $stagedAttachments)
-                                    {
-                                        fail(e)
-                                    }
-                                }
-                            },
-                            onClearAll: {
-                                Task {
-                                    if let e = await queueEditor.clearAll(
-                                        appState: appState, conversationId: conversationId, draftText: $draftText,
-                                        stagedAttachments: $stagedAttachments)
-                                    {
-                                        fail(e)
-                                    }
-                                }
-                            },
-                            onPreviewImages: {
-                                ChatImageViewerController.present($0, at: $1, appState: appState)
-                            }
-                        )
+                        queueDock
                     }
                     if let batch = activePendingDecisions {
                         Button {
@@ -545,6 +502,7 @@ public struct ChatView: View {
                             isInputFocused: $isInputFocused,
                             maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
+                            queuesMidTurn: midTurn != "steer",
                             canStop: viewModel.canStop,
                             isStopping: viewModel.isStopping,
                             isConnected: appState.connectionStatus == .connected,
@@ -553,7 +511,9 @@ public struct ChatView: View {
                             quote: queueEditor.isEditing ? queueEditor.editingItem?.quote : draftQuote,
                             onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
                             onSend: { Task { await performSend(mode: .prompt) } },
-                            onQueue: { Task { await performSend(mode: .followUp) } },
+                            onSendOther: {
+                                Task { await performSend(mode: midTurn == "steer" ? .followUp : .steer) }
+                            },
                             onSaveQueueEdit: {
                                 Task {
                                     if let e = await queueEditor.saveEdit(
@@ -833,9 +793,13 @@ public struct ChatView: View {
 
     // MARK: - Actions
 
-    private enum SendMode { case prompt, followUp }
+    /// `prompt`: while AI works it does what this person chose (`midTurn`).
+    private enum SendMode: String {
+        case prompt, steer
+        case followUp = "follow_up"
+    }
 
-    private func fail(_ reason: String) {
+    func fail(_ reason: String) {
         sendError = reason
         errorHapticTick += 1
     }
@@ -848,7 +812,7 @@ public struct ChatView: View {
     }
 
     private func retrySend() {
-        Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
+        Task { await performSend(mode: messageMode) }
     }
 
     private func performSend(mode: SendMode) async {
@@ -874,12 +838,16 @@ public struct ChatView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         isInputFocused = false
         isSending = true
+        messageMode = mode
         sendError = nil
         defer { isSending = false }
         // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
         // move together now instead of again after the round trip. A failure puts it back through the draft store, so it
         // is there even if the chat was left meanwhile.
-        if showsAtOnce { viewModel.addSending(key: key, text: trimmed, files: files, quote: quote) }
+        if showsAtOnce {
+            viewModel.addSending(
+                key: key, text: trimmed, files: files, quote: quote, midTurn: mode == .prompt ? midTurn : mode.rawValue)
+        }
         sendHapticTick += 1
         let store = appState.draftStore
         let conversationId = conversationId
@@ -911,6 +879,7 @@ public struct ChatView: View {
         let cmd: Command =
             switch mode {
             case .prompt: .prompt(message: trimmed, fileIds: optFileIds, quote: quote)
+            case .steer: .steer(message: trimmed, fileIds: optFileIds, quote: quote)
             case .followUp: .followUp(message: trimmed, fileIds: optFileIds, quote: quote)
             }
 
@@ -942,7 +911,9 @@ public struct ChatView: View {
         let retryKey = retry.wrappedValue.key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
-        if showsAtOnce && retryKey == nil { viewModel.addSending(key: key, text: message, files: []) }
+        if showsAtOnce && retryKey == nil {
+            viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
+        }
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
@@ -1044,13 +1015,6 @@ public struct ChatView: View {
         submittingDecisionCallId = request
         sendHapticTick += 1
         return nil
-    }
-
-    /// Messages no agent got go back into the input.
-    private func takeBack(_ messages: [QueuedMessage]) {
-        queueEditor.takeBack(
-            messages, appState: appState, conversationId: conversationId,
-            draftText: $draftText, stagedAttachments: $stagedAttachments)
     }
 
     private func performAbort() async {

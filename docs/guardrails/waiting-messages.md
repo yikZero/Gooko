@@ -1,0 +1,62 @@
+# Waiting messages
+
+## Scope
+
+Read this before changing what happens to a message sent while a turn runs: `src/agent/message-queue.ts`,
+`src/agent/reading.ts`, `src/agent/giving-way.ts`, `src/conversation-queue.ts`, `src/conversation-handoff.ts`,
+`src/conversation-stop.ts`. The turn itself is in `runs-and-attention.md`, what is drawn in `scroll-and-chat-list.md`.
+
+## Vocabulary
+
+- **Steer and follow-up.** A steer is read by the running turn at its next request to the model, a follow-up when the
+  model has nothing more to do. What a plain message of a person is, they choose (`PersonSettings.midTurn`).
+
+## Invariants
+
+- **I1 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
+  `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
+  or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`conversations.unsent.dismiss`
+  with its key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by
+  nobody, so nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is
+  still stopping waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When
+  an agent dies, what waited is in its store (`gooko.waiting`, I2): it goes on waiting for a turn that is resumed, and
+  comes back as `unsent` when none is. A device dismisses only what its draft had room for. A message taken out to be
+  written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. When an extension ends a turn, not a
+  Stop, the agent answers what waits in a turn of its own; the server's list of what waits changes only with the
+  agent's `queue_update`.
+- **I2 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
+  (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent). A
+  message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
+  exactly one of the two. Do not give it to Durable's own inbox: that hands messages over by itself after each answer,
+  before a compaction, a changed system prompt or a waiting `/compact` had their turn. What an extension queues is not
+  stored: its source tells it again. A new server learns what waits from `get_state` (`adoptWaiting`), which is also
+  right where the `commands` row still has the text from before a change (`recordAsWaits`).
+- **I3 A message shows until it is stored.** The apps see it in the queue until its entry is there (`took` in
+  `src/conversation-handoff.ts`): were it to leave when the agent takes it, it would be gone from the screen for a
+  moment.
+- **I4 An answer gives way to its person alone.** A message of theirs for the turn that goes on (`now`, set in
+  `src/conversations.ts`) ends the request to the model (`src/agent/giving-way.ts`), as does one of their queued ones
+  they send now. Not a message of an assistant, a card's answer, an extension's, a `/compact` or what is behind one:
+  those are read when the answer is over. A tool that runs is never cut off. What stays of the answer was shown and is
+  a whole sentence; it is stored as over (`stop`), so nothing retries it. The thought before it stays to be read and
+  is not sent back: some providers take one back only with the whole answer it led to. If the message is taken back
+  meanwhile, the model is told to go on (`takenBackNote`).
+- **I5 Steers that wait are read together.** All of them leave the queue at once (`Reading.take`), up to a `/compact`,
+  and only then are stored one by one: were one withdrawn in between, a stored one would be left without a reply.
+- **I6 A waiting message is known by its id, never by its text.** The agent's `queue_update` and the answers of
+  `arrange_queue` and `clear_queue` name ids (`src/agent/message-queue.ts`); a `/skill:name` waits expanded there
+  while the item keeps the person's text. A message the model got meanwhile is in neither list of the answer: it is
+  not withdrawn, and putting it back would send it twice.
+
+## Before you change it
+
+- [ ] Adding a source of messages? A `prompt` of its person mid-turn does what they chose (`PersonSettings.midTurn`);
+      one of anybody else waits for the end.
+
+## Tests
+
+- `pnpm verify`: `test/agent-session.test.ts`, `test/queue.test.ts`, `test/conversation-handoff.test.ts`,
+  `test/bash-to-background.test.ts`
+- `pnpm test:tear`: `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`
+- `pnpm test:scenarios`: `test/scenarios/queue.test.ts`

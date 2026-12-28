@@ -81,7 +81,7 @@ const PI = "@earendil-works/";
  */
 export const SCENARIOS = {
   turns: ["cache-warmer", "channel", "compile-cache", "core", "read", "run", "session"].map((part) => `src/agent/${part}.ts`),
-  queue: ["src/agent/message-queue.ts"],
+  queue: ["src/agent/giving-way.ts", "src/agent/message-queue.ts", "src/agent/reading.ts"],
   stop: ["src/agent/run.ts"],
   ask: ["src/agent/rests.ts"],
   background: ["src/agent/tool-calls.ts"],

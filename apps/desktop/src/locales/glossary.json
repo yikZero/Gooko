@@ -534,14 +534,14 @@
     },
     "send now": {
       "pos": "verb",
-      "zh-CN": "立即发送",
+      "zh-CN": ["插话", "立即发送"],
       "avoid": {
         "zh-CN": [
           "中断消息",
           "转向"
         ]
       },
-      "note": "Internal 'steer' action: sending a message while the assistant is working so it takes it in after its current step ends."
+      "note": "Internal 'steer' action: sending a message while the assistant is working so it takes it in after its current step ends. 插话 is the way to send, beside 排队; 立即发送 is what is done to one that is queued."
     },
     "admin": {
       "pos": "noun",
@@ -653,7 +653,7 @@
     "composer.queue": "Short button label (1 word): add message to the send queue while assistant is busy",
     "queue.undo": "Undo action on toast after clearing queued messages; keep '撤销' in Chinese",
     "queue.steerNow": "Tooltip on a queued message's button to send immediately instead of waiting",
-    "queue.steerPending": "Status under a message sent while working; applied right after the current step ends",
+    "queue.steerPending": "Status under a message sent while working; read as soon as the model gets to it",
     "queue.afterCompaction": "Status under a waiting message, sent once conversation memory finishes organizing",
     "new.modeWorktreePlain": "Short chip label for creating a new Git worktree",
     "new.warmReadyShort": "Very short tooltip/badge on a lightning icon indicating a pre-warmed worktree is ready",
@@ -717,7 +717,6 @@
     "pair.localUnavailable",
     "pair.localUnreachable",
     "session.openAppFailed",
-    "settings.generalSub",
     "setup.networkFoundDesc"
   ]
 }

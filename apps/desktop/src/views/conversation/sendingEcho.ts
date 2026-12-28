@@ -35,6 +35,9 @@ export interface SendingMessage {
 
 export type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 
+/** Words of the person's own: not an assistant's, Gooko's or the answer to a card. */
+export const isOwnWords = ({ sender, trigger, answers }: Pick<QueuedMessage, "sender" | "trigger" | "answers">): boolean => !sender && !trigger && !answers;
+
 /** Always the same one, so that what is drawn from it is not drawn again with each entry. */
 const NONE: readonly QueuedMessage[] = [];
 
@@ -43,6 +46,13 @@ function arrivedKeys(entries: readonly ProjectedEntry[], queue: readonly QueuedM
   const keys = new Set(queue.map((item) => item.id));
   for (const entry of entries) if ((entry.kind === "user" || entry.kind === "trigger") && entry.key) keys.add(entry.key);
   return keys;
+}
+
+/** The agent's queue without what is in the conversation by now: the host tells of the two one after the other. */
+export function notStored(queue: readonly QueuedMessage[], entries: readonly ProjectedEntry[]): readonly QueuedMessage[] {
+  if (queue.length === 0) return queue;
+  const there = arrivedKeys(entries, []);
+  return queue.some((item) => there.has(item.id)) ? queue.filter((item) => !there.has(item.id)) : queue;
 }
 
 /** This window's messages to `conversation` that the host has not listed yet. */

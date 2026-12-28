@@ -86,6 +86,8 @@ struct ChatRow: Sendable, Equatable {
     var answered = false
     /// A compaction label follows this live turn: its process block leaves out the line under its steps.
     var indicatorBelow = false
+    /// The person wrote into this turn while it ran, and it goes on below their message: its steps stay as they were shown.
+    var staysOpen = false
     /// The live draft's row: its turn's stored part, whose last thought its running tools are for.
     var stored: [TurnSegment] = []
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
@@ -164,6 +166,8 @@ struct ChatRow: Sendable, Equatable {
         pendingNotes: [PendingNoteSummary] = [],
         assistantName: String? = "Gooko",
         sending: [SendingMessage] = [],
+        /// Messages the turn going on has not read, and the turns that were written into, which do not fold.
+        steers: [SendingMessage] = [], steeredTurns: Set<String> = [],
         next: DockNext? = nil,
         /// A reply of `next` was tapped: its buttons go, and the to-do line does not come back in their place.
         replySent: Bool = false,
@@ -180,6 +184,11 @@ struct ChatRow: Sendable, Equatable {
         // it runs (Desktop draws the stored turn and its draft as one). What follows those steps stays the draft's row.
         var liveStored: [TurnSegment]?
         var draft = draft
+        let steers = atLatest ? steers : []
+        let givesWay =
+            isGenerating && !isCompacting && retry == nil && !waitingForAnswer
+            && Self.givesWay(draft: draft, to: steers)
+        if givesWay { draft = Self.lastWords(of: draft) }
         if isGenerating, sending.isEmpty, case .assistant(_, let segments, _, _, _, _, _, _, _) = items.last {
             let live = liveTurn(segments, draft: draft)
             liveStored = live.stored
@@ -213,36 +222,30 @@ struct ChatRow: Sendable, Equatable {
             previousRendered = item
             previousHadDecisionReceipt = !mergedAnswers.isEmpty
             switch item {
-            case .user(
-                let id, let text, let files, let answers, let sender, let timestampMs, let quote, let said):
-                var kind = ChatRow.Kind.user(text: text, files: files, answers: answers, sender: sender, quote: quote)
-                var gap = gap
-                if let said, let sender {
-                    rows += handedOnRows(
-                        id: id, said: said, files: files, from: sender.name, gapAbove: gap, timestampMs: timestampMs)
-                    kind = .user(text: text, files: [], answers: answers, sender: sender, quote: quote)
-                    gap = 18
-                }
-                rows.append(ChatRow(id: id, kind: kind, gapAbove: gap, timestampMs: timestampMs))
+            case .user:
+                rows += userRows(item, gapAbove: gap)
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
                 let timestampMs, _):
                 let isLiveTrailingTurn = isGenerating && sending.isEmpty && index == items.count - 1
-                let foldedResult =
+                let staysOpen = !isLiveTrailingTurn && steeredTurns.contains(id)
+                let shown =
                     isLiveTrailingTurn
-                    ? (segments: liveStored ?? segments, folded: false) : MessageParser.foldFinishedSegments(segments)
+                    ? (segments: liveStored ?? segments, folded: false)
+                    : staysOpen ? (segments: segments, folded: false) : MessageParser.foldFinishedSegments(segments)
                 let absorbed = (linked.absorbedIdsByAssistantIndex[index] ?? []) + mergedTriggers.map(\.id)
                 rows.append(
                     ChatRow(
                         id: id,
                         kind: .assistant(
-                            segments: foldedResult.segments,
+                            segments: shown.segments,
                             toolImages: toolImages,
                             stop: stop,
                             files: files,
-                            streaming: isLiveTrailingTurn && draft.isEmpty && retry == nil && !waitingForAnswer,
+                            streaming: isLiveTrailingTurn && draft.isEmpty && retry == nil && !waitingForAnswer
+                                && !givesWay,
                             durationMs: isLiveTrailingTurn ? nil : durationMs,
-                            folded: foldedResult.folded,
+                            folded: shown.folded,
                             triggers: mergedTriggers
                         ),
                         gapAbove: gap,
@@ -253,7 +256,8 @@ struct ChatRow: Sendable, Equatable {
                         decisionAnswers: mergedAnswers,
                         absorbedIds: absorbed,
                         isLatestTurn: index == todoIndex,
-                        settled: !isLiveTrailingTurn
+                        settled: !isLiveTrailingTurn,
+                        staysOpen: staysOpen || (isLiveTrailingTurn && givesWay && draft.isEmpty)
                     ))
             case .notice(let id, let title, let preview, let body, let time, let count):
                 rows.append(
@@ -290,7 +294,7 @@ struct ChatRow: Sendable, Equatable {
                 compactionReason == "overflow" ? L10n.t("chat.row.compactingOverflow") : L10n.t("chat.row.compacting")
             if !rows.isEmpty { rows[rows.count - 1].indicatorBelow = true }
             rows.append(ChatRow(id: "live-compacting", kind: .thinking(label: label), gapAbove: draftGap))
-        } else if isGenerating && retry == nil {
+        } else if isGenerating && retry == nil && !givesWay {
             let trailingAlreadyStreaming: Bool = {
                 guard case .assistant(let segments, _, _, _, true, _, _, _) = rows.last?.kind,
                     case .process = segments.last
@@ -314,6 +318,7 @@ struct ChatRow: Sendable, Equatable {
                     id: "live-retrying", kind: .thinking(label: label, detail: retry.errorMessage),
                     gapAbove: draft.isEmpty ? draftGap : 6))
         }
+        rows += Self.steerRows(steers, after: previousRendered, draft: draft, givesWay: givesWay)
         if atLatest, let notes = PendingNotesRow.row(pendingNotes, assistantName: assistantName) { rows.append(notes) }
         Self.markAnswered(&rows)
         return rows
@@ -577,7 +582,8 @@ enum ChatRowLayoutEngine {
             let endedIncomplete = builder.assistant(
                 rowId: row.id, segments: segments, toolImages: toolImages, stop: stop,
                 files: files, streaming: streaming, settled: row.settled, durationMs: durationMs, folded: folded,
-                decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, indicator: row.indicatorBelow,
+                decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, staysOpen: row.staysOpen,
+                indicator: row.indicatorBelow,
                 lead: ProcessLive.leadThought(row.stored, expanded: context.expanded), triggers: triggers)
             // What a settled turn kept for good, above the line that says what the owner has to do. Not while it runs:
             // between two rounds the row is not streaming, and the receipts would show above what is written next.
@@ -832,6 +838,7 @@ enum ChatRowLayoutEngine {
             folded: Bool,
             decisionAnswers: [AnsweredItem] = [],
             isLatest: Bool = false,
+            staysOpen: Bool = false,
             indicator: Bool = false,
             lead: String? = nil,
             triggers: [SystemTriggerItem] = []
@@ -876,7 +883,9 @@ enum ChatRowLayoutEngine {
                     let showDuration = !streaming && !usedDuration && (folded || processCount == 1) ? durationMs : nil
                     usedDuration = true
                     let suffix = segIndex == lastProcessIndex ? stopLabels.headerSuffix : nil
-                    let autoOpen = isLastSeg && !steps.isEmpty && (streaming || (isLatest && (isAborted || isCut)))
+                    let autoOpen =
+                        isLastSeg && !steps.isEmpty
+                        && (streaming || staysOpen || (isLatest && (isAborted || isCut)))
                     let images = imagesBySegment[segmentId] ?? []
                     let segTriggers = attachedTriggers ? [] : triggers
                     attachedTriggers = true

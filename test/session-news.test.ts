@@ -561,8 +561,15 @@ test("work handed out during the person's turn carries their own words; work beg
   assert.equal(personSaidThisTurn(store, TEST_MAIN), undefined, "nothing said yet");
   store.appendEntries(TEST_MAIN, [user(asked, t0), working(t0 + 1000)]);
   assert.equal(personSaidThisTurn(store, TEST_MAIN), asked, "the turn they began is still running");
+  const cutShort = { ...reply("Let me look.", t0 + 1500), id: `g${++n}` };
+  Object.assign(cutShort.message, { diagnostics: [{ type: "gave_way", timestamp: t0 }] });
+  store.appendEntries(TEST_MAIN, [cutShort]);
+  assert.equal(personSaidThisTurn(store, TEST_MAIN), asked, "an answer that gave way did not end it");
+  const { said } = personWords(store, TEST_MAIN, undefined);
+  store.appendEntries(TEST_MAIN, [user("And in blue.", t0 + 1600), working(t0 + 1700)]);
+  assert.deepEqual(personWords(store, TEST_MAIN, undefined).said, [asked, "And in blue."], "what the turn began with goes along with what they added");
   assert.equal(
-    briefWithPersonWords("Fix the save button on the settings page in Safari. Do not touch styles.", personWords(store, TEST_MAIN, undefined).said),
+    briefWithPersonWords("Fix the save button on the settings page in Safari. Do not touch styles.", said),
     [
       "Fix the save button on the settings page in Safari. Do not touch styles.",
       "",
@@ -674,7 +681,13 @@ test("the person's newest words always go along, cut to fit; older ones only who
   try {
     const t0 = Date.now() - 60_000;
     const log = `Here is the log:\n${"x".repeat(7000)}`;
-    store.appendEntries(TEST_MAIN, [user("First.", t0), user("y".repeat(11_000), t0 + 1000), user("Third.", t0 + 2000), user(log, t0 + 3000)]);
+    store.appendEntries(TEST_MAIN, [
+      user("First.", t0),
+      user("y".repeat(11_000), t0 + 1000),
+      user("Third.", t0 + 2000),
+      reply("Done.", t0 + 2500),
+      user(log, t0 + 3000),
+    ]);
     const [turn = ""] = personWords(store, TEST_MAIN, undefined).said!;
     assert.ok(turn.startsWith("Here is the log:") && turn.length <= 6000, `${turn.length}`);
     // 11000 more does not fit after the newest two: it stops there, and "First." is not shown past the gap.

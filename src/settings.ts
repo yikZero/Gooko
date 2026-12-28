@@ -11,7 +11,16 @@ import { type SavedMachines, savedMachines } from "./machines/saved.ts";
 import { reachedProviders } from "./model-auth/reach.ts";
 import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress, isPrivateAddress } from "./pairing.ts";
 import { personDir } from "./people.ts";
-import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
+import type {
+  AutomationControlSettings,
+  KeepAwakeMode,
+  MacAppId,
+  McpRoleScope,
+  PersonPushSettings,
+  QueueMode,
+  QuietHoursSettings,
+  TrustedShortcut,
+} from "./protocol.ts";
 import { cliCommand } from "./release.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
@@ -538,6 +547,8 @@ export interface PersonSettings {
   readonly aiTimeSensitive: boolean;
   /** Pull requests their sessions open are followed without asking, unless a project says otherwise (src/sessions/pr-follow.ts); default off. */
   readonly autoFollowPrs: boolean;
+  /** Where what they send while the agent works goes, unless they say otherwise with it: read at its next step (default), or once it is done. */
+  readonly midTurn: QueueMode;
   /** Personal iOS push notification preferences. */
   readonly push: PersonPushSettings;
   /** The computers their agents may work on, beside the one Gooko runs on (src/machines). */
@@ -566,6 +577,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     quietHours: parseQuietHours(raw.quietHours),
     aiTimeSensitive: raw.aiTimeSensitive !== false,
     autoFollowPrs: raw.autoFollowPrs === true,
+    midTurn: raw.midTurn === "follow_up" ? "follow_up" : "steer",
     push: parsePersonPush(raw.push),
     machines: savedMachines(raw.machines),
   };

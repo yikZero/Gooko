@@ -4,8 +4,8 @@ import test from "node:test";
 import { type ComposerSituation, composerActions } from "../apps/desktop/src/views/composerActions.ts";
 
 const actions = (given: Partial<ComposerSituation>) =>
-  composerActions({ running: false, stoppable: false, busy: false, hasPayload: false, filesPending: false, disabled: false, ...given });
-const working = { running: true, stoppable: true };
+  composerActions({ queues: false, stoppable: false, busy: false, hasPayload: false, filesPending: false, disabled: false, ...given });
+const working = { queues: true, stoppable: true };
 
 test("a file that uploads or failed does not take Queue away, which would put Stop under the pointer", () => {
   const queue = { stop: "secondary", send: "ready", queues: true };

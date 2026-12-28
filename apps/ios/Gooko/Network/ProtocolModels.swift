@@ -429,6 +429,8 @@ public struct UpdateQueueResponse: Codable, Sendable, Equatable {
     public let ok: Bool
     public let alreadySent: Bool
     public let queue: [QueuedMessage]
+    /// What was taken out, each with its whole text: a dock's is cut when it is long.
+    public var removed: [QueuedMessage]? = nil
 }
 
 // MARK: - Client -> Server Messages
@@ -608,6 +610,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case welcome(WelcomePayload)
     case presence(onlineDevices: [OnlineDeviceInfo])
     case draft(conversation: String, draft: DraftRecord)
+    /// This person chose, on any of their devices, what their messages do while AI works (`ClientSelfInfo.midTurn`).
+    case midTurn(String)
     /// The list, whole.
     case conversations([ConversationInfo])
     /// The rows of the list that changed, each in the place it has.
@@ -635,7 +639,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
         case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
-            taskCounts, badge, offers
+            taskCounts, badge, offers, mode
     }
 
     public init(from decoder: Decoder) throws {
@@ -651,6 +655,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
                 conversation: try c.decode(String.self, forKey: .conversation),
                 draft: try DraftRecord(from: decoder)
             )
+        case "mid_turn":
+            self = .midTurn(try c.decode(String.self, forKey: .mode))
         case "conversations":
             self = .conversations(try c.decode([ConversationInfo].self, forKey: .conversations))
         case "conversations_changed":

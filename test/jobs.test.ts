@@ -662,7 +662,7 @@ const persist = (h: ReturnType<typeof setup>, ...messages: Record<string, unknow
   h.pump().onEntriesPersisted("s1", entries);
 };
 const resultOf = (callId: string) => ({ role: "toolResult", toolCallId: callId, content: [] });
-const reply = (stopReason: string) => ({ role: "assistant", content: [], stopReason });
+const reply = (stopReason: string) => ({ role: "assistant", content: [{ type: "text", text: "Seen." }], stopReason });
 const askEnded = (jobs: Jobs, row: ReturnType<ReturnType<typeof setup>["row"]>, callId: string) =>
   (handleJobDialog(jobs, row, "jobs_ended", { callId }) as { text?: string }).text;
 
@@ -702,6 +702,7 @@ test("told with a result the model never read, it is told again: after a closing
     ["Never stored", "settled", () => []],
     ["Closed the turn", "settled", (id: string) => [resultOf(id)]],
     ["Stopped", "settled", (id: string) => [resultOf(id), reply("aborted")]],
+    ["Gave way", "settled", (id: string) => [resultOf(id), { ...reply("stop"), content: [] }, reply("aborted")]],
     ["Request failed", "settled", (id: string) => [resultOf(id), reply("error")]],
     ["Pi crashed", "exit", (id: string) => [resultOf(id)]],
   ] as const;

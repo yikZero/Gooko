@@ -239,6 +239,8 @@ export const TurnProcess = memo(function TurnProcess({
   } else {
     label = settledStepsLabel(steps, durationMs, t);
   }
+  // The head may say already that it thinks: the line stays empty then, until there is a thought to tell.
+  const line = status === label ? undefined : status;
   if (triggerPrefix && (active || hasOtherSteps)) {
     label = `${triggerPrefix} · ${label}`;
   }
@@ -303,7 +305,7 @@ export const TurnProcess = memo(function TurnProcess({
           </div>
         )}
       </Fold>
-      {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{status}</div>}
+      {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{line}</div>}
     </div>
   );
 });

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { CommandInputMeta } from "../../src/conversation-input.ts";
 import { ingestUploadedTempFile } from "../../src/files/ingest.ts";
 import type { Command, ServerMessage } from "../../src/protocol.ts";
+import { savePersonSettings } from "../../src/settings.ts";
 import {
   dock,
   gate,
@@ -46,10 +47,12 @@ const said = (lab: Stage, id: string) => shown(lab, id).flatMap((line) => (line.
 
 scenario("queue/follow-ups-in-order", {}, async (lab) => {
   const id = await lab.session();
+  // The person has what they send mid-turn wait for the end.
+  savePersonSettings(lab.home, lab.client.userId, { midTurn: "follow_up" });
   const held = await midAnswer(lab, id, "first thing");
   const acks: ServerMessage[] = [];
   acks.push(await lab.send(id, { type: "follow_up", message: "second thing" }));
-  // The composer's plain send while a turn runs waits as well.
+  // The composer's plain send goes where they chose.
   acks.push(await lab.send(id, { type: "prompt", message: "third thing" }));
   acks.push(await lab.send(id, { type: "follow_up", message: "第四件事" }));
   assert.deepEqual(acks.map(taken), ["queued", "queued", "queued"]);
@@ -60,6 +63,31 @@ scenario("queue/follow-ups-in-order", {}, async (lab) => {
   assert.deepEqual(said(lab, id), ["first thing", "second thing", "third thing", "第四件事"]);
   assert.equal(lab.requests(id).length, 4, "each has an answer of its own");
   assert.equal(lab.seen(id, "agent_settled") - before, 1, "the person hears once that all is done");
+});
+
+scenario("queue/plain-sends-join-the-turn-together", {}, async (lab) => {
+  const id = await lab.session();
+  lab.plan(id, [{ calls: [waitingCall("one")] }, { text: "Read all of it." }, { text: "And the report." }]);
+  await lab.send(id, { type: "prompt", message: "run it" });
+  await started(lab, id, "one");
+  const acks: ServerMessage[] = [];
+  // An assistant's report is not to change what the turn is doing: it waits for the end, whatever the person chose.
+  const from = { kind: "assistant", conversationId: lab.main } as const;
+  acks.push((await lab.host.command("report", id, { type: "prompt", message: "a report" }, undefined, from)) as ServerMessage);
+  for (const message of ["the first", "the second", "the third"]) acks.push(await lab.send(id, { type: "prompt", message }));
+  assert.deepEqual(acks.map(taken), ["queued", "steered", "steered", "steered"]);
+  const before = lab.seen(id, "agent_settled");
+  release(lab, id, "one");
+  await settled(lab, id, before);
+  assert.deepEqual(said(lab, id).slice(0, 4), ["run it", "the first", "the second", "the third"]);
+  assert.match(said(lab, id)[4] ?? "", /a report/);
+  const [, second, third, ...rest] = lab.requests(id).map(({ body }) => JSON.stringify(body.messages));
+  assert.ok(
+    ["the first", "the second", "the third"].every((words) => second!.includes(words)),
+    "one request for the three",
+  );
+  assert.ok(!second!.includes("a report") && third!.includes("a report"));
+  assert.equal(rest.length, 0);
 });
 
 scenario("queue/steer-before-follow-ups", {}, async (lab) => {
@@ -369,11 +397,10 @@ scenario("queue/sent-at-once-to-a-cold-conversation", {}, async (lab) => {
   const id = await lab.session();
   const first = gate();
   lab.plan(id, [{ text: ["First", "."], hold: first.opened }]);
-  const acks = await Promise.all(["one", "two", "three"].map((message) => lab.send(id, { type: "prompt", message })));
-  assert.deepEqual(acks.map(taken), ["started", "queued", "queued"]);
-  assert.deepEqual(waiting(lab, id), ["follow_up: two", "follow_up: three"]);
   const before = lab.seen(id, "agent_settled");
-  first.open();
+  const acks = await Promise.all(["one", "two", "three"].map((message) => lab.send(id, { type: "prompt", message })));
+  assert.deepEqual(acks.map(taken), ["started", "steered", "steered"]);
+  // The answer gives way to them: its gate stays closed.
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["one", "two", "three"]);
 });

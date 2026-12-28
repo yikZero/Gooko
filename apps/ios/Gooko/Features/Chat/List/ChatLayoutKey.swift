@@ -24,6 +24,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let pendingNote: String?
     let handedOn: ChatRow.HandedOn?
     let indicatorBelow: Bool
+    let staysOpen: Bool
     let lead: String?
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.
     let names: [String]
@@ -84,8 +85,8 @@ extension ChatRow {
         }
     }
 
-    /// Key of the trailing `.process` segment that opens automatically (while streaming, or on the latest stopped/cut
-    /// turn), so toggling can collapse it into `collapsed` and `adoptDraftExpansion` can prune stale overrides.
+    /// Key of the trailing `.process` segment that opens automatically (while streaming, on the latest stopped/cut turn,
+    /// or on one that stays as it was), so toggling can collapse it into `collapsed` and `adoptDraftExpansion` can prune stale overrides.
     var autoOpenProcessKey: String? {
         guard case .assistant(let segments, _, let stop, _, let streaming, _, _, _) = kind,
             case .process(let segId, let steps) = segments.last,
@@ -93,7 +94,7 @@ extension ChatRow {
         else { return nil }
         let isAborted: Bool = if case .aborted = stop { true } else { false }
         let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: streaming)
-        guard streaming || (isLatestTurn && (isAborted || isCut)) else { return nil }
+        guard streaming || staysOpen || (isLatestTurn && (isAborted || isCut)) else { return nil }
         return "proc:\(segId)"
     }
 

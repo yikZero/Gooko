@@ -46,6 +46,18 @@ test("a member's own model defaults sit on the instance's, and fall back when th
   assert.throws(() => authorize(store, home.root, who, "proxy.check", {}), /admin/);
 });
 
+test("each person says for themselves where what they send mid-turn goes", async () => {
+  const { home, store, bob } = setup();
+  const who = { userId: bob.id, role: "member" as const };
+  const ctx = { home, store, host: {}, assistants: () => [], modelsReady: () => undefined } as never;
+  assert.equal(loadPersonSettings(home, bob.id).midTurn, "steer");
+  authorize(store, home.root, who, "settings.update", { midTurn: "follow_up" });
+  await saveSettingsRequest(ctx, { midTurn: "follow_up" }, client(bob.id, "member"));
+  assert.equal(loadPersonSettings(home, bob.id).midTurn, "follow_up");
+  assert.equal(loadPersonSettings(home, TEST_USER).midTurn, "steer");
+  await assert.rejects(() => saveSettingsRequest(ctx, { midTurn: "later" } as never, client(bob.id, "member")), /midTurn/);
+});
+
 test("the owner's saves change the instance, not their own defaults; only a changed proxy renews conversations", async () => {
   const { home: envHome, store, bob } = setup();
   // No GOOKO_HTTP_PROXY: the setting decides.
