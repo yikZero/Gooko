@@ -27,8 +27,9 @@ public struct SessionDetailSheet: View {
 
     private var actionBusy: Bool { running != nil }
     private var isConnected: Bool { appState.connectionStatus == .connected }
-    /// Without the computer it shows what this phone knows.
-    private var isReady: Bool { info != nil || problem.text != nil || !isConnected }
+    /// The first answer is there, whatever it is; without the computer it shows what this phone knows. Once shown it
+    /// stays, also while it loads again.
+    @State private var isReady = false
 
     public init(
         appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
@@ -120,6 +121,9 @@ public struct SessionDetailSheet: View {
                     .accessibilityLabel(L10n.t("common.close"))
                 }
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
+            }
+            .onChange(of: !loadingInfo || !isConnected, initial: true) { _, known in
+                if known { isReady = true }
             }
             // Also when its folder is back (opened again) or its setup is through.
             .loads(appState, key: conversation.setup, isLoaded: info != nil) { await loadOverview() }
@@ -397,10 +401,9 @@ private struct LateSpinner: View {
     @State private var isLate = false
 
     var body: some View {
-        ProgressView()
-            .opacity(isLate ? 1 : 0)
+        ZStack { if isLate { ProgressView() } }
             .task {
-                try? await Task.sleep(for: .milliseconds(500))
+                guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
                 withAnimation(.easeOut(duration: 0.2)) { isLate = true }
             }
     }
