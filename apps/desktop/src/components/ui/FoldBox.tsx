@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import { colors, focusRing, fontSize, lineHeight, shadows } from "@/theme/tokens.stylex";
+import { colors, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 import { Card } from "./Card.tsx";
 import { FoldChevron } from "./Fold.tsx";
 import { withClass, type XStyle } from "./sx.ts";
@@ -47,6 +47,8 @@ const styles = stylex.create({
     paddingBlock: 10,
     paddingInline: 12,
     borderWidth: 0,
+    // The ring of the keys goes around the box's own corners, which cut it.
+    borderRadius: { default: 0, ":focus-visible": radii.md },
     backgroundColor: "transparent",
     color: { default: colors.muted, ":hover": colors.ink },
     fontSize: fontSize.small,

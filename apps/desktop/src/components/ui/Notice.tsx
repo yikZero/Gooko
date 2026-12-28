@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Icon, type IconComponent } from "@/icon";
 import { IconCircleInfo, IconExclamationTriangle } from "@/icons/central";
 import { colors, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
+import { hasContent } from "./hasContent.ts";
 import { withClass, type XStyle } from "./sx.ts";
 
 export type NoticeProps = ComponentPropsWithRef<"div"> & {
@@ -22,7 +23,7 @@ export function Notice({ problem, detail, icon = problem ? IconExclamationTriang
       {icon && <Icon icon={icon} className={stylex.props(styles.icon, problem && styles.problemIcon).className} />}
       <span {...stylex.props(styles.words)}>
         {children}
-        {detail != null && detail !== "" && <small {...stylex.props(styles.detail)}>{detail}</small>}
+        {hasContent(detail) && <small {...stylex.props(styles.detail)}>{detail}</small>}
       </span>
     </div>
   );

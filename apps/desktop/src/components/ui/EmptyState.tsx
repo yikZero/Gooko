@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { IconFileText } from "@/icons/central";
 import { colors, fontSize, lineHeight, shadows, typography } from "@/theme/tokens.stylex";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
+import { hasContent } from "./hasContent.ts";
 import { withClass, type XStyle } from "./sx.ts";
 
 export type EmptyStateProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
@@ -33,9 +34,9 @@ export function EmptyState({ title, text, error, action, icon = IconFileText, ba
         </span>
       )}
       <p {...stylex.props(styles.title, hasIcon && styles.titleAfterIcon)}>{title}</p>
-      {text != null && text !== false && <p {...stylex.props(styles.text)}>{text}</p>}
+      {hasContent(text) && <p {...stylex.props(styles.text)}>{text}</p>}
       {error != null && <p {...stylex.props(styles.text, styles.error)}>{error}</p>}
-      {action != null && action !== false && <div {...stylex.props(styles.action)}>{action}</div>}
+      {hasContent(action) && <div {...stylex.props(styles.action)}>{action}</div>}
     </div>
   );
 }

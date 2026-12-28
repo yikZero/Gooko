@@ -30,7 +30,12 @@ export function ProjectFolderScripts({ client, detail, patchProject }: ProjectFo
     const source = gitFolders.find((f) => f.path !== target.path && (kind === "setup" ? f.setupFile : f.archiveFile));
     if (!source) return undefined;
     return (
-      <Button size="sm" variant="secondary" onClick={() => void patchProject({ folder: target.path, [`${kind}From`]: source.path }, undefined, true)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        xstyle={styles.reuse}
+        onClick={() => void patchProject({ folder: target.path, [`${kind}From`]: source.path }, undefined, true)}
+      >
         {t("project.scriptReuse", { folder: source.name })}
       </Button>
     );
@@ -94,6 +99,8 @@ export function ProjectFolderScripts({ client, detail, patchProject }: ProjectFo
 }
 
 const styles = stylex.create({
+  /** It has a folder's name in it, which may be long. */
+  reuse: { flexShrink: 1 },
   picker: {
     display: "flex",
     alignItems: "center",

@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef, ElementType, ReactNode } from "react";
 import { colors, focusRing, fontSize, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
 import { cardLine } from "./card.styles.ts";
+import { hasContent } from "./hasContent.ts";
 import { withClass, type XStyle } from "./sx.ts";
 
 const NARROW = "@media (max-width: 900px)" as const;
@@ -57,8 +58,6 @@ export function CardRow({ as = "div", roomy, flush, className, xstyle, children,
   );
 }
 
-const has = (n: ReactNode) => n != null && n !== false && n !== "";
-
 export type RowTextProps = {
   title?: ReactNode;
   /** The line under the title. */
@@ -79,15 +78,15 @@ export type RowTextProps = {
 
 /** The words of a `CardRow`: what it is, and a quieter line under it. */
 export function RowText({ title, description, error, off, titleId, titleTip, children, titleXstyle, descriptionXstyle }: RowTextProps) {
-  const failed = has(error);
+  const failed = hasContent(error);
   return (
     <span {...stylex.props(styles.rowText)}>
-      {has(title) && (
+      {hasContent(title) && (
         <b id={titleId} title={titleTip} {...stylex.props(styles.rowTitle, off && styles.rowTitleOff, titleXstyle)}>
           {title}
         </b>
       )}
-      {(failed || has(description)) && (
+      {(failed || hasContent(description)) && (
         <RowLine error={failed} xstyle={descriptionXstyle}>
           {failed ? error : description}
         </RowLine>
@@ -115,13 +114,13 @@ export function CardHeader({ title, description, icon, action, titleAs = "h3", c
   const Title = titleAs as ElementType;
   return (
     <div {...rest} {...withClass(className, stylex.props(styles.head, xstyle))}>
-      {has(icon) && <span {...stylex.props(styles.icon)}>{icon}</span>}
+      {hasContent(icon) && <span {...stylex.props(styles.icon)}>{icon}</span>}
       <div {...stylex.props(styles.titles)}>
-        {has(title) && <Title {...stylex.props(styles.title)}>{title}</Title>}
-        {has(description) && <p {...stylex.props(styles.desc)}>{description}</p>}
+        {hasContent(title) && <Title {...stylex.props(styles.title)}>{title}</Title>}
+        {hasContent(description) && <p {...stylex.props(styles.desc)}>{description}</p>}
         {children}
       </div>
-      {has(action) && <div {...stylex.props(styles.action)}>{action}</div>}
+      {hasContent(action) && <div {...stylex.props(styles.action)}>{action}</div>}
     </div>
   );
 }
@@ -190,6 +189,7 @@ const styles = stylex.create({
   rowText: { display: "grid", gap: 2, minWidth: 0 },
   rowTitle: {
     display: "inline-flex",
+    minWidth: 0,
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
