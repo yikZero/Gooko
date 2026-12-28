@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, focusRing, motion, radii, typography } from "./tokens.stylex";
+import { colors, radii, typography } from "./tokens.stylex";
 
 // Cross-cutting reusable StyleX primitives shared by dialogs, settings, and forms.
 export const sharedStyles = stylex.create({
@@ -89,75 +89,6 @@ export const sharedStyles = stylex.create({
     fontSize: 13,
     fontWeight: 500,
     color: colors.ink,
-  },
-  sourceFolderRow: {
-    "--gooko-icon-stroke": 1.75,
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    paddingBlock: 8,
-    paddingInline: 12,
-    minWidth: 0,
-  },
-  sourceFolderRowIcon: {
-    flexShrink: 0,
-    color: colors.muted,
-  },
-  sourceFolderRowInfo: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-  },
-  sourceFolderRowName: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    fontSize: 13,
-    fontWeight: 500,
-    color: colors.strong,
-  },
-  sourceFolderRowLabel: {
-    overflow: "hidden",
-    whiteSpace: "nowrap",
-    textOverflow: "ellipsis",
-  },
-  sourceFolderRowPath: {
-    color: colors.muted,
-    overflow: "hidden",
-    whiteSpace: "nowrap",
-    textOverflow: "ellipsis",
-  },
-  sourceFolderRowActions: {
-    flexShrink: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-  },
-  sourceFolderAddRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    width: "100%",
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderWidth: 0,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.text,
-      ":hover": colors.strong,
-    },
-    fontSize: 13,
-    textAlign: "left",
-    outlineOffset: focusRing.inside,
-    transitionProperty: "background-color, color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
   },
   sourceFolderPicker: {
     display: "flex",

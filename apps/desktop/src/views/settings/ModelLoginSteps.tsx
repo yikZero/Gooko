@@ -5,11 +5,12 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Fold } from "@/components/ui/Fold";
+import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
 import type { XStyle } from "@/components/ui/sx";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextField } from "@/components/ui/TextField";
-import { IconCheckCircle2, IconChevronRightMedium, IconExclamationTriangle } from "@/icons/central";
+import { IconCheckCircle2, IconChevronRightMedium } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
@@ -131,13 +132,9 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
         </div>
       )}
       {step === "failed" && (
-        <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
-          <span {...stylex.props(styles.alertText)}>
-            {t(login?.state === "cancelled" ? "modelAuth.cancelled" : "modelAuth.failed")}
-            {reason && <small {...stylex.props(styles.detail)}>{inWords(errorWords, reason)}</small>}
-          </span>
-        </div>
+        <Notice problem detail={reason && inWords(errorWords, reason)}>
+          {t(login?.state === "cancelled" ? "modelAuth.cancelled" : "modelAuth.failed")}
+        </Notice>
       )}
       {step === "done" && login?.warning && <small {...stylex.props(styles.note)}>{t("modelAuth.refreshFailed", { reason: login.warning })}</small>}
       {step === "done" && login?.turnedOn !== undefined && <small {...stylex.props(styles.note)}>{t("modelAuth.turnedOn", { count: login.turnedOn })}</small>}
@@ -286,21 +283,6 @@ const styles = stylex.create({
   accountName: { fontSize: fontSize.body, lineHeight: lineHeight.body, fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
   accountStatus: { fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
   ok: { flexShrink: 0, color: colors.ok },
-  alert: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.chip,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    color: colors.ink,
-  },
-  alertIcon: { flexShrink: 0, marginTop: 2, color: colors.warn },
-  alertText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, overflowWrap: "anywhere" },
-  detail: { fontSize: fontSize.small, lineHeight: lineHeight.small, opacity: 0.85 },
   note: { userSelect: "text", margin: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
   bad: { color: colors.ink },
   ways: { display: "flex", flexDirection: "column", gap: 8 },

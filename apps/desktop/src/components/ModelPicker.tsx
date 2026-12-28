@@ -2,10 +2,10 @@
 // grouped by provider, then the thinking switch and effort. ↑ ↓ move through the models, Enter or a click picks one,
 // Tab reaches the thinking controls, Esc or a click outside closes.
 
-import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { away, floatingStyles, Glide, Tick } from "@/components/ui/floating";
+import { floatingStyles, Glide, Tick } from "@/components/ui/floating";
+import { Popover } from "@/components/ui/Popover";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { sx } from "@/components/ui/sx";
@@ -132,90 +132,81 @@ export function ModelPicker({
         <span {...stylex.props(styles.triggerName)}>{current?.name ?? value}</span>
         {effortTag && <span {...stylex.props(styles.triggerTag)}>{effortTag}</span>}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side={side} align="start" sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Popover.Popup
-            data-model-picker=""
-            aria-label={t("picker.choose")}
-            initialFocus={list}
-            finalFocus={() => {
-              // Pressed or tabbed elsewhere: the focus stays where it went (a function's `true` would pull it back).
-              if (closedBy.current === "outside-press" || closedBy.current === "focus-out") return false;
-              if (!returnFocus) return true;
-              returnFocus();
-              return false;
-            }}
-            className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}
-          >
-            <div
-              ref={list}
-              role="listbox"
-              tabIndex={0}
-              aria-label={t("picker.choose")}
-              aria-activedescendant={optionId(active)}
-              onKeyDown={onListKey}
-              {...stylex.props(floatingStyles.list, styles.list)}
-            >
-              <Glide />
-              {groups.map(({ label, models: group }, i) => (
-                // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, no fieldset
-                <div key={group[0]!.id} role="group" aria-label={label}>
-                  {label && (
-                    <div aria-hidden="true" {...stylex.props(styles.group, i > 0 && styles.groupRule)}>
-                      {label}
-                    </div>
-                  )}
-                  {group.map((m) => (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox takes the keys
-                    <div
-                      key={m.id}
-                      id={optionId(m.id)}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={m.id === picked}
-                      data-highlighted={m.id === active ? "" : undefined}
-                      {...stylex.props(floatingStyles.item)}
-                      onClick={() => pick(m.id)}
-                      onMouseMove={() => setActive(m.id)}
-                    >
-                      {m.icon && <span {...stylex.props(floatingStyles.icon)}>{m.icon}</span>}
-                      <span {...stylex.props(floatingStyles.label, m.id === picked && styles.optionOn)}>{m.name}</span>
-                      {m.id === picked && <Tick />}
-                    </div>
-                  ))}
+      <Popover.Panel
+        side={side}
+        offset={6}
+        data-model-picker=""
+        aria-label={t("picker.choose")}
+        initialFocus={list}
+        finalFocus={() => {
+          // Pressed or tabbed elsewhere: the focus stays where it went (a function's `true` would pull it back).
+          if (closedBy.current === "outside-press" || closedBy.current === "focus-out") return false;
+          if (!returnFocus) return true;
+          returnFocus();
+          return false;
+        }}
+        xstyle={styles.popup}
+      >
+        <div
+          ref={list}
+          role="listbox"
+          tabIndex={0}
+          aria-label={t("picker.choose")}
+          aria-activedescendant={optionId(active)}
+          onKeyDown={onListKey}
+          {...stylex.props(floatingStyles.list, styles.list)}
+        >
+          <Glide />
+          {groups.map(({ label, models: group }, i) => (
+            // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, no fieldset
+            <div key={group[0]!.id} role="group" aria-label={label}>
+              {label && (
+                <div aria-hidden="true" {...stylex.props(styles.group, i > 0 && styles.groupRule)}>
+                  {label}
+                </div>
+              )}
+              {group.map((m) => (
+                // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox takes the keys
+                <div
+                  key={m.id}
+                  id={optionId(m.id)}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={m.id === picked}
+                  data-highlighted={m.id === active ? "" : undefined}
+                  {...stylex.props(floatingStyles.item)}
+                  onClick={() => pick(m.id)}
+                  onMouseMove={() => setActive(m.id)}
+                >
+                  {m.icon && <span {...stylex.props(floatingStyles.icon)}>{m.icon}</span>}
+                  <span {...stylex.props(floatingStyles.label, m.id === picked && styles.optionOn)}>{m.name}</span>
+                  {m.id === picked && <Tick />}
                 </div>
               ))}
             </div>
-            {efforts.length > 0 && (
-              <div {...stylex.props(styles.settings)}>
-                {canDisable && (
-                  <Switch
-                    size="sm"
-                    placement="end"
-                    label={t("picker.thinking")}
-                    checked={thinking}
-                    onCheckedChange={onThinkingChange}
-                    xstyle={styles.switchRow}
-                  />
-                )}
-                {showEffort && (
-                  <div {...stylex.props(styles.effort)}>
-                    <span {...stylex.props(styles.effortLabel)}>{t("picker.effort")}</span>
-                    <SegmentedControl
-                      size="sm"
-                      fullWidth
-                      aria-label={t("picker.effort")}
-                      value={effort}
-                      onChange={onEffortChange}
-                      options={efforts.map((e) => ({ value: e, label: t(EFFORT_KEY[e]) }))}
-                    />
-                  </div>
-                )}
+          ))}
+        </div>
+        {efforts.length > 0 && (
+          <div {...stylex.props(styles.settings)}>
+            {canDisable && (
+              <Switch size="sm" placement="end" label={t("picker.thinking")} checked={thinking} onCheckedChange={onThinkingChange} xstyle={styles.switchRow} />
+            )}
+            {showEffort && (
+              <div {...stylex.props(styles.effort)}>
+                <span {...stylex.props(styles.effortLabel)}>{t("picker.effort")}</span>
+                <SegmentedControl
+                  size="sm"
+                  fullWidth
+                  aria-label={t("picker.effort")}
+                  value={effort}
+                  onChange={onEffortChange}
+                  options={efforts.map((e) => ({ value: e, label: t(EFFORT_KEY[e]) }))}
+                />
               </div>
             )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+          </div>
+        )}
+      </Popover.Panel>
     </Popover.Root>
   );
 }

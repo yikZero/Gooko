@@ -2,6 +2,7 @@
 // can turn the switch (electron/machine-access.ts).
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CardRow, RowText } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import type { GookoClient } from "../../client.ts";
@@ -21,19 +22,16 @@ export function MachineAccessRow({ client }: { client: GookoClient }) {
   });
   if (typeof on !== "boolean") return null;
   return (
-    <div {...stylex.props(settingsStyles.row, styles.ofDevice)}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("machines.here")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("machines.hereHint")}</small>
-      </span>
+    <CardRow roomy xstyle={styles.ofDevice}>
+      <RowText title={t("machines.here")} description={t("machines.hereHint")} />
       <span {...stylex.props(settingsStyles.control)}>
         <Switch aria-label={t("machines.here")} checked={on} disabled={allow.isPending} onCheckedChange={(next) => allow.mutate(next)} />
       </span>
-    </div>
+    </CardRow>
   );
 }
 
 const styles = stylex.create({
   // Part of the device's own row: no line between them, and its text starts where the device's name does (16 + 28 + 12).
-  ofDevice: { paddingTop: 0, paddingLeft: 56 },
+  ofDevice: { paddingTop: 0, paddingLeft: 56, "::before": { content: "none" } },
 });

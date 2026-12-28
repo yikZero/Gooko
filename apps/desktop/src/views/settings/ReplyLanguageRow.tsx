@@ -2,6 +2,7 @@
 // (nothing stored) follows the language they write in.
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { useT } from "../../i18n.ts";
 import { settingsStyles } from "./settings.styles.ts";
@@ -39,11 +40,9 @@ export function ReplyLanguageRow({ controller }: { controller: SettingsSnapshotC
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card, styles.apart)} aria-label={t("settings.replyLanguage")}>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.replyLanguage")}</b>
-        </span>
+    <Card as="section" flush xstyle={[settingsStyles.card, styles.apart]} aria-label={t("settings.replyLanguage")}>
+      <CardRow roomy>
+        <RowText title={t("settings.replyLanguage")} />
         <Select
           xstyle={settingsStyles.field}
           aria-label={t("settings.replyLanguage")}
@@ -52,7 +51,7 @@ export function ReplyLanguageRow({ controller }: { controller: SettingsSnapshotC
           options={options}
           onChange={(next) => void save(next)}
         />
-      </div>
-    </section>
+      </CardRow>
+    </Card>
   );
 }

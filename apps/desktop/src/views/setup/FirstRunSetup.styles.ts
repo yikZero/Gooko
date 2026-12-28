@@ -33,18 +33,6 @@ export const setupStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "both",
   },
-  alertBody: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    minWidth: 0,
-  },
-  detail: {
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
-    overflowWrap: "anywhere",
-  },
   /** A step's title and its controls, moving as one. */
   step: { display: "flex", flexDirection: "column", gap: 24 },
   more: { alignSelf: "flex-start", marginTop: -6 },

@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useState } from "react";
 import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Button } from "@/components/ui/Button";
+import { CardRow, RowLine, RowText } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/Progress";
 import { TextButton } from "@/components/ui/TextButton";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
@@ -81,16 +82,20 @@ export function AppUpdateRows({ update, notes: withNotes = true }: { update: Des
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(current)}>
-            {t("update.desktop")}
-            {!to && <span {...stylex.props(settingsStyles.labelVersion)}>{from}</span>}
-          </b>
-          {to && <small {...stylex.props(settingsStyles.labelDesc)}>{t("update.versionArrow", { from, to })}</small>}
-          {(!to || error) && <small {...stylex.props(settingsStyles.labelDesc, Boolean(error) && settingsStyles.errorText)}>{status}</small>}
-          {blockReasonHint && update.available && <small {...stylex.props(settingsStyles.labelDesc)}>{blockReasonHint}</small>}
-        </span>
+      <CardRow roomy>
+        <RowText
+          titleTip={versionTooltip(current)}
+          title={
+            <>
+              {t("update.desktop")}
+              {!to && <span {...stylex.props(settingsStyles.labelVersion)}>{from}</span>}
+            </>
+          }
+          description={to && t("update.versionArrow", { from, to })}
+        >
+          {(!to || error) && <RowLine error={Boolean(error)}>{status}</RowLine>}
+          {blockReasonHint && update.available && <RowLine>{blockReasonHint}</RowLine>}
+        </RowText>
 
         <div {...stylex.props(settingsStyles.control, styles.actionsWrap)}>
           {update.phase === "downloading" ? (
@@ -121,10 +126,10 @@ export function AppUpdateRows({ update, notes: withNotes = true }: { update: Des
             </>
           )}
         </div>
-      </div>
+      </CardRow>
 
       {isWorking && (
-        <div {...stylex.props(styles.progressWrap, settingsStyles.rowDivider)}>
+        <CardRow roomy flush xstyle={styles.progressWrap}>
           <span {...stylex.props(styles.mono)}>
             {update.phase === "downloading"
               ? t("update.downloadingPct", { pct: String(pct) })
@@ -135,11 +140,11 @@ export function AppUpdateRows({ update, notes: withNotes = true }: { update: Des
                   : t("update.relaunching")}
           </span>
           {update.phase === "downloading" && <Progress size="md" value={pct} label={t("update.downloading")} />}
-        </div>
+        </CardRow>
       )}
 
       {blocks.length > 0 && (
-        <div {...stylex.props(styles.notesBox, settingsStyles.rowDivider)}>
+        <CardRow roomy flush xstyle={styles.notesBox}>
           <ReleaseNotesView id={notesId} blocks={foldable && !notesOpen ? foldReleaseNotes(blocks, FOLDED_LINES) : blocks} />
           {foldable && (
             <TextButton
@@ -150,7 +155,7 @@ export function AppUpdateRows({ update, notes: withNotes = true }: { update: Des
               {notesOpen ? t("update.notesShowLess") : t("update.notesShowAll")}
             </TextButton>
           )}
-        </div>
+        </CardRow>
       )}
     </>
   );

@@ -17,6 +17,7 @@ import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { errorText } from "../requestError.ts";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { SkillsSkeleton } from "./settings/PageSkeletons.tsx";
 import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -207,17 +208,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
       {loading && !skills ? (
         <SkillsSkeleton label={t("chat.loading")} gridLabel={t("skills.listSection")} />
       ) : error && !skills ? (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => void refetch()}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={error} onRetry={() => void refetch()} />
       ) : groups.length === 0 ? (
         <EmptyState
           bare
