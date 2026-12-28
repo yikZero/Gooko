@@ -412,5 +412,21 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     env_set: { FOO: "1" },
   })) as { changed: string[] };
   assert.deepEqual(edited.changed.sort(), ["env", "setupScript"]);
+
+  // A short script comes with its text; of a long one the agent gets the file to read, not the text, after a save neither.
+  const long = `#!/bin/bash\n${"echo a long setup step\n".repeat(100)}`;
+  type Script = { path: string; lines: number; content?: string };
+  type Answer = { folders: { path: string; scripts: { setup?: Script; archive?: Script } }[] };
+  const setupIn = (answer: unknown) => (answer as Answer).folders.find((folder) => folder.path === repoA)!.scripts;
+  const short = setupIn(await handleGookoDialog(dialogCtx, sessionRow, "get_project", {}));
+  assert.deepEqual([short.setup?.content, short.setup?.lines, short.archive], ["#!/bin/bash\necho ok\n", 2, undefined]);
+  const saved = await handleGookoDialog(dialogCtx, sessionRow, "save_project", { folder: repoA, setup_script: long });
+  const read = await handleGookoDialog(dialogCtx, sessionRow, "get_project", {});
+  for (const answer of [saved, read]) {
+    assert.doesNotMatch(JSON.stringify(answer), /long setup step/);
+    const { setup } = setupIn(answer);
+    assert.equal(setup?.lines, 101);
+    assert.equal(readFileSync(setup.path, "utf8"), long);
+  }
   await assert.rejects(handleGookoDialog(dialogCtx, sessionRow, "create_session", {}), /only for Gooko's assistants/);
 });

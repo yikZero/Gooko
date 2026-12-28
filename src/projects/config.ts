@@ -600,6 +600,8 @@ export function mergeProjectEnv(
   return next;
 }
 
+export const scriptLines = (content: string): number => (content.trim() ? content.trimEnd().split("\n").length : 0);
+
 /** Summarizes which fields changed between two `ProjectDetail` snapshots (for Gooko's tool replies). */
 export function summarizeProjectChanges(before: ProjectDetail, after: ProjectDetail): { changed: string[]; summary: string } {
   const changed: string[] = [];
@@ -626,7 +628,6 @@ export function summarizeProjectChanges(before: ProjectDetail, after: ProjectDet
     notes.push(`branchPrefix: ${before.branchPrefix || "(inherit)"} -> ${after.branchPrefix || "(inherit)"}`);
   }
   const beforeFolders = new Map(before.folders.map((f) => [f.path, f]));
-  const lines = (text: string) => text.split("\n").length;
   for (const folder of after.folders) {
     const prev = beforeFolders.get(folder.path);
     const prevCopy = prev?.copyFiles ?? [];
@@ -640,7 +641,7 @@ export function summarizeProjectChanges(before: ProjectDetail, after: ProjectDet
       if ((was?.content ?? "") === now.content && (was?.path ?? "") === (now.path ?? "")) continue;
       const field = `${kind}Script`;
       if (!changed.includes(field)) changed.push(field);
-      notes.push(now.content ? `${field} [${folder.name}] (${lines(now.content)} lines)` : `${field} [${folder.name}] removed`);
+      notes.push(now.content ? `${field} [${folder.name}] (${scriptLines(now.content)} lines)` : `${field} [${folder.name}] removed`);
     }
   }
   if (JSON.stringify(before.env) !== JSON.stringify(after.env)) {
@@ -657,7 +658,7 @@ export function summarizeProjectChanges(before: ProjectDetail, after: ProjectDet
   }
   if (before.scripts.start.content !== after.scripts.start.content) {
     changed.push("startScript");
-    notes.push(after.scripts.start.content ? `startScript (${lines(after.scripts.start.content)} lines)` : "startScript removed");
+    notes.push(after.scripts.start.content ? `startScript (${scriptLines(after.scripts.start.content)} lines)` : "startScript removed");
   }
   if (before.warmPool !== after.warmPool) {
     changed.push("warmPool");
