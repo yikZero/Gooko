@@ -71,7 +71,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
   flush`), only sets `outlineOffset: focusRing.inside`. Tokens are strings: `-token` compiles to `NaN`.
 - A part of a conversation has no margin around itself: its parent decides the room (`docs/design-system.md` §4).
 - Text takes `fontSize.x` with `lineHeight.x`, a control's height comes from `controlHeight`. Lists in a card are `Card flush`
-  with `CardRow`; a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
+  with `CardRow` (a row's words are `RowText`); a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
 - Borders use longhands (`borderWidth`, `borderStyle`, `borderColor`; enforced by `scripts/guard.mjs`).
 - Nothing in the window can be selected unless it says so. New text a person may want to copy (an error above all, a path, an
   id, a server's own words) takes `sharedStyles.selectable`, or one of the parts that have it: `docs/design-system.md` §8. No

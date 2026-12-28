@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -26,6 +27,7 @@ import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
 import { type McpFix, mcpGroups, type RemotePreset } from "./mcp/presets.ts";
 import { withToolsOn } from "./mcp/toolSwitches.ts";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { MAC_APPS, MacAppsSection } from "./settings/MacAppsSection.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -331,17 +333,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       {loading ? (
         <CardSkeleton rows={3} variant="list" label={t("chat.loading")} xstyle={mcpStyles.list} />
       ) : error && !servers ? (
-        <section {...stylex.props(settingsStyles.card, mcpStyles.list)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={error} onRetry={() => setAttempt((n) => n + 1)} xstyle={mcpStyles.list} />
       ) : !servers || servers.length === 0 ? (
         <EmptyState
           icon={IconPlugin1}
@@ -385,14 +377,13 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                 description={t(group.key === "personal" ? "mcp.personalSub" : owner ? "mcp.sharedSubOwner" : "mcp.sharedSub")}
               />
             )}
-            <div {...stylex.props(settingsStyles.card, group.key === "all" && macApps.length === 0 && mcpStyles.list)}>
-              {group.items.map((item, index) => (
+            <Card flush xstyle={[settingsStyles.card, group.key === "all" && macApps.length === 0 && mcpStyles.list]}>
+              {group.items.map((item) => (
                 <McpServerCard
                   key={item.name}
                   item={item}
                   probe={probes[item.name]}
                   probing={probing}
-                  divided={index > 0}
                   readOnly={item.layer === "shared" && !owner}
                   elsewhere={isLocal ? undefined : host}
                   onEdit={handleEdit}
@@ -405,7 +396,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                   onLogout={handleLogout}
                 />
               ))}
-            </div>
+            </Card>
           </section>
         ))
       )}

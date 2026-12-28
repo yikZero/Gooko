@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { memo, useMemo, useState } from "react";
 import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
-import { CardRow } from "@/components/ui/Card";
+import { CardRow, RowText } from "@/components/ui/Card";
 import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Switch } from "@/components/ui/Switch";
@@ -19,7 +19,6 @@ import { CopyButton } from "../../components/CopyButton.tsx";
 import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { DrawerRow, DrawerSetting } from "../settings/DrawerRow.tsx";
-import { settingsStyles } from "../settings/settings.styles.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
 import { commandApp, type McpFix, mcpFix, mcpState, missingApp } from "./presets.ts";
 import { toolExposureOf } from "./toolSwitches.ts";
@@ -28,7 +27,6 @@ export interface McpServerCardProps {
   item: McpServerConfig;
   probe?: McpProbeServer;
   probing?: boolean;
-  divided?: boolean;
   /** A shared server for a member: they turn it on or off for themselves, sign in, pick its scopes; the rest is the owner's. */
   readOnly?: boolean;
   /** The name of the computer Gooko runs on, when it is not this one. */
@@ -81,7 +79,6 @@ export const McpServerCard = memo(function McpServerCard({
   item,
   probe,
   probing,
-  divided,
   readOnly,
   elsewhere,
   onEdit,
@@ -175,18 +172,8 @@ export const McpServerCard = memo(function McpServerCard({
 
   return (
     <DrawerRow
-      divided={divided}
       icon={<IntegrationLogo server={item} off={!item.enabled} />}
-      label={
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle, !item.enabled && settingsStyles.labelTitleOff)}>{item.name}</b>
-          {problem ? (
-            <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>
-          ) : (
-            subtitle && <small {...stylex.props(settingsStyles.labelDesc, styles.rowSub)}>{subtitle}</small>
-          )}
-        </span>
-      }
+      label={<RowText title={item.name} off={!item.enabled} description={problem ?? subtitle} descriptionXstyle={problem ? styles.problem : styles.rowSub} />}
       meta={toolCount}
       menu={{ name: item.name, items: menuItems }}
       controls={

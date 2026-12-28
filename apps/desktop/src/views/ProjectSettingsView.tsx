@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { TextArea } from "@/components/ui/TextArea";
 import { toast } from "@/components/ui/Toaster";
@@ -21,6 +22,7 @@ import { ProjectEnvSection } from "./project-settings/ProjectEnvSection.tsx";
 import { ProjectFolderScripts } from "./project-settings/ProjectFolderScripts.tsx";
 import { ProjectScriptCard } from "./project-settings/ProjectScriptCard.tsx";
 import { ProjectSecretsSection } from "./project-settings/ProjectSecretsSection.tsx";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { ProjectDetailSkeleton } from "./settings/PageSkeletons.tsx";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -174,19 +176,7 @@ export function ProjectSettingsView({
   }
 
   if (!detail) {
-    return (
-      <section {...stylex.props(settingsStyles.card)}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-            {error && <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>}
-          </span>
-          <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-            {t("settings.retry")}
-          </Button>
-        </div>
-      </section>
-    );
+    return <LoadFailed error={error} onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   return (
@@ -271,17 +261,14 @@ export function ProjectSettingsView({
       />
 
       <SettingsSectionHeader title={t("project.remove")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("project.remove")}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.removeTitle", { project: detail.title })}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.removeBody")}</small>
-          </span>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.remove")}>
+        <CardRow roomy>
+          <RowText title={t("project.removeTitle", { project: detail.title })} description={t("project.removeBody")} />
           <Button size="sm" variant="secondary" icon={<Icon icon={IconTrashCan} />} onClick={() => setConfirmRemove(true)}>
             {t("project.remove")}
           </Button>
-        </div>
-      </section>
+        </CardRow>
+      </Card>
 
       <AlertDialog
         open={confirmRemove}

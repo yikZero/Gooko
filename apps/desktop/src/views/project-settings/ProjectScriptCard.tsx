@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, RowText } from "@/components/ui/Card";
 import { IconExclamationTriangle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { settingsStyles } from "@/views/settings/settings.styles";
@@ -91,20 +92,22 @@ export function ProjectScriptCard({
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card, projectSettingsStyles.scriptCard)} aria-label={title}>
+    <Card as="section" flush xstyle={[settingsStyles.card, projectSettingsStyles.scriptCard]} aria-label={title}>
       {(!bare || script.path || (script.source === "none" && emptyAction)) && (
         <div {...stylex.props(styles.head)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>
-              {!bare && title}
-              {script.path && (
-                <StatusText dot={false} className={stylex.props(sharedStyles.mono).className}>
-                  {shortHome(script.path)}
-                </StatusText>
-              )}
-            </b>
-            {!bare && subtitle && <small {...stylex.props(settingsStyles.labelDesc)}>{subtitle}</small>}
-          </span>
+          <RowText
+            title={
+              <>
+                {!bare && title}
+                {script.path && (
+                  <StatusText dot={false} className={stylex.props(sharedStyles.mono).className}>
+                    {shortHome(script.path)}
+                  </StatusText>
+                )}
+              </>
+            }
+            description={!bare && subtitle}
+          />
           {script.source === "none" && !dirty && emptyAction}
         </div>
       )}
@@ -148,7 +151,7 @@ export function ProjectScriptCard({
           </Button>
         </span>
       </div>
-    </section>
+    </Card>
   );
 }
 

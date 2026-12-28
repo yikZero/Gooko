@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useId, useState } from "react";
+import { CardRow } from "@/components/ui/Card";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { ContextMenu, type DropdownMenuItem } from "@/components/ui/Menu";
 import { menuRowMarker, rowHoverMarker } from "@/theme/markers.stylex";
@@ -11,19 +12,18 @@ import { settingsStyles } from "./settings.styles.ts";
 
 interface DrawerRowProps {
   icon: ReactNode;
-  /** The name and the line under it (`settingsStyles.label`). */
+  /** The name and the line under it (`RowText`). */
   label: ReactNode;
   /** Said beside the chevron. */
   meta?: ReactNode;
   controls?: ReactNode;
   /** Under a right click too; its “···” (`RowMenu`) is among the controls. */
   menu?: { name: string; items: DropdownMenuItem[] };
-  divided?: boolean;
   /** The drawer. */
   children?: ReactNode;
 }
 
-export function DrawerRow({ icon, label, meta, controls, menu, divided, children }: DrawerRowProps) {
+export function DrawerRow({ icon, label, meta, controls, menu, children }: DrawerRowProps) {
   const [open, setOpen] = useState(false);
   const [held, setHeld] = useState(false);
   const drawerId = useId();
@@ -53,7 +53,7 @@ export function DrawerRow({ icon, label, meta, controls, menu, divided, children
     </div>
   );
   return (
-    <div {...stylex.props(divided && settingsStyles.rowDivider)}>
+    <CardRow roomy flush>
       {menu && menu.items.length > 0 ? (
         <ContextMenu aria-label={menu.name} items={menu.items} onOpenChange={setHeld}>
           {head}
@@ -66,7 +66,7 @@ export function DrawerRow({ icon, label, meta, controls, menu, divided, children
           <div {...stylex.props(styles.drawer)}>{children}</div>
         </Fold>
       )}
-    </div>
+    </CardRow>
   );
 }
 

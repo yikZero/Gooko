@@ -313,9 +313,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   control inside a box (a copy button in a link), and a field beside one of those. Large is first-run setup's.
 - A card is `Card`: white with an edge, `quiet` (gray, no edge) for what is only read. A list in one is `Card flush` with a
   `CardRow` each: a button when it has `onClick`, with the wash and the focus ring inside; `roomy` is a row of Settings,
-  whose own styles (`settingsStyles.card`, `row`, `rowDivider`) give the same look. The line between two rows is half a
-  pixel, from where the words start to where they end. The card cuts what reaches out of it, so focus rings in it are
-  `focusRing.inside`.
+  and `RowText` its words: a title, a quieter line under it, or in place of that line what went wrong. The line between two
+  rows is half a pixel, from where the words start to where they end; a row draws its own, the first of its parent none.
+  The card cuts what reaches out of it, so focus rings in it are `focusRing.inside`.
 - A control's label and the line under it: `TextField` and `TextArea` have them (`label`, `hint`, `error`); any other
   control goes in a `Field`, which also names it for a screen reader.
 - Words to press without a box ("Show all", "Other ways") are a `TextButton`; `open` gives it the chevron of a fold.

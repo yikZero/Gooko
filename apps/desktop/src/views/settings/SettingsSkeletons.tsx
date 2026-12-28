@@ -1,6 +1,8 @@
 // Shared loading skeletons for Settings sections and lazy page fallbacks.
 // Always uses a single <Loading> wrapper per region so the 150ms anti-flash fade-in fires once.
 import * as stylex from "@stylexjs/stylex";
+import type { ReactNode } from "react";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { settingsStyles } from "./settings.styles.ts";
 import { usageStyles } from "./usage.styles.ts";
@@ -32,13 +34,13 @@ export function CardSkeleton({ rows = 2, variant = "input", label, bare = false,
     const titleW = TITLE_WIDTHS[i % TITLE_WIDTHS.length];
     const descW = DESC_WIDTHS[i % DESC_WIDTHS.length];
     const textBlock = (
-      <span {...stylex.props(settingsStyles.label)}>
+      <RowText>
         <Skeleton width={titleW} height={12} line={20} />
         <Skeleton width={descW} height={10} line={16} />
-      </span>
+      </RowText>
     );
     return (
-      <div key={i} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+      <CardRow key={i} roomy>
         {variant === "list" ? (
           <span {...stylex.props(settingsStyles.rowMain)}>
             <Skeleton width={28} height={28} radius={7} />
@@ -57,16 +59,25 @@ export function CardSkeleton({ rows = 2, variant = "input", label, bare = false,
         ) : (
           <Skeleton width={160} height={28} radius={6} />
         )}
-      </div>
+      </CardRow>
     );
   });
 
-  if (bare) {
-    return <section {...stylex.props(settingsStyles.card, xstyle)}>{content}</section>;
-  }
-  return (
-    <Loading label={label} xstyle={[settingsStyles.card, xstyle]}>
+  const card = (
+    <Card as="section" flush xstyle={[settingsStyles.card, xstyle]}>
       {content}
+    </Card>
+  );
+  return bare ? card : <Loading label={label}>{card}</Loading>;
+}
+
+/** A card of Settings before what it holds is known. */
+function LoadingCard({ label, xstyle, children }: { readonly label: string; readonly xstyle?: stylex.StyleXStyles; readonly children: ReactNode }) {
+  return (
+    <Loading label={label}>
+      <Card flush xstyle={[settingsStyles.card, xstyle]}>
+        {children}
+      </Card>
     </Loading>
   );
 }
@@ -132,9 +143,9 @@ const shapeStyles = stylex.create({
 export function TextAreaSkeleton({ label }: { readonly label: string }) {
   return (
     <Loading label={label} xstyle={[settingsStyles.standaloneField, shapeStyles.textField]}>
-      <div {...stylex.props(settingsStyles.card, shapeStyles.textArea, shapeStyles.flush)}>
+      <Card flush xstyle={[settingsStyles.card, shapeStyles.textArea, shapeStyles.flush]}>
         <Skeleton width="58%" height={12} line={20} />
-      </div>
+      </Card>
       <div {...stylex.props(shapeStyles.foot)}>
         <Skeleton width={96} height={10} line={16} />
         <Skeleton width={64} height={10} line={16} />
@@ -148,7 +159,7 @@ const BAR_HEIGHTS = [38, 64, 22, 88, 52, 104, 70] as const;
 /** Three figures, then the last seven days as columns. */
 export function UsageSkeleton({ label }: { readonly label: string }) {
   return (
-    <Loading label={label} xstyle={[settingsStyles.card, settingsStyles.headFirst, usageStyles.card]}>
+    <LoadingCard label={label} xstyle={[settingsStyles.headFirst, usageStyles.card]}>
       <div {...stylex.props(usageStyles.figures)}>
         {[72, 88, 72].map((width, i) => (
           <span key={i} {...stylex.props(usageStyles.figure)}>
@@ -162,45 +173,45 @@ export function UsageSkeleton({ label }: { readonly label: string }) {
           <Skeleton key={i} height={h} radius={4} xstyle={shapeStyles.bar} />
         ))}
       </div>
-    </Loading>
+    </LoadingCard>
   );
 }
 
 /** The default model rows: a label on the left, two selects side by side on the right. */
 export function ModelDefaultsSkeleton({ label, rows = 2 }: { readonly label: string; readonly rows?: number }) {
   return (
-    <Loading label={label} xstyle={settingsStyles.card}>
+    <LoadingCard label={label}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
+        <CardRow key={i} roomy>
+          <RowText>
             <Skeleton width={TITLE_WIDTHS[i % TITLE_WIDTHS.length]} height={12} line={20} />
-          </span>
+          </RowText>
           <span {...stylex.props(shapeStyles.splitControls)}>
             <Skeleton width={248} height={28} radius={6} />
             <Skeleton width={112} height={28} radius={6} />
           </span>
-        </div>
+        </CardRow>
       ))}
-    </Loading>
+    </LoadingCard>
   );
 }
 
 /** People: a round picture, their name and a line under it, an action on the right. */
 export function AvatarListSkeleton({ label, rows = 2 }: { readonly label: string; readonly rows?: number }) {
   return (
-    <Loading label={label} xstyle={[settingsStyles.card, settingsStyles.headFirst]}>
+    <LoadingCard label={label} xstyle={settingsStyles.headFirst}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+        <CardRow key={i} roomy>
           <span {...stylex.props(settingsStyles.rowMain)}>
             <Skeleton width={24} height={24} radius={12} />
-            <span {...stylex.props(settingsStyles.label)}>
+            <RowText>
               <Skeleton width={TITLE_WIDTHS[i % TITLE_WIDTHS.length]} height={12} line={20} />
               <Skeleton width={DESC_WIDTHS[i % DESC_WIDTHS.length]} height={10} line={16} />
-            </span>
+            </RowText>
           </span>
           <Skeleton width={24} height={24} radius={6} />
-        </div>
+        </CardRow>
       ))}
-    </Loading>
+    </LoadingCard>
   );
 }

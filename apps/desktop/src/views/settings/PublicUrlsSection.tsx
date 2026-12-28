@@ -2,6 +2,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -96,16 +97,16 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
       {loading ? (
         <CardSkeleton rows={1} label={t("chat.loading")} />
       ) : settings ? (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.publicUrlsSection")}>
+        <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("devices.publicUrlsSection")}>
           {publicUrls.length === 0 && !adding ? (
-            <div {...stylex.props(settingsStyles.row)}>
+            <CardRow roomy>
               <span {...stylex.props(settingsStyles.mutedVal)}>{t("devices.publicUrlsEmpty")}</span>
               {addButton}
-            </div>
+            </CardRow>
           ) : (
             <>
-              {publicUrls.map((url, i) => (
-                <div key={url} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+              {publicUrls.map((url) => (
+                <CardRow key={url} roomy>
                   <span {...stylex.props(settingsStyles.rowMain)}>
                     <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                       <Icon icon={IconChainLink1} />
@@ -122,13 +123,15 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
                       onClick={() => void removeUrl(url)}
                     />
                   </Tooltip>
-                </div>
+                </CardRow>
               ))}
               {!adding ? (
-                <div {...stylex.props(settingsStyles.row, publicUrls.length > 0 && settingsStyles.rowDivider)}>{addButton}</div>
+                <CardRow roomy>{addButton}</CardRow>
               ) : (
-                <form
-                  {...stylex.props(settingsStyles.row, publicUrls.length > 0 && settingsStyles.rowDivider, settingsStyles.rootForm)}
+                <CardRow
+                  as="form"
+                  roomy
+                  xstyle={settingsStyles.rootForm}
                   onSubmit={(e) => void addUrl(e)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape" && !addingBusy) {
@@ -159,11 +162,11 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
                       {t("devices.addPublicUrlConfirm")}
                     </Button>
                   </span>
-                </form>
+                </CardRow>
               )}
             </>
           )}
-        </section>
+        </Card>
       ) : (
         loadError
       )}

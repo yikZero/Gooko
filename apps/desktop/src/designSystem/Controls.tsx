@@ -7,7 +7,7 @@ import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardRow } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardRow, RowText } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
@@ -249,11 +249,11 @@ function Cards() {
       </Card>
       <Card flush>
         <CardRow roomy>
-          <span {...stylex.props(styles.grow)}>Quiet hours</span>
+          <RowText title="Quiet hours" description="Nothing makes a sound from 22:00 to 8:00" />
           <Switch defaultChecked aria-label="Quiet hours" />
         </CardRow>
         <CardRow roomy>
-          <span {...stylex.props(styles.grow)}>Sounds</span>
+          <RowText title="Sounds" off error="This computer has no sound output" />
           <Switch aria-label="Sounds" />
         </CardRow>
       </Card>
@@ -342,7 +342,6 @@ export const CONTROL_SECTIONS: readonly Section[] = [
 
 const styles = stylex.create({
   stack: { display: "grid", gap: 16 },
-  grow: { flex: 1, minWidth: 0 },
   line: { display: "flex", alignItems: "center", gap: 16, minWidth: 0 },
   name: { flexShrink: 0, width: 88, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minWidth: 0 },

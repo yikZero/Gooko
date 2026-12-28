@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { cardLine } from "@/components/ui/card.styles";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ContextMenu, type MenuItem } from "@/components/ui/Menu";
@@ -14,9 +15,10 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBranch, IconCircleInfo, IconCrossMedium, IconFolder1, IconFolderAddRight, IconMagnifyingGlass, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconBranch, IconCircleInfo, IconCrossMedium, IconFolder1, IconMagnifyingGlass, IconSquareBehindSquare1 } from "@/icons/central";
 import { menuRowMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
+import { AddSourceFolderRow, SourceFolderRow } from "@/views/project-settings/SourceFolderRows";
 import { RowMenu } from "@/views/settings/MenuRow";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
@@ -212,11 +214,9 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
   return (
     <>
       <SettingsSectionHeader title={t("project.sectionBasic")} first />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("project.sectionBasic")}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.name")}</b>
-          </span>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.sectionBasic")}>
+        <CardRow roomy>
+          <RowText title={t("project.name")} />
           <TextField
             xstyle={settingsStyles.field}
             aria-label={t("project.name")}
@@ -227,11 +227,11 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
               if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) e.currentTarget.blur();
             }}
           />
-        </div>
-      </section>
+        </CardRow>
+      </Card>
 
       <SettingsSectionHeader title={t("project.sourceFolders")} description={t("project.sourceFoldersHint")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("project.sourceFolders")}>
+      <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.sourceFolders")}>
         {detail.folders.map((folder) => {
           const several = detail.folders.length > 1;
           const items: MenuItem[] = [
@@ -259,32 +259,19 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
           const use = folder.primary ? "project.primary" : folder.defaultWorktree ? "project.secondaryWorktree" : "project.secondaryReference";
           return (
             <ContextMenu key={folder.path} aria-label={folder.name} items={folderBusy ? [] : items}>
-              <div {...stylex.props(menuRowMarker, sharedStyles.sourceFolderRow, cardLine.row, cardLine.roomy, styles.folderRow)}>
-                <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
-                <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
-                  <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
-                    <span {...stylex.props(sharedStyles.sourceFolderRowLabel)}>{folder.name}</span>
-                  </span>
-                  <span {...stylex.props(sharedStyles.mono, sharedStyles.sourceFolderRowPath)}>{shortHome(folder.path)}</span>
-                </span>
-                <span {...stylex.props(sharedStyles.sourceFolderRowActions)}>
-                  {several && <StatusText dot={false}>{t(use)}</StatusText>}
-                  <RowMenu name={folder.name} items={items} disabled={folderBusy} />
-                </span>
-              </div>
+              <SourceFolderRow name={folder.name} path={folder.path} xstyle={[menuRowMarker, cardLine.roomy, styles.folderRow]}>
+                {several && <StatusText dot={false}>{t(use)}</StatusText>}
+                <RowMenu name={folder.name} items={items} disabled={folderBusy} />
+              </SourceFolderRow>
             </ContextMenu>
           );
         })}
-        <button
-          type="button"
-          {...stylex.props(sharedStyles.sourceFolderAddRow, cardLine.row, cardLine.roomy, styles.folderRow)}
+        <AddSourceFolderRow
+          xstyle={[cardLine.roomy, styles.folderRow]}
           aria-expanded={addFolderOpen}
           disabled={folderBusy}
           onClick={() => setAddFolderOpen((v) => !v)}
-        >
-          <Icon icon={IconFolderAddRight} />
-          <span>{t("project.addFolder")}</span>
-        </button>
+        />
         {addFolderOpen && (
           <div {...stylex.props(styles.pickerWrap)}>
             <div {...stylex.props(sharedStyles.sourceFolderPicker)}>
@@ -351,7 +338,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
             </div>
           </div>
         )}
-      </section>
+      </Card>
 
       {between}
 
@@ -359,12 +346,9 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
         <>
           <SettingsSectionHeader title={t("project.sectionGit")} />
           {detail.hasGit ? (
-            <section {...stylex.props(settingsStyles.card)} aria-label={t("project.sectionGit")}>
-              <div {...stylex.props(settingsStyles.row)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.worktreeDefault")}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.worktreeDefaultHint")}</small>
-                </span>
+            <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("project.sectionGit")}>
+              <CardRow roomy>
+                <RowText title={t("project.worktreeDefault")} description={t("project.worktreeDefaultHint")} />
                 <Switch
                   aria-label={t("project.worktreeDefault")}
                   checked={detail.worktree}
@@ -373,33 +357,32 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                     void patchProject(checked ? { worktree: true } : { worktree: false, warmPool: false }, undefined, true);
                   }}
                 />
-              </div>
+              </CardRow>
               {detail.git && (detail.worktree || detail.warmPool) && (
-                <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                  <span {...stylex.props(settingsStyles.label)}>
-                    <b {...stylex.props(settingsStyles.labelTitle)}>
-                      {t("project.warmPool")}
-                      {detail.warmPool && (
-                        <StatusText tone={(liveWarmReady ?? detail.warmReady) ? "ok" : "muted"}>
-                          {(liveWarmReady ?? detail.warmReady) ? t("project.warmPoolReady") : t("project.warmPoolWarming")}
-                        </StatusText>
-                      )}
-                    </b>
-                    <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.warmPoolHint")}</small>
-                  </span>
+                <CardRow roomy>
+                  <RowText
+                    title={
+                      <>
+                        {t("project.warmPool")}
+                        {detail.warmPool && (
+                          <StatusText tone={(liveWarmReady ?? detail.warmReady) ? "ok" : "muted"}>
+                            {(liveWarmReady ?? detail.warmReady) ? t("project.warmPoolReady") : t("project.warmPoolWarming")}
+                          </StatusText>
+                        )}
+                      </>
+                    }
+                    description={t("project.warmPoolHint")}
+                  />
                   <Switch
                     aria-label={t("project.warmPool")}
                     checked={detail.warmPool}
                     onCheckedChange={(next) => void patchProject({ warmPool: next }, undefined, true)}
                   />
-                </div>
+                </CardRow>
               )}
               {detail.git && (
-                <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                  <span {...stylex.props(settingsStyles.label)}>
-                    <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.base")}</b>
-                    <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.baseHint")}</small>
-                  </span>
+                <CardRow roomy>
+                  <RowText title={t("project.base")} description={t("project.baseHint")} />
                   {branchOptions.length > 0 ? (
                     <Select
                       xstyle={settingsStyles.field}
@@ -424,12 +407,10 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                       }}
                     />
                   )}
-                </div>
+                </CardRow>
               )}
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.autoFollowPrs")}</b>
-                </span>
+              <CardRow roomy>
+                <RowText title={t("project.autoFollowPrs")} />
                 <Select
                   xstyle={settingsStyles.field}
                   aria-label={t("project.autoFollowPrs")}
@@ -441,15 +422,17 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                   ]}
                   onChange={(value) => void patchProject({ autoFollowPrs: value === "inherit" ? null : value === "on" }, undefined, true)}
                 />
-              </div>
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>
-                    {t("project.prefix")}
-                    {detail.branchPrefix && <StatusText dot={false}>{t("project.customized")}</StatusText>}
-                  </b>
-                  {detail.branchPrefix && <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.prefixCustomHint")}</small>}
-                </span>
+              </CardRow>
+              <CardRow roomy>
+                <RowText
+                  title={
+                    <>
+                      {t("project.prefix")}
+                      {detail.branchPrefix && <StatusText dot={false}>{t("project.customized")}</StatusText>}
+                    </>
+                  }
+                  description={detail.branchPrefix && t("project.prefixCustomHint")}
+                />
                 <TextField
                   xstyle={settingsStyles.field}
                   inputXstyle={sharedStyles.mono}
@@ -463,17 +446,19 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) e.currentTarget.blur();
                   }}
                 />
-              </div>
-              <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>
-                    {t("settings.worktreeRoot")}
-                    {!worktreeInherited && <StatusText dot={false}>{t("project.customized")}</StatusText>}
-                  </b>
-                </span>
+              </CardRow>
+              <CardRow roomy>
+                <RowText
+                  title={
+                    <>
+                      {t("settings.worktreeRoot")}
+                      {!worktreeInherited && <StatusText dot={false}>{t("project.customized")}</StatusText>}
+                    </>
+                  }
+                />
                 <span {...stylex.props(settingsStyles.monoVal)}>{shortHome(detail.worktrees)}</span>
-              </div>
-            </section>
+              </CardRow>
+            </Card>
           ) : (
             <p {...stylex.props(settingsStyles.noteBox)}>
               <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />

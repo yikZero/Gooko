@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card, RowText } from "@/components/ui/Card";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { TextArea } from "@/components/ui/TextArea";
 import { IconExclamationTriangle } from "@/icons/central";
@@ -126,11 +127,8 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
   };
 
   return (
-    <section {...stylex.props(settingsStyles.card, projectSettingsStyles.scriptCard)} aria-label={t("project.copyFiles")}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.copyFiles")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.copyFilesSub")}</small>
-      </span>
+    <Card as="section" flush xstyle={[settingsStyles.card, projectSettingsStyles.scriptCard]} aria-label={t("project.copyFiles")}>
+      <RowText title={t("project.copyFiles")} description={t("project.copyFilesSub")} />
       <TextArea
         aria-label={t("project.copyFiles")}
         inputXstyle={sharedStyles.mono}
@@ -206,7 +204,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
           </Button>
         </span>
       </div>
-    </section>
+    </Card>
   );
 }
 

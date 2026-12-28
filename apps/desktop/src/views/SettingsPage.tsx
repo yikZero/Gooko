@@ -2,7 +2,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { Button } from "@/components/ui/Button";
 import { type AssistantInfo, type ConnectionStatus, type GookoClient, type ProjectInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { lazyView } from "../lazyView.ts";
@@ -12,6 +11,7 @@ import { AboutSettingsSection } from "./settings/AboutSettingsSection.tsx";
 import { AutomaticSettingsSection } from "./settings/AutomaticSettingsSection.tsx";
 import { DevicesSettingsSection } from "./settings/DevicesSettingsSection.tsx";
 import { GeneralSettingsSection } from "./settings/GeneralSettingsSection.tsx";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { MembersSettingsSection } from "./settings/MembersSettingsSection.tsx";
 import { ModelsSettingsSection } from "./settings/ModelsSettingsSection.tsx";
 import { NotificationsSettingsSection } from "./settings/NotificationsSettingsSection.tsx";
@@ -76,19 +76,7 @@ export function SettingsPage({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [section]);
 
-  const loadError = error && (
-    <section {...stylex.props(settingsStyles.card)}>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
-        </span>
-        <Button size="sm" variant="secondary" onClick={retry}>
-          {t("settings.retry")}
-        </Button>
-      </div>
-    </section>
-  );
+  const loadError = error && <LoadFailed error={error} onRetry={retry} />;
 
   return (
     <div {...stylex.props(settingsStyles.settings)}>

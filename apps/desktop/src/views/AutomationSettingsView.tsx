@@ -7,6 +7,7 @@ import { useCallback, useState } from "react";
 import { ScopeToggle } from "@/components/ScopeToggle";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
@@ -23,6 +24,7 @@ import { Icon } from "../icon.tsx";
 import { errorText, failureOf } from "../requestError.ts";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
 import { controlSteps, missingElsewhere } from "./settings/controlSetup.ts";
+import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { automationQuery, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -96,16 +98,13 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
   const stopBrowser = () => closeBrowser.mutate(undefined, { onError: showError });
 
-  const renderScopeRow = (target: "browserControl" | "computerControl", current: AutomationControlSettings, divided: boolean) => (
-    <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
-      <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{target === "browserControl" ? t("automation.browserTitle") : t("automation.computerTitle")}</b>
-        <small {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</small>
-      </span>
+  const renderScopeRow = (target: "browserControl" | "computerControl", current: AutomationControlSettings) => (
+    <CardRow roomy>
+      <RowText title={target === "browserControl" ? t("automation.browserTitle") : t("automation.computerTitle")} description={t("mcp.scopeLabel")} />
       <span {...stylex.props(settingsStyles.control)}>
         <ScopeToggle disabled={saving || !owner} scopes={current.scopes} onChange={(scopes) => updateControl(target, { ...current, scopes })} />
       </span>
-    </div>
+    </CardRow>
   );
 
   const browser = status?.browser;
@@ -163,17 +162,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
       />
 
       {!loading && !status && loadError ? (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{loadError}</small>
-            </span>
-            <Button size="sm" variant="secondary" onClick={load}>
-              {t("settings.retry")}
-            </Button>
-          </div>
-        </section>
+        <LoadFailed error={loadError} onRetry={load} />
       ) : (
         <>
           {owner && status && steps.length > 0 && <ControlSetupCard client={client} steps={steps} computer={status.computer} hostName={hostName} />}
@@ -186,26 +175,26 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
             <CardSkeleton rows={2} variant="list" label={t("chat.loading")} />
           ) : (
             browser && (
-              <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.browserTitle")}>
-                <div {...stylex.props(settingsStyles.row)}>
+              <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("automation.browserTitle")}>
+                <CardRow roomy>
                   <span {...stylex.props(settingsStyles.rowMain)}>
                     <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                       <Icon icon={IconGlobe2} />
                     </span>
-                    <span {...stylex.props(settingsStyles.label)}>
-                      <b {...stylex.props(settingsStyles.labelTitle)}>
-                        <span>{t("automation.browserToggle")}</span>
-                        {browser.lease ? (
-                          <StatusText tone="ok">{t("automation.leasedBy", { who: browser.lease.holderTitle ?? browser.lease.holder })}</StatusText>
-                        ) : (
-                          browser.available &&
-                          browser.running && <StatusText tone="ok">{t("automation.browserRunning", { count: browser.tabCount })}</StatusText>
-                        )}
-                      </b>
-                      <small {...stylex.props(settingsStyles.labelDesc)}>
-                        {(!browser.available && browser.settings.enabled && pending("browser")) || t("automation.browserToggleHint")}
-                      </small>
-                    </span>
+                    <RowText
+                      title={
+                        <>
+                          <span>{t("automation.browserToggle")}</span>
+                          {browser.lease ? (
+                            <StatusText tone="ok">{t("automation.leasedBy", { who: browser.lease.holderTitle ?? browser.lease.holder })}</StatusText>
+                          ) : (
+                            browser.available &&
+                            browser.running && <StatusText tone="ok">{t("automation.browserRunning", { count: browser.tabCount })}</StatusText>
+                          )}
+                        </>
+                      }
+                      description={(!browser.available && browser.settings.enabled && pending("browser")) || t("automation.browserToggleHint")}
+                    />
                   </span>
                   <span {...stylex.props(settingsStyles.control)}>
                     <Switch
@@ -215,14 +204,11 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                       aria-label={t("automation.browserToggle")}
                     />
                   </span>
-                </div>
+                </CardRow>
 
                 {browser.available && (browser.settings.enabled || browser.running) && (
-                  <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                    <span {...stylex.props(settingsStyles.label)} title={shortHome(browser.profileDir)}>
-                      <b {...stylex.props(settingsStyles.labelTitle)}>{t("automation.browserLoginRow")}</b>
-                      <small {...stylex.props(settingsStyles.labelDesc)}>{t("automation.browserLoginHint")}</small>
-                    </span>
+                  <CardRow roomy>
+                    <RowText title={t("automation.browserLoginRow")} titleTip={shortHome(browser.profileDir)} description={t("automation.browserLoginHint")} />
                     <span {...stylex.props(settingsStyles.control)}>
                       {browser.running && (
                         <Button
@@ -244,9 +230,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         </Tooltip>
                       )}
                     </span>
-                  </div>
+                  </CardRow>
                 )}
-              </section>
+              </Card>
             )
           )}
 
@@ -259,21 +245,24 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
           ) : (
             computer && (
               <>
-                <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.computerTitle")}>
-                  <div {...stylex.props(settingsStyles.row)}>
+                <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("automation.computerTitle")}>
+                  <CardRow roomy>
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                         <Icon icon={IconMacbook} />
                       </span>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(settingsStyles.labelTitle)}>
-                          <span>{t("automation.computerToggle")}</span>
-                          {computer.lease ? (
-                            <StatusText tone="ok">{t("automation.leasedBy", { who: computer.lease.holderTitle ?? computer.lease.holder })}</StatusText>
-                          ) : null}
-                        </b>
-                        {computerToggleSubtitle && <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.selectable)}>{computerToggleSubtitle}</small>}
-                      </span>
+                      <RowText
+                        title={
+                          <>
+                            <span>{t("automation.computerToggle")}</span>
+                            {computer.lease ? (
+                              <StatusText tone="ok">{t("automation.leasedBy", { who: computer.lease.holderTitle ?? computer.lease.holder })}</StatusText>
+                            ) : null}
+                          </>
+                        }
+                        description={computerToggleSubtitle}
+                        descriptionXstyle={sharedStyles.selectable}
+                      />
                     </span>
                     <span {...stylex.props(settingsStyles.control)}>
                       <Switch
@@ -283,7 +272,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         aria-label={t("automation.computerToggle")}
                       />
                     </span>
-                  </div>
+                  </CardRow>
 
                   {computer.installed &&
                     computer.settings.enabled &&
@@ -292,21 +281,17 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     computer.healthHints &&
                     computer.healthHints.length > 0 &&
                     computer.healthOverall !== "ok" && (
-                      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                        <span {...stylex.props(settingsStyles.label)}>
-                          <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.selectable)}>{computer.healthHints.join("; ")}</small>
-                        </span>
-                      </div>
+                      <CardRow roomy>
+                        <RowText description={computer.healthHints.join("; ")} descriptionXstyle={sharedStyles.selectable} />
+                      </CardRow>
                     )}
 
                   {computer.error && (
-                    <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{computer.error}</small>
-                      </span>
-                    </div>
+                    <CardRow roomy>
+                      <RowText error={computer.error} />
+                    </CardRow>
                   )}
-                </section>
+                </Card>
 
                 <p {...stylex.props(settingsStyles.noteBox)}>
                   <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />
@@ -319,10 +304,10 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
           {/* Which conversations may use them: the defaults suit most people. */}
           {(browserScoped || computerScoped) && (
             <SettingsFold title={t("settings.advanced")} desc={t("automation.advancedSub")}>
-              <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
-                {browser && browserScoped && renderScopeRow("browserControl", browser.settings, false)}
-                {computer && computerScoped && renderScopeRow("computerControl", computer.settings, browserScoped)}
-              </section>
+              <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.advanced")}>
+                {browser && browserScoped && renderScopeRow("browserControl", browser.settings)}
+                {computer && computerScoped && renderScopeRow("computerControl", computer.settings)}
+              </Card>
             </SettingsFold>
           )}
         </>
