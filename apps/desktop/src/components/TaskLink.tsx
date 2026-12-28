@@ -65,8 +65,8 @@ export function TaskLink({
   return (
     <>
       {gap}
-      {task && preview ? (
-        <HoverCard xstyle={styles.card} content={<TaskGlance client={client} task={task} />}>
+      {preview ? (
+        <HoverCard xstyle={styles.card} content={<TaskGlance client={client} id={id} task={task} />}>
           {link}
         </HoverCard>
       ) : (
@@ -76,19 +76,27 @@ export function TaskLink({
   );
 }
 
-/** Where the task stands without opening it: whose move it is, its pull request, when it last moved, and what it is on. */
-function TaskGlance({ client, task }: { client: GookoClient; task: TaskInfo }) {
+/**
+ * Where the task stands without opening it: whose move it is, its pull request, when it last moved, and what it is on.
+ * Every link has this card, however little there is to say: one that shows only at times looks broken. No `task`: it was
+ * finished a while ago.
+ */
+function TaskGlance({ client, id, task }: { client: GookoClient; id: string; task: TaskInfo | undefined }) {
+  const t = useT();
+  const conversation = useClient(client, () => client.conversations.find((item) => item.id === id));
   const assistants = useClient(client, () => client.assistants);
-  const pr = useClient(client, () => client.conversations.find((item) => item.id === task.id)?.pr);
   const homeId = useClient(client, () => homeIdOf(client.conversations));
   const { label, detail } = useTaskText(useTaskListName(assistants, homeId));
-  const line = detail(task);
+  const line = task && detail(task);
+  const pr = conversation?.pr;
+  const named = pr && line && new RegExp(`#${pr.number}\\b`).test(line);
+  const moved = task ? (task.doneAt ?? task.updatedAt) : conversation?.updatedAt;
   return (
     <div {...stylex.props(styles.glance)}>
       <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.stands)}>{label(task)}</span>
-        {pr && <PrMark number={pr.number} tone={pr.tone} />}
-        <span {...stylex.props(styles.ago)}>{ago(task.doneAt ?? task.updatedAt)}</span>
+        <span {...stylex.props(styles.stands)}>{task ? label(task) : t("tasks.reason.done")}</span>
+        {pr && !named && <PrMark number={pr.number} tone={pr.tone} />}
+        {moved && <span {...stylex.props(styles.ago)}>{ago(moved)}</span>}
       </div>
       {line && (
         <div dir="auto" {...stylex.props(styles.line)}>
