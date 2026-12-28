@@ -15,6 +15,7 @@ public struct ChatView: View {
     @State var attachNotice: String?
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
+    @State private var dictation = Dictation()
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
     @State private var stopError: String?
     /// Something asked for that could not be done, said for a moment at the top.
@@ -526,6 +527,7 @@ public struct ChatView: View {
                             onPreviewImages: {
                                 ChatImageViewerController.present($0, at: $1, appState: appState)
                             },
+                            dictation: dictation,
                             dictationHints: { await appState.dictationHints(for: conversationId) },
                             onSaveCorrection: { try await appState.saveDictationCorrection($0) }
                         )
@@ -534,7 +536,7 @@ public struct ChatView: View {
                             conversationId: composerKey,
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
-                            isInputFocused: isInputFocused
+                            isInputFocused: isInputFocused || dictation.isOn
                         )
                         .modifier(
                             SharedContentReceiver(
@@ -731,10 +733,11 @@ public struct ChatView: View {
     /// The card comes up by itself, once.
     private func presentDecisions(_ batch: PendingDecisionBatch) {
         // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
-        if batch.keepsWorking && isInputFocused { return }
+        if batch.keepsWorking && (isInputFocused || dictation.isOn) { return }
         guard isOnScreen, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId else { return }
         viewModel.presentedDecisionCallId = batch.callId
         isInputFocused = false
+        dictation.stop()
         showDecisionSheet = true
     }
 

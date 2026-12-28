@@ -42,10 +42,10 @@ public struct ChatComposerBar: View {
     let onRetryAttachment: (UUID) -> Void
     let onRemoveAttachment: (UUID) -> Void
     let onPreviewImages: ([ChatGalleryItem], Int) -> Void
+    let dictation: Dictation
     let dictationHints: Dictation.FetchHints
     let onSaveCorrection: @MainActor (DictationCorrection) async throws -> Void
 
-    @State private var dictation = Dictation()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAttachSheet = false
     @State private var pendingAction: AttachAction?
@@ -84,6 +84,7 @@ public struct ChatComposerBar: View {
         onRetryAttachment: @escaping (UUID) -> Void = { _ in },
         onRemoveAttachment: @escaping (UUID) -> Void,
         onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in },
+        dictation: Dictation,
         dictationHints: @escaping Dictation.FetchHints,
         onSaveCorrection: @escaping @MainActor (DictationCorrection) async throws -> Void
     ) {
@@ -115,6 +116,7 @@ public struct ChatComposerBar: View {
         self.onRetryAttachment = onRetryAttachment
         self.onRemoveAttachment = onRemoveAttachment
         self.onPreviewImages = onPreviewImages
+        self.dictation = dictation
         self.dictationHints = dictationHints
         self.onSaveCorrection = onSaveCorrection
     }
