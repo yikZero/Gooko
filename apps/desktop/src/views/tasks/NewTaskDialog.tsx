@@ -12,7 +12,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
+import { IconArrowUpWall, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
 import { LINK_PROMPT_MAX } from "../../../../../src/shared/gooko-uri.ts";
 import { reportsProgress, sortIncoming } from "../../attachments.ts";
@@ -25,6 +25,7 @@ import { useNamedProject } from "../../linkHooks.ts";
 import { type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
+import { NewTaskPill } from "./NewTaskPill.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { useTaskListName } from "./taskText.ts";
 
@@ -355,14 +356,7 @@ export function NewTaskDialog({
               }}
             />
             <Tooltip content={t("composer.attach")}>
-              <button
-                type="button"
-                aria-label={t("composer.attach")}
-                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillIconOnly)}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Icon icon={IconPaperclip1} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-              </button>
+              <NewTaskPill icon={IconPaperclip1} aria-label={t("composer.attach")} onClick={() => fileInputRef.current?.click()} />
             </Tooltip>
             {models.models.length > 0 && (
               <ModelPicker
@@ -478,15 +472,7 @@ export function NewTaskDialog({
               </div>
             }
             trigger={({ open, triggerProps }) => (
-              <button
-                type="button"
-                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
-                {...triggerProps}
-              >
-                <Icon icon={project ? IconFolder1 : IconHome} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                <span {...stylex.props(newTaskPillStyles.pillLabel)}>{project?.title ?? t("new.project")}</span>
-                <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
-              </button>
+              <NewTaskPill icon={project ? IconFolder1 : IconHome} label={project?.title ?? t("new.project")} open={open} caret {...triggerProps} />
             )}
           />
 

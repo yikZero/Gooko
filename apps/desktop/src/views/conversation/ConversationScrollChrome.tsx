@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, type RefObject, useEffect, useImperativeHandle, useState } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDown } from "@/icons/central";
@@ -77,7 +78,7 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
         <button type="button" {...stylex.props(styles.anchorReturnPill)} onClick={onScrollToBottom}>
           <Icon icon={IconArrowDown} />
           <span>{t("search.backToLatest")}</span>
-          {streaming && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
+          {streaming && <Dot tone="new" xstyle={styles.jumpBottomDot} />}
         </button>
       ) : (
         // Always mounted so it fades out as well as in; `inert` keeps the hidden one out of Tab order and a11y tree.
@@ -91,7 +92,7 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
             onClick={onScrollToBottom}
           >
             <Icon icon={IconArrowDown} />
-            {news && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
+            {news && <Dot tone="new" xstyle={styles.jumpBottomDot} />}
           </button>
         </Tooltip>
       )}

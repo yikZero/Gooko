@@ -11,13 +11,14 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconBranch, IconChevronDownMedium, IconFolder1, IconFolderAddRight, IconImac } from "@/icons/central";
+import { IconBranch, IconFolder1, IconFolderAddRight, IconImac } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient, ProjectInfo, SessionFolderWorktreeInput } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon, IconBoltFill } from "../../icon.tsx";
+import { NewTaskPill } from "./NewTaskPill.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 
 type RepoBranches = { current?: string; branches: string[] };
@@ -278,21 +279,14 @@ export function NewTaskBranchControls({
           }
           trigger={({ open, triggerProps }) => (
             <Tooltip content={warmChip && t("new.warmReadyShort")}>
-              <button
-                type="button"
-                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
-                {...triggerProps}
-              >
-                <Icon icon={IconBranch} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                <span {...stylex.props(newTaskPillStyles.pillLabel)}>{branchChipLabel}</span>
+              <NewTaskPill icon={IconBranch} label={branchChipLabel} open={open} caret {...triggerProps}>
                 {options.worktree && options.skipSetup && <Badge>{t("new.skipSetupShort")}</Badge>}
                 {warmChip && (
                   <span {...stylex.props(styles.pillWarm)} role="img" aria-label={t("new.warmReadyShort")}>
                     <Icon icon={IconBoltFill} size={12} />
                   </span>
                 )}
-                <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
-              </button>
+              </NewTaskPill>
             </Tooltip>
           )}
         />
@@ -303,18 +297,21 @@ export function NewTaskBranchControls({
           items={multiModeItems}
           width={280}
           trigger={({ open, triggerProps }) => (
-            <button type="button" {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)} {...triggerProps}>
-              <Icon icon={options.worktree ? IconBranch : IconImac} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-              <span {...stylex.props(newTaskPillStyles.pillLabel)}>
-                {options.worktree
+            <NewTaskPill
+              icon={options.worktree ? IconBranch : IconImac}
+              label={
+                options.worktree
                   ? activeWorktreeCount > 1
                     ? t("new.worktreeSummary", { count: activeWorktreeCount })
                     : t("new.modeWorktreePlain")
-                  : t("new.modeLocalPlain")}
-              </span>
+                  : t("new.modeLocalPlain")
+              }
+              open={open}
+              caret
+              {...triggerProps}
+            >
               {options.worktree && options.skipSetup && <Badge>{t("new.skipSetupShort")}</Badge>}
-              <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
-            </button>
+            </NewTaskPill>
           )}
         />
       )}
@@ -327,21 +324,14 @@ export function NewTaskBranchControls({
           align="end"
           trigger={({ open, triggerProps }) => (
             <Tooltip content={extraTooltip}>
-              <button
-                type="button"
-                {...stylex.props(
-                  newTaskPillStyles.pill,
-                  newTaskPillStyles.pillWhole,
-                  options.extraDirs.length === 0 && newTaskPillStyles.pillIconOnly,
-                  options.extraDirs.length > 0 && newTaskPillStyles.pillActive,
-                  open && newTaskPillStyles.pillOpen,
-                )}
+              <NewTaskPill
+                icon={IconFolderAddRight}
+                label={options.extraDirs.length > 0 ? `+${options.extraDirs.length}` : undefined}
+                whole
+                open={open}
                 aria-label={t("new.extraDirs")}
                 {...triggerProps}
-              >
-                <Icon icon={IconFolderAddRight} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                {options.extraDirs.length > 0 && <span {...stylex.props(newTaskPillStyles.pillLabel)}>+{options.extraDirs.length}</span>}
-              </button>
+              />
             </Tooltip>
           )}
         />

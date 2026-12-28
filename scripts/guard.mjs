@@ -405,7 +405,6 @@ if (isFullRepo) {
 // and answer alike. Ratchet: the `<button>` elements below were drawn by hand for a reason (a row, tile or line that is a
 // button as a whole) or before the rule; their count may only shrink. Imports of Base UI are held in biome.json.
 const RAW_BUTTON_BUDGETS = {
-  "apps/desktop/src/App.tsx": 1,
   "apps/desktop/src/components/AvatarPicker.tsx": 2,
   "apps/desktop/src/components/ChatFileChip.tsx": 1,
   "apps/desktop/src/components/ChatImage.tsx": 1,
@@ -423,6 +422,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/AssistantColorPicker.tsx": 1,
   "apps/desktop/src/views/Composer.tsx": 2,
   "apps/desktop/src/views/ComposerAttachments.tsx": 2,
+  "apps/desktop/src/views/ConnectionBadge.tsx": 1,
   "apps/desktop/src/views/Conversation.tsx": 1,
   "apps/desktop/src/views/Onboarding.tsx": 1,
   "apps/desktop/src/views/ProjectDialog.tsx": 1,
@@ -430,7 +430,6 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/SidebarTasks.tsx": 4,
   "apps/desktop/src/views/UpdateBanner.tsx": 1,
   "apps/desktop/src/views/conversation/CollapsibleUserBubble.tsx": 1,
-  "apps/desktop/src/views/conversation/ConversationHeader.tsx": 1,
   "apps/desktop/src/views/conversation/ConversationScrollChrome.tsx": 2,
   "apps/desktop/src/views/conversation/HeaderPrPill.tsx": 2,
   "apps/desktop/src/views/conversation/NotesLine.tsx": 1,
@@ -439,7 +438,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/conversation/ReceiptLine.tsx": 1,
   "apps/desktop/src/views/conversation/ReportPictures.tsx": 2,
   "apps/desktop/src/views/conversation/RoutineResultItem.tsx": 1,
-  "apps/desktop/src/views/conversation/RunResultCards.tsx": 3,
+  "apps/desktop/src/views/conversation/RunResultCards.tsx": 2,
   "apps/desktop/src/views/conversation/ToolImageStrip.tsx": 1,
   "apps/desktop/src/views/conversation/UserSenderEyebrow.tsx": 1,
   "apps/desktop/src/views/history/ConversationHistory.tsx": 1,
@@ -458,8 +457,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/setup/GettingStartedCard.tsx": 4,
   "apps/desktop/src/views/setup/ProjectFolderDialog.tsx": 1,
   "apps/desktop/src/views/setup/SignInChoices.tsx": 2,
-  "apps/desktop/src/views/tasks/NewTaskBranchControls.tsx": 3,
-  "apps/desktop/src/views/tasks/NewTaskDialog.tsx": 2,
+  "apps/desktop/src/views/tasks/NewTaskPill.tsx": 1,
   "apps/desktop/src/views/tasks/SuggestionRow.tsx": 1,
   "apps/desktop/src/views/tasks/TaskRow.tsx": 1,
   "apps/desktop/src/views/tasks/TasksPage.tsx": 1,

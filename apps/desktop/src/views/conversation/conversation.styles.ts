@@ -538,10 +538,6 @@ export const conversationStyles = stylex.create({
     position: "absolute",
     top: 4,
     right: 4,
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.dotNew,
     boxShadow: `0 0 0 2px ${colors.card}`,
   },
 
