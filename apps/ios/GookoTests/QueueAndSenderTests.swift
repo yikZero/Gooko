@@ -22,6 +22,24 @@ struct QueueAndSenderTests {
         #expect(retry.key(for: "commit") == nil)
     }
 
+    @Test("Opening other chats does not drop one with an open edit, or a message that may go again under its key")
+    @MainActor
+    func keepsWhatIsNotSaved() {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        func open(_ id: String) {
+            app.subscribe(conversation: id)
+            app.unsubscribe(conversation: id)
+        }
+        for id in ["edited", "lost", "read"] { open(id) }
+        app.viewModel(for: "edited").queueEditor.editingItem = QueuedMessage(id: "q1", mode: "follow_up", text: "later")
+        app.viewModel(for: "lost").sends.message.settle("ship it", key: "k1", .unknown("no answer"))
+        app.viewModel(for: "read").sends.error = "gone"
+        for index in 0...AppState.maxCachedViews { open("s-\(index)") }
+        #expect(app.viewModel(for: "edited").queueEditor.isEditing)
+        #expect(app.viewModel(for: "lost").sends.message.key(for: "ship it") == "k1")
+        #expect(app.viewModel(for: "read").sends.error == nil)
+    }
+
     @Test("A command whose answer never came is told to the person, as one refused or not sent is")
     func lostAnswerIsAFailure() {
         #expect(CommandAckResult.unknown("no answer").failure == "no answer")

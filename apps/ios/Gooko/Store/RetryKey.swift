@@ -3,6 +3,8 @@
 /// conversation has moved on, the same words are a new message.
 struct RetryKey {
     private var lost: (message: String, seq: Int?, key: String)?
+    /// The answer to one was lost, and it may be sent again.
+    var hasLost: Bool { lost != nil }
 
     /// The key `message` may already have arrived under.
     func key(for message: @autoclosure () -> String, after seq: Int? = nil) -> String? {

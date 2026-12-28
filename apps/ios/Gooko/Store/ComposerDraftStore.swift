@@ -360,7 +360,7 @@ public final class ComposerDraftStore {
         for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil
     ) {
         var changed = false
-        if let current = textDrafts[key], current.text == expectedText {
+        if let current = textDrafts[key], current.text == Self.clamped(expectedText) {
             if Self.isCloudKey(key) {
                 edit(key) {
                     $0.text = ""
@@ -746,6 +746,11 @@ private struct ComposerDraftSyncModifier: ViewModifier {
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
+            }
+            // Another draft takes this one's place, as when the edit of a queued message ends, also from the other tab.
+            .onChange(of: conversationId) { _, now in
+                text = store.current(text, for: now)
+                stagedAttachments = store.attachments(for: now)
             }
             .onChange(of: store.textRevision(for: conversationId)) { _, _ in
                 text = store.current(text, for: conversationId)

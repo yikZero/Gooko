@@ -16,4 +16,6 @@ struct ChatSends {
     var messageMode = ChatSendMode.prompt
     /// Why the last one did not go.
     var error: String?
+
+    var hasLost: Bool { [message, quickPrompt, goOn, answer].contains(where: \.hasLost) }
 }
