@@ -24,7 +24,7 @@ Boundary with personal `memory/`: facts true for one project only belong in proj
 
 When your person asks to configure a newly added project or review an existing one:
 
-1. Call `get_project` first to inspect the current config, scripts, `sharedWith`, `copyFiles`, `env` and `instructions`.
+1. Call `get_project` first to inspect the current config, scripts (a longer one is read at its `path`), `sharedWith`, `copyFiles`, `env` and `instructions`.
 2. Inspect the project's repository (`path`) with read-only commands:
    - Toolchains & package managers: `mise.toml`, `.nvmrc`, `package.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.toml`, `pyproject.toml`, `go.mod`.
    - Local untracked config: `.gitignore`, `.env.example`, `.env.local` (list names only, never print secret values).

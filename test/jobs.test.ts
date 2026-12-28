@@ -333,25 +333,54 @@ test("a command gone without its exit code is lost, and the bridge's answers nam
   const h = setup(t, "jobs-dialog");
   const jobs = h.make();
   jobs.start();
-  const started = handleJobDialog(jobs, h.row(), "start_job", { command: "sleep 60", description: "Watch", notify: "none", timeout_minutes: 5 }) as Record<
-    string,
-    unknown
-  >;
-  assert.equal(started.state, "running");
-  assert.equal(started.stops_after, "5m 0s");
-  assert.match(String(started.note), /will not be told/);
-  const id = String(started.id);
+  const { id, log_path } = handleJobDialog(jobs, h.row(), "start_job", {
+    command: "sleep 60",
+    description: "Watch",
+    notify: "none",
+    timeout_minutes: 5,
+  }) as Record<string, string>;
+  assert.equal(log_path, jobs.list(h.row())[0]!.logPath);
+  const running = handleJobDialog(jobs, h.row(), "job_status", { id }) as Record<string, unknown>;
+  assert.deepEqual([running.state, running.stops_after, running.command], ["running", "5m 0s", "sleep 60"]);
   // Killed from outside: no exit code, so lost.
   process.kill(-Number(jobs.list(h.row())[0]!.pid), "SIGKILL");
   await until(() => jobs.list(h.row())[0]!.state === "lost", "lost");
-  const status = handleJobDialog(jobs, h.row(), "job_status", {}) as { running: number; jobs: Record<string, unknown>[] };
+  const status = handleJobDialog(jobs, h.row(), "job_status", {}) as { running: number; logs: string; jobs: Record<string, unknown>[] };
   assert.equal(status.running, 0);
+  assert.equal(status.logs.replace("<id>", id!), log_path);
   assert.equal(status.jobs[0]!.id, id);
   assert.match(String(status.jobs[0]!.reason), /without leaving its exit code/);
   assert.throws(() => handleJobDialog(jobs, h.row("s2"), "job_status", { id }), /No such background command/);
   // notify none: nobody is woken.
   await sleep(300);
   assert.equal(h.sent.length, 0);
+});
+
+test("the list of a conversation's commands leaves out what they ran and those long over, never one still running or not told", async (t) => {
+  const h = setup(t, "jobs-list");
+  h.state.busy = true;
+  const jobs = h.make({ pollMs: 60_000 });
+  jobs.start();
+  const list = () => handleJobDialog(jobs, h.row(), "job_status", {}) as { older_ended?: number; jobs: Record<string, unknown>[] };
+  const server = jobs.run(h.row(), { command: `: ${"x".repeat(5_000)}; sleep 60`, description: "Dev server", notify: "none" });
+  const untold = jobs.run(h.row(), { command: "exit 2", description: "Untold" });
+  await until(() => existsSync(exitPath(untold.logPath)), "its end");
+  jobs.check();
+  // One a second on the clock the jobs go by: the newest first.
+  const over: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    h.state.clock += 1_000;
+    const job = jobs.run(h.row(), { command: "sleep 60", description: `Stopped ${i}` });
+    const stopped = handleJobDialog(jobs, h.row(), "stop_job", { id: job.id }) as Record<string, unknown>;
+    assert.deepEqual([stopped.state, stopped.log_path, "last_lines" in stopped], ["stopped", job.logPath, false]);
+    over.unshift(job.id);
+  }
+  const { jobs: rows, older_ended } = list();
+  assert.deepEqual(rows.map((row) => row.id).sort(), [server.id, untold.id, ...over.slice(0, 5)].sort());
+  assert.equal(older_ended, 2);
+  assert.ok(JSON.stringify(list()).length < 1_500, "no command in it");
+  assert.equal((handleJobDialog(jobs, h.row(), "job_status", { id: over[6]! }) as { state: string }).state, "stopped", "an older one is still there by its id");
+  jobs.halt(h.row(), server.id);
 });
 
 test("background job claim records structured job details and customType", async (t) => {
@@ -477,11 +506,8 @@ test("a command with secrets has them in its environment and its output reaches 
     WAITS_FOR_GO,
     "exit 3",
   ].join("; ");
-  const started = handleJobDialog(first, h.row(), "start_job", { command, description: "Call the API", secrets: ["API_TOKEN"] }, resolve) as Record<
-    string,
-    unknown
-  >;
-  assert.deepEqual(started.secrets, ["API_TOKEN"]);
+  handleJobDialog(first, h.row(), "start_job", { command, description: "Call the API", secrets: ["API_TOKEN"] }, resolve);
+  assert.deepEqual(first.list(h.row())[0]!.secrets, ["API_TOKEN"]);
   // Not allowed here: refused, nothing started.
   assert.throws(
     () => handleJobDialog(first, h.row(), "start_job", { command: "true", description: "Other", secrets: ["OTHER_KEY"] }, resolve),
@@ -526,7 +552,7 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
   const view = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
   assert.equal(view.state, "exited");
   assert.equal(view.exit_code, 0);
-  assert.match(String(view.notice), /^nothing pending: seen with job_status/);
+  assert.equal(view.last_lines, "ok-1");
   await sleep(220);
   assert.equal(h.sent.length, 0, "job_status already returned the finished state; no stale wake should fire");
 
@@ -557,7 +583,7 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
   const j4 = jobs.run(h.row(), { command: "echo fast-4; exit 1", description: "Check 4" });
   await until(() => existsSync(exitPath(j4.logPath)), "j4 exit file");
   const halted = handleJobDialog(jobs, h.row(), "stop_job", { id: j4.id }) as Record<string, unknown>;
-  assert.equal(halted.state, "exited");
+  assert.deepEqual([halted.state, halted.exit_code, halted.last_lines], ["exited", 1, "fast-4"]);
   await sleep(220);
   assert.equal(h.sent.length, sentBefore, "stop_job on already-exited job suppressed duplicate wake");
 });
@@ -576,13 +602,6 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.equal(h.sent.length, 0, "must not push job wake into a busy turn's Pi queue");
   assert.equal(jobs.pendingCount(h.row()), 1);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, true);
-  // job_status says when it started and ended, and that the message saying so still waits for the turn to end.
-  const listed = () => (handleJobDialog(jobs, h.row(), "job_status", {}) as { jobs: Record<string, unknown>[] }).jobs.find((job) => job.id === j1.id)!;
-  const at = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}( \S+)?$/;
-  assert.match(String(listed().started_at), at);
-  assert.match(String(listed().ended_at), at);
-  assert.match(String(listed().notice), /^waiting: delivered with the next tool result/);
-
   // 2. Turn finishes with an unanswered ask_user / pending secret: still deferred, ask_user stays intact!
   h.state.busy = false;
   h.state.awaiting = true;
@@ -598,7 +617,9 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.ok(h.sent[0]!.message.includes("Install deps"));
   assert.equal(jobs.pendingCount(h.row()), 0);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, undefined);
-  assert.match(String(listed().notice), /^delivered \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  // job_status says when it started and ended, and that its end is no news any more.
+  const told = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
+  for (const key of ["started_at", "ended_at", "told_you_at"]) assert.match(String(told[key]), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}( \S+)?$/, key);
   assert.equal((JSON.parse(readFileSync(j1.logPath.replace(/\.log$/, ".json"), "utf8")) as JobRecord).noticeAt, h.state.clock);
 
   // 4. Archiving a conversation with a deferred job (+ awaiting ask_user) clears pendingCount and stops retrying.

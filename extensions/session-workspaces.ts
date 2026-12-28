@@ -43,7 +43,7 @@ const projectTools = (host: HostCall, json: JsonWrap) => [
     name: "get_project",
     label: "Get project settings",
     description:
-      "Read this session's project: its source folders, each folder's copyFiles and setup/archive scripts (with sharedWith when another folder or project uses the same file), the start script, env variables, instructions, and project notes metadata.",
+      "Read this session's project: its source folders, each folder's copyFiles and setup/archive scripts, the start script (of each script its path and number of lines, a short one's text, and sharedWith when another folder or project uses the same file; read a longer one at its path), env variables, instructions, and project notes metadata.",
     parameters: Type.Object({}),
     async execute(_id, params) {
       return json(await host("get_project", params));

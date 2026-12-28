@@ -22,6 +22,7 @@ export {
   projectInfos,
   removeProjectConfig,
   saveProject,
+  scriptLines,
   summarizeProjectChanges,
 } from "./projects/config.ts";
 export {
