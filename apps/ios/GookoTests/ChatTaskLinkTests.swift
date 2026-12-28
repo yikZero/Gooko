@@ -8,8 +8,8 @@ import UIKit
 struct ChatTaskLinkTests {
     private let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
     private let tasks = [
-        "s-open": ChatTaskRef(title: "[ios] Fix a|b", done: false),
-        "s-done": ChatTaskRef(title: "Ship it", done: true),
+        "s-open": TaskRef(title: "[ios] Fix a|b", done: false),
+        "s-done": TaskRef(title: "Ship it", done: true),
     ]
 
     /// What a reply shows: its words, and each link with its mark.
@@ -61,7 +61,7 @@ struct ChatTaskLinkTests {
         let layout = ChatRowLayoutEngine.layout(
             row, context: ChatLayoutContext(width: 390, palette: palette, expanded: [], tasks: tasks))
         #expect(layout.taskIds == ["s-done", "s-open"])
-        let renamed = tasks.merging(["s-open": ChatTaskRef(title: "New name", done: false)]) { $1 }
+        let renamed = tasks.merging(["s-open": TaskRef(title: "New name", done: false)]) { $1 }
         #expect(layout.tasks(tasks) != layout.tasks(renamed))
     }
 }

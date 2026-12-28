@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { projectEntry } from "../src/entry-projection.ts";
+import { publicMessage } from "../src/conversation-queue.ts";
+import { cleanPendingNoteText, projectEntry } from "../src/entry-projection.ts";
 import { rewriteAssistantMarkdown } from "../src/files/projection.ts";
 import { notificationWords } from "../src/push/crypto.ts";
+import { extractAskQuestionsFromCall } from "../src/shared/ask-questions.ts";
 import { plainPreview } from "../src/shared/plain-preview.ts";
 import { parseWrapUp } from "../src/shared/wrap-up.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
@@ -63,4 +65,41 @@ test("a task's address is in no notification, preview or to-do line", () => {
   assert.equal(plainPreview(text), "Merged [ios] Fix");
   const wrapUp = parseWrapUp({ todo: "Look at [the fix](gooko://tasks/s-own)" });
   assert.equal(wrapUp.ok && wrapUp.value.todo, "Look at the fix");
+});
+
+test("a waiting message, a note and a question name a task without its address", () => {
+  const link = "[\\[ios\\] Fix](gooko://tasks/s-own)";
+  const waiting = { id: "q", mode: "steer" as const, createdAt: 1, rawMessage: "" };
+  assert.equal(publicMessage({ ...waiting, intent: "peer", text: `See ${link}` } as never).text, "See [ios] Fix");
+  assert.equal(publicMessage({ ...waiting, intent: "job", text: `See ${link}` } as never).trigger?.body, "See [ios] Fix");
+  assert.equal(cleanPendingNoteText(`See ${link}`), "See [ios] Fix");
+  const [asked] = extractAskQuestionsFromCall({
+    id: "c",
+    name: "ask_user",
+    arguments: { questions: [{ question: `Close ${link}?`, options: [{ label: "Yes" }, { label: "No" }] }] },
+  });
+  assert.equal(asked?.question, "Close [ios] Fix?");
+});
+
+test("a review quoted in a pull request's trigger cannot link to a task its reader does not have", (t) => {
+  const { store } = setup(t);
+  const details = {
+    kind: "pr_follow",
+    prNumbers: [],
+    failedChecks: 0,
+    hasConflict: false,
+    commentCount: 1,
+    summaryBody: "> see [this](gooko://tasks/s-theirs)",
+  };
+  const entry = projectEntry(
+    {
+      seq: 1,
+      entryId: "e",
+      origin: "system",
+      intent: "pr_follow",
+      entry: { id: "e", type: "message", message: { role: "user", content: [{ type: "text", text: "Handle it." }] } },
+    },
+    { longTerm: false, store, conversationId: TEST_MAIN, cmdMeta: { details } as never },
+  );
+  assert.equal(entry.kind === "trigger" && entry.body, "> see this");
 });

@@ -24,6 +24,7 @@ import type {
   QueueMode,
 } from "./protocol.ts";
 import { parseFileInputs } from "./server-parse.ts";
+import { humanizeGookoUris } from "./shared/gooko-uri.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
 import { briefWithPersonWords, handedWith } from "./shared/person-words.ts";
@@ -157,13 +158,16 @@ export function applyQueueMutation(
 /** Text of a waiting message sent to the apps at most. */
 const PUBLIC_TEXT_CHARS = 8000;
 
-/** What the queue and the hand-off both send of a waiting message: long texts capped, to keep a dock frame small. */
+/**
+ * What the queue and the hand-off both send of a waiting message: long texts capped, to keep a dock frame small. A task
+ * named in it is its name; the link comes with the message once it is in the conversation.
+ */
 export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mode"> {
   const trigger = waitingTrigger(item);
   const { said } = item.intent === "peer" ? handedWith(item.said, item.files) : {};
   return {
     id: item.id,
-    text: cut(item.text, PUBLIC_TEXT_CHARS),
+    text: cut(item.intent === "peer" ? humanizeGookoUris(item.text) : item.text, PUBLIC_TEXT_CHARS),
     ...(item.files?.length ? { files: item.files } : {}),
     ...(item.quote ? { quote: item.quote } : {}),
     ...(item.sender ? { sender: item.sender } : {}),
@@ -171,7 +175,7 @@ export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mod
     ...(item.intent ? { intent: item.intent } : {}),
     ...(item.details ? { details: item.details } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
-    ...(trigger ? { trigger: { ...trigger, body: cut(trigger.body, PUBLIC_TEXT_CHARS) } } : {}),
+    ...(trigger ? { trigger: { ...trigger, body: cut(humanizeGookoUris(trigger.body), PUBLIC_TEXT_CHARS) } } : {}),
     createdAt: item.createdAt,
   };
 }
