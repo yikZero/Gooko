@@ -7,6 +7,7 @@
 // Env: GOOKO_BIND (instead of the settings' listenOnNetwork and listenOn: 0.0.0.0, 127.0.0.1 or one address), GOOKO_PORT (default 4801),
 //      GOOKO_MODEL (overrides the settings' model), GOOKO_IDLE_MINUTES (default 30),
 //      GOOKO_MAX_PROCESSES (default 8), GOOKO_MAX_RUNNING_SESSIONS (per person, default 3),
+//      GOOKO_MAX_LOAD_PER_CORE (default 4: builds and tests wait from there, src/host-load.ts),
 //      GOOKO_VAULT_KEY / GOOKO_VAULT_KEY_FILE (the saved secrets' master key instead of the Keychain: src/vault).
 
 import { randomBytes } from "node:crypto";
@@ -21,6 +22,7 @@ import { rewriteAgentFiles } from "./github-app/saved.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
+import { DEFAULT_MAX_LOAD_PER_CORE } from "./host-load.ts";
 import { acquireLock } from "./lock.ts";
 import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
@@ -64,6 +66,7 @@ const store = new Store(database);
 const smoke = process.env.GOOKO_SMOKE === "1";
 const numberEnv = (name: string, fallback: number) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
 const maxRunningSessions = numberEnv("GOOKO_MAX_RUNNING_SESSIONS", 3);
+const maxLoadPerCore = numberEnv("GOOKO_MAX_LOAD_PER_CORE", DEFAULT_MAX_LOAD_PER_CORE);
 takeVaultKeyFromEnv();
 const secrets = new SecretVaults(home, store);
 writeSecretGet(home.root);
@@ -85,7 +88,7 @@ const cuaApp = live
   ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, canAsk: canAskDriverApp, addedByHand: driverAddedByHand, proxy: () => hostProxy(home) })
   : undefined;
 const driver = { daemon: cuaDaemon, app: cuaApp };
-const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
+const gooko = new Gooko(home, store, host, { maxLoadPerCore, secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
 const setHold = (on: boolean) => {
   host.beginDrain(on);
   gooko.setHold(on);

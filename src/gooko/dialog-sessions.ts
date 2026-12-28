@@ -1,4 +1,4 @@
-// Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
+// Session-domain bridge dialog handlers (`create_session`, `get_task`, `send_to_session`,
 // `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -8,27 +8,16 @@ import { serverEnv } from "../home.ts";
 import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
+import { holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
-import { cut } from "../shared/message-format.ts";
+import { cut, opening } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
+import { noSuchTask, taskForModel, WAITING_SUGGESTIONS_HINT } from "../tasks/dialog.ts";
 import { takenFrom } from "../tasks/requests.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
-/** The first sentence of a brief, as a task's first summary. */
-const firstSentence = (text: string) => cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, 200);
-
-const SESSION_METHODS = new Set([
-  "add_own_worktree",
-  "follow_pr",
-  "unfollow_pr",
-  "create_session",
-  "list_sessions",
-  "session_digest",
-  "send_to_session",
-  "stop_session",
-]);
+const SESSION_METHODS = new Set(["add_own_worktree", "follow_pr", "unfollow_pr", "create_session", "get_task", "send_to_session", "stop_session"]);
 
 export function isSessionDialogMethod(method: string): boolean {
   return SESSION_METHODS.has(method);
@@ -36,9 +25,9 @@ export function isSessionDialogMethod(method: string): boolean {
 
 /** What `follow_pr` tells the model once following is on: what wakes it, the limits, and how it ends. */
 export const FOLLOWING_NOTE =
-  "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
+  "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads, or the approval it needs), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
   `Feedback already on the PR now is not handed over: handle it now if your person wants it handled. At most ${MAX_WAKES_PER_DAY} wake-ups a day, ${MIN_GAP_MS / 60_000} minutes apart; bots' threads alone at most ${MAX_BOT_ROUNDS} rounds per PR. ` +
-  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that you are following it.";
+  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that its checks, reviews and conflicts are now handled automatically.";
 
 async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   const follower = ctx.prFollow;
@@ -92,8 +81,7 @@ export async function handleSessionDialog(
   const session = (key = "session", archived = false) => {
     const id = text(key)!;
     const found = ctx.store.conversation(id);
-    if (found?.kind !== "session" || (found.status === "archived" && !archived) || found.userId !== row.userId)
-      throw clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found");
+    if (found?.kind !== "session" || (found.status === "archived" && !archived) || found.userId !== row.userId) throw noSuchTask(id);
     return found;
   };
 
@@ -112,13 +100,13 @@ export async function handleSessionDialog(
       const extraDirs = Array.isArray(input.extra_dirs) ? input.extra_dirs.filter((d): d is string => typeof d === "string") : undefined;
       assertOwnExtraDirs(ctx.store, ctx.home.root, row.userId, extraDirs);
       const folderWorktrees = parseFolderWorktrees(input.folder_worktrees);
-      const words = handedWords();
+      const words = handedWords(text("message")!);
       // What waited to be started, when this is it: its person's, on a list this conversation reaches.
       const suggestionId = text("suggestion", false);
       const suggestion = suggestionId ? ctx.store.suggestions.get(suggestionId) : undefined;
       const reaches = suggestion?.userId === row.userId && (suggestion.list === row.id || row.id === ownMain);
       if (suggestionId && (!suggestion || !reaches || suggestion.state !== "waiting"))
-        throw clientError(`No such waiting suggestion: ${suggestionId}`, `没有这条待开始的建议：${suggestionId}`, "not_found");
+        throw clientError(`No such waiting suggestion: ${suggestionId}`, `没有这条待开始的建议：${suggestionId}`, "not_found", WAITING_SUGGESTIONS_HINT);
       if (project && input.separate !== true) {
         // The fallback for a call that did not look first (list_tasks with the project): the open ones, to choose from.
         const open = ctx.tasks.list(row.userId, { list: row.id }).filter((task) => !task.doneAt && task.projectId === project);
@@ -131,7 +119,8 @@ export async function handleSessionDialog(
         project,
         title: text("title")!,
         slug: text("slug", false),
-        message: briefWithPersonWords(text("message")!, words.said),
+        message: text("message")!,
+        said: words.said,
         ...(words.files.length ? { files: words.files } : {}),
         worktree: typeof input.worktree === "boolean" ? input.worktree : undefined,
         base: text("base", false),
@@ -146,7 +135,7 @@ export async function handleSessionDialog(
         client: ctx.host.lastClient(row.id),
       });
       const createdRow = ctx.store.conversation(id)!;
-      ctx.tasks.update(id, { summary: firstSentence(text("message")!), ...(suggestion ? takenFrom(suggestion) : {}) });
+      ctx.tasks.update(id, { summary: opening(text("message")!, 200), ...(suggestion ? takenFrom(suggestion) : {}) });
       if (suggestion) ctx.store.suggestions.added(suggestion.id, id);
       return {
         session: id,
@@ -156,17 +145,13 @@ export async function handleSessionDialog(
             : "Created; the message is being sent.",
       };
     }
-    case "list_sessions":
-      return {
-        sessions: ctx.sessionList().filter((s) => ctx.store.conversation(s.id)?.userId === row.userId),
-        running_cap: ctx.maxRunningSessions,
-      };
-    case "session_digest": {
-      const found = session("session", true);
+    case "get_task": {
+      const found = session("task", true);
       const project = found.project ? loadProjects(ctx.home).find((p) => p.id === found.project) : undefined;
       const recent = ctx.store.entries(found.id, 30);
       const last = lastAssistantFromEntries(recent);
       const pendingQuestions = ctx.host.isRunning(found.id) ? [] : ctx.store.attention.questionSummaries(found.id);
+      const task = ctx.tasks.get(found.id);
       const pendingSecret = found.status === "archived" ? undefined : ctx.store.attention.firstOpenSecret(found.id);
       const worktreeList = found.workspaces.filter((w) => w.worktree);
       const workspaceFacts =
@@ -194,6 +179,8 @@ export async function handleSessionDialog(
               env: serverEnv(ctx.home),
             }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) }))));
       return {
+        // Where it stands, in the words of list_tasks, and what the list shortens or leaves out.
+        ...(task ? taskForModel(task) : {}),
         id: found.id,
         title: found.title,
         project: found.project,
@@ -233,8 +220,8 @@ export async function handleSessionDialog(
           reason: "finished",
           note: "This task is finished, and your person did not write to you this turn. Tell them what you found, or suggest_task it; carry it on once they ask for that.",
         };
-      const words = handedWords();
-      const message = briefWithPersonWords(text("message")!, words.said);
+      const message = text("message")!;
+      const words = handedWords(message);
       const ownerHeld = holdForOwner(ctx.store, (id) => ctx.host.isRunning(id), found.id, row.id);
       const pendingHeld = ctx.store.attention.checkPeerHold(found.id, row.id, ctx.host.isRunning(found.id));
       if (ownerHeld || pendingHeld) return ownerHeld && pendingHeld ? { ...pendingHeld, ...ownerHeld } : (ownerHeld ?? pendingHeld);
@@ -268,6 +255,7 @@ export async function handleSessionDialog(
           intent: "peer",
           sender,
           details: { kind: "peer", assistantId: sender.id, conversationId: sender.conversationId, name: sender.name },
+          said: words.said,
           ...(onlyIfRunning ? { onlyIfRunning: true } : {}),
           ...(asked ? {} : { onlyIfOpen: true }),
         },

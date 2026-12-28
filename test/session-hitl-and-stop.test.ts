@@ -271,7 +271,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       assert.equal(forced.stopped, true);
       assert.equal(abortedCalls.length, 2);
 
-      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via session_digest),
+      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via get_task),
       //     historical owner messages must NOT falsely block stop_session during a subsequent system wake.
       yourPersonSaid(store, asstRow, "sess-1");
       store.recordCommand("cmd-job", "sess-1", { type: "prompt", message: "Job done" }, { origin: "system", intent: "job" });
@@ -315,12 +315,12 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
         listed.schedules.map((s) => s.id),
         ["sched-scout"],
       );
-      const runs = (await handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-scout" })) as { runs: { id: number }[] };
-      assert.equal(runs.runs[0]?.id, scoutRunId);
-      const runDetail = (await handleGookoDialog(ctx, runRow, "routine_run", { run: scoutRunId })) as { run: { id: number } };
-      assert.equal(runDetail.run.id, scoutRunId);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-main" }), /does not belong|不属于/);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_run", { run: mainRunId }), /does not belong|不属于/);
+      const runs = (await handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-scout" })) as { runs: { run: number }[] };
+      assert.equal(runs.runs[0]?.run, scoutRunId);
+      const runDetail = (await handleGookoDialog(ctx, runRow, "list_schedules", { run: scoutRunId })) as { run: number };
+      assert.equal(runDetail.run, scoutRunId);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-main" }), /does not belong|不属于/);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { run: mainRunId }), /does not belong|不属于/);
       await assert.rejects(() => handleGookoDialog(ctx, runRow, "save_schedule", { id: "sched-scout", name: "x" }), /not allowed in a background routine/);
       // Fail closed once activeRuns no longer tracks the run.
       activeRuns.delete("run-1");

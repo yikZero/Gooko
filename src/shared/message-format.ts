@@ -31,6 +31,11 @@ export function cutLine(text: string, max: number): string {
   return cut(text.replace(/\s+/g, " ").trim(), max);
 }
 
+/** How a text begins: its first sentence or line, at most `max` characters. */
+export function opening(text: string, max: number): string {
+  return cut(text.split(/(?<=[.!?。！？])\s|\n/)[0] ?? text, max);
+}
+
 /** Placeholder text written to Pi when a person sends files without accompanying words. */
 export const ATTACHMENT_ONLY_LINES = new Set(["See the attached images.", "See the attached video.", "See the attached files."]);
 

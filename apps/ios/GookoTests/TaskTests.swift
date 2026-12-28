@@ -7,11 +7,12 @@ import Testing
 struct TaskTests {
     private func task(
         _ id: String, _ attention: TaskAttention, _ reason: TaskReason? = nil, list: String = "main_u1",
-        updatedAt: Double = 0, doneAt: Double? = nil, project: String? = nil, row: TaskRowText? = nil
+        updatedAt: Double = 0, doneAt: Double? = nil, project: String? = nil, row: TaskRowText? = nil,
+        mark: RowMark? = nil
     ) -> TaskInfo {
         TaskInfo(
             id: id, userId: "u1", list: list, title: id,
-            attention: attention, reason: reason ?? Self.reason(of: attention), row: row,
+            attention: attention, reason: reason ?? Self.reason(of: attention), row: row, mark: mark,
             project: project, doneAt: doneAt, createdAt: 0,
             updatedAt: updatedAt)
     }
@@ -29,15 +30,37 @@ struct TaskTests {
         }
     }
 
-    @Test("a task's dot: in color for what has stopped on the person, a failed task too; in ink for what to look at")
-    func alertTones() {
-        #expect(task("ask", .blocked, .question).alert == .waiting)
-        #expect(task("ready", .yours, .ready).alert == .new)
-        #expect(task("failed", .blocked, .failed).alert == .waiting)
-        #expect(task("reply", .news).alert == .new)
-        for attention in [TaskAttention.running, .quiet, .parked, .done] {
-            #expect(task("rest", attention).alert == nil)
+    @Test("A mark of a newer server is not drawn, and the rest of the task is still read")
+    func unknownMark() throws {
+        var sent = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(task("t", .news, mark: .new))) as? [String: Any])
+        sent["mark"] = "later-invention"
+        let read = try JSONDecoder().decode(TaskInfo.self, from: JSONSerialization.data(withJSONObject: sent))
+        #expect(read.id == "t" && read.mark == .unknown)
+        #expect(read.mark?.alert == nil)
+    }
+
+    @Test("A project's mark: a task that needs the person before a new reply, and none for what only runs")
+    func projectMark() {
+        func mark(_ marks: [RowMark?]) -> RowMark? {
+            HomeProjectItem(
+                id: "app", title: "App", isProject: true, tasks: marks.map { task("t", .quiet, mark: $0) }, parked: [],
+                unreadTaskIds: []
+            ).mark
         }
+        #expect(mark([.running, .new, .needs]) == .needs)
+        #expect(mark([.running, nil, .new]) == .new)
+        #expect(mark([.running, nil]) == nil)
+    }
+
+    @Test("What a task's mark says: why it stopped, what keeps it busy, or that there is a new reply")
+    func markWords() {
+        func said(_ task: TaskInfo) -> String? { TaskText.markWord(task, listName: "") }
+        #expect(said(task("t", .blocked, .failed, mark: .needs)) == L10n.t("tasks.reason.failed"))
+        #expect(said(task("t", .running, mark: .running)) == L10n.t("tasks.reason.running"))
+        // Their turn, and the reply that says so is not read: the row's words say whose turn it is, the mark that it is new.
+        #expect(said(task("t", .yours, .ready, mark: .new)) == L10n.t("tasks.reason.reply"))
+        #expect(said(task("t", .yours, .ready)) == nil)
     }
 
     private func session(
@@ -55,11 +78,13 @@ struct TaskTests {
         // Not by place, not by time, not by id: whatever order the server settles on is the one shown.
         let tasks = [
             task("news", .news, updatedAt: 1), task("b", .blocked, updatedAt: 2), task("run", .running),
-            task("a", .blocked, updatedAt: 9), task("yours", .yours, updatedAt: 5), task("later", .parked),
-            task("fin", .done),
+            task("ready", .yours, .ready), task("a", .blocked, updatedAt: 9), task("yours", .yours, updatedAt: 5),
+            task("later", .parked), task("fin", .done),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.id) == ["news", "b", "a", "yours"])
-        #expect(TaskInbox.waiting([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
+        let sections = TaskInbox.sections(tasks)
+        #expect(sections.map(\.zone) == [.waiting, .finished, .news])
+        #expect(sections.map { $0.tasks.map(\.id) } == [["b", "a", "yours"], ["ready"], ["news"]])
+        #expect(TaskInbox.sections([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked, updatedAt: 9)]).map(\.id) == ["b", "a"])
     }
 
@@ -74,7 +99,7 @@ struct TaskTests {
             task("mine", .quiet),
             task("done", .done, project: "app"),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
+        #expect(TaskInbox.sections(tasks).flatMap(\.tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["run", "checks"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
@@ -401,6 +426,10 @@ struct TaskTests {
             let held = TaskRowText(line: "Dana: the numbers", until: nowMs + 2 * 3_600_000)
             #expect(line(held).hasPrefix("Dana: the numbers · Until "))
             #expect(line(TaskRowText(until: nowMs + 2 * 3_600_000)).hasPrefix("Until "))
+            // A follow-up looks for it: when next.
+            #expect(
+                line(TaskRowText(word: .watching, next: nowMs + 2 * 3_600_000)).hasPrefix(
+                    "Waiting for a result · Next check "))
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
             #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))

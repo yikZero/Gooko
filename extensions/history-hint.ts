@@ -4,7 +4,7 @@
 // recall_history, and their own summary says so: long-term-summary.ts.)
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 
 export const HISTORY_HINT_MESSAGE = "gooko-history-hint";
 
@@ -29,12 +29,28 @@ function writeHistory(file: string, branch: readonly SessionEntry[]): void {
 }
 
 export function hintAtHistory(pi: ExtensionAPI): void {
-  pi.on("before_agent_start", (_event, ctx) => {
-    const branch = ctx.sessionManager.getBranch();
-    const session = ctx.sessionManager.getSessionFile();
+  const dueHint = ({ sessionManager }: ExtensionContext) => {
+    const branch = sessionManager.getBranch();
+    const session = sessionManager.getSessionFile();
     if (!session || !hintDue(branch)) return undefined;
     const file = join(dirname(session), "history.jsonl");
     writeHistory(file, branch);
-    return { message: { customType: HISTORY_HINT_MESSAGE, content: hint(file), display: false } };
+    return { customType: HISTORY_HINT_MESSAGE, content: hint(file), display: false };
+  };
+  let isWorking = false;
+  pi.on("agent_start", () => {
+    isWorking = true;
+  });
+  pi.on("agent_end", () => {
+    isWorking = false;
+  });
+  // In the middle of a run the work goes on from the summary at once, with no start of a turn to say it at.
+  pi.on("session_compact", (_event, ctx) => {
+    const message = isWorking ? dueHint(ctx) : undefined;
+    if (message) pi.sendMessage(message, { triggerTurn: false });
+  });
+  pi.on("before_agent_start", (_event, ctx) => {
+    const message = dueHint(ctx);
+    return message && { message };
   });
 }

@@ -23,13 +23,20 @@
   "save_assistant": { "verb": "saveAssistant", "forms": [{ "keys": ["name"], "as": "named" }, { "keys": ["id"], "as": "known", "ref": "assistant" }] },
   "delete_assistant": { "verb": "deleteAssistant", "forms": [{ "keys": ["id"], "as": "known", "ref": "assistant" }] },
   "list_tasks": { "verb": "listTasks" },
+  "get_task": { "verb": "checkSession", "forms": [{ "keys": ["task"], "as": "known", "ref": "session" }] },
   "save_task": { "verb": "saveTask", "forms": [{ "keys": ["title"], "as": "named" }] },
   "update_task": { "verb": "saveTask" },
   "close_task": { "verb": "closeTask" },
   "archive_task": { "verb": "archiveTask" },
   "suggest_task": { "verb": "suggestTask", "forms": [{ "keys": ["title"], "as": "named" }] },
   "dismiss_suggestion": { "verb": "dismissSuggestion" },
-  "list_schedules": { "verb": "listRoutines" },
+  "list_schedules": {
+    "verb": "listRoutines",
+    "forms": [
+      { "keys": ["run"], "as": "plain", "integer": true, "prefix": "#", "verb": "checkRun" },
+      { "keys": ["id"], "as": "known", "ref": "routine", "verb": "checkRuns" }
+    ]
+  },
   "save_schedule": { "verb": "saveRoutine", "forms": [{ "keys": ["name"], "as": "named" }, { "keys": ["id"], "as": "known", "ref": "routine" }] },
   "delete_schedule": { "verb": "deleteRoutine", "forms": [{ "keys": ["id"], "as": "known", "ref": "routine" }] },
   "run_schedule": { "verb": "runRoutine", "forms": [{ "keys": ["id"], "as": "known", "ref": "routine" }] },

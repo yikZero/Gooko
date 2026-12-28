@@ -128,7 +128,7 @@ struct TimelinePolicyTests {
             let linked = ChatRow.linkSystemTriggers(items, hasLiveDraft: false)
             #expect(linked.absorbedIndices == [1, 2])
             let head = try #require(linked.triggersByAssistantIndex[3]?.last)
-            #expect(head.turnTitle == "Background command “Run tests” exited with code 1 · PR #42 follow-up")
+            #expect(head.turnTitle == "Background command “Run tests” exited with code 1 · Work on PR #42")
             // The turn is marked for the failed command, though the last line is the pull request's.
             #expect(head.turnFailed)
             #expect(!head.failed)

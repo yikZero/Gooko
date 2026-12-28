@@ -1124,7 +1124,7 @@ $$
       },
       {
         id: "testflight-review-check",
-        name: l("Check 2.0 TestFlight review", "跟进 2.0 TestFlight 审核"),
+        name: l("Check 2.0 TestFlight review", "看 2.0 TestFlight 审核结果"),
         description: l("One-time check once external beta review settles", "一次性检查外测包审核是否通过"),
         prompt: l(
           "Check whether Paperboat 2.0 beta build cleared TestFlight review and let Alice know if the 50-person invite can go out.",

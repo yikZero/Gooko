@@ -2,7 +2,6 @@
 import { clientError } from "../client-errors.ts";
 import { serverEnv } from "../home.ts";
 import {
-  appendProjectNote,
   commitProjectsHome,
   getProjectDetail,
   invalidateWarmWorktree,
@@ -10,11 +9,33 @@ import {
   mergeProjectEnv,
   type ProjectFolderInput,
   saveProject,
+  saveProjectNote,
+  scriptLines,
   summarizeProjectChanges,
 } from "../projects.ts";
+import type { ProjectFolderDetail, ProjectScriptDetail } from "../protocol.ts";
 import { carrySkillChoices, deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
+
+/** A script no longer than this comes with its text: fetching it would cost another request, which costs more. */
+const SHORT_SCRIPT_CHARS = 1_000;
+
+/** A script as the agent is told of it: where it is and how long, and a short one's text (`withText`). */
+function scriptInfo({ content, path, sharedWith }: ProjectScriptDetail, withText: boolean) {
+  if (!path) return undefined;
+  return {
+    path,
+    lines: scriptLines(content),
+    ...(withText && content.length <= SHORT_SCRIPT_CHARS ? { content } : {}),
+    ...(sharedWith.length ? { sharedWith } : {}),
+  };
+}
+
+const folderInfo = ({ setupFile: _setup, archiveFile: _archive, scripts, ...folder }: ProjectFolderDetail, withText: boolean) => ({
+  ...folder,
+  scripts: { setup: scriptInfo(scripts.setup, withText), archive: scriptInfo(scripts.archive, withText) },
+});
 
 const PROJECT_METHODS = new Set(["get_project", "note_project", "save_project", "save_skill", "delete_skill"]);
 
@@ -31,21 +52,30 @@ export async function handleProjectDialog(
 ): Promise<unknown> {
   const { text, gookoDir } = tools;
   switch (method) {
-    case "get_project":
-      return getProjectDetail(ctx.home, text("project")!);
+    case "get_project": {
+      const detail = getProjectDetail(ctx.home, text("project")!);
+      return {
+        ...detail,
+        folders: detail.folders.map((folder) => folderInfo(folder, true)),
+        scripts: { start: scriptInfo(detail.scripts.start, true) },
+      };
+    }
     case "note_project": {
       const projectId = text("project")!;
       const found = loadProjects(ctx.home).find((p) => p.id === projectId && p.userId === row.userId);
       if (!found) throw clientError(`No such project: ${projectId}`, `没有这个项目：${projectId}`, "not_found");
       if (typeof input.note !== "string") throw clientError("Project note must be a string", "项目笔记必须是文本");
-      const result = appendProjectNote(ctx.home, projectId, input.note);
-      if (result.added) {
+      const result = saveProjectNote(ctx.home, projectId, input.note, text("replaces", false));
+      if (result.line) {
+        const news = result.replaced
+          ? `A project note was replaced (${result.path}): ${result.replaced}\nIt now says: ${result.line}`
+          : `A project note was added (${result.path}): ${result.line}`;
         void commitProjectsHome(ctx.home, `gooko: ${projectId} note (${row.id})`);
         // Sessions of the project already under way read the notes when they started: they hear of this one at their next turn.
         for (const other of ctx.store.listActiveConversations()) {
           if (other.kind !== "session" || other.project !== projectId || other.userId !== row.userId || other.id === row.id) continue;
           if (!ctx.host.launchEnv(other.id)) continue;
-          ctx.store.addNote(other.id, `A project note was added (${result.path}): ${result.line}`, "Project note");
+          ctx.store.addNote(other.id, news, "Project note");
           ctx.host.notifyNotesChanged(other.id);
         }
       }
@@ -153,7 +183,7 @@ export async function handleProjectDialog(
       return {
         id,
         created: !before,
-        folders: after.folders,
+        folders: after.folders.map((folder) => folderInfo(folder, false)),
         changed: diff.changed,
         summary: diff.summary,
         ...(sharedWith.length ? { shared_with: sharedWith } : {}),

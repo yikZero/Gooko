@@ -110,8 +110,8 @@ export interface JobsDeps {
 
 /** Counts those started with start_job and those the bash tool handed over. */
 export const MAX_RUNNING_PER_CONVERSATION = 10;
-export const DEFAULT_TIMEOUT_MINUTES = 30;
-export const MAX_TIMEOUT_MINUTES = 8 * 60;
+const DEFAULT_TIMEOUT_MINUTES = 30;
+const MAX_TIMEOUT_MINUTES = 8 * 60;
 const POLL_MS = 2000;
 const KILL_AFTER_MS = 5000;
 const MERGE_MS = 5000;
@@ -284,6 +284,11 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
+  /** Whether any conversation's background command is at work: not a server or watcher left running (`none`, `on_failure`). */
+  atWork(): boolean {
+    return [...this.#jobs.values()].some((job) => job.state === "running" && job.notify === "on_complete");
+  }
+
   /** Number of finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
   pendingCount(row: ConversationRow): number {
     let count = 0;
@@ -336,7 +341,7 @@ export class Jobs implements BackgroundSource {
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
     if (!job || job.conversationId !== row.id || job.userId !== row.userId)
-      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found");
+      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "job_status without an id lists this conversation's.");
     return job;
   }
 

@@ -22,6 +22,7 @@ export {
   projectInfos,
   removeProjectConfig,
   saveProject,
+  scriptLines,
   summarizeProjectChanges,
 } from "./projects/config.ts";
 export {
@@ -47,9 +48,9 @@ export {
   selectMatchingPr,
 } from "./projects/github.ts";
 export {
-  appendProjectNote,
   projectNotesMeta,
   projectNotesPath,
+  saveProjectNote,
 } from "./projects/notes.ts";
 export {
   PrepareQueue,

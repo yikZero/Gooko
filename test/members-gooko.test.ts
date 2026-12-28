@@ -146,7 +146,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 3,
     onlineDevices: () => [],
     assistants: () => [biscuit, sprout],
     saveAssistant: async () => {
@@ -159,7 +158,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [{ id: "s-owner" }, { id: "s-bob" }],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -168,15 +166,11 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
     mcp: {} as never,
     jobs: {} as never,
-    tasks: { finishedOf: () => undefined } as never,
+    room: {} as never,
+    tasks: { finishedOf: () => undefined, get: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;
-  const sessions = (await handleGookoDialog(ctx, hers, "list_sessions", {})) as { sessions: { id: string }[] };
-  assert.deepEqual(
-    sessions.sessions.map((s) => s.id),
-    ["s-bob"],
-  );
-  await assert.rejects(handleGookoDialog(ctx, hers, "session_digest", { session: "s-owner" }), zhError(/没有这个任务/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "get_task", { task: "s-owner" }), zhError(/没有这个任务/));
   // Her archived one: still there to read about, not to work in.
   store.upsertConversation({
     id: "s-bob-old",
@@ -197,12 +191,12 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
   });
   assert.deepEqual(
-    ((await handleGookoDialog(ctx, hers, "session_digest", { session: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
+    ((await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as { pending_questions?: string[] }).pending_questions,
     ["Ship it?"],
     "asked while it was open",
   );
   store.archiveConversation("s-bob-old");
-  const old = (await handleGookoDialog(ctx, hers, "session_digest", { session: "s-bob-old" })) as {
+  const old = (await handleGookoDialog(ctx, hers, "get_task", { task: "s-bob-old" })) as {
     id: string;
     archived?: string;
     git?: unknown;
@@ -228,6 +222,16 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   writeFileSync(join(home.root, "projects", "site", "project.json"), JSON.stringify({ user: TEST_USER, title: "Site", folders: [{ path: home.root }] }));
   // Nor is it there to read or build on: its env, instructions and worktrees stay out of her sessions and routines.
   await assert.rejects(handleGookoDialog(ctx, hers, "get_project", { project: "site" }), zhError(/没有这个项目/));
+  // Nor does an error about a wrong name list it, as it lists her own.
+  mkdirSync(join(home.root, "projects", "garden"), { recursive: true });
+  writeFileSync(join(home.root, "projects", "garden", "project.json"), JSON.stringify({ user: bob.id, title: "Garden", folders: [{ path: home.root }] }));
+  const toldOf = (method: string, input: Record<string, unknown>) => handleGookoDialog(ctx, hers, method, input).then(String, (error: Error) => error.message);
+  const projects = await toldOf("get_project", { project: "gardn" });
+  assert.match(projects, /garden/);
+  assert.doesNotMatch(projects, /site/i);
+  const assistants = await toldOf("send_to_assistant", { assistant: "Sprot", message: "hi" });
+  assert.match(assistants, new RegExp(sprout.id));
+  assert.doesNotMatch(assistants, /biscuit/i);
   await assert.rejects(handleGookoDialog(ctx, hers, "create_session", { project: "site", message: "x" }), zhError(/没有这个项目/));
   // Nor are his part of Gooko's home or his project as a session's extra folder (the apps check the same).
   for (const dir of [join(home.root, "users", TEST_USER), "site"]) {

@@ -17,6 +17,7 @@ import { saveProject } from "../src/projects.ts";
 import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { noteClientLanguage } from "../src/reply-language.ts";
+import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { loadPersonSettings, savePersonSettings } from "../src/settings.ts";
 import { prBadgeOf } from "../src/shared/pr-tone.ts";
 import { sessionFactsOf, TaskWatch } from "../src/tasks/watch.ts";
@@ -107,6 +108,7 @@ function setup(name: string) {
     }
     return appended;
   };
+  const awaited = new Set<string>();
   const created: CreateSession[] = [];
   const ctx = {
     home,
@@ -120,7 +122,6 @@ function setup(name: string) {
     scheduler: {} as never,
     activeRuns: new Map(),
     dreams: {} as never,
-    maxRunningSessions: 3,
     onlineDevices: () => [],
     assistants: () => [work],
     saveAssistant: async () => {
@@ -141,7 +142,6 @@ function setup(name: string) {
     addSessionWorktree: async () => {
       throw new Error("unused");
     },
-    sessionList: () => [],
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -149,7 +149,8 @@ function setup(name: string) {
       throw new Error("unused");
     },
     mcp: {} as never,
-    jobs: {} as never,
+    jobs: { awaited: (row: { readonly id: string }) => awaited.has(row.id) } as never,
+    room: {} as never,
     tasks: watch.tasks,
   };
   const main = store.conversation(TEST_MAIN)!;
@@ -166,6 +167,7 @@ function setup(name: string) {
     running,
     busy,
     settling,
+    awaited,
     info,
     session,
     add,
@@ -215,6 +217,9 @@ test("the facts of a session: running hides the last reply's question; the to-do
   store.setUnread(id, true);
   info.set(id, { pr: prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pending" }), runningJobs: 0 });
   assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true, checksPending: true });
+  const failed = prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" });
+  info.set(id, { pr: failed, runningJobs: 0 });
+  assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true }, "one whose checks failed does not wait to be merged");
   // Its result waits to be handed to the assistant that opened it.
   store.addNote(TEST_MAIN, "session finished", id, "action");
   assert.equal(sessionFactsOf(store, host, id).handingBack, true);
@@ -261,8 +266,62 @@ test("a to-do given with wrap_up marks a task as the hidden line did; quick repl
   assert.equal(tasks.get(offered.id)?.needsKind, null);
 });
 
+test("a session that ends without a word on its task: its closing message is asked for, and marks the task once the turn is over", async () => {
+  const { tasks, watch, session, add, store, call, running, awaited, sent } = setup("task-standing");
+  const id = session(TEST_MAIN, { title: "Pick a tool" });
+  const row = store.conversation(id)!;
+  watch.sync();
+  const asks = async () => (await call<{ unsaid: boolean }>(row, "own_task_standing")).unsaid;
+  running.add(id);
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, title: "Pick a tool" });
+  // It is not over: a command will start its next turn; or it said so itself.
+  awaited.add(id);
+  assert.equal(await asks(), false);
+  awaited.delete(id);
+  tasks.update(id, { waitingOn: "Dana" }, "session");
+  assert.equal(await asks(), false);
+  tasks.update(id, { waitingOn: null }, "session");
+
+  add(id, person("Which one?"), said("Take B, once you have confirmed its price."));
+  await call(row, "own_task_standing", { stands: "person", line: "Confirm the price of B" });
+  watch.sync();
+  assert.equal(sent.length, 0);
+  running.delete(id);
+  watch.turnEnded(id);
+  watch.sync();
+  assert.deepEqual([tasks.get(id)?.status.reason, tasks.get(id)?.status.line], ["todo", "Confirm the price of B"]);
+  assert.deepEqual(
+    sent.map((event) => event.body),
+    ["Ready to review: Confirm the price of B"],
+  );
+  // The next turn asks; a question on a card is its own reason.
+  watch.turnStarted(id);
+  assert.equal(await asks(), true);
+  add(id, asked("B or C?"));
+  assert.equal(await asks(), false);
+  await assert.rejects(() => call(row, "own_task_standing", { stands: "someone", line: "x" }), /stands is one of/);
+  watch.stop();
+  store.close();
+});
+
+test("a follow-up about a quiet task shows on it, with when it looks next, until it is over", () => {
+  const { tasks, watch, session, store } = setup("task-followed");
+  const id = session(TEST_MAIN);
+  const next = Date.now() + 86_400_000;
+  const input = { userId: TEST_USER, id: "look", name: "Dana's answer", kind: "watch" as const, runAt: next, prompt: "look" };
+  store.upsertSchedule({ ...validateScheduleInput(input), userId: TEST_USER });
+  assert.equal(tasks.get(id)?.status.activity, undefined);
+  store.setScheduleTask("look", id);
+  assert.deepEqual([tasks.get(id)?.status.activity, tasks.get(id)?.status.nextCheck], ["watching", next]);
+  store.disableTaskSchedules(id);
+  assert.equal(tasks.get(id)?.status.activity, undefined);
+  watch.stop();
+  store.close();
+});
+
 test("a session an assistant opens is a task on its list; one goal, one task", async () => {
-  const { tasks, call, main, biscuit, created, store, watch } = setup("task-sessions");
+  const { home, tasks, call, main, biscuit, created, store, watch } = setup("task-sessions");
+  for (const title of ["app", "docs"]) await saveProject(home, { userId: TEST_USER, title, folders: [home.root] });
   const first = await call<{ session: string }>(biscuit, "create_session", {
     project: "app",
     title: "Fix login",
@@ -320,6 +379,28 @@ test("a session started from what waited takes it off, with where it came from; 
   store.close();
 });
 
+test("what of a call does not reach the task is said, so the assistant does not take it for written", async () => {
+  const { tasks, call, biscuit, session, store, watch } = setup("task-left-out");
+  const id = session(biscuit.id, { title: "询价" });
+  const noted = async (fields: Record<string, unknown>) => (await call<{ note?: string }>(biscuit, "update_task", { task: id, ...fields })).note ?? "";
+  assert.match(await noted({ needs_text: "Which of the two?" }), /needs_text/);
+  assert.match(await noted({ done_note: "Both offers compared." }), /done_note/);
+  assert.match(await noted({ resources: [{ name: "Offer", link: "notes/offer.md" }] }), /the link of "Offer"/);
+  assert.match(await noted({ ready_to_close: true, waiting_on: "Dana" }), /waiting_on .*ready_to_close was written/);
+  assert.notEqual(await noted({}), "");
+  // Everything of it stands there: nothing to say.
+  assert.equal(await noted({ needs_you: "input", needs_text: "Which of the two?", resources: [{ name: "Offer", link: "https://acme.example/offer" }] }), "");
+  assert.equal(await noted({ list: "biscuit" }), "");
+  // Finished: a mark on it would show nowhere, and nobody would come back to what it waits on.
+  tasks.close(id, "owner");
+  const finished = await noted({ waiting_on: "Dana" });
+  assert.match(finished, /finished/);
+  assert.doesNotMatch(finished, /says what it waits on/);
+  assert.equal(tasks.get(id)?.waitingOn, null);
+  watch.stop();
+  store.close();
+});
+
 test("the task tools: lists, marks, and closing only on the person's word", async () => {
   const { running, tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
   const own = session(main.id, { title: "续签 TLS 证书" });
@@ -352,7 +433,8 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
     ready_to_close: true,
     done_note: "好了",
   });
-  assert.deepEqual([both.task.attention, both.task.reason, both.note], ["yours", "ready", undefined]);
+  assert.deepEqual([both.task.attention, both.task.reason], ["yours", "ready"]);
+  assert.doesNotMatch(both.note ?? "", /save_schedule/, "nothing waits: no follow-up to set up");
 
   // Gooko sees every assistant's list, by the assistant's name; an assistant sees its own.
   type Listed = { tasks: { id: string; list?: string }[] };
@@ -877,7 +959,7 @@ test("what a person asked to note is told apart, only from a conversation, and a
     listed.suggestions.map((s) => [s.id, s.asked_by_person, s.project]),
     [[noted.id, true, project]],
   );
-  await assert.rejects(() => call(main, "suggest_task", { title: "x", asked_by_person: true, project: "nope" }), zhError(/找不到这个项目/));
+  await assert.rejects(() => call(main, "suggest_task", { title: "x", asked_by_person: true, project: "nope" }), zhError(/没有这个项目/));
   // A routine heard nobody ask.
   store.upsertConversation({ id: "run-1", kind: "run", cwd: "/", title: "Watch", userId: TEST_USER, ownerConversation: main.id });
   const own = await call<{ id: string }>(store.conversation("run-1")!, "suggest_task", { title: "看看账单", asked_by_person: true });
@@ -898,6 +980,69 @@ test("titles and links are checked", async () => {
   });
   assert.deepEqual(linked.task.resources, [{ kind: "other", name: "doc" }]);
   // Stopped before its database closes, as the server does: a look still due would fail and be logged in a later test.
+  watch.stop();
+  store.close();
+});
+
+test("the one list says what runs, on which branch and pull request, and answers a narrower question without hiding that there is more", async () => {
+  const { store, tasks, watch, call, main, biscuit, session, info, running } = setup("task-list");
+  type Row = { id: string; attention: string; running?: true; branch?: string; pr?: object; opened_by_person?: true; last_active: string };
+  type Listed = { tasks: Row[]; left_out?: number };
+  const list = (row: typeof main, input: Record<string, unknown> = {}) => call<Listed>(row, "list_tasks", input);
+  const ids = async (row: typeof main, input: Record<string, unknown> = {}) => (await list(row, input)).tasks.map((t) => t.id).sort();
+  const pull = { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pass" } as const;
+  const hour = 3_600_000;
+
+  const waits = session(main.id);
+  tasks.update(waits, { needsKind: "input", needsText: "A or B?" });
+  info.set(waits, { origin: "owner", branch: "alice/pick", pr: prBadgeOf(pull) });
+  const works = session(biscuit.id);
+  // Set aside by its person, and at work meanwhile.
+  tasks.park(works, Date.now() + 24 * hour);
+  running.add(works);
+  const quiet = session(biscuit.id);
+  info.set(quiet, { updatedAt: Date.now() + 2 * hour });
+
+  const all = await list(main);
+  assert.equal(all.left_out, undefined);
+  const { last_active, ...asked } = all.tasks.find((t) => t.id === waits)!;
+  assert.ok(Date.parse(last_active) <= Date.now());
+  assert.deepEqual(
+    [asked.attention, asked.running, asked.branch, asked.pr, asked.opened_by_person],
+    ["blocked", undefined, "alice/pick", { number: 7, url: pull.url, state: "OPEN", checks: "pass" }, true],
+  );
+
+  assert.deepEqual(await ids(main, { attention: ["blocked", "yours"] }), [waits]);
+  const atWork = await list(main, { attention: ["running"] });
+  assert.deepEqual([atWork.tasks.map((t) => [t.id, t.attention, t.running]), atWork.left_out], [[[works, "parked", true]], 2]);
+  // Said in it since, though nothing about the task changed.
+  assert.deepEqual(await ids(main, { active_since: new Date(Date.now() + hour).toISOString() }), [quiet]);
+  assert.deepEqual(await list(main, { attention: ["done"] }), { tasks: [], left_out: 3 });
+  // Finished ones are counted, and there when they are what is asked for.
+  const done = session(main.id, { project: "app" });
+  tasks.close(done, "person");
+  assert.deepEqual([await ids(main), (await list(main)).left_out, await ids(main, { project: "app" })], [[waits, works, quiet].sort(), 1, []]);
+  assert.deepEqual(await ids(main, { project: "app", attention: ["done"] }), [done]);
+
+  // Short in the list, whole for the one looked at.
+  const summary = "Where it stands, at length. ".repeat(12).trim();
+  tasks.update(quiet, { summary, waitingOn: "Dana's review", resources: [{ kind: "doc", name: "Plan", link: "https://example.com/plan" }] });
+  type Full = { summary: string; attention: string; line?: string; waiting_on: string; resources?: unknown[] };
+  const short = (await list(main)).tasks.find((t) => t.id === quiet) as Row & Full;
+  assert.ok(short.summary.length <= 101 && short.summary.startsWith("Where it stands"));
+  assert.deepEqual([short.waiting_on, short.line, short.resources], ["Dana's review", undefined, undefined]);
+  const full = await call<Full>(main, "get_task", { task: quiet });
+  assert.deepEqual([full.summary, full.attention, full.waiting_on, full.resources?.length], [summary, "quiet", "Dana's review", 1]);
+
+  // An assistant asks for every list by name; without it, and in its routines, its own.
+  assert.deepEqual(await ids(biscuit), [works, quiet].sort());
+  assert.deepEqual(await ids(biscuit, { list: "all", attention: ["blocked"] }), [waits]);
+  store.upsertConversation({ id: "run-1", kind: "run", cwd: "/", title: "routine", userId: TEST_USER, ownerConversation: biscuit.id });
+  assert.deepEqual(await ids(store.conversation("run-1")!, { list: "all", attention: ["blocked"] }), [waits]);
+
+  // A filter it cannot read is refused, not taken as none.
+  await assert.rejects(() => list(main, { attention: ["waiting"] }), /attention is a list of: blocked/);
+  await assert.rejects(() => list(main, { active_since: "yesterday" }), /active_since is a time/);
   watch.stop();
   store.close();
 });
@@ -1032,32 +1177,88 @@ test("a park's time comes: back on its person's list and told once, not while it
   store.close();
 });
 
-test("tasks set aside until the same moment come back as one notification, a lone one as its own", async () => {
+test("tasks set aside until the same moment come back as one notification; a lone one and a question are told as their own", async () => {
   const { tasks, watch, sent, session, add, store, biscuit } = setup("task-parks-together");
-  const ids = ["续费提醒", "发布说明", "整理相册"].map((title) => {
+  const ids = ["续费提醒", "发布说明", "整理相册", "换主题"].map((title) => {
     const id = session(biscuit.id);
     tasks.update(id, { title });
-    add(id, person("提醒我"), said("好的。"));
+    add(id, person("提醒我"), title === "换主题" ? asked("用哪个主题？") : said("好的。"));
     return id;
   });
-  const [first, second, third] = ids as [string, string, string];
+  const [first, second, third, asking] = ids as [string, string, string, string];
   watch.sync();
+  sent.length = 0;
   const until = Date.now() + 20;
   tasks.park(first, until, "等财务");
   tasks.park(second, until);
   tasks.park(third, until + 100);
+  tasks.park(asking, until);
   await new Promise((done) => setTimeout(done, 40));
   watch.sync();
   assert.deepEqual(
-    sent.map((e) => [e.conversationId, e.title, e.tasks?.map((task) => task.id).sort()]),
-    [["@inbox", "2 tasks: time’s up", [first, second].sort()]],
+    sent.map((e) => [e.conversationId, e.kind, e.title, e.tasks?.map((task) => task.id).sort()]),
+    [
+      [asking, "ask_user", "换主题", undefined],
+      ["@inbox", "reply", "2 tasks: time’s up", [first, second].sort()],
+    ],
   );
   await new Promise((done) => setTimeout(done, 100));
   watch.sync();
   assert.deepEqual(
-    sent.slice(1).map((e) => [e.conversationId, e.title]),
+    sent.slice(2).map((e) => [e.conversationId, e.title]),
     [[third, "整理相册"]],
   );
+  watch.stop();
+  store.close();
+});
+
+test("a task stopped on its person can be set aside on their word: off their list as it stands, back when it stops again or its time comes", async () => {
+  const { tasks, call, biscuit, session, add, watch, running, sent, store } = setup("task-aside-stopped");
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const failed = session(biscuit.id, { title: "升级依赖" });
+  const asking = session(biscuit.id, { title: "换主题" });
+  const fail = () => add(failed, person("升级"), said("", { stopReason: "error", errorMessage: "The network is down" }));
+  fail();
+  add(asking, asked("用哪个主题？"));
+  watch.sync();
+  assert.deepEqual([tasks.get(failed)?.status.mark, tasks.get(asking)?.status.mark], ["needs", "needs"]);
+
+  add(biscuit.id, person("这两个先不做"));
+  const until = { later_until: "2099-01-05T09:00:00+08:00" };
+  for (const task of [failed, asking]) await call(biscuit, "update_task", { task, ...until });
+  watch.sync();
+  for (const [id, line] of [
+    [failed, "The network is down"],
+    [asking, "用哪个主题？"],
+  ] as const) {
+    const { attention, mark, line: says } = tasks.get(id)!.status;
+    assert.deepEqual([attention, mark, says], ["parked", undefined, line]);
+  }
+  assert.equal(watch.blockedSeen(biscuit.userId), 0, "nor in the app icon's count");
+
+  // It runs again and stops on the very same: that is new.
+  running.add(failed);
+  watch.listChanged([{ id: failed, kind: "session", running: true }]);
+  fail();
+  running.delete(failed);
+  watch.listChanged([{ id: failed, kind: "session", running: false }]);
+  watch.sync();
+  assert.deepEqual([tasks.get(failed)?.status.attention, tasks.get(failed)?.parkedAt], ["blocked", null]);
+  // Another question in the one set aside is not what they set aside.
+  tasks.park(asking, Date.now() + 60_000);
+  store.attention.resolveConversation(asking, "answered", "k-new");
+  add(asking, asked("深色也要吗？"));
+  watch.sync();
+  assert.deepEqual([tasks.get(asking)?.status.line, tasks.get(asking)?.parkedAt], ["深色也要吗？", null]);
+
+  // Its time comes with the question still open: told once, with the question.
+  tasks.park(asking, Date.now() + 20);
+  watch.sync();
+  const before = sent.length;
+  await wait(40);
+  watch.sync();
+  watch.sync();
+  assert.deepEqual([tasks.get(asking)?.status.mark, sent.slice(before).map((e) => e.body)], ["needs", ["Time’s up: 深色也要吗？"]]);
   watch.stop();
   store.close();
 });

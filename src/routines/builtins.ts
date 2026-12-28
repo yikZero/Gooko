@@ -93,6 +93,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "150dfabe2e531f2a35705373858dc74d44f618f35fa4aaa3bba761fbab5e61a3",
       "b2570212d3c4390b7ede049a980afde518a21968264d9652770b9b518fe6228d",
       "3f2691f4cc0c5678ac13249132976a058ae9726c4d48b68d4b9d5d4adf7673f7",
+      "02ed55f0a692a4ff0593d439b41ec8b80e86e7889d2c483c18f3c9ce10c05d53",
     ],
     supersededDescriptions: {
       f884d123e8c07ed9e61fc158b3c453d622b18c681b372e198aa18071cfb489a2: "en",
@@ -108,7 +109,7 @@ export const BUILTIN_SCHEDULES: readonly (Omit<ScheduleInput, "enabled" | "userI
       "- After the fresh scan (so yesterday does not anchor today), read `$GOOKO_HELD_NOTES` and `$GOOKO_ROUTINE_DIR/open-items.md` if present, and recheck any lead you missed at its source.",
       "- Before including, suggesting or taking back an item, open its thread or PR and check recent sent messages to confirm whether your person already replied or someone settled it elsewhere. If a source failed or was cut off before you could check, note the uncertainty and never take a suggestion back or say the day is clear.",
       "- When `gh` is signed in, look at your person's own open PRs (`gh search prs --author=@me --state=open`), whether or not a session works on them: for each one nothing moved on for two working days, find what it waits for (whose review, a failing check, a conflict, their own merge) and say that in the item. One a session of theirs follows is being looked after: name it only when it waits on a person.",
-      "- Tasks finished by themselves since yesterday (`done_by` server) are no reason to write; in a brief you send anyway, name them together in one last line.",
+      '- Tasks finished by themselves since yesterday (`list_tasks` with `attention: ["done"]`; `done_by` server) are no reason to write; in a brief you send anyway, name them together in one last line.',
       "- Take back (`dismiss_suggestion`) each routine-made waiting suggestion you confirmed no longer holds.",
       '- Group related threads across apps by the goal or plan they serve, treating personal life and work on equal footing. Keep what truly matters today: upcoming personal plans, appointments, trips, renewals or dated promises; main priorities where acting today changes the outcome (personal projects, learning, home/family, or work); someone waiting on their reply or decision; something due today or overdue; or a task waiting on them / unstuck / stale. Rank by real impact and what waiting costs—not by an outsider\'s "urgent" or repeated chase, and do not let routine work noise crowd out personal plans or goals.',
       "- Where an item comes with work you could do for them, suggest it with `suggest_task` instead of writing a next step into the brief (for an unexpected payment or billing-change notice, ask them to check their own account directly instead of suggesting a task).",

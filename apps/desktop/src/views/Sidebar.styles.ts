@@ -346,7 +346,11 @@ export const styles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
   },
+  // What was said, and the mark at its end, under the time.
+  navSecond: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
   navSub: {
+    flex: 1,
+    minWidth: 0,
     overflow: "hidden",
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
@@ -354,11 +358,6 @@ export const styles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
     fontWeight: 400,
-  },
-  navMetaSpin: {
-    display: "inline-flex",
-    alignItems: "center",
-    color: colors.muted,
   },
   sessionRow: {
     position: "relative",
@@ -518,7 +517,6 @@ export const styles = stylex.create({
   folderMeta: {
     display: "flex",
     alignItems: "center",
-    gap: 6,
     flexShrink: 0,
     opacity: {
       default: 1,

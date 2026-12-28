@@ -68,12 +68,12 @@ const MAX_NOTIFY_LIMIT = 20;
 
 export function validateScheduleInput(input: ScheduleInput, now = Date.now()): ScheduleRow {
   const name = input.name.trim();
-  if (!name || name.length > 80) throw clientError("The scheduled task name cannot be empty or longer than 80 characters", "任务名称不能为空且最多 80 字");
+  if (!name || name.length > 80)
+    throw clientError("The scheduled task name cannot be empty or longer than 80 characters", "定时任务的名称不能为空且最多 80 字");
   const prompt = input.prompt.trim();
-  if (prompt.length > MAX_PROMPT_CHARS)
-    throw clientError(`The instructions can be at most ${MAX_PROMPT_CHARS} characters`, `任务指令最多 ${MAX_PROMPT_CHARS} 字`);
+  if (prompt.length > MAX_PROMPT_CHARS) throw clientError(`The instructions can be at most ${MAX_PROMPT_CHARS} characters`, `指令最多 ${MAX_PROMPT_CHARS} 字`);
   const precheckScript = input.precheckScript?.trim() || undefined;
-  if (!prompt && !precheckScript) throw clientError("Write instructions, a script, or both", "任务指令和脚本至少要写一个");
+  if (!prompt && !precheckScript) throw clientError("Write instructions, a script, or both", "指令和脚本至少要写一个");
   if (precheckScript && Buffer.byteLength(precheckScript, "utf8") > MAX_PRECHECK_BYTES)
     throw clientError("The script cannot be larger than 64 KB", "脚本不能超过 64 KB");
   // A follow-up speaks only when it has something: that is what ends it.
@@ -86,7 +86,7 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
   if (!Number.isInteger(timeoutMinutes) || timeoutMinutes < 1 || timeoutMinutes > MAX_TIMEOUT_MINUTES)
     throw clientError(`The timeout must be a whole number of minutes from 1 to ${MAX_TIMEOUT_MINUTES}`, `超时需为 1 到 ${MAX_TIMEOUT_MINUTES} 之间的整数分钟`);
   const secrets = [...new Set((input.secrets ?? []).map(validateSecretName))];
-  if (secrets.length > 20) throw clientError("A scheduled task can use at most 20 secrets", "一个任务最多用 20 个密钥");
+  if (secrets.length > 20) throw clientError("A scheduled task can use at most 20 secrets", "一个定时任务最多用 20 个密钥");
   const timezone = validateTimezone(input.timezone ?? DEFAULT_TIMEZONE);
   const enabled = input.enabled ?? true;
 
@@ -104,23 +104,24 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
     parseCron(cronExpr);
   } else if (input.kind === "once") {
     const at = Number(input.runAt);
-    if (!Number.isFinite(at) || at <= 0) throw clientError("A one-time scheduled task needs a valid time", "一次性任务需要有效的执行时间");
+    if (!Number.isFinite(at) || at <= 0) throw clientError("A one-time scheduled task needs a valid time", "「一次」需要有效的执行时间");
     runAt = Math.round(at);
   } else if (input.kind === "watch") {
-    if (!prompt) throw clientError("A follow-up needs instructions: say how to check", "跟进需要任务指令：写明怎么检查");
+    if (!prompt) throw clientError("“Wait for a result” needs instructions that say how to check", "「等结果」需要在指令里写明怎么检查");
     const at = Number(input.runAt);
-    if (!Number.isFinite(at) || at <= 0) throw clientError("A follow-up needs the time of its first check", "跟进需要第一次检查的时间");
+    if (!Number.isFinite(at) || at <= 0) throw clientError("“Wait for a result” needs the time of its first check", "「等结果」需要第一次检查的时间");
     runAt = Math.round(at);
     untilAt = Math.round(Number(input.untilAt ?? runAt + WATCH_DEFAULT_DAYS * DAY_MS));
-    if (!Number.isFinite(untilAt) || untilAt < runAt) throw clientError("A follow-up cannot end before its first check", "跟进的截止时间不能早于第一次检查");
-    if (untilAt > runAt + WATCH_MAX_DAYS * DAY_MS) throw clientError(`A follow-up can last at most ${WATCH_MAX_DAYS} days`, `跟进最长 ${WATCH_MAX_DAYS} 天`);
+    if (!Number.isFinite(untilAt) || untilAt < runAt) throw clientError("The last day cannot be before the first check", "截止日期不能早于第一次检查");
+    if (untilAt > runAt + WATCH_MAX_DAYS * DAY_MS)
+      throw clientError(`“Wait for a result” can last at most ${WATCH_MAX_DAYS} days`, `「等结果」最长 ${WATCH_MAX_DAYS} 天`);
   } else if (input.kind !== "manual") {
     throw clientError(`Unsupported schedule type: ${String(input.kind)}`, `不支持的调度类型：${String(input.kind)}`);
   }
 
   let id = input.id?.trim();
   if (id) {
-    if (!VALID_SCHEDULE_ID.test(id)) throw clientError(`Invalid scheduled task ID: ${id}`, `任务 ID 不合法：${id}`, "invalid_params");
+    if (!VALID_SCHEDULE_ID.test(id)) throw clientError(`Invalid scheduled task ID: ${id}`, `定时任务 ID 不合法：${id}`, "invalid_params");
   } else {
     const slug = slugify(name);
     id = `${slug === "session" ? "routine" : slug.slice(0, 32)}-${randomBytes(3).toString("hex")}`;
@@ -128,8 +129,8 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
 
   const nextRunAt = computeNextRun({ enabled, kind: input.kind, cronExpr, runAt, untilAt, timezone }, now);
   if (enabled && nextRunAt === null && input.kind !== "manual") {
-    if (input.kind === "once") throw clientError("A one-time scheduled task must be in the future", "一次性任务的执行时间必须在未来");
-    if (input.kind === "watch") throw clientError("This follow-up’s last day has passed. Choose a later one", "这个跟进已过截止时间，请改一个更晚的");
+    if (input.kind === "once") throw clientError("A one-time scheduled task must be in the future", "「一次」的执行时间必须在未来");
+    if (input.kind === "watch") throw clientError("The last day has passed. Choose a later one", "截止日期已过，请改一个更晚的");
     throw clientError("This cron expression does not match any time in the next year", "当前 Cron 表达式在未来一年内没有匹配的触发时间");
   }
   return {
@@ -533,12 +534,12 @@ export class RoutineScheduler {
         return {
           runId: 0,
           status: "skipped",
-          summary: !fresh ? say("The scheduled task was deleted", "任务已删除") : say("The scheduled task is paused", "任务已暂停"),
+          summary: !fresh ? say("The scheduled task was deleted", "定时任务已删除") : say("The scheduled task is paused", "定时任务已暂停"),
         };
       }
       // Edited while it waited in the queue (moved later, or made manual): its slot is gone.
       if (!manual && (fresh.nextRunAt === null || fresh.nextRunAt > Date.now())) {
-        return { runId: 0, status: "skipped", summary: say("The scheduled task was rescheduled", "任务已改期") };
+        return { runId: 0, status: "skipped", summary: say("The scheduled task was rescheduled", "定时任务已改期") };
       }
       // Asked here, not in `tick`: the run queued before this one may be what found the login expired.
       if (!manual && fresh.prompt && this.#executor.isHeld?.(fresh)) {

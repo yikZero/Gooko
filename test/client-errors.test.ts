@@ -13,6 +13,12 @@ test("Pi's answer that no account is there names the way in the app, a member's 
   assert.equal(errorText(new Error(other), "en"), other);
 });
 
+test("what a tool is told to call next stays with the model: an app shows the error alone", () => {
+  const gone = clientError("No such note: a", "没有这条笔记：a", "not_found", "list_notes lists them.");
+  assert.match(gone.message, /list_notes/);
+  for (const language of ["en", "zh-CN"] as const) assert.doesNotMatch(wireError(gone, language).message, /list_notes/);
+});
+
 test("an error for an app has its kind and its words, in the person's language, and never a stack", () => {
   assert.deepEqual(wireError(clientError("Gone", "没有了", "not_found"), "zh-CN"), { code: "not_found", message: "没有了" });
   assert.deepEqual(wireError(invalidParams("id is required"), "zh-CN"), { code: "invalid_params", message: "id is required" });

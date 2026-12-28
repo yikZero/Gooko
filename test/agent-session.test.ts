@@ -232,6 +232,29 @@ test("a /compact sent while the agent works is done between two of its steps, an
   assert.equal(lab.events.filter((event) => event.type === "compaction_end" && event.result).length, 1);
 });
 
+test("a summary that fails in the middle of a run is not asked for again before each of its requests", async () => {
+  let steps = 0;
+  const lab = await agentLab({
+    settings: COMPACTS,
+    compactAt: () => 50_000,
+    replies: () => {
+      if (lab.session.isCompacting) return BUSY;
+      steps += 1;
+      if (steps === 1) return { text: "one ".repeat(300) };
+      return steps < 5 ? { calls: [{ ...bash("true"), id: `call-${steps}` }], tokens: 60_000 } : { text: "done", tokens: 60_000 };
+    },
+  });
+  const tried = () => lab.events.filter(({ type }) => type === "compaction_start").length;
+  await lab.send("first").over;
+  await lab.send("second").over;
+  assert.equal(lab.said().at(-1), "assistant: done", "the work goes on");
+  assert.equal(tried(), 1);
+  // The next run may try again.
+  steps = 3;
+  await lab.send("third").over;
+  assert.equal(tried(), 2);
+});
+
 test("a /compact that waits is given back on Stop, as a message is", async () => {
   const lab = await agentLab({ settings: COMPACTS, replies: [{ text: "one ".repeat(300) }, { hangs: true }] });
   await lab.send("first").over;

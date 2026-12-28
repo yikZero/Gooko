@@ -1,6 +1,6 @@
 ---
 name: pr-feedback
-description: Handle a round of feedback on your PR – failing checks, merge conflicts, review threads from people and bots, comments. Use when a message from Gooko's PR follow-up ("New activity on your PR") arrives, or when asked to address PR feedback.
+description: Handle a round of feedback on your PR – failing checks, merge conflicts, review threads from people and bots, comments, an approval. Use when a message from Gooko's PR follow-up ("New activity on your PR") arrives, or when asked to address PR feedback.
 ---
 
 # A round of PR feedback
@@ -43,6 +43,16 @@ person that this needs `gh` installed and `gh auth login` run, and stop there: d
 - Merge conflicts: merge the latest base into the branch, resolve, run the project's checks and push. A rebase needs a
   force-push: ask your person first (Gooko's rules), then push with `--force-with-lease`.
 - Commits on the branch you did not make (your person's, a maintainer's) stay as they are: put yours on top.
+
+## Approved
+
+Your task may still say it waits for that review. See what stands in the way of a merge now
+(`gh pr view <url> --json mergeStateStatus,mergeable,reviewDecision,statusCheckRollup`), then say it before you stop:
+
+- Nothing: merge it if your person already asked for that; else end with a `wrap_up` `todo` for them to merge it.
+- Something you can settle: a point written with the approval, an open thread, a conflict. Settle it first.
+- Checks still running: `gh pr checks <url> --watch` as a background command, so its end brings you back.
+- Someone else: name them in `update_task`'s `waiting_on`.
 
 ## Limits
 

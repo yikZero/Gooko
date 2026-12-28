@@ -166,14 +166,11 @@ test("subagents: a person's conversations have them, explore gets the read-only 
   assert.deepEqual([...READ_ONLY_BRIDGE_TOOLS].sort(), [
     "get_assistant_digest",
     "get_project",
-    "get_session_digest",
+    "get_task",
     "list_schedules",
-    "list_sessions",
     "list_tasks",
     "read_history",
     "recall_history",
-    "routine_run",
-    "routine_runs",
   ]);
 });
 

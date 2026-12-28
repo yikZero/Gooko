@@ -26,7 +26,7 @@ const paramsDtsPath = join(localesDir, "params.d.ts");
 
 const STRAIGHT_APOSTROPHE = /[A-Za-z]'[A-Za-z]|s'(?:\s|$|[.,!?;:])/;
 // Zero-false-positive lint subset of the forbidden terms in docs/i18n.md and glossary.json.
-const BANNED_ZH = /(主机|巡检|结案|待跟进线索|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
+const BANNED_ZH = /(主机|巡检|结案|跟进|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
 const THIS_COMPUTER = /\bthis (?:computer|mac)\b|这台电脑|这台 Mac|本机/i;
 /** Two sentences glued together. */
 const SEMICOLON = /;\s/;

@@ -39,6 +39,8 @@ interface StepForm {
   readonly integer?: boolean;
   /** The keys are read from the first item of this list argument (ask_user's questions). */
   readonly first?: string;
+  /** What the call does when it is this form, where that is not the tool's own verb. */
+  readonly verb?: StepVerb;
 }
 
 interface StepRule {
@@ -69,8 +71,9 @@ export function describeGookoTool(lower: string, args: Args): ToolStepLabel | un
   for (const form of rule.forms ?? []) {
     const target = formTarget(args, form);
     if (target === undefined) continue;
-    if (form.as === "known" && form.ref) return { verb: rule.verb, target, ref: form.ref, ...(form.quote === false ? {} : { quote: true }) };
-    return form.as === "named" ? { verb: rule.verb, target, quote: true } : { verb: rule.verb, target };
+    const verb = form.verb ?? rule.verb;
+    if (form.as === "known" && form.ref) return { verb, target, ref: form.ref, ...(form.quote === false ? {} : { quote: true }) };
+    return form.as === "named" ? { verb, target, quote: true } : { verb, target };
   }
   return rule.minor ? { verb: rule.verb, minor: true } : { verb: rule.verb };
 }

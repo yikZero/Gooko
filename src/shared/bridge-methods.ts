@@ -7,7 +7,7 @@
 export type BridgeAudience = "main" | "assistant" | "session" | "run";
 
 /** Which handler answers (src/gooko/dialog.ts hands the call over). */
-export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps" | "machines";
+export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "room" | "tasks" | "macApps" | "machines";
 
 export interface BridgeMethodSpec {
   readonly for: readonly BridgeAudience[];
@@ -65,8 +65,8 @@ export const BRIDGE_METHODS = {
 
   // Coding sessions and projects.
   create_session: { for: ASSISTANTS, area: "core", namesProject: true, parentOnly: true },
-  list_sessions: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
-  session_digest: { for: [...ASSISTANTS, ...RUN], area: "core", tool: "get_session_digest", readOnly: true },
+  // One task in full: its session is read, so it is answered with them.
+  get_task: { for: [...ASSISTANTS, ...RUN], area: "core", readOnly: true },
   send_to_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   stop_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   get_project: { for: WORKING, area: "core", readOnly: true, namesProject: true },
@@ -85,7 +85,9 @@ export const BRIDGE_METHODS = {
   update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
-  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
+  // Whether a session's task says why it stops, and what its closing message says (extensions/task-standing.ts).
+  own_task_standing: { for: SESSION, area: "tasks", tool: false },
+  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", namesProject: true, parentOnly: true },
   dismiss_suggestion: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
 
   // Routines.
@@ -93,8 +95,6 @@ export const BRIDGE_METHODS = {
   save_schedule: { for: ASSISTANTS, area: "routines", namesProject: true, parentOnly: true },
   delete_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
   run_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
-  routine_runs: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
-  routine_run: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
   routine_deliveries: { for: ASSISTANTS, area: "routines", tool: false },
   notify_owner: { for: RUN, area: "routines", parentOnly: true },
   report_routine_issue: { for: RUN, area: "routines", parentOnly: true },
@@ -116,6 +116,8 @@ export const BRIDGE_METHODS = {
   jobs_ended: { for: INTERACTIVE, area: "jobs", tool: false },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
   adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
+  // Before a build or test run starts (src/jobs/room.ts). Not a run's, which has a time budget.
+  command_room: { for: INTERACTIVE, area: "room", tool: false },
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
   list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },

@@ -1,5 +1,5 @@
-// What the server tidies up by itself: a task nothing moved on for a week is finished, a finished one's folder is put away
-// a day after, a follow-up about a task writes what it found on it, and the app icon's count follows the
+// What the server tidies up by itself: a ready task nothing moved on for a week is finished, a finished one's folder is put
+// away a day after, a follow-up about a task writes what it found on it, and the app icon's count follows the
 // tasks stopped on their person.
 
 import assert from "node:assert/strict";
@@ -31,11 +31,14 @@ const open = (place: TaskStatus, extra: Partial<{ updatedAt: number; doneAt: num
   ...extra,
 });
 
-test("a week without news: a quiet or ready task is finished, one that waits on someone is asked about", () => {
+test("a week without news: a ready task is finished, one that waits on someone or never said why it stopped is asked about", () => {
   const still = { prOpen: false, lastActivity: NOW - 8 * DAY };
-  assert.equal(weekOld(open(status("quiet", "idle")), still, NOW), "finish");
   assert.equal(weekOld(open(status("yours", "ready")), still, NOW), "finish");
-  assert.equal(weekOld(open(status("quiet", "idle"), { updatedAt: NOW - WEEK_OLD_MS }), { prOpen: false }, NOW), "finish", "exactly a week");
+  assert.equal(weekOld(open(status("yours", "ready"), { updatedAt: NOW - WEEK_OLD_MS }), { prOpen: false }, NOW), "finish", "exactly a week");
+  // It stopped without a word on why: its person may owe it a decision, so it never goes by itself.
+  const unsaid = open(status("quiet", "idle"));
+  assert.equal(weekOld(unsaid, still, NOW), "ask");
+  assert.equal(weekOld(unsaid, { ...still, prOpen: true }, NOW), undefined);
   // It waits on someone: never finished for its person, a pull request open or not.
   const waits = open(status("quiet", "idle"), { waitingOn: "等 Dana" });
   assert.equal(weekOld(waits, still, NOW), "ask");
@@ -114,9 +117,8 @@ function setup(name: string) {
   return { home, store, running, info, watch, tasks: watch.tasks, archived, sent, badge, session, untouched, settle };
 }
 
-test("the watch finishes a week-old quiet or ready task by itself, says nothing, marks it automatic, and a restored one stays", async () => {
+test("the watch finishes a week-old ready task by itself, says nothing, marks it automatic, and a restored one stays", async () => {
   const { store, watch, tasks, info, running, sent, session, untouched, settle } = setup("cleanup-auto");
-  const quiet = tasks.get(session("s-quiet", 8 * DAY))!;
   const ready = tasks.get(session("s-ready", 8 * DAY))!;
   tasks.update(ready.id, { proposedDone: true, doneNote: "查完了" });
   const withPr = tasks.get(session("s-pr", 8 * DAY))!;
@@ -130,20 +132,22 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   tasks.park(parked.id, Date.now() + DAY, "下周再说");
   const unread = tasks.get(session("s-unread", 8 * DAY))!;
   store.setUnread("s-unread", true);
-  for (const task of [quiet, ready, withPr, busy, fresh, todo, parked, unread]) untouched(task.id, 8 * DAY);
+  for (const task of [ready, withPr, busy, fresh, todo, parked, unread]) untouched(task.id, 8 * DAY);
   untouched(fresh.id, 2 * DAY);
   watch.sync();
   const doneBy = (id: string) => tasks.get(id)?.doneBy ?? null;
   assert.deepEqual(
-    [quiet, ready, withPr, busy, fresh, todo, parked, unread].map((task) => doneBy(task.id)),
-    [DONE_BY_SERVER, DONE_BY_SERVER, null, null, null, null, null, null],
+    [ready, withPr, busy, fresh, todo, parked, unread].map((task) => doneBy(task.id)),
+    [DONE_BY_SERVER, null, null, null, null, null, null],
   );
-  assert.equal(taskInfoOf(tasks.get(quiet.id)!).auto, true);
+  assert.equal(taskInfoOf(tasks.get(ready.id)!).auto, true);
   assert.equal(sent.length, 0, "finishing for its person tells them nothing");
   // Taken up again: it counts its week from there, so the next look leaves it.
-  tasks.reopen(quiet.id);
+  const restored = tasks.get(session("s-restored", 8 * DAY))!;
+  tasks.close(restored.id, DONE_BY_SERVER);
+  tasks.reopen(restored.id);
   watch.sync();
-  assert.equal(tasks.get(quiet.id)?.doneAt, null);
+  assert.deepEqual([tasks.get(restored.id)?.doneAt, sent.length], [null, 0]);
   // The ready one's folder stays a day after it: the cleanup rule, below.
   await settle();
   assert.equal(store.conversation("s-ready")?.status, "ready");
@@ -151,6 +155,28 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   watch.sync();
   await settle();
   assert.equal(store.conversation("s-ready")?.status, "archived");
+  watch.stop();
+  store.close();
+});
+
+test("a week-old task that never said why it stopped comes back to its person once, also when the assistant had told them its result", () => {
+  const { store, watch, tasks, sent, session, untouched } = setup("cleanup-unsaid");
+  session("s-unsaid", 8 * DAY);
+  // Its person read the result in the assistant's words: that takes the unread mark off, and nothing else shows it.
+  store.setUnread("s-unsaid", true);
+  watch.sync();
+  untouched("s-unsaid", 8 * DAY);
+  watch.sync();
+  assert.deepEqual([tasks.get("s-unsaid")?.status.attention, sent.length], ["news", 0]);
+  store.setUnread("s-unsaid", false);
+  untouched("s-unsaid", 8 * DAY);
+  watch.sync();
+  watch.sync();
+  const asked = tasks.get("s-unsaid")!;
+  assert.deepEqual([asked.doneAt, asked.status.attention, sent.length], [null, "yours", 1]);
+  // Its session goes on: the question is answered.
+  tasks.turnStarted("s-unsaid");
+  assert.equal(tasks.get("s-unsaid")?.status.attention, "quiet");
   watch.stop();
   store.close();
 });
@@ -311,13 +337,13 @@ test("a follow-up about a task: its result becomes the to-do and ends a park, it
       run_at: Date.now() + DAY,
       prompt: "Look for Dana's reply in the thread",
       ...input,
-    }) as Promise<{ schedule: { id: string; enabled: boolean }; task?: string }>;
+    }) as Promise<{ schedule: { id: string; enabled: boolean; task?: string } }>;
 
   const task = tasks.get(session("s-wait"))!;
   tasks.update(task.id, { waitingOn: "Dana: the numbers" });
   watch.sync();
   const saved = await save({ task: task.id });
-  assert.deepEqual([saved.task, store.scheduleTask(saved.schedule.id)], [task.id, task.id]);
+  assert.deepEqual([saved.schedule.task, store.scheduleTask(saved.schedule.id)], [task.id, task.id]);
   // Its result: the task's to-do, instead of what it waited on, without a second notification (the follow-up's note was the one).
   watch.followUpCame({ id: saved.schedule.id, userId: TEST_USER }, "Dana replied — the numbers are in the sheet");
   watch.sync();

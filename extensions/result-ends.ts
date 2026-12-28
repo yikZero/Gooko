@@ -10,7 +10,8 @@ type Messages = Parameters<typeof convertToLlm>[0];
 export const RESULT_HEAD_CHARS = 500;
 export const RESULT_TAIL_CHARS = 1_300;
 
-const textOf = (content: unknown): string => {
+/** The text of a message's content, its other blocks left out. */
+export const textOf = (content: unknown): string => {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.flatMap((part) => (part && typeof part === "object" && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("\n");

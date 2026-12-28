@@ -1,14 +1,13 @@
 // Pi bridge tools for background commands (src/jobs/jobs.ts): the server runs them, so they outlive the turn, this Pi
 // process and Gooko's restarts, and their end wakes the conversation.
-import { setTimeout as sleep } from "node:timers/promises";
 import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { ToolResultGiven } from "../src/agent/tool-calls.ts";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
-import type { HostCall, JsonWrap } from "./host.ts";
+import { waitForRoom } from "./command-room.ts";
+import { askUntil, type HostCall, type JsonWrap } from "./host.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
-const LOOK_MS = 200;
 
 /**
  * Tells a running turn what ended meanwhile, at the end of its next tool result: told only once idle, the model has
@@ -43,28 +42,17 @@ function readToItsEnd(event: ToolResultEvent): string | undefined {
 /** Holds the call until a command ends, a message for the model comes in, or the time is up; what to tell it then. */
 async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefined, seconds: number, signal?: AbortSignal): Promise<string | undefined> {
   const startedAt = Date.now();
-  const stop = new AbortController();
-  const answer = host<{ outcome?: WaitOutcome; error?: string }>("job_wait", { id, seconds: Math.min(seconds, MAX_WAIT_SECONDS) }, stop.signal);
-  let settled = false;
-  const done = answer.finally(() => {
-    settled = true;
-  });
-  done.catch(() => undefined);
-  try {
-    while (!settled) {
-      if (signal?.aborted) throw new Error("aborted");
-      if (ctx.hasPendingMessages())
-        return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn with one short line, no summary: you get it next. Answer it before you wait again.";
-      await Promise.race([done, sleep(LOOK_MS)]);
-    }
-    const outcome = await done;
-    if (outcome?.error) throw new Error(outcome.error);
-    if (outcome?.outcome === "none") return "Nothing to wait for: no command that tells you its end is running.";
-    if (outcome?.outcome !== "limit") return undefined;
-    return `Nothing ended in ${Math.round((Date.now() - startedAt) / 1000)} seconds. End your turn and say what you are waiting for: you get a message when it ends.`;
-  } finally {
-    stop.abort();
-  }
+  const got = await askUntil(
+    (stop) => host<{ outcome?: WaitOutcome; error?: string }>("job_wait", { id, seconds: Math.min(seconds, MAX_WAIT_SECONDS) }, stop),
+    { signal, steered: () => ctx.hasPendingMessages() },
+  );
+  if (!got)
+    return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn with one short line, no summary: you get it next. Answer it before you wait again.";
+  const outcome = got.answer;
+  if (outcome?.error) throw new Error(outcome.error);
+  if (outcome?.outcome === "none") return "Nothing to wait for: no command that tells you its end is running.";
+  if (outcome?.outcome !== "limit") return undefined;
+  return `Nothing ended in ${Math.round((Date.now() - startedAt) / 1000)} seconds. End your turn and say what you are waiting for: you get a message when it ends.`;
 }
 
 export function createJobTools(host: HostCall, json: JsonWrap) {
@@ -95,7 +83,10 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
           }),
         ),
       }),
-      async execute(_id, params) {
+      async execute(_id, params, signal, onUpdate, ctx) {
+        // Not a dev server or watcher, which is there to stay.
+        if ((params.notify ?? "on_complete") === "on_complete")
+          await waitForRoom(host, params.command, { signal, steered: () => ctx.hasPendingMessages(), onUpdate });
         return json(await host("start_job", params));
       },
     }),
@@ -103,7 +94,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       name: "job_status",
       label: "Check background commands",
       description:
-        "Background commands started in this conversation: without id, all of them (running and recently ended); with id, that one with its last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
+        "Background commands started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
         "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
       parameters: Type.Object({
         id: Type.Optional(Type.String({ description: "A job id from start_job" })),
@@ -118,7 +109,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     defineTool({
       name: "stop_job",
       label: "Stop background command",
-      description: "Stop a running background command and everything it started. Its log stays.",
+      description: "Stop a running background command and everything it started. Its log stays: read its log_path if you need what it printed.",
       parameters: Type.Object({
         id: Type.String({ description: "A job id from start_job" }),
       }),

@@ -34,10 +34,11 @@ import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
-import { settleCheck } from "./settle-check.ts";
+import { recordRun, settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
-import { createTaskTools } from "./task-tools.ts";
+import { readStanding } from "./task-standing.ts";
+import { createTaskTools, TITLE_RULE } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
 
 /** Said when it matters, with the result, not in the tool's description, which every request carries. */
@@ -269,24 +270,14 @@ const computerTools = [
   }),
 ];
 
-const listSessionsTool = defineTool({
-  name: "list_sessions",
-  label: "List sessions",
-  description: "List open sessions with their project, branch, setup state and whether they are running.",
-  parameters: Type.Object({}),
-  async execute() {
-    return json(await host("list_sessions", {}));
-  },
-});
-
-const getSessionDigestTool = defineTool({
-  name: "get_session_digest",
-  label: "Session digest",
+const getTaskTool = defineTool({
+  name: "get_task",
+  label: "Get task",
   description:
-    "One session in detail: setup state, running, git facts (branch, changes, ahead/behind base, pull request) and its last reply. An archived session too, without git facts.",
-  parameters: Type.Object({ session: Type.String({ description: "Session id from list_sessions or create_session" }) }),
+    "One task in full, once you know which: where it stands (in list_tasks' words), its whole summary and pages, setup state, git facts (branch, changed files, ahead/behind base, pull request), its last reply and what it asks. An archived session too, without git facts.",
+  parameters: Type.Object({ task: Type.String({ description: "The task's id, from list_tasks or create_session" }) }),
   async execute(_id, params) {
-    return json(await host("session_digest", params));
+    return json(await host("get_task", params));
   },
 });
 
@@ -294,7 +285,7 @@ const getProjectTool = defineTool({
   name: "get_project",
   label: "Get project settings",
   description:
-    "Read a project's full settings: Git/worktree defaults, each source folder's copyFiles patterns and setup/archive scripts (with sharedWith when a script file is used elsewhere), the start script, env variables, instructions, and project notes metadata.",
+    "Read a project's full settings: Git/worktree defaults, each source folder's copyFiles patterns and setup/archive scripts, the start script (of each script its path and number of lines, a short one's text, and sharedWith when the file is used elsewhere; read a longer one at its path), env variables, instructions, and project notes metadata.",
   parameters: Type.Object({
     project: Type.String({ description: "Project id (see <gooko-projects>)" }),
   }),
@@ -321,12 +312,12 @@ const sessionTools = [
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
       title: Type.String({
-        description:
-          "What the work is about in a few words, in the language you speak with your person, with its issue number when it has one. It is the task's name in their list, on its results and in what you tell them",
+        description: `The task's name in your person's list, on its results and in what you tell them: ${TITLE_RULE} (that goes in \`slug\`)`,
       }),
       slug: Type.Optional(
         Type.String({
-          description: "The same in 2 to 5 English words, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
+          description:
+            "The same in 2 to 5 English words, with its issue number when it has one, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
         }),
       ),
       message: Type.String({
@@ -369,15 +360,14 @@ const sessionTools = [
       return json(await host("create_session", params));
     },
   }),
-  listSessionsTool,
-  getSessionDigestTool,
+  getTaskTool,
   defineTool({
     name: "send_to_session",
     label: "Message session",
     description:
       "Send a message to a session. Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress. A finished one is carried on in the same conversation, its folder set up again if it was put away; only when your person asked for more of it.",
     parameters: Type.Object({
-      session: Type.String({ description: "Session id from list_sessions or create_session" }),
+      session: Type.String({ description: "The task's id, from list_tasks or create_session" }),
       message: Type.String({
         description:
           "Prompt or steering instruction for the session. Say which parts are what your person asked for and which are your own guess or suggestion",
@@ -447,7 +437,7 @@ const saveAssistantTool = defineTool({
   description:
     "Create a new assistant, or update an existing one other than Gooko: its name, description, SOUL.md persona, model, or thinking level (its avatar: set_assistant_avatar). Leave `id` out to create one (Gooko gives it an id, which never changes and is not its name); pass the `id` of an existing one to update only the supplied fields. One person's assistants each have their own name. Returns `{ assistant, created, dir }` (its isolated home directory).",
   parameters: Type.Object({
-    id: Type.Optional(Type.String({ description: "Id of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
+    id: Type.Optional(Type.String({ description: "Id or name of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
     name: Type.Optional(Type.String({ description: "Display name (required when creating; optional when updating an existing id)" })),
     description: Type.Optional(Type.String({ description: "Short role summary shown in sidebar/settings (<= 240 chars)" })),
     soul: Type.Optional(Type.String({ description: "Full Markdown content for the assistant's SOUL.md persona (<= 20,000 chars)" })),
@@ -613,7 +603,7 @@ const notifyAssistantTool = defineTool({
   },
 });
 
-const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
+const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, getTaskTool];
 
 /** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
 const FLUSH_REMINDER = "gooko-memory-flush";
@@ -712,7 +702,7 @@ const NOT_UNASKED =
 /**
  * Every conversation's prompt for this turn: the skills, without the ones the person turned off in Settings (a skill
  * turned off while a conversation runs is gone from its next turn), a session's other worktrees, and an assistant's
- * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
+ * slow-changing sections (live session state is fetched on demand via list_tasks and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
   // A turn whose context did not come back keeps the last list of skills turned off.
@@ -829,7 +819,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
     compactAfterRuns(pi);
     hintAtHistory(pi);
     // A second read of a run that changed something, before it settles (off unless the owner turned it on).
-    settleCheck(pi, host);
+    const run = recordRun(pi);
+    settleCheck(pi, host, run);
+    // Then whose move it is, when the session did not say.
+    readStanding(pi, host, run);
   }
 
   let lastClientSig: string | undefined;
