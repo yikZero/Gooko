@@ -16,7 +16,7 @@ tuned separately, not inverted. The window is one sidebar, the conversation, and
 is open (a session's details); no second sidebar, so a small MacBook screen keeps room for the conversation.
 They lie flat, edge to edge: the sidebar on `colors.page`, the rest on `colors.panel`, a single hairline between them.
 The sidebar starts with search, then the inbox. It folds away whole (⌘B, or its edge dragged in), and the page slides
-over it. A new task starts from ⌘N, search or a project's "+"; it has no row of its own.
+over it. A new task starts from ⌘N, search or a project's "+"; it has no row of its own. The iPhone has no button for one: there a task is asked for in a chat.
 
 ## 2. Surfaces and shadows
 

@@ -1,11 +1,5 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Opens the new-task sheet the root owns (`RootTabsView`), so a deep link closes it and a task started in another
-    /// project opens under that project's page.
-    @Entry var openNewTask: (NewTaskSeed) -> Void = { _ in }
-}
-
 /// The app's two places: Home (assistants, then projects, two levels: the map) and the inbox (what waits for the person).
 /// Search is a page of Home.
 enum AppTab: String, Hashable, CaseIterable {
@@ -109,7 +103,6 @@ struct RootTabsView: View {
             try? await Task.sleep(for: .milliseconds(60))
             withAnimation(.easeOut(duration: 0.15)) { isSettled = true }
         }
-        .environment(\.openNewTask) { newTaskSeed = $0 }
         .onChange(of: appState.launchConversationId) { _, id in
             // Also in place of what the launch opened, when that assistant turns out to be gone.
             guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,

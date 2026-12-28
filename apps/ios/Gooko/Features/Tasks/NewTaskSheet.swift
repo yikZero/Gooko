@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Optional starting values when opening `NewTaskSheet` (from a project's page).
+/// Optional starting values when opening `NewTaskSheet`.
 struct NewTaskSeed: Identifiable, Equatable {
     let id = UUID()
     var project: String?
 }
 
-/// The one way a task starts: a spacious composer, one flat inline property pill bar (project, worktree), and the
+/// A task started by hand, which only a link, a shortcut or the icon's menu opens: a spacious composer, one flat inline property pill bar (project, worktree), and the
 /// button that starts it. Who follows it up is not asked: the person's Gooko.
 struct NewTaskSheet: View {
     @Bindable var appState: AppState

@@ -6,7 +6,6 @@ struct ProjectSessionsView: View {
     @Bindable var appState: AppState
     let projectId: String
 
-    @Environment(\.openNewTask) private var openNewTask
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var desk = TaskDesk()
     @State private var showParked = false
@@ -69,8 +68,8 @@ struct ProjectSessionsView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !item.unreadTaskIds.isEmpty {
+            if !item.unreadTaskIds.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         appState.markAllRead(conversations: item.unreadTaskIds)
@@ -80,12 +79,6 @@ struct ProjectSessionsView: View {
                     .disabled(appState.connectionStatus != .connected)
                     .accessibilityLabel(L10n.t("home.markAllRead"))
                 }
-                Button {
-                    openNewTask(NewTaskSeed(project: project?.id))
-                } label: {
-                    Image(icon: .plusLarge)
-                }
-                .accessibilityLabel(L10n.t("tasks.new"))
             }
         }
         .taskDesk(desk, appState: appState)
