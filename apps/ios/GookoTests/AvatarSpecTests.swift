@@ -31,4 +31,19 @@ struct AvatarSpecTests {
         #expect(AvatarFace.of(.preset("gooko"), isMain: false) == .initials)
         #expect(AvatarFace.of(.image(fileId: "abc"), isMain: false) == .image("abc"))
     }
+
+    @Test("Only Gooko's default picture is the app's icon: a notification leaves it out, never a chosen one")
+    func defaultPictureIsTheAppIcon() {
+        #expect(AvatarFace.of(nil, isMain: true).isAppIcon)
+        #expect(AvatarFace.of(.preset("gooko"), isMain: true).isAppIcon)
+        #expect(!AvatarFace.of(.image(fileId: "abc"), isMain: true).isAppIcon)
+        #expect(!AvatarFace.of(nil, isMain: false).isAppIcon)
+    }
+
+    @Test("Assistants published by an earlier version of the app can still be read")
+    func readsAssistantsPublishedEarlier() throws {
+        let json = #"{"language":"en","assistants":[{"id":"main_a","name":"Gooko","avatar":"AA=="}]}"#
+        let shared = try JSONDecoder().decode(SharedAssistants.self, from: Data(json.utf8))
+        #expect(shared.assistants.map(\.id) == ["main_a"])
+    }
 }

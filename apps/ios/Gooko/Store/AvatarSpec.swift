@@ -52,6 +52,9 @@ enum AvatarFace: Hashable {
         }
     }
 
+    /// Gooko's default picture is the app's icon: where the system puts the icon beside a picture, it would show twice.
+    var isAppIcon: Bool { self == .asset("GookoAvatar") }
+
     /// The letter `initials` shows for a name.
     static func initial(of name: String) -> String {
         let letter = name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()

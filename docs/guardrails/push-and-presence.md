@@ -111,6 +111,9 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - **I15b A notification's words are made in one place.** A trigger hands `pushEvent` the text as it was written, and it
   makes the line with `plainPreview` (`src/shared/plain-preview.ts`), as the lists' previews are. A trigger with a pattern
   of its own for links once left the `!` of a picture. Where only words show, a picture is its description.
+- **I15c A notification shows no picture that is the app's icon.** The system puts the icon there itself. Each app decides
+  it once, by whether Gooko's picture was changed, never by whose notification it is: `avatarKey`
+  (`apps/desktop/electron/notifications.ts`) and `AvatarFace.isAppIcon` (`apps/ios/Gooko/Store/AvatarSpec.swift`).
 
 - **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go

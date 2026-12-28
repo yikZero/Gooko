@@ -34,8 +34,10 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         mutable.userInfo = updatedInfo
         lock.withLock { content = mutable }
 
-        // A task's notification keeps the app's icon: it has no picture of its own.
-        guard let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == decrypted.conversationId })
+        // A task's notification keeps the app's icon: it has no picture of its own. So does Gooko's while its picture is
+        // that icon: the system would put the icon on the icon.
+        guard let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == decrypted.conversationId }),
+            assistant.avatarIsAppIcon != true
         else { return deliver() }
         // The picture shows only once the system has been told of the message (Apple, "Implementing communication
         // notifications").
