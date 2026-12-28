@@ -426,6 +426,62 @@ test("PR follow-up: bots' threads get two rounds, a merged PR only updates the b
   assert.equal(f.pf.enabled("s1"), false);
 });
 
+const review = (id: number, author: string, state: string, at: number, body = "", extra: Partial<PrNote> = {}) => ({
+  ...note(id, author, body, at, extra),
+  state,
+});
+
+test("PR follow-up: the approval a PR waited for wakes its session once its checks are done, and again only when it was lost", async () => {
+  const f = follower();
+  const asked = review(1, "eric", "CHANGES_REQUESTED", T0 - 30 * MIN, "rename it");
+  f.set(snap({ reviewDecision: "CHANGES_REQUESTED", reviews: [asked] }));
+  await f.check();
+  // One of two approvals: nobody can go on with it yet.
+  const first = review(2, "alice", "APPROVED", T0 + MIN);
+  f.set(snap({ reviewDecision: "REVIEW_REQUIRED", reviews: [asked, first] }));
+  f.at(T0 + 10 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  const second = review(3, "eric", "APPROVED", T0 + 11 * MIN);
+  const approved = { reviewDecision: "APPROVED", reviews: [asked, first, second] };
+  f.set(snap({ ...approved, checks: [check("ci / test", "IN_PROGRESS", T0 + 11 * MIN)] }));
+  f.at(T0 + 18 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  f.set(snap(approved));
+  f.at(T0 + 20 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0]!, /Approved[\s\S]*Review by eric \(APPROVED\)/);
+
+  // A push that leaves it approved, and one more approval on top, say nothing new.
+  f.set(snap({ ...approved, head: "bbb", reviews: [...approved.reviews, review(4, "bob", "APPROVED", T0 + 40 * MIN)] }));
+  f.at(T0 + 60 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+
+  // A push dismissed it; given again, it is news again.
+  f.set(snap({ head: "ccc", reviewDecision: "REVIEW_REQUIRED", reviews: [asked, { ...second, state: "DISMISSED" }] }));
+  f.at(T0 + 80 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  f.set(snap({ head: "ccc", reviewDecision: "APPROVED", reviews: [asked, review(5, "eric", "APPROVED", T0 + 90 * MIN)] }));
+  f.at(T0 + 100 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 2);
+});
+
+test("where no review is required, one of the repository's people approving counts, unless another still asks for changes", () => {
+  const seen = seenOf(snap());
+  const at = T0 + MIN;
+  const told = (reviews: PrSnapshot["reviews"], over: Partial<PrSnapshot> = {}) =>
+    assessPr(snap({ reviewDecision: null, reviews, ...over }), seen, at + QUIET_MS, rules).feedback?.approved ?? false;
+  assert.equal(told([review(1, "eric", "CHANGES_REQUESTED", T0), review(2, "eric", "APPROVED", at), review(3, "eric", "COMMENTED", at)]), true);
+  assert.equal(told([review(1, "alice", "CHANGES_REQUESTED", T0), review(2, "eric", "APPROVED", at)]), false);
+  assert.equal(told([review(2, "stranger", "APPROVED", at, "", { association: "NONE" })]), false);
+  assert.equal(told([review(2, "eric", "APPROVED", at)], { state: "DRAFT" }), false);
+});
+
 test("PR follow-up: a round's deadline survives a busy session, and no wake-up takes the place of an unsent first prompt", async () => {
   const f = follower({ running: true, firstMessage: "start" });
   await f.check();

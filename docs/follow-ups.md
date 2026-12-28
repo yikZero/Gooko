@@ -65,11 +65,15 @@ worktrees), or for every PR, which the person chooses once.
   thread (`stalledFeedback`). One that only waits for a review or a merge wakes nobody; the morning brief says whom or
   what it waits for, and does so for the person's open PRs that no session follows too.
 - **What it watches**: from the moment it is turned on (what is on the PR already is not news), a failing check, a
-  merge conflict, reviews and comments of the repository's people, and review threads. A round is handed over when the
-  head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its first item
-  (`src/projects/pr-watch.ts`). The session is woken with one message to handle it as the `pr-feedback` skill says: at
-  most 8 times a day, 15 minutes apart; rounds of bots' threads alone at most twice per PR. A project adds its rules
+  merge conflict, reviews and comments of the repository's people, review threads, and the approval it needs. A round
+  is handed over when the head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its
+  first item (`src/projects/pr-watch.ts`). The session is woken with one message to handle it as the `pr-feedback` skill
+  says: at most 8 times a day, 15 minutes apart; rounds of bots' threads alone at most twice per PR. A project adds its rules
   in `project.json` `prFollow`.
+- **An approval** is told once, when the PR has the reviews it needs: GitHub's review decision, or, where the repository
+  requires none, one person's approval with nobody still asking for changes. The session then says anew where the work
+  stands, since what its task waits on is a free line only an agent can judge: usually a to-do to merge. It merges only
+  when its person asked for that. An approval lost (a push dismissed it) and given again is told again.
 - **Cost**: only followed sessions are looked at: every 3 minutes, and a followed session without a known open PR is
   asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
   but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a

@@ -1,7 +1,7 @@
 // PR follow-up: looks at the open PRs of the sessions their person chose to follow every few minutes and wakes such a
 // session (one prompt, system sender) when its PR has a round of feedback worth a turn: a failing check, a conflict,
-// people's reviews and comments, or review threads. Rules only (src/projects/pr-watch.ts); what a project adds lives in
-// its project.json `prFollow`.
+// people's reviews and comments, review threads, or the approval it waited for. Rules only (src/projects/pr-watch.ts);
+// what a project adds lives in its project.json `prFollow`.
 //
 // Opt-in: a follow-up acts on GitHub in the person's name, so nothing is followed until its person chose it: for one PR
 // (`approved`), by the agent's `follow_pr` (when they asked for it) or by the switch in the apps; or for every PR of
@@ -713,6 +713,7 @@ export class PrFollower implements BackgroundSource {
       const text = wakeMessage(described, rules, {
         bots: rounds.some((round) => round.feedback.threads.some((thread) => thread.bot)),
         botRound,
+        approved: rounds.some((round) => round.feedback.approved),
       });
       const prNumbers = [...new Set(rounds.map((round) => round.pr.number))];
       const failedChecks = rounds.reduce((n, round) => n + round.feedback.failing.length, 0);
