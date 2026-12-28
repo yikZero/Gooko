@@ -114,7 +114,7 @@ export function AssistantPanel({
             <EmptyState
               bare
               title={t("settings.loadFailed")}
-              text={error}
+              error={error}
               action={
                 <Button size="sm" variant="secondary" onClick={() => void retry()}>
                   {t("settings.retry")}

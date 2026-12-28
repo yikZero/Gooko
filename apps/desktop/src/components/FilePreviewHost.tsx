@@ -1,14 +1,15 @@
 // Draws the open files (files/previewStore.ts), once for the whole window.
-import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { GookoClient } from "../client.ts";
 import { closeAllFiles, closeFile, type OpenFile, onOpenFiles, openFiles } from "../files/previewStore.ts";
 import { formatBytes } from "../format.ts";
+import { lazyView } from "../lazyView.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { HostDirDialog } from "./HostDirDialog.tsx";
 import { ImageLightbox } from "./LazyImageLightbox.tsx";
 import { VideoViewer } from "./VideoViewer.tsx";
 
-const FilePreview = lazy(() => import("./FilePreview.tsx").then((m) => ({ default: m.FilePreview })));
+const FilePreview = lazyView(() => import("./FilePreview.tsx").then((m) => m.FilePreview));
 
 export function FilePreviewHost({ client }: { client: GookoClient }) {
   const files = useSyncExternalStore(onOpenFiles, openFiles);
@@ -45,10 +46,6 @@ function OpenFileView({ client, file: { key, source, view } }: { client: GookoCl
         />
       );
     case "dialog":
-      return (
-        <Suspense fallback={null}>
-          <FilePreview client={client} source={source} file={view.file} onClose={close} />
-        </Suspense>
-      );
+      return <FilePreview client={client} source={source} file={view.file} onClose={close} />;
   }
 }

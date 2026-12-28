@@ -55,7 +55,7 @@ export function CodeHead({ language, filename, folder, children }: { language?: 
       <span {...stylex.props(styles.slot)}>
         <LanguageMark mark={codeLanguage(language, filename).mark} />
       </span>
-      <span {...stylex.props(styles.title)} title={folder ? `${folder}/${title}` : title}>
+      <span {...stylex.props(styles.title)} data-full-text={folder ? `${folder}/${title}` : undefined}>
         <span {...stylex.props(styles.name)}>{title}</span>
         {folder && <span {...stylex.props(styles.folder)}>{folder}</span>}
       </span>
@@ -117,7 +117,7 @@ const styles = stylex.create({
   slot: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 16, justifyContent: "center" },
   mark: { display: "block", flex: "none", color: colors.muted },
   // The folder gives way first, then the name.
-  title: { display: "flex", flex: 1, minWidth: 0, gap: 8, whiteSpace: "nowrap" },
+  title: { userSelect: "text", display: "flex", flex: 1, minWidth: 0, gap: 8, whiteSpace: "nowrap" },
   name: { flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 },
   folder: { flex: "0 9999 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: colors.faint },
   actions: { display: "flex", flex: "none", alignItems: "center", gap: 2 },

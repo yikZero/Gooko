@@ -136,7 +136,6 @@ const styles = stylex.create({
     lineHeight: lineHeight.code,
     fontVariantNumeric: "tabular-nums",
     textAlign: "right",
-    userSelect: "none",
     overflow: "hidden",
   },
   input: {
@@ -161,6 +160,5 @@ const styles = stylex.create({
     tabSize: 2,
     whiteSpace: "pre",
     overflow: "auto",
-    scrollbarWidth: "thin",
   },
 });

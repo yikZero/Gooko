@@ -37,6 +37,9 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - Enter and exit: `away(s)` from `floating.tsx` is true while starting or ending; pair it with
   `floatingStyles.away`. Popups use `floatingStyles.surface`, rows `floatingStyles.row`, and `<Glide />` as the
   list's first child for the highlight that glides between rows.
+- A cut text ("…") needs nothing for its tip: `FullText` finds it. A path drawn in two parts says itself whole in
+  `data-full-text`; a `Tooltip` puts the cut text of its trigger above what it says. Words in the title bar go in
+  `HeaderText`: macOS gives a part that drags the window no hover.
 - A closed Select keeps its listbox in the DOM: check visibility (`el.checkVisibility()`, not `[inert]`/`[hidden]`)
   before treating one as open. `modalIsOpen()` (`components/focusTrap.ts`) says whether a modal dialog is up.
 
@@ -70,6 +73,9 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - Text takes `fontSize.x` with `lineHeight.x`, a control's height comes from `controlHeight`. Lists in a card are `Card flush`
   with `CardRow`; a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
 - Borders use longhands (`borderWidth`, `borderStyle`, `borderColor`; enforced by `scripts/guard.mjs`).
+- Nothing in the window can be selected unless it says so. New text a person may want to copy (an error above all, a path, an
+  id, a server's own words) takes `sharedStyles.selectable`, or one of the parts that have it: `docs/design-system.md` §8. No
+  `userSelect: "none"` on a control, a row or a label.
 - Never `cursor: "pointer"`: `@layer cursor` in `base.css` follows the person's setting.
 - Transitions name their properties and stay on `transform`, `opacity` and colors; no `all`, `box-shadow`, `width`
   or `height`. Durations from `motion` in the tokens; reduced motion is handled by `base.css`.

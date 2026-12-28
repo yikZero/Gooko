@@ -27,9 +27,7 @@ export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote /** No
       <span {...stylex.props(styles.icon)} aria-hidden="true">
         <Icon icon={IconTextQuote} />
       </span>
-      <span {...stylex.props(styles.text)} title={quote.text}>
-        {quote.text}
-      </span>
+      <span {...stylex.props(styles.text)}>{quote.text}</span>
       {onRemove && <IconButton icon={IconCrossMedium} label={t("composer.removeQuote")} size="sm" iconSize={12} xstyle={styles.remove} onClick={onRemove} />}
     </div>
   );

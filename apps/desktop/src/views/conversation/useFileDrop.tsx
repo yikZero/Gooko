@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, useEffect, useState } from "react";
 import { mediaStyles } from "@/components/media.styles";
 import { IconArrowUpWall } from "@/icons/central";
+import { ownFileDragged } from "../../files/ownDrag.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -28,7 +29,7 @@ export function useFileDrop(canAttach: boolean, onFiles: (files: FileList) => vo
     };
   }, [dragActive]);
 
-  const hasFiles = (e: DragEvent) => canAttach && Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const hasFiles = (e: DragEvent) => canAttach && !ownFileDragged() && Array.from(e.dataTransfer?.types ?? []).includes("Files");
   const handlers = {
     onDragEnter: (e: DragEvent) => {
       if (!hasFiles(e)) return;

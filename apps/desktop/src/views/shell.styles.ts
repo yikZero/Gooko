@@ -18,7 +18,6 @@ export const shellStyles = stylex.create({
     transitionTimingFunction: layout.ease,
   },
   shellResizing: {
-    userSelect: "none",
     cursor: "col-resize",
   },
   /** The columns are where the pointer is; only folding and opening glide. */

@@ -150,7 +150,8 @@ function List() {
             {t.type === "error" ? <Icon icon={IconExclamationTriangle} /> : <Icon icon={IconCheckmark1} />}
           </span>
         ) : null}
-        <div {...stylex.props(styles.text)}>
+        {/* The words of an error can be copied: a drag over them selects, and does not swipe the toast away. */}
+        <div {...stylex.props(styles.text, t.type === "error" && styles.textError)} data-base-ui-swipe-ignore={t.type === "error" ? "" : undefined}>
           <Toast.Title className={sx(styles.title)} />
           <Toast.Description className={sx(styles.desc)} />
         </div>
@@ -185,7 +186,6 @@ const styles = stylex.create({
     color: colors.text,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
-    userSelect: "none",
     WebkitAppRegion: "no-drag",
     // Collapsed: the ones behind peek out over the front one, a little smaller.
     height: "var(--toast-frontmost-height, var(--toast-height))",
@@ -225,6 +225,7 @@ const styles = stylex.create({
   markOk: { color: colors.ok },
   markError: { color: colors.warn },
   text: { display: "grid", flex: 1, minWidth: 0 },
+  textError: { userSelect: "text" },
   title: { margin: 0, fontSize: "inherit", fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
   desc: { margin: 0, color: colors.text, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" },
   action: {

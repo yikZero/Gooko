@@ -58,6 +58,11 @@ export interface RemoteFileTarget {
 /** A file for Quick Look or an app: its path when the server is on this Mac, else where to copy it from. */
 export type FileTarget = { readonly path: string } | RemoteFileTarget;
 
+/** A file to drag out of the window: `path` is where the server has it, which is this Mac's own file only when it runs here. */
+export interface DraggedFile extends RemoteFileTarget {
+  readonly path?: string;
+}
+
 /** How far a transfer is; `total` is unknown for a file of unknown size. */
 export interface FileProgress {
   readonly job: string;
@@ -129,6 +134,11 @@ export interface DesktopBridge {
   openFileInApp?(target: FileTarget, app: string): Promise<boolean>;
   /** Shows a file in macOS Quick Look; false where there is none, or for a kind it cannot draw. */
   quickLook?(target: FileTarget): Promise<boolean>;
+  /**
+   * Drags the file out of the window from where the pointer is, for the Finder or another app to take: this Mac's own
+   * file, else a copy, once that is here. False when there is none to give; undefined when `stopFileTransfer` came first.
+   */
+  dragFile?(file: DraggedFile): Promise<boolean | undefined>;
   /** Opens a copy of the file in the default app; only formats that are safe to open (safe-preview-exts.json). */
   openMediaInApp?(target: RemoteFileTarget): Promise<boolean>;
   /** Asks where to save the file and saves it there; the name it got, or undefined when the person cancelled. */
@@ -230,6 +240,7 @@ export interface IpcInvokeMap {
   "gooko:fileApps": Asks<"fileApps">;
   "gooko:openFileInApp": Asks<"openFileInApp">;
   "gooko:quickLook": Asks<"quickLook">;
+  "gooko:dragFile": Asks<"dragFile">;
   "gooko:openThirdPartyNotices": Asks<"openThirdPartyNotices">;
   "gooko:readPairingClipboard": Asks<"readPairingClipboard">;
   "gooko:send": Asks<"send">;

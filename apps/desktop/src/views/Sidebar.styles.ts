@@ -35,6 +35,11 @@ export const styles = stylex.create({
       pointerEvents: "none",
     },
   },
+  // Behind another window, the row one is on steps back, as the system's own sidebars do.
+  sideBehind: {
+    "--gooko-select": "var(--gooko-select-behind)",
+    "--gooko-nav-assistant-select": "var(--gooko-nav-assistant-select-behind)",
+  },
   // Folding slides the page over the sidebar: what is in it keeps its width and its place.
   clip: { "--gooko-side-w": "inherit", flex: 1, display: "flex", minWidth: 0, minHeight: 0, overflow: "hidden" },
   content: {
@@ -152,7 +157,6 @@ export const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 2,
-    scrollbarWidth: "thin",
   },
   mainPane: {
     flex: 1,
@@ -174,7 +178,6 @@ export const styles = stylex.create({
     paddingRight: 10,
     paddingBottom: 12,
     paddingLeft: 10,
-    scrollbarWidth: "thin",
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: "transparent",

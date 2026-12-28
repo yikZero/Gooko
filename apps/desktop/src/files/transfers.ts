@@ -44,3 +44,16 @@ export async function transfer<T>(
     notice?.close();
   }
 }
+
+/** Runs it and says how it went; `quiet` when what was clicked shows a success itself. */
+export async function tried(action: () => Promise<string | boolean>, failed: string, quiet = false): Promise<boolean> {
+  try {
+    const done = await action();
+    if (done === false) toast.error(failed);
+    else if (typeof done === "string" && !quiet) toast.success(done);
+    return done !== false;
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}

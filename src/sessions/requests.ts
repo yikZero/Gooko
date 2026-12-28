@@ -69,6 +69,7 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       const title = safeSlice(need("title").replace(/\s+/g, " ").trim(), 0, 80);
       if (!title) throw clientError("The name cannot be empty", "名字不能为空");
       ctx.tasks.update(row.id, { title });
+      ctx.tasks.show(client.userId);
       ctx.host.listChanged();
       return {};
     },

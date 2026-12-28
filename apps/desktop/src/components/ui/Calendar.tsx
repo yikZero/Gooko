@@ -193,7 +193,6 @@ const styles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.ink,
-    userSelect: "none",
   },
   head: { display: "flex", flex: "none", alignItems: "center", gap: 2 },
   title: {

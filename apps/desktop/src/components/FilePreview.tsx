@@ -81,9 +81,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
       closeLabel={t("common.close")}
       footer={
         <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(sharedStyles.mono, styles.path)} title={where}>
-            {where}
-          </span>
+          <span {...stylex.props(sharedStyles.mono, styles.path)}>{where}</span>
           {source.path && <CopyButton value={source.path} label={t("media.copyPath")} />}
           <div {...stylex.props(styles.actions)}>
             {openItems.length > 0 && (
@@ -238,6 +236,7 @@ const styles = stylex.create({
     objectFit: "contain",
   },
   tableBox: {
+    userSelect: "text",
     maxHeight: "60vh",
     overflow: "auto",
     // A border, not an inset shadow: the heading row has its own background and would cover a shadow.

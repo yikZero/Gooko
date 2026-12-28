@@ -37,7 +37,7 @@ export function HoverCard({
 }: HoverCardProps) {
   return (
     <PreviewCard.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
-      <PreviewCard.Trigger render={children} delay={openDelay} closeDelay={closeDelay} />
+      <PreviewCard.Trigger render={children} delay={openDelay} closeDelay={closeDelay} data-tip="" />
       <PreviewCard.Portal>
         <PreviewCard.Positioner side={side} align={align} sideOffset={offset} collisionPadding={8} className={sx(floatingStyles.positioner)}>
           <PreviewCard.Popup
@@ -54,6 +54,7 @@ export function HoverCard({
 
 const styles = stylex.create({
   card: {
+    userSelect: "text",
     display: "block",
     width: "max-content",
     maxWidth: "min(360px, calc(100vw - 16px))",

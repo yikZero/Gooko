@@ -53,7 +53,6 @@ export const floatingStyles = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     overscrollBehavior: "contain",
-    scrollbarWidth: "thin",
     outline: "none",
   },
   item: {
@@ -68,7 +67,6 @@ export const floatingStyles = stylex.create({
     borderRadius: 8,
     color: colors.ink,
     whiteSpace: "nowrap",
-    userSelect: "none",
     outline: "none",
   },
   itemRich: { minHeight: 44, paddingBlock: 6 },

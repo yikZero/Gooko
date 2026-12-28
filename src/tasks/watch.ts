@@ -211,6 +211,14 @@ export class TaskWatch {
       store: store.tasks,
       facts: (id) => this.#factsOf(id),
       changed: () => this.later(),
+      // What the person did is done: that their apps were not told of it now must not fail it. The next look tells them.
+      show: (userId) => {
+        try {
+          this.show(userId);
+        } catch (error) {
+          console.error("sending tasks to the apps failed:", error);
+        }
+      },
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
         store.disableTaskSchedules(id);
@@ -226,7 +234,8 @@ export class TaskWatch {
     // a change like any other, not the baseline.
     // The tasks stopped on each person are counted with it, so the first change after a start is synced to their phone.
     for (const userId of this.tasks.owners()) {
-      const { tasks } = this.tasks.changes(userId);
+      const { tasks } = this.tasks.shown(userId);
+      this.tasks.transitions(userId, tasks);
       this.#blocked.set(userId, blockedIn(tasks));
       badge?.onTasksChanged(userId, yoursIn(tasks));
     }
@@ -369,6 +378,29 @@ export class TaskWatch {
     this.#timer.unref();
   }
 
+  /**
+   * Sends a person's apps their tasks and suggestions if a card changed: in every look, and at once after what they did
+   * themselves, which must not wait for one. It tells the apps only. What to notify of is for the look to say (`sync`):
+   * a session that stopped just now may not have left its note yet (`reported`).
+   */
+  show(userId: string): readonly TaskView[] {
+    const { changed, tasks } = this.tasks.shown(userId);
+    // The app icon counts the tasks stopped on their person: a change in how many is synced to their phone.
+    const blocked = blockedIn(tasks);
+    const blockedBefore = this.#blocked.get(userId);
+    this.#blocked.set(userId, blocked);
+    if (blockedBefore !== undefined && blockedBefore !== blocked) this.#badge?.syncBadge(userId);
+    // Suggestions past their time go here too (`waiting` lets them go), so the hourly look takes them off the apps.
+    const suggestions = this.#store.suggestions.waiting(userId);
+    // What a card shows of each (not when it was written: two writes can share a millisecond).
+    const suggested = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
+    const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== suggested;
+    this.#suggested.set(userId, suggested);
+    if (changed) this.#badge?.onTasksChanged(userId, yoursIn(tasks));
+    if (changed || suggestionsChanged) this.#tell(userId, tasks, suggestions);
+    return tasks;
+  }
+
   /** The server is stopping: no more looks (the database may be closed by the time one would run). */
   stop(): void {
     this.#stopped = true;
@@ -422,28 +454,16 @@ export class TaskWatch {
         }
       }
       const woke = this.#settleParks(userId);
-      const seen = this.tasks.changes(userId);
-      // The app icon counts the tasks stopped on their person: a change in how many is synced to their phone.
-      const blocked = blockedIn(seen.tasks);
-      const blockedBefore = this.#blocked.get(userId);
-      this.#blocked.set(userId, blocked);
-      if (blockedBefore !== undefined && blockedBefore !== blocked) this.#badge?.syncBadge(userId);
-      // Suggestions past their time go here too (`waiting` lets them go), so the hourly look takes them off the apps.
-      const suggestions = this.#store.suggestions.waiting(userId);
-      // What a card shows of each (not when it was written: two writes can share a millisecond).
-      const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
-      const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
-      this.#suggested.set(userId, shown);
-      if (seen.changed) this.#badge?.onTasksChanged(userId, yoursIn(seen.tasks));
-      if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
+      const tasks = this.show(userId);
+      const moved = this.tasks.transitions(userId, tasks);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
-      const again = seen.tasks
+      const again = tasks
         .filter((task) => this.#ranSince.has(task.id) && !this.#host.isRunning(task.id))
-        .filter((task) => !seen.transitions.some((t) => t.task.id === task.id))
+        .filter((task) => !moved.some((t) => t.task.id === task.id))
         .map((task): TaskTransition => ({ task, from: { attention: "running", reason: "running" } }));
-      for (const task of seen.tasks) if (!this.#host.isRunning(task.id)) this.#ranSince.delete(task.id);
-      for (const transition of [...seen.transitions, ...again]) {
+      for (const task of tasks) if (!this.#host.isRunning(task.id)) this.#ranSince.delete(task.id);
+      for (const transition of [...moved, ...again]) {
         // Set aside until a time that came while its session runs: told once it stops, when its park is ended; and
         // one whose park just ended is told that way (below), once.
         if (transition.task.parkedAt || woke.some((task) => task.id === transition.task.id)) continue;

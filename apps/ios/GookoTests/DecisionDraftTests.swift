@@ -48,6 +48,15 @@ struct DecisionDraftTests {
         #expect(draft.answer(to: noted) == .choice(text: "neither"))
     }
 
+    @Test("Answers whose confirmation was lost are not said to be unsent: they may have arrived")
+    func failures() {
+        let unconfirmed = DecisionDraft.failure(of: .unknown("Disconnected"))
+        #expect(unconfirmed == L10n.t("decision.unconfirmed"))
+        #expect(DecisionDraft.failure(of: .notSent("offline")) == L10n.t("decision.submitFailed", "offline"))
+        #expect(DecisionDraft.failure(of: .accepted) == nil)
+        #expect(DecisionDraft.failure(of: .duplicate) == nil)
+    }
+
     @Test("Skipping takes the answer back, and answering takes the skip back")
     func skipping() {
         var draft = DecisionDraft(callId: "call-1")

@@ -77,7 +77,6 @@ const styles = stylex.create({
     color: { default: "inherit", ":hover": colors.ink },
     font: "inherit",
     whiteSpace: "nowrap",
-    userSelect: "none",
     transform: { default: null, ":active": "scale(0.96)" },
     transitionProperty: "color, background-color, transform",
     transitionDuration: `${motion.fast}, ${motion.fast}, ${motion.base}`,

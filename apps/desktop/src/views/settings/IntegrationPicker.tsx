@@ -228,7 +228,6 @@ const styles = stylex.create({
     borderRightWidth: 0.5,
     borderRightStyle: "solid",
     borderRightColor: colors.line,
-    scrollbarWidth: "thin",
   },
   groupLabel: {
     paddingTop: 10,
@@ -248,7 +247,6 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     // Much fainter than the picked row: passing over a row picks nothing.
     backgroundColor: { default: "transparent", ":hover": `color-mix(in srgb, ${colors.strong} 2.5%, transparent)` },
-    userSelect: "none",
   },
   rowOn: { backgroundColor: { default: colors.select, ":hover": colors.select } },
   rowText: { display: "grid", flex: 1, minWidth: 0 },
@@ -283,7 +281,6 @@ const styles = stylex.create({
     overflowY: "auto",
     paddingInline: 32,
     textAlign: "center",
-    scrollbarWidth: "thin",
     "::before": { content: '""', flexGrow: 4, flexBasis: 16 },
     "::after": { content: '""', flexGrow: 5, flexBasis: 16 },
   },

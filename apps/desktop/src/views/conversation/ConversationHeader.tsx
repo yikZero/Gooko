@@ -1,7 +1,7 @@
 // Conversation top bar: title, project/branch breadcrumbs, live PR/changes pills, contextual next action, and open-in menu.
 
 import * as stylex from "@stylexjs/stylex";
-import { memo, type ReactNode, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, type Ref, useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -31,6 +31,7 @@ import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { useLocalPaused } from "../../localService.ts";
+import { HeaderText } from "../HeaderText.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
@@ -269,19 +270,6 @@ export const ConversationHeader = memo(function ConversationHeader({
   const tone = livePr?.tone ?? summaryPr?.tone;
 
   const pageTitleText = info?.title ?? title ?? "";
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const [titleTruncated, setTitleTruncated] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure title overflow when text or header chrome changes
-  useLayoutEffect(() => {
-    const el = titleRef.current;
-    if (!el) return;
-    const update = () => setTitleTruncated(el.scrollWidth > el.clientWidth + 1);
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [pageTitleText, collapsed, finished]);
 
   // Nothing while it runs: what comes next is known once it stops.
   const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
@@ -324,15 +312,7 @@ export const ConversationHeader = memo(function ConversationHeader({
           <HeaderReveal shown={collapsed}>
             {specialist ? <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} /> : <AssistantAvatar size={20} />}
           </HeaderReveal>
-          <Tooltip content={specialist?.description} side="bottom">
-            {/* A part that drags the window gets no hover. */}
-            <h1
-              {...stylex.props(shellStyles.pageTitleHeading, Boolean(specialist?.description) && shellStyles.noDrag)}
-              aria-description={specialist?.description}
-            >
-              {assistantName}
-            </h1>
-          </Tooltip>
+          <HeaderText heading text={assistantName} tip={specialist?.description} xstyle={shellStyles.pageTitleHeading} />
         </div>
         <div {...stylex.props(shellStyles.pageActions)}>
           {info && <HeaderJobsPill key={info.id} client={client} conversationId={info.id} count={info.runningJobs ?? 0} pendingCount={info.pendingJobs ?? 0} />}
@@ -359,19 +339,13 @@ export const ConversationHeader = memo(function ConversationHeader({
       <div {...stylex.props(shellStyles.pageTitle)}>
         {projectTitle && info && (
           <HeaderReveal words shown={collapsed || readOnly || finished}>
-            <span {...stylex.props(pillStyles.projectCrumb)} title={projectTitle}>
-              {projectTitle}
-            </span>
+            <HeaderText text={projectTitle} xstyle={pillStyles.projectCrumb} />
             <span {...stylex.props(pillStyles.projectSlash)} aria-hidden="true">
               /
             </span>
           </HeaderReveal>
         )}
-        <Tooltip content={pageTitleText} side="bottom" align="start" disabled={!titleTruncated}>
-          <h1 ref={titleRef} {...stylex.props(shellStyles.pageTitleHeading, pillStyles.titleText)}>
-            {pageTitleText}
-          </h1>
-        </Tooltip>
+        <HeaderText heading text={pageTitleText} xstyle={[shellStyles.pageTitleHeading, pillStyles.titleText]} />
         {finished && (
           <Badge size="sm" tone="neutral">
             {t("tasks.reason.done")}

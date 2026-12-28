@@ -113,7 +113,7 @@ export function SkillEditorDialog({
       closeOnBackdrop={!changed}
       onOpenChange={(open) => !open && !saving && onClose()}
       title={readOnly ? t("skills.viewTitle", { name }) : skill ? t("skills.editTitle") : t("skills.addTitle")}
-      description={skill ? shortHome(skill.filePath) : t("skills.dialogSub")}
+      description={skill ? <span {...stylex.props(sharedStyles.selectable)}>{shortHome(skill.filePath)}</span> : t("skills.dialogSub")}
       size="lg"
       closeLabel={t("common.close")}
       footer={

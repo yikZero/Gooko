@@ -118,7 +118,6 @@ const styles = stylex.create({
     textAlign: "center",
     color: colors.text,
     borderRadius: radii.md,
-    userSelect: "none",
   },
   // Concentric outer selection ring separated by a 2px gap so dark/split corners never show a border anti-alias fringe.
   frame: {

@@ -121,7 +121,6 @@ export const styles = stylex.create({
     overflowY: "auto",
     paddingBlock: 6,
     paddingInline: 6,
-    scrollbarWidth: "thin",
   },
   emptyWrap: {
     paddingBlock: 32,

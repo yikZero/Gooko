@@ -24,7 +24,6 @@ export const settingsStyles = stylex.create({
     // The frame around a whole page, wider than the steps go.
     paddingBottom: { default: 64, [MOBILE]: 48 },
     paddingInline: { default: 36, [MOBILE]: 20 },
-    scrollbarWidth: "thin",
   },
   inner: {
     width: "100%",
@@ -141,6 +140,7 @@ export const settingsStyles = stylex.create({
   /** Something switched off: its name as quiet as what stands under it, and still readable. */
   labelTitleOff: { color: colors.muted },
   labelVersion: {
+    userSelect: "text",
     fontWeight: 400,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
@@ -319,6 +319,7 @@ export const settingsStyles = stylex.create({
     minWidth: 0,
   },
   monoVal: {
+    userSelect: "text",
     fontFamily: typography.mono,
     fontSize: fontSize.code,
     lineHeight: lineHeight.code,
@@ -348,6 +349,7 @@ export const settingsStyles = stylex.create({
     color: colors.faint,
   },
   errorText: {
+    userSelect: "text",
     color: colors.ink,
   },
   mutedVal: {

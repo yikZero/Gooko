@@ -30,6 +30,10 @@
   --gooko-chip-hover: light-dark(color-mix(in srgb, var(--gooko-tone) 6%, transparent), color-mix(in srgb, var(--gooko-tone) 9%, transparent));
   --gooko-hover: light-dark(color-mix(in srgb, var(--gooko-tone) 3.5%, transparent), color-mix(in srgb, var(--gooko-tone) 5%, transparent));
   --gooko-select: light-dark(color-mix(in srgb, var(--gooko-tone) 5.5%, transparent), color-mix(in srgb, var(--gooko-tone) 8%, transparent));
+  /* Behind selected words: the tone too, not the system's blue. */
+  --gooko-selection: light-dark(color-mix(in srgb, var(--gooko-tone) 14%, transparent), color-mix(in srgb, var(--gooko-tone) 24%, transparent));
+  /* The same row while the window is not in front (views/Sidebar.tsx). */
+  --gooko-select-behind: light-dark(color-mix(in srgb, var(--gooko-tone) 2.5%, transparent), color-mix(in srgb, var(--gooko-tone) 4%, transparent));
   --gooko-accent: light-dark(#18181b, #f4f4f5);
   --gooko-accent-soft: light-dark(color-mix(in srgb, var(--gooko-accent) 8%, transparent), color-mix(in srgb, var(--gooko-accent) 14%, transparent));
   --gooko-link: light-dark(#2f62c0, #7fb0f5);
@@ -70,6 +74,10 @@
   --gooko-nav-assistant-select: light-dark(
     color-mix(in srgb, var(--gooko-tone) 5.5%, var(--gooko-page)),
     color-mix(in srgb, var(--gooko-tone) 8%, var(--gooko-page))
+  );
+  --gooko-nav-assistant-select-behind: light-dark(
+    color-mix(in srgb, var(--gooko-tone) 2.5%, var(--gooko-page)),
+    color-mix(in srgb, var(--gooko-tone) 4%, var(--gooko-page))
   );
   /* The ground of first-run setup's picture, with Gooko's own green and a cool blue, faint: the one tinted ground in the
      app. In the dark theme it is a step lighter than the page beside it, so that what stands on it has an edge, and its
@@ -127,7 +135,6 @@
   --gooko-switch-off-hover: light-dark(color-mix(in srgb, var(--gooko-tone) 18%, transparent), color-mix(in srgb, var(--gooko-tone) 22%, transparent));
   --gooko-knob: #ffffff;
   --gooko-scroll-thumb: color-mix(in srgb, var(--gooko-tone) 20%, transparent);
-  --gooko-scroll-thumb-hover: color-mix(in srgb, var(--gooko-tone) 34%, transparent);
   --gooko-control-shadow: 0 0 0 0.5px var(--gooko-line), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --gooko-control-shadow-hover: 0 0 0 0.5px var(--gooko-line-strong), 0 1px 1px -1px rgba(0, 0, 0, 0.12), 0 1px 3px 0 rgba(0, 0, 0, 0.07);
   --gooko-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--gooko-line);

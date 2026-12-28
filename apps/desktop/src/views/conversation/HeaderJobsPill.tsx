@@ -35,6 +35,7 @@ const styles = stylex.create({
     animationIterationCount: "infinite",
   },
   popup: {
+    userSelect: "text",
     width: 348,
     maxWidth: "calc(100vw - 16px)",
     padding: 12,
@@ -214,9 +215,7 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
     <div {...stylex.props(styles.item)}>
       <div {...stylex.props(styles.itemTop)}>
         <Dot tone="idle" xstyle={running && styles.liveDot} />
-        <span {...stylex.props(styles.desc)} title={job.description}>
-          {job.description}
-        </span>
+        <span {...stylex.props(styles.desc)}>{job.description}</span>
         <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
         {running && (
           <button type="button" {...stylex.props(styles.stopBtn)} disabled={stop.isPending} onClick={() => stop.mutate()}>
@@ -224,14 +223,10 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
           </button>
         )}
       </div>
-      <div {...stylex.props(styles.cmd)} title={job.command}>
-        {job.command}
-      </div>
+      <div {...stylex.props(styles.cmd)}>{job.command}</div>
       {job.tail && <pre {...stylex.props(styles.tail)}>{job.tail}</pre>}
       <div {...stylex.props(styles.foot)}>
-        <span {...stylex.props(styles.logPath)} title={job.logPath}>
-          {job.logPath}
-        </span>
+        <span {...stylex.props(styles.logPath)}>{job.logPath}</span>
         <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
       </div>
     </div>

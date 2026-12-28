@@ -94,8 +94,6 @@ export interface ComposerProps {
   above?: ReactNode;
   /** Optional quiet control rendered on the left side of the composer bar right beside `+` (e.g. project actions). */
   leading?: ReactNode;
-  /** The last row, under the writing card. */
-  foot?: ReactNode;
   /** A line under the box (an error, what will happen). */
   note?: ReactNode;
   /** Direction the model picker opens (default "top" for bottom chat composers, "bottom" for hero start pages). */
@@ -151,7 +149,6 @@ export const Composer = memo(function Composer({
   stopping,
   above,
   leading,
-  foot,
   note,
   pickerSide = "top",
   embedded,
@@ -646,12 +643,7 @@ export const Composer = memo(function Composer({
   return (
     <div ref={rootRef} {...stylex.props(composerStyles.wrap, embedded ? composerStyles.wrapEmbedded : composerStyles.wrapFade)}>
       <div data-composer="" {...stylex.props(composerStyles.composer)}>
-        {(above || foot) && (
-          <div {...stylex.props(composerStyles.shelf)}>
-            {foot && <div {...stylex.props(composerStyles.foot)}>{foot}</div>}
-            {above}
-          </div>
-        )}
+        {above && <div {...stylex.props(composerStyles.shelf)}>{above}</div>}
         <div {...stylex.props(composerStyles.write)} onPointerDown={(e) => e.target === e.currentTarget && input.current?.focus()}>
           <ComposerQuote quote={editingQueueItem ? editingQueueItem.quote : draftQuote} onRemove={editingQueueItem ? undefined : removeQuote} />
           <ComposerAttachments

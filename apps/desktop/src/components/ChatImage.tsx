@@ -248,6 +248,7 @@ export const ChatImage = memo(function ChatImage({
         <button
           ref={btnRef}
           type="button"
+          {...actions.drag}
           {...stylex.props(styles.btn, !onOpen && styles.btnZoom, size && styles.btnCompact, size === "thumb" && styles.btnThumb)}
           data-tall={isTall || undefined}
           data-chat-image={onOpen ? undefined : (resolved.fullUrl ?? resolved.url)}
@@ -261,7 +262,6 @@ export const ChatImage = memo(function ChatImage({
             alt={caption}
             width={dims?.w}
             height={dims?.h}
-            draggable={false}
             {...stylex.props(
               styles.img,
               reserveBox && styles.imgBox(reserveBox.w, reserveBox.h),

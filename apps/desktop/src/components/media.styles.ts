@@ -63,6 +63,8 @@ export const mediaStyles = stylex.create({
   },
   /** A file named in text looks like any other link there (`.gooko-prose a`), with its mark before it. */
   fileLink: {
+    // Chromium takes the words of what can be dragged out of a selection, and out of what is copied.
+    userSelect: "text",
     color: {
       default: colors.link,
       ":hover": colors.linkHover,

@@ -1,4 +1,5 @@
-// A message sent from this window, drawn at the tail at once, so that a send never waits on the round trip to appear.
+// A message sent from this window, drawn at once where it will wait (at the tail when it starts a turn, among the queued
+// ones behind a turn that runs), so that a send never waits on the round trip to appear.
 // The host lists it before it answers (`HandoffMessage`), as it does one from any other device, so this window draws
 // its own only until the answer. The command's key says which message is which, all the way to its stored entry.
 // Pure helpers: the root tests import this file, so no `@/` alias here.
@@ -18,6 +19,8 @@ import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts"
 export interface SendingMessage {
   readonly key: string;
   readonly conversation: string;
+  /** Where it waits, as the host will say (`HandoffMessage.mode`); left out, it starts a turn. */
+  readonly mode?: HandoffMessage["mode"];
   readonly text: string;
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
@@ -32,9 +35,23 @@ export interface SendingMessage {
 
 export type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 
+/** Always the same one, so that what is drawn from it is not drawn again with each entry. */
+const NONE: readonly QueuedMessage[] = [];
+
+/** The commands in the queue or the conversation by now: what sent them is not on its way any more. */
+function arrivedKeys(entries: readonly ProjectedEntry[], queue: readonly QueuedMessage[]): Set<string> {
+  const keys = new Set(queue.map((item) => item.id));
+  for (const entry of entries) if ((entry.kind === "user" || entry.kind === "trigger") && entry.key) keys.add(entry.key);
+  return keys;
+}
+
+/** This window's messages to `conversation` that the host has not listed yet. */
+const unlisted = (local: readonly SendingMessage[], handoff: readonly HandoffMessage[], conversation: string): SendingMessage[] =>
+  local.filter((item) => item.conversation === conversation && !handoff.some((held) => held.key === item.key));
+
 /**
  * What waits at the tail, oldest first: the host's waiting messages that start a turn, then this window's the host has
- * not listed yet. Not one the host will queue, nor one that is in the queue or the conversation by now.
+ * not listed yet. Not one the host will queue (`queueingMessages`), nor one that is in the queue or the conversation by now.
  */
 export function outgoingMessages(
   local: readonly SendingMessage[],
@@ -43,17 +60,35 @@ export function outgoingMessages(
   entries: readonly ProjectedEntry[],
   queue: readonly QueuedMessage[],
 ): SendingMessage[] {
-  const mine = new Map(local.filter((item) => item.conversation === conversation).map((item) => [item.key, item]));
-  const host = handoff.flatMap((item): SendingMessage[] => {
-    const drawn = mine.get(item.key);
-    mine.delete(item.key);
-    return item.mode === "prompt" ? [drawn ?? { ...item, conversation }] : [];
-  });
-  const waiting = [...host, ...mine.values()];
+  // The row this window drew stays the same one once the host lists it.
+  const host = handoff
+    .filter((item) => item.mode === "prompt")
+    .map((item): SendingMessage => local.find((mine) => mine.key === item.key) ?? { ...item, conversation });
+  const waiting = [...host, ...unlisted(local, handoff, conversation).filter(({ mode = "prompt" }) => mode === "prompt")];
   if (waiting.length === 0) return waiting;
-  const there = new Set(queue.map((item) => item.id));
-  for (const entry of entries) if ((entry.kind === "user" || entry.kind === "trigger") && entry.key) there.add(entry.key);
+  const there = arrivedKeys(entries, queue);
   return waiting.filter((item) => !there.has(item.key));
+}
+
+/**
+ * What waits to be queued, as the queue shows it (the agent does not have it yet: nothing to edit), oldest first: what
+ * the host holds, then this window's it has not listed yet.
+ */
+export function queueingMessages(
+  local: readonly SendingMessage[],
+  handoff: readonly HandoffMessage[],
+  conversation: string,
+  entries: readonly ProjectedEntry[],
+  queue: readonly QueuedMessage[],
+): readonly QueuedMessage[] {
+  const host = handoff.flatMap(({ key: _key, mode, ...item }): QueuedMessage[] => (mode === "prompt" ? [] : [{ ...item, mode }]));
+  // A queue shows no times: the host's own comes with its list.
+  const mine = unlisted(local, handoff, conversation).flatMap(({ key, conversation: _here, mode = "prompt", ...item }): QueuedMessage[] =>
+    mode === "prompt" ? [] : [{ ...item, id: key, mode, createdAt: 0 }],
+  );
+  if (mine.length === 0) return host.length === 0 ? NONE : host;
+  const there = arrivedKeys(entries, queue);
+  return [...host, ...mine.filter((item) => !there.has(item.id))];
 }
 
 /** Builds a clean protocol v12 `user` `ProjectedEntry` for optimistic sending / pending steer bubbles. */

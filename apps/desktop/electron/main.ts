@@ -21,6 +21,9 @@ import {
   WebContentsView,
 } from "electron";
 import { createMainRuntime } from "./main-runtime.ts";
+import { hideRestingScrollBars } from "./scroll-bars.ts";
+
+hideRestingScrollBars(app, nativeTheme, systemPreferences);
 
 createMainRuntime({
   electron: {

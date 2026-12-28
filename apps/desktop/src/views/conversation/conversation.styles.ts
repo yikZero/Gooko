@@ -48,7 +48,6 @@ export const conversationStyles = stylex.create({
     flex: 1,
     minHeight: 0,
     overflowY: "auto",
-    scrollbarWidth: "thin",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -59,6 +58,7 @@ export const conversationStyles = stylex.create({
     paddingLeft: 24,
   },
   decisionDock: {
+    userSelect: "text",
     // Above the composer's top fade (Composer.styles.ts wrapFade), which otherwise washes out a docked card's lower edge.
     position: "relative",
     zIndex: 1,
@@ -76,6 +76,7 @@ export const conversationStyles = stylex.create({
     flexDirection: "column",
   },
   messages: {
+    userSelect: "text",
     flex: 1,
     minHeight: 0,
     // Its size is its column's, never its rows': without this, each letter typed in the composer lays out every row.
@@ -91,7 +92,6 @@ export const conversationStyles = stylex.create({
     // A block container: as a flex column, every streamed frame re-measured the whole list as a flex item
     // (layout time grew with the loaded history).
     display: "block",
-    scrollbarWidth: "thin",
   },
   messageList: {
     display: "block",
@@ -126,6 +126,7 @@ export const conversationStyles = stylex.create({
     gap: 8,
   },
   chatEmptyState: {
+    userSelect: "none",
     margin: "auto",
   },
 
@@ -726,7 +727,6 @@ export const conversationStyles = stylex.create({
     paddingBlock: 12,
     paddingInline: 12,
     borderRadius: radii.lg,
-    scrollbarWidth: "thin",
   },
   askPreview: {
     display: "flex",
@@ -948,7 +948,6 @@ export const conversationStyles = stylex.create({
     overflowY: "auto",
     paddingBlock: 10,
     paddingInline: 12,
-    scrollbarWidth: "thin",
   },
   receiptPreviewProse: {
     fontSize: fontSize.body,

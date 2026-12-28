@@ -34,6 +34,7 @@ import { isRunConversation } from "../../navigation.ts";
 import { type Failure, failureOf } from "../../requestError.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
+import { composerStyles } from "../Composer.styles.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
@@ -45,7 +46,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { outgoingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
 
@@ -53,12 +54,6 @@ const EMPTY_QUEUE: readonly QueuedMessage[] = [];
 const EMPTY_HANDOFF: readonly HandoffMessage[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
-
-/** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
-const waitingItem = ({ key: _key, mode, ...item }: HandoffMessage): QueuedMessage => ({
-  ...item,
-  mode: mode === "steer" ? "steer" : "follow_up",
-});
 
 /** Sends whose answer was lost, per conversation: resending the same text reuses the key, so it never runs twice. */
 const lostSends = new Map<string, { text: string; key: string }>();
@@ -158,12 +153,13 @@ export function ConversationChatColumn({
   // shows only while something waits on it, and so does Stop.
   const longTerm = info?.kind ? info.kind === "main" || info.kind === "assistant" : isLongTermId(id);
   const stoppable = !readOnly && (handoff.length > 0 || (Boolean(view.state.compacting) && !longTerm));
-  const handoffSteers = useMemo(() => handoff.filter((item) => item.mode === "steer").map(waitingItem), [handoff]);
-  const handoffFollowUps = useMemo(() => handoff.filter((item) => item.mode === "follow_up").map(waitingItem), [handoff]);
-  // On their way to the agent rather than in its queue: what is held here, and follow-ups being sent now.
+  // Sent from here or held by the host, and not in the agent's queue yet: each shows where it will be, as on its way.
+  const queueing = useMemo(() => queueingMessages(sendingAll, handoff, id, view.entries, queuedItems), [sendingAll, handoff, id, view.entries, queuedItems]);
+  const queueingFollowUps = useMemo(() => queueing.filter((item) => item.mode === "follow_up"), [queueing]);
+  // On their way to the agent rather than in its queue: those, and follow-ups being sent now.
   const waitingIds = useMemo(
-    () => (handoff.length + steeringIds.length === 0 ? NO_IDS : new Set([...handoff.map((item) => item.id), ...steeringIds])),
-    [handoff, steeringIds],
+    () => (queueing.length + steeringIds.length === 0 ? NO_IDS : new Set([...queueing.map((item) => item.id), ...steeringIds])),
+    [queueing, steeringIds],
   );
 
   useEffect(() => {
@@ -175,8 +171,11 @@ export function ConversationChatColumn({
   }, [editingQueueItem, queuedItems, t]);
 
   const pendingSteers = useMemo(
-    () => (readOnly ? [] : [...queuedItems.filter((item) => item.mode === "steer" || steeringIds.includes(item.id)), ...handoffSteers]),
-    [readOnly, queuedItems, steeringIds, handoffSteers],
+    () =>
+      readOnly
+        ? []
+        : [...queuedItems.filter((item) => item.mode === "steer" || steeringIds.includes(item.id)), ...queueing.filter((item) => item.mode === "steer")],
+    [readOnly, queuedItems, steeringIds, queueing],
   );
   const followUps = useMemo(() => {
     const rest = queuedItems.filter((item) => item.mode === "follow_up" && !steeringIds.includes(item.id));
@@ -316,10 +315,10 @@ export function ConversationChatColumn({
 
   const queueShelf = useMemo(
     () =>
-      followUps.length + handoffFollowUps.length > 0 ? (
+      followUps.length + queueingFollowUps.length > 0 ? (
         <QueueDock
           queue={followUps}
-          waiting={handoffFollowUps}
+          waiting={queueingFollowUps}
           waitingLabel={view.state.compacting ? t("queue.afterCompaction") : t("queue.sending")}
           editingId={editingQueueItem?.id}
           busyItemId={busyQueueId}
@@ -332,7 +331,7 @@ export function ConversationChatColumn({
       ) : null,
     [
       followUps,
-      handoffFollowUps,
+      queueingFollowUps,
       view.state.compacting,
       t,
       editingQueueItem?.id,
@@ -375,20 +374,12 @@ export function ConversationChatColumn({
   const blank = outgoing.length === 0 && view.unsent.length === 0 && !view.entries.some((e) => e.kind !== "hidden");
   const connectFirst = !hasModels && !readOnly && blank;
 
-  const sendStateRef = useRef({
-    running,
-    outgoingLen: outgoing.length,
-    handoffLen: handoff.length,
-    anchorHasNewer: view.anchorHasNewer,
-  });
+  /** A message sent now waits behind a turn or another message, rather than starting a turn. */
+  const waitsBehind = running || outgoing.length > 0 || handoff.length > 0;
+  const sendStateRef = useRef({ waitsBehind, anchorHasNewer: view.anchorHasNewer });
   useLayoutEffect(() => {
-    sendStateRef.current = {
-      running,
-      outgoingLen: outgoing.length,
-      handoffLen: handoff.length,
-      anchorHasNewer: view.anchorHasNewer,
-    };
-  }, [running, outgoing.length, handoff.length, view.anchorHasNewer]);
+    sendStateRef.current = { waitsBehind, anchorHasNewer: view.anchorHasNewer };
+  }, [waitsBehind, view.anchorHasNewer]);
 
   const sayNotSent = useCallback(
     ({ error, unsent }: Partial<Failure>) => setNotice({ error: error ? t("composer.notSentWhy", { error }) : t("composer.notSent"), unsent }),
@@ -400,14 +391,15 @@ export function ConversationChatColumn({
       const pending = lostSends.get(targetId);
       const retry = pending?.text === sig ? pending.key : undefined;
       const snap = sendStateRef.current;
-      // Drawn at once when it starts a turn here: not mid-turn or behind one still on its way (it queues: the host
-      // shows it in the queue), not a "/" command (it may never become a message), not a retry (the first attempt may
-      // already be there). While the conversation compacts it waits, drawn as waiting.
+      // Drawn at once, where the host will list it: at the tail when it starts a turn here, else with what waits behind
+      // the turn or the message that is there. Not a "/" command (it may never become a message), not a retry (the
+      // first attempt may already be there). While the conversation compacts it waits, drawn as waiting.
       const echo: SendingMessage | undefined =
-        how === "prompt" && !retry && !snap.running && snap.outgoingLen === 0 && snap.handoffLen === 0 && !snap.anchorHasNewer && !message.startsWith("/")
+        !retry && !message.startsWith("/") && (snap.waitsBehind || !snap.anchorHasNewer)
           ? {
               key: crypto.randomUUID(),
               conversation: targetId,
+              mode: !snap.waitsBehind ? "prompt" : how === "steer" ? "steer" : "follow_up",
               text: message,
               files,
               quote,
@@ -504,7 +496,7 @@ export function ConversationChatColumn({
       const targetId = id;
       const snap = sendStateRef.current;
       const echo: SendingMessage | undefined =
-        !snap.running && snap.outgoingLen === 0 && snap.handoffLen === 0 && !snap.anchorHasNewer
+        !snap.waitsBehind && !snap.anchorHasNewer
           ? {
               key: crypto.randomUUID(),
               conversation: targetId,
@@ -564,7 +556,7 @@ export function ConversationChatColumn({
         queueShelf
       ) : (
         <>
-          <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />
+          <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup xstyle={composerStyles.shelfRow} />
           {queueShelf}
         </>
       ),

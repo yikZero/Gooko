@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
@@ -22,6 +22,7 @@ import { useRetryOnReconnect } from "../../retryOnReconnect.ts";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { fileTone } from "./sessionInfo.ts";
+import { useReadAfter } from "./useReadAfter.ts";
 
 type DiffScope = "working" | "branch";
 
@@ -135,6 +136,8 @@ export interface SessionChangesTabProps {
   infoKnown: boolean;
   refreshTick: number;
   loading: boolean;
+  /** The session is being asked about: its answer moves `refreshTick`, and may move the scope. */
+  asking: boolean;
 }
 
 export const SessionChangesTab = memo(function SessionChangesTab({
@@ -148,6 +151,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   infoKnown,
   refreshTick,
   loading,
+  asking,
 }: SessionChangesTabProps) {
   const t = useT();
   // Worked out as it is drawn, not after: the panel is made anew for each conversation, and what it corrected in an
@@ -216,14 +220,10 @@ export const SessionChangesTab = memo(function SessionChangesTab({
     [client, conversationId, workspace, setup, queryClient, lastKey],
   );
 
-  // Fetch diff whenever Changes tab is visible (React <Activity> suspends this effect while hidden).
-  // Including `loading` ensures a failed initial sessions.get (refreshTick === 0) still triggers diff load once loading settles.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick triggers refresh after turns & manual refresh
-  useEffect(() => {
-    if (setup !== "ready") return;
-    if (loading) return;
-    loadDiff(diffScope, selectedFileRef.current);
-  }, [diffScope, setup, refreshTick, loading, loadDiff]);
+  // Whenever the tab is seen (React <Activity> suspends effects while it is hidden), and after each answer about the session.
+  useReadAfter(setup === "ready" ? `${diffScope} ${refreshTick}` : undefined, { asking, shown: activeDiff !== undefined, loading }, () =>
+    loadDiff(diffScope, selectedFileRef.current),
+  );
   useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
@@ -289,7 +289,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           xstyle={sessionStyles.changesEmpty}
           icon={IconExclamationTriangle}
           title={t("session.diffLoadFailed")}
-          text={diffError}
+          error={diffError}
           action={
             <Button size="sm" variant="secondary" onClick={() => loadDiff(diffScope, selectedFileRef.current)}>
               {t("session.refresh")}

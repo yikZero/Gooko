@@ -9,7 +9,7 @@ import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { formatMinutes } from "../apps/desktop/src/turnFolding.ts";
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
-import { folderMarked, NO_PROJECT_FOLDER, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
+import { folderMarked, heldPlace, NO_PROJECT_FOLDER, tasksByProject, withHeldPlace } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import {
   canPark,
   doneGroups,
@@ -70,6 +70,30 @@ test("inside a folder: what waits on you (stopped on you before your turn), new 
     tasksByProject(tasks, ["app"])[0]?.tasks.map((x) => x.id),
     ["blocked", "yours-new", "yours-old", "news", "run", "quiet"],
   );
+});
+
+test("a clicked task stays where it is while it is open, though reading it changes its place, and so does the next one clicked", () => {
+  const folders = (first: TaskAttention) =>
+    tasksByProject(
+      sent(
+        task(first, { id: "a", project: "app", updatedAt: 1 }),
+        task("news", { id: "b", project: "app", updatedAt: 0 }),
+        task("quiet", { id: "c", project: "app", updatedAt: 9 }),
+      ),
+      ["app"],
+    );
+  const shown = (of: ReturnType<typeof folders>, held: ReturnType<typeof heldPlace>) => withHeldPlace(of[0]?.tasks ?? [], held).map((x) => x.id);
+
+  const onA = heldPlace(folders("news"), "a", undefined);
+  assert.deepEqual(shown(folders("news"), onA), ["a", "b", "c"]);
+  // Read: the server puts it last.
+  assert.deepEqual(shown(folders("quiet"), undefined), ["b", "c", "a"]);
+  assert.deepEqual(shown(folders("quiet"), heldPlace(folders("quiet"), "a", onA)), ["a", "b", "c"]);
+  // "b" is clicked in second place and stays there; "a" goes to its own.
+  assert.deepEqual(shown(folders("quiet"), heldPlace(folders("quiet"), "b", onA)), ["c", "b", "a"]);
+  // Left for a page that is no task.
+  assert.equal(heldPlace(folders("quiet"), undefined, onA), undefined);
+  assert.equal(heldPlace(folders("quiet"), "main_u1", onA), undefined);
 });
 
 test("set-aside tasks are collected at the end of their folder, the newest first", () => {

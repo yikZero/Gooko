@@ -19,6 +19,8 @@ public struct ChatComposerBar: View {
     let isRunning: Bool
     /// Stop applies though no turn runs (a compaction, a message on its way): an empty composer offers Stop.
     let canStop: Bool
+    /// Stop was pressed and what it ends has not ended yet.
+    let isStopping: Bool
     let isConnected: Bool
     let isSending: Bool
     let editingQueueItem: QueuedMessage?
@@ -55,6 +57,7 @@ public struct ChatComposerBar: View {
         maxAttachments: Int,
         isRunning: Bool,
         canStop: Bool = false,
+        isStopping: Bool = false,
         isConnected: Bool,
         isSending: Bool,
         editingQueueItem: QueuedMessage? = nil,
@@ -82,6 +85,7 @@ public struct ChatComposerBar: View {
         self.maxAttachments = maxAttachments
         self.isRunning = isRunning
         self.canStop = canStop
+        self.isStopping = isStopping
         self.isConnected = isConnected
         self.isSending = isSending
         self.editingQueueItem = editingQueueItem
@@ -210,6 +214,7 @@ public struct ChatComposerBar: View {
         .animation(.snappy(duration: 0.2), value: canSend)
         .animation(.snappy(duration: 0.2), value: isRunning)
         .animation(.snappy(duration: 0.2), value: canStop)
+        .animation(.snappy(duration: 0.2), value: isStopping)
         .animation(.snappy(duration: 0.2), value: isBusy)
         .fullScreenCover(isPresented: $showCamera) {
             // Downsample and JPEG-encode once off the main actor instead of double-encoding a full-res shot.
@@ -320,6 +325,12 @@ public struct ChatComposerBar: View {
                 .accessibilityLabel(
                     hasSubmittableContent ? L10n.t("composer.saveEditA11y") : L10n.t("composer.clearDeleteA11y"))
             }
+        } else if isStopping && !hasSubmittableContent {
+            // Still a button, as on desktop: a second Stop takes back what was sent since, or tries again.
+            Button(action: onAbort) { busyAction }
+                .buttonStyle(.plain)
+                .disabled(!isConnected)
+                .accessibilityLabel(L10n.t("composer.stoppingA11y"))
         } else if (isRunning || (canStop && !isBusy)) && !hasSubmittableContent {
             Button(action: onAbort) {
                 roundAction("stop.fill", size: 12, enabled: isConnected)

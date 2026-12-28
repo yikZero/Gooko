@@ -24,6 +24,7 @@ import { cut } from "../../../../src/shared/message-format.ts";
 import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
+import { useFocused } from "../components/WindowFocusReporters.tsx";
 import { draftStore, useDraftRevision } from "../drafts.ts";
 import { connectionStatusKey, connectionTone } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -91,16 +92,14 @@ function AssistantRow({
       {avatar}
       <span {...stylex.props(styles.navLines)}>
         <span {...stylex.props(styles.navTop)}>
-          <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={name}>
-            {name}
-          </span>
+          <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)}>{name}</span>
           <span {...stylex.props(styles.navMeta, styles.navAssistantTime)}>
             <RelativeTime at={info.updatedAt} />
           </span>
         </span>
         {(text || info.mark) && (
           <span {...stylex.props(styles.navSecond)}>
-            <span {...stylex.props(styles.navSub)} title={draft ? `[${t("nav.draft")}] ${draft}` : text}>
+            <span {...stylex.props(styles.navSub)} data-full-text={text}>
               {draft && <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>}
               {text && cut(text, PREVIEW_CHARS)}
             </span>
@@ -366,7 +365,7 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     // Not while its edge is dragged: an inert edge would let go of the pointer, and it may still be dragged open again.
-    <aside {...stylex.props(styles.side)} inert={(sidebarCollapsed && !resizing) || undefined} aria-hidden={(sidebarCollapsed && !resizing) || undefined}>
+    <Side folded={sidebarCollapsed && !resizing}>
       <div {...stylex.props(styles.clip)}>
         <div {...stylex.props(styles.content)}>
           <div data-drag-region="" {...stylex.props(styles.head)} />
@@ -538,6 +537,16 @@ export const Sidebar = memo(function Sidebar({
           }
         }}
       />
-    </aside>
+    </Side>
   );
 });
+
+/** The sidebar's own box. Apart from its content, so that going to another window and back draws only this again. */
+function Side({ folded, children }: { folded: boolean; children: ReactNode }) {
+  const inFront = useFocused();
+  return (
+    <aside {...stylex.props(styles.side, !inFront && styles.sideBehind)} inert={folded || undefined} aria-hidden={folded || undefined}>
+      {children}
+    </aside>
+  );
+}

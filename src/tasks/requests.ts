@@ -164,6 +164,11 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
         "not_configured",
       );
   };
+  /** What the person did shows on all their devices at once: it goes out ahead of the answer. */
+  const shown = <T>(result: T): T => {
+    tasks.show(client.userId);
+    return result;
+  };
   return {
     "tasks.complete": ({ need }) => {
       // What it said stays, to be written in again (which opens it again); its folder is put away later
@@ -172,14 +177,14 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       const task = own(need("id"));
       if (ctx.host.isRunning(task.id) || ctx.store.conversation(task.id)?.status === "preparing")
         throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成", "conflict");
-      return { task: taskInfoOf(tasks.close(task.id, "person")) };
+      return shown({ task: taskInfoOf(tasks.close(task.id, "person")) });
     },
     "tasks.reopen": ({ need }) => {
       const { id } = own(need("id"));
       // Its folder was put away already: made again, as when it is written in. Refused, the task stays as it was.
       const refused = ctx.store.conversation(id)?.status === "archived" ? ctx.revive(id) : undefined;
       if (refused) throw clientError(refused.en, refused.zh);
-      return { task: taskInfoOf(tasks.reopen(id)) };
+      return shown({ task: taskInfoOf(tasks.reopen(id)) });
     },
     "tasks.history.list": ({ typed }) => {
       const limit = typed("limit", "number");
@@ -195,9 +200,9 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       // The apps do not offer it on one that is stopped on them: it stopped while they were choosing, and they have not seen why.
       if (task.status.attention === "blocked")
         throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错", "conflict");
-      return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
+      return shown({ task: taskInfoOf(tasks.park(task.id, until, str("note"))) });
     },
-    "tasks.unpark": ({ need }) => ({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),
+    "tasks.unpark": ({ need }) => shown({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),
     "suggestions.accept": async ({ need }) => {
       const id = need("id");
       waiting(id);
@@ -220,18 +225,18 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       });
       tasks.update(conversation, takenFrom(suggestion));
       ctx.store.suggestions.added(suggestion.id, conversation);
-      return { conversationId: conversation };
+      return shown({ conversationId: conversation });
     },
     "suggestions.dismiss": ({ str, need }) => {
       const suggestion = waiting(need("id"));
       const reason = str("reason");
       if (reason === undefined && suggestion.asked) {
         ctx.store.suggestions.dismiss(suggestion.id);
-        return { ok: true };
+        return shown({ ok: true });
       }
       if (reason !== "irrelevant" && reason !== "handled" && reason !== "later") throw invalidParams("reason must be irrelevant, handled or later");
       ctx.store.suggestions.dismiss(suggestion.id, reason satisfies DismissReason);
-      return { ok: true };
+      return shown({ ok: true });
     },
   };
 }

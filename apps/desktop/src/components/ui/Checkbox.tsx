@@ -145,6 +145,14 @@ const styles = stylex.create({
   labelCard: { fontWeight: 500 },
   desc: { fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted, overflowWrap: "anywhere" },
   // Under the label: the box (16) and the gap (10).
-  error: { margin: 0, marginInlineStart: 26, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.ink, overflowWrap: "anywhere" },
+  error: {
+    userSelect: "text",
+    margin: 0,
+    marginInlineStart: 26,
+    fontSize: fontSize.small,
+    lineHeight: lineHeight.small,
+    color: colors.ink,
+    overflowWrap: "anywhere",
+  },
   errorCard: { marginInlineStart: 2 },
 });

@@ -10,6 +10,7 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconKey1, IconTrashCan } from "@/icons/central";
+import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
@@ -75,7 +76,9 @@ export function ProjectSecretsSection({ client, projectId }: { client: GookoClie
       <section {...stylex.props(settingsStyles.card)} aria-label={t("project.secrets")}>
         {secretsQuery.isError || granted.length === 0 ? (
           <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.mutedVal)}>{secretsQuery.isError ? errorText(secretsQuery.error) : t("project.secretsEmpty")}</span>
+            <span {...stylex.props(settingsStyles.mutedVal, secretsQuery.isError && sharedStyles.selectable)}>
+              {secretsQuery.isError ? errorText(secretsQuery.error) : t("project.secretsEmpty")}
+            </span>
           </div>
         ) : (
           granted.map((secret, index) => (

@@ -8,8 +8,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
+import type { XStyle } from "@/components/ui/sx";
 import { IconBubble2 } from "@/icons/central";
-import { colors } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
@@ -19,8 +20,9 @@ import { reopenSetup } from "../views/setup/setupSteps.ts";
 import { useGookoIdentity } from "./GookoIdentity.tsx";
 
 const styles = stylex.create({
-  row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingBlock: 6, paddingInline: 12, minHeight: 32 },
-  text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: colors.text },
+  // The room around it is its place's to say (`xstyle`).
+  row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.ink },
 });
 
 /** Loaded (the server named a default) and empty. */
@@ -48,14 +50,24 @@ export function useConnectAccount(client: GookoClient, onOpenModels?: () => void
   return { owner, member: role !== undefined && !owner, skipped, busy, connect: !owner ? undefined : skipped ? () => void resume() : onOpenModels };
 }
 
-export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: GookoClient; onOpenModels?: () => void; resumeSetup?: boolean }) {
+export function NoModelNotice({
+  client,
+  onOpenModels,
+  resumeSetup,
+  xstyle,
+}: {
+  client: GookoClient;
+  onOpenModels?: () => void;
+  resumeSetup?: boolean;
+  xstyle?: XStyle;
+}) {
   const t = useT();
   const { owner, member, skipped, busy, connect } = useConnectAccount(client, onOpenModels);
   // Only a skipped model step has setup to go back to; a sign-in that stopped working later is fixed in Settings.
   const toSetup = Boolean(resumeSetup && skipped);
   const go = toSetup ? connect : owner ? onOpenModels : undefined;
   return (
-    <div role="status" {...stylex.props(styles.row)}>
+    <div role="status" {...stylex.props(styles.row, xstyle)}>
       <span {...stylex.props(styles.text)}>
         <Dot tone="wait" />
         {t(member ? "composer.noModelMember" : "composer.noModel")}

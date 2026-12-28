@@ -160,6 +160,7 @@ export const turnProcessStyles = stylex.create({
     color: colors.faint,
   },
   rowTime: {
+    userSelect: "none",
     flexShrink: 0,
     alignSelf: "center",
     marginLeft: 4,

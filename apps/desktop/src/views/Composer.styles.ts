@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, fontSize, layout, lineHeight, motion, overlay, radii, sendColors, shadows } from "@/theme/tokens.stylex";
+import { colors, controlHeight, fontSize, layout, lineHeight, motion, overlay, radii, sendColors, shadows } from "@/theme/tokens.stylex";
 
 // A send answered within a moment never shows the spinner: the arrow gives way to it only after that.
 const busyIn = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
@@ -39,15 +39,29 @@ export const composerStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
-  // What goes with the box (the queue, notes waiting, a new session's project and branch) sits on a quiet gray
-  // shelf: narrower than the card, behind its top edge, so the white card stays the one thing with a lift.
+  // What goes with the box (what waits to be sent, no account to answer with) sits on a quiet gray shelf: narrower than
+  // the card, behind its top edge, so the white card stays the one thing with a lift. Its rows (`shelfRow`) stand 6 px
+  // from its edges and from the card.
   shelf: {
     marginInline: 8,
-    marginBottom: -20,
-    paddingBottom: 20,
+    marginBottom: -10,
+    paddingTop: 6,
+    paddingBottom: 16,
+    paddingInline: 6,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     backgroundColor: colors.composerTray,
+  },
+  // Its words start 16 px into the shelf, as the card's own do from its edge; a 24 px button at its end has 4 px on
+  // every side.
+  shelfRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+    minHeight: controlHeight.lg,
+    paddingLeft: 10,
+    paddingRight: 4,
   },
   write: {
     position: "relative",
@@ -79,7 +93,6 @@ export const composerStyles = stylex.create({
     color: colors.ink,
     minHeight: 46,
     maxHeight: "40vh",
-    scrollbarWidth: "thin",
   },
   inputWrap: {
     position: "relative",
@@ -171,15 +184,6 @@ export const composerStyles = stylex.create({
     animationDuration: motion.fast,
     animationDelay: "500ms",
     animationFillMode: "both",
-  },
-  // 6px around 30px chips: the shelf shows 42px above the card.
-  foot: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingBlock: 6,
-    paddingInline: 6,
   },
   note: {
     paddingTop: 8,

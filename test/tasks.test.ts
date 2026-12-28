@@ -480,16 +480,20 @@ test("lists keep a finished task for three days; after that it is among the fini
 
 test("what changed since last looked at: the first look only takes stock; what the person did is theirs", () => {
   const { tasks, create, phase, at } = setup();
+  const look = () => {
+    const shown = tasks.shown("u1");
+    return { ...shown, transitions: tasks.transitions("u1", shown.tasks) };
+  };
   const task = create({ list: "main_u1", title: "查日志", id: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
-  let seen = tasks.changes("u1");
+  let seen = look();
   assert.deepEqual([seen.changed, seen.transitions.length, seen.tasks.length], [true, 0, 1]);
-  seen = tasks.changes("u1");
+  seen = look();
   assert.deepEqual([seen.changed, seen.transitions.length], [false, 0]);
 
   phase.set("s1", { phase: "idle" });
   tasks.turnEnded("s1", "看看结果");
-  seen = tasks.changes("u1");
+  seen = look();
   assert.equal(seen.changed, true);
   assert.deepEqual(
     seen.transitions.map((t) => [t.task.id, t.from, place(t.task), t.byPerson]),
@@ -497,24 +501,24 @@ test("what changed since last looked at: the first look only takes stock; what t
   );
   // Something a row shows changed, its place did not.
   tasks.turnEnded("s1", "看看新的结果");
-  seen = tasks.changes("u1");
+  seen = look();
   assert.deepEqual([seen.changed, seen.transitions.length], [true, 0]);
   // Set aside by its person, and taken back: changes of place, theirs.
   tasks.park(task.id, at() + DAY, "明天看");
-  seen = tasks.changes("u1");
+  seen = look();
   assert.deepEqual(
     seen.transitions.map((t) => [place(t.task), t.byPerson]),
     [["parked:parked", true]],
   );
   tasks.unpark(task.id);
-  seen = tasks.changes("u1");
+  seen = look();
   assert.deepEqual(
     seen.transitions.map((t) => [place(t.task), t.byPerson]),
     [["yours:todo", true]],
   );
   // A new task is a transition from nothing.
   const other = create({ list: "main_u1", title: "另一件" });
-  seen = tasks.changes("u1");
+  seen = look();
   assert.deepEqual(
     seen.transitions.map((t) => [t.task.id, t.from, place(t.task)]),
     [[other.id, undefined, "quiet:idle"]],

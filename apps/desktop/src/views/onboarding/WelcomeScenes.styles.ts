@@ -44,7 +44,6 @@ export const sceneStyles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.stage,
     backgroundImage: colors.stageWash,
-    userSelect: "none",
     // As the column beside it: a little above the middle.
     "::before": { content: '""', flexGrow: 4 },
     "::after": { content: '""', flexGrow: 5 },

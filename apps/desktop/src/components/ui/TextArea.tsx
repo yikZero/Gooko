@@ -181,7 +181,6 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
     resize: "none",
     overflowY: "auto",
-    scrollbarWidth: "thin",
     color: colors.ink,
   },
   // The corner button keeps clear of the text.

@@ -78,9 +78,7 @@ export function HostDirDialog({
       closeLabel={t("common.close")}
       footer={
         <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(sharedStyles.mono, styles.path)} title={activeListing?.path ?? currentPath}>
-            {activeListing?.path ?? currentPath}
-          </span>
+          <span {...stylex.props(sharedStyles.mono, styles.path)}>{activeListing?.path ?? currentPath}</span>
           {stack.length > 1 && (
             <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowCornerUpLeft} />} onClick={() => setStack((prev) => prev.slice(0, -1))}>
               {t("media.dirUp")}
@@ -136,6 +134,7 @@ const styles = stylex.create({
     paddingBlock: 32,
   },
   error: {
+    userSelect: "text",
     paddingBlock: 16,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
