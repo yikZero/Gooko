@@ -321,6 +321,28 @@ test("a session started from what waited takes it off, with where it came from; 
   store.close();
 });
 
+test("what of a call does not reach the task is said, so the assistant does not take it for written", async () => {
+  const { tasks, call, biscuit, session, store, watch } = setup("task-left-out");
+  const id = session(biscuit.id, { title: "询价" });
+  const noted = async (fields: Record<string, unknown>) => (await call<{ note?: string }>(biscuit, "update_task", { task: id, ...fields })).note ?? "";
+  assert.match(await noted({ needs_text: "Which of the two?" }), /needs_text/);
+  assert.match(await noted({ done_note: "Both offers compared." }), /done_note/);
+  assert.match(await noted({ resources: [{ name: "Offer", link: "notes/offer.md" }] }), /the link of "Offer"/);
+  assert.match(await noted({ ready_to_close: true, waiting_on: "Dana" }), /waiting_on .*ready_to_close was written/);
+  assert.notEqual(await noted({}), "");
+  // Everything of it stands there: nothing to say.
+  assert.equal(await noted({ needs_you: "input", needs_text: "Which of the two?", resources: [{ name: "Offer", link: "https://acme.example/offer" }] }), "");
+  assert.equal(await noted({ list: "biscuit" }), "");
+  // Finished: a mark on it would show nowhere, and nobody would come back to what it waits on.
+  tasks.close(id, "owner");
+  const finished = await noted({ waiting_on: "Dana" });
+  assert.match(finished, /finished/);
+  assert.doesNotMatch(finished, /says what it waits on/);
+  assert.equal(tasks.get(id)?.waitingOn, null);
+  watch.stop();
+  store.close();
+});
+
 test("the task tools: lists, marks, and closing only on the person's word", async () => {
   const { running, tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
   const own = session(main.id, { title: "续签 TLS 证书" });
@@ -353,7 +375,8 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
     ready_to_close: true,
     done_note: "好了",
   });
-  assert.deepEqual([both.task.attention, both.task.reason, both.note], ["yours", "ready", undefined]);
+  assert.deepEqual([both.task.attention, both.task.reason], ["yours", "ready"]);
+  assert.doesNotMatch(both.note ?? "", /save_schedule/, "nothing waits: no follow-up to set up");
 
   // Gooko sees every assistant's list, by the assistant's name; an assistant sees its own.
   type Listed = { tasks: { id: string; list?: string }[] };
