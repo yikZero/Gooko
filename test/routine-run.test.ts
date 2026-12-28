@@ -33,13 +33,13 @@ test("precheck output is fenced as data and cannot close its own fence", () => {
   assert.ok(message.endsWith("new orders\n</precheck-output>"));
 });
 
-test("time budget and report_routine_issue guidance are injected when timeoutMinutes is provided", () => {
+test("time budget and report_problem guidance are injected when timeoutMinutes is provided", () => {
   const message = routineRunMessage({ ...schedule, timeoutMinutes: 12 }, { startedAt: nine45, scheduledAt: nine45, manual: false });
   assert.match(message, /Time budget: 12 minutes\./);
-  assert.match(message, /report_routine_issue/);
+  assert.match(message, /report_problem/);
 });
 
-test("watch runs only direct temporary failures to report_routine_issue so they retry", () => {
+test("watch runs only direct temporary failures to report_problem so they retry", () => {
   const message = routineRunMessage({ ...schedule, kind: "watch", timeoutMinutes: 10 }, { startedAt: nine45, scheduledAt: nine45, manual: false });
   assert.match(message, /temporary failure/i);
   assert.match(message, /retries next time instead of ending/i);

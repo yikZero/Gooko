@@ -1,5 +1,5 @@
 // The inbox is a list: across projects, what waits on the
-// person now (waiting on you, new replies) under one line of what runs, then what waits to be started (what they asked
+// person now (waiting on you, finished, new replies) under one line of what runs, then what waits to be started (what they asked
 // to note, then suggestions); what is set aside; what is done, all of it. Open tasks are also in the sidebar, by project.
 import * as stylex from "@stylexjs/stylex";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -45,7 +45,11 @@ const DONE_HEADING = {
   month: "tasks.done.month",
   earlier: "tasks.done.earlier",
 } as const satisfies Record<DoneSpan, string>;
-const ZONE_HEADING = { waiting: "tasks.section.waiting", news: "tasks.section.news" } as const satisfies Record<WaitingZone, string>;
+const ZONE_HEADING = {
+  waiting: "tasks.section.waiting",
+  finished: "tasks.section.finished",
+  news: "tasks.section.news",
+} as const satisfies Record<WaitingZone, string>;
 
 export function TasksPage({
   client,
@@ -233,9 +237,9 @@ export function TasksPage({
       {running.length > 0 && (
         <section {...stylex.props(styles.running)}>
           <button type="button" aria-expanded={runningOpen} onClick={() => setRunningOpen((was) => !was)} {...stylex.props(styles.runningLine)}>
-            <FoldChevron open={runningOpen} xstyle={styles.chevron} />
             <span {...stylex.props(styles.runningCount)}>{t("tasks.runningCount", { count: running.length })}</span>
             {!runningOpen && <span {...stylex.props(styles.runningTitles)}>{running.map((task) => task.title).join(" · ")}</span>}
+            <FoldChevron open={runningOpen} down xstyle={styles.chevron} />
           </button>
           {runningOpen && rows(t("tasks.runningCount", { count: running.length }), running)}
         </section>
@@ -284,6 +288,7 @@ export function TasksPage({
           <SegmentedControl<TaskFilter>
             variant="underline"
             kind="tabs"
+            xstyle={styles.tabs}
             size="md"
             aria-label={t("nav.inbox")}
             value={filter}
@@ -355,6 +360,8 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: 10,
   },
+  // A tab keeps 2 px beside its words for the focus ring: out of the way, so the words line up with the title.
+  tabs: { width: "calc(100% + 2px)", marginInlineStart: -2 },
   // An empty page: more air than the scale has.
   empty: { marginTop: 48 },
   olderDone: { marginTop: 8, marginInlineStart: -8 },

@@ -22,6 +22,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let settled: Bool
     let answered: Bool
     let pendingNote: String?
+    let handedOn: ChatRow.HandedOn?
     let indicatorBelow: Bool
     let lead: String?
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.

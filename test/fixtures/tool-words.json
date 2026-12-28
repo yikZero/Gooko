@@ -179,11 +179,26 @@
       "name": "list_sessions",
       "args": {},
       "step": {
-        "verb": "listSessions",
-        "activity": "session"
+        "verb": "listTasks",
+        "activity": "task"
       },
-      "zh": ["正在查看任务列表", "查看任务列表"],
-      "en": ["Looking through tasks", "Looked through tasks"]
+      "zh": ["正在查看任务", "查看任务"],
+      "en": ["Listing tasks", "Listed tasks"]
+    },
+    {
+      "name": "get_task",
+      "args": {
+        "id": "s_1"
+      },
+      "step": {
+        "verb": "checkSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "task"
+      },
+      "zh": ["正在查看任务「Fix login flow」", "查看任务「Fix login flow」"],
+      "en": ["Checking task “Fix login flow”", "Checked task “Fix login flow”"]
     },
     {
       "name": "get_session_digest",
@@ -195,7 +210,7 @@
         "target": "s_1",
         "ref": "session",
         "quote": true,
-        "activity": "session"
+        "activity": "task"
       },
       "zh": ["正在查看任务「Fix login flow」", "查看任务「Fix login flow」"],
       "en": ["Checking task “Fix login flow”", "Checked task “Fix login flow”"]
@@ -210,10 +225,26 @@
         "target": "s_unknown",
         "ref": "session",
         "quote": true,
-        "activity": "session"
+        "activity": "task"
       },
       "zh": ["正在查看任务「s_unknown」", "查看任务「s_unknown」"],
       "en": ["Checking task “s_unknown”", "Checked task “s_unknown”"]
+    },
+    {
+      "name": "create_task",
+      "args": {
+        "project": "p_1",
+        "title": "Fix login flow",
+        "message": "…"
+      },
+      "step": {
+        "verb": "createSession",
+        "target": "Fix login flow",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在开始任务「Fix login flow」", "开始任务「Fix login flow」"],
+      "en": ["Starting task “Fix login flow”", "Started task “Fix login flow”"]
     },
     {
       "name": "create_session",
@@ -254,10 +285,26 @@
       "step": {
         "verb": "addWorktree",
         "target": "fix/login",
-        "activity": "generic"
+        "activity": "session"
       },
       "zh": ["正在添加 worktree fix/login", "添加 worktree fix/login"],
       "en": ["Adding worktree fix/login", "Added worktree fix/login"]
+    },
+    {
+      "name": "send_to_task",
+      "args": {
+        "id": "s_1",
+        "message": "Rebase onto main"
+      },
+      "step": {
+        "verb": "messageSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在发消息给任务「Fix login flow」", "发消息给任务「Fix login flow」"],
+      "en": ["Messaging task “Fix login flow”", "Messaged task “Fix login flow”"]
     },
     {
       "name": "send_to_session",
@@ -301,6 +348,21 @@
       "en": ["Listing assistants", "Listed assistants"]
     },
     {
+      "name": "get_assistant",
+      "args": {
+        "id": "biscuit"
+      },
+      "step": {
+        "verb": "checkAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在查看助手「Biscuit」", "查看助手「Biscuit」"],
+      "en": ["Checking assistant “Biscuit”", "Checked assistant “Biscuit”"]
+    },
+    {
       "name": "get_assistant_digest",
       "args": {
         "assistant": "biscuit"
@@ -314,6 +376,22 @@
       },
       "zh": ["正在查看助手「Biscuit」", "查看助手「Biscuit」"],
       "en": ["Checking assistant “Biscuit”", "Checked assistant “Biscuit”"]
+    },
+    {
+      "name": "send_to_assistant",
+      "args": {
+        "id": "biscuit",
+        "message": "hi"
+      },
+      "step": {
+        "verb": "messageAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在发消息给助手「Biscuit」", "发消息给助手「Biscuit」"],
+      "en": ["Messaging assistant “Biscuit”", "Messaged assistant “Biscuit”"]
     },
     {
       "name": "send_to_assistant",
@@ -413,6 +491,34 @@
       },
       "zh": ["正在查看定时任务", "查看定时任务"],
       "en": ["Listing scheduled tasks", "Listed scheduled tasks"]
+    },
+    {
+      "name": "list_schedules",
+      "args": {
+        "id": "daily"
+      },
+      "step": {
+        "verb": "checkRuns",
+        "target": "daily",
+        "ref": "routine",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在查看运行记录「每日巡检」", "查看运行记录「每日巡检」"],
+      "en": ["Checking runs “每日巡检”", "Checked runs “每日巡检”"]
+    },
+    {
+      "name": "list_schedules",
+      "args": {
+        "run": 12
+      },
+      "step": {
+        "verb": "checkRun",
+        "target": "#12",
+        "activity": "schedule"
+      },
+      "zh": ["正在查看运行记录 #12", "查看运行记录 #12"],
+      "en": ["Checking run #12", "Checked run #12"]
     },
     {
       "name": "save_schedule",
@@ -532,7 +638,7 @@
       "en": ["Starting background command pnpm build", "Started background command pnpm build"]
     },
     {
-      "name": "job_status",
+      "name": "list_jobs",
       "args": {
         "id": "job_1a2b3c4d"
       },
@@ -546,6 +652,19 @@
     },
     {
       "name": "job_status",
+      "args": {
+        "id": "job_1a2b3c4d"
+      },
+      "step": {
+        "verb": "checkJobs",
+        "target": "job_1a2b3c4d",
+        "activity": "generic"
+      },
+      "zh": ["正在查看后台命令 job_1a2b3c4d", "查看后台命令 job_1a2b3c4d"],
+      "en": ["Checking background commands job_1a2b3c4d", "Checked background commands job_1a2b3c4d"]
+    },
+    {
+      "name": "list_jobs",
       "args": {},
       "step": {
         "verb": "checkJobs",
@@ -555,7 +674,7 @@
       "en": ["Checking background commands", "Checked background commands"]
     },
     {
-      "name": "job_status",
+      "name": "list_jobs",
       "args": {
         "id": "job_1a2b3c4d",
         "wait_seconds": 240
@@ -590,7 +709,7 @@
         "target": "daily",
         "ref": "routine",
         "quote": true,
-        "activity": "generic"
+        "activity": "schedule"
       },
       "zh": ["正在查看运行记录「每日巡检」", "查看运行记录「每日巡检」"],
       "en": ["Checking runs “每日巡检”", "Checked runs “每日巡检”"]
@@ -603,10 +722,25 @@
       "step": {
         "verb": "checkRun",
         "target": "#12",
-        "activity": "generic"
+        "activity": "schedule"
       },
       "zh": ["正在查看运行记录 #12", "查看运行记录 #12"],
       "en": ["Checking run #12", "Checked run #12"]
+    },
+    {
+      "name": "notify_user",
+      "args": {
+        "title": "Build failed",
+        "body": "…"
+      },
+      "step": {
+        "verb": "notify",
+        "target": "Build failed",
+        "quote": true,
+        "activity": "notify"
+      },
+      "zh": ["正在通知你「Build failed」", "通知你「Build failed」"],
+      "en": ["Notifying you “Build failed”", "Notified you “Build failed”"]
     },
     {
       "name": "notify_owner",
@@ -683,6 +817,20 @@
     {
       "name": "get_project",
       "args": {
+        "id": "p_1"
+      },
+      "step": {
+        "verb": "checkProject",
+        "target": "p_1",
+        "ref": "project",
+        "activity": "config"
+      },
+      "zh": ["正在查看项目设置 Gooko", "查看项目设置 Gooko"],
+      "en": ["Checking project settings Gooko", "Checked project settings Gooko"]
+    },
+    {
+      "name": "get_project",
+      "args": {
         "project": "p_1"
       },
       "step": {
@@ -721,7 +869,7 @@
     {
       "name": "save_project",
       "args": {
-        "project": "p_1",
+        "id": "p_1",
         "title": "Gooko"
       },
       "step": {
@@ -737,6 +885,21 @@
       "name": "save_project",
       "args": {
         "project": "p_1",
+        "title": "Gooko"
+      },
+      "step": {
+        "verb": "saveProject",
+        "target": "Gooko",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在保存项目「Gooko」", "保存项目「Gooko」"],
+      "en": ["Saving project “Gooko”", "Saved project “Gooko”"]
+    },
+    {
+      "name": "save_project",
+      "args": {
+        "id": "p_1",
         "base": "main"
       },
       "step": {
@@ -861,11 +1024,21 @@
       "en": ["Requesting secret Example API Token", "Requested secret Example API Token"]
     },
     {
+      "name": "list_secrets",
+      "args": {},
+      "step": {
+        "verb": "listSecrets",
+        "activity": "generic"
+      },
+      "zh": ["正在查看可用密钥", "查看可用密钥"],
+      "en": ["Listing secrets", "Listed secrets"]
+    },
+    {
       "name": "list_available_secrets",
       "args": {},
       "step": {
         "verb": "listSecrets",
-        "activity": "browse"
+        "activity": "generic"
       },
       "zh": ["正在查看可用密钥", "查看可用密钥"],
       "en": ["Listing secrets", "Listed secrets"]
@@ -877,7 +1050,7 @@
       },
       "step": {
         "verb": "listMcp",
-        "activity": "browse"
+        "activity": "generic"
       },
       "zh": ["正在查看 MCP 连接", "查看 MCP 连接"],
       "en": ["Checking MCP connections", "Checked MCP connections"]
@@ -901,7 +1074,7 @@
       "args": {},
       "step": {
         "verb": "listReminders",
-        "activity": "browse"
+        "activity": "generic"
       },
       "zh": ["正在查看提醒事项", "查看提醒事项"],
       "en": ["Checking reminders", "Checked reminders"]

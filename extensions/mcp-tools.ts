@@ -1,8 +1,8 @@
 // Gooko's and assistants' tools for their person's own MCP servers (src/mcp/dialog.ts on the server): the layer
 // Settings writes too, so a server added in a conversation is the same as one added by hand, and the conversations
 // relaunch with it after their turn (no new conversation needed).
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 // What `{ secret, prefix }` means is said once, in save_mcp_server's description: this schema is repeated for every
@@ -13,7 +13,6 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
   return [
     defineTool({
       name: "list_mcp_servers",
-      label: "List MCP servers",
       description:
         "List your person's MCP servers: their own and the shared ones, where each points, which tools are hidden, which conversations may use it, and whether it is signed in. " +
         "Header and env values are never shown, only their names. Pass probe: true to also connect to each and report its state and tool count (slower).",
@@ -26,11 +25,10 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "save_mcp_server",
-      label: "Save MCP server",
       description:
         "Add or change one of your person's own MCP servers. It is the only way to: the mcp.json Pi reads is generated, never edit one by hand. " +
         "For an existing server, pass only what changes. " +
-        'Credentials never go in as text: a header, env value or OAuth client secret is { secret: NAME } (prefix: "Bearer " for a bearer header), NAME a saved secret your person allowed in this conversation (list_available_secrets); when it is not, call request_secret first (permanent), then this. ' +
+        'Credentials never go in as text: a header, env value or OAuth client secret is { secret: NAME } (prefix: "Bearer " for a bearer header), NAME a saved secret your person allowed in this conversation (list_secrets); when it is not, call request_secret first (permanent), then this. ' +
         "Hide tools that write or send (send, delete, update) unless your person wants them. " +
         "The server is usable after this turn, when your person's conversations relaunch with it: end your turn after saving. " +
         "Pass resume: true when the task at hand needs it: you are woken once it is usable (after the turn, or after its sign-in). " +
@@ -45,12 +43,24 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
         oauth: Type.Optional(
           Type.Object(
             {
-              clientId: Type.Optional(Type.String()),
-              clientSecret: Type.Optional(secretValue),
-              callbackPort: Type.Optional(Type.Number()),
-              callbackUrl: Type.Optional(Type.String()),
-              scope: Type.Optional(Type.String()),
-              clientRegistration: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("dcr"), Type.Literal("cimd")])),
+              client_id: Type.Optional(Type.String({ description: "The client's id, as registered with the server" })),
+              client_secret: Type.Optional(
+                Type.Union(
+                  [
+                    Type.String(),
+                    Type.Object({ secret: Type.String({ description: "Its name" }), prefix: Type.Optional(Type.String({ description: "Text before it" })) }),
+                  ],
+                  { description: "A saved secret" },
+                ),
+              ),
+              callback_port: Type.Optional(Type.Number({ description: "Local port of its redirect address" })),
+              callback_url: Type.Optional(Type.String({ description: "Its whole redirect address, when it is not on this port" })),
+              scope: Type.Optional(Type.String({ description: "Scopes to ask for, space-separated" })),
+              client_registration: Type.Optional(
+                Type.Union([Type.Literal("auto"), Type.Literal("dcr"), Type.Literal("cimd")], {
+                  description: "How the client is registered when no id is given (default auto)",
+                }),
+              ),
             },
             { description: "Only for a server that needs its own registered OAuth client; most need nothing here" },
           ),
@@ -63,8 +73,8 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
         ),
         hidden_tools: Type.Optional(Type.Array(Type.String(), { description: "Tools to hide (they stay hidden on later saves)" })),
         shown_tools: Type.Optional(Type.Array(Type.String(), { description: "Hidden tools to show again" })),
-        in_sessions: Type.Optional(Type.Boolean({ description: "Also usable in coding sessions" })),
-        in_routines: Type.Optional(Type.Boolean({ description: "Also usable in routines" })),
+        in_tasks: Type.Optional(Type.Boolean({ description: "Also usable in tasks' coding sessions" })),
+        in_schedules: Type.Optional(Type.Boolean({ description: "Also usable in routines" })),
         resume: Type.Optional(Type.Boolean({ description: "Wake me once the server is usable" })),
       }),
       async execute(_id, params) {

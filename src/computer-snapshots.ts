@@ -224,6 +224,22 @@ export class SnapshotTracker {
     return since === "latest" ? state.lastSnapshotId : since;
   }
 
+  /**
+   * The window a call with an old token means: the one it names, else the one the token was read in. `since` is the read
+   * the token is from, when that is the last one of the window: the agent has it, so what changed after it is enough.
+   */
+  staleWindow(
+    conversationId: string,
+    args: Readonly<Record<string, unknown>>,
+  ): { readonly pid: number; readonly window_id: number; readonly since?: string } | undefined {
+    const states = this.#matchingStates(conversationId, args.pid, args.window_id);
+    const read = states.find((state) => rowIn(state.lastSnapshotId, args.element_token) !== undefined);
+    const pid = Number(args.pid ?? read?.pidKey);
+    const window_id = Number(args.window_id ?? read?.windowKey);
+    if (!Number.isInteger(pid) || !Number.isInteger(window_id)) return undefined;
+    return { pid, window_id, ...(read?.lastSnapshotId && !read.needsFullRead ? { since: read.lastSnapshotId } : {}) };
+  }
+
   getScope(conversationId: string, pid: unknown, windowId: unknown): ReadScope {
     return this.#windows.get(this.#key(conversationId, pid, windowId))?.scope ?? {};
   }

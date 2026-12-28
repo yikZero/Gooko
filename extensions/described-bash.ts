@@ -3,6 +3,7 @@
 import { createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type MoveCall, MovedToBackground, type MoveOptions, movingBashOperations, runningTwin } from "./bash-to-background.ts";
+import { waitForRoom } from "./command-room.ts";
 import type { HostCall } from "./host.ts";
 
 interface Moving extends MoveOptions {
@@ -18,7 +19,8 @@ interface Moving extends MoveOptions {
  * run in order. With bash in it, the message's calls run one after another, in the order written.
  *
  * With `moving`, a command that takes long goes on in the background (extensions/bash-to-background.ts). A codemode
- * script's does not: the script needs its exit code.
+ * script's does not: the script needs its exit code. Either way a build or test run waits to start while the computer
+ * is overloaded (extensions/command-room.ts).
  */
 export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
   const bash = createBashToolDefinition(process.cwd());
@@ -67,16 +69,20 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
     }),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const { description, ...input } = params;
+      if (!moving) return bash.execute(toolCallId, input, signal, onUpdate, ctx);
       // Pi gives a call made by another tool the id `<calling id>/<n>`.
-      if (!moving || toolCallId.includes("/")) return bash.execute(toolCallId, input, signal, onUpdate, ctx);
-      const twin = runningTwin(moving.dir, input.command, ctx.cwd);
+      const nested = toolCallId.includes("/");
+      const twin = nested ? undefined : runningTwin(moving.dir, input.command, ctx.cwd);
       if (twin) {
         throw new Error(
           `Not started: this same command still runs in the background as ${twin}, and a message comes when it ends. To run it anew, stop_job ${twin} first.`,
         );
       }
+      const steered = () => steers > 0 && ctx.hasPendingMessages();
+      await waitForRoom(moving.host, input.command, { signal, steered, onUpdate });
+      if (nested) return bash.execute(toolCallId, input, signal, onUpdate, ctx);
       const call: MoveCall = {
-        steered: () => steers > 0 && ctx.hasPendingMessages(),
+        steered,
         handOver: (command) => moving.host("adopt_job", { ...command, description: description ?? "" }),
         stop: (id) => moving.host("stop_job", { id }),
       };

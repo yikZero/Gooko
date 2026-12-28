@@ -45,7 +45,7 @@ const turn = [
   // 84 characters of thought and 16 of arguments: 84% of the 4 s since the message before it.
   assistant("a1", 4000, [{ type: "thinking", thinking: "t".repeat(84) }, toolCall("c1", "bash", { command: "ls" })]),
   result("r1", 4300, "c1", "bash"),
-  assistant("a2", 5300, [toolCall("c2", "edit", MEMORY_EDIT), toolCall("c3", "save_project", { project: "acme-app" })]),
+  assistant("a2", 5300, [toolCall("c2", "edit", MEMORY_EDIT), toolCall("c3", "save_project", { project: "acme-app" })]), // `project`: what its id was called once
   result("r2", 5500, "c2", "edit"),
   result("r3", 5600, "c3", "save_project", JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })),
   assistant(
@@ -187,7 +187,7 @@ test("a call that failed or changed nothing leaves no receipt", (t) => {
     assistant("a1", 1000, [
       toolCall("failed", "edit", MEMORY_EDIT),
       toolCall("refused", "save_skill", { name: "weekly-digest" }),
-      toolCall("unchanged", "save_project", { project: "acme-app" }),
+      toolCall("unchanged", "save_project", { id: "acme-app" }),
       toolCall("elsewhere", "write", { path: "src/index.ts", content: "export {};" }),
       toolCall("saved", "save_skill", { name: "weekly-digest", description: "Weekly rollup" }),
     ]),
@@ -211,8 +211,8 @@ test("news of a background command after a tool's own output changes neither its
   store.appendEntries(TEST_MAIN, [
     user("u1", 0, "Go."),
     assistant("a1", 1000, [
-      toolCall("unchanged", "save_project", { project: "acme-app" }),
-      toolCall("changed", "save_project", { project: "acme-app" }),
+      toolCall("unchanged", "save_project", { id: "acme-app" }),
+      toolCall("changed", "save_project", { id: "acme-app" }),
       toolCall("failed", "save_skill", { name: "weekly-digest" }),
     ]),
     withNews(result("r1", 1100, "unchanged", "save_project", JSON.stringify({ changed: [], summary: "no changes" }))),

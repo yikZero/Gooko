@@ -129,8 +129,8 @@
 "automatic.suggestionsHint" = "关闭后，只保留你让它记下的任务";
 "automatic.settleCheck" = "完成前复查";
 "automatic.settleCheckHint" = "没做完会返工一次，每次多用一次模型请求";
-"automatic.autoFollowPrs" = "自动跟进 PR";
-"automatic.autoFollowPrsHint" = "处理失败的检查、评审意见和冲突，并直接推送和回复";
+"automatic.autoFollowPrs" = "自动处理 PR";
+"automatic.autoFollowPrsHint" = "修复失败的检查、回应评审意见并解决冲突，直接推送和回复";
 
 /* Push notifications */
 "push.fallback.body" = "新消息没能显示，点开查看";
@@ -256,8 +256,6 @@
 "home.setupPreparing" = "正在初始化工作区…";
 "home.running" = "处理中…";
 "home.reconnectHint" = "立即重新连接";
-"home.runningA11y" = "运行中";
-"home.unreadA11y" = "未读";
 "home.unreadCountA11y.one" = "%lld 条未读";
 "home.unreadCountA11y.other" = "%lld 条未读";
 "home.time.justNow" = "刚刚";
@@ -315,8 +313,8 @@
 "session.detail.env" = "工作区";
 "session.detail.workspaceHeader" = "工作区";
 "session.detail.viewOnGitHub" = "在 GitHub 查看 PR";
-"session.detail.autoFollowUp" = "跟进此 PR";
-"session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时，自动继续处理";
+"session.detail.autoFollowUp" = "自动处理此 PR";
+"session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时，任务会自己接着做";
 "session.detail.squashMerge" = "压缩并合并 PR";
 "session.detail.otherMethods" = "其他方式";
 "session.setup.ready" = "已就绪";
@@ -418,6 +416,7 @@
 "queue.followUpPending" = "本轮结束后发送";
 "queue.edit" = "编辑";
 "queue.fromSender" = "来自 %@";
+"chat.forwardedFrom" = "转自 %@ 的对话";
 "queue.editing" = "编辑中";
 "queue.emptyMessage" = "（空消息）";
 "queue.steerNowA11y" = "立即发送";
@@ -464,7 +463,7 @@
 "chat.row.needsYou" = "需要你处理：%@";
 "chat.row.compacted" = "已整理此前对话";
 "chat.row.backgroundCommand" = "后台命令";
-"chat.row.prFollow" = "PR 跟进";
+"chat.row.prFollow" = "处理 PR";
 "chat.trigger.job" = "后台命令「%@」";
 "chat.trigger.jobs" = "%lld 个后台命令";
 "chat.trigger.jobEnded" = "后台命令「%@」已结束";
@@ -472,8 +471,8 @@
 "chat.trigger.jobFailedCode" = "后台命令「%@」失败（退出码 %lld）";
 "chat.trigger.jobsEnded" = "%lld 个后台命令已结束";
 "chat.trigger.jobsFailed" = "%lld 个后台命令异常结束";
-"chat.trigger.prFollowNumber" = "PR #%lld 跟进";
-"chat.trigger.prFollowMany" = "%lld 个 PR 跟进";
+"chat.trigger.prFollowNumber" = "处理 PR #%lld";
+"chat.trigger.prFollowMany" = "处理 %lld 个 PR";
 "chat.trigger.taskHandover" = "交办任务「%@」";
 "chat.trigger.secretAuthorized" = "已授权密钥「%@」";
 "chat.trigger.secretCancelled" = "已取消提供密钥「%@」";
@@ -670,8 +669,6 @@
 "tool.verb.script.running" = "正在运行脚本 %@";
 "tool.verb.findTool.done" = "查找工具 %@";
 "tool.verb.findTool.running" = "正在查找工具 %@";
-"tool.verb.listSessions.done" = "查看任务列表";
-"tool.verb.listSessions.running" = "正在查看任务列表";
 "tool.verb.checkSession.done" = "查看任务%@";
 "tool.verb.checkSession.running" = "正在查看任务%@";
 "tool.verb.createSession.done" = "开始任务%@";
@@ -734,10 +731,10 @@
 "tool.verb.ask.running" = "正在等你回答%@";
 "tool.verb.requestUpdate.done" = "请求更新服务端";
 "tool.verb.requestUpdate.running" = "正在请求更新服务端";
-"tool.verb.followPr.done" = "开始跟进 PR";
-"tool.verb.followPr.running" = "正在开始跟进 PR";
-"tool.verb.unfollowPr.done" = "停止跟进 PR";
-"tool.verb.unfollowPr.running" = "正在停止跟进 PR";
+"tool.verb.followPr.done" = "开启自动处理 PR";
+"tool.verb.followPr.running" = "正在开启自动处理 PR";
+"tool.verb.unfollowPr.done" = "关闭自动处理 PR";
+"tool.verb.unfollowPr.running" = "正在关闭自动处理 PR";
 "tool.verb.checkProject.done" = "查看项目设置 %@";
 "tool.verb.checkProject.running" = "正在查看项目设置 %@";
 "tool.verb.updateProject.done" = "更新项目设置 %@";
@@ -843,13 +840,18 @@
 /* Tasks */
 "tasks.title" = "任务";
 "tasks.state.preparing" = "准备中";
-"tasks.state.jobs" = "有命令在运行";
+"tasks.state.jobs" = "等命令完成";
 "tasks.state.queued" = "排队中";
 "tasks.state.handingBack" = "正在交回 %@";
 "tasks.state.checks" = "等检查完成";
+"tasks.state.pr" = "PR 待合并";
+"tasks.state.watching" = "等结果";
 "tasks.markDone" = "标为完成";
 "tasks.reopen" = "重新打开";
 "tasks.remove" = "移除";
+"tasks.section.waiting" = "等你";
+"tasks.section.finished" = "做完待看";
+"tasks.section.news" = "有新回复";
 "tasks.section.suggestions" = "建议";
 "tasks.suggestion.dismiss" = "忽略";
 "tasks.suggestion.irrelevant" = "不相关";
@@ -872,7 +874,7 @@
 "tasks.newWhat" = "要做什么？";
 "tasks.newNoProject" = "不指定";
 "tasks.startAction" = "开始";
-"tasks.followedBy" = "由 %@ 跟进";
+"tasks.followedBy" = "由 %@ 负责";
 "home.noProject" = "无项目";
 "tab.home" = "首页";
 "home.moreAssistants.one" = "还有 %lld 位助手";
@@ -897,6 +899,7 @@
 "tasks.parkedEmpty" = "没有稍后再看的任务";
 "tasks.runningEmpty" = "没有进行中的任务";
 "tasks.parkedUntil" = "%@ 提醒";
+"tasks.nextCheck" = "%@ 再查";
 "tasks.park" = "稍后";
 "tasks.unpark" = "现在看";
 "tasks.parkTitle" = "什么时候再看";

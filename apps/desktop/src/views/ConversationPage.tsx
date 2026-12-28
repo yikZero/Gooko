@@ -26,7 +26,7 @@ import { stepNamesOf } from "../components/stepWords.ts";
 import { StepNamesContext } from "../components/TurnProcess.tsx";
 import { useT } from "../i18n.ts";
 import { isPrimaryModifier } from "../keys.ts";
-import { lazyView } from "../lazyView.tsx";
+import { lazyView } from "../lazyView.ts";
 import type { ModelChoices } from "../models.ts";
 import { type ChatColumnHandle, ConversationChatColumn } from "./conversation/ConversationChatColumn.tsx";
 import { ConversationHeader } from "./conversation/ConversationHeader.tsx";

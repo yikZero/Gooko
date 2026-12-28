@@ -146,6 +146,7 @@ export interface MessageParams {
   "chat.organizeMemoryFailed": { readonly error: string | number };
   "chat.connectFirst": { readonly name: string | number };
   "chat.fromAssistant": { readonly name: string | number };
+  "chat.forwardedFrom": { readonly name: string | number };
   "chat.openAssistant": { readonly name: string | number };
   "chat.jobExitCode": { readonly code: string | number };
   "chat.pendingJobsActive": { readonly count: number };
@@ -349,6 +350,7 @@ export interface MessageParams {
   "tasks.moreSuggestions": { readonly count: number };
   "tasks.reason.withLine": { readonly line: string | number; readonly word: string | number };
   "tasks.parkedUntil": { readonly when: string | number };
+  "tasks.nextCheck": { readonly when: string | number };
   "tasks.park.menu": { readonly title: string | number };
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };

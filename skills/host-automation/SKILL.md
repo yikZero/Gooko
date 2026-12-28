@@ -29,7 +29,7 @@ update anything yourself.
 - Drives host-managed `CuaDriver`, in the background by default. **Never** use `osascript` keystrokes, `cliclick` or CGEvent scripts instead: they bypass the turn order, password-field refusal and the wait for the person at the Mac.
 - The Mac is one for everyone on this Gooko: calls wait their turn (`RESOURCE_BUSY` after 90 s says whose Gooko has it). Web pages go through the browser tool, not here.
 - Typical flow:
-  1. Discover only the schemas you need: `computer_list_tools({ names: ["list_windows", "get_window_state", "click", "set_value"] })`.
+  1. Get the schemas of all the tools you need in one call: `computer_list_tools({ names: ["list_windows", "get_window_state", "click", "set_value"] })`.
   2. `list_windows` for the real `pid` and `window_id` (never guess bundle ids).
   3. `get_window_state` once, then `observe: {}` (or `observe: { include_screenshot: true }`) on `click` / `set_value` / `type_text` to refresh element tokens in the same call.
 - Evidence (the `device-testing` skill says when and how to check it): a picture of a window is what `get_window_state` returns, kept in your evidence folder (`imagePath`); never `screencapture`. A recording: `start_recording` with `record_video: true`, the steps, then `stop_recording` (its `video_path` is an `.mp4` in your evidence folder). It films the whole main display, so whatever else is on it, other people's windows too: read its contact sheet before you show it, and use two window pictures instead when they show the change.
@@ -37,6 +37,7 @@ update anything yourself.
 - Keys go through `press_key` (`modifiers: ["cmd"]` for a chord); a menu command through `invoke_menu` with its path, in the background too.
 - Respect refusals:
   - `USER_INPUT_ACTIVE`: someone is using the Mac's keyboard or mouse: prefer background `set_value` / CLI, or retry later.
+  - `STALE_ELEMENT_TOKEN`: the window was read or acted on since. With `observation` in the answer nothing was done, and that is the window as it is now: find your element in it and call again with its new token, no `get_window_state` needed.
   - `SECURE_FIELD_BLOCKED`: never type into password fields; ask your person.
   - `HOTKEY_BLOCKED`: lock, log-out, sleep and shut-down chords are always refused, and so is the Apple menu.
   - `APP_NOT_ALLOWED`: your person allowed CuaDriver for some apps only, and not for this one. End the turn and tell them where to allow it: nothing else gets through, a shell command neither.

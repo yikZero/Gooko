@@ -1,26 +1,34 @@
-// Pi bridge tool for appending durable project-scoped notes (`~/.gooko/projects/<id>/memory/notes.md`).
+// Pi bridge tool for adding and replacing durable project-scoped notes (`~/.gooko/projects/<id>/memory/notes.md`).
 
-import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { defineTool } from "./define-tool.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 const NOTE_PROJECT_DESCRIPTION =
-  "Append one durable project note (single line, <= 300 chars) to the project's memory/notes.md. " +
+  "Save one durable project note (single line, <= 300 chars) to the project's memory/notes.md. " +
   "Keep only project-specific knowledge future sessions cannot look up in the repository and would get wrong without knowing " +
   "(local host quirks, external service behavior, why a trade-off was chosen). " +
   "Leave out what changed (git has it), task progress or ticket choices, operating steps (put in project skills), " +
   "standing rules for every turn (put in project instructions), personal preferences or cross-project facts (keep in personal memory/), " +
-  "and any secrets or tokens. Read existing project notes first; do not duplicate an existing line. Saving nothing is normal.";
+  "and any secrets or tokens. Read existing project notes first; do not duplicate an existing line. " +
+  "When one is out of date, wrong or says less than you now know, replace it (`replaces`) instead of adding a line that contradicts or repeats it. " +
+  "Saving nothing is normal.";
+
+const NOTE = {
+  note: Type.String({ description: "One single-line durable fact (<= 300 chars; no newlines, no secrets). Gooko adds today's date" }),
+  replaces: Type.Optional(
+    Type.String({
+      description: "The existing note this one takes the place of: its whole text as it stands in notes.md. Refused when no note says that any more",
+    }),
+  ),
+};
 
 export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: { readonly isSession?: boolean }) {
   if (options?.isSession) {
     return defineTool({
       name: "note_project",
-      label: "Note project",
       description: NOTE_PROJECT_DESCRIPTION,
-      parameters: Type.Object({
-        note: Type.String({ description: "One single-line durable fact (<= 300 chars; no newlines, no secrets). Gooko adds today's date" }),
-      }),
+      parameters: Type.Object(NOTE),
       async execute(_id, params) {
         return json(await host("note_project", params));
       },
@@ -28,11 +36,10 @@ export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: 
   }
   return defineTool({
     name: "note_project",
-    label: "Note project",
     description: NOTE_PROJECT_DESCRIPTION,
     parameters: Type.Object({
-      project: Type.String({ description: "Project id (see <gooko-projects>)" }),
-      note: Type.String({ description: "One single-line durable fact (<= 300 chars; no newlines, no secrets). Gooko adds today's date" }),
+      id: Type.String({ description: "The project's id (see <gooko-projects>)" }),
+      ...NOTE,
     }),
     async execute(_id, params) {
       return json(await host("note_project", params));

@@ -1,5 +1,6 @@
-// User-side message row (person's own message, structured decision answers, or delegated prompt from another assistant)
-// plus the shared message timestamp tooltip. System wake-ups never use this component.
+// User-side message row (person's own message, structured decision answers, or delegated prompt from another assistant,
+// with the person's words that led to it as messages of theirs above it) plus the shared message timestamp tooltip.
+// System wake-ups never use this component.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
@@ -14,9 +15,11 @@ import { useRegionLocale, useT } from "../../i18n.ts";
 import { formatMessageTime, formatMessageTimeFull } from "../../time.ts";
 import { CollapsibleUserBubble } from "./CollapsibleUserBubble.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
+import { Gap } from "./EntryBoundary.tsx";
 import { MessageCopy } from "./MessageCopy.tsx";
 import { AskPreviewContent } from "./PreviewCards.tsx";
 import { QuotedPassage } from "./QuotedPassage.tsx";
+import { gapAbove } from "./rhythm.ts";
 import { UserAttachments } from "./UserAttachments.tsx";
 import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
 
@@ -36,15 +39,7 @@ export function MessageTimestamp({ at, hoverOnly }: { at: number; hoverOnly?: bo
   );
 }
 
-export const UserItem = memo(function UserItem({
-  entry,
-  client,
-  askedQuestions,
-  itemId,
-  highlighted,
-  pendingNote,
-  onSelectConversation,
-}: {
+interface UserItemProps {
   entry: UserEntryLike;
   client: GookoClient;
   askedQuestions?: readonly AskQuestion[];
@@ -53,15 +48,77 @@ export const UserItem = memo(function UserItem({
   /** Not with the agent yet: drawn faded, this line in place of the time and copy. */
   pendingNote?: string;
   onSelectConversation?: (id: string) => void;
+}
+
+export const UserItem = memo(function UserItem(props: UserItemProps) {
+  const { entry, itemId, highlighted } = props;
+  if (!entry.said) return <UserMessage {...props} />;
+  return (
+    <div
+      {...stylex.props(styles.msgUserWrap, styles.msgHanded, highlighted && styles.msgJumpHighlight, highlighted && styles.msgJumpHighlightBubble)}
+      data-item-id={itemId}
+    >
+      <PersonWords {...props} said={entry.said} />
+      <Gap px={gapAbove("user", "user")} />
+      <UserMessage {...props} handed />
+    </div>
+  );
+});
+
+/** What the person wrote to an assistant that then handed work out: as they sent it, with where it comes from above it. */
+function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, onSelectConversation }: UserItemProps & { said: readonly string[] }) {
+  const t = useT();
+  const { peer, files } = entry;
+  const text = said.join("\n\n");
+  return (
+    <article
+      aria-label={t("search.roleUser")}
+      {...stylex.props(styles.msgUserWrap, styles.msgInHanded, pendingNote !== undefined && styles.msgPending, messageHoverMarker)}
+      data-ui-message=""
+    >
+      {peer && <UserSenderEyebrow sender={{ kind: "assistant", ...peer }} forwarded onSelectConversation={onSelectConversation} />}
+      {files && files.length > 0 && <UserAttachments client={client} files={files} />}
+      {said.map((words, index) => (
+        <div key={index} {...stylex.props(styles.msgUserRow)}>
+          <CollapsibleUserBubble text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
+        </div>
+      ))}
+      {pendingNote === undefined && <UserFooter at={entry.timestamp} text={text} seq={entry.seq} />}
+    </article>
+  );
+}
+
+function UserFooter({ at, text, seq }: { at: number | undefined; text: string; seq: number }) {
+  const canCopy = Boolean(text.trim());
+  if (at === undefined && !canCopy) return null;
+  return (
+    <div {...stylex.props(styles.msgUserFooter)}>
+      {at !== undefined && <MessageTimestamp at={at} />}
+      {canCopy && <MessageCopy text={text} seq={seq} />}
+    </div>
+  );
+}
+
+function UserMessage({
+  entry,
+  client,
+  askedQuestions,
+  itemId,
+  highlighted,
+  pendingNote,
+  handed,
+  onSelectConversation,
+}: UserItemProps & {
+  /** Drawn under the person's words it goes with, which have the files; the two are one item. */
+  handed?: boolean;
 }) {
   const t = useT();
   const sender: QueuedSender | undefined = entry.peer
     ? { kind: "assistant", id: entry.peer.id, conversationId: entry.peer.conversationId, name: entry.peer.name }
     : undefined;
   const userText = entry.text;
-  const files = entry.files ?? [];
+  const files = handed ? [] : (entry.files ?? []);
   const answers = entry.answers ?? [];
-  const userTimestamp = entry.timestamp;
   const canCopy = Boolean(userText.trim());
   const showAttachments = files.length > 0;
   const hasPreview = Boolean(askedQuestions && askedQuestions.length > 0);
@@ -83,13 +140,14 @@ export const UserItem = memo(function UserItem({
       aria-label={sender?.name ?? t("search.roleUser")}
       {...stylex.props(
         styles.msgUserWrap,
-        highlighted && styles.msgJumpHighlight,
-        highlighted && styles.msgJumpHighlightBubble,
+        handed && styles.msgInHanded,
+        highlighted && !handed && styles.msgJumpHighlight,
+        highlighted && !handed && styles.msgJumpHighlightBubble,
         pendingNote !== undefined && styles.msgPending,
         messageHoverMarker,
       )}
       data-ui-message=""
-      data-item-id={itemId}
+      data-item-id={handed ? undefined : itemId}
     >
       {sender && <UserSenderEyebrow sender={sender} onSelectConversation={onSelectConversation} />}
       {entry.quote && <QuotedPassage quote={entry.quote} />}
@@ -125,12 +183,7 @@ export const UserItem = memo(function UserItem({
           {pendingNote}
         </div>
       )}
-      {pendingNote === undefined && (userTimestamp !== undefined || canCopy) && (
-        <div {...stylex.props(styles.msgUserFooter)}>
-          {userTimestamp !== undefined && <MessageTimestamp at={userTimestamp} />}
-          {canCopy && <MessageCopy text={userText} seq={entry.seq} />}
-        </div>
-      )}
+      {pendingNote === undefined && <UserFooter at={entry.timestamp} text={userText} seq={entry.seq} />}
     </article>
   );
-});
+}

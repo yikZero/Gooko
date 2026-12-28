@@ -1,4 +1,4 @@
-// Background commands (`start_job`, `job_status`, `stop_job`): a conversation's shell command that outlives its turn,
+// Background commands (`start_job`, `list_jobs`, `stop_job`): a conversation's shell command that outlives its turn,
 // its Pi process and Gooko's own restarts, and wakes the conversation when it ends.
 //
 // - The server starts it, detached (a process group of its own), with the environment of the conversation's Pi. Its
@@ -110,8 +110,8 @@ export interface JobsDeps {
 
 /** Counts those started with start_job and those the bash tool handed over. */
 export const MAX_RUNNING_PER_CONVERSATION = 10;
-export const DEFAULT_TIMEOUT_MINUTES = 30;
-export const MAX_TIMEOUT_MINUTES = 8 * 60;
+const DEFAULT_TIMEOUT_MINUTES = 30;
+const MAX_TIMEOUT_MINUTES = 8 * 60;
 const POLL_MS = 2000;
 const KILL_AFTER_MS = 5000;
 const MERGE_MS = 5000;
@@ -134,6 +134,8 @@ export class Jobs implements BackgroundSource {
   readonly #now: () => number;
   readonly #jobs = new Map<string, JobRecord>();
   readonly #mergeDueAt = new Map<string, number>();
+  /** The conversations whose turn waits for a command now, and for which, if for one (src/jobs/wait.ts). */
+  readonly waits = new Map<string, { readonly id: string | undefined }>();
   #poll: NodeJS.Timeout | undefined;
   #stopped = false;
 
@@ -158,6 +160,9 @@ export class Jobs implements BackgroundSource {
     if (this.#poll) clearInterval(this.#poll);
     killEnding();
   }
+
+  /** Says that what a conversation runs or waits for changed. */
+  readonly changed = (conversationId: string): void => this.#deps.onChange?.(conversationId);
 
   /** Whether a turn's wait for a command is to end (`waitForEnd`): Gooko restarts, or the turn is over. */
   waitOver(conversationId: string): boolean {
@@ -284,6 +289,11 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
+  /** Whether any conversation's background command is at work: not a server or watcher left running (`none`, `on_failure`). */
+  atWork(): boolean {
+    return [...this.#jobs.values()].some((job) => job.state === "running" && job.notify === "on_complete");
+  }
+
   /** Number of finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
   pendingCount(row: ConversationRow): number {
     let count = 0;
@@ -336,7 +346,7 @@ export class Jobs implements BackgroundSource {
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
     if (!job || job.conversationId !== row.id || job.userId !== row.userId)
-      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found");
+      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "list_jobs without an id lists this conversation's.");
     return job;
   }
 
@@ -371,7 +381,7 @@ export class Jobs implements BackgroundSource {
     while (groups.some((group) => isAlive(-group)) && Date.now() < end) await sleep(100);
   }
 
-  /** Refreshes a single job on-demand so `job_status` sees an exit immediately without waiting for the 2 s poll. */
+  /** Refreshes a single job on-demand so `list_jobs` sees an exit immediately without waiting for the 2 s poll. */
   refresh(job: JobRecord): JobRecord {
     if (!this.#stopped && job.state === "running") {
       try {
@@ -391,7 +401,7 @@ export class Jobs implements BackgroundSource {
     }
   }
 
-  /** Marks finished jobs as already observed by the conversation (via `job_status` or reading their finished log). */
+  /** Marks finished jobs as already observed by the conversation (via `list_jobs` or reading their finished log). */
   acknowledge(conversationId: string, jobIds: readonly string[]): number {
     if (!jobIds.length) return 0;
     const wanted = new Set(jobIds);

@@ -51,7 +51,7 @@ export function workspaceContext(row: ConversationRow, budget = WORKSPACE_INSTRU
 
 /** What a coding session may change in its own project with `save_project`: not its folders or git defaults. */
 const SESSION_PROJECT_FIELDS = new Set([
-  "project",
+  "id",
   "folder",
   "copy_files",
   "setup_script",
@@ -67,13 +67,12 @@ const SESSION_PROJECT_FIELDS = new Set([
 /** Points a session's `get_project` / `save_project` at its own project and refuses fields it may not change. */
 export function scopeToOwnProject(row: ConversationRow, method: string, input: Record<string, unknown>): void {
   if (!row.project) throw clientError("This task does not belong to a project", "这个任务不属于任何项目");
-  if (input.project !== undefined && input.project !== row.project)
-    throw clientError("A task can only read and change its own project", "任务只能读写自己所在的项目");
-  input.project = row.project;
+  if (input.id !== undefined && input.id !== row.project) throw clientError("A task can only read and change its own project", "任务只能读写自己所在的项目");
+  input.id = row.project;
   const refused = method === "save_project" ? Object.keys(input).filter((key) => !SESSION_PROJECT_FIELDS.has(key)) : [];
   if (refused.length)
     throw clientError(
-      `A session cannot change these project settings: ${refused.join(", ")} (ask the assistant, or change them in the app)`,
+      `A task cannot change these project settings: ${refused.join(", ")} (ask the assistant, or change them in the app)`,
       `任务里不能改这些项目设置：${refused.join(", ")}（让助手改，或在 App 里改）`,
     );
 }

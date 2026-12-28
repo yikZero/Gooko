@@ -16,7 +16,7 @@ struct ChatJobsPill: View {
                 showJobs = true
             } label: {
                 HStack(spacing: 7) {
-                    if running > 0 { QuietActivityDot().accessibilityHidden(true) }
+                    if running > 0 { RunningSpinner() }
                     Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
                         .font(GookoFont.metaMedium)
                         .foregroundStyle(.secondary)

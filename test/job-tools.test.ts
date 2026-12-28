@@ -1,5 +1,5 @@
 // The Pi side of background commands (extensions/job-tools.ts): what ended goes with a turn's next tool result, and
-// job_status can wait. test/jobs.test.ts has the server's side.
+// list_jobs can wait. test/jobs.test.ts has the server's side.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -20,7 +20,7 @@ function setup(answer: Answer) {
   tellEndedJobs({ on: (_name: string, each: typeof handler) => (handler = each) } as unknown as ExtensionAPI, host);
   const ctx = { hasPendingMessages: () => queued } as unknown as ExtensionContext;
   const status = createJobTools(host, (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], details: value })).find(
-    (tool) => tool.name === "job_status",
+    (tool) => tool.name === "list_jobs",
   )!;
   const event = { type: "tool_result", toolName: "bash", toolCallId: "call-1", input: {}, content: [{ type: "text", text: "out" }], isError: false };
   return {
@@ -104,5 +104,5 @@ test("a wait that brought nothing says so; one a command ended just shows it", a
   assert.deepEqual(await ended.status({ id: "job_12345678", wait_seconds: 5 }), { state: "exited" });
   const plain = setup(() => ({ running: 0 }));
   await plain.status({});
-  assert.deepEqual(plain.asked, ["job_status"]);
+  assert.deepEqual(plain.asked, ["list_jobs"]);
 });

@@ -194,7 +194,7 @@ test("an agent's own emergencies are capped per day and can be turned off", () =
   }
 });
 
-test("notify_owner: waking is apart from loudness; agreed on the routine, or the run's judgment with a reason", async () => {
+test("notify_user: waking is apart from loudness; agreed on the routine, or the run's judgment with a reason", async () => {
   const { dir, home, store, cleanup } = tempStore();
   try {
     const make = (id: string, timeSensitive: boolean): ScheduleInfo => ({
@@ -232,10 +232,10 @@ test("notify_owner: waking is apart from loudness; agreed on the routine, or the
       },
     } as unknown as Parameters<typeof handleGookoDialog>[0];
     const notify = (run: string, extra: Record<string, unknown> = {}) =>
-      handleGookoDialog(ctx, store.conversation(run)!, "notify_owner", { title: "Deploy", body: "It is down.", ...extra }) as Promise<Record<string, unknown>>;
+      handleGookoDialog(ctx, store.conversation(run)!, "notify_user", { title: "Deploy", body: "It is down.", ...extra }) as Promise<Record<string, unknown>>;
 
     // Agreed: time-sensitive with no argument, and pushed at once even when it also wakes the conversation.
-    assert.deepEqual(await notify("run-a", { wake: true }), { notified: true, timeSensitive: true });
+    assert.deepEqual(await notify("run-a", { wake: true }), { notified: true, time_sensitive: true });
     assert.equal(pushed.at(-1)?.timeSensitive, "agreed");
     assert.equal(wakes.at(-1), true);
 
@@ -247,7 +247,7 @@ test("notify_owner: waking is apart from loudness; agreed on the routine, or the
 
     // The run's own judgment needs a reason, then counts against the day's cap.
     await assert.rejects(notify("run-b", { time_sensitive: true }), /reason is required/);
-    assert.deepEqual(await notify("run-b", { time_sensitive: true, reason: "The site is down for everyone." }), { notified: true, timeSensitive: true });
+    assert.deepEqual(await notify("run-b", { time_sensitive: true, reason: "The site is down for everyone." }), { notified: true, time_sensitive: true });
     assert.equal(pushed.at(-1)?.timeSensitive, "judged");
     assert.equal(wakes.at(-1), false);
     savePersonSettings(home, TEST_USER, { aiTimeSensitive: false });
@@ -269,15 +269,15 @@ test("notify_owner: waking is apart from loudness; agreed on the routine, or the
     } as unknown as Parameters<typeof handleGookoDialog>[0];
     const save = (extra: Record<string, unknown>) =>
       handleGookoDialog(scheduleCtx, store.conversation(TEST_MAIN)!, "save_schedule", { id: "daily", ...extra }) as Promise<{
-        schedule: ScheduleInfo;
+        schedule: { time_sensitive?: boolean };
         note: string;
       }>;
     const refused = await save({ time_sensitive: true });
-    assert.equal(refused.schedule.timeSensitive, undefined);
+    assert.equal(refused.schedule.time_sensitive, undefined);
     assert.match(refused.note, /turned off time-sensitive notifications/);
-    assert.equal((await save({ id: "deploy-watch", time_sensitive: false })).schedule.timeSensitive, undefined);
+    assert.equal((await save({ id: "deploy-watch", time_sensitive: false })).schedule.time_sensitive, undefined);
     savePersonSettings(home, TEST_USER, { aiTimeSensitive: true });
-    assert.equal((await save({ time_sensitive: true })).schedule.timeSensitive, true);
+    assert.equal((await save({ time_sensitive: true })).schedule.time_sensitive, true);
   } finally {
     cleanup();
   }

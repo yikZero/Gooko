@@ -141,6 +141,13 @@ export const conversationStyles = stylex.create({
     alignItems: "flex-end",
     gap: 6,
   },
+  // The person's words and the brief an assistant made of them: two messages in a row (rhythm.ts), in one item.
+  msgHanded: {
+    gap: 0,
+  },
+  msgInHanded: {
+    maxWidth: "100%",
+  },
   msgPending: {
     opacity: 0.6,
   },

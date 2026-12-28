@@ -110,7 +110,7 @@ follow(MAIN);
 let done = settled(MAIN);
 await say(
   MAIN,
-  "用 create_session 在 demo 项目开一个 session：标题 add hello file，第一条消息让它新建 hello.txt（内容 hi）并 git commit，不要 push；follow_up_on_complete 设为 true。开好后只回复 session id。",
+  "用 create_task 在 demo 项目开一个 session：标题 add hello file，第一条消息让它新建 hello.txt（内容 hi）并 git commit，不要 push；follow_up_on_complete 设为 true。开好后只回复 session id。",
 );
 check("main conversation ran", await done);
 const session = store.listConversations().find((row) => row.kind === "session" && row.origin === "gooko");
@@ -183,7 +183,7 @@ check("the change is committed in Gooko's home", log.split("\n").filter(Boolean)
 // 5. A session cannot use the main conversation's tools (not registered there; the server refuses them as well).
 // (agent_settled arrives before the final entries are copied in: wait for the stored answer.)
 const count = entries(id).length;
-await say(id, "Do you have a tool named create_session? Answer only yes or no.");
+await say(id, "Do you have a tool named create_task? Answer only yes or no.");
 await until(() => entries(id).length > count + 1 && entries(id).at(-1)?.message?.role === "assistant", 300_000);
 const last = entries(id)
   .filter((e) => e.message?.role === "assistant")
@@ -453,7 +453,7 @@ await gooko.handle(
     kind: "interval",
     intervalMinutes: 60,
     projectId: "demo",
-    prompt: "Call notify_owner once with title='Spike Alert' and body='Found 1 test item' (urgent=false), then reply with one short sentence.",
+    prompt: "Call notify_user once with title='Spike Alert' and body='Found 1 test item' (urgent=false), then reply with one short sentence.",
   },
   "sch-notify",
   client,
@@ -464,7 +464,7 @@ const notifyRuns = (await gooko.handle("schedules.runs.list", { id: "spike-notif
 };
 const mainAfterNotify = store.conversation(MAIN)!;
 check(
-  "background routine calls notify_owner, records notified run, and marks main unread",
+  "background routine calls notify_user, records notified run, and marks main unread",
   notifyRun.status === "notified" && notifyRuns.runs.some((r) => r.notified) && mainAfterNotify.unread === true,
   JSON.stringify({ notifyRun, runs: notifyRuns.runs, mainUnread: mainAfterNotify.unread }),
 );

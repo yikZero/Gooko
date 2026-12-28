@@ -9,7 +9,6 @@ type T = Translate;
 
 type Verb = Exclude<StepVerb, "say">;
 type BareVerb =
-  | "listSessions"
   | "requestUpdate"
   | "followPr"
   | "unfollowPr"
@@ -33,7 +32,6 @@ type BareVerb =
 type TargetVerb = Exclude<Verb, BareVerb>;
 
 const BARE_VERBS = new Set<string>([
-  "listSessions",
   "requestUpdate",
   "followPr",
   "unfollowPr",

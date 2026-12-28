@@ -7,6 +7,7 @@ import type { GookoHome } from "../home.ts";
 import type { FileObject, MessageQuote } from "../protocol.ts";
 import { ATTACHMENT_ONLY_LINES } from "../shared/message-format.ts";
 import { parseQuote } from "../shared/message-quote.ts";
+import { briefAndWords, parseSaid } from "../shared/person-words.ts";
 import { materializeAttachmentForPi } from "./blobs.ts";
 
 const ROUTINE_RUN_RE = /\n*<routine-run>\n[\s\S]*?\n<\/routine-run>/g;
@@ -23,19 +24,28 @@ export interface CommandUserPayload {
   readonly message?: string;
   /** What the message replies to: beside the words, never in them. */
   readonly quote?: MessageQuote;
+  /** The person's words that went along with an assistant's message: beside its brief, never in it. */
+  readonly said?: readonly string[];
 }
 
 /** Extracts the clean user message stored inside `commands.command`. */
 export function extractCommandUserPayload(commandJson: string | null | undefined): CommandUserPayload {
   if (!commandJson) return {};
   try {
-    const parsed = JSON.parse(commandJson) as { message?: unknown; quote?: unknown };
+    const parsed = JSON.parse(commandJson) as { message?: unknown; quote?: unknown; said?: unknown };
     if (typeof parsed.message !== "string") return {};
     const quote = parseQuote(parsed.quote);
-    return { message: parsed.message, ...(quote ? { quote } : {}) };
+    const said = parseSaid(parsed.said);
+    return { message: parsed.message, ...(quote ? { quote } : {}), ...(said ? { said } : {}) };
   } catch {
     return {};
   }
+}
+
+/** All that was written in the message of a stored command, for what searches it or recalls it. */
+export function commandText(commandJson: string | null | undefined): string | undefined {
+  const { message, said } = extractCommandUserPayload(commandJson);
+  return message === undefined ? undefined : briefAndWords(message, said);
 }
 
 export interface ProjectUserTextOptions {

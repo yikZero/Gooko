@@ -4,19 +4,19 @@
 // hidden note with the points and goes back to work once (Pi's `agent_before_settle`: a hidden `custom_message` and
 // `continue: true`); otherwise nothing is added. The check fails open: a timeout, an error or an answer it cannot read
 // counts as nothing found, and the session settles as it would have.
-import { randomUUID } from "node:crypto";
 import { convertToLlm, type ExtensionAPI, serializeConversation } from "@earendil-works/pi-coding-agent";
 import { CHANGING_BRIDGE_TOOLS } from "../src/shared/bridge-methods.ts";
 import { cut, safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
 import { type HostCall, logToHost } from "./host.ts";
-import { withResultEnds } from "./result-ends.ts";
-import { clampThinkingLevel, formatModelRef, reasoningOptionFor, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
+import { oneRequest } from "./one-request.ts";
+import { textOf, withResultEnds } from "./result-ends.ts";
+import { clampThinkingLevel, formatModelRef, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
 
 /** A long tool result's start and end (extensions/result-ends.ts): what the check needs of one is at its end. */
 export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
 
-type Messages = Parameters<typeof convertToLlm>[0];
+export type Messages = Parameters<typeof convertToLlm>[0];
 type Message = Messages[number];
 
 /** What the server answers to `settle_check` (src/gooko/dialog.ts): its person's setting, read at each call. */
@@ -61,11 +61,25 @@ VERDICT: ok | concern | blocker
 For concern or blocker, then one to four lines, each starting with "- ": what is missing, and what in the run shows it.
 blocker: the reply says done and the run shows it is not. concern: the reply claims more than the run shows.`;
 
-const textOf = (content: unknown): string => {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.flatMap((part) => (part && typeof part === "object" && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("\n");
-};
+/** One run of a session: what started it (a wake's text) and its messages. What continues a run belongs to it. */
+export interface Run {
+  readonly wake?: string;
+  readonly messages: Message[];
+}
+
+/** The run the session is in: a new object for each. */
+export function recordRun(pi: ExtensionAPI): () => Run {
+  let run: Run = { messages: [] };
+  pi.on("before_agent_start", (event) => {
+    run = { messages: [], ...(event.messageType === "custom" ? { wake: textOf(event.message.content) } : {}) };
+    return undefined;
+  });
+  pi.on("message_end", ({ message }) => {
+    if (message.role === "user" || message.role === "assistant" || message.role === "toolResult") run.messages.push(message);
+    return undefined;
+  });
+  return () => run;
+}
 
 /** A person's message as they wrote it: without the command marker Gooko adds to inputs that are not plain chat. */
 const ownWords = (text: string) => text.replace(/<!--gooko:cmd [^>]*-->/g, "").trim();
@@ -96,7 +110,7 @@ export function skipReason(run: {
 }
 
 /** Start and end of `text` within `head + tail` characters, and whether its middle was cut. */
-function headAndTail(text: string, head: number, tail: number): { text: string; cut: boolean } {
+export function headAndTail(text: string, head: number, tail: number): { text: string; cut: boolean } {
   if (text.length <= head + tail) return { text, cut: false };
   const cutChars = text.length - head - tail;
   return {
@@ -176,61 +190,31 @@ export function checkerThinking(model: Parameters<typeof clampThinkingLevel>[0],
 }
 
 /** Registers the check in a coding session (`extensions/gooko-bridge.ts`). */
-export function settleCheck(pi: ExtensionAPI, host: HostCall): void {
-  // This run: what started it (a wake's text), its messages, and whether it was checked (at most once a run, and never
-  // on the settle that follows the check's own continuation, which starts no new run).
-  let run: { wake?: string; messages: Message[]; checked: boolean } = { messages: [], checked: false };
-  pi.on("before_agent_start", (event) => {
-    run = { messages: [], checked: false, ...(event.messageType === "custom" ? { wake: textOf(event.message.content) } : {}) };
-    return undefined;
-  });
-  pi.on("message_end", (event) => {
-    const message = event.message;
-    if (message.role === "user" || message.role === "assistant" || message.role === "toolResult") run.messages.push(message);
-    return undefined;
-  });
-
+export function settleCheck(pi: ExtensionAPI, host: HostCall, current = recordRun(pi)): void {
+  // At most once a run, and never on the settle that follows the check's own continuation, which starts no new run.
+  let checked: Run | undefined;
   pi.on("agent_before_settle", async (event, ctx) => {
-    if (run.checked) return undefined;
+    const run = current();
+    if (checked === run) return undefined;
     const requests = runRequests(run.messages, run.wake);
     // Not `event.context.canContinue`: a context that ends on the closing reply cannot continue until the note is added.
     if (skipReason({ outcome: event.outcome, messages: run.messages, requests })) return undefined;
     const config = await host<SettleCheckConfig | null>("settle_check", {}).catch(() => undefined);
     if (config?.enabled !== true) return undefined;
-    run.checked = true;
+    checked = run;
     const { model, note } = checkerModel(ctx.modelRegistry, ctx.model, config.model);
     if (note) logToHost(`settle-check-model ${note}`);
     if (!model) return undefined;
-    const reasoning = reasoningOptionFor(checkerThinking(model, config.thinking));
-    const signal = ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]) : AbortSignal.timeout(CHECK_TIMEOUT_MS);
-    // Stopped by its person (when Pi gives the boundary a signal at all): nothing to report.
-    const stopped = () => ctx.signal?.aborted === true;
-    const failed = (why: string) => logToHost(`settle-check-failed ${why}`);
-    let verdict: Verdict;
-    try {
-      const reply = await ctx.modelRegistry
-        .streamSimple(
-          model,
-          {
-            systemPrompt: SETTLE_CHECK_SYSTEM_PROMPT,
-            messages: [{ role: "user", content: [{ type: "text", text: checkRequest(requests, run.messages) }], timestamp: Date.now() }],
-          },
-          { signal, cacheRetention: "none", sessionId: randomUUID(), ...(reasoning ? { reasoning } : {}) },
-        )
-        .result();
-      // What the check cost, counted with the session's (Settings → Usage, scripts/usage-report.mjs).
-      if (reply.usage) pi.appendUsage({ kind: "settle-check", provider: model.provider, model: model.id, usage: reply.usage });
-      if (reply.stopReason !== "stop") {
-        if (!stopped())
-          failed(reply.stopReason === "aborted" ? `no answer within ${CHECK_TIMEOUT_MS / 1000} s` : reply.errorMessage || `ended with ${reply.stopReason}`);
-        return undefined;
-      }
-      verdict = parseVerdict(textOf(reply.content));
-    } catch (error) {
-      if (!stopped()) failed(error instanceof Error ? error.message : String(error));
-      return undefined;
-    }
-    if (verdict.verdict === "ok" || stopped()) return undefined;
+    const answer = await oneRequest(pi, ctx, {
+      kind: "settle-check",
+      model,
+      thinking: checkerThinking(model, config.thinking),
+      system: SETTLE_CHECK_SYSTEM_PROMPT,
+      message: checkRequest(requests, run.messages),
+      timeoutMs: CHECK_TIMEOUT_MS,
+    });
+    const verdict = parseVerdict(answer ?? "");
+    if (verdict.verdict === "ok") return undefined;
     return {
       entries: [
         ...event.entries,

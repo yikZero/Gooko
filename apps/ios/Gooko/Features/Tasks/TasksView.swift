@@ -25,19 +25,37 @@ enum TaskText {
         case .preparing: L10n.t("tasks.state.preparing")
         case .jobs: L10n.t("tasks.state.jobs")
         case .checks: L10n.t("tasks.state.checks")
+        case .watching: L10n.t("tasks.state.watching")
+        case .pr: L10n.t("tasks.state.pr")
         case .handingBack: L10n.t("tasks.state.handingBack", listName)
         case .unknown: ""
         }
     }
 
-    /// The line under a task's title: its word, its line or both, then until when it is set aside.
+    /// What its mark says: why it needs the person, or what keeps it busy, where the task says that itself.
+    static func markWord(_ task: TaskInfo, listName: String) -> String? {
+        task.attention == .blocked || task.attention == .running
+            ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
+    }
+
+    /// The line under a task's title: its word, its line or both, then until when it is set aside, when its follow-up
+    /// looks next, or how long it has waited for a command.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
         guard let row = task.row else { return task.line ?? "" }
         let word = row.word.map { self.word($0, listName: listName) } ?? ""
         let line = row.line ?? ""
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
-        let until = row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) } ?? ""
-        return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
+        let when =
+            row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
+            ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) }
+            ?? row.since.map { minutes(since: $0, now: now) } ?? ""
+        return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// How long something has gone on since (ms), in whole minutes; empty within the first.
+    private static func minutes(since: Double, now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince1970 - since / 1000) / 60
+        return minutes < 1 ? "" : MessageParser.formatTurnDuration(minutes * 60_000)
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time; the year only when it is another
@@ -56,6 +74,14 @@ enum TaskText {
         case .running: L10n.t("tasks.shelf.running")
         case .parked: L10n.t("tasks.shelf.parked")
         case .done: L10n.t("tasks.shelf.done")
+        }
+    }
+
+    static func zoneTitle(_ zone: TaskInbox.Zone) -> String {
+        switch zone {
+        case .waiting: L10n.t("tasks.section.waiting")
+        case .finished: L10n.t("tasks.section.finished")
+        case .news: L10n.t("tasks.section.news")
         }
     }
 
@@ -78,10 +104,11 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
-/// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
-/// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in
-/// the color of its `AlertTone` when the task has stopped on them.
+/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, new replies,
+/// then what waits to be started: what they asked to have noted, and the suggestions. The rest needs nothing from them:
+/// a row each at the end leads to what is running, set aside and done (`TaskShelfView`). Nothing here has a mark, as
+/// all of it asks for them; the line under a title says why, in the color of its `AlertTone` when the task has stopped
+/// on them.
 struct TasksView: View {
     @Bindable var appState: AppState
     let onOpen: (HomeRoute) -> Void
@@ -92,7 +119,7 @@ struct TasksView: View {
 
     var body: some View {
         let tasks = appState.tasks
-        let waiting = TaskInbox.waiting(tasks)
+        let sections = TaskInbox.sections(tasks)
         let asked = appState.suggestions.filter { $0.asked == true }
         let suggested = appState.suggestions.filter { $0.asked != true }
         let shownSuggestions = showAllSuggestions ? suggested : Array(suggested.prefix(TaskInbox.suggestionsShown))
@@ -101,14 +128,20 @@ struct TasksView: View {
             .filter { $0.0 == .done || $0.1 > 0 }
 
         List {
-            if !waiting.isEmpty {
+            ForEach(sections, id: \.zone) { section in
                 Section {
                     TaskRows(
-                        tasks: waiting, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
                         onOpen: onOpen)
+                } header: {
+                    // Only where there is more than one kind of thing to tell apart.
+                    if sections.count > 1 || !appState.suggestions.isEmpty {
+                        gookoListHeader(TaskText.zoneTitle(section.zone))
+                    }
                 }
                 .listSectionSeparator(.hidden)
-            } else if appState.suggestions.isEmpty {
+            }
+            if sections.isEmpty && appState.suggestions.isEmpty {
                 // A row, not over the list: what is running or set aside is still there to go to.
                 ContentUnavailableView {
                     Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
@@ -153,6 +186,8 @@ struct TasksView: View {
         .listStyle(.plain)
         .listSectionSpacing(.compact)
         .refreshable { await appState.refresh() }
+        .onAppear { appState.showInbox(true) }
+        .onDisappear { appState.showInbox(false) }
         .navigationTitle(L10n.t("home.inbox"))
         .toolbarTitleDisplayMode(.inlineLarge)
         .taskDesk(desk, appState: appState)
@@ -312,73 +347,52 @@ extension AppState {
     }
 }
 
-/// A task's mark on a project's page and in search: a dot for what asks for the person (`AlertTone`), a breathing one for
-/// work under way, nothing for the rest. Drawn only: the words beside it say the same.
-struct TaskMark: View {
-    let task: TaskInfo
-
-    var body: some View {
-        if let tone = task.alert {
-            AlertDot(tone: tone)
-        } else if task.attention == .running {
-            QuietActivityDot().accessibilityHidden(true)
-        } else {
-            Circle().fill(task.isDone ? Color(uiColor: .tertiaryLabel) : .clear)
-                .frame(width: AlertDot.size, height: AlertDot.size)
-                .accessibilityHidden(true)
+extension RowMark {
+    /// What it says, on a row that is no task of its own.
+    var word: String {
+        switch self {
+        case .needs: TaskText.word(.question, listName: "")
+        case .running: TaskText.word(.running, listName: "")
+        case .new: TaskText.word(.reply, listName: "")
+        case .unknown: ""
         }
     }
 }
 
-/// A task in a list, two lines: its title and time, then where it is filed and what there is to say of it.
+/// A task in a list, two lines: its title and time, then where it is filed, what there is to say of it and its mark.
 struct TaskRow: View {
-    /// Unified leading rail: 16pt outer inset + 12pt mark slot + 8pt gap = 36pt text rail (flush with project names).
-    nonisolated static let leadingInset: CGFloat = 16
-    nonisolated static let markSlotWidth: CGFloat = 12
-    nonisolated static let markGap: CGFloat = 8
-    nonisolated static let textLeadingOffset: CGFloat = markSlotWidth + markGap
-
     let task: TaskInfo
     var line = ""
     /// Its project or assistant, where the list has several.
     var who: String?
-    /// Whether it has its mark (`TaskMark`). Without one, words in the second line say that it has stopped on the person.
+    /// Whether it has its mark (`RowMarkView`). Without one, words in the second line say that it has stopped on the person.
     var marked = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let large = dynamicTypeSize.isAccessibilitySize
         let second = secondLine
-        HStack(alignment: .top, spacing: Self.markGap) {
-            if marked {
-                // Centered on the title's single line at every Dynamic Type size.
-                ZStack {
-                    Text(" ").font(GookoFont.bodyMedium).hidden()
-                    TaskMark(task: task)
-                }
-                .frame(width: Self.markSlotWidth)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                if large {
-                    title.lineLimit(2)
+        let mark = marked ? task.mark : nil
+        VStack(alignment: .leading, spacing: 3) {
+            if large {
+                title.lineLimit(2)
+                time
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    title.lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 4)
                     time
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        title.lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: 4)
-                        time
-                    }
-                }
-                if !second.characters.isEmpty {
-                    Text(second)
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(large ? 2 : 1)
                 }
             }
-            // Fills the row itself: a trailing spacer would add the stack's 8pt gap on the right edge.
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !second.characters.isEmpty || mark != nil {
+                Text(second)
+                    .font(GookoFont.secondary)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(large ? 2 : 1)
+                    .endingIn(mark)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -407,7 +421,7 @@ struct TaskRow: View {
             let word = TaskText.word(task, listName: "")
             if line == word { parts.removeLast() }
             var stopped = AttributedString(word)
-            stopped.foregroundColor = (task.alert ?? .waiting).ink
+            stopped.foregroundColor = AlertTone.waiting.ink
             parts.insert(stopped, at: who?.isEmpty == false ? 1 : 0)
         }
         return parts.dropFirst().reduce(parts.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }

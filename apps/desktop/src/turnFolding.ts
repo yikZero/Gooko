@@ -118,6 +118,12 @@ export function formatTurnDuration(ms: number, lang: string): string {
   return formatSeconds(Math.max(1, Math.round(ms / 1000)), lang);
 }
 
+/** In whole minutes, for what a row says and moves on once a minute ("14 分", "2h 5m"); empty within the first. */
+export function formatMinutes(ms: number, lang: string): string {
+  const minutes = Math.floor(ms / 60_000);
+  return minutes < 1 ? "" : formatSeconds(minutes * 60, lang);
+}
+
 /** Max visible text height (10 lines of 24px) for a collapsed long user message, matching iOS's 10-line fold. */
 export const USER_MESSAGE_COLLAPSED_HEIGHT = 240;
 

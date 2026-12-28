@@ -158,7 +158,7 @@ function projectRows(
   // The `wrap_up` each reply carries from the message before it; at the batch's start that one is read from the store.
   const wrapUps = carriedWrapUps(
     rows.map((row) => row.entry),
-    () => (rows[0] ? store.entries(conversationId, 2, rows[0].seq).map((row) => row.entry) : []),
+    () => store.roundBefore(conversationId, rows[0]!.seq).map((row) => row.entry),
   );
   // When the entry stored before each row was stored: the row before it in the batch, else the store's.
   let lastSeq: number | undefined;

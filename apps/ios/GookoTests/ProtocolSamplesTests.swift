@@ -76,6 +76,7 @@ struct ProtocolSamplesTests {
         }
         #expect(payload.conversations.map(\.id) == ["s-1", "main_u1"])
         #expect(payload.conversations.first?.unread == true)
+        #expect(payload.conversations.first?.mark == .needs)
         #expect(payload.projects.first?.folders.count == 2)
         #expect(payload.assistants?.map(\.name) == ["Alice", "Bob"])
         #expect(payload.assistants?.map(\.tint?.dark.bubble) == ["#1a3d26", nil])
@@ -85,6 +86,7 @@ struct ProtocolSamplesTests {
         // Protocol 15: where a task stands is the server's, as it said it.
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])
         #expect(payload.tasks?.map(\.reason) == [.parked, .idle])
+        #expect(payload.tasks?.first?.mark == .new)
         #expect(payload.tasks?.first?.parkUntil == 1_765_800_000_000)
 
         #expect(payload.drafts?["main_u1"]?.quote?.seq == 1)
@@ -241,6 +243,7 @@ struct ProtocolSamplesTests {
         if case .user(let peerUser) = running.entries[7] {
             #expect(peerUser.peer?.id == "a1")
             #expect(peerUser.peer?.name == "Alice")
+            #expect(peerUser.said == ["Does the diff look right?", "Only the tests, please"])
         } else {
             Issue.record("expected .user peer entry")
         }

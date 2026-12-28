@@ -52,25 +52,25 @@ test("follow_pr and unfollow_pr answer for the session's own PR", async () => {
     assert.deepEqual(await call("follow_pr"), { following: true, prs: [{ number: 7, url: PR }], note: FOLLOWING_NOTE });
     // The PR named goes through: the one just opened, the one its person said yes to.
     about.length = 0;
-    await call("follow_pr", { pr: PR });
+    await call("follow_pr", { url: PR });
     assert.deepEqual(about, [PR]);
     about.length = 0;
     assert.match(String((await call("unfollow_pr")).note), /Stopped following/);
     assert.equal(on, false);
     assert.match(String((await call("unfollow_pr")).note), /was not being followed/);
     // Named, unfollow_pr stops that PR alone.
-    await call("unfollow_pr", { pr: PR });
+    await call("unfollow_pr", { url: PR });
     assert.equal(about.at(-1), PR);
     // A blank address stops nothing: only leaving it out stops every PR.
     on = true;
     for (const blank of ["", "  "]) {
-      const answer = await call("unfollow_pr", { pr: blank });
+      const answer = await call("unfollow_pr", { url: blank });
       assert.equal(answer.following, true);
       assert.match(String(answer.note), /nothing changed/);
     }
     assert.equal(on, true);
     // Asked to stop one it does not follow: the others stay followed, and the answer says so.
-    const notFollowed = await call("unfollow_pr", { pr: UNFOLLOWED });
+    const notFollowed = await call("unfollow_pr", { url: UNFOLLOWED });
     assert.equal(notFollowed.following, true);
     assert.match(String(notFollowed.note), /was not being followed\. The session's other followed PRs stay followed/);
     store.close();

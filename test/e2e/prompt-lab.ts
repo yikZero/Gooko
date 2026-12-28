@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { thresholds } from "../../extensions/long-term-memory.ts";
 import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
+import { STANDING_SYSTEM_PROMPT } from "../../extensions/task-standing.ts";
 import { saveAssistant, saveUserContext } from "../../src/assistant.ts";
 import type { HostOptions } from "../../src/conversation-hooks.ts";
 import { ConversationHost } from "../../src/conversations.ts";
@@ -135,6 +136,8 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   const home = gookoHome({ GOOKO_HOME: root, ...(options.envProxy ? { GOOKO_HTTP_PROXY: options.envProxy } : {}) });
   prepareHome(home);
   const api = await new MockAnthropic().start();
+  // Every session's run that says nothing about its task has its closing message read once it is over.
+  api.aside = (request) => (systemText(request).includes(STANDING_SYSTEM_PROMPT) ? { text: "STANDS: unclear" } : undefined);
   // Pi's own `anthropic` provider and model, sent to the stand-in instead of api.anthropic.com. Each Pi process says
   // whose it is: the host gives it its conversation's id in the environment, and Pi reads header values from there.
   const anthropic = { baseUrl: options.baseUrl ?? api.url, apiKey: options.apiKey ?? "lab-key", headers: { [CONVERSATION_HEADER]: "$GOOKO_CONVERSATION" } };

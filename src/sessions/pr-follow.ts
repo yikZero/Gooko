@@ -1,7 +1,7 @@
 // PR follow-up: looks at the open PRs of the sessions their person chose to follow every few minutes and wakes such a
 // session (one prompt, system sender) when its PR has a round of feedback worth a turn: a failing check, a conflict,
-// people's reviews and comments, or review threads. Rules only (src/projects/pr-watch.ts); what a project adds lives in
-// its project.json `prFollow`.
+// people's reviews and comments, review threads, or the approval it waited for. Rules only (src/projects/pr-watch.ts);
+// what a project adds lives in its project.json `prFollow`.
 //
 // Opt-in: a follow-up acts on GitHub in the person's name, so nothing is followed until its person chose it: for one PR
 // (`approved`), by the agent's `follow_pr` (when they asked for it) or by the switch in the apps; or for every PR of
@@ -434,13 +434,13 @@ export class PrFollower implements BackgroundSource {
   }
 
   /**
-   * Follows an open PR by itself, where its person chose that (`autoFollows`): one they opened, ready for review and
-   * not turned down. Of a PR a day old at most everything on it counts as new: what came while the turn that opened it
+   * Follows an open PR by itself, where its person chose that (`autoFollows`): one they opened and did not turn down, a
+   * draft too (its checks and conflicts; what people say of it once it is ready, `assessPr`). Of a PR a day old at most everything on it counts as new: what came while the turn that opened it
    * was still running is handed over too. An older one starts from a first look, like one chosen by hand.
    */
   #takeUp(id: string, pr: PrSnapshot, rules: SessionPrRules): void {
     const state = loadFollowState(this.#deps.store, id);
-    if (pr.state !== "OPEN" || !openedBySession(pr, rules.bot)) return;
+    if (pr.state === "MERGED" || pr.state === "CLOSED" || !openedBySession(pr, rules.bot)) return;
     if (followsPr(state, pr.url) || declinedPr(state, pr.url)) return;
     const now = this.#now();
     const seen: PrSeen = { ids: now - pr.createdAt < DAY_MS ? [] : currentKeys(pr, rules), head: pr.head, headAt: now };
@@ -472,7 +472,7 @@ export class PrFollower implements BackgroundSource {
     for (const folder of prFolders(row, project, loadFollowState(this.#deps.store, row.id))) {
       const found = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
       const state = loadFollowState(this.#deps.store, row.id);
-      if (found?.state !== "OPEN" || found.draft || followsPr(state, found.url) || declinedPr(state, found.url)) continue;
+      if (found?.state !== "OPEN" || followsPr(state, found.url) || declinedPr(state, found.url)) continue;
       const pr = await (this.#deps.snapshot ?? fetchPrSnapshot)(found.url, env).catch(() => undefined);
       // Switched off, or archived, while GitHub answered.
       const still = this.#deps.store.conversation(row.id)?.status === "ready" && autoFollows(this.#deps.home, row, this.#projectOf(row));
@@ -557,7 +557,7 @@ export class PrFollower implements BackgroundSource {
    * Read-only, for sessions nobody follows: a badge that shows an open PR is read again (one batched query, at most
    * every BADGE_REFRESH_MS), so a PR merged or closed on GitHub shows as such. Only the badge changes: no PR is looked
    * for, nothing is queued or sent. A badge that is merged, closed or missing is never read. Where PRs are followed by
-   * themselves, an open one found here is taken up: a draft marked ready, one from before that was chosen.
+   * themselves, an open one found here is taken up: one from before that was chosen.
    */
   async refreshBadges(): Promise<void> {
     const now = this.#now();
@@ -637,7 +637,7 @@ export class PrFollower implements BackgroundSource {
         if (chosen(url)) fetched.push({ folder, key, url, pr });
         // Not followed and merged or closed: its folder is looked at again for a new PR.
         else if (pr.state === "MERGED" || pr.state === "CLOSED") this.#known.set(key, { lookedAt: this.#now() });
-        // A draft marked ready, while another PR of the session is followed.
+        // Open since before that was chosen, while another PR of the session is followed.
         else if (autoFollows(this.#deps.home, row, project)) this.#takeUp(row.id, pr, rules);
       }
       // Chosen, but on none of the folders' branches any more (the folder switched branch, a new PR took its place there):
@@ -713,6 +713,7 @@ export class PrFollower implements BackgroundSource {
       const text = wakeMessage(described, rules, {
         bots: rounds.some((round) => round.feedback.threads.some((thread) => thread.bot)),
         botRound,
+        approved: rounds.some((round) => round.feedback.approved),
       });
       const prNumbers = [...new Set(rounds.map((round) => round.pr.number))];
       const failedChecks = rounds.reduce((n, round) => n + round.feedback.failing.length, 0);

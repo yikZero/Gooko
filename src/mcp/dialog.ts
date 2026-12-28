@@ -58,12 +58,12 @@ export async function handleMcpDialog(
       const usable = (secret: string) => allowed.has(secret) && ctx.secrets.hasPermanent(secret);
       const saved = saveMcpServer(own, agentMcpInput(input, existing, userId, usable));
       // Which conversations may use it, beside Gooko and assistants: coding sessions and routines, when asked.
-      if (typeof input.in_sessions === "boolean" || typeof input.in_routines === "boolean") {
+      if (typeof input.in_tasks === "boolean" || typeof input.in_schedules === "boolean") {
         const current = scopes()[saved.name] ?? DEFAULT_MCP_SCOPE;
         const next: McpRoleScope = {
           main: current.main,
-          session: typeof input.in_sessions === "boolean" ? input.in_sessions : current.session,
-          run: typeof input.in_routines === "boolean" ? input.in_routines : current.run,
+          session: typeof input.in_tasks === "boolean" ? input.in_tasks : current.session,
+          run: typeof input.in_schedules === "boolean" ? input.in_schedules : current.run,
         };
         savePersonSettings(ctx.home, userId, { mcpScopes: { ...scopes(), [saved.name]: next } });
       }
