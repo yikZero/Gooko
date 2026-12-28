@@ -2,11 +2,12 @@
 // zoom. The picture is read upright (`createImageBitmap` follows its EXIF orientation) and given back as a square PNG
 // of at most 512 px, which the server keeps as it is (src/avatar-store.ts).
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Slider } from "@/components/ui/Slider";
 import { colors, focusRing, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { useT } from "../i18n.ts";
+import { usePicture } from "./usePicture.ts";
 
 const VIEW = 208;
 const OUT_MAX = 512;
@@ -21,32 +22,11 @@ export function AvatarCropper({ file, onCancel, onDone }: { file: File; onCancel
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ readonly id: number; readonly x: number; readonly y: number; readonly from: Offset } | null>(null);
-  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
+  const { bitmap, failed: unreadable } = usePicture(file);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState<Offset>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    let made: ImageBitmap | undefined;
-    setBitmap(null);
-    setFailed(false);
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    createImageBitmap(file).then(
-      (next) => {
-        made = next;
-        if (live) setBitmap(next);
-        else next.close();
-      },
-      () => live && setFailed(true),
-    );
-    return () => {
-      live = false;
-      made?.close();
-    };
-  }, [file]);
 
   // The picture covers the square at zoom 1; `offset` moves its middle, never so far that an edge shows.
   const scale = bitmap ? (VIEW / Math.min(bitmap.width, bitmap.height)) * zoom : 1;
@@ -124,7 +104,7 @@ export function AvatarCropper({ file, onCancel, onDone }: { file: File; onCancel
   return (
     <div {...stylex.props(styles.root)}>
       <div {...stylex.props(styles.stage)}>
-        {failed ? (
+        {failed || unreadable ? (
           <span {...stylex.props(styles.failed)}>{t("avatar.unreadable")}</span>
         ) : (
           <canvas
