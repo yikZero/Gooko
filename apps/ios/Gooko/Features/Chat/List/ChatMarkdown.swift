@@ -68,7 +68,7 @@ enum ChatMarkdown {
         /// Content-addressed files projected for this message, keyed by `file.id`.
         var files: [String: FileObject] = [:]
         /// The tasks a link may name, by id, and whether the server has gone through the links of this text (ChatTaskLinks).
-        var tasks: [String: ChatTaskRef] = [:]
+        var tasks: [String: TaskRef] = [:]
         var linksChecked = true
         /// The text is still arriving: its unfinished end is closed (`ChatStreamingTail`), and a mention at its very end
         /// waits for the name to finish.
@@ -81,7 +81,7 @@ enum ChatMarkdown {
         let markdown =
             style.streaming
             ? MentionMatcher.holdStreamingTail(ChatStreamingTail.repair(markdown), targets: style.mentions) : markdown
-        for part in MarkdownImageSplitter.split(ChatTaskRef.link(markdown, style: style)) {
+        for part in MarkdownImageSplitter.split(TaskRef.link(markdown, style: style)) {
             switch part {
             case .image(_, let alt, let source):
                 out.append(.image(alt: alt, source: source))

@@ -111,7 +111,7 @@ public enum GookoURI: Sendable, Equatable {
 
     private static func conversationId(in path: String) -> String? {
         let id = path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-        return id.wholeMatch(of: /[a-z0-9][a-z0-9_-]{0,199}/) == nil ? nil : id
+        return ConversationIds.isValid(id) ? id : nil
     }
 
     /// Parses any `gooko:` URI (case-insensitive); returns `nil` for non-`gooko:` URLs.
@@ -169,10 +169,13 @@ public enum GookoURI: Sendable, Equatable {
     /// parentheses inside a Markdown link destination is wrapped in `<...>` so the link stays valid.
     public static func humanize(_ markdown: String, files: [String: FileObject]? = nil) -> String {
         guard markdown.range(of: "gooko://", options: .caseInsensitive) != nil else { return markdown }
-        var fences = MarkdownFences()
-        return markdown.components(separatedBy: "\n").map { line in
-            fences.isCode(line) ? line : humanizeLine(line, files: files)
-        }.joined(separator: "\n")
+        return replacingLinks(in: markdown) { match, line in
+            if match.range(at: 2).location != NSNotFound { return unescaped(line.substring(with: match.range(at: 2))) }
+            let uri = line.substring(with: match.range)
+            guard let named = readableName(uri, files: files) else { return nil }
+            let target = named + (uri.firstIndex(of: "#").map { String(uri[$0...]) } ?? "")
+            return humanizedTarget(target, source: line, at: match.range.location)
+        }
     }
 
     /// Markdown with each link to a task (outside code) as `replace` gives it for the task's id and the link's words,
@@ -180,20 +183,37 @@ public enum GookoURI: Sendable, Equatable {
     static func replacingTaskLinks(
         in markdown: String, _ replace: (_ id: String, _ words: String) -> String?
     ) -> String {
-        guard let regex = codeSpanOrURIRegex,
-            markdown.range(of: "gooko://tasks/", options: .caseInsensitive) != nil
-        else { return markdown }
+        guard markdown.range(of: "gooko://tasks/", options: .caseInsensitive) != nil else { return markdown }
+        return replacingLinks(in: markdown) { match, line in
+            guard match.range(at: 3).location != NSNotFound else { return nil }
+            return replace(
+                line.substring(with: match.range(at: 3)).lowercased(), line.substring(with: match.range(at: 2)))
+        }
+    }
+
+    /// The tasks a Markdown text links to, last one first in a line.
+    static func taskIds(in markdown: String) -> [String] {
+        var ids: [String] = []
+        _ = replacingTaskLinks(in: markdown) { id, _ in
+            ids.append(id)
+            return nil
+        }
+        return ids
+    }
+
+    /// Markdown with each `gooko://` link outside code as `replace` gives it; nil leaves it.
+    private static func replacingLinks(
+        in markdown: String, _ replace: (_ match: NSTextCheckingResult, _ line: NSString) -> String?
+    ) -> String {
+        guard let regex = codeSpanOrURIRegex else { return markdown }
         var fences = MarkdownFences()
         return markdown.components(separatedBy: "\n").map { line in
-            if fences.isCode(line) { return line }
+            if fences.isCode(line) || line.range(of: "gooko://", options: .caseInsensitive) == nil { return line }
             let source = line as NSString
             let out = NSMutableString(string: line)
             for match in regex.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
-            where match.range(at: 3).location != NSNotFound {
-                let id = source.substring(with: match.range(at: 3)).lowercased()
-                if let text = replace(id, source.substring(with: match.range(at: 2))) {
-                    out.replaceCharacters(in: match.range, with: text)
-                }
+            where match.range(at: 1).location == NSNotFound {
+                if let text = replace(match, source) { out.replaceCharacters(in: match.range, with: text) }
             }
             return out as String
         }.joined(separator: "\n")
@@ -202,26 +222,6 @@ public enum GookoURI: Sendable, Equatable {
     /// The words of a Markdown link without the marks that keep a character from being read as Markdown.
     private static func unescaped(_ words: String) -> String {
         words.replacing(/\\([!-\/:-@\[-`{-~])/) { $0.output.1 }
-    }
-
-    private static func humanizeLine(_ line: String, files: [String: FileObject]?) -> String {
-        guard let regex = codeSpanOrURIRegex else { return line }
-        let source = line as NSString
-        let out = NSMutableString(string: line)
-        for match in regex.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
-        where match.range(at: 1).location == NSNotFound {
-            if match.range(at: 2).location != NSNotFound {
-                let words = source.substring(with: match.range(at: 2))
-                out.replaceCharacters(in: match.range, with: unescaped(words))
-                continue
-            }
-            let uri = source.substring(with: match.range)
-            guard let named = readableName(uri, files: files) else { continue }
-            let target = named + (uri.firstIndex(of: "#").map { String(uri[$0...]) } ?? "")
-            out.replaceCharacters(
-                in: match.range, with: humanizedTarget(target, source: source, at: match.range.location))
-        }
-        return out as String
     }
 
     /// The path or file name a link stands for; nil when it names nothing readable.

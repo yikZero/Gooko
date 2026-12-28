@@ -63,7 +63,7 @@ function stripSessionSlugs(raw: string): string {
 
 /** Strips internal session slugs and Markdown image syntax from a pending note line for `Dock.notes`. */
 export function cleanPendingNoteText(raw: string): string {
-  return stripSessionSlugs(raw).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
+  return humanizeGookoUris(stripSessionSlugs(raw)).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
 }
 
 /** What `formatNotes` (src/gooko/helpers.ts) puts before each note. */
@@ -158,9 +158,11 @@ function triggerOf(
   sender: string | undefined,
   details: InputDetails | undefined,
   text: string,
+  linked: (body: string) => string,
 ): Omit<Extract<ProjectedEntry, { readonly kind: "trigger" }>, "seq" | "id" | "timestamp"> {
   const name = sender ?? defaultIntentLabel(intent);
-  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), ...systemTriggerOf({ intent, name, details, text }) };
+  const { line, body } = systemTriggerOf({ intent, name, details, text });
+  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), line, body: linked(body) };
 }
 
 function buildNotesBody(
@@ -449,7 +451,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
       const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
-      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
+      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText), linked) };
     }
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
@@ -531,7 +533,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const from = entryFromOf(row.origin, row.intent, cmdDetails, ctx.resolvePeer ?? (() => undefined));
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
-      return { ...base, ...sent, ...triggerOf(from.intent, from.name, cmdDetails, linked(row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined)) };
+      return { ...base, ...sent, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined, linked) };
     }
 
     const userFiles: FileObject[] = [];

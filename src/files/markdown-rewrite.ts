@@ -229,15 +229,9 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
         // mdast's decoded `node.url`, so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
         const found = span && rewritable(node.url ?? "");
         if (found) {
-          const isLink = node.type === "link";
           const words = { start: node.children?.at(0)?.position?.start?.offset ?? start + 1, end: node.children?.at(-1)?.position?.end?.offset ?? start + 1 };
-          hits.push({
-            ...found,
-            role: isLink ? "markdown_file" : "markdown_media",
-            ...span,
-            ...(isLink ? { link: { start, end, words } } : {}),
-            syntax: "markdown",
-          });
+          const kind = node.type === "image" ? { role: "markdown_media" as const } : { role: "markdown_file" as const, link: { start, end, words } };
+          hits.push({ ...found, ...kind, ...span, syntax: "markdown" });
         }
       }
     } else if (node.type === "definition") {
@@ -276,13 +270,14 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
   for (const hit of hits) {
     const resolved = resolveHit(hit);
     if (!resolved) continue;
-    if (resolved.kind === "task" || (resolved.kind === "words" && hit.link)) {
-      if (resolved.kind === "task") {
-        if (hit.link) edits.push({ ...hit.link.words, replacement: asLinkWords(resolved.title) });
-        else if (hit.syntax === "autolink") edits.push({ start: hit.start, end: hit.end, replacement: `[${asLinkWords(resolved.title)}](${hit.target})` });
-      } else if (hit.link) {
-        edits.push({ start: hit.link.start, end: hit.link.words.start, replacement: "" }, { start: hit.link.words.end, end: hit.link.end, replacement: "" });
-      }
+    if (resolved.kind === "task") {
+      if (hit.link) edits.push({ ...hit.link.words, replacement: asLinkWords(resolved.title) });
+      else if (hit.syntax === "autolink") edits.push({ start: hit.start, end: hit.end, replacement: `[${asLinkWords(resolved.title)}](${hit.target})` });
+      continue;
+    }
+    if (resolved.kind === "words" && hit.link) {
+      const { start, end, words } = hit.link;
+      edits.push({ start, end: words.start, replacement: "" }, { start: words.end, end, replacement: "" });
       continue;
     }
     let uri: string;

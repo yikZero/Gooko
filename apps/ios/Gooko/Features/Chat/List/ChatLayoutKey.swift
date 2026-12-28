@@ -28,14 +28,14 @@ struct ChatLayoutKey: Sendable, Equatable {
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.
     let names: [String]
     /// The tasks its text names (`ChatRowLayout.taskIds`), nil for one the app does not have: known once it is laid out.
-    var tasks: [ChatTaskRef?]
+    var tasks: [TaskRef?]
     /// Assistants whose `@Name` shows as a chip (the list arrives after the first rows).
     let mentions: [MentionTarget]
     let language: ResolvedLanguage
     /// Whole elapsed seconds for an active live row (`nil` for all settled rows so only the active row ticks).
     let elapsedSec: Int?
 
-    func showing(_ tasks: [ChatTaskRef?]) -> ChatLayoutKey {
+    func showing(_ tasks: [TaskRef?]) -> ChatLayoutKey {
         var key = self
         key.tasks = tasks
         return key
@@ -43,7 +43,7 @@ struct ChatLayoutKey: Sendable, Equatable {
 }
 
 extension ChatRowLayout {
-    func tasks(_ refs: [String: ChatTaskRef]) -> [ChatTaskRef?] { taskIds.map { refs[$0] } }
+    func tasks(_ refs: [String: TaskRef]) -> [TaskRef?] { taskIds.map { refs[$0] } }
 }
 
 extension ChatRow {

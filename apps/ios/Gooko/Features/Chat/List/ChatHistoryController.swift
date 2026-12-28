@@ -351,7 +351,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             _ = viewModel.handoff
             _ = viewModel.dockNext
             _ = viewModel.pendingDecisions
-            _ = appState.tasks
+            _ = appState.board.refs
             return viewModel.loadingHistory
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -390,7 +390,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     // MARK: Update pipeline
 
     private var stepNames = StepNames()
-    private var taskRefs: [String: ChatTaskRef] = [:]
+    private var taskRefs: [String: TaskRef] = [:]
     private var rowImageVersions: [String: Int] = [:]
     private var pendingImageKeys: Set<String> = []
 
@@ -483,7 +483,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let allRows = buildRows()
         stepNames = StepNames(
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
-        taskRefs = ChatTaskRef.refs(appState.tasks)
+        taskRefs = appState.board.refs
         adoptDraftExpansion(allRows)
         // A first open shows the newest screenful first, then prepends the rest above the visible area
         // (skip partial batching when a search jump target is pending so we never flash the bottom before jumping).
