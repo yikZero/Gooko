@@ -63,6 +63,21 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
     atMost("no higher than when they were open", most - open, 0.5);
   },
 
+  /** A turn that only thinks so far shows its head and the thought, with no piece of the steps' line between them. */
+  async thinkingHasNoRows() {
+    const thought = { kind: "thinking" as const, key: "t", text: "Checking what is left in the folder first.", streaming: true, startedAt: Date.now() };
+    const done = { kind: "narration" as const, key: "n", text: "Looked through the folder." };
+    const draw = (steps: Parameters<typeof TurnProcess>[0]["steps"]) =>
+      flushSync(() => root.render(<TurnProcess client={client} steps={steps} active autoOpen startedAt={Date.now()} />));
+    const rows = () => document.querySelector<HTMLElement>("button[aria-expanded]")!.nextElementSibling!.getBoundingClientRect().height;
+    draw([thought]);
+    await sleep(400);
+    atMost("nothing between the head and the thought", rows(), 0);
+    draw([done, thought]);
+    await sleep(400);
+    truthy("the first step shows", rows() > 20, `${rows()}`);
+  },
+
   /** A diagram taller than a message gives it is made to fit: its last step is not cut off. */
   async tallDiagram() {
     const steps = Array.from({ length: 12 }, (_, i) => `  s${i}[Step ${i}] --> s${i + 1}[Step ${i + 1}]`);
