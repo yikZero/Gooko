@@ -27,6 +27,7 @@ function before(name: string) {
   db.exec("ALTER TABLE task_suggestions ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'");
   db.exec("ALTER TABLE task_suggestions ADD COLUMN started INTEGER NOT NULL DEFAULT 0");
   db.exec("ALTER TABLE drafts DROP COLUMN quote");
+  db.exec("ALTER TABLE conversations DROP COLUMN first_said");
   db.exec(TASKS_14);
   db.exec("PRAGMA user_version = 14");
   const put = (table: string, row: Record<string, string | number | null>) =>

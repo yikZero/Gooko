@@ -9,6 +9,7 @@ import { migration as laterIsThePersons } from "./migrations/016-later-is-the-pe
 import { migration as draftQuote } from "./migrations/017-draft-quote.ts";
 import { migration as conversationStores } from "./migrations/018-conversation-stores.ts";
 import { migration as parkOver } from "./migrations/019-park-over.ts";
+import { migration as personWordsApart } from "./migrations/020-person-words-apart.ts";
 
 export interface Migration {
   /** One more than the entry before it; never reused or reordered. */
@@ -23,7 +24,7 @@ export interface Migration {
  */
 const BASELINE = 14;
 
-export const MIGRATIONS: readonly Migration[] = [tasksAreSessions, laterIsThePersons, draftQuote, conversationStores, parkOver];
+export const MIGRATIONS: readonly Migration[] = [tasksAreSessions, laterIsThePersons, draftQuote, conversationStores, parkOver, personWordsApart];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? BASELINE;
 

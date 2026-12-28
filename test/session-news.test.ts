@@ -9,7 +9,8 @@ import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { type CreateSession, Gooko } from "../src/gooko.ts";
 import type { FileInputSpec } from "../src/protocol.ts";
 import { DelegationBatches } from "../src/sessions/delegation-batches.ts";
-import { briefWithPersonWords, ownerMessages, personSaidThisTurn, personWords, refreshNotes, unseenOwnerMessages } from "../src/sessions/news.ts";
+import { ownerMessages, personSaidThisTurn, personWords, refreshNotes, unseenOwnerMessages } from "../src/sessions/news.ts";
+import { briefWithPersonWords, wordsBeside } from "../src/shared/person-words.ts";
 import { shutDown } from "../src/shut-down.ts";
 import type { NoteRow, Store } from "../src/store.ts";
 import { letGo, scratch, TEST_MAIN, TEST_USER, testHome, testStore, WAITS_FOR_GO } from "./helpers.ts";
@@ -137,7 +138,7 @@ function harness(root: string) {
   };
   const running = new Set<string>();
   const wakes: string[] = [];
-  const sent: { id: string; message: string; files?: string[] }[] = [];
+  const sent: { id: string; message: string; said?: readonly string[]; files?: string[] }[] = [];
   const sentFiles: (readonly FileInputSpec[] | undefined)[] = [];
   host.isRunning = (id: string) => running.has(id);
   host.internal = async (id: string, command: string) => {
@@ -145,11 +146,11 @@ function harness(root: string) {
     return true;
   };
   // Sends nothing, but asks Gooko first as the host does.
-  (host as { command: ConversationHost["command"] }).command = async (key, id, command, _client, actor = { kind: "owner" }) => {
+  (host as { command: ConversationHost["command"] }).command = async (key, id, command, _client, actor = { kind: "owner" }, _whenHeld, meta) => {
     hooks!.beforeCommand?.(id, command, actor);
     const files = "fileIds" in command ? command.fileIds?.map((ref) => ref.name ?? ref.id) : undefined;
     sentFiles.push("fileIds" in command ? command.fileIds : undefined);
-    sent.push({ id, message: "message" in command ? String(command.message) : "", ...(files ? { files } : {}) });
+    sent.push({ id, message: "message" in command ? String(command.message) : "", ...(meta?.said ? { said: meta.said } : {}), ...(files ? { files } : {}) });
     return { t: "ack", key, status: "accepted" } as Awaited<ReturnType<ConversationHost["command"]>>;
   };
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false, wakeDebounceMs: 0 });
@@ -556,7 +557,7 @@ test("work handed out during the person's turn carries their own words; work beg
   store.appendEntries(TEST_MAIN, [user(asked, t0), working(t0 + 1000)]);
   assert.equal(personSaidThisTurn(store, TEST_MAIN), asked, "the turn they began is still running");
   assert.equal(
-    briefWithPersonWords("Fix the save button on the settings page in Safari. Do not touch styles.", personSaidThisTurn(store, TEST_MAIN)),
+    briefWithPersonWords("Fix the save button on the settings page in Safari. Do not touch styles.", personWords(store, TEST_MAIN, undefined).said),
     [
       "Fix the save button on the settings page in Safari. Do not touch styles.",
       "",
@@ -567,7 +568,7 @@ test("work handed out during the person's turn carries their own words; work beg
       "> 只在 Safari 上。先别动样式。",
     ].join("\n"),
   );
-  assert.equal(briefWithPersonWords(`Do this: ${asked}`, asked), `Do this: ${asked}`, "already quoted in the brief");
+  assert.equal(wordsBeside(`Do this: ${asked}`, [asked]), undefined, "already quoted in the brief");
 
   // The assistant answered: that turn is over, and what wakes it next (a note) is not the person asking.
   store.appendEntries(TEST_MAIN, [
@@ -628,13 +629,12 @@ test("work handed out can carry the person's last messages and the files they up
   // Another assistant's message began this turn: what the person said before it is not about this work.
   await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Fix the crash." });
   assert.equal(h.sent.at(-1)?.files, undefined);
-  assert.doesNotMatch(h.sent.at(-1)!.message, /own words/);
+  assert.equal(h.sent.at(-1)!.said, undefined);
 
   await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "Fix the crash.", include_recent_messages: 99 });
   const handed = h.sent.at(-1)!;
-  // Two messages, told apart from a paragraph break inside one.
-  assert.match(handed.message, /> The crash looks like this\.\n> \n> ---\n> \n> And it only happens on iPhone\./);
-  assert.doesNotMatch(handed.message, /Scout's words|See the attached/);
+  assert.equal(handed.message, "Fix the crash.");
+  assert.deepEqual(handed.said, ["The crash looks like this.", "And it only happens on iPhone."]);
   // Only files authoritatively bound in file_refs for this conversation go along.
   assert.deepEqual(handed.files, ["clip.mp4", "shot.png"]);
   assert.deepEqual(personWords(h.store, TEST_MAIN, 8).files.find((ref) => ref.name === "clip.mp4")?.frames, [100]);
@@ -670,13 +670,11 @@ test("the person's newest words always go along, cut to fit; older ones only who
     const t0 = Date.now() - 60_000;
     const log = `Here is the log:\n${"x".repeat(7000)}`;
     store.appendEntries(TEST_MAIN, [user("First.", t0), user("y".repeat(11_000), t0 + 1000), user("Third.", t0 + 2000), user(log, t0 + 3000)]);
-    const turn = personWords(store, TEST_MAIN, undefined).said!;
+    const [turn = ""] = personWords(store, TEST_MAIN, undefined).said!;
     assert.ok(turn.startsWith("Here is the log:") && turn.length <= 6000, `${turn.length}`);
     // 11000 more does not fit after the newest two: it stops there, and "First." is not shown past the gap.
     assert.deepEqual(
-      personWords(store, TEST_MAIN, 4)
-        .said?.split("\n\n---\n\n")
-        .map((said) => said.slice(0, 16)),
+      personWords(store, TEST_MAIN, 4).said?.map((said) => said.slice(0, 16)),
       ["Third.", "Here is the log:"],
     );
   } finally {

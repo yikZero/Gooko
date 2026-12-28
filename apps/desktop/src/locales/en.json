@@ -397,6 +397,7 @@
   "chat.jumpBottom": "Jump to bottom",
   "chat.newMessages": "New messages",
   "chat.fromAssistant": "From {name}",
+  "chat.forwardedFrom": "From your chat with {name}",
   "chat.openAssistant": "Go to {name}",
   "chat.fromJobs": "Background command",
   "chat.fromPrFollow": "PR follow-up",

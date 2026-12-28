@@ -973,7 +973,8 @@
             "id": "a1",
             "conversationId": "assistant_u1_a1",
             "name": "Alice"
-          }
+          },
+          "said": ["Does the diff look right?", "Only the tests, please"]
         },
         {
           "seq": 9,

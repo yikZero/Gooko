@@ -551,9 +551,7 @@ export class ConversationHost {
     const stored =
       command.type === "answer" && client?.language
         ? { ...command, language: client.language }
-        : resolvedFiles?.length
-          ? { ...command, files: resolvedFiles }
-          : command;
+        : { ...command, ...(resolvedFiles?.length ? { files: resolvedFiles } : {}), ...(prepared?.said ? { said: prepared.said } : {}) };
     const gone = row.status === "archived" ? this.#hooks.revive?.(id) : undefined; // last: a message refused above takes nothing up
     if (gone) return refuse(gone);
     // Recorded between the lookup above and here by a concurrent retry with the same key.

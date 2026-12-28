@@ -758,6 +758,7 @@ export class Gooko {
       thinking: request.thinking ?? settings.thinkingLevel,
       createKey: request.key,
       firstMessage: request.message || undefined,
+      firstSaid: request.said,
       firstFiles: request.files,
     });
     if (request.client) this.#host.setLastClient(id, request.client);

@@ -33,6 +33,7 @@ import type { PrFollower } from "../sessions/pr-follow.ts";
 import { scopeToOwnProject, workspaceContext } from "../sessions/workspace-context.ts";
 import { loadPersonSettings, loadSettings, settingsFor } from "../settings.ts";
 import { type BridgeAudience, bridgeMethod, bridgeRefusal } from "../shared/bridge-methods.ts";
+import { wordsBeside } from "../shared/person-words.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import { disabledSkillFilePaths } from "../skills.ts";
 import type { ConversationRow, NoteDetails, Store } from "../store.ts";
@@ -100,7 +101,8 @@ export interface DialogTools {
   readonly ownAssistants: () => AssistantInfo[];
   readonly ownAssistant: (id: string) => ReturnType<typeof readAssistant>;
   readonly text: (key: string, required?: boolean) => string | undefined;
-  readonly handedWords: () => PersonWords;
+  /** What of the person's own goes along with `brief`. */
+  readonly handedWords: (brief: string) => PersonWords;
 }
 
 /** The managed browser and the computer: Settings decide per kind of conversation, on every call. */
@@ -242,10 +244,11 @@ export async function handleGookoDialog(
     return undefined;
   };
   /** The person's messages that go along with work handed out (`include_recent_messages`, else their message this turn), with their files. */
-  const handedWords = (): PersonWords => {
+  const handedWords = (brief: string): PersonWords => {
     const raw = input.include_recent_messages;
     const count = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(MAX_HANDED_MESSAGES, Math.floor(raw))) : undefined;
-    return personWords(ctx.store, row.id, count);
+    const { said, files } = personWords(ctx.store, row.id, count);
+    return { said: wordsBeside(brief, said), files };
   };
   const tools: DialogTools = { ownMain, gookoDir, ownAssistants, ownAssistant, text, handedWords };
 

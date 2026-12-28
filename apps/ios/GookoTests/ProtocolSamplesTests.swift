@@ -243,6 +243,7 @@ struct ProtocolSamplesTests {
         if case .user(let peerUser) = running.entries[7] {
             #expect(peerUser.peer?.id == "a1")
             #expect(peerUser.peer?.name == "Alice")
+            #expect(peerUser.said == ["Does the diff look right?", "Only the tests, please"])
         } else {
             Issue.record("expected .user peer entry")
         }
