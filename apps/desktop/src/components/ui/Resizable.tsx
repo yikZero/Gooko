@@ -277,6 +277,8 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderWidth: 0,
     borderColor: { default: colors.line, ":hover": colors.faint, ":focus-visible": colors.faint },
+    // Its own line says the focus. A ring would stand as two lines beside it after a drag, at the next key pressed.
+    outline: "none",
     transitionProperty: "border-color",
     transitionDuration: motion.base,
     transitionDelay: { default: "0ms", ":hover": "120ms" },
