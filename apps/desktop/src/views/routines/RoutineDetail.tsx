@@ -15,7 +15,6 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconDotGrid1x3Horizontal, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient, ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../../client.ts";
 import { Markdown } from "../../components/Markdown.tsx";
@@ -264,7 +263,7 @@ export function RoutineDetail({
                   <Skeleton width="72%" line />
                 </Loading>
               ) : runsError ? (
-                <EmptyState bare title={runsError} xstyle={[styles.empty, sharedStyles.selectable]} />
+                <EmptyState bare title={t("settings.loadFailed")} error={runsError} xstyle={styles.empty} />
               ) : (
                 <EmptyState bare title={t("routines.historyEmpty")} xstyle={styles.empty} />
               )}
@@ -329,7 +328,7 @@ const styles = stylex.create({
   scroll: { flex: 1, minHeight: 0 },
   inner: { paddingTop: 16, paddingBottom: 20, paddingInline: 20 },
   meta: { margin: 0, marginBottom: 12, color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small },
-  prompt: { userSelect: "text", padding: 12 },
+  prompt: { padding: 12 },
   loading: { display: "flex", flexDirection: "column", gap: 12 },
   // Past the scale: the only words of a tab stand well clear of it.
   empty: { paddingBlock: 48 },

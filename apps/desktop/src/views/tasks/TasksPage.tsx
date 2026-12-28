@@ -11,7 +11,6 @@ import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextButton } from "@/components/ui/TextButton";
 import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconClock, IconExclamationTriangle, IconInbox, IconTextEdit } from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
 import { colors, focusRing, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
@@ -330,8 +329,8 @@ export function TasksPage({
               bare
               icon={IconExclamationTriangle}
               title={t("tasks.done.failed")}
-              text={history.error.message}
-              xstyle={[styles.empty, sharedStyles.selectable]}
+              error={history.error.message}
+              xstyle={styles.empty}
               action={
                 <Button size="sm" variant="secondary" loading={history.isFetching} onClick={() => void history.refetch()}>
                   {t("settings.retry")}

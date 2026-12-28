@@ -76,7 +76,7 @@ export const fieldStyles = stylex.create({
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
   },
-  messageError: { userSelect: "text", color: colors.ink },
+  messageError: { color: colors.ink },
   count: {
     flex: "none",
     marginLeft: "auto",
