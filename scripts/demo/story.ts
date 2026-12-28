@@ -673,8 +673,8 @@ $$
       },
       {
         reply: l(
-          "Good morning. The 2.0 changelog is done, and there are no crashes in the beta. Two things to decide:\n\n1. Offline maps: I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n2. The trip card: I’d build design B, as most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
-          "早。昨晚 2.0 的更新日志写完了，14 条内测反馈也归好了类，没有崩溃。有两件事等你定：\n\n1. 离线地图保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. 行程卡片做哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
+          "Good morning. The 2.0 changelog is done, [New date picker](gooko://tasks/date-picker-e8f014) is out in the beta, and there are no crashes. Two things to decide:\n\n1. [Offline maps](gooko://tasks/offline-maps-7b20de): I’d keep 1 km around each stop, about 40 MB and enough to walk by.\n2. [Redesign the trip card](gooko://tasks/trip-card-redesign-90ab3f): I’d build design B, as most people open the app on the road.\n\nMochi’s shots are at 6 pm today. Leave by 5:40 and you’ll be on time.",
+          "早。昨晚 2.0 的更新日志写完了，[更换日期选择器](gooko://tasks/date-picker-e8f014)也进了内测，没有崩溃。有两件事等你定：\n\n1. [离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围：建议每个地点周边 1 公里，约 40 MB，走路够用。\n2. [重新设计行程卡片](gooko://tasks/trip-card-redesign-90ab3f)用哪一版：建议做 B 版，大家多半在路上打开。\n\n今天傍晚 6 点年糕打疫苗，5:40 出门就来得及。",
         ),
       },
       {

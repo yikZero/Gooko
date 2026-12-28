@@ -110,6 +110,7 @@ connect over your own network, encrypted, and each device is paired once.
 |---|---|
 | Install or remove Gooko, or see where my data lives | [docs/install.md](docs/install.md) |
 | Run the server without the app | [docs/server.md](docs/server.md) |
+| Open Gooko from Raycast or another app | [docs/links.md](docs/links.md) |
 | Give assistants a GitHub account of their own | [docs/github-app.md](docs/github-app.md) |
 | Know how updates work | [docs/update.md](docs/update.md) |
 | Understand what it remembers | [docs/memory.md](docs/memory.md) |

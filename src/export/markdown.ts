@@ -47,7 +47,7 @@ export class Transcript {
       case "tool_result":
         return this.#say(names.person, entry.timestamp, (entry.answers ?? []).map(answered));
       case "trigger":
-        return this.#say(entry.name, entry.timestamp, [entry.body]);
+        return this.#say(entry.name, entry.timestamp, [this.#readable(entry.body)]);
       case "notice":
         return this.#notice(entry.notice, entry.timestamp);
       case "compaction":
@@ -76,10 +76,10 @@ export class Transcript {
   #notice(notice: ProjectedNotice, at: number | undefined): string {
     if (notice.kind !== "notes") {
       const from = notice.kind === "routine_result" ? notice.name : undefined;
-      return this.#say(from ?? this.#options.names.notice, at, [notice.body]);
+      return this.#say(from ?? this.#options.names.notice, at, [this.#readable(notice.body)]);
     }
     const cards = (notice.cards ?? []).map((card) => `**${card.title}**\n\n${this.#readable(card.reply, card.files)}`);
-    return this.#say(this.#options.names.notice, at, [...cards, notice.body, notice.rest?.body]);
+    return this.#say(this.#options.names.notice, at, [...cards, this.#readable(notice.body), this.#readable(notice.rest?.body ?? "")]);
   }
 
   #say(who: string, at: number | undefined, blocks: readonly (string | undefined)[]): string {

@@ -26,7 +26,8 @@ extension AppState {
     /// This device is no longer paired: nothing of that server's stays where the system shows it.
     func withdrawAssistants() {
         pendingShares = []
-        pendingNewTask = false
+        pendingNewTask = nil
+        linkedConversationId = nil
         SharedAssistants.clear()
         ShareInbox.shared.clear()
         AssistantDonation.forgetAll()

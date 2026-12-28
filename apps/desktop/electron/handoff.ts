@@ -3,6 +3,7 @@
 // conversation's id goes over, never its title or what is in it.
 import type { App } from "electron";
 import { isConversationId } from "../../../src/shared/conversation-ids.ts";
+import { oncePaired } from "./app-links.ts";
 import identity from "./identity.json" with { type: "json" };
 
 export interface HandoffDeps {
@@ -24,20 +25,12 @@ function conversationOf(userInfo: unknown): string | undefined {
 /** Made before the app is ready: the activity that starts it comes right after. */
 export function createHandoff({ app, paired, viewing, open }: HandoffDeps) {
   let offered: string | undefined;
-  let asked: string | undefined;
-  /** Opens what was asked for, once there is a server: connecting to one starts over what the window is to show. */
-  const openAsked = (): void => {
-    if (!asked || !paired()) return;
-    const id = asked;
-    asked = undefined;
-    open(id);
-  };
+  const { ask, openAsked } = oncePaired(paired);
   app.on("continue-activity", (event, type, userInfo) => {
     const id = type === identity.handoffActivity ? conversationOf(userInfo) : undefined;
     if (!id) return;
     event.preventDefault();
-    asked = id;
-    openAsked();
+    ask(() => open(id));
   });
   return {
     openAsked,

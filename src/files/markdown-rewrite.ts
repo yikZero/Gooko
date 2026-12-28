@@ -5,6 +5,11 @@ import { type ParsedGookoUri, parseGookoUri } from "../shared/gooko-uri.ts";
 import { isLocalTarget, unwrapTarget } from "../shared/local-target.ts";
 import { FILE_ID_RE, type FileObject } from "./types.ts";
 
+interface Span {
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface MarkdownTargetHit {
   /** Decoded semantic target text (from mdast `node.url` or decoded HTML attr) used for path/URI resolution. */
   readonly target: string;
@@ -16,6 +21,8 @@ export interface MarkdownTargetHit {
   readonly end: number;
   /** The link read, when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
   readonly gookoUri?: ParsedGookoUri | undefined;
+  /** A Markdown link as a whole, and its words. */
+  readonly link?: Span & { readonly words: Span };
   /** Syntactic form of the hit, so rewriters emit valid syntax for autolinks and HTML attributes. */
   readonly syntax: "markdown" | "autolink" | "html";
 }
@@ -24,6 +31,10 @@ export type RewrittenTarget =
   | { readonly kind: "file"; readonly file: FileObject; readonly fragment?: string }
   | { readonly kind: "dir"; readonly realPath: string }
   | { readonly kind: "live"; readonly realPath: string; readonly fragment?: string }
+  /** A link to a task, which says the task's title. */
+  | { readonly kind: "task"; readonly title: string }
+  /** No link: a Markdown one leaves its words, any other is as with `drop`. */
+  | { readonly kind: "words" }
   | { readonly kind: "drop" };
 
 export interface RewriteMarkdownResult {
@@ -62,11 +73,6 @@ interface MdastNode {
     readonly end?: { readonly offset?: number };
   };
   readonly children?: readonly MdastNode[];
-}
-
-interface Span {
-  readonly start: number;
-  readonly end: number;
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -222,7 +228,11 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
         const span = destinations.get(node);
         // mdast's decoded `node.url`, so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
         const found = span && rewritable(node.url ?? "");
-        if (found) hits.push({ ...found, role: node.type === "image" ? "markdown_media" : "markdown_file", ...span, syntax: "markdown" });
+        if (found) {
+          const words = { start: node.children?.at(0)?.position?.start?.offset ?? start + 1, end: node.children?.at(-1)?.position?.end?.offset ?? start + 1 };
+          const kind = node.type === "image" ? { role: "markdown_media" as const } : { role: "markdown_file" as const, link: { start, end, words } };
+          hits.push({ ...found, ...kind, ...span, syntax: "markdown" });
+        }
       }
     } else if (node.type === "definition") {
       const span = destinations.get(node);
@@ -241,6 +251,9 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
   return hits.sort((a, b) => a.start - b.start);
 }
 
+/** `text` as the words of a Markdown link: every mark in it is only a character, also in a table's cell or beside math. */
+const asLinkWords = (text: string): string => text.replace(/[\\`*_[\]<>&!#~|$]/g, "\\$&");
+
 /**
  * Single-pass AST offset rewriter: replaces resolved local/gooko targets with canonical `gooko://files/<id>` or
  * `gooko://fs?kind=...&path=...` URIs, returning the rewritten text, file metadata map, and ordered `embeddedFileIds`.
@@ -257,6 +270,16 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
   for (const hit of hits) {
     const resolved = resolveHit(hit);
     if (!resolved) continue;
+    if (resolved.kind === "task") {
+      if (hit.link) edits.push({ ...hit.link.words, replacement: asLinkWords(resolved.title) });
+      else if (hit.syntax === "autolink") edits.push({ start: hit.start, end: hit.end, replacement: `[${asLinkWords(resolved.title)}](${hit.target})` });
+      continue;
+    }
+    if (resolved.kind === "words" && hit.link) {
+      const { start, end, words } = hit.link;
+      edits.push({ start, end: words.start, replacement: "" }, { start: words.end, end, replacement: "" });
+      continue;
+    }
     let uri: string;
     if (resolved.kind === "file") {
       const id = resolved.file.id.toLowerCase();
@@ -294,7 +317,7 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
 
   let cursor = 0;
   let out = "";
-  for (const edit of edits) {
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
     if (edit.start < cursor) continue;
     out += markdown.slice(cursor, edit.start) + edit.replacement;
     cursor = edit.end;

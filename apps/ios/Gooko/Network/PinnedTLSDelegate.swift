@@ -41,7 +41,8 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
     case handshakeTimeout(url: String)
     case closedBeforeOpen(url: String, reason: String)
     case pairingFailed(String)
-    case requestFailed(String)
+    /// `code`: the server's own, when it is what refused.
+    case requestFailed(String, code: String? = nil)
     case requestTimeout(method: RpcMethod)
     case revoked
     case unauthorized
@@ -70,7 +71,7 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
             case "rate_limited": L10n.t("error.pairing.rateLimited")
             default: L10n.t("error.transport.pairingFailed", reason)
             }
-        case .requestFailed(let reason): reason
+        case .requestFailed(let reason, _): reason
         case .requestTimeout(let method):
             L10n.t(method.readsOnly ? "error.transport.requestTimeout" : "error.transport.requestTimeoutChange")
         case .revoked: L10n.t("error.transport.revoked")

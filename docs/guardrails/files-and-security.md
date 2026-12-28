@@ -2,7 +2,7 @@
 
 ## Scope
 
-Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/electron/file-proxy.ts`,
+Read this before changing `src/files/`, what opens the app from outside (`apps/desktop/electron/app-links.ts`), the desktop file proxy (`apps/desktop/electron/file-proxy.ts`,
 `apps/desktop/electron/pinned-https.ts`, `apps/desktop/electron/file-upload.ts`,
 `apps/desktop/electron/file-disk-cache.ts`, `apps/desktop/electron/file-copies.ts`), the OS bridge (`apps/desktop/electron/os-bridge.ts`,
 `apps/desktop/electron/open-in-apps.ts`, `apps/desktop/electron/file-apps.ts`,
@@ -17,7 +17,8 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **Sentinel `file_refs.entry_id`**: a reference that is not a message yet: `__staged__`, `__draft__`, `__first__`,
   `__avatar__`, `__cmd:<key>` (`src/files/store.ts`). It keeps a file from the sweep and records who owns it.
 - **`gooko://files/<64-hex>`** names an immutable stored file. **`gooko://fs?kind=...&path=...`** names a live file or
-  folder in a workspace on the host.
+  folder in a workspace on the host. **`gooko://tasks/<id>`** names a task (`src/tasks/links.ts`). The links that
+  open Gooko from outside are in `docs/links.md`.
 - **Preview kind**: `filePreviewKind` (`src/shared/file-preview.ts`) names a file's kind from its name, else its media
   type, by the table `src/shared/file-preview.json`. The server's thumbnails, the desktop app and iOS (which ships the
   same JSON) read it, so how a new extension is previewed is said there and nowhere else, as is the extension a media
@@ -51,7 +52,10 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **I5 Ownership on every write; model-written URIs are untrusted.** Every request that takes file ids goes through
   `resolveOwnedFiles` (`src/files/store.ts`), which never trusts a size, media type or source path from the client.
   `rewriteAssistantMarkdown` (`src/files/projection.ts`) drops a `gooko://files/<id>` the reader does not own, a
-  `gooko://fs` path that fails `mayReadPath`, and every other `gooko://` URI (such as `gooko://pair#...`).
+  `gooko://fs` path that fails `mayReadPath`, and every other `gooko://` URI (such as `gooko://pair#...`). A link to a
+  task of the reader's own gets the task's title for its words; one to any other id leaves the model's words and no
+  link, the same whether that id is another person's task or none, so an id never gives a title away. A new place that
+  sends a model's Markdown to an app goes through `rewriteAssistantMarkdown` or `linkTasks`.
 - **I6 The sweep.** Its grace is `DEFAULT_GC_GRACE_MS`, 7 days (`src/files/gc.ts`). Writing a blob that already
   exists touches the existing file (`utimes`) so the sweep sees it as fresh; the temporary file is removed, never
   moved over it.
@@ -92,6 +96,11 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   project's `env`, and scripts. It skips hidden files and follows no symlink. The ZIP is written to the connection as it
   is read (I9), so it has no `content-length`: an error must cut the connection, never end the answer, or an app
   would take half an archive for a whole one.
+- **I11 What is opened from outside only shows something.** Any web page can open a `gooko://` link
+  (`apps/desktop/electron/app-links.ts`; on iOS `AppState.handleDeepLink`), and its author chose every word: a pairing
+  is confirmed in the window, and a new task is written into its dialog, under what the person wrote, never started. A
+  new kind of link that starts, changes, installs or reads something is refused. Text a reader would not see is taken out
+  (`src/shared/gooko-uri.ts`). A task that is gone and one of another person get the same sentence.
 
 ## Before you change it
 

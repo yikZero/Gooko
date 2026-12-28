@@ -26,6 +26,7 @@ import type {
 } from "./protocol.ts";
 import { runCardView } from "./run-card-view.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
+import { humanizeGookoUris } from "./shared/gooko-uri.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
 import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
@@ -40,6 +41,7 @@ import { foldsIntoTurn, isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRe
 import { toolStepOf } from "./shared/tool-step.ts";
 import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
 import type { CommandMetaRow, EntryRow, Store } from "./store.ts";
+import { linkTasks } from "./tasks/links.ts";
 
 const NOTES_HEADER_RE = /^\[Gooko notes\][^\n]*\n+/;
 /** A routine result's first line, its heading for the model (`routine_deliveries`); the person reads its name from details. */
@@ -61,7 +63,7 @@ function stripSessionSlugs(raw: string): string {
 
 /** Strips internal session slugs and Markdown image syntax from a pending note line for `Dock.notes`. */
 export function cleanPendingNoteText(raw: string): string {
-  return stripSessionSlugs(raw).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
+  return humanizeGookoUris(stripSessionSlugs(raw)).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
 }
 
 /** What `formatNotes` (src/gooko/helpers.ts) puts before each note. */
@@ -156,9 +158,11 @@ function triggerOf(
   sender: string | undefined,
   details: InputDetails | undefined,
   text: string,
+  linked: (body: string) => string,
 ): Omit<Extract<ProjectedEntry, { readonly kind: "trigger" }>, "seq" | "id" | "timestamp"> {
   const name = sender ?? defaultIntentLabel(intent);
-  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), ...systemTriggerOf({ intent, name, details, text }) };
+  const { line, body } = systemTriggerOf({ intent, name, details, text });
+  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), line, body: linked(body) };
 }
 
 function buildNotesBody(
@@ -244,7 +248,7 @@ function parseFileObject(raw: unknown): FileObject | undefined {
   };
 }
 
-function parseRunCards(raw: unknown): RunResultCard[] {
+function parseRunCards(raw: unknown, linked: (text: string) => string): RunResultCard[] {
   if (!Array.isArray(raw)) return [];
   const out: RunResultCard[] = [];
   for (const item of raw) {
@@ -278,7 +282,7 @@ function parseRunCards(raw: unknown): RunResultCard[] {
       title,
       state,
       at,
-      reply,
+      reply: linked(reply),
       ...(o?.cut === true ? { cut: true } : {}),
       ...(files ? { files } : {}),
       ...(embeddedFileIds?.length ? { embeddedFileIds } : {}),
@@ -429,24 +433,25 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
 
   const type = strField(raw, "type");
   if (!type) return hidden();
+  const linked = (text: string) => (ctx.store && ctx.conversationId ? linkTasks(ctx.store, ctx.conversationId, text) : text);
 
   if (type === "compaction") {
     if (ctx.longTerm) return hidden();
-    return { ...base, kind: "compaction", summary: (strField(raw, "summary") ?? "").trim() };
+    return { ...base, kind: "compaction", summary: linked((strField(raw, "summary") ?? "").trim()) };
   }
 
   if (type === "custom_message") {
     if (raw?.display !== true) return hidden();
     const customType = strField(raw, "customType");
     const details = asRecord(raw?.details);
-    const bodyText = extractTextBlocks(raw?.content).join("\n");
+    const bodyText = linked(extractTextBlocks(raw?.content).join("\n"));
     if (isHiddenCustomMessage({ type, customType, display: true, content: raw?.content, details }, ctx.longTerm)) {
       return hidden();
     }
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
       const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
-      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
+      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText), linked) };
     }
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
@@ -484,14 +489,14 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       const line = plainPreview(body);
       return { ...base, kind: "notice", notice: { kind: "dream", body, preview: line.length <= 60 && !body.includes("\n") ? line : firstSentence(body) } };
     }
-    const cards = customType === "gooko-notes" ? parseRunCards(details?.cards) : [];
+    const cards = customType === "gooko-notes" ? parseRunCards(details?.cards, linked) : [];
     const suggestionIds = Array.isArray(details?.suggestionIds) ? details.suggestionIds.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
     const detailCount = Array.isArray(details?.noteIds) ? details.noteIds.length : undefined;
     if (cards.length > 0) {
       const restObj = asRecord(details?.rest);
       const rawRest = strField(restObj, "text");
       const showRest = isVisibleNotesRest({ type, customType, display: true, details }, ctx.longTerm);
-      const rest = showRest && rawRest ? buildNotesBody(rawRest, numField(restObj, "count"), timestamp, readHeadline(restObj)) : undefined;
+      const rest = showRest && rawRest ? buildNotesBody(linked(rawRest), numField(restObj, "count"), timestamp, readHeadline(restObj)) : undefined;
       const notice: ProjectedNotice = {
         kind: "notes",
         count: cards.length,
@@ -528,7 +533,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const from = entryFromOf(row.origin, row.intent, cmdDetails, ctx.resolvePeer ?? (() => undefined));
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
-      return { ...base, ...sent, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined) };
+      return { ...base, ...sent, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined, linked) };
     }
 
     const userFiles: FileObject[] = [];
@@ -542,11 +547,13 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       }
     }
     const stripPeer = row.intent === "peer" || Boolean(row.origin?.startsWith("assistant:"));
-    const text = projectUserText(rawJoined, ctx.cmdMeta?.brief ?? ctx.cmdMeta?.commandMessage, {
+    const said = projectUserText(rawJoined, ctx.cmdMeta?.brief ?? ctx.cmdMeta?.commandMessage, {
       stripCommandKey: Boolean(row.commandKey),
       stripPeerPrefix: stripPeer,
       hasFiles: userFiles.length > 0,
     });
+    // Shown as it was typed, not as Markdown; only another assistant names a task by its link.
+    const text = stripPeer ? humanizeGookoUris(said) : said;
     const answers = normalizeAnswers(cmdDetails?.kind === "answer" ? cmdDetails.answers : undefined);
     const peer =
       from?.intent === "peer"

@@ -1,5 +1,6 @@
 // Pure single-call normalizer for `ask_user` tool parameters (zero-Node, shared by server tool handler & Desktop hover preview).
 import type { PendingDecisionFact, PendingDecisionOption, PendingDecisionQuestion } from "../protocol.ts";
+import { humanizeGookoUris } from "./gooko-uri.ts";
 import { safeSlice } from "./message-format.ts";
 
 export interface RawToolCallLike {
@@ -14,7 +15,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function cleanText(value: unknown, maxLen: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
+  const trimmed = humanizeGookoUris(value).trim();
   return trimmed ? safeSlice(trimmed, 0, maxLen) : undefined;
 }
 

@@ -10,8 +10,10 @@ import type * as Electron from "electron";
 import type { BrowserWindow } from "electron";
 import { findServers } from "../../../src/pairing-beacon.ts";
 import type { ClientSelfInfo, DraftRecord, HostInfo, OnlineDeviceInfo, ServerMessage } from "../../../src/protocol.ts";
-import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
+import type { ConnectionInfo, ConnectionStatus } from "../src/clientTypes.ts";
+import { createAppLinks } from "./app-links.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy, keepOnOwnPage } from "./desktop-policy.ts";
+import { createDockMenu } from "./dock-menu.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
 import { createErrorLog } from "./error-log.ts";
 import { createDesktopFileCopies } from "./file-copies.ts";
@@ -41,7 +43,7 @@ import { createAppMenu } from "./menu.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
-import { createOwnPage, PAGE_SCHEME, refuseFileAddresses, servePage, whenLoaded } from "./own-page.ts";
+import { createOwnPage, PAGE_SCHEME, refuseFileAddresses, servePage } from "./own-page.ts";
 import { movePageStorage } from "./page-storage.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
@@ -53,6 +55,7 @@ import { registerSystemClockIpc } from "./system-clock.ts";
 import * as realTransport from "./transport.ts";
 import { type Pairing, PROTOCOL_VERSION } from "./transport.ts";
 import { createDesktopUpdater } from "./updater.ts";
+import { createWindowAsks } from "./window-asks.ts";
 import { registerWindowIpc } from "./window-ipc.ts";
 import { createKeptWindowState, MIN_HEIGHT, MIN_WIDTH, resolveWindowBounds, type WindowState } from "./window-state.ts";
 
@@ -140,7 +143,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let win: BrowserWindow | null = null;
   let quitting = false;
   let showCreatedWindow: (() => void) | undefined;
-  /** Set by `start` as it opens the first window. What is to be shown before waits in `pendingSelect` and `pendingPairLink`. */
+  /** Set by `start` as it opens the first window. What is to be shown before waits in `windowAsks`. */
   let windowsMayOpen = false;
   const windowState = createKeptWindowState(
     () => path.join(app.getPath("userData"), "window-state.json"),
@@ -162,10 +165,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
-  let pendingSelect: string | undefined;
-  /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
-  let pendingPairLink: SafePairLink | undefined;
+  const windowAsks = createWindowAsks({ reveal: revealWindow, toRenderer });
   /** True while voluntarily disconnecting & revoking self, so a 4403 close is never surfaced as an error. */
   let unpairing = false;
   /** Prevents overlapping pair / localConnect / unpair operations from racing on pairing.bin. */
@@ -174,7 +174,24 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let language = textLanguage();
   /** The conversation on screen: the last one subscribed (as presence reports it, presence.ts). */
   const viewing = () => [...subscribedConversations].at(-1);
-  const handoff = createHandoff({ app, paired: () => connection !== undefined, viewing, open: openConversation });
+  const paired = () => connection !== undefined;
+  const handoff = createHandoff({ app, paired, viewing, open: windowAsks.openConversation });
+  const appLinks = createAppLinks({
+    app,
+    paired,
+    parsePairing: parseSafePairingLink,
+    ...windowAsks,
+    reveal: () => void revealWindow(),
+  });
+  const dockMenu = createDockMenu({
+    app,
+    Menu,
+    language: () => language,
+    paired,
+    conversations: () => lists.conversations,
+    openConversation: windowAsks.openConversation,
+    openNewTask: () => windowAsks.openNewTask({ prompt: "" }),
+  });
   const notifications = createNotificationController({
     app,
     Notification,
@@ -182,7 +199,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     presetDir: path.join(dirname, "avatars"),
     isFocused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
     viewing,
-    onOpenConversation: openConversation,
+    onOpenConversation: windowAsks.openConversation,
   });
 
   function isLoopbackHost(host: string): boolean {
@@ -202,13 +219,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     return win;
   }
 
-  /** Opened from outside the window: a notification, or a conversation handed off from the iPhone. */
-  function openConversation(conversationId: string): void {
-    pendingSelect = conversationId;
-    const shown = revealWindow();
-    if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
-  }
-
   const machineAccess = createMachineAccess({
     ipcMain,
     trusted,
@@ -222,6 +232,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   const onLanguage = (value: unknown) => {
     language = setTextLanguage(value);
     appMenu.apply();
+    dockMenu.sync();
     if (windowState.get().language !== language) windowState.remember({ language });
   };
 
@@ -244,7 +255,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     lists = NO_LISTS;
     drafts = {};
     draftsKnown = false;
-    pendingSelect = undefined;
+    windowAsks.taken("select");
+    windowAsks.taken("newTask");
     conversationEpochs.clear();
     pendingHistoryEpochs.clear();
     pendingDraftSaves.clear();
@@ -276,19 +288,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized());
   }
 
-  function openPairLink(parsed: SafePairLink): void {
-    pendingPairLink = parsed;
-    const shown = revealWindow();
-    if (shown) whenLoaded(shown, () => pendingPairLink && toRenderer("gooko:pairLink", pendingPairLink));
-  }
-
-  const pairingLinkFromArgv = (argv: readonly string[]): SafePairLink | undefined =>
-    argv.map((arg) => parseSafePairingLink(arg)).find((link) => link !== undefined);
-
   function handleSecondInstance(argv: readonly string[]): void {
-    const parsed = pairingLinkFromArgv(argv);
-    if (parsed) openPairLink(parsed);
-    else revealWindow();
+    if (!appLinks.openFrom(argv)) revealWindow();
   }
 
   function toRenderer<K extends keyof IpcEventMap>(channel: K, ...payload: IpcEventMap[K]): void {
@@ -323,6 +324,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       droppedLiveWhileHidden = false;
     }
     status = next;
+    dockMenu.sync();
     toRenderer("gooko:status", status, place.isHere());
   }
 
@@ -404,6 +406,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       const next = withListMessage(lists, message);
       if (next !== lists) {
         lists = next;
+        dockMenu.sync();
         keptLists.changed();
       }
       if (message.t === "welcome" || message.t === "badge") notifications.showBadge(message.badge ?? 0);
@@ -423,6 +426,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     // A window that asked for the state before the pairing was read has none of these yet.
     if (kept) toRenderer("gooko:messages", listMessages(kept));
     handoff.openAsked();
+    appLinks.openAsked();
   }
 
   /** Only Gooko's own top-level page may call the bridge. */
@@ -438,7 +442,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     try {
       const pairing = await redeem();
       await pairingStore.save(pairing);
-      pendingPairLink = undefined;
+      windowAsks.taken("pairLink");
       connect(pairing);
       return { deviceId: pairing.deviceId };
     } finally {
@@ -473,8 +477,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         self: selfInfo,
         isLocal: place.isHere(),
         onlineDevices: [...onlineDevices],
-        select: pendingSelect,
-        pairLink: pendingPairLink,
+        ...windowAsks.waiting(),
       };
     },
     "gooko:pair": (event, target) => pairThrough(event, () => pair(target, localDeviceName())),
@@ -522,10 +525,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   });
   const onConsumePairLink = onIpc(ipcMain, {
     "gooko:consumePairLink": (event) => {
-      if (trusted(event)) pendingPairLink = undefined;
+      if (trusted(event)) windowAsks.taken("pairLink");
     },
     "gooko:selected": (event, id) => {
-      if (trusted(event) && id === pendingSelect) pendingSelect = undefined;
+      if (trusted(event) && id === windowAsks.waiting().select) windowAsks.taken("select");
+    },
+    "gooko:newTaskTaken": (event) => {
+      if (trusted(event)) windowAsks.taken("newTask");
     },
   });
   const notificationChannels = notifications.registerIpc({
@@ -695,13 +701,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   function start(): void {
     errorLog.watch();
     blockWebviewAttachment(app);
-    // Register before app.whenReady() so macOS cold-start `gooko://` launches are captured.
-    app.on("open-url", (event, url) => {
-      event.preventDefault();
-      const parsed = parseSafePairingLink(url);
-      if (parsed) openPairLink(parsed);
-    });
-    pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
+    appLinks.openFrom(process.argv.slice(1));
 
     app.whenReady().then(async () => {
       registerFileProtocol(protocol, fetchFile);

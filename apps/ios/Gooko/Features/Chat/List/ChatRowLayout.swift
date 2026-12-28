@@ -98,23 +98,13 @@ struct ChatRow: Sendable, Equatable {
         switch kind {
         case .user(_, let files, _, _, _):
             files.contains { $0.isRenderableInlineImage || $0.isVideo }
-        case .assistant(let segments, let toolImages, _, _, _, _, _, _):
-            !toolImages.isEmpty
-                || segments.contains { segment in
-                    switch segment {
-                    case .text(_, let markdown):
-                        markdown.contains("![")
-                    case .process(_, let steps):
-                        steps.contains { if case .narration(_, let text) = $0 { text.contains("![") } else { false } }
-                    }
-                }
-        case .runResultCards(let cards, let rest, _):
-            cards.contains { !$0.galleryIds.isEmpty || !$0.files.isEmpty || $0.reply.contains("![") }
-                || (rest?.body.contains("![") ?? false)
-        case .trigger(let trigger):
-            trigger.body.contains("![")
-        case .routineResult(_, let body), .notice(_, _, let body, _, _, _), .compaction(let body, _):
-            body.contains("![")
+        case .assistant(_, let toolImages, _, _, _, _, _, _):
+            !toolImages.isEmpty || markdownTexts.contains { $0.contains("![") }
+        case .runResultCards(let cards, _, _):
+            cards.contains { !$0.galleryIds.isEmpty || !$0.files.isEmpty }
+                || markdownTexts.contains { $0.contains("![") }
+        case .trigger, .routineResult, .notice, .compaction:
+            markdownTexts.contains { $0.contains("![") }
         case .thinking:
             false
         }
@@ -496,11 +486,13 @@ final class ChatRowLayout: @unchecked Sendable {
     let height: CGFloat
     let nodes: [ChatNode]
     let regions: [Region]
+    let taskIds: [String]
 
-    init(height: CGFloat, nodes: [ChatNode], regions: [Region] = []) {
+    init(height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = []) {
         self.height = height
         self.nodes = nodes
         self.regions = regions
+        self.taskIds = taskIds
     }
 }
 
@@ -518,6 +510,8 @@ struct ChatLayoutContext: Sendable, Equatable {
     let tails: Set<String>
     /// The names tool rows say for the ids they were given.
     let names: StepNames
+    /// The tasks a link in its text may name.
+    let tasks: [String: TaskRef]
     /// Assistants whose `@Name` shows as a chip.
     let mentions: [MentionTarget]
     /// Whole elapsed seconds for an actively working row (`nil` for settled rows).
@@ -525,10 +519,12 @@ struct ChatLayoutContext: Sendable, Equatable {
 
     init(
         width: CGFloat, palette: ChatPalette, expanded: Set<String>, collapsed: Set<String> = [],
-        tails: Set<String> = [], names: StepNames = StepNames(), mentions: [MentionTarget] = [], elapsedSec: Int? = nil
+        tails: Set<String> = [], names: StepNames = StepNames(), tasks: [String: TaskRef] = [:],
+        mentions: [MentionTarget] = [], elapsedSec: Int? = nil
     ) {
         self.width = width; self.palette = palette; self.expanded = expanded; self.collapsed = collapsed;
-        self.tails = tails; self.names = names; self.mentions = mentions; self.elapsedSec = elapsedSec
+        self.tails = tails; self.names = names; self.tasks = tasks; self.mentions = mentions;
+        self.elapsedSec = elapsedSec
     }
 }
 
@@ -609,7 +605,8 @@ enum ChatRowLayoutEngine {
             }()
             builder.thinkingPlaceholder(label: resolvedLabel, detail: detail)
         }
-        return ChatRowLayout(height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions)
+        return ChatRowLayout(
+            height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds)
     }
 
     struct Builder {
@@ -664,7 +661,8 @@ enum ChatRowLayoutEngine {
         func style(text: CGColor, streaming: Bool = false) -> ChatMarkdown.Style {
             ChatMarkdown.Style(
                 textColor: text, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette,
-                baseFont: palette.typography.body, mentions: context.mentions, streaming: streaming)
+                baseFont: palette.typography.body, mentions: context.mentions, tasks: context.tasks,
+                linksChecked: !streaming, streaming: streaming)
         }
 
         // MARK: User

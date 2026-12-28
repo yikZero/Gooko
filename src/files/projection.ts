@@ -5,6 +5,7 @@ import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
 import type { FileObject } from "../protocol.ts";
 import type { EntryRow, Store } from "../store.ts";
+import { taskTarget } from "../tasks/links.ts";
 import { type RewriteMarkdownResult, rewriteMarkdownTargets } from "./markdown-rewrite.ts";
 import { entryScanScope, extractEntryFileTargets, FileScanQueue, scanEntryFilesSync } from "./scan-queue.ts";
 import { bumpConversationMediaRev, queryEntryFileRefs, queryFileScanStates, queryOwnedFileMeta, writeFileScan } from "./store.ts";
@@ -188,6 +189,8 @@ export function rewriteAssistantMarkdown(
         if (hit.role === "markdown_media" && !isMediaType(fileMimeForPath(resolved.real))) return { kind: "drop" };
         return { kind: "live", realPath: resolved.real, fragment: uri.fragment };
       }
+
+      if (uri.kind === "task" && hit.role === "markdown_file") return taskTarget(store, reader?.userId, uri.id);
 
       // Any other `gooko://` URI (e.g. `gooko://pair#...`) is neutralized.
       return { kind: "drop" };

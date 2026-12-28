@@ -7,6 +7,9 @@ enum ConversationIds {
     private static let mainPrefix = "main_"
     private static let assistantPrefix = "assistant_"
 
+    /// What any conversation id looks like.
+    static func isValid(_ id: String) -> Bool { id.wholeMatch(of: /[a-z0-9][a-z0-9_-]{0,199}/) != nil }
+
     static func isMain(_ id: String) -> Bool { id.hasPrefix(mainPrefix) }
 
     static func isAssistant(_ id: String) -> Bool { parseAssistant(id) != nil }
