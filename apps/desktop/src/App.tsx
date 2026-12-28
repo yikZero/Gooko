@@ -7,8 +7,6 @@ import {
   Activity,
   addTransitionType,
   type CSSProperties,
-  lazy,
-  Suspense,
   startTransition,
   useCallback,
   useEffect,
@@ -36,6 +34,7 @@ import { draftStore } from "./drafts.ts";
 import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
+import { lazyView, useViewsAhead } from "./lazyView.ts";
 import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
@@ -55,6 +54,7 @@ import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
 import { clearScrollMemory, showLatest } from "./views/conversation/scrollMemory.ts";
 import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
+import { askSessionAhead } from "./views/conversation/useSessionInfo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
 import { GettingStartedCard } from "./views/setup/GettingStartedCard.tsx";
@@ -65,17 +65,20 @@ import { useTaskActions } from "./views/tasks/taskText.ts";
 import { VersionGate } from "./views/VersionGate.tsx";
 import { initWindowPauseSync } from "./visibility.ts";
 
-const AssistantDialog = lazy(() => import("./views/AssistantDialog.tsx").then((m) => ({ default: m.AssistantDialog })));
-const CommandPalette = lazy(() => import("./components/CommandPalette.tsx").then((m) => ({ default: m.CommandPalette })));
-const Onboarding = lazy(() => import("./views/Onboarding.tsx").then((m) => ({ default: m.Onboarding })));
-const ProjectDialog = lazy(() => import("./views/ProjectDialog.tsx").then((m) => ({ default: m.ProjectDialog })));
-const RenameTaskDialog = lazy(() => import("./views/tasks/RenameTaskDialog.tsx").then((m) => ({ default: m.RenameTaskDialog })));
-const SettingsPage = lazy(() => import("./views/SettingsPage.tsx").then((m) => ({ default: m.SettingsPage })));
-const NewTaskDialog = lazy(() => import("./views/tasks/NewTaskDialog.tsx").then((m) => ({ default: m.NewTaskDialog })));
-const TasksPage = lazy(() => import("./views/tasks/TasksPage.tsx").then((m) => ({ default: m.TasksPage })));
+const AssistantDialog = lazyView(() => import("./views/AssistantDialog.tsx").then((m) => m.AssistantDialog));
+const CommandPalette = lazyView(() => import("./components/CommandPalette.tsx").then((m) => m.CommandPalette));
+const Onboarding = lazyView(() => import("./views/Onboarding.tsx").then((m) => m.Onboarding), { ahead: false });
+const ProjectDialog = lazyView(() => import("./views/ProjectDialog.tsx").then((m) => m.ProjectDialog));
+const RenameTaskDialog = lazyView(() => import("./views/tasks/RenameTaskDialog.tsx").then((m) => m.RenameTaskDialog));
+const SettingsPage = lazyView(() => import("./views/SettingsPage.tsx").then((m) => m.SettingsPage));
+const NewTaskDialog = lazyView(() => import("./views/tasks/NewTaskDialog.tsx").then((m) => m.NewTaskDialog));
+const TasksPage = lazyView(() => import("./views/tasks/TasksPage.tsx").then((m) => m.TasksPage));
 
 const client = new GookoClient();
-const prefetchConversation = (id: string) => client.prefetch(id);
+const prefetchConversation = (id: string) => {
+  client.prefetch(id);
+  askSessionAhead(queryClient, client, id);
+};
 
 const LAST_PROJECT = "gooko.lastProject";
 
@@ -131,9 +134,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         {unpaired ? (
-          <Suspense fallback={null}>
-            <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
-          </Suspense>
+          <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
         ) : (
           <VersionGate client={client} connected={status === "connected"}>
             <ClientActiveReporter client={client} connected={status === "connected"} />
@@ -159,6 +160,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const localPaused = useLocalPaused(client);
+  useViewsAhead();
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
@@ -524,35 +526,31 @@ function Workspace({ status }: { status: ConnectionStatus }) {
                 </header>
                 {errorBanner}
                 {page.kind === "tasks" && (
-                  <Suspense fallback={null}>
-                    <TasksPage
-                      client={client}
-                      tasks={tasks}
-                      suggestions={suggestions}
-                      assistants={assistants}
-                      homeId={homeId}
-                      onOpenConversation={onOpenConversation}
-                      onRename={onRename}
-                    />
-                  </Suspense>
+                  <TasksPage
+                    client={client}
+                    tasks={tasks}
+                    suggestions={suggestions}
+                    assistants={assistants}
+                    homeId={homeId}
+                    onOpenConversation={onOpenConversation}
+                    onRename={onRename}
+                  />
                 )}
                 {page.kind === "settings" && (
-                  <Suspense fallback={null}>
-                    <SettingsPage
-                      client={client}
-                      status={status}
-                      section={page.section}
-                      projects={projects}
-                      assistants={assistants}
-                      models={models}
-                      onSelectSection={onOpenSettings}
-                      onOpenConversation={onOpenConversation}
-                      onAddAssistant={onOpenAddAssistant}
-                      onEditAssistant={onOpenEditAssistant}
-                      onAddProject={onOpenAddProject}
-                      onSaved={onSettingsSaved}
-                    />
-                  </Suspense>
+                  <SettingsPage
+                    client={client}
+                    status={status}
+                    section={page.section}
+                    projects={projects}
+                    assistants={assistants}
+                    models={models}
+                    onSelectSection={onOpenSettings}
+                    onOpenConversation={onOpenConversation}
+                    onAddAssistant={onOpenAddAssistant}
+                    onEditAssistant={onOpenEditAssistant}
+                    onAddProject={onOpenAddProject}
+                    onSaved={onSettingsSaved}
+                  />
                 )}
               </div>
             </ViewTransition>
@@ -570,64 +568,52 @@ function Workspace({ status }: { status: ConnectionStatus }) {
         />
       </Tooltip>
       {newTaskMounted && (
-        <Suspense fallback={null}>
-          <NewTaskDialog
-            client={client}
-            opened={newTask}
-            homeId={homeId}
-            models={models}
-            contextProject={current?.project ?? lastProject}
-            contextAssistant={current?.kind === "assistant" ? current.id : undefined}
-            onClose={closeNewTask}
-            onStarted={onCreatedSession}
-            onAddProject={onOpenAddProject}
-            onEditProject={onEditProject}
-            onOpenModels={() => onOpenSettings("models")}
-          />
-        </Suspense>
+        <NewTaskDialog
+          client={client}
+          opened={newTask}
+          homeId={homeId}
+          models={models}
+          contextProject={current?.project ?? lastProject}
+          contextAssistant={current?.kind === "assistant" ? current.id : undefined}
+          onClose={closeNewTask}
+          onStarted={onCreatedSession}
+          onAddProject={onOpenAddProject}
+          onEditProject={onEditProject}
+          onOpenModels={() => onOpenSettings("models")}
+        />
       )}
-      {renameMounted && (
-        <Suspense fallback={null}>
-          <RenameTaskDialog client={client} task={renameTarget} onClose={() => setRenameTarget(undefined)} />
-        </Suspense>
-      )}
+      {renameMounted && <RenameTaskDialog client={client} task={renameTarget} onClose={() => setRenameTarget(undefined)} />}
       {commandOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            client={client}
-            conversations={conversations}
-            projects={projects}
-            assistants={assistants}
-            onClose={onCloseCommand}
-            onPage={setPage}
-            onNewTask={openNewTask}
-          />
-        </Suspense>
+        <CommandPalette
+          client={client}
+          conversations={conversations}
+          projects={projects}
+          assistants={assistants}
+          onClose={onCloseCommand}
+          onPage={setPage}
+          onNewTask={openNewTask}
+        />
       )}
       {newAssistant && (
-        <Suspense fallback={null}>
-          <AssistantDialog
-            client={client}
-            onClose={() => setNewAssistant(false)}
-            onCreated={(created) => {
-              setNewAssistant(false);
-              setPage({ kind: "conversation", id: created.conversationId });
-            }}
-          />
-        </Suspense>
+        <AssistantDialog
+          client={client}
+          onClose={() => setNewAssistant(false)}
+          onCreated={(created) => {
+            setNewAssistant(false);
+            setPage({ kind: "conversation", id: created.conversationId });
+          }}
+        />
       )}
       {addProjectOpen && (
-        <Suspense fallback={null}>
-          <ProjectDialog
-            client={client}
-            projects={projects}
-            onClose={() => setAddProjectOpen(false)}
-            onAdded={(id) => {
-              setAddProjectOpen(false);
-              setPage({ kind: "settings", section: `project:${id}` });
-            }}
-          />
-        </Suspense>
+        <ProjectDialog
+          client={client}
+          projects={projects}
+          onClose={() => setAddProjectOpen(false)}
+          onAdded={(id) => {
+            setAddProjectOpen(false);
+            setPage({ kind: "settings", section: `project:${id}` });
+          }}
+        />
       )}
     </div>
   );

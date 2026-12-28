@@ -29,6 +29,7 @@ export interface SessionDetailsProps {
   data?: SessionInfo;
   refreshTick: number;
   loading: boolean;
+  asking: boolean;
   failed: boolean;
   tab: SessionDetailsTab;
   workspace?: string;
@@ -50,6 +51,7 @@ export const SessionDetails = memo(function SessionDetails({
   data,
   refreshTick,
   loading,
+  asking,
   failed,
   tab,
   workspace,
@@ -177,6 +179,7 @@ export const SessionDetails = memo(function SessionDetails({
                 infoKnown={data !== undefined}
                 refreshTick={refreshTick}
                 loading={loading}
+                asking={asking}
               />
             </div>
           </ScrollArea>

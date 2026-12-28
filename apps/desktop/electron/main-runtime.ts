@@ -9,20 +9,7 @@ import path from "node:path";
 import type * as Electron from "electron";
 import type { BrowserWindow } from "electron";
 import { findServers } from "../../../src/pairing-beacon.ts";
-import type {
-  AssistantInfo,
-  ClientSelfInfo,
-  ConversationInfo,
-  DraftRecord,
-  HostInfo,
-  OnlineDeviceInfo,
-  ProjectInfo,
-  ServerMessage,
-  SuggestionInfo,
-  TaskCounts,
-  TaskInfo,
-} from "../../../src/protocol.ts";
-import { withChanged } from "../../../src/shared/changed-rows.ts";
+import type { ClientSelfInfo, DraftRecord, HostInfo, OnlineDeviceInfo, ServerMessage } from "../../../src/protocol.ts";
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy, keepOnOwnPage } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
@@ -42,6 +29,7 @@ import { createUpdateNet } from "./http-download.ts";
 import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
+import { createKeptLists, type Lists, listMessages, NO_LISTS, withListMessage } from "./kept-lists.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { macAppIcons } from "./mac-app-icons.ts";
@@ -91,11 +79,6 @@ export type MainElectron = Pick<
 >;
 type MainTransport = Pick<typeof realTransport, "Connection" | "pair" | "pairLocal" | "parseSafePairingLink">;
 type MainConnection = InstanceType<MainTransport["Connection"]>;
-interface TaskBoard {
-  tasks: readonly TaskInfo[];
-  suggestions: readonly SuggestionInfo[];
-  taskCounts?: TaskCounts;
-}
 
 export interface MainRuntimeDeps {
   electron: MainElectron;
@@ -165,11 +148,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let connection: MainConnection | undefined;
   // Until the stored pairing is read: not "unpaired", so the pairing screen does not flash on start.
   let status: ConnectionStatus = "connecting";
-  let conversations: readonly ConversationInfo[] = [];
-  let projects: readonly ProjectInfo[] = [];
-  let assistants: readonly AssistantInfo[] = [];
-  /** The person's tasks and waiting suggestions as last sent (`welcome`, then `tasks`). */
-  let taskBoard: TaskBoard = { tasks: [], suggestions: [] };
+  /** As last sent (`welcome`, then a message of their own), or kept from the last connection. */
+  let lists = NO_LISTS;
   let drafts: Record<string, DraftRecord> = {};
   /** Whether `drafts` is the server's (a welcome came): before that it is no snapshot, and must not clear the renderer's. */
   let draftsKnown = false;
@@ -260,10 +240,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     selfInfo = undefined;
     place.paired(undefined);
     onlineDevices = [];
-    conversations = [];
-    projects = [];
-    assistants = [];
-    taskBoard = { tasks: [], suggestions: [] };
+    lists = NO_LISTS;
     drafts = {};
     draftsKnown = false;
     pendingSelect = undefined;
@@ -275,6 +252,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
     historyWrites.clear();
+    keptLists.drop();
     notifications.showBadge(0);
   }
 
@@ -290,6 +268,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   );
   const initialSubscribe = createInitialSubscribeTracker(getHistoryCache);
   const historyWrites = createHistoryWriteQueue();
+  const keptLists = createKeptLists(getHistoryCache, () => lists);
   let droppedLiveWhileHidden = false;
 
   function isWindowRenderActive() {
@@ -352,9 +331,15 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     prev?.close();
     messageBatcher.clear();
     clearServerState();
+    let kept: Lists | undefined;
     try {
-      if (pairing.deviceId) getHistoryCache().bindDevice(pairing.deviceId);
+      if (pairing.deviceId) {
+        getHistoryCache().bindDevice(pairing.deviceId);
+        // Only once bound: before, they can be another device's.
+        kept = keptLists.restore();
+      }
     } catch {}
+    if (kept) lists = kept;
     connectionInfo = { deviceId: pairing.deviceId, urls: pairing.urls ?? [] };
     place.paired(pairing.fp);
     const conn = new Connection(pairing, {
@@ -415,16 +400,14 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       } else if (message.t === "snapshot" || message.t === "entry" || message.t === "entry_updated" || message.t === "history") {
         mirror(message);
       }
-      if (message.t === "welcome" || message.t === "projects") projects = message.projects ?? [];
-      if (message.t === "welcome" || message.t === "assistants") assistants = message.assistants ?? [];
-      if (message.t === "welcome" || message.t === "tasks") {
-        taskBoard = { tasks: message.tasks ?? [], suggestions: message.suggestions ?? [], taskCounts: message.taskCounts };
+      const next = withListMessage(lists, message);
+      if (next !== lists) {
+        lists = next;
+        keptLists.changed();
       }
-      if (message.t === "welcome" || message.t === "conversations") conversations = message.conversations;
-      if (message.t === "conversations_changed") conversations = withChanged(conversations, message.conversations);
       if (message.t === "welcome" || message.t === "badge") notifications.showBadge(message.badge ?? 0);
       if (message.t === "notify") {
-        notifications.show(message.notification, { conversations, assistants });
+        notifications.show(message.notification, lists);
         return;
       }
       // Skip forwarding high-frequency streaming `live` frames when the window is closed, hidden, or minimized.
@@ -436,6 +419,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     });
     // Move out of the pairing screen immediately once credentials are saved, before `welcome` arrives.
     setStatus("connecting");
+    // A window that asked for the state before the pairing was read has none of these yet.
+    if (kept) toRenderer("gooko:messages", listMessages(kept));
     handoff.openAsked();
   }
 
@@ -475,12 +460,12 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       return {
         status,
         // Copies: what goes over IPC is the window's to change.
-        conversations: [...conversations],
-        projects: [...projects],
-        assistants: [...assistants],
-        tasks: [...taskBoard.tasks],
-        suggestions: [...taskBoard.suggestions],
-        taskCounts: taskBoard.taskCounts,
+        conversations: [...lists.conversations],
+        projects: [...lists.projects],
+        assistants: [...lists.assistants],
+        tasks: [...lists.taskBoard.tasks],
+        suggestions: [...lists.taskBoard.suggestions],
+        taskCounts: lists.taskBoard.taskCounts,
         drafts: draftsKnown ? drafts : undefined,
         connection: connectionInfo ? { ...connectionInfo, activeUrl: connection?.url } : undefined,
         host: hostInfo,
@@ -748,6 +733,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       stopNetworkWatcher?.();
       windowState.flush();
       historyWrites.flush();
+      keptLists.flush();
       messageBatcher.clear();
       connection?.close();
       machineAccess.stop();

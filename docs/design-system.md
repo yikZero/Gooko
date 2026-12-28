@@ -251,10 +251,11 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
 
 ## 6. Loading
 
-A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A lazily
-loaded page uses the same skeleton for its `Suspense` fallback as for its own loading state. They live in
+A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A view in a file
+of its own is a `lazyView` (`apps/desktop/src/lazyView.ts`), not React's `lazy`, which holds its fallback for 300 ms
+even for code already here; its `fallback` is the same skeleton as its own loading state. Skeletons live in
 `apps/desktop/src/views/settings/`: `SettingsSkeletons.tsx` (rows, cards, lists) and `PageSkeletons.tsx` (whole lazy
-pages). Skeletons appear after 150 ms, so fast loads don't flash.
+pages). They appear after 150 ms, so fast loads don't flash.
 
 ## 7. Stacking
 
