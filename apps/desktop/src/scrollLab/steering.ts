@@ -3,6 +3,9 @@ import { flushSync } from "react-dom";
 import type { ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import type { ConversationView } from "../clientTypes.ts";
 
+/** The live turn's head while there is nothing more to say, in the language of the machine. */
+export const SAYS_THINKING = /^(Thinking|思考中)$/;
+
 type Change = (view: ConversationView) => ConversationView;
 interface Lab {
   readonly history: ProjectedEntry[];
@@ -68,6 +71,10 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await watch;
     lab.truthy("one message in every frame", seen.length > 0 && seen.every(({ bubbles }) => bubbles === 1), JSON.stringify(seen.map(({ bubbles }) => bubbles)));
     lab.atMost("it stays where it is as it lands", Math.max(...seen.map(({ moved }) => moved)), lab.hold);
+    const asked = { ...lab.working, turnStartedAt: Date.now() };
+    await lab.apply((v) => ({ ...v, state: asked, draft: { parts: [{ type: "thinking", text: "Which", done: false }] } }));
+    const thinking = [...lab.box().querySelectorAll("*")].filter((el) => el.children.length === 0 && SAYS_THINKING.test(el.textContent)).length;
+    lab.truthy("that it thinks is said once", thinking === 1, String(thinking));
     const next: ProjectedEntry = { ...answer, seq: answer.seq + 1, id: "answer-to-it" };
     await lab.apply((v) => ({ ...v, entries: [...v.entries, next], total: v.total + 1, state: { running: false, streaming: false }, draft: { parts: [] } }));
     await lab.sleep(500);

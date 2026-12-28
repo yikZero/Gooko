@@ -18,7 +18,7 @@ import "./pictures.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
-import { steeringScenarios } from "./steering.ts";
+import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -555,7 +555,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     truthy("the replies are offered", buttons() === 2, `${buttons()}`);
     const text = "Neither, tell me more.";
     const message = () => [...box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === text);
-    const live = () => [...box().querySelectorAll("*")].some((el) => el.children.length === 0 && el.textContent === "思考中");
+    const live = () => [...box().querySelectorAll("*")].some((el) => el.children.length === 0 && SAYS_THINKING.test(el.textContent));
     flushSync(() => setSending([{ key: "k-typed", conversation: "lab", text }]));
     convRef.current?.scrollToBottom();
     truthy("the buttons go as the message is drawn", buttons() === 0, `${buttons()}`);
