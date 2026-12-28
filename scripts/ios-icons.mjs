@@ -19,10 +19,10 @@ const CATALOG = "apps/ios/Gooko/Resources/Icons.xcassets";
 export const isIconFile = (path) => [CASES, DRAWN, DESKTOP, "scripts/ios-icons.mjs"].includes(path) || path.startsWith(`${CATALOG}/`);
 
 /**
- * The line at each weight, in the 24 units an icon is drawn in. Regular is the set's own; Black is where Medium comes
- * out near 1.75 and Semibold near 2, the lines of the desktop (docs/design-system.md §4).
+ * The line at each weight, in the 24 units an icon is drawn in. Regular is as thick as Apple's symbols beside the same text
+ * (1.5 pt at 17 pt); the set's own 1.5 looks thin among them. Black is where Medium comes out near 2 and Semibold near 2.25.
  */
-const WEIGHTS = { Ultralight: 0.75, Regular: 1.5, Black: 3 };
+const WEIGHTS = { Ultralight: 0.75, Regular: 1.75, Black: 3.25 };
 /** At 100 pt the 24 units are 120 pt high, so a circle is as large as Apple's; the small scale is 0.783 of that. */
 const UNIT = (120 / 24) * 0.783;
 /** Apple's template at 100 pt: the middle of an icon is the middle of a capital letter. */

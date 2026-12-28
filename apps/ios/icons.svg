@@ -21,9 +21,18 @@
     <path d="M20.186 10.9688C20.2281 11.3066 20.2498 11.6508 20.2498 12C20.2498 16.5563 16.5562 20.25 11.9998 20.25C9.32325 20.25 6.88871 18.9754 5.36768 17" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M3.81383 13.0312C3.7717 12.6934 3.75 12.3492 3.75 12C3.75 7.44365 7.44365 3.75 12 3.75C14.6766 3.75 17.1111 5.02463 18.6322 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
-  <symbol id="bellActive" viewBox="0 0 24 24">
+  <!-- Optical: lowered 0.375 to the middle. -->
+  <symbol id="arrowUndoUp" viewBox="0 0 24 24">
+    <path d="M6.5 5.375L3.207 8.668C2.816 9.058 2.816 9.692 3.207 10.082L6.5 13.375" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M4 9.375H17.25C19.459 9.375 21.25 11.166 21.25 13.375V14.625C21.25 16.834 19.459 18.625 17.25 18.625H11.75" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <!-- Of one kind with bellActive and bellOff, which the desktop's bell is not. -->
+  <symbol id="bell" viewBox="0 0 24 24">
     <path d="M4.47254 9.40225C4.94336 5.60292 8.17163 2.75 12 2.75C15.8284 2.75 19.0567 5.60291 19.5275 9.40224L20.2217 15.004C20.3695 16.1971 19.439 17.25 18.2369 17.25H5.76317C4.56102 17.25 3.63051 16.1971 3.77835 15.004L4.47254 9.40225Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M16 17.25C16 19.4591 14.2091 21.25 12 21.25C9.79086 21.25 8 19.4591 8 17.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="bellActive" viewBox="0 0 24 24">
+    <use href="#bell"/>
     <path d="M1.8291 7C2.49394 4.99386 3.81843 3.26548 5.46206 2M18.5385 2C20.1821 3.26548 21.5065 4.99386 22.1714 7" stroke="currentColor" stroke-linecap="round"/>
   </symbol>
   <symbol id="bellOff" viewBox="0 0 24 24">
@@ -188,14 +197,9 @@
   <symbol id="sun" viewBox="0 0 24 24">
     <path d="M12 4.16V2.79M6.46 17.54L5.49 18.51M12 21.21V19.84M18.51 5.49L17.54 6.46M19.84 12H21.21M17.54 17.54L18.51 18.51M2.79 12H4.16M5.49 5.49L6.46 6.46M15.34 8.66C17.18 10.5 17.18 13.5 15.34 15.34C13.49 17.19 10.5 17.19 8.66 15.34C6.81 13.5 6.81 10.5 8.66 8.66C10.5 6.81 13.49 6.81 15.34 8.66Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
-  <!-- Optical: pulled in to the circle. -->
-  <symbol id="textSelect" viewBox="0 0 24 24">
-    <path d="M4.79 7.58V16.42C4.79 17.44 5.63 18.28 6.65 18.28H13.16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M19.21 16.42V7.58C19.21 6.56 18.37 5.72 17.35 5.72H10.84" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="4.79" cy="5.49" r="2.09" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="19.21" cy="18.51" r="2.09" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M9.44 10.37H14.56" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M9.44 13.63H12.7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Optical: pulled in from 18.5 to 17. -->
+  <symbol id="textIndicator" viewBox="0 0 24 24">
+    <path d="M3.5 6.25H8.25M8.25 6.25H13M8.25 6.25V17.75M16.5 3.5H18.5M18.5 3.5H20.5M18.5 3.5V20.5M18.5 20.5H16.5M18.5 20.5H20.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
   <symbol id="torch" viewBox="0 0 24 24">
     <path d="M10.5 5.5L18.5 13.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
@@ -205,11 +209,6 @@
   <symbol id="torchFill" viewBox="0 0 24 24">
     <path d="M18.6724 14.7329C18.2398 15.048 17.7252 15.2379 17.1851 15.2719L15.0357 15.4077C14.7129 15.4281 14.408 15.5658 14.1792 15.7944L9.28956 20.684C8.18441 21.789 6.39276 21.7891 5.28761 20.684L3.31495 18.7114C2.2102 17.6062 2.21004 15.8145 3.31495 14.7094L8.2046 9.81978C8.43322 9.59092 8.57091 9.28618 8.59132 8.96333L8.72706 6.81392C8.76116 6.27381 8.94996 5.75825 9.26515 5.32564L18.6724 14.7329ZM12.0298 11.9692C11.737 11.6767 11.2621 11.6768 10.9693 11.9692L9.46925 13.4692C9.17654 13.762 9.17666 14.2369 9.46925 14.5297C9.76211 14.8226 10.2369 14.8225 10.5298 14.5297L12.0298 13.0297C12.3223 12.7368 12.3226 12.262 12.0298 11.9692Z" fill-rule="evenodd" fill="currentColor"/>
     <path d="M11.4751 3.0649C12.5802 1.96017 14.373 1.96011 15.478 3.0649L20.9341 8.52095C22.0392 9.62601 22.0389 11.4187 20.9341 12.5239L19.7583 13.6977L10.3003 4.2397L11.4751 3.0649Z" fill="currentColor"/>
-  </symbol>
-  <!-- Optical: lowered 0.5 to the middle. -->
-  <symbol id="undo" viewBox="0 0 24 24">
-    <path d="M3.75 8.25V13.75H9.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M3.75 13.75L6.5 10.91C8.01 9.36 9.97 8.5 12 8.5C14.19 8.5 16.29 9.29 17.83 10.69C19.32 12.04 20.18 13.85 20.25 15.75" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
   <symbol id="voiceHigh" viewBox="0 0 24 24">
     <path d="M3.75 9.75V14.25M7.75 3.75V20.25M12 7.75V16.25M16.25 5.75V18.25M20.25 9.75V14.25" stroke="currentColor" stroke-linecap="round"/>

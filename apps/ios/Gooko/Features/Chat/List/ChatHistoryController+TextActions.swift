@@ -92,7 +92,7 @@ extension ChatHistoryController {
                 })
         }
         actions.append(
-            UIAction(title: L10n.t("chat.selectText"), image: UIImage(icon: .textSelect)) {
+            UIAction(title: L10n.t("chat.selectText"), image: UIImage(icon: .textIndicator)) {
                 [weak self] _ in
                 // VoiceOver cannot take hold of the handles over drawn text; the sheet's text view it can.
                 if let target, !UIAccessibility.isVoiceOverRunning {
