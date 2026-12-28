@@ -67,6 +67,9 @@ struct LinkRulesTests {
                     self.fsKind = fsKind
                     self.line = line
                     self.lineEnd = lineEnd
+                case .task(let id):
+                    kind = "task"
+                    self.id = id
                 case .pending(let targetKind, let name):
                     kind = "pending"
                     self.targetKind = targetKind

@@ -195,7 +195,7 @@ extension ChatRowLayoutEngine.Builder {
             case .narration(_, let text):
                 if liveCapped {
                     let rowH = stepRowHeight
-                    let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+                    let line = GookoURI.humanize(text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text)
                     let frame = CGRect(x: textX, y: cy, width: textWidth, height: rowH)
                     stepNodes.append(labelNode(frame, line, faded ? .footnoteTertiary : .footnoteSecondary))
                     cy += rowH
@@ -204,6 +204,7 @@ extension ChatRowLayoutEngine.Builder {
                 if index > 0 { cy += 4 }
                 var narStyle = style(text: palette.secondaryLabel)
                 narStyle.files = files
+                narStyle.linksChecked = !streaming
                 let blocks = ChatMarkdown.blocks(text, style: narStyle)
                 let startY = cy
                 cy = appendMarkdownBlocks(

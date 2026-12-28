@@ -55,6 +55,7 @@ import { InlineMark, inlineMark, LinkBrandIcon, MarkGap } from "./LinkBrandIcon.
 import { copyEmailWithToast, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
 import { MarkdownTable } from "./MarkdownTable.tsx";
 import { MentionChip, useMentions } from "./MentionChip.tsx";
+import { TaskLink } from "./TaskLink.tsx";
 
 const BASE_PLUGINS: PluginConfig = {
   cjk: cjkPlugin,
@@ -304,6 +305,8 @@ function prepareIncremental(raw: string, cacheRef: { current: PrepCache | null }
 
 interface MarkdownRenderEnv {
   client: GookoClient;
+  /** The server has gone through the links of this text for its reader. */
+  checked: boolean;
   disableLinkPreview?: boolean;
   files?: Readonly<Record<string, FileObject>>;
   t: ReturnType<typeof useT>;
@@ -406,6 +409,7 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
         </>
       );
     }
+    if (gooko.kind === "task") return <TaskLink client={env.client} id={gooko.id} checked={env.checked} gap={gap} words={linkChildren} />;
     return <span>{linkChildren}</span>;
   }
   // An email address copies on click; writing to it is in the right-click menu.
@@ -558,6 +562,7 @@ export const Markdown = memo(function Markdown({
   disableLinkPreview,
   finalAnswer,
   document,
+  unchecked = document,
 }: {
   client: GookoClient;
   children: string;
@@ -570,6 +575,8 @@ export const Markdown = memo(function Markdown({
   finalAnswer?: boolean;
   /** A file's text, whose lines may be wrapped by hand: a single newline is a space, not a line break as in a chat. */
   document?: boolean;
+  /** Not a conversation's text as the server sends it: a file, a routine's instructions. */
+  unchecked?: boolean;
 }) {
   const t = useT();
   const { targets: mentionTargets, onOpen: onOpenMention } = useMentions();
@@ -657,8 +664,8 @@ export const Markdown = memo(function Markdown({
   );
 
   const renderEnv = useMemo<MarkdownRenderEnv>(
-    () => ({ client, disableLinkPreview, files, t, mentionTargets, onOpenMention }),
-    [client, disableLinkPreview, files, t, mentionTargets, onOpenMention],
+    () => ({ client, checked: !unchecked && !streaming, disableLinkPreview, files, t, mentionTargets, onOpenMention }),
+    [client, unchecked, streaming, disableLinkPreview, files, t, mentionTargets, onOpenMention],
   );
 
   // Latch streaming mode once mounted while streaming so turn completion flips `isAnimating` off in place

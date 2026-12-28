@@ -37,11 +37,15 @@ extension ChatLinkIcon {
         FilePreviewRules.icon(forName: name) ?? .file
     }
 
-    /// The mark beside a link to a file of the host; a folder has none, nor has a file this message does not know.
-    static func forHostLink(_ url: URL, files: [String: FileObject]) -> ChatLinkIcon? {
+    /// The mark beside a link to a file of the host or to a task; a folder has none, nor has a file this message does not
+    /// know.
+    static func forHostLink(
+        _ url: URL, files: [String: FileObject], tasks: [String: ChatTaskRef] = [:]
+    ) -> ChatLinkIcon? {
         switch GookoURI.parse(url.absoluteString) {
         case .file(let id, _, _): files[id].map { forFile($0.name) }
         case .fs(let path, let kind, _, _): kind == "dir" ? nil : forFile(path)
+        case .task(let id): tasks[id]?.done == false ? .task : .taskDone
         case .pending, .unknown, nil: nil
         }
     }

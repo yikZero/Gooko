@@ -17,7 +17,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **Sentinel `file_refs.entry_id`**: a reference that is not a message yet: `__staged__`, `__draft__`, `__first__`,
   `__avatar__`, `__cmd:<key>` (`src/files/store.ts`). It keeps a file from the sweep and records who owns it.
 - **`gooko://files/<64-hex>`** names an immutable stored file. **`gooko://fs?kind=...&path=...`** names a live file or
-  folder in a workspace on the host.
+  folder in a workspace on the host. **`gooko://tasks/<id>`** names a task (`src/tasks/links.ts`).
 - **Preview kind**: `filePreviewKind` (`src/shared/file-preview.ts`) names a file's kind from its name, else its media
   type, by the table `src/shared/file-preview.json`. The server's thumbnails, the desktop app and iOS (which ships the
   same JSON) read it, so how a new extension is previewed is said there and nowhere else, as is the extension a media
@@ -51,7 +51,10 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **I5 Ownership on every write; model-written URIs are untrusted.** Every request that takes file ids goes through
   `resolveOwnedFiles` (`src/files/store.ts`), which never trusts a size, media type or source path from the client.
   `rewriteAssistantMarkdown` (`src/files/projection.ts`) drops a `gooko://files/<id>` the reader does not own, a
-  `gooko://fs` path that fails `mayReadPath`, and every other `gooko://` URI (such as `gooko://pair#...`).
+  `gooko://fs` path that fails `mayReadPath`, and every other `gooko://` URI (such as `gooko://pair#...`). A link to a
+  task of the reader's own gets the task's title for its words; one to any other id leaves the model's words and no
+  link, the same whether that id is another person's task or none, so an id never gives a title away. A new place that
+  sends a model's Markdown to an app goes through `rewriteAssistantMarkdown` or `linkTasks`.
 - **I6 The sweep.** Its grace is `DEFAULT_GC_GRACE_MS`, 7 days (`src/files/gc.ts`). Writing a blob that already
   exists touches the existing file (`utimes`) so the sweep sees it as fresh; the temporary file is removed, never
   moved over it.

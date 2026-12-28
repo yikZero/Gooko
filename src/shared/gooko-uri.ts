@@ -1,17 +1,21 @@
 // Gooko's own links in Markdown: `gooko://files/<id>` (a kept file), `gooko://fs?kind=...&path=...` (a live file or
-// folder on the host) and `gooko://pending?...` (the desktop's, for a target still being written). Read here for the
-// server and the desktop app; iOS reads them the same way (`GookoURI` in apps/ios/Gooko/Network/FileObject.swift), held
-// to it by test/fixtures/gooko-uris.json, the cases both run. Written by src/files/markdown-rewrite.ts.
+// folder on the host), `gooko://tasks/<id>` (a task, src/tasks/links.ts) and `gooko://pending?...` (the desktop's, for a
+// target still being written). Read here for the server and the desktop app; iOS reads them the same way (`GookoURI` in
+// apps/ios/Gooko/Network/FileObject.swift), held to it by test/fixtures/gooko-uris.json, the cases both run. Those of
+// files are written by src/files/markdown-rewrite.ts, those of tasks by the model.
 import type { FileObject } from "../protocol.ts";
+import { isConversationId } from "./conversation-ids.ts";
 import { fenceReader } from "./markdown-fences.ts";
 
 /** A kept file's id: the SHA-256 of its bytes. */
 export const FILE_ID_RE = /^[0-9a-f]{64}$/;
 const LINE_FRAGMENT_RE = /^#L?(\d+)(?:-L?(\d+))?$/i;
-/** A `gooko://files` or `gooko://fs` link inside a text, as a pattern to build on (case-insensitive). */
-export const GOOKO_URI_PATTERN = String.raw`gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+)`;
+/** A `gooko://files`, `gooko://fs` or `gooko://tasks` link inside a text, as a pattern to build on (case-insensitive). */
+export const GOOKO_URI_PATTERN = String.raw`gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+|tasks/[a-z0-9_-]+)`;
+/** A Markdown link to a task (group 2: its words). */
+const TASK_LINK = String.raw`\[((?:\\.|[^\[\]\\])*)\]\(gooko://tasks/[a-z0-9_-]+\)`;
 // A code span (group 1: its backticks) or a link. The span comes first, so a link inside one is not read as a link.
-const CODE_SPAN_OR_URI_RE = new RegExp(`(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)|${GOOKO_URI_PATTERN}`, "gi");
+const CODE_SPAN_OR_URI_RE = new RegExp(`(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)|${TASK_LINK}|${GOOKO_URI_PATTERN}`, "gi");
 
 interface LineFragment {
   /** The fragment as written, `#` included. */
@@ -23,6 +27,7 @@ interface LineFragment {
 export type ParsedGookoUri =
   | ({ readonly kind: "file"; readonly id: string } & LineFragment)
   | ({ readonly kind: "fs"; readonly path: string; readonly fsKind?: "file" | "dir" } & LineFragment)
+  | { readonly kind: "task"; readonly id: string }
   | { readonly kind: "pending"; readonly targetKind: "img" | "link"; readonly name: string }
   | { readonly kind: "unknown" };
 
@@ -59,6 +64,10 @@ export function parseGookoUri(raw: string): ParsedGookoUri | undefined {
       if (!path) return unknown;
       return { kind: "fs", path, ...(kind === "dir" || kind === "file" ? { fsKind: kind } : {}), ...parseLineFragment(url.hash) };
     }
+    case "tasks": {
+      const id = url.pathname.replace(/^\/+/, "").toLowerCase();
+      return isConversationId(id) ? { kind: "task", id } : unknown;
+    }
     case "pending":
       return {
         kind: "pending",
@@ -71,8 +80,9 @@ export function parseGookoUri(raw: string): ParsedGookoUri | undefined {
 }
 
 function humanizeLine(line: string, files: Readonly<Record<string, FileObject>> | undefined): string {
-  return line.replace(CODE_SPAN_OR_URI_RE, (whole, ticks: string | undefined, offset: number) => {
+  return line.replace(CODE_SPAN_OR_URI_RE, (whole, ticks: string | undefined, words: string | undefined, offset: number) => {
     if (ticks) return whole;
+    if (words !== undefined) return words.replace(/\\([!-/:-@[-`{-~])/g, "$1");
     const uri = parseGookoUri(whole);
     const file = uri?.kind === "file" ? files?.[uri.id] : undefined;
     const named = uri?.kind === "fs" ? uri.path : file?.sourcePath || file?.name;
@@ -83,7 +93,10 @@ function humanizeLine(line: string, files: Readonly<Record<string, FileObject>> 
   });
 }
 
-/** Markdown with its `gooko://` links as readable paths and names, for the clipboard. Code stays as written. */
+/**
+ * A text with its `gooko://` links as readable paths and names, a task's as its name alone, for where a link does not
+ * open: the clipboard, a notification, a line of plain text. Code stays as written.
+ */
 export function humanizeGookoUris(markdown: string, files?: Readonly<Record<string, FileObject>>): string {
   if (!/gooko:\/\//i.test(markdown)) return markdown;
   const inFence = fenceReader();

@@ -76,6 +76,25 @@
       }
     },
     {
+      "uri": "gooko://tasks/s_0a1b2c3d",
+      "parsed": {
+        "kind": "task",
+        "id": "s_0a1b2c3d"
+      }
+    },
+    {
+      "uri": "gooko://tasks/a/b",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://tasks/",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
       "uri": "https://example.com/gooko://files",
       "parsed": null
     }
@@ -125,6 +144,16 @@
       "why": "a lone backtick opens nothing",
       "markdown": "it`s [d](gooko://fs?path=%2Fd)",
       "text": "it`s [d](/d)"
+    },
+    {
+      "why": "a task is its name, without the marks that keep a bracket in it",
+      "markdown": "Done: [\\[ios\\] Fix the \\*list\\*](gooko://tasks/s_0a1b2c3d), next [b](gooko://tasks/s_1).",
+      "text": "Done: [ios] Fix the *list*, next b."
+    },
+    {
+      "why": "a task link in code stays",
+      "markdown": "`[a](gooko://tasks/s_0a1b2c3d)`",
+      "text": "`[a](gooko://tasks/s_0a1b2c3d)`"
     }
   ]
 }

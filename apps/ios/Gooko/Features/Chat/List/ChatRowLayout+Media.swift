@@ -70,7 +70,7 @@ extension ChatRowLayoutEngine.Builder {
                 target.append(
                     .image(CGRect(x: origin.x, y: origin.y, width: compact.width, height: compact.height), imgNode))
                 return origin.y + compact.height
-            case .unknown:
+            case .task, .unknown:
                 let text = ChatMarkdown.label(
                     alt.isEmpty ? source : alt, font: palette.typography.footnote, color: palette.secondaryLabel)
                 let label = ChatTextLayout(text, maxWidth: width)
@@ -193,7 +193,7 @@ extension ChatRowLayoutEngine.Builder {
             case .pending(_, let name):
                 return ChatImageNode(
                     source: .pending(path: name), alt: alt, maxPixelSize: imageMaxPixelSize, fill: fill)
-            case .unknown:
+            case .task, .unknown:
                 return nil
             }
         }

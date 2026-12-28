@@ -5,6 +5,7 @@
 import { type ClientError, clientError } from "../client-errors.ts";
 import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
+import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { cutLine, safeSlice } from "../shared/message-format.ts";
 import { STANDS, type Stand } from "../shared/task-standing.ts";
 import { ATTENTIONS } from "../shared/task-view.ts";
@@ -229,11 +230,11 @@ const WATCH_HINT =
 const SESSION_WATCH_HINT =
   "The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, say so in your reply, so the assistant that opened you can set up a follow-up.";
 
-/** A string field: its trimmed value, `null` for the word none (clears it), undefined when not given. */
+/** A string field, which the apps show as plain text: its trimmed value, `null` for the word none (clears it), undefined when not given. */
 function field(input: Record<string, unknown>, key: string): string | null | undefined {
   const value = input[key];
   if (typeof value !== "string") return undefined;
-  const text = value.trim();
+  const text = humanizeGookoUris(value).trim();
   if (!text) return undefined;
   return /^none$/i.test(text) ? null : text;
 }

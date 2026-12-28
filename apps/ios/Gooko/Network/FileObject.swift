@@ -81,6 +81,7 @@ public struct ToolFileItem: Codable, Sendable, Equatable, Hashable {
 public enum GookoURI: Sendable, Equatable {
     case file(id: String, line: Int?, lineEnd: Int?)
     case fs(path: String, kind: String?, line: Int?, lineEnd: Int?)
+    case task(id: String)
     case pending(kind: String, name: String)
     case unknown(raw: String)
 
@@ -126,6 +127,10 @@ public enum GookoURI: Sendable, Equatable {
             let kind = queryValue("kind", in: query)
             let cleanKind = (kind == "dir" || kind == "file") ? kind : nil
             return .fs(path: targetPath, kind: cleanKind, line: line, lineEnd: lineEnd)
+        case "tasks":
+            let id = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+            guard id.wholeMatch(of: /[a-z0-9][a-z0-9_-]{0,199}/) != nil else { return .unknown(raw: trimmed) }
+            return .task(id: id)
         case "pending":
             let kind = queryValue("kind", in: query) == "img" ? "img" : "link"
             let name = queryValue("name", in: query) ?? ""
@@ -135,15 +140,17 @@ public enum GookoURI: Sendable, Equatable {
         }
     }
 
-    /// A code span (group 1: its backticks) or a link, as in `src/shared/gooko-uri.ts`. The span comes first, so a link
-    /// inside one is not read as a link.
+    /// A code span (group 1: its backticks), a Markdown link to a task (2: its words, 3: the id) or any other link, as in
+    /// `src/shared/gooko-uri.ts`. The span comes first, so a link inside one is not read as a link.
     private static let codeSpanOrURIRegex = try? NSRegularExpression(
         pattern: #"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|"#
-            + #"gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+)"#,
+            + #"\[((?:\\.|[^\[\]\\])*)\]\(gooko://tasks/([a-z0-9_-]+)\)|"#
+            + #"gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+|tasks/[a-z0-9_-]+)"#,
         options: [.caseInsensitive]
     )
 
-    /// Rewrites `gooko://files/<id>` and `gooko://fs?path=...` back to readable paths/names for clipboard copy:
+    /// Rewrites `gooko://files/<id>` and `gooko://fs?path=...` back to readable paths/names for clipboard copy, and a
+    /// link to a task to its name:
     /// code (fenced blocks, code spans) stays as written, and a path with spaces or
     /// parentheses inside a Markdown link destination is wrapped in `<...>` so the link stays valid.
     public static func humanize(_ markdown: String, files: [String: FileObject]? = nil) -> String {
@@ -154,12 +161,46 @@ public enum GookoURI: Sendable, Equatable {
         }.joined(separator: "\n")
     }
 
+    /// Markdown with each link to a task (outside code) as `replace` gives it for the task's id and the link's words,
+    /// both as written; nil leaves it.
+    static func replacingTaskLinks(
+        in markdown: String, _ replace: (_ id: String, _ words: String) -> String?
+    ) -> String {
+        guard let regex = codeSpanOrURIRegex,
+            markdown.range(of: "gooko://tasks/", options: .caseInsensitive) != nil
+        else { return markdown }
+        var fences = MarkdownFences()
+        return markdown.components(separatedBy: "\n").map { line in
+            if fences.isCode(line) { return line }
+            let source = line as NSString
+            let out = NSMutableString(string: line)
+            for match in regex.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
+            where match.range(at: 3).location != NSNotFound {
+                let id = source.substring(with: match.range(at: 3)).lowercased()
+                if let text = replace(id, source.substring(with: match.range(at: 2))) {
+                    out.replaceCharacters(in: match.range, with: text)
+                }
+            }
+            return out as String
+        }.joined(separator: "\n")
+    }
+
+    /// The words of a Markdown link without the marks that keep a character from being read as Markdown.
+    private static func unescaped(_ words: String) -> String {
+        words.replacing(/\\([!-\/:-@\[-`{-~])/) { $0.output.1 }
+    }
+
     private static func humanizeLine(_ line: String, files: [String: FileObject]?) -> String {
         guard let regex = codeSpanOrURIRegex else { return line }
         let source = line as NSString
         let out = NSMutableString(string: line)
         for match in regex.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
         where match.range(at: 1).location == NSNotFound {
+            if match.range(at: 2).location != NSNotFound {
+                let words = source.substring(with: match.range(at: 2))
+                out.replaceCharacters(in: match.range, with: unescaped(words))
+                continue
+            }
             let uri = source.substring(with: match.range)
             guard let named = readableName(uri, files: files) else { continue }
             let target = named + (uri.firstIndex(of: "#").map { String(uri[$0...]) } ?? "")

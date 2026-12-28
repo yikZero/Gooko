@@ -183,9 +183,11 @@ extension ChatRowLayoutEngine.Builder {
             let body = palette.typography.body
             for (idx, chunk) in chunks.enumerated() {
                 let isLast = idx == chunks.count - 1
-                // A block that names no picture and links to nothing does not depend on the message's files.
+                // A block that names no picture and links to nothing does not depend on the message's files, and one that
+                // links to no task not on how that stands.
                 let cacheable =
                     (!streaming || !isLast) && !chunk.contains("![") && (files.isEmpty || !chunk.contains("]("))
+                    && !chunk.contains("gooko://tasks/")
                 let prevY = y
                 if prevY > startY {
                     y +=
@@ -224,6 +226,7 @@ extension ChatRowLayoutEngine.Builder {
                     let chunkStreaming = streaming && isLast
                     var s = style(text: palette.label, streaming: chunkStreaming)
                     s.files = files
+                    s.linksChecked = !streaming
                     let blocks = ChatMarkdown.blocks(chunk, style: s)
                     y = appendMarkdownBlocks(
                         blocks, at: CGPoint(x: contentLeft, y: y), width: inner, spacing: blockGap, rulePad: 6,
