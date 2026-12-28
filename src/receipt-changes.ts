@@ -32,13 +32,13 @@ const changeList = (folder?: string) => {
         changes.push({ field, ...about, ...now });
         return;
       }
-      const pieces = lineChanges(before, after)
-        .slice(0, MAX_PIECES)
-        .map(({ removed, added }) => ({
-          ...(removed ? { removed: cut(removed, MAX_TEXT_CHARS) } : {}),
-          ...(added ? { added: cut(added, MAX_TEXT_CHARS) } : {}),
-        }));
-      if (pieces.length) changes.push({ field, ...about, ...now, pieces });
+      const all = lineChanges(before, after);
+      const pieces = all.slice(0, MAX_PIECES).map(({ removed, added }) => ({
+        ...(removed ? { removed: cut(removed, MAX_TEXT_CHARS) } : {}),
+        ...(added ? { added: cut(added, MAX_TEXT_CHARS) } : {}),
+      }));
+      const more = all.length - pieces.length;
+      if (pieces.length) changes.push({ field, ...about, ...now, pieces, ...(more ? { more } : {}) });
     },
   };
 };
@@ -50,26 +50,60 @@ const whenOf = ({ kind, cronExpr, runAt, untilAt }: ScheduleInfo) => ({
   ...(kind === "watch" && untilAt ? { untilAt } : {}),
 });
 
-/** `before` undefined: a new one, of which only what is not as usual is said. */
-export function scheduleChanges(before: ScheduleInfo | undefined, after: ScheduleInfo): ReceiptChange[] {
+/** Not said: whose it is and what the server keeps of it, and what only its person sets. `when` says the times. */
+type Unsaid =
+  | "id"
+  | "userId"
+  | "cronExpr"
+  | "untilAt"
+  | "secrets"
+  | "missingSecrets"
+  | "editedIn"
+  | "builtin"
+  | "nextRunAt"
+  | "ended"
+  | "upcoming"
+  | "lastRunAt"
+  | "lastStatus"
+  | "lastAmiss"
+  | "lastSummary"
+  | "createdAt"
+  | "updatedAt";
+
+/**
+ * `before` undefined: a new one, of which only what is not as usual is said. `task`: the one a follow-up is about, kept
+ * apart from it. A field a schedule gets is said here or named in `Unsaid`: the compiler asks.
+ */
+export function scheduleChanges(
+  before: ScheduleInfo | undefined,
+  after: ScheduleInfo,
+  task: { readonly before?: string | undefined; readonly after?: string | undefined } = {},
+): ReceiptChange[] {
   const { changes, value, text } = changeList();
-  if (before) value("name", before.name, after.name);
-  value("enabled", before?.enabled ?? true, after.enabled);
-  const from = before && whenOf(before);
-  const to = whenOf(after);
-  if (JSON.stringify(from) !== JSON.stringify(to)) changes.push({ field: "when", when: { ...(from ? { from } : {}), to } });
-  if (after.kind === "watch") value("firstCheck", before?.kind === "watch" ? before.runAt : undefined, after.runAt);
-  if (before) value("timezone", before.timezone, after.timezone);
-  text("description", before?.description, after.description);
-  value("project", before?.project, after.project);
-  value("delivery", before?.delivery ?? "findings", after.delivery);
-  value("model", before?.model, after.model);
-  value("thinking", before?.thinking, after.thinking);
-  value("timeout", before?.timeoutMinutes ?? DEFAULT_ROUTINE_TIMEOUT_MINUTES, after.timeoutMinutes);
-  value("notifyLimit", before?.notifyLimit, after.notifyLimit);
-  value("timeSensitive", before?.timeSensitive ?? false, after.timeSensitive ?? false);
-  text("prompt", before?.prompt, after.prompt);
-  text("precheck", before?.precheckScript, after.precheckScript);
+  const say: Record<Exclude<keyof ScheduleInfo, Unsaid> | "task", () => void> = {
+    name: () => before && value("name", before.name, after.name),
+    enabled: () => value("enabled", before?.enabled ?? true, after.enabled),
+    kind: () => {
+      const from = before && whenOf(before);
+      const to = whenOf(after);
+      if (JSON.stringify(from) !== JSON.stringify(to)) changes.push({ field: "when", when: { ...(from ? { from } : {}), to } });
+    },
+    runAt: () => after.kind === "watch" && value("firstCheck", before?.kind === "watch" ? before.runAt : undefined, after.runAt),
+    timezone: () => before && value("timezone", before.timezone, after.timezone),
+    description: () => text("description", before?.description, after.description),
+    project: () => value("project", before?.project, after.project),
+    assistant: () => value("assistant", before?.assistant, after.assistant),
+    task: () => value("task", task.before, task.after),
+    delivery: () => value("delivery", before?.delivery ?? "findings", after.delivery),
+    model: () => value("model", before?.model, after.model),
+    thinking: () => value("thinking", before?.thinking, after.thinking),
+    timeoutMinutes: () => value("timeout", before?.timeoutMinutes ?? DEFAULT_ROUTINE_TIMEOUT_MINUTES, after.timeoutMinutes),
+    notifyLimit: () => value("notifyLimit", before?.notifyLimit, after.notifyLimit),
+    timeSensitive: () => value("timeSensitive", before?.timeSensitive ?? false, after.timeSensitive ?? false),
+    prompt: () => text("prompt", before?.prompt, after.prompt),
+    precheckScript: () => text("precheck", before?.precheckScript, after.precheckScript),
+  };
+  for (const one of Object.values(say)) one();
   // A new one was nothing else before: the usual it differs from is not said.
   return before ? changes : changes.map(({ from: _usual, ...change }) => change);
 }
@@ -77,11 +111,14 @@ export function scheduleChanges(before: ScheduleInfo | undefined, after: Schedul
 interface SkillText {
   readonly description: string;
   readonly body: string;
+  /** Only its person starts it. */
+  readonly manualOnly: boolean;
 }
 
 export function skillChanges(before: SkillText | undefined, after: SkillText): ReceiptChange[] {
-  const { changes, text } = changeList();
+  const { changes, value, text } = changeList();
   text("description", before?.description, after.description);
+  if (before || after.manualOnly) value("manualOnly", before?.manualOnly, after.manualOnly);
   text("body", before?.body, after.body);
   return changes;
 }

@@ -59,6 +59,15 @@ export function shownReceipts(receipts: readonly ToolReceipt[], projectTitle: (i
   });
 }
 
+/**
+ * What the card over a receipt shows, if there is one: what changed, field by field; or the text or diff written, of a
+ * memory file, an older result, and of what was changed and changed back.
+ */
+export function receiptCard({ changes, preview }: MaintenanceReceipt): Pick<MaintenanceReceipt, "changes" | "preview"> | undefined {
+  if (changes?.length) return { changes };
+  return preview?.content || preview?.changes?.length ? { preview } : undefined;
+}
+
 /** The receipt line's words. */
 export function receiptLabel(t: ReturnType<typeof useT>, r: MaintenanceReceipt): string {
   switch (r.kind) {

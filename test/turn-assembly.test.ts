@@ -683,7 +683,7 @@ const written: readonly WrittenCase[] = [
     const changes = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ removed: `- old ${from + i}`, added: `- new ${from + i}` }));
     return {
       name: "what a turn kept",
-      rule: "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most, and a whole write after an edit replaces the preview. A failed call has none.",
+      rule: "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most with the rest counted, and a whole write after an edit replaces the preview. A failed call has none.",
       input: {
         streaming: false,
         entries: [
@@ -736,7 +736,7 @@ const written: readonly WrittenCase[] = [
           },
           { key: "project:acme-app", kind: "project", target: "acme-app", project: "acme-app", detail: "setup: pnpm install" },
           { key: "memory:memory/notes.md", kind: "memory", target: "memory/notes.md", preview: { mode: "write", content: "# Notes\n- Never ship on Fridays" } },
-          { key: "memory:memory/habits.md", kind: "memory", target: "memory/habits.md", preview: { mode: "edit", changes: changes(0, 8) } },
+          { key: "memory:memory/habits.md", kind: "memory", target: "memory/habits.md", preview: { mode: "edit", changes: changes(0, 8), more: 2 } },
         ],
         durationMs: 3000,
       },

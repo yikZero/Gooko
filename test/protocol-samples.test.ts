@@ -289,7 +289,7 @@ const receiptCalls: readonly [string, unknown, string, unknown?][] = [
         changes: [
           { field: "when", when: { from: { kind: "cron", cronExpr: "0 9 * * *" }, to: { kind: "cron", cronExpr: "0 10 * * *" } } },
           { field: "delivery", from: "findings", to: "conversation" },
-          { field: "prompt", pieces: [{ removed: "List five.", added: "List three." }] },
+          { field: "prompt", pieces: [{ removed: "List five.", added: "List three." }], more: 2 },
         ],
       },
     },

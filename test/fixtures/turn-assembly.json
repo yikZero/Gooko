@@ -2153,7 +2153,7 @@
   },
   {
     "name": "what a turn kept",
-    "rule": "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most, and a whole write after an edit replaces the preview. A failed call has none.",
+    "rule": "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most with the rest counted, and a whole write after an edit replaces the preview. A failed call has none.",
     "input": {
       "entries": [
         {
@@ -2586,7 +2586,8 @@
                   "removed": "- old 7",
                   "added": "- new 7"
                 }
-              ]
+              ],
+              "more": 2
             }
           },
           "turnMs": 2300
@@ -2747,7 +2748,8 @@
                 "removed": "- old 7",
                 "added": "- new 7"
               }
-            ]
+            ],
+            "more": 2
           }
         }
       ],

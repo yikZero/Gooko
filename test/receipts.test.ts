@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isShownInTurn, shownReceipts } from "../apps/desktop/src/receipts.ts";
+import { isShownInTurn, receiptCard, shownReceipts } from "../apps/desktop/src/receipts.ts";
 import { formatBridgeJson } from "../extensions/bridge-format.ts";
 import { writeHistory } from "../extensions/history-hint.ts";
 import { projectDifferences, summarizeProjectChanges } from "../src/projects/changes.ts";
 import type { ProjectDetail, ScheduleInfo } from "../src/protocol.ts";
-import { profileChanges, projectChanges, scheduleChanges } from "../src/receipt-changes.ts";
+import { profileChanges, projectChanges, scheduleChanges, skillChanges } from "../src/receipt-changes.ts";
 import { lineChanges } from "../src/shared/line-diff.ts";
 import { FOR_PERSON, joinReceipts, latestReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
 import { tallyEntries } from "../src/shared/turn-tally.ts";
@@ -76,7 +76,7 @@ test("receipts project completed maintenance & memory writes and skips errors or
       "profile:USER.md",
       "project:demo",
       "action:demo:review",
-      "skill:weekly-digest",
+      "skill:assistant:weekly-digest",
       "schedule:daily-pr-check",
       "memory:memory/preferences.md",
       "memory:memory/preferences.md",
@@ -96,7 +96,7 @@ test("receipts project completed maintenance & memory writes and skips errors or
     },
     { key: "project:demo", kind: "project", target: "Demo App", detail: "env: +FOO", section: "project:demo" },
     { key: "action:demo:review", kind: "action", target: "/review", detail: "Demo App", section: "project:demo" },
-    { key: "skill:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup", section: "skills" },
+    { key: "skill:assistant:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup", section: "skills" },
     { key: "schedule:daily-pr-check", kind: "schedule", target: "Daily PR check", section: "routines" },
     { key: "memory:memory/preferences.md", kind: "memory", target: "memory/preferences.md" },
   ]);
@@ -194,7 +194,7 @@ test("a receipt's names and detail are a line each, however long the call's argu
   assert.ok(JSON.stringify([skill, action]).length < 4000);
   // One that fits is as it was.
   assert.deepEqual(receiptOf("save_skill", { name: "release-notes", description: "Writes the notes" }, { text: "{}" }), {
-    key: "skill:release-notes",
+    key: "skill:assistant:release-notes",
     kind: "skill",
     target: "release-notes",
     detail: "Writes the notes",
@@ -214,6 +214,54 @@ test("something saved and deleted in one turn is not said to be saved; saved aga
   const other: ToolReceipt = { key: "schedule:weekly", kind: "schedule", target: "Weekly" };
   assert.deepEqual(latestReceipts([saved, other, gone]).filter(isShownInTurn), [other]);
   assert.deepEqual(latestReceipts([gone, saved]).filter(isShownInTurn), [saved]);
+});
+
+test("a skill deleted for one assistant does not hide that the shared one of its name was saved", () => {
+  const saved = receiptOf("save_skill", { scope: "shared", name: "review", description: "Reviews" }, { text: "{}" })!;
+  const gone = receiptOf("delete_skill", { name: "review" }, { text: "{}" })!;
+  assert.deepEqual(latestReceipts([saved, gone]).filter(isShownInTurn), [saved]);
+  // The same one, deleted, is gone.
+  const goneToo = receiptOf("delete_skill", { scope: "shared", name: "review" }, { text: "{}" })!;
+  assert.deepEqual(latestReceipts([saved, goneToo]).filter(isShownInTurn), []);
+});
+
+test("something saved again after it was deleted says nothing of what it was before", () => {
+  const save = (from: { description: string; body: string } | undefined, body: string) => {
+    const skill = (text: string) => ({ description: "Reviews", body: text, manualOnly: false });
+    return { ...receiptOf("save_skill", { name: "review" }, { text: "{}" })!, changes: skillChanges(from && skill(from.body), skill(body)) };
+  };
+  const gone = receiptOf("delete_skill", { name: "review" }, { text: "{}" })!;
+  const old = { description: "Reviews", body: "Read the diff." };
+  const again = save(undefined, "Run the tests.");
+  assert.deepEqual(latestReceipts(joinedReceipts([save(old, "Read it twice."), gone, again])).filter(isShownInTurn), [again]);
+});
+
+test("the card over something changed and changed back shows what it says now, and is not empty", () => {
+  const preview = { mode: "write", content: "- Tabs" } as const;
+  const receipt = { key: "profile:USER.md", kind: "profile", target: "USER.md" } as const;
+  assert.deepEqual(receiptCard({ ...receipt, changes: [], preview }), { preview });
+  const changes = [{ field: "profile", to: "- Tabs" }] as const;
+  assert.deepEqual(receiptCard({ ...receipt, changes, preview }), { changes });
+  assert.equal(receiptCard({ ...receipt, changes: [] }), undefined);
+});
+
+test("changes a card has no room for are counted, in one call and over several", () => {
+  const edit = (from: number, count: number) => {
+    const edits = Array.from({ length: count }, (_, at) => ({ oldText: "", newText: `- line ${from + at}` }));
+    return receiptOf("edit", { path: "memory/notes.md", edits }, { text: "ok" })!;
+  };
+  assert.deepEqual([edit(0, 8).preview?.changes?.length, edit(0, 8).preview?.more], [8, undefined]);
+  assert.deepEqual([edit(0, 11).preview?.changes?.length, edit(0, 11).preview?.more], [8, 3]);
+  const joined = joinReceipts(edit(0, 11), edit(11, 2));
+  assert.deepEqual([joined.preview?.changes?.length, joined.preview?.more], [8, 5]);
+  // Every other line of a long text is another one.
+  const text = (mark: string) => Array.from({ length: 20 }, (_, at) => (at % 2 ? `same ${at}` : `${mark} ${at}`)).join("\n");
+  const [change] = profileChanges(text("old"), text("new"));
+  assert.equal(change!.pieces!.length + change!.more!, 10);
+  // Back to what it was in the pieces shown says nothing of those that are not.
+  const profile = (from: string, to: string): ToolReceipt => ({ key: "p", kind: "profile", target: "USER.md", changes: profileChanges(from, to) });
+  const back = joinReceipts(profile(text("old"), text("new")), profile(text("new"), text("old"))).changes![0]!;
+  assert.equal(back.pieces!.length + back.more!, 20);
 });
 
 const daily: ScheduleInfo = {
@@ -248,6 +296,20 @@ test("what changed goes to the person's receipt and not to the model", () => {
     { field: "timeout", to: "30" },
     { field: "prompt", to: daily.prompt },
   ]);
+});
+
+test("who does a scheduled task, what it follows up and that only its person starts a skill are said when they change", () => {
+  const watch: ScheduleInfo = { ...daily, kind: "watch", assistant: "travel" };
+  assert.deepEqual(scheduleChanges(watch, { ...watch, assistant: "mail" }, { before: "t-1", after: "t-2" }), [
+    { field: "assistant", from: "travel", to: "mail" },
+    { field: "task", from: "t-1", to: "t-2" },
+  ]);
+  const skill = { description: "Reviews", body: "Read the diff.", manualOnly: false };
+  assert.deepEqual(skillChanges(skill, { ...skill, manualOnly: true }), [{ field: "manualOnly", from: "false", to: "true" }]);
+  assert.deepEqual(
+    skillChanges(undefined, skill).map(({ field }) => field),
+    ["description", "body"],
+  );
 });
 
 test("two saves of one turn say what came of both, from before the first", () => {

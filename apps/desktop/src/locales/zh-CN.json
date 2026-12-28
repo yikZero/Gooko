@@ -435,6 +435,8 @@
   "receipt.fieldEnabled": "状态",
   "receipt.fieldBody": "正文",
   "receipt.fieldEnvValues": "改了值的变量",
+  "receipt.fieldTask": "相关任务",
+  "receipt.moreChanges": "还有 {count} 处改动",
   "receipt.fieldOther": "其他",
   "decision.needsYou": "需要你确认",
   "decision.multiSelect": "可多选",

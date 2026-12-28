@@ -14,6 +14,7 @@ import { scratchDir } from "../src/scratch.ts";
 import { archiveSession } from "../src/sessions/archive.ts";
 import { addSessionWorktree, buildSetupProgress, handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { workspaceContext } from "../src/sessions/workspace-context.ts";
+import { receiptOf } from "../src/shared/receipts.ts";
 import { shutDown } from "../src/shut-down.ts";
 import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until, zhError } from "./helpers.ts";
 import { fakeSessionCtx } from "./session-ctx.ts";
@@ -335,6 +336,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   const root = scratch("mf-dialog");
   const home = testHome(root);
   const repoA = realpathSync(repoWithUpstream(scratch("mf-dlg-a")));
+  const repoB = realpathSync(repoWithUpstream(scratch("mf-dlg-b")));
   const docsRaw = join(root, "docs");
   mkdirSync(docsRaw);
   const docs = realpathSync(docsRaw);
@@ -398,6 +400,33 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
   assert.ok(updated.changed.includes("folders"));
   assert.equal(updated.folders[0]?.path, docs);
   assert.equal(updated.folders[0]?.primary, true);
+
+  // A new project's receipt is of the id the answer gives it, and says what of it is not as usual.
+  const cardOf = (answer: unknown) => {
+    const { content, details } = formatBridgeJson(answer);
+    return receiptOf("save_project", {}, { text: content[0]!.text, details });
+  };
+  const unusual = await handleGookoDialog(dialogCtx, mainRow, "save_project", {
+    title: "Unusual",
+    folders: [{ path: repoB, base: "main" }],
+    worktree: false,
+    branch_prefix: "wip/",
+  });
+  const unusualId = (unusual as { id: string }).id;
+  assert.deepEqual([cardOf(unusual)?.key, cardOf(unusual)?.target], [`project:${unusualId}`, unusualId]);
+  assert.deepEqual(cardOf(unusual)?.changes, [
+    { field: "folders", to: repoB },
+    { field: "branchPrefix", to: "wip/" },
+    { field: "worktree", to: "false" },
+    { field: "base", to: "main" },
+  ]);
+
+  // The main folder is no Git repository: what is saved for the project's worktrees is a change all the same.
+  const without = await handleGookoDialog(dialogCtx, mainRow, "save_project", { id: created.id, worktree: false });
+  assert.deepEqual((without as { changed: string[] }).changed, ["worktree"]);
+  assert.deepEqual(cardOf(without)?.changes, [{ field: "worktree", folder: "docs", from: "true", to: "false" }]);
+  const same = await handleGookoDialog(dialogCtx, mainRow, "save_project", { id: created.id, worktree: false });
+  assert.deepEqual((same as { changed: string[] }).changed, []);
 
   // A session reads and edits only its own project, and only its scripts, copied files, env and instructions.
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "s-own", kind: "session", cwd: repoA, title: "own", project: created.id });

@@ -435,6 +435,8 @@
   "receipt.fieldEnabled": "Status",
   "receipt.fieldBody": "Content",
   "receipt.fieldEnvValues": "New values for",
+  "receipt.fieldTask": "Related task",
+  "receipt.moreChanges": "{count} more changed",
   "receipt.fieldOther": "Other",
   "decision.needsYou": "Needs your confirmation",
   "decision.multiSelect": "Multi-select",

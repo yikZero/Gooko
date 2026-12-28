@@ -220,11 +220,11 @@ export function readSkillText(
   assistantDir: string,
   scope: "assistant" | "shared",
   name: string,
-): { readonly description: string; readonly body: string } | undefined {
+): { readonly description: string; readonly body: string; readonly manualOnly: boolean } | undefined {
   const file = VALID_SKILL_NAME.test(name) && skillFile(scopeRootDir(home, assistantDir, scope), name);
   if (!file) return undefined;
-  const { description, body } = parseSkillMarkdown(readFileSync(file, "utf8"));
-  return { description, body };
+  const { description, body, disableModelInvocation } = parseSkillMarkdown(readFileSync(file, "utf8"));
+  return { description, body, manualOnly: disableModelInvocation };
 }
 
 /** Creates, updates, or moves/renames a skill in assistant, shared, or project scope. */

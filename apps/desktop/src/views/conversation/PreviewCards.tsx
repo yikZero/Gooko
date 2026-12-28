@@ -10,7 +10,7 @@ import { Markdown } from "../../components/Markdown.tsx";
 import { type AnsweredItem, type AskQuestion, isSkippedAnswer, readAnswer } from "../../decisions.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import type { MaintenanceReceipt } from "../../receipts.ts";
+import { type MaintenanceReceipt, receiptCard } from "../../receipts.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { DiffChunks, ReceiptChanges } from "./ReceiptChanges.tsx";
 
@@ -34,7 +34,7 @@ export function receiptIcon(kind: MaintenanceReceipt["kind"]) {
 /** What a receipt's turn changed: field by field, or (a memory file, an older result) the text or diff written. */
 export function ReceiptPreviewContent({ receipt, client }: { receipt: MaintenanceReceipt; client: GookoClient }) {
   const t = useT();
-  const { preview, changes } = receipt;
+  const { changes, preview } = receiptCard(receipt) ?? {};
   if (!preview && !changes) return null;
   return (
     <div {...stylex.props(styles.receiptPreview)}>
@@ -56,8 +56,8 @@ export function ReceiptPreviewContent({ receipt, client }: { receipt: Maintenanc
               {preview.content}
             </Markdown>
           </div>
-        ) : preview?.changes && preview.changes.length > 0 ? (
-          <DiffChunks chunks={preview.changes} />
+        ) : preview?.changes ? (
+          <DiffChunks chunks={preview.changes} more={preview.more} />
         ) : null}
       </div>
     </div>
