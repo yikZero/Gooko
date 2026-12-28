@@ -336,8 +336,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   square they fill, in a place 14 px wide; a language without one gets the page with brackets.
 - A file named in a reply is a link like any other, with its mark before it and no box. It keeps
   its whole name: several formats share a mark, and an app from before the marks shows only the name.
-- A task named in a reply looks the same (`TaskLink`): its title as it is now after a ring, with a check in the ring
-  once it is finished. No other state and no color of its own; the marks are in `src/shared/file-icons.json` too.
+- A task named in a reply looks the same (`TaskLink`): its title as it is now after the bubble of a conversation, gray like
+  a plain page's mark, with a check in it once the task is finished. No other state; the marks are in
+  `src/shared/file-icons.json` too.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in
   `apps/desktop/src/files/`); a new place that shows files uses them rather than its own menu.
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in

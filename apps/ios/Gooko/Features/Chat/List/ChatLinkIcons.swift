@@ -40,7 +40,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     case audio
     /// A file of no known kind: a plain page.
     case file
-    /// A task, in the link's color: a ring, with a check in it once the task is finished.
+    /// A task: the bubble of a conversation, with a check in it once the task is finished.
     case task
     case taskDone
 
@@ -142,7 +142,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
 
     private var lightHex: UInt32? {
         switch self {
-        case .github, .notion, .x, .vercel, .task, .taskDone: nil
+        case .github, .notion, .x, .vercel: nil
         case .gitlab: 0xE24329
         case .jira, .confluence, .dropbox, .trello, .feishu: 0x0052CC
         case .linear, .stripe: 0x5E6AD2
@@ -156,7 +156,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .document: 0x3F74D1
         case .slides: 0xC56A2C
         case .archive: 0xA8712B
-        case .code, .file: 0x6B7280
+        case .code, .file, .task, .taskDone: 0x6B7280
         case .image: 0x7A55C7
         case .video: 0x2B8A9E
         case .audio: 0xC04A7D
@@ -165,7 +165,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
 
     private var darkHex: UInt32? {
         switch self {
-        case .github, .notion, .x, .vercel, .task, .taskDone: nil
+        case .github, .notion, .x, .vercel: nil
         case .gitlab: 0xFC6D26
         case .jira, .confluence, .dropbox, .trello, .feishu: 0x4C9AFF
         case .linear, .stripe: 0x818CF8
@@ -179,7 +179,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .document: 0x7FB0F5
         case .slides: 0xEDA066
         case .archive: 0xD9AE62
-        case .code, .file: 0xA1A1AA
+        case .code, .file, .task, .taskDone: 0xA1A1AA
         case .image: 0xB39AE8
         case .video: 0x5CC0D2
         case .audio: 0xEA8FB5
