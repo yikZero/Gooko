@@ -57,9 +57,10 @@ export class Answers {
     this.#warmer.stop();
   }
 
-  /** What is being answered gives way to what the person wrote, if they did. */
+  /** What is being answered gives way to what the person wrote, if they did and have not taken it back. */
   giveWay(): void {
     if (this.#host.isCalled()) this.#way?.begin();
+    else this.#way?.cancel();
   }
 
   /** What Durable calls for an answer. */
@@ -89,14 +90,15 @@ export class Answers {
     const cutShort = () => (!whole && way.signal.aborted && !signal.aborted ? way.kept(failedAnswer(model, "", false)) : undefined);
     try {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
+      // It came after the last look at what waits: the model is asked once, with it.
+      this.giveWay();
+      if (way.signal.aborted && !signal.aborted) throw way.signal.reason;
       const { onPayload: _payload, telemetry: _telemetry, ...rest } = request;
       const options = requestOptions(settings, { ...rest, signal: AbortSignal.any([signal, way.signal]), sessionId: transcript.getSessionId() });
       const messages = sentMessages(convertToLlm(transcript.messages), settings);
       const systemPrompt = this.#host.systemPrompt();
       const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
-      // It came after the last look at what waits.
-      this.giveWay();
       const onResponse: SimpleStreamOptions["onResponse"] = async (response, responding) => {
         this.waitAsked = response.status >= 400 ? readRetryAfter(response.headers) : undefined;
         await options.onResponse?.(response, responding);

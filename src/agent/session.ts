@@ -314,7 +314,10 @@ export class Session {
     if (this.#turn.left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#turn.left);
     const stops = this.#stops;
     const mayBegin = () => stops === this.#stops && !this.#run && !this.#turn.isEnding;
-    if (isUnfinished(this.transcript.messages)) {
+    const answer = this.#core.lastMessage("assistant");
+    // An answer that gave way goes on with what it gave way to, if that still waits.
+    const isAsked = answer !== undefined && gaveWay(answer) && this.#reading.hasSteer;
+    if (!isAsked && isUnfinished(this.transcript.messages)) {
       await this.#core.append(...cutOffResults(this.transcript.messages));
       if (!mayBegin()) return taken(this.#run !== undefined);
       return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
