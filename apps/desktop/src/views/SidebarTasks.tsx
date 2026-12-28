@@ -22,7 +22,7 @@ import type { Page } from "../navigation.ts";
 import { styles } from "./Sidebar.styles.ts";
 import { ProjectRowActions, TaskRowMenu } from "./SidebarRowMenus.tsx";
 import type { TaskMenuHandlers } from "./tasks/sidebarMenus.ts";
-import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
+import { folderMark, type HeldPlace, heldPlace, markOf, tasksByProject, withHeldPlace } from "./tasks/sidebarTasks.ts";
 import { ALERT_TONE, TaskMark } from "./tasks/TaskRow.tsx";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
 
@@ -98,6 +98,9 @@ export function SidebarTasks({
     tasks,
     projects.map((p) => p.id),
   );
+  const [lastHeld, setHeld] = useState<HeldPlace>();
+  const held = heldPlace(folders, selected, lastHeld);
+  if (held !== lastHeld) setHeld(held);
 
   const isCurrent = (task: TaskInfo) => selected === task.id;
 
@@ -213,7 +216,8 @@ export function SidebarTasks({
     const mark = open ? "none" : folderMark(rows);
     const holdsCurrent = !open && [...rows, ...here].some(isCurrent);
     const all = showAllIn.includes(id) || rows.length <= TASKS_SHOWN + 1;
-    const shown = all ? rows : rows.filter((task, i) => i < TASKS_SHOWN || isCurrent(task));
+    const placed = withHeldPlace(rows, held);
+    const shown = all ? placed : placed.filter((task, i) => i < TASKS_SHOWN || isCurrent(task));
 
     return (
       <section key={id} aria-label={title}>
