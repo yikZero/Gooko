@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import WebSocket from "ws";
 import { authorize } from "../src/access.ts";
+import { ConversationHost } from "../src/conversations.ts";
 import { answer } from "../src/gooko/answers.ts";
 import { saveSettingsRequest } from "../src/gooko/settings-requests.ts";
 import { skillAnswers } from "../src/gooko/skill-requests.ts";
+import { Gooko } from "../src/gooko.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
 import { effectiveMcp, listLayeredMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { mainOf } from "../src/people.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
+import { startServer } from "../src/server.ts";
 import { loadPersonSettings, mainUses, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
 import type { MethodsIn } from "../src/shared/methods.ts";
+import { shutDown } from "../src/shut-down.ts";
+import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -56,6 +63,34 @@ test("each person says for themselves where what they send mid-turn goes", async
   assert.equal(loadPersonSettings(home, bob.id).midTurn, "follow_up");
   assert.equal(loadPersonSettings(home, TEST_USER).midTurn, "steer");
   await assert.rejects(() => saveSettingsRequest(ctx, { midTurn: "later" } as never, client(bob.id, "member")), /midTurn/);
+});
+
+test("a person's devices hear where their messages go when that is changed, not when settings are only read", async (t) => {
+  const { root, home, store } = setup();
+  const host = new ConversationHost(home, store, { model: "test/mock" });
+  const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
+  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(root, "tls")), port: 0, bind: "127.0.0.1", gooko });
+  const ws = new WebSocket(`wss://127.0.0.1:${server.port}`, { rejectUnauthorized: false });
+  t.after(async () => {
+    ws.close();
+    await shutDown({ host, gooko, server, store }, 20_000);
+  });
+  const heard: string[] = [];
+  const welcome = Promise.withResolvers<void>();
+  const answered = { get: Promise.withResolvers<void>(), update: Promise.withResolvers<void>() };
+  ws.on("message", (raw) => {
+    const message = JSON.parse(String(raw)) as ServerMessage;
+    if (message.t === "welcome") welcome.resolve();
+    if (message.t === "mid_turn") heard.push(message.mode);
+    if (message.t === "response") answered[message.key as keyof typeof answered].resolve();
+  });
+  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token: store.registerDevice("Mac").token, platform: "macos" })));
+  await welcome.promise;
+  for (const key of ["get", "update"] as const) {
+    ws.send(JSON.stringify({ t: "request", key, method: `settings.${key}`, params: { midTurn: "follow_up" } }));
+    await answered[key].promise;
+    assert.deepEqual(heard, key === "get" ? [] : ["follow_up"]);
+  }
 });
 
 test("the owner's saves change the instance, not their own defaults; only a changed proxy renews conversations", async () => {

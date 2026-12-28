@@ -661,7 +661,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // Whoever asked shows it read already, and it is not: that may never come.
             if (message.method === "conversations.markRead" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.id as string);
             if (message.method !== "settings.get" && message.method !== "settings.update") return reply(result);
-            if (params.midTurn !== undefined) {
+            if (message.method === "settings.update" && params.midTurn !== undefined) {
               const { midTurn: mode } = result as SettingsSnapshot;
               const payload = JSON.stringify({ t: "mid_turn", mode } satisfies ServerMessage);
               for (const [each, ctx] of live) if (ctx.userId === clientCtx.userId && writable(each)) each.send(payload);
