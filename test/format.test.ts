@@ -15,6 +15,8 @@ test("plainPreview unwraps markdown links, images, and inline formatting", () =>
     "查看 #12345 与 fix 和 预览图",
   );
   assert.equal(plainPreview("## 标题\n- 第一项 ~~旧~~"), "标题 第一项 旧");
+  // A path with spaces is written in `<…>`, and a title may follow the address.
+  assert.equal(plainPreview('![图](</Users/me/a b.png>) 见 [表](</Users/me/c d.xlsx>) 和 ![二](/a.png "标题")'), "图 见 表 和 二");
 });
 
 test("plainPreview reads a table as its cells, not as pipes and dashes", () => {

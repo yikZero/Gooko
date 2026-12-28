@@ -108,6 +108,9 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   a conversation with an open card (a task whose time came, a routine's result): a message would put the card away unread.
   The answer goes as an `answer` to that card, so one that was answered elsewhere is refused, not sent as a message. macOS
   shows only two buttons on a banner: a question with more choices names them and takes the answer in writing.
+- **I15b A notification's words are made in one place.** A trigger hands `pushEvent` the text as it was written, and it
+  makes the line with `plainPreview` (`src/shared/plain-preview.ts`), as the lists' previews are. A trigger with a pattern
+  of its own for links once left the `!` of a picture. Where only words show, a picture is its description.
 
 - **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go

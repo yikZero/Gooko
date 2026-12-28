@@ -174,6 +174,9 @@ test("the builder takes kind, sender and title from the conversation's row, and 
       subject: "run:3",
       reply: {},
     });
+    // The words are Markdown as they were written, whoever tells them.
+    const written = "**Down:** ![the graph](/tmp/a.png), see [the log](https://example.com/log).";
+    assert.equal(pushEvent(sources, TEST_USER, TEST_MAIN, { body: written, kind: "routine" }).body, "Down: the graph, see the log.");
     // No row: told by its id, the main conversation as the person's Gooko.
     const other = "main_u-without-row";
     const event = pushEvent(sources, "u-without-row", other, { body: "Hi.", kind: "reply" });

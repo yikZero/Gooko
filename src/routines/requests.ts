@@ -20,6 +20,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     return {
       ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
       upcoming: upcomingRuns(schedule),
+      ...(schedule.lastSummary ? { lastSummary: plainPreview(schedule.lastSummary) } : {}),
       ...(amiss ? { lastAmiss: amiss } : {}),
       ...(hasEnded(schedule) ? { ended: true } : {}),
     };
