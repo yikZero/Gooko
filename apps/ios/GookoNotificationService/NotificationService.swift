@@ -24,7 +24,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         mutable.body = decrypted.body
         mutable.threadIdentifier = decrypted.conversationId
         // The reply field: not where a message would put away what has to be looked at first (an approval).
-        if decrypted.opensOnly != true {
+        if decrypted.takesReply {
             mutable.categoryIdentifier = NotificationCategory.conversation
         }
         var updatedInfo = mutable.userInfo

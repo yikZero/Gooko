@@ -51,6 +51,18 @@ struct PushCryptoTests {
         }
     }
 
+    @Test("The inbox's notification of an older server, which says nothing of it, gets no reply field")
+    func inboxTakesNoReply() {
+        func takesReply(_ conversation: String, opensOnly: Bool? = nil) -> Bool {
+            PushPlaintextPayload(
+                title: "", body: "", conversationId: conversation, senderId: "", kind: "reply", opensOnly: opensOnly
+            ).takesReply
+        }
+        #expect(takesReply("main_u1"))
+        #expect(!takesReply("main_u1", opensOnly: true))
+        #expect(!takesReply(InboxNotice.id))
+    }
+
     @Test("Learns from the Node server that nothing can be sent from a notification (an approval)")
     func decryptsNodeOpensOnlyVector() throws {
         let key = Self.hexData("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
