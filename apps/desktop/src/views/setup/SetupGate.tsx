@@ -10,16 +10,17 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { providerLabel } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
+import { useViewCode } from "../../lazyView.ts";
 import { forgetModels } from "../../models.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
 import { modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { setupStyles } from "./FirstRunSetup.styles.ts";
-import { useSetup } from "./loadSetup.ts";
 import { modelStage } from "./modelStage.ts";
 import { SignInFoot } from "./SignInFoot.tsx";
 import { SignInSkeleton } from "./SignInSkeleton.tsx";
+import { setupCode } from "./setupCode.ts";
 import { onReopenSetup, STEP_TITLES } from "./setupSteps.ts";
 
 const FIRST_CHECK_WAIT_MS = 4000;
@@ -145,7 +146,7 @@ export function SetupGate({
   }, [waitForFirstCheck, connected, owner, queryClient, client]);
   const steps = (status?.steps ?? []).filter((step) => step !== "git" || isLocal);
   const due = owner && !later && status !== undefined && steps.length > 0;
-  const FirstRunSetup = useSetup(due);
+  const FirstRunSetup = useViewCode(setupCode, due);
   const waiting = (waitForFirstCheck && !checked) || (due && !FirstRunSetup);
   const [slow, setSlow] = useState(false);
   useEffect(() => {

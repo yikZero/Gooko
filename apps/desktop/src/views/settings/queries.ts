@@ -58,14 +58,15 @@ export const serverUpdateQuery = (client: GookoClient) =>
 
 /**
  * Asks ahead, when Settings opens, for what pages show above other content: so the first visit to them lays out
- * whole instead of growing when the answer lands. Failures are left for the page itself to show.
+ * whole instead of growing when the answer lands. What the server has to go and find out (its browser and computer
+ * control, its version) is asked only when nothing is known yet. Failures are left for the page itself to show.
  */
 export function prefetchSettings(queryClient: QueryClient, client: GookoClient): void {
   void queryClient.query(snapshotQuery(client)).catch(noop);
-  void queryClient.query(automationQuery(client)).catch(noop);
+  void queryClient.query({ ...automationQuery(client), staleTime: "static" }).catch(noop);
   if (client.selfInfo?.user.role !== "owner") return;
   void queryClient.query(setupQuery(client)).catch(noop);
-  void queryClient.query(serverUpdateQuery(client)).catch(noop);
+  void queryClient.query({ ...serverUpdateQuery(client), staleTime: "static" }).catch(noop);
 }
 
 export const automationQuery = (client: GookoClient) =>

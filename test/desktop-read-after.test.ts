@@ -5,8 +5,15 @@ import { createElement, reactRoot, settle } from "./react-root.ts";
 
 let reads = 0;
 
-function Tab({ facts, asking = false, loading = false }: { readonly facts?: string; readonly asking?: boolean; readonly loading?: boolean }) {
-  useReadAfter(facts, { asking, loading }, () => {
+interface TabProps {
+  readonly facts?: string;
+  readonly asking?: boolean;
+  readonly shown?: boolean;
+  readonly loading?: boolean;
+}
+
+function Tab({ facts, asking = false, shown = true, loading = false }: TabProps) {
+  useReadAfter(facts, { asking, shown, loading }, () => {
     reads += 1;
   });
   return null;
@@ -14,7 +21,7 @@ function Tab({ facts, asking = false, loading = false }: { readonly facts?: stri
 
 test("a session's changes are read once for each answer about it, and not again for one that failed quietly", async () => {
   const root = reactRoot();
-  const after = async (props: Parameters<typeof Tab>[0]) => {
+  const after = async (props: TabProps) => {
     root.draw(createElement(Tab, props));
     await settle();
     return reads;
@@ -33,5 +40,11 @@ test("a session's changes are read once for each answer about it, and not again 
   assert.equal(await after({ facts: "branch 2" }), 3);
   assert.equal(await after({}), 3);
   assert.equal(await after({ facts: "branch 2" }), 4);
+  // Another scope chosen while the session is asked about, which can take as long as GitHub does: read now if there is
+  // nothing to show, else with the answer.
+  assert.equal(await after({ facts: "working 2", asking: true, shown: false }), 5);
+  assert.equal(await after({ facts: "working 2", asking: true }), 5);
+  assert.equal(await after({ facts: "branch 2", asking: true }), 5);
+  assert.equal(await after({ facts: "branch 3" }), 6);
   root.unmount();
 });
