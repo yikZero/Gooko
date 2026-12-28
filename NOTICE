@@ -35,6 +35,10 @@ MarkdownView (https://github.com/Lakr233/MarkdownView), MIT License
     the cases in test/fixtures/markdown-streaming-tail.json marked "source": "markdownview" follow its
     StreamingTailTests.
 
+Tabs (https://github.com/sunniekapar/tabs), MIT License, Copyright (c) 2026 Sunnie Kapar
+  - apps/ios/Gooko/Features/Home/HomeBarLens.swift follows the way its bar draws around the glass of a system segmented
+    control, and has parts of its code. The license text is at the end of that file.
+
 Pi (https://github.com/earendil-works/pi), MIT License
   - Gooko runs Pi as its agent runtime and ships it as a dependency.
 

@@ -27,18 +27,13 @@ struct HomeBar: View {
     private static let touchRoom: CGFloat = 6
     /// Lifted this far from the bar, the finger lets go of it: nothing is switched, as with a button.
     private static let slack: CGFloat = 28
-    /// How far the pill grows on each side when it is lifted.
-    private static let lift: CGFloat = 5
 
     /// From the tap until the page changes.
     private static let travel = Duration.milliseconds(210)
 
     /// The tab the pill is under or on its way to; the page follows (`tab`).
     @State private var shown: AppTab
-    @State private var place: HomeBarPill.Place
-    @State private var isHeld = false
     @State private var pageChange: Task<Void, Never>?
-    @GestureState private var isTouched = false
     @State private var switchTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -47,45 +42,25 @@ struct HomeBar: View {
         self.isWaiting = isWaiting
         self.onReopen = onReopen
         _shown = State(initialValue: tab.wrappedValue)
-        _place = State(
-            initialValue: HomeBarPill.Place(x: Self.x(of: tab.wrappedValue), isLifted: false, moves: .atOnce))
     }
 
     var body: some View {
         HStack(spacing: Self.gap) {
             ForEach(AppTab.allCases, id: \.self) { icon($0) }
         }
+        .allowsHitTesting(false)
         .background {
-            HomeBarPill(
-                place: place, symbols: AppTab.allCases.map { ($0.symbol, $0.openSymbol) }, size: Self.pill,
-                step: Self.step, lift: Self.lift)
-        }
-        // Taller than the pill for the finger.
-        .padding(.vertical, Self.touchRoom)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .updating($isTouched) { _, state, _ in state = true }
-                .onChanged { hold(at: $0.location, isSlide: abs($0.translation.width) > 8) }
-                .onEnded {
-                    if let target = Self.tab(at: $0.location) {
-                        settle(on: target, isTap: abs($0.translation.width) <= 8)
-                    } else {
-                        settle(on: shown, isTap: false)
-                    }
-                }
-        )
-        .padding(.vertical, -Self.touchRoom)
-        // The system took the touch, and the gesture will not end: the pill goes back to where it was.
-        .onChange(of: isTouched) { _, isTouched in
-            if !isTouched, isHeld { settle(on: shown, isTap: false) }
+            HomeBarLens(
+                symbols: AppTab.allCases.map { ($0.title, $0.symbol, $0.openSymbol) },
+                selected: AppTab.allCases.firstIndex(of: shown) ?? 0, pill: Self.pill, step: Self.step,
+                touchRoom: Self.touchRoom, slack: Self.slack,
+                onPick: { pick(AppTab.allCases[$0]) })
         }
         // Opened from elsewhere: a link, a notification.
         .onChange(of: tab) { _, tab in
             guard tab != shown else { return }
             pageChange?.cancel()
             shown = tab
-            place = .init(x: Self.x(of: tab), isLifted: false, moves: reduceMotion ? .atOnce : .across)
         }
         .sensoryFeedback(.selection, trigger: switchTick)
         .accessibilityElement(children: .contain)
@@ -96,7 +71,7 @@ struct HomeBar: View {
 
     private func icon(_ item: AppTab) -> some View {
         let isOpen = item == shown
-        // Drawn under it (`HomeBarPill`); here for its size, its dot and VoiceOver.
+        // Drawn under it (`HomeBarLens`); here for its size, its dot and VoiceOver.
         return Image(systemName: item.symbol)
             .font(GookoFont.bodyMedium)
             .hidden()
@@ -108,58 +83,22 @@ struct HomeBar: View {
             .accessibilityLabel(item.title)
             .accessibilityValue(item == .inbox && isWaiting ? TaskText.zoneTitle(.waiting) : "")
             .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { settle(on: item, isTap: true) }
-            .accessibilityShowsLargeContentViewer {
-                Label(item.title, systemImage: item.symbol)
-            }
+            .accessibilityAction { pick(item) }
     }
 
-    private func hold(at point: CGPoint, isSlide: Bool) {
-        guard !reduceMotion else { return }
-        isHeld = true
-        var x = place.x
-        if Self.tab(at: point) == nil {
-            x = Self.x(of: shown)
-        } else if isSlide {
-            x = min(max(0, point.x - Self.pill.width / 2), Self.x(of: AppTab.allCases.last ?? shown))
-        }
-        place = .init(x: x, isLifted: true, moves: .withFinger)
-    }
-
-    private func settle(on target: AppTab, isTap: Bool) {
-        isHeld = false
+    private func pick(_ target: AppTab) {
         if target != shown {
             switchTick += 1
-        } else if isTap, target == tab {
+        } else if target == tab {
             onReopen()
         }
         shown = target
         pageChange?.cancel()
-        let x = Self.x(of: target)
-        guard !reduceMotion else {
-            place = .init(x: x, isLifted: false, moves: .atOnce)
-            tab = target
-            return
-        }
-        place = .init(x: x, isLifted: false, moves: .across)
         guard target != tab else { return }
         pageChange = Task {
-            try? await Task.sleep(for: Self.travel)
+            if !reduceMotion { try? await Task.sleep(for: Self.travel) }
             if !Task.isCancelled { tab = target }
         }
-    }
-
-    private static func x(of tab: AppTab) -> CGFloat {
-        CGFloat(AppTab.allCases.firstIndex(of: tab) ?? 0) * step
-    }
-
-    /// The one under a finger lifted at `point` of the bar; nil when it has left the bar.
-    static func tab(at point: CGPoint) -> AppTab? {
-        let bar = CGRect(
-            x: 0, y: 0, width: x(of: AppTab.allCases.last ?? .home) + pill.width, height: pill.height + 2 * touchRoom)
-        guard bar.insetBy(dx: -slack, dy: -slack).contains(point) else { return nil }
-        let index = Int(((point.x - pill.width / 2) / step).rounded())
-        return AppTab.allCases[min(max(0, index), AppTab.allCases.count - 1)]
     }
 }
 

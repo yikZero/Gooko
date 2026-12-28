@@ -73,8 +73,8 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 - Lists have no cards: `.gookoList()` with `.gookoLinedRow()` for tasks and projects, a hairline under each from where its
   words begin, and `.gookoListRow()`, without a line, for assistants, search and a chat's history. `GookoForm`, without
   lines, for settings and sheets. Groups are kept apart by white space, titles stand in the bar (inline).
-- The app's own bar (`HomeBar`) is at the bottom of every page, chats included. What moves in it is UIKit
-  (`HomeBarPill`), whose animations go on while a page is built, and the page changes only once the pill is there. Its room is part of the safe area, so a
+- The app's own bar (`HomeBar`) is at the bottom of every page, chats included. The pill in it is the
+  glass of a system segmented control (`HomeBarLens`), and the page changes only once the pill is there. Its room is part of the safe area, so a
   page does nothing for it; do not put a second bar or a `.tabBar` toolbar there.
 
 ## Contrast, Motion, and Copy
