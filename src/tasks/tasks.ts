@@ -209,7 +209,7 @@ export class Tasks {
   prMerged(id: string, pr: number, note = `PR #${pr} merged`, followedUp = false): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || task.autoDonePr === pr) return undefined;
-    // The server's other to-do, a week without news (`stillWaiting`), keeps what it waits on: the merge answers that one.
+    // The server's other to-do, a week without news (`weekWithoutNews`), keeps what it waits on: the merge answers that one.
     const found = task.needsKind === "review" && task.markedBy === "server" && !task.waitingOn;
     if (task.parkedAt || task.wokeAt || followedUp || found) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
     if (task.needsKind === "input" || this.#facts(id).phase !== "idle") return undefined;
@@ -219,12 +219,12 @@ export class Tasks {
   }
 
   /**
-   * A task that waits on someone, and nothing came for a week: its person is asked, with that line as the to-do, rather
-   * than having it finished for them.
+   * Nothing came for a week on a task that waits on someone, or that never said why it stopped: its person is asked, with
+   * that line as the to-do, rather than having it finished for them.
    */
-  stillWaiting(id: string, text: string): void {
+  weekWithoutNews(id: string, text: string): void {
     const task = this.#store.get(id);
-    if (!task || task.doneAt || !task.waitingOn) return;
+    if (!task || task.doneAt) return;
     this.#changed();
     this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: text }, "server"), waitingOn: task.waitingOn }, this.#now());
   }

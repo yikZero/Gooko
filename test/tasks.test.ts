@@ -357,7 +357,7 @@ test("a merged pull request finishes a task, unless it is stopped on its person 
   assert.deepEqual([tasks.prMerged("s1", 33), tasks.get(task.id)?.status.line], [undefined, "已合并，可以发公告了"]);
   // A week without news on a review that never came: the merge answers that.
   tasks.update(task.id, { waitingOn: "等评审" });
-  tasks.stillWaiting(task.id, "一周没有动静：等评审");
+  tasks.weekWithoutNews(task.id, "一周没有动静：等评审");
   assert.equal(place(tasks.get(task.id)), "yours:todo");
   assert.equal(place(tasks.prMerged("s1", 34)), "done:done");
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
