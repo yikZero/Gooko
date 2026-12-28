@@ -46,7 +46,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   | For | Use |
   | --- | --- |
   | The main button of a sheet or page; one beside it | `WideButton`; `SheetButtonLabel` in `.buttonStyle(.glass)` (`App/Controls.swift`) |
-  | A small capsule in a row or card, gray or ink, with a spinner | `PillButton`, `PillButtonStyle` for other contents (`App/Controls.swift`) |
+  | A small capsule in a row or card: gray, ink, or red words for what destroys; with a spinner | `PillButton`, `PillButtonStyle` for other contents (`App/Controls.swift`) |
   | A quiet icon to tap; a word on gray; a secret being typed | `IconButton`, `TagLabel`, `SecretValueField` (`App/Controls.swift`) |
   | A line docked over the composer | `ComposerNotice` (`App/Controls.swift`) |
   | A settings row: icon and name, name and hint, name and value | `SettingsRowLabel` (`RowIcon`), `RowText`, `ValueRow` (`App/Rows.swift`) |

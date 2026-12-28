@@ -120,7 +120,7 @@ public struct SecretsSettingsView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 6)
-                        PillButton(title: L10n.t("common.clear")) {
+                        PillButton(title: L10n.t("common.clear"), look: .danger) {
                             Task { await revokeTemporary(item) }
                         }
                         .disabled(busy)
