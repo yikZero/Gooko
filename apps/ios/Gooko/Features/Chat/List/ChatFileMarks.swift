@@ -46,7 +46,7 @@ extension ChatLinkIcon {
         case .file(let id, _, _): files[id].map { forFile($0.name) }
         case .fs(let path, let kind, _, _): kind == "dir" ? nil : forFile(path)
         case .task(let id): tasks[id]?.done == false ? .task : .taskDone
-        case .pending, .unknown, nil: nil
+        case .assistant, .new, .pending, .unknown, nil: nil
         }
     }
 }

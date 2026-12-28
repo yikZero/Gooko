@@ -82,6 +82,9 @@ public enum GookoURI: Sendable, Equatable {
     case file(id: String, line: Int?, lineEnd: Int?)
     case fs(path: String, kind: String?, line: Int?, lineEnd: Int?)
     case task(id: String)
+    /// Its conversation's id, as a task's is: a person's own Gooko or another assistant.
+    case assistant(id: String)
+    case new(NewTaskLink)
     case pending(kind: String, name: String)
     case unknown(raw: String)
 
@@ -106,6 +109,11 @@ public enum GookoURI: Sendable, Equatable {
         return (start, nil)
     }
 
+    private static func conversationId(in path: String) -> String? {
+        let id = path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        return id.wholeMatch(of: /[a-z0-9][a-z0-9_-]{0,199}/) == nil ? nil : id
+    }
+
     /// Parses any `gooko:` URI (case-insensitive); returns `nil` for non-`gooko:` URLs.
     public static func parse(_ raw: String) -> GookoURI? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,9 +136,15 @@ public enum GookoURI: Sendable, Equatable {
             let cleanKind = (kind == "dir" || kind == "file") ? kind : nil
             return .fs(path: targetPath, kind: cleanKind, line: line, lineEnd: lineEnd)
         case "tasks":
-            let id = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-            guard id.wholeMatch(of: /[a-z0-9][a-z0-9_-]{0,199}/) != nil else { return .unknown(raw: trimmed) }
+            guard let id = conversationId(in: comps.path) else { return .unknown(raw: trimmed) }
             return .task(id: id)
+        case "assistants":
+            guard let id = conversationId(in: comps.path), ConversationIds.isLongTerm(id) else {
+                return .unknown(raw: trimmed)
+            }
+            return .assistant(id: id)
+        case "new":
+            return .new(NewTaskLink(prompt: queryValue("prompt", in: query), project: queryValue("project", in: query)))
         case "pending":
             let kind = queryValue("kind", in: query) == "img" ? "img" : "link"
             let name = queryValue("name", in: query) ?? ""

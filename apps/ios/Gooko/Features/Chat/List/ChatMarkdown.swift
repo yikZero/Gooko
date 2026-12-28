@@ -463,7 +463,7 @@ enum ChatMarkdown {
         switch parsed {
         case .file, .fs, .task:
             return url
-        case .pending, .unknown:
+        case .assistant, .new, .pending, .unknown:
             return nil
         }
     }

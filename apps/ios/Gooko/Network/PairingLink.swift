@@ -31,6 +31,7 @@ public struct SafePairingLink: Sendable, Equatable {
 public enum DeepLink: Sendable, Equatable {
     case pair(SafePairingLink)
     case conversation(String)
+    case newTask(NewTaskLink)
 }
 
 public enum URLRouteKind: String, Sendable, Equatable {
@@ -138,7 +139,11 @@ public enum PairingLinkParser {
                 return .conversation(id)
             }
         }
-        return nil
+        switch GookoURI.parse(raw) {
+        case .task(let id), .assistant(let id): return .conversation(id)
+        case .new(let link): return .newTask(link)
+        default: return nil
+        }
     }
 
     /// Formats a host/IP + port into a valid `wss://` origin, bracketing IPv6 literals automatically.

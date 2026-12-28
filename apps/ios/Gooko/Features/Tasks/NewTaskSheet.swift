@@ -43,6 +43,12 @@ struct NewTaskSheet: View {
         seed.who.flatMap { lists.contains($0) ? $0 : nil } ?? appState.homeConversationId
     }
     private var project: ProjectInfo? { appState.projects.first { $0.id == projectId } }
+    /// What a link asks for, once this can take it: a project it does not know may come with the connection.
+    private var asked: NewTaskLink? {
+        guard !busy, let link = appState.pendingNewTask else { return nil }
+        let known = link.project == nil || link.project(in: appState.projects) != nil
+        return known || appState.hostInfo != nil ? link : nil
+    }
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSubmit: Bool { !typed.isEmpty && !busy && appState.connectionStatus == .connected }
 
@@ -78,8 +84,7 @@ struct NewTaskSheet: View {
                                 }
                                 ForEach(appState.projects) { item in
                                     Button {
-                                        projectId = item.id
-                                        worktree = item.worktree
+                                        pick(item)
                                     } label: {
                                         if item.id == projectId {
                                             Label(item.title, systemImage: "checkmark")
@@ -169,10 +174,12 @@ struct NewTaskSheet: View {
                 if let presetProject = seed.project,
                     let found = appState.projects.first(where: { $0.id == presetProject })
                 {
-                    projectId = found.id
-                    worktree = found.worktree
+                    pick(found)
                 }
                 typing = true
+            }
+            .onChange(of: asked, initial: true) { _, link in
+                if let link { take(link) }
             }
             .onChange(of: text) { _, value in
                 appState.draftStore.setText(value, for: ComposerDraftStore.newSessionMessageKey)
@@ -194,6 +201,24 @@ struct NewTaskSheet: View {
             .foregroundStyle(active ? .primary : .secondary)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
+    }
+
+    private func pick(_ project: ProjectInfo) {
+        projectId = project.id
+        worktree = project.worktree
+    }
+
+    /// Goes under what is written already, and changes no project chosen by hand. Starts nothing.
+    private func take(_ link: NewTaskLink) {
+        appState.pendingNewTask = nil
+        text = ComposerDraftStore.joined(text, link.prompt)
+        let named = link.project(in: appState.projects)
+        if let named, project == nil { pick(named) }
+        if link.cut {
+            errorText = L10n.t("tasks.newLinkCut", NewTaskLink.promptMax)
+        } else if link.project != nil, named == nil {
+            errorText = L10n.t("tasks.newLinkProject")
+        }
     }
 
     private func submit() async {
