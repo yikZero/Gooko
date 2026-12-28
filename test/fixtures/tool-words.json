@@ -430,6 +430,34 @@
       "en": ["Listing scheduled tasks", "Listed scheduled tasks"]
     },
     {
+      "name": "list_schedules",
+      "args": {
+        "id": "daily"
+      },
+      "step": {
+        "verb": "checkRuns",
+        "target": "daily",
+        "ref": "routine",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在查看运行记录「每日巡检」", "查看运行记录「每日巡检」"],
+      "en": ["Checking runs “每日巡检”", "Checked runs “每日巡检”"]
+    },
+    {
+      "name": "list_schedules",
+      "args": {
+        "run": 12
+      },
+      "step": {
+        "verb": "checkRun",
+        "target": "#12",
+        "activity": "schedule"
+      },
+      "zh": ["正在查看运行记录 #12", "查看运行记录 #12"],
+      "en": ["Checking run #12", "Checked run #12"]
+    },
+    {
       "name": "save_schedule",
       "args": {
         "id": "daily",

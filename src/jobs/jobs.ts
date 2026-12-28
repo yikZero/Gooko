@@ -336,7 +336,7 @@ export class Jobs implements BackgroundSource {
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
     if (!job || job.conversationId !== row.id || job.userId !== row.userId)
-      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found");
+      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "job_status without an id lists this conversation's.");
     return job;
   }
 

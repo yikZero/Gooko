@@ -311,13 +311,13 @@ test("a follow-up about a task: its result becomes the to-do and ends a park, it
       run_at: Date.now() + DAY,
       prompt: "Look for Dana's reply in the thread",
       ...input,
-    }) as Promise<{ schedule: { id: string; enabled: boolean }; task?: string }>;
+    }) as Promise<{ schedule: { id: string; enabled: boolean; task?: string } }>;
 
   const task = tasks.get(session("s-wait"))!;
   tasks.update(task.id, { waitingOn: "Dana: the numbers" });
   watch.sync();
   const saved = await save({ task: task.id });
-  assert.deepEqual([saved.task, store.scheduleTask(saved.schedule.id)], [task.id, task.id]);
+  assert.deepEqual([saved.schedule.task, store.scheduleTask(saved.schedule.id)], [task.id, task.id]);
   // Its result: the task's to-do, instead of what it waited on, without a second notification (the follow-up's note was the one).
   watch.followUpCame({ id: saved.schedule.id, userId: TEST_USER }, "Dana replied — the numbers are in the sheet");
   watch.sync();

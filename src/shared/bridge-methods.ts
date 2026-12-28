@@ -85,7 +85,7 @@ export const BRIDGE_METHODS = {
   update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
-  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
+  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", namesProject: true, parentOnly: true },
   dismiss_suggestion: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
 
   // Routines.
@@ -93,8 +93,6 @@ export const BRIDGE_METHODS = {
   save_schedule: { for: ASSISTANTS, area: "routines", namesProject: true, parentOnly: true },
   delete_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
   run_schedule: { for: ASSISTANTS, area: "routines", parentOnly: true },
-  routine_runs: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
-  routine_run: { for: [...ASSISTANTS, ...RUN], area: "routines", readOnly: true },
   routine_deliveries: { for: ASSISTANTS, area: "routines", tool: false },
   notify_owner: { for: RUN, area: "routines", parentOnly: true },
   report_routine_issue: { for: RUN, area: "routines", parentOnly: true },

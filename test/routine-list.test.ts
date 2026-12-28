@@ -11,7 +11,7 @@ import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { routineAnswers } from "../src/routines/requests.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
-import { TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 test("list_schedules leaves prompts and scripts out, so many routines still arrive whole; its id reads one in full", async () => {
   const dir = mkdtempSync(join(tmpdir(), "gooko-routine-list-"));
@@ -43,21 +43,44 @@ test("list_schedules leaves prompts and scripts out, so many routines still arri
     assert.deepEqual(JSON.parse(text), listed);
     const first = listed.schedules[0]!;
     assert.equal("prompt" in first, false);
-    assert.equal("precheckScript" in first, false);
-    const stored = store.getSchedule("watch-0")!;
-    assert.equal(first.promptChars, stored.prompt.length);
-    assert.equal(first.precheckChars, stored.precheckScript?.length);
-    assert.ok(String(first.lastSummary).length <= 301);
+    assert.equal("precheck_script" in first, false);
+    assert.ok(text.length < 12 * 500, `${text.length} chars for 12 routines`);
+    assert.ok(String(first.last_summary).length <= 121);
     assert.equal(first.name, "Watch 0");
 
-    const one = (await list({ id: "watch-3" })) as { schedule: ScheduleInfo };
+    const one = (await list({ id: "watch-3" })) as { schedule: { prompt: string; precheck_script: string } };
     assert.equal(one.schedule.prompt, store.getSchedule("watch-3")!.prompt);
-    assert.equal(one.schedule.precheckScript, store.getSchedule("watch-3")!.precheckScript);
+    assert.equal(one.schedule.precheck_script, store.getSchedule("watch-3")!.precheckScript);
     assert.ok(one.schedule.prompt.length > 3000);
     await assert.rejects(list({ id: "nope" }), zhError(/没有这个定时任务/));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("list_schedules leaves out what will not run again but says so, and its times are the ones save_schedule takes", async () => {
+  const dir = scratch("routine-ended");
+  const home = testHome(dir);
+  const store = testStore(join(dir, "app.sqlite"));
+  const at = Date.parse("2099-01-05T09:00:00+08:00");
+  const add = (id: string, runAt: number, enabled = true) =>
+    store.upsertSchedule(
+      validateScheduleInput({ userId: TEST_USER, id, name: id, kind: "once", runAt, enabled, prompt: "p", timezone: "Asia/Shanghai" }, runAt - 1000),
+    );
+  add("reminder", at);
+  add("last-week", Date.now() - 7 * 86_400_000, false);
+  store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: dir, title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  const ctx = { home, store } as unknown as Parameters<typeof handleGookoDialog>[0];
+  type Listed = { schedules: { id: string; run_at: string; next_run?: string }[]; ended?: string };
+  const list = (input: Record<string, unknown>) => handleGookoDialog(ctx, store.conversation(TEST_MAIN)!, "list_schedules", input) as Promise<Listed>;
+  const listed = await list({});
+  assert.deepEqual(
+    listed.schedules.map((s) => [s.id, s.run_at, Date.parse(s.next_run!)]),
+    [["reminder", "2099-01-05T09:00+08:00", at]],
+  );
+  assert.match(listed.ended ?? "", /^1 /);
+  assert.equal((await list({ ended: true })).schedules.length, 2);
+  store.close();
 });
 
 test("the apps get the routines in the order they run next, a paused one by when it would, those that never will last", async () => {
