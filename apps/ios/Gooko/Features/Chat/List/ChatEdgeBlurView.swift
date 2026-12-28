@@ -9,6 +9,9 @@ import UIKit
 /// 2. A pure-achromatic (zero hue cast) multi-stop eased scrim gradient above the blur so status bar glyphs and
 ///    floating Liquid Glass controls remain crisp while blurred messages glide visibly underneath.
 ///
+/// At the bottom the scrim is the chat's own ground: a message is gone a little way under the composer's edge
+/// (`sinkLength`), and nothing shows under the rest of it and the app's bar.
+///
 /// Automatically falls back to the smooth scrim alone when `Reduce Transparency` is enabled or if a future OS
 /// changes the runtime `CAFilter` backdrop implementation.
 @MainActor
@@ -28,6 +31,11 @@ final class ChatEdgeBlurView: UIView {
     /// Light neutral achromatic stops (R == G == B, zero hue cast) along a fast ease-out curve.
     static let darkScrimAlphas: [CGFloat] = [0.56, 0.48, 0.36, 0.24, 0.14, 0.06, 0.02, 0.0]
     static let lightScrimAlphas: [CGFloat] = [0.68, 0.58, 0.44, 0.30, 0.17, 0.08, 0.02, 0.0]
+
+    /// From the ground, which is solid up to the first of these, to clear.
+    static let groundScrimAlphas: [CGFloat] = [1, 1, 0.94, 0.78, 0.5, 0.22, 0.06, 0]
+    /// How far under the composer's top edge a message goes before it is gone.
+    private static let sinkLength: CGFloat = 24
 
     private let edge: Edge
     private let effectView: UIVisualEffectView
@@ -120,6 +128,12 @@ final class ChatEdgeBlurView: UIView {
     private func updateScrimColors() {
         let isDark = traitCollection.userInterfaceStyle == .dark
         let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
+        effectView.isHidden = reduceTransparency
+        guard edge == .top else {
+            let ground = ChatPalette.canvasBackground.resolvedColor(with: traitCollection)
+            scrimLayer.colors = Self.groundScrimAlphas.map { ground.withAlphaComponent($0).cgColor }
+            return
+        }
         let baseWhite: CGFloat = isDark ? 0.067 : 1.0
         let alphas: [CGFloat]
         if reduceTransparency {
@@ -131,7 +145,6 @@ final class ChatEdgeBlurView: UIView {
             alphas = isDark ? Self.darkScrimAlphas : Self.lightScrimAlphas
         }
         scrimLayer.colors = alphas.map { UIColor(white: baseWhite, alpha: $0).cgColor }
-        effectView.isHidden = reduceTransparency
     }
 
     private func updateScrimGeometry() {
@@ -141,6 +154,12 @@ final class ChatEdgeBlurView: UIView {
         let totalHeight = bounds.height
         guard totalHeight > 1 else {
             scrimLayer.locations = [0, 0.14, 0.28, 0.44, 0.60, 0.76, 0.90, 1.0]
+            return
+        }
+        guard edge == .top else {
+            let solid = solidGround / totalHeight
+            scrimLayer.locations =
+                [0] + (0...6).map { NSNumber(value: Double(solid + (1 - solid) * CGFloat($0) / 6)) }
             return
         }
         // Start easing out high in the bar zone so the scrim barely touches the reading area below/above chrome.
@@ -153,6 +172,9 @@ final class ChatEdgeBlurView: UIView {
             return NSNumber(value: Double(loc))
         }
     }
+
+    /// How much of the bottom is ground alone, from the screen's edge.
+    private var solidGround: CGFloat { max(0, bounds.height - fadeLength - Self.sinkLength) }
 
     // MARK: - Progressive Variable Blur (Telegram-style backdrop filter)
 
@@ -185,7 +207,8 @@ final class ChatEdgeBlurView: UIView {
         let heightPx = max(16, min(256, Int(bounds.height.rounded())))
         let barHeight = max(0, bounds.height - fadeLength)
         // Hold full blur only in the outer ~38% of the bar zone, then ease smoothly to 0 so adjacent message lines stay crisp.
-        let solidFraction = bounds.height > 0 ? max(0, min(0.80, (barHeight * 0.38) / bounds.height)) : 0
+        // At the bottom, as far as there is nothing to see through the ground.
+        let solidFraction = max(0, min(0.80, (edge == .top ? barHeight * 0.38 : solidGround) / bounds.height))
         let solidEndPx = Int((CGFloat(heightPx) * solidFraction).rounded())
         let key = MaskCacheKey(edge: edge, heightPx: heightPx, solidEndPx: solidEndPx)
 

@@ -132,7 +132,7 @@ struct HomeBarGround: View {
             Spacer(minLength: 0)
             LinearGradient(
                 stops: [
-                    .init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.94), location: 0.4),
+                    .init(color: ground.opacity(0), location: 0), .init(color: ground, location: 0.4),
                 ],
                 startPoint: .top, endPoint: .bottom
             )
