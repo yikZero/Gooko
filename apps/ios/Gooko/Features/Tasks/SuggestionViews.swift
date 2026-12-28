@@ -23,7 +23,7 @@ struct SuggestionsSection: View {
                         who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
                 .dimmed(whileWaiting: suggestion.id, on: desk)
-                .gookoListRow()
+                .gookoLinedRow()
                 // Not by a swipe all the way: it starts work.
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if isConnected { startButton(suggestion).tint(.gray) }
@@ -83,9 +83,12 @@ struct SuggestionRow: View {
 
     var body: some View {
         let second = [suggestion.why, suggestion.noticed, who].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        ListRowText(title: suggestion.title, line: second)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        HStack(alignment: .firstTextBaseline, spacing: GookoList.markGap) {
+            ListRowMark(mark: nil)
+            ListRowText(title: suggestion.title, line: second)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 

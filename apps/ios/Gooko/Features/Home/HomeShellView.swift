@@ -13,12 +13,11 @@ enum HomeRoute: Hashable {
 }
 
 /// Home: the assistants, then every project, the most recently active first (and "No project" last), the first of two
-/// levels; a project opens to its tasks (`ProjectSessionsView`). Settings, search and a new task are in the bar.
+/// levels; a project opens to its tasks (`ProjectSessionsView`). Settings and search are in the bar.
 struct HomeShellView: View {
     @Bindable var appState: AppState
     @Binding var path: [HomeRoute]
     let onOpenSettings: () -> Void
-    let onNewTask: () -> Void
     @State private var showAllAssistants = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -102,18 +101,13 @@ struct HomeShellView: View {
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         path.append(.search())
                     } label: {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel(L10n.t("common.search"))
-                    // The one way a task starts (always openable so thoughts can be drafted offline).
-                    Button(action: onNewTask) {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel(L10n.t("tasks.new"))
                 }
             }
         }
@@ -131,6 +125,7 @@ struct HomeShellView: View {
                         draft: appState.draftStore.draftPreview(for: conv.id))
                 }
                 .gookoListRow()
+                .listRowInsets(AssistantRow.insets)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if conv.unread && isConnected {
                         Button {
@@ -163,8 +158,6 @@ struct HomeShellView: View {
                 }
                 .gookoListRow()
             }
-        } header: {
-            gookoListHeader(L10n.t("home.section.assistants"))
         }
         .listSectionSeparator(.hidden)
     }
@@ -176,7 +169,7 @@ struct HomeShellView: View {
                     HomeProjectRow(
                         item: item, listName: item.lead.map { appState.taskListName($0.list) } ?? "")
                 }
-                .gookoListRow()
+                .gookoLinedRow()
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     let unread = item.unreadTaskIds
                     if !unread.isEmpty && isConnected {
@@ -255,24 +248,32 @@ extension [ConversationInfo] {
     }
 }
 
-/// An assistant on Home: its picture, its name over one line of what was said last, and its mark.
+/// An assistant on Home: its picture, its name and when it last said something over one line of that, and its mark.
 struct AssistantRow: View {
     let conversation: ConversationInfo
     let avatar: AvatarSpec?
     let draft: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The column of pictures, which the projects' icons stand in the middle of.
-    nonisolated static let avatarSize: CGFloat = 40
-    nonisolated static let avatarGap: CGFloat = 14
+    static let insets = EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
 
     var body: some View {
-        HStack(spacing: Self.avatarGap) {
+        HStack(spacing: 14) {
             AssistantAvatar(conversation: conversation, spec: avatar)
-                .frame(width: Self.avatarSize, height: Self.avatarSize)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(conversation.title)
-                    .font(GookoFont.bodyMedium)
-                    .foregroundStyle(.primary)
+                .frame(width: 54, height: 54)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(conversation.title)
+                        .font(GookoFont.bodySemibold)
+                        .foregroundStyle(.primary)
+                    // At the sizes for accessibility it would leave no room for the name.
+                    if conversation.preview != nil, !dynamicTypeSize.isAccessibilitySize {
+                        RelativeTimeText(millis: conversation.updatedAt)
+                            .font(GookoFont.meta)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                }
                 preview
                     .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
@@ -281,6 +282,7 @@ struct AssistantRow: View {
             Spacer(minLength: 0)
             if let mark = conversation.shownMark { RowMarkView(mark: mark) }
         }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(conversation.shownMark?.word ?? "")
     }

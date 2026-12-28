@@ -55,31 +55,31 @@ struct HomeProjectItem: Identifiable, Equatable {
     }
 }
 
-/// A project on Home: an icon, its name and its mark. What is in it shows inside.
+/// A project on Home: its icon, its name, and at the end its mark, or else how many open tasks it has.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
     /// The assistant whose list the task it speaks for is on.
     let listName: String
 
     var body: some View {
-        HStack(spacing: AssistantRow.avatarGap) {
+        HStack(spacing: GookoList.markGap) {
             // "No project" is not the inbox (a tray): loose things, stacked.
-            Image(systemName: item.isProject ? "folder" : "rectangle.stack")
-                .font(GookoFont.body)
-                .imageScale(.large)
-                .foregroundStyle(.secondary)
-                // In the column of pictures, which stay as large as they are.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: AssistantRow.avatarSize)
-                .accessibilityHidden(true)
+            ListRowIcon(systemImage: item.isProject ? "folder" : "rectangle.stack")
             Text(item.title)
-                .font(GookoFont.body)
+                .font(GookoFont.row)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let mark = item.mark { RowMarkView(mark: mark) }
+            if let mark = item.mark {
+                RowMarkView(mark: mark)
+            } else if !item.tasks.isEmpty {
+                Text(item.tasks.count, format: .number)
+                    .font(GookoFont.secondary)
+                    .foregroundStyle(.secondary)
+            }
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
         // The mark is drawn only: what it says, or where the task the row speaks for stands, is said.
         .accessibilityValue(item.mark?.word ?? item.lead.map { TaskText.word($0, listName: listName) } ?? "")
     }

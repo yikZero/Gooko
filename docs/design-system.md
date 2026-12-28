@@ -127,9 +127,10 @@ A row of an assistant, a session or a project has room for one mark, or none:
   (`rowMark`); an app only draws it. The rest has none: their turn (`yours`, which is in the inbox), what is set aside, what is
   done, a draft. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
 - Where it sits: at the end of the row, in one column down the list; on the desktop's rows of two lines at the end of the
-  second, under the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
-  row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
-  has a new reply (on the desktop in place of the count); not what only runs.
+  second, under the time. On the desktop never before a title: there it reads as another icon of the project. On the iPhone
+  a task's stands before its title, in the column the icons of the other rows have, and one without a mark has a faint dot
+  there. On the desktop it gives its place to the row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
+  has a new reply (in place of the count); not what only runs.
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
   the end only when there is no mark.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).

@@ -49,8 +49,7 @@ struct RootTabsView: View {
                 HomeShellView(
                     appState: appState,
                     path: $homePath,
-                    onOpenSettings: { showSettings = true },
-                    onNewTask: { newTaskSeed = NewTaskSeed() }
+                    onOpenSettings: { showSettings = true }
                 )
                 .background { HomeBarRoom(bottomInset: bottomInset) }
                 .toolbarVisibility(.hidden, for: .tabBar)

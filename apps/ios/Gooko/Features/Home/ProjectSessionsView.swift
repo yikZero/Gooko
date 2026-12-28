@@ -39,9 +39,10 @@ struct ProjectSessionsView: View {
                             withAnimation(.snappy(duration: 0.22)) { showParked.toggle() }
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: GookoList.markGap) {
+                            ListRowIcon(systemImage: "clock")
                             Text(L10n.plural("home.project.parked", count: item.parked.count))
-                                .font(GookoFont.secondary)
+                                .font(GookoFont.row)
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 4)
                             Image(systemName: showParked ? "chevron.down" : "chevron.right")
@@ -50,7 +51,7 @@ struct ProjectSessionsView: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .gookoListRow()
+                    .gookoLinedRow()
                     if showParked {
                         TaskRows(
                             tasks: item.parked, appState: appState, desk: desk, filed: filed)

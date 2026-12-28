@@ -145,7 +145,6 @@ struct TaskRows: View {
     let desk: TaskDesk
     /// Where a row is filed (a project, an assistant), which it says when there is nothing else to say of it.
     var filed: (TaskInfo) -> String? = { _ in nil }
-    var marked = true
     /// What the heading over them says already, and no row again.
     var heading: TaskWord?
 
@@ -163,7 +162,7 @@ struct TaskRows: View {
             .dimmed(whileWaiting: task.id, on: desk)
             // What its mark says, or where it stands, is said: a mark is only drawn.
             .accessibilityValue(spoken(task))
-            .gookoListRow()
+            .gookoLinedRow()
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected { finishButton(task, felt: true).tint(.gray) }
@@ -188,12 +187,14 @@ struct TaskRows: View {
 
     private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
         let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
-        return TaskRow(task: task, line: line.isEmpty ? filed(task) ?? "" : line, marked: marked)
+        return TaskRow(
+            task: task, line: line.isEmpty ? filed(task) ?? "" : line,
+            pr: appState.conversations.first { $0.id == task.id }?.pr?.tone)
     }
 
     private func spoken(_ task: TaskInfo) -> String {
         let listName = appState.taskListName(task.list)
-        return (marked ? TaskText.markWord(task, listName: listName) : nil) ?? TaskText.word(task, listName: listName)
+        return TaskText.markWord(task, listName: listName) ?? TaskText.word(task, listName: listName)
     }
 
     /// `felt`: a swipe answers with a tap of its own.

@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// An assistant's chat in the bar: its picture in line with the buttons, its name under it, the picture's edge on the
-/// name's. The name hangs out of the bar, and `Overhang` keeps the chat clear of it.
+/// An assistant's chat in the bar: its picture, larger than on Home, from the top of the buttons; its name under it, the
+/// picture's edge on the name's. Both hang out of the bar, and `Overhang` keeps the chat clear of them.
 struct ChatAssistantTitle: View {
     let conversation: ConversationInfo
     /// The assistant's own (Gooko's is its conversation's).
     let spec: AvatarSpec?
 
-    /// As tall as the bar's buttons.
-    private static let pictureSize: CGFloat = 44
+    private static let pictureSize: CGFloat = 60
+    /// How tall the bar's buttons are.
+    private static let buttonHeight: CGFloat = 44
     /// How far the picture stands on the name: less than the space over the name's letters.
     private static let overlap: CGFloat = 4
     /// The bar's own space under its buttons.
@@ -24,6 +25,8 @@ struct ChatAssistantTitle: View {
                     .fixedSize()
                     .padding(.top, Self.pictureSize - Self.overlap)
             }
+            // The bar gives it no more than its buttons' height.
+            .frame(height: Self.buttonHeight, alignment: .top)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(conversation.title)
             .accessibilityAddTraits(.isHeader)
@@ -36,7 +39,10 @@ struct ChatAssistantTitle: View {
         var body: some View {
             NamePill(name: name)
                 .hidden()
-                .padding(.top, -(ChatAssistantTitle.overlap + ChatAssistantTitle.barMargin))
+                .padding(
+                    .top,
+                    ChatAssistantTitle.pictureSize - ChatAssistantTitle.buttonHeight
+                        - ChatAssistantTitle.overlap - ChatAssistantTitle.barMargin)
         }
     }
 
