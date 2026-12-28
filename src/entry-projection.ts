@@ -444,15 +444,16 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (raw?.display !== true) return hidden();
     const customType = strField(raw, "customType");
     const details = asRecord(raw?.details);
-    const bodyText = linked(extractTextBlocks(raw?.content).join("\n"));
+    const text = extractTextBlocks(raw?.content).join("\n");
     if (isHiddenCustomMessage({ type, customType, display: true, content: raw?.content, details }, ctx.longTerm)) {
       return hidden();
     }
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
       const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
-      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText), linked) };
+      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(text), linked) };
     }
+    const bodyText = linked(text);
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
       const conversationId = strField(details, "conversationId")?.trim();

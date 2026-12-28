@@ -18,7 +18,7 @@ function setup({ paired = true } = {}) {
     invalidateCurrentActivity: () => offers.push(undefined),
   });
   const window = { webContents: { isLoading: () => false } } as never;
-  const asks = createWindowAsks({ paired: () => state.paired, reveal: () => window, toRenderer: (_channel, id) => opened.push(String(id)) });
+  const asks = createWindowAsks({ paired: () => state.paired, reveal: () => window, toRenderer: (_channel, ...[id]) => void opened.push(String(id)) });
   const handoff = createHandoff({ app, viewing: () => state.viewing, open: asks.openConversation });
   const arrive = (type: string, userInfo: unknown) => {
     let taken = false;
