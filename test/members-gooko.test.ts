@@ -228,6 +228,16 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   writeFileSync(join(home.root, "projects", "site", "project.json"), JSON.stringify({ user: TEST_USER, title: "Site", folders: [{ path: home.root }] }));
   // Nor is it there to read or build on: its env, instructions and worktrees stay out of her sessions and routines.
   await assert.rejects(handleGookoDialog(ctx, hers, "get_project", { project: "site" }), zhError(/没有这个项目/));
+  // Nor does an error about a wrong name list it, as it lists her own.
+  mkdirSync(join(home.root, "projects", "garden"), { recursive: true });
+  writeFileSync(join(home.root, "projects", "garden", "project.json"), JSON.stringify({ user: bob.id, title: "Garden", folders: [{ path: home.root }] }));
+  const toldOf = (method: string, input: Record<string, unknown>) => handleGookoDialog(ctx, hers, method, input).then(String, (error: Error) => error.message);
+  const projects = await toldOf("get_project", { project: "gardn" });
+  assert.match(projects, /garden/);
+  assert.doesNotMatch(projects, /site/i);
+  const assistants = await toldOf("send_to_assistant", { assistant: "Sprot", message: "hi" });
+  assert.match(assistants, new RegExp(sprout.id));
+  assert.doesNotMatch(assistants, /biscuit/i);
   await assert.rejects(handleGookoDialog(ctx, hers, "create_session", { project: "site", message: "x" }), zhError(/没有这个项目/));
   // Nor are his part of Gooko's home or his project as a session's extra folder (the apps check the same).
   for (const dir of [join(home.root, "users", TEST_USER), "site"]) {

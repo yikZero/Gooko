@@ -3,10 +3,12 @@
 // privacyRule), not refused here. What changes the shared setup (self-update, shared skills) is the owner's.
 
 import { projectOwner } from "../access.ts";
-import { clientError } from "../client-errors.ts";
+import { type ClientError, clientError, idHint } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { mainOf } from "../people.ts";
+import { loadProjects } from "../projects.ts";
+import type { AssistantInfo } from "../protocol.ts";
 import type { BridgeMethodSpec } from "../shared/bridge-methods.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { readIdentity } from "./identity.ts";
@@ -50,10 +52,13 @@ export function findPerson(store: Store, userId: string, raw: string): { readonl
   return found;
 }
 
+export const noSuchAssistant = (raw: string, known: readonly Pick<AssistantInfo, "id" | "name">[]): ClientError =>
+  clientError(`No such assistant: ${raw}`, `没有这个助手：${raw}`, "not_found", idHint(known));
+
 /** Throws when a conversation names another person's project, or a member would change the shared setup (the owner's). */
 export function gatePersonDialog(
   store: Store,
-  homeRoot: string,
+  home: GookoHome,
   row: ConversationRow,
   method: string,
   spec: Pick<BridgeMethodSpec, "ownerOnly" | "namesProject">,
@@ -63,8 +68,13 @@ export function gatePersonDialog(
   // What names a project is marked in the table: reading it or building on it (a session, a routine) would mix its
   // env, instructions and worktrees in. A session names none: it means its own (scopeToOwnProject).
   const project = (typeof input.project === "string" ? input.project.trim() : "") || (row.kind === "session" ? (row.project ?? "") : "");
-  if (spec.namesProject && project && (projectOwner(homeRoot, project) ?? row.userId) !== row.userId) {
-    throw clientError(`No such project: ${project}`, `没有这个项目：${project}`, "not_found");
+  if (spec.namesProject && project) {
+    const owner = projectOwner(home.root, project);
+    // A session's own project may be gone, and that it means no other is said after this (scopeToOwnProject).
+    if (owner !== row.userId && (row.kind !== "session" || owner !== undefined)) {
+      const known = loadProjects(home).filter((p) => p.userId === row.userId);
+      throw clientError(`No such project: ${project}`, `没有这个项目：${project}`, "not_found", idHint(known.map(({ id, title }) => ({ id, name: title }))));
+    }
   }
   if (store.accounts.user(row.userId)?.role === "owner") return;
   if (spec.ownerOnly) throw new Error(`${method} is the owner's`);

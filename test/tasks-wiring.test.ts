@@ -262,7 +262,8 @@ test("a to-do given with wrap_up marks a task as the hidden line did; quick repl
 });
 
 test("a session an assistant opens is a task on its list; one goal, one task", async () => {
-  const { tasks, call, main, biscuit, created, store, watch } = setup("task-sessions");
+  const { home, tasks, call, main, biscuit, created, store, watch } = setup("task-sessions");
+  for (const title of ["app", "docs"]) await saveProject(home, { userId: TEST_USER, title, folders: [home.root] });
   const first = await call<{ session: string }>(biscuit, "create_session", {
     project: "app",
     title: "Fix login",
@@ -877,7 +878,7 @@ test("what a person asked to note is told apart, only from a conversation, and a
     listed.suggestions.map((s) => [s.id, s.asked_by_person, s.project]),
     [[noted.id, true, project]],
   );
-  await assert.rejects(() => call(main, "suggest_task", { title: "x", asked_by_person: true, project: "nope" }), zhError(/找不到这个项目/));
+  await assert.rejects(() => call(main, "suggest_task", { title: "x", asked_by_person: true, project: "nope" }), zhError(/没有这个项目/));
   // A routine heard nobody ask.
   store.upsertConversation({ id: "run-1", kind: "run", cwd: "/", title: "Watch", userId: TEST_USER, ownerConversation: main.id });
   const own = await call<{ id: string }>(store.conversation("run-1")!, "suggest_task", { title: "看看账单", asked_by_person: true });

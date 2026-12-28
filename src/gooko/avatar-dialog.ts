@@ -15,6 +15,7 @@ import type { AssistantInfo } from "../protocol.ts";
 import type { ConversationRow } from "../store.ts";
 import { evidenceDir } from "../tools.ts";
 import type { GookoDialogContext } from "./dialog.ts";
+import { noSuchAssistant } from "./dialog-access.ts";
 import { readIdentity, saveIdentity } from "./identity.ts";
 
 export async function handleAvatarDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
@@ -65,7 +66,7 @@ function whose(ctx: GookoDialogContext, row: ConversationRow, target: string | u
   // "main" or "gooko" is the person's Gooko unless an assistant has that name.
   const found = own.find((a) => a.id === wanted || a.name.toLowerCase() === wanted);
   if (!found && (wanted === "main" || wanted === "gooko")) return undefined;
-  if (!found) throw clientError(`No such assistant: ${target}`, `没有这个助手：${target}`, "not_found");
+  if (!found) throw noSuchAssistant(target ?? "", own);
   return found;
 }
 

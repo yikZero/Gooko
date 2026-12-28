@@ -53,7 +53,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       description:
         "Create a background routine, or update one (`id`). Each run starts fresh and isolated. Before creating one, settle with your person where its results go (`delivery`). Specialists manage their own routines; main can manage any. Which secrets a routine may use is granted by your person (Settings → Schedules, or the card of request_secret called with `routine`), never here.",
       parameters: Type.Object({
-        id: Type.Optional(Type.String({ description: "Routine to update, or a slug for a new one" })),
+        id: Type.Optional(Type.String({ description: "Id of the routine to update; leave out to create a new one (it gets an id, which the answer returns)" })),
         name: Type.Optional(Type.String({ description: "Short display name (required when creating)" })),
         description: Type.Optional(Type.String({ description: "One line on what it checks" })),
         enabled: Type.Optional(Type.Boolean({ description: "Active (default true)" })),

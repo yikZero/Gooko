@@ -85,7 +85,7 @@ export const BRIDGE_METHODS = {
   update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
-  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
+  suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", namesProject: true, parentOnly: true },
   dismiss_suggestion: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },
 
   // Routines.

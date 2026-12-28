@@ -2,7 +2,7 @@
 // assistant reads and keeps its list, a session keeps its own task, and either closes a task only on its person's word.
 // Assistants and routines also hang out suggestions: work they noticed, or that their person asked to note for later.
 
-import { clientError } from "../client-errors.ts";
+import { type ClientError, clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
@@ -28,8 +28,6 @@ export interface TaskDialogContext {
   readonly listOf: (row: ConversationRow, assistant: string) => string;
   /** The name a list goes by (the assistant's). */
   readonly listName: (list: string) => string;
-  /** Whether a project is this person's (what they note may be about one). */
-  readonly ownsProject: (row: ConversationRow, project: string) => boolean;
 }
 
 const MARKED_BY = {
@@ -84,6 +82,10 @@ export function suggestionForModel(suggestion: SuggestionRow, now: number, routi
     ...(routineId && suggestion.routineId === routineId ? { from_this_routine: true } : {}),
   };
 }
+
+export const noSuchTask = (id: string): ClientError =>
+  clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found", "list_tasks lists them with their ids.");
+export const WAITING_SUGGESTIONS_HINT = "list_tasks with suggestions: true lists those that wait.";
 
 /** A time a tool gave: ISO-8601 or epoch milliseconds. */
 function timeOf(raw: unknown): number | undefined {
@@ -230,7 +232,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
   const { tasks } = ctx;
   const own = (id: string): TaskView => {
     const task = tasks.get(id);
-    if (!task || task.userId !== row.userId) throw clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found");
+    if (!task || task.userId !== row.userId) throw noSuchTask(id);
     return task;
   };
   /** A task an assistant may change: one on its own list; a person's Gooko reaches the lists of their other assistants too. */
@@ -286,7 +288,6 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     }
     case "suggest_task": {
       const project = text("project");
-      if (project && !ctx.ownsProject(row, project)) throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`, "not_found");
       // A routine's words are never its person's.
       const asked = input.asked_by_person === true && row.kind !== "run" ? { ...(project ? { project } : {}) } : undefined;
       return hangSuggestion(ctx, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant), asked);
@@ -295,7 +296,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const suggestion = ctx.suggestions.get(text("id") ?? "");
       const mine = row.kind === "run" ? row.ownerConversation : row.id;
       if (!suggestion || suggestion.userId !== row.userId || (suggestion.list !== mine && !isMainId(mine)))
-        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`, "not_found");
+        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`, "not_found", WAITING_SUGGESTIONS_HINT);
       if (suggestion.state !== "waiting") return { withdrawn: false, note: `It is no longer waiting (${suggestion.state}).` };
       if (suggestion.asked && !ctx.personStartedTurn(row.id))
         return { withdrawn: false, note: "Your person asked to have this noted: it goes when they start it, remove it or tell you to." };

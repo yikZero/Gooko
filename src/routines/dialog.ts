@@ -1,7 +1,7 @@
 // Bridge dialog methods about routines: managing them (main any, a specialist its own), reading their runs, a run's
 // notify_owner, and posting finished results into the conversation they are delivered to.
 
-import { clientError } from "../client-errors.ts";
+import { clientError, idHint } from "../client-errors.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import type { RoutineIssueCategory } from "../gooko/helpers.ts";
 import { mainOf } from "../people.ts";
@@ -12,7 +12,7 @@ import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../
 import { loadPersonSettings, settingsFor } from "../settings.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
-import { hangSuggestion } from "../tasks/dialog.ts";
+import { hangSuggestion, noSuchTask } from "../tasks/dialog.ts";
 import { holdNote } from "./held.ts";
 import { clearRoutineFailureStreak } from "./scheduler.ts";
 import { missingRoutineSecrets, refreshRoutineSecretNotices } from "./secrets.ts";
@@ -74,10 +74,13 @@ export async function handleRoutineDialog(
     if (required) throw new Error(`${key} is required`);
     return undefined;
   };
-  /** A routine this conversation may manage: main any, a specialist only its own. */
-  const owned = (id: string): ScheduleInfo => {
+  /** The routines this conversation sees and manages: main all of its person's, a specialist only its own. */
+  const visible = () => ctx.store.listSchedules().filter((s) => s.userId === row.userId && (!selfSlug || s.assistant === selfSlug));
+  /** One of those by its id; `hint`: what else the caller may have meant by a wrong one. */
+  const owned = (id: string, hint = ""): ScheduleInfo => {
     const existing = ctx.store.getSchedule(id);
-    if (!existing || existing.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
+    if (!existing || existing.userId !== row.userId)
+      throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found", `${idHint(visible(), "list_schedules lists them.")}${hint}`);
     if (selfSlug && existing.assistant !== selfSlug)
       throw clientError(`This scheduled task does not belong to this assistant: ${id}`, `这个定时任务不属于当前助手：${id}`);
     return existing;
@@ -176,29 +179,22 @@ export async function handleRoutineDialog(
       if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
         throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
       }
-      const all = ctx.store.listSchedules().filter((s) => s.userId === row.userId);
-      const visible = selfSlug ? all.filter((s) => s.assistant === selfSlug) : all;
       const onHold = loadPersonSettings(ctx.home, row.userId).routinesPaused;
       const paused = onHold
         ? { all_paused: "Your person has put all scheduled tasks on hold (Settings → Schedules): none runs on its own until they resume." }
         : {};
       const id = text("id", false);
       if (id) {
-        const schedule = visible.find((s) => s.id === id);
-        if (!schedule) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
+        const schedule = owned(id);
         const task = ctx.store.scheduleTask(schedule.id);
         return { schedule, ...(task ? { task } : {}), ...paused };
       }
-      return { schedules: visible.map((s) => scheduleSummary(s, ctx.store.scheduleTask(s.id))), ...paused };
+      return { schedules: visible().map((s) => scheduleSummary(s, ctx.store.scheduleTask(s.id))), ...paused };
     }
     case "save_schedule": {
       const id = text("id", false);
-      const found = id ? ctx.store.getSchedule(id) : undefined;
-      if (found && found.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
-      const existing = found;
-      if (selfSlug && existing && existing.assistant !== selfSlug) {
-        throw clientError(`This scheduled task does not belong to this assistant: ${id}`, `这个定时任务不属于当前助手：${id}`);
-      }
+      // An id that names none is a mistake: making a routine of it would leave the one that was meant as it is, beside a copy.
+      const existing = id ? owned(id, " To make a new one, leave id out.") : undefined;
       const pickStr = (key: string, fallback?: string) => {
         if (input[key] === undefined) return fallback;
         if (typeof input[key] !== "string") throw new Error(`${key} must be a string`);
@@ -231,7 +227,7 @@ export async function handleRoutineDialog(
       if (taskArg === "" || taskArg === "none") taskId = null;
       else if (taskArg !== undefined) {
         const task = ctx.tasks.get(taskArg);
-        if (!task || task.userId !== row.userId) throw clientError(`No such task: ${taskArg}`, `没有这个任务：${taskArg}`, "not_found");
+        if (!task || task.userId !== row.userId) throw noSuchTask(taskArg);
         if (task.doneAt) throw new Error(`task ${taskArg} is finished: a follow-up about it has nothing to bring back`);
         if (kind !== "watch") throw new Error("task goes with kind 'watch': a follow-up brings what it finds back to that task");
         taskId = task.id;

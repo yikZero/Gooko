@@ -4,7 +4,6 @@
 import { assistantSlugFromId, memoryIndex, readAssistant, readUserContext, type SaveAssistantInput } from "../assistant.ts";
 import type { WakeClaimResponse } from "../background/source.ts";
 import type { BrowserController } from "../browser-control.ts";
-import { clientError } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import { askUserDialog } from "../conversation-asks.ts";
 import type { ConversationHost } from "../conversations.ts";
@@ -44,7 +43,7 @@ import { handleSecretDialog, jobSecrets } from "../vault/dialog.ts";
 import type { SecretVault } from "../vault/secrets.ts";
 import { handleAvatarDialog } from "./avatar-dialog.ts";
 import { clientContext } from "./client-context.ts";
-import { gatePersonDialog } from "./dialog-access.ts";
+import { gatePersonDialog, noSuchAssistant } from "./dialog-access.ts";
 import { handleAssistantDialog, isAssistantDialogMethod } from "./dialog-assistants.ts";
 import { handleProjectDialog, isProjectDialogMethod } from "./dialog-projects.ts";
 import { handleSessionDialog, isSessionDialogMethod } from "./dialog-sessions.ts";
@@ -94,12 +93,18 @@ export interface GookoDialogContext {
   readonly onAssistantSent?: (senderConversationId: string, targetConversationId: string) => void;
 }
 
+/** An assistant as another reaches it: the person's own Gooko, or one of their assistants. */
+type PeerAssistant = Pick<AssistantInfo, "id" | "conversationId" | "name" | "description" | "model">;
+
 /** Per-call scoped helpers shared across domain dialog handlers. */
 export interface DialogTools {
   readonly ownMain: string;
   readonly gookoDir: string;
   readonly ownAssistants: () => AssistantInfo[];
-  readonly ownAssistant: (id: string) => ReturnType<typeof readAssistant>;
+  /** One of the person's assistants by its id or its name (each has its own). */
+  readonly assistantNamed: (raw: string) => AssistantInfo | undefined;
+  /** The same with the person's own Gooko (`main`, or its name); an error that lists them when there is none. */
+  readonly peerNamed: (raw: string) => PeerAssistant;
   readonly text: (key: string, required?: boolean) => string | undefined;
   readonly handedWords: () => PersonWords;
 }
@@ -128,10 +133,6 @@ async function handleAutomationDialog(ctx: GookoDialogContext, row: Conversation
   return ctx.computer.callTool(row.id, toolName, toolArgs, dir);
 }
 
-const missingList = (assistant: string): never => {
-  throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`, "not_found");
-};
-
 export async function handleGookoDialog(
   ctx: GookoDialogContext,
   row: ConversationRow,
@@ -145,7 +146,7 @@ export async function handleGookoDialog(
   if (!spec) throw new Error(`unknown method ${method}`);
   const audience: BridgeAudience = row.kind;
   if (!spec.for.includes(audience)) throw new Error(bridgeRefusal(method, spec, audience));
-  gatePersonDialog(ctx.store, ctx.home.root, row, method, spec, input);
+  gatePersonDialog(ctx.store, ctx.home, row, method, spec, input);
   // A session means its own project, and changes only what a session may.
   if (audience === "session" && spec.namesProject) scopeToOwnProject(row, method, input);
   ctx.store.methodUse.count("tool", method, row.userId);
@@ -163,12 +164,21 @@ export async function handleGookoDialog(
       : row.kind === "run"
         ? (ctx.activeRuns.get(row.id)?.schedule.assistant ?? assistantSlugFromId(row.ownerConversation))
         : undefined;
-  /** The list of one of the person's assistants, by its id or name (`main` or their Gooko's own name for its list). */
-  const listByName = (name: string): string => {
-    const wanted = name.trim().replace(/^@/, "").toLowerCase();
-    if (wanted === MAIN || wanted === readIdentity(ctx.home, row.userId).name.toLowerCase()) return ownMain;
-    return (ownAssistant(wanted) ?? ownAssistants().find((a) => a.name.toLowerCase() === wanted))?.conversationId ?? missingList(name);
+  const nameIn = (raw: string) => raw.trim().replace(/^@/, "").toLowerCase();
+  const assistantNamed = (raw: string) => {
+    const wanted = nameIn(raw);
+    return ownAssistant(wanted) ?? ownAssistants().find((a) => a.name.toLowerCase() === wanted);
   };
+  const peerNamed = (raw: string): PeerAssistant => {
+    const wanted = nameIn(raw);
+    const { name } = readIdentity(ctx.home, row.userId);
+    const main = { id: MAIN, conversationId: ownMain, name, description: "Oversees everything: personal projects and personal matters" };
+    if (wanted === MAIN || wanted === name.toLowerCase() || wanted === ownMain) return main;
+    const found = assistantNamed(raw);
+    if (!found) throw noSuchAssistant(raw, [main, ...ownAssistants()]);
+    return found;
+  };
+  const listByName = (raw: string): string => peerNamed(raw).conversationId;
   switch (spec.area) {
     case "automation":
       return await handleAutomationDialog(ctx, row, method, input);
@@ -201,7 +211,6 @@ export async function handleGookoDialog(
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>
             list === ownMain ? readIdentity(ctx.home, row.userId).name : (ownAssistants().find((a) => a.conversationId === list)?.name ?? list),
-          ownsProject: (own, project) => loadProjects(ctx.home).some((p) => p.id === project && p.userId === own.userId),
         },
         row,
         method,
@@ -244,7 +253,7 @@ export async function handleGookoDialog(
     const count = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(MAX_HANDED_MESSAGES, Math.floor(raw))) : undefined;
     return personWords(ctx.store, row.id, count);
   };
-  const tools: DialogTools = { ownMain, gookoDir, ownAssistants, ownAssistant, text, handedWords };
+  const tools: DialogTools = { ownMain, gookoDir, ownAssistants, assistantNamed, peerNamed, text, handedWords };
 
   // Every turn of every conversation: the skills its person has turned off now (Settings), so turning one off reaches
   // a conversation already running from its next turn; a session's other folders; an assistant's slow-changing sections.

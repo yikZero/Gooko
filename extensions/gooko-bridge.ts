@@ -447,7 +447,7 @@ const saveAssistantTool = defineTool({
   description:
     "Create a new assistant, or update an existing one other than Gooko: its name, description, SOUL.md persona, model, or thinking level (its avatar: set_assistant_avatar). Leave `id` out to create one (Gooko gives it an id, which never changes and is not its name); pass the `id` of an existing one to update only the supplied fields. One person's assistants each have their own name. Returns `{ assistant, created, dir }` (its isolated home directory).",
   parameters: Type.Object({
-    id: Type.Optional(Type.String({ description: "Id of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
+    id: Type.Optional(Type.String({ description: "Id or name of the existing assistant to update (see <gooko-assistants>); leave out to create a new one" })),
     name: Type.Optional(Type.String({ description: "Display name (required when creating; optional when updating an existing id)" })),
     description: Type.Optional(Type.String({ description: "Short role summary shown in sidebar/settings (<= 240 chars)" })),
     soul: Type.Optional(Type.String({ description: "Full Markdown content for the assistant's SOUL.md persona (<= 20,000 chars)" })),
