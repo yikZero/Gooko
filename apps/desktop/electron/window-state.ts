@@ -1,8 +1,9 @@
-// Persists and validates BrowserWindow geometry, theme choice, this Mac's notification choices and the desktop release
-// skipped in the update banner across restarts.
+// Persists and validates BrowserWindow geometry, theme choice, this Mac's notification choices, the desktop release
+// skipped in the update banner and replies still to be sent across restarts.
 // Pure helpers (`parseWindowState`, `resolveWindowBounds`) are decoupled from Electron so unit tests run directly in Node.
 import fs from "node:fs";
 import path from "node:path";
+import type { UnsentReply } from "./notification-replies.ts";
 
 export const DEFAULT_WIDTH = 1280;
 export const DEFAULT_HEIGHT = 840;
@@ -28,6 +29,8 @@ export interface WindowState {
   pageStorageMoved?: boolean;
   /** Whether the person's agents may work on this computer, for the pairing it was chosen for; `on: false` until the server knows. */
   machine?: { readonly deviceId: string; readonly on: boolean };
+  /** Written on a notification and not taken by the server yet (notification-replies.ts). */
+  unsentReplies?: readonly UnsentReply[];
 }
 
 /** A display's usable area, or a window's frame. */
@@ -50,6 +53,18 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+function isUnsentReply(value: unknown): value is UnsentReply {
+  if (!value || typeof value !== "object") return false;
+  const { key, conversationId, text, question }: { [field in keyof UnsentReply]?: unknown } = value;
+  return typeof key === "string" && typeof conversationId === "string" && typeof text === "string" && (question === undefined || isAsked(question));
+}
+
+function isAsked(value: unknown): value is UnsentReply["question"] {
+  if (!value || typeof value !== "object") return false;
+  const { request, header, question, options }: { request?: unknown; header?: unknown; question?: unknown; options?: unknown } = value;
+  return typeof request === "string" && typeof question === "string" && (header === undefined || typeof header === "string") && Array.isArray(options);
+}
+
 export function parseWindowState(input: unknown): WindowState {
   if (!input || typeof input !== "object") return {};
   const raw: Readonly<Record<string, unknown>> = { ...input };
@@ -63,6 +78,7 @@ export function parseWindowState(input: unknown): WindowState {
   const notifications = typeof raw.notifications === "boolean" ? raw.notifications : undefined;
   const dismissedUpdate = typeof raw.dismissedUpdate === "string" && RELEASE_KEY.test(raw.dismissedUpdate) ? raw.dismissedUpdate : undefined;
   const machine = raw.machine && typeof raw.machine === "object" ? (raw.machine as Record<string, unknown>) : {};
+  const unsentReplies = (Array.isArray(raw.unsentReplies) ? raw.unsentReplies : []).filter(isUnsentReply);
   return {
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
@@ -75,6 +91,7 @@ export function parseWindowState(input: unknown): WindowState {
     ...(dismissedUpdate !== undefined ? { dismissedUpdate } : {}),
     ...(raw.pageStorageMoved === true ? { pageStorageMoved: true } : {}),
     ...(typeof machine.deviceId === "string" && typeof machine.on === "boolean" ? { machine: { deviceId: machine.deviceId, on: machine.on } } : {}),
+    ...(unsentReplies.length > 0 ? { unsentReplies } : {}),
   };
 }
 

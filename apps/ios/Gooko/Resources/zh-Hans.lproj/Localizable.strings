@@ -3,6 +3,7 @@
 "common.save" = "保存";
 "common.done" = "完成";
 "common.close" = "关闭";
+"link.notFound" = "找不到这个任务或助手，可能已删除，或属于其他成员";
 "common.add" = "添加";
 "common.delete" = "删除";
 "common.clear" = "清除";
@@ -875,6 +876,8 @@
 "tasks.new" = "新建任务";
 "tasks.newWhat" = "要做什么？";
 "tasks.newNoProject" = "不指定";
+"tasks.newLinkCut" = "链接里的内容太长，只保留了前 %lld 个字";
+"tasks.newLinkProject" = "找不到链接里的项目，请重新选择";
 "tasks.startAction" = "开始";
 "tasks.followedBy" = "由 %@ 负责";
 "home.noProject" = "无项目";

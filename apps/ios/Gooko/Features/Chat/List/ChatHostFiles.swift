@@ -39,19 +39,22 @@ extension ChatHistoryController {
         case .file(let id, _, _):
             fileObject(id: id, inRowId: rowId).map { HostFile($0) } ?? HostFile(fileId: id, name: id)
         case .fs(let path, let kind, _, _): HostFile(path: path, isDir: kind == "dir")
-        case .pending, .unknown: nil
+        case .task, .assistant, .new, .pending, .unknown: nil
         }
     }
 
     /// Resolves and opens a tapped `gooko://` link inside `rowId`.
     func openGookoURI(_ uri: GookoURI, rowId: String?) {
+        if case .task(let id) = uri { return openConversation(id) }
         if let file = hostFile(uri, rowId: rowId) { openFile(file) }
     }
 
-    /// The long-press menu of a link: open and copy a web page, or what can be done with a `gooko://` file or folder.
+    /// The long-press menu of a link: open and copy a web page, open a task, or what can be done with a `gooko://` file or
+    /// folder.
     func linkMenu(_ link: URL, rowId: String) -> UIMenu {
         if let uri = GookoURI.parse(link.absoluteString) {
             if let file = hostFile(uri, rowId: rowId) { return fileMenu(file) }
+            if case .task(let id) = uri { return taskMenu(id) }
             if case .pending(_, let name) = uri { return copyMenu(name.isEmpty ? "file" : name) }
             return copyMenu(link.absoluteString)
         }
@@ -71,6 +74,14 @@ extension ChatHistoryController {
                     self?.notifyCopied()
                 },
             ])
+    }
+
+    private func taskMenu(_ id: String) -> UIMenu {
+        let open = UIAction(
+            title: L10n.t("chat.result.openSession"), image: UIImage(systemName: "bubble.left")
+        ) { [weak self] _ in self?.openConversation(id) }
+        let title = appState.tasks.first { $0.id == id }?.title ?? ""
+        return UIMenu(title: title, options: .displayInline, children: [open])
     }
 
     /// For a link that leads nowhere (yet): its text can still be copied.

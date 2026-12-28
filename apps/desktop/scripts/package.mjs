@@ -176,7 +176,7 @@ const [app] = await packager({
   overwrite: true,
   prune: false,
   asar: true,
-  // The window talks to the server on the local network (macOS asks once) and handles gooko:// pairing links.
+  // The window talks to the server on the local network (macOS asks once) and opens gooko:// links (electron/app-links.ts).
   extendInfo: {
     ...(extraResource.length ? { CFBundleIconName: "Gooko" } : {}),
     NSLocalNetworkUsageDescription: "Gooko needs this to find and connect to the computer running Gooko on your network.",
@@ -184,10 +184,13 @@ const [app] = await packager({
     LSMinimumSystemVersion: MIN_MACOS,
     CFBundleURLTypes: [
       {
-        CFBundleURLName: `${identity.appId}.pair`,
+        CFBundleURLName: identity.appId,
         CFBundleURLSchemes: ["gooko"],
       },
     ],
+    // Lets files be dropped on the Dock icon, for a new task (electron/app-links.ts). `None`: Gooko is no app to open a file
+    // with, neither by default nor under "Open With". With `Alternate` it is there for a file without an extension.
+    CFBundleDocumentTypes: [{ CFBundleTypeName: "File", CFBundleTypeRole: "Viewer", LSHandlerRank: "None", LSItemContentTypes: ["public.data"] }],
     NSUserActivityTypes: [identity.handoffActivity],
   },
 });

@@ -196,7 +196,9 @@ extension ChatRowLayoutEngine.Builder {
                 }
                 let chunkStartY = y
                 if cacheable {
-                    let key = "\(stylePrefix)|\(chunk)"
+                    let named = GookoURI.taskIds(in: chunk).map { context.tasks[$0] }
+                    let tasksKey = named.isEmpty ? "" : "\(streaming)\(named)|"
+                    let key = "\(stylePrefix)|\(tasksKey)\(chunk)"
                     if let cached = StreamingProseBlockCache.shared.get(key) {
                         for node in cached.nodes {
                             nodes.append(node.offsetBy(dx: contentLeft, dy: y))
@@ -205,6 +207,7 @@ extension ChatRowLayoutEngine.Builder {
                     } else {
                         var s = style(text: palette.label, streaming: false)
                         s.files = files
+                        s.linksChecked = !streaming
                         let blocks = ChatMarkdown.blocks(chunk, style: s)
                         var localNodes: [ChatNode] = []
                         let endY = appendMarkdownBlocks(
@@ -224,6 +227,7 @@ extension ChatRowLayoutEngine.Builder {
                     let chunkStreaming = streaming && isLast
                     var s = style(text: palette.label, streaming: chunkStreaming)
                     s.files = files
+                    s.linksChecked = !streaming
                     let blocks = ChatMarkdown.blocks(chunk, style: s)
                     y = appendMarkdownBlocks(
                         blocks, at: CGPoint(x: contentLeft, y: y), width: inner, spacing: blockGap, rulePad: 6,

@@ -11,6 +11,9 @@ import { pushEvent } from "../src/push/notice.ts";
 import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
 import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
+import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
+import type { TaskView } from "../src/tasks/tasks.ts";
+import { parkNotification } from "../src/tasks/watch.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 import { phonePush } from "./push-fixture.ts";
 
@@ -157,6 +160,7 @@ test("the builder takes kind, sender and title from the conversation's row, and 
       title: "Ops",
       body: "Done.",
       kind: "reply",
+      reply: {},
     });
     assert.deepEqual(pushEvent(sources, TEST_USER, TEST_MAIN, { title: "Nightly", body: "Ran.", kind: "routine", subject: "run:3", timeSensitive: "agreed" }), {
       userId: TEST_USER,
@@ -168,6 +172,7 @@ test("the builder takes kind, sender and title from the conversation's row, and 
       kind: "routine",
       timeSensitive: "agreed",
       subject: "run:3",
+      reply: {},
     });
     // No row: told by its id, the main conversation as the person's Gooko.
     const other = "main_u-without-row";
@@ -202,6 +207,58 @@ test("a turn given up because it kept losing its agent tells its person, and not
     notifyPushForSettled({ home, store, host: { lastClient: () => undefined }, push, row, run, manualAbort: false, continuing: false });
     assert.equal(pushed.length, 1);
     assert.ok(!pushed[0]!.body.includes("All done."));
+  } finally {
+    cleanup();
+  }
+});
+
+test("a notification takes the answer to one plain question it shows, and nothing for what has to be looked at first", () => {
+  const { home, store, push, pushed, cleanup } = setup();
+  try {
+    const row = store.conversation(TEST_MAIN)!;
+    const host = { lastClient: () => undefined } as never;
+    const ask = (id: string, questions: readonly object[], expiresAt?: number) => {
+      const payload = { callId: id, questions: normalizeAskQuestions(id, questions) };
+      store.attention.open({ id, conversationId: TEST_MAIN, kind: "question", payload, ...(expiresAt ? { expiresAt } : {}) });
+      notifyPushForInTurnAsk({ home, store, push, row, callId: id });
+      return pushed.at(-1)!.reply;
+    };
+    const branch = { question: "Which branch?", header: "Git", options: [{ label: "main" }, { label: "dev" }] };
+    const plain = { question: { request: "ask-1", header: "Git", question: "Which branch?", options: ["main", "dev"] } };
+    assert.deepEqual(ask("ask-1", [branch]), plain);
+
+    const settle = (fromSeq: number) =>
+      notifyPushForSettled({ home, store, host, push, row, run: { fromSeq, actors: [] }, manualAbort: false, continuing: false });
+    settle(0);
+    assert.deepEqual(pushed.at(-1)!.reply, plain, "the turn's end says the question too");
+    const message = { role: "assistant", content: [{ type: "text", text: "Both branches build." }], stopReason: "stop" };
+    store.appendEntries(TEST_MAIN, [{ id: "e-1", type: "message", message } as { id: string }]);
+    settle(0);
+    assert.equal(pushed.at(-1)!.body, "Both branches build.");
+    assert.equal(pushed.at(-1)!.reply, undefined, "a choice beside words that do not ask it");
+
+    assert.equal(ask("ask-2", [branch, { ...branch, question: "And the tag?" }]), undefined, "more questions than it shows");
+    assert.equal(ask("ask-3", [{ ...branch, multi_select: true }]), undefined);
+    assert.equal(ask("ask-4", [{ question: "Delete the branch?", kind: "approval" }]), undefined);
+    assert.equal(ask("ask-5", [{ question: "Send this mail?", options: [{ label: "Send" }, { label: "Don’t send" }] }], Date.now() + 60_000), undefined);
+
+    store.attention.resolve("ask-5", "cancelled", "test");
+    settle(0);
+    assert.deepEqual(pushed.at(-1)!.reply, {}, "a reply is answered with a message");
+  } finally {
+    cleanup();
+  }
+});
+
+test("a task whose time came takes a message, but none beside an open approval, which the message would put away", () => {
+  const { home, store, cleanup } = setup();
+  try {
+    const back = (status: object) => parkNotification(home, store, { id: ASSISTANT, userId: TEST_USER, title: "Clean up", status } as unknown as TaskView);
+    assert.deepEqual(back({ attention: "blocked", reason: "question", line: "Which one?" }).reply, {});
+    const payload = { callId: "ask-1", questions: normalizeAskQuestions("ask-1", [{ question: "Delete the branch?", kind: "approval" }]) };
+    store.attention.open({ id: "ask-1", conversationId: ASSISTANT, kind: "question", payload });
+    assert.equal(back({ attention: "blocked", reason: "question", line: "Delete the branch?" }).reply, undefined);
+    assert.equal(back({ attention: "yours", reason: "todo" }).reply, undefined);
   } finally {
     cleanup();
   }

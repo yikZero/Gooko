@@ -153,7 +153,7 @@ export function RoutineDetail({
 
   const promptContent = (
     <div {...stylex.props(routineStyles.promptProse)}>
-      <Markdown client={client} disableLinkPreview>
+      <Markdown client={client} disableLinkPreview unchecked>
         {scriptOnly ? `\`\`\`bash\n${schedule.precheckScript}\n\`\`\`` : schedule.prompt}
       </Markdown>
     </div>

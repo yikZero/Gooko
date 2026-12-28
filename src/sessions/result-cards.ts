@@ -129,6 +129,8 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
         const dir = replyDirByTarget.get(hit.target);
         if (dir && hit.role === "markdown_file") return { kind: "dir", realPath: dir };
       }
+      // Kept as written: what it is for the reader is worked out when the card is shown (src/entry-projection.ts).
+      if (uri.kind === "task") return undefined;
       return { kind: "drop" };
     }
     const f = replyByTarget.get(hit.target);

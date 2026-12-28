@@ -2,6 +2,7 @@
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import {
+  IconChainLink1,
   IconCheckmark1,
   IconClock,
   IconFinder,
@@ -13,7 +14,9 @@ import {
   IconTextEdit,
 } from "@/icons/central";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
+import { conversationLink } from "../../../../../src/shared/gooko-uri.ts";
 import type { ConversationInfo, ProjectInfo } from "../../client.ts";
+import { copyLinkWithToast } from "../../components/LinkHoverPreview.tsx";
 import { regionLocale, type useT } from "../../i18n.ts";
 import { workWeekStart } from "../../systemClock.ts";
 import { formatMessageTime } from "../../time.ts";
@@ -29,6 +32,11 @@ export interface TaskMenuHandlers {
   onRename: (id: string, title: string) => void;
   onStop: (id: string) => void;
   onRevealInFinder?: (path: string) => void;
+}
+
+/** The link that opens this task or assistant from anywhere (electron/app-links.ts). */
+export function copyLinkItem(t: ReturnType<typeof useT>, id: string): MenuItem {
+  return { label: t("common.copyLink"), icon: IconChainLink1, onSelect: () => copyLinkWithToast(conversationLink(id), t) };
 }
 
 const copyWithToast = (t: ReturnType<typeof useT>, text: string) =>
@@ -90,6 +98,7 @@ export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo, sessio
     ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconInbox, onSelect: () => h.onUnpark(task) }] : []),
     ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(task.id) }] : []),
     { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => h.onRename(task.id, task.title) },
+    copyLinkItem(t, task.id),
     ...(cwd && h.isLocal && reveal ? [{ label: t("media.revealInFinder"), icon: IconFinder, divider: true, onSelect: () => reveal(cwd) }] : []),
     ...(cwd ? [{ label: t("nav.copyPath"), icon: IconSquareBehindSquare1, divider: !(h.isLocal && reveal), onSelect: () => copyWithToast(t, cwd) }] : []),
     ...(branch ? [{ label: t("session.copyBranch"), icon: IconSquareBehindSquare1, onSelect: () => copyWithToast(t, branch) }] : []),

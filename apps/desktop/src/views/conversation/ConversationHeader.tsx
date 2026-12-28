@@ -36,6 +36,7 @@ import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
+import { copyLinkItem } from "../tasks/sidebarMenus.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
 import { HeaderButton } from "./HeaderButton.tsx";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
@@ -420,6 +421,7 @@ export const ConversationHeader = memo(function ConversationHeader({
               }}
               items={[
                 { label: t("tasks.rename"), icon: <Icon icon={IconTextEdit} />, onSelect: () => onRename(id, pageTitleText) },
+                copyLinkItem(t, id),
                 ...(info.project && onOpenSettings
                   ? [
                       {

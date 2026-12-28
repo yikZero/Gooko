@@ -140,7 +140,8 @@ export function parkNotification(home: GookoHome, store: Store, task: TaskView):
 /** Told in its conversation, under its title; one stopped on its person as a question is (`byPress` in src/push/routing.ts). */
 function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
-  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: task.status.attention === "blocked" ? "ask_user" : "reply" });
+  const kind = task.status.attention === "blocked" ? "ask_user" : "reply";
+  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind });
 }
 
 /**

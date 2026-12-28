@@ -22,7 +22,7 @@ extension AppState {
     func follow(_ route: SystemEntry.Route) {
         switch route {
         case .conversation(let id): pendingDeepLinkConversationId = id
-        case .newTask: pendingNewTask = true
+        case .newTask: pendingNewTask = NewTaskLink()
         case .shared: collectShares()
         }
     }

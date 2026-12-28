@@ -33,8 +33,10 @@ public final class AppState {
     public var pendingDeepLinkConversationId: String?
     /// A tapped mention chip: the conversation to go to from the one on screen (`HomeRoute.afterMention`).
     public var pendingMentionConversationId: String?
-    /// The new-task sheet was asked for from outside the app (`SystemEntry`).
-    var pendingNewTask = false
+    /// The new-task sheet was asked for from outside the app (`SystemEntry`, a `gooko://new` link), until it takes this.
+    var pendingNewTask: NewTaskLink?
+    /// From a `gooko://` link: becomes `pendingDeepLinkConversationId` once it is known to be there.
+    var linkedConversationId: String?
     /// Shared from other apps, until their chat's composer takes them (`SharedContentReceiver`).
     var pendingShares: [SharedItem] = []
     public var isPairing = false
@@ -189,8 +191,8 @@ public final class AppState {
         case .pair(let safeLink):
             pairingError = nil
             pendingPairLink = safeLink
-        case .conversation(let conversationId):
-            pendingDeepLinkConversationId = conversationId
+        case .conversation(let conversationId): linkedConversationId = conversationId
+        case .newTask(let link): pendingNewTask = link
         }
     }
 
@@ -254,7 +256,6 @@ public final class AppState {
                 self.pairing = stored
                 self.pendingPairLink = nil
                 self.pendingDeepLinkConversationId = nil
-                self.pendingNewTask = false
                 PushBridge.shared.consumePendingConversationId()
                 self.connectionStatus = .connecting
                 await self.connection.start(with: stored)
@@ -802,7 +803,8 @@ public final class AppState {
             guard let pending = pendingRequests.removeValue(forKey: key) else { return }
             pending.timeoutTask.cancel()
             if let error {
-                pending.continuation.resume(throwing: TransportError.requestFailed(error.message))
+                pending.continuation.resume(
+                    throwing: TransportError.requestFailed(error.message, code: error.code))
             } else {
                 pending.continuation.resume(returning: result)
             }
