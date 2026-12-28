@@ -79,7 +79,7 @@ public struct ChatQueueDockView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
         }
     }
 
