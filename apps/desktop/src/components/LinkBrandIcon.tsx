@@ -37,7 +37,7 @@ interface IconSpec {
   readonly span?: readonly [from: number, to: number];
 }
 
-/** A file's mark: an outline in the kind's color; a task's is in the link's. The iOS app draws the same shapes. */
+/** A file's mark, or a task's: an outline in the kind's color. The iOS app draws the same shapes. */
 const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone?: BrandTone): IconSpec => {
   const shape: { line: string; fill?: string; span: number[] } = FILE_ICONS.marks[mark];
   return { line: shape.line, path: shape.fill, tone, span: [shape.span[0] ?? 0, shape.span[1] ?? 24] };
@@ -138,8 +138,8 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
 };
 
 const PLAIN_PAGE = fileMark("file", "code");
-const TASK = fileMark("task");
-const TASK_DONE = fileMark("taskDone");
+const TASK = fileMark("task", "code");
+const TASK_DONE = fileMark("taskDone", "code");
 
 /** A line grows with its mark: on a preview's card the usual one would be a heavy frame. */
 const LARGE_STROKE = 1;
@@ -189,7 +189,7 @@ export function InlineFileMark({ name, mediaType }: { name: string; mediaType?: 
   return <Mark spec={fileSpec(name, mediaType)} />;
 }
 
-/** A task's mark in text: a ring, with a check in it once the task is finished. */
+/** A task's mark in text: the bubble of a conversation, with a check in it once the task is finished. */
 export const InlineTaskMark = ({ done }: { done: boolean }) => <Mark spec={done ? TASK_DONE : TASK} />;
 
 /** `medium`: with the line it has in text, for a place that shows the mark next to its link. */
