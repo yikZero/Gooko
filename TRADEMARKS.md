@@ -5,7 +5,7 @@ Gooko's code is open source under the Apache License 2.0. Its name and artwork a
 - the name **Gooko** as the name of an app or service;
 - the app icon (`apps/desktop/build/Gooko.icon`, `apps/ios/Gooko/Resources/Gooko.icon`, `apps/ios/Gooko/Resources/Assets.xcassets`);
 - the **Gooko** and **Starlight** characters and their pictures (`apps/desktop/src/assets/`,
-  `apps/desktop/electron/avatars/`, `apps/desktop/public/`).
+  `apps/desktop/public/`).
 
 You may build and run Gooko for yourself, change it and talk about it by name. If you publish your own build of it, or a
 fork, give it another name and another icon, and replace the characters. The code that draws generated avatars

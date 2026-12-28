@@ -7,12 +7,9 @@ import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { createAvatarStore, createNotificationController, describeAssistant, fnv1aHex } = require("../apps/desktop/electron/notifications.ts") as {
+const { createAvatarStore, createNotificationController, avatarKey, fnv1aHex } = require("../apps/desktop/electron/notifications.ts") as {
   fnv1aHex: (input: string) => string;
-  describeAssistant: (
-    conversation: Record<string, unknown>,
-    assistants: readonly Record<string, unknown>[],
-  ) => { title: string; avatar: { preset?: string; cacheKey?: string } };
+  avatarKey: (conversation: Record<string, unknown>, assistants: readonly Record<string, unknown>[]) => string | undefined;
   createNotificationController: (deps: Record<string, unknown>) => {
     restore: (saved: { notifications?: boolean }) => void;
     enabled: () => boolean;
@@ -23,14 +20,11 @@ const { createAvatarStore, createNotificationController, describeAssistant, fnv1
     ) => void;
     takeOver: (launch: unknown) => Promise<void>;
     clear: () => void;
+    cacheAvatar: (key: string, dataUrl: string) => boolean;
   };
-  createAvatarStore: (opts: {
-    presetDir: string;
-    cacheDir: string;
-    nativeImage: { createFromBuffer: (buf: Buffer) => { size: number; isEmpty: () => boolean } };
-  }) => {
+  createAvatarStore: (opts: { cacheDir: string; nativeImage: { createFromBuffer: (buf: Buffer) => { size: number; isEmpty: () => boolean } } }) => {
     saveDataUrl: (key: string, dataUrl: string) => boolean;
-    resolve: (descriptor: { preset?: string; cacheKey?: string } | undefined) => { size: number; isEmpty: () => boolean } | undefined;
+    resolve: (key: string | undefined) => { size: number; isEmpty: () => boolean } | undefined;
   };
 };
 
@@ -44,41 +38,25 @@ describe("long-term assistant desktop notifications", () => {
     { id: "star", name: "Starlight", conversationId: "assistant_u1_star", avatar: { kind: "image", fileId: "a".repeat(64) } },
   ];
 
-  it("resolves preset, chosen and specialist monogram descriptors", () => {
-    const own = describeAssistant({ id: "main_u1", kind: "main", title: "My Gooko", avatar: { kind: "image", fileId: "c".repeat(64) } }, assistants);
-    assert.equal(own.title, "My Gooko");
-    // Gooko's own picture stands in until the renderer has drawn the chosen one.
-    assert.deepEqual(own.avatar, { preset: "gooko", cacheKey: `img:${fnv1aHex("c".repeat(64))}` });
+  it("finds a chosen picture and an assistant's initials; Gooko's default picture is the app's icon, so it has none", () => {
+    const mine = { id: "main_u1", kind: "main", title: "Gooko" };
+    assert.equal(avatarKey({ ...mine, avatar: { kind: "image", fileId: "c".repeat(64) } }, assistants), `img:${fnv1aHex("c".repeat(64))}`);
+    assert.equal(avatarKey(mine, assistants), undefined);
+    assert.equal(avatarKey({ ...mine, avatar: { kind: "preset", id: "gooko" } }, assistants), undefined);
 
-    // A chosen picture is the PNG the renderer drew of it, looked up by its key.
-    const chosen = describeAssistant({ id: "assistant_u1_star", kind: "assistant", title: "Starlight" }, assistants);
-    assert.deepEqual(chosen.avatar, { cacheKey: `img:${fnv1aHex("a".repeat(64))}` });
-
-    const mono = describeAssistant({ id: "assistant_u1_pip", kind: "assistant", title: "Fallback" }, assistants);
-    assert.equal(mono.title, "皮皮");
-    assert.equal(mono.avatar.cacheKey, `mono:${fnv1aHex("pip\n皮皮")}`);
-
-    // A preset this app no longer ships shows the default: Gooko's picture for a person's own Gooko, the initials for an assistant.
-    const mainRetired = describeAssistant({ id: "main_u1", kind: "main", title: "Gooko", avatar: { kind: "preset", id: "retired" } }, assistants);
-    assert.deepEqual(mainRetired.avatar, { preset: "gooko" });
+    assert.equal(avatarKey({ id: "assistant_u1_star", kind: "assistant", title: "Starlight" }, assistants), `img:${fnv1aHex("a".repeat(64))}`);
+    const pip = { id: "assistant_u1_pip", kind: "assistant", title: "Fallback" };
+    assert.equal(avatarKey(pip, assistants), `mono:${fnv1aHex("pip\n皮皮")}`);
+    // A preset this app no longer ships is as none chosen: the initials.
     const retired = [{ id: "pip", name: "皮皮", conversationId: "assistant_u1_pip", avatar: { kind: "preset", id: "retired" } }];
-    const assistantRetired = describeAssistant({ id: "assistant_u1_pip", kind: "assistant", title: "Fallback" }, retired);
-    assert.deepEqual(assistantRetired.avatar, { cacheKey: `mono:${fnv1aHex("pip\n皮皮")}` });
+    assert.equal(avatarKey(pip, retired), `mono:${fnv1aHex("pip\n皮皮")}`);
   });
 
-  it("loads bundled preset PNGs and validates/persists dynamic avatar PNG cache entries", () => {
-    const presetDir = resolve("apps/desktop/electron/avatars");
+  it("validates and persists dynamic avatar PNG cache entries", () => {
     const cacheDir = join(tempRoot, "avatar-cache");
-    const fakeNativeImage = {
-      createFromBuffer: (buf: Buffer) => ({ size: buf.length, isEmpty: () => buf.length === 0 }),
-    };
-    const store = createAvatarStore({ presetDir, cacheDir, nativeImage: fakeNativeImage });
-
-    // Bundled preset PNGs load cleanly.
-    const own = store.resolve({ preset: "gooko" });
-    assert.ok(own && own.size > 100);
-    // A preset with no PNG here resolves to nothing rather than a broken image.
-    assert.equal(store.resolve({ preset: "retired" }), undefined);
+    const fakeNativeImage = { createFromBuffer: (buf: Buffer) => ({ size: buf.length, isEmpty: () => false }) };
+    const store = createAvatarStore({ cacheDir, nativeImage: fakeNativeImage });
+    assert.equal(store.resolve("img:12345678"), undefined);
 
     // Rejects invalid keys, non-PNG data URLs, and forged headers.
     assert.equal(store.saveDataUrl("../evil", "data:image/png;base64,iVBORw0KGgo="), false);
@@ -86,12 +64,12 @@ describe("long-term assistant desktop notifications", () => {
     assert.equal(store.saveDataUrl("img:12345678", `data:image/png;base64,${Buffer.from("not-a-png-at-all-1234567890").toString("base64")}`), false);
 
     // Valid PNG persists to disk and survives creating a fresh store instance.
-    const realPng = readFileSync(join(presetDir, "gooko.png"));
+    const realPng = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(64, 1)]);
     const key = "img:deadbeef";
     assert.equal(store.saveDataUrl(key, `data:image/png;base64,${realPng.toString("base64")}`), true);
 
-    const reloadedStore = createAvatarStore({ presetDir, cacheDir, nativeImage: fakeNativeImage });
-    const resolved = reloadedStore.resolve({ preset: "gooko", cacheKey: key });
+    const reloadedStore = createAvatarStore({ cacheDir, nativeImage: fakeNativeImage });
+    const resolved = reloadedStore.resolve(key);
     assert.equal(resolved?.size, realPng.length);
   });
 
@@ -117,7 +95,6 @@ describe("long-term assistant desktop notifications", () => {
       app: { getPath: () => tempRoot },
       Notification: FakeNotification,
       nativeImage: { createFromBuffer: () => undefined },
-      presetDir: tempRoot,
       isFocused: () => focused,
       viewing: () => "main_u1",
       onOpenConversation: (id: string) => {
@@ -161,6 +138,36 @@ describe("long-term assistant desktop notifications", () => {
     assert.equal(shown.length, 6);
     controller.show({ ...reply, timeSensitive: true }, lists);
     assert.equal(shown.length, 6);
+  });
+
+  it("puts a changed avatar beside the words, and nothing for Gooko's default picture: macOS shows that one already", () => {
+    const shown: { icon?: unknown }[] = [];
+    class FakeNotification extends EventEmitter {
+      static isSupported = () => true;
+      constructor(options: { icon?: unknown }) {
+        super();
+        shown.push(options);
+      }
+      show() {}
+    }
+    const controller = createNotificationController({
+      app: { getPath: () => tempRoot },
+      Notification: FakeNotification,
+      nativeImage: { createFromBuffer: () => ({ isEmpty: () => false }) },
+      isFocused: () => false,
+      onOpenConversation: () => {},
+    });
+    const fileId = "d".repeat(64);
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(64, 1)]);
+    controller.cacheAvatar(`img:${fnv1aHex(fileId)}`, `data:image/png;base64,${png.toString("base64")}`);
+    const reply = { conversationId: "main_u1", title: "Gooko", body: "Done" };
+    const mine = { id: "main_u1", kind: "main", title: "Gooko" };
+    controller.show(reply, { conversations: [mine] });
+    controller.show(reply, { conversations: [{ ...mine, avatar: { kind: "image", fileId } }] });
+    assert.deepEqual(
+      shown.map(({ icon }) => icon !== undefined),
+      [false, true],
+    );
   });
 
   it("offers on a Mac what the server says can be sent: a field, two choices as buttons, more of them in writing", async () => {
@@ -256,7 +263,6 @@ function macNotifications(left: EventEmitter[] = []) {
     app: { getPath: () => tmpdir() },
     Notification: FakeNotification,
     nativeImage: { createFromBuffer: () => undefined },
-    presetDir: tmpdir(),
     isFocused: () => false,
     onOpenConversation: (id: string) => opened.push(id),
     onAnswer: (answer: unknown) => answers.push(answer),

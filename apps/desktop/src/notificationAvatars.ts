@@ -1,5 +1,5 @@
 // Rasterizes long-term assistant avatars that do not come with the app (pictures and specialist monograms) to 128px PNGs once per unique key and hands them to Electron main, so macOS notifications can
-// show each assistant's avatar. The keys match `avatarDescriptor` in `apps/desktop/electron/notifications.ts`.
+// show each assistant's avatar. The keys match `avatarKey` in `apps/desktop/electron/notifications.ts`.
 import type { AssistantInfo, AvatarSpec, ConversationInfo } from "../../../src/protocol.ts";
 import { fileResolver } from "./files/resolver.ts";
 
@@ -79,7 +79,7 @@ async function renderUrlPng(url: string): Promise<string | undefined> {
   }
 }
 
-/** The key Electron main looks a picture up by; none for Gooko's own (main has that) or the initials. */
+/** The key Electron main looks a picture up by; none for Gooko's own (macOS shows it already, as the app's icon) or the initials. */
 function avatarKey(spec: AvatarSpec | undefined): { readonly key: string; readonly url: string } | undefined {
   const url = spec?.kind === "image" ? fileResolver.fileUrl(spec.fileId) : undefined;
   return spec?.kind === "image" && url ? { key: `img:${fnv1aHex(spec.fileId)}`, url } : undefined;
