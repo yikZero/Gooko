@@ -49,8 +49,12 @@ test("a reply goes behind the draft another device wrote since, at the start and
   const { drafts, kept, status, snapshot, arrived } = setup([{ key: "k1", conversationId: "c1", text: "Go on" }]);
   await settle();
   assert.equal(drafts.getText("c1"), "", "the server's draft is not known yet");
-  status("connected");
+  // As they come: the drafts are in the welcome, before the connection is said to be up.
   snapshot("From the phone", 500);
+  status("connecting");
+  await settle();
+  assert.equal(kept.length, 1);
+  status("connected");
   await settle();
   assert.deepEqual([drafts.getText("c1"), kept], ["From the phone\n\nGo on", []]);
 
@@ -59,10 +63,31 @@ test("a reply goes behind the draft another device wrote since, at the start and
   arrived();
   await settle();
   assert.equal(kept.length, 1);
-  status("connected");
+  status("connecting");
   snapshot("Written on the phone meanwhile", 2_000);
+  status("connected");
   await settle();
   assert.deepEqual([drafts.getText("c1"), kept], ["Written on the phone meanwhile\n\nAnd the tests", []]);
+});
+
+test("a reply that fails while connected goes in at once, also in a window opened then", async () => {
+  const { drafts, kept, status, snapshot, arrived } = setup([]);
+  status("connected");
+  snapshot("", 500);
+  await settle();
+  kept.push({ key: "k1", conversationId: "c1", text: "Go on" });
+  arrived();
+  await settle();
+  assert.deepEqual([drafts.getText("c1"), kept], ["Go on", []]);
+});
+
+test("a reply behind a draft from a phone whose clock is ahead is still the newer of the two", async () => {
+  const { drafts, status, snapshot } = setup([{ key: "k1", conversationId: "c1", text: "Go on" }]);
+  snapshot("From the phone", 30_000);
+  status("connected");
+  await settle();
+  drafts.applyRemoteSnapshot({ c1: { text: "From the phone", updatedAt: 30_000 } });
+  assert.equal(drafts.getText("c1"), "From the phone\n\nGo on");
 });
 
 test("a reply the input box has no room for is kept, its person is told once, and it goes in when there is room", async () => {

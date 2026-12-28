@@ -13,8 +13,11 @@ export function createReplyPlacing(deps: {
   readonly onNoRoom: () => void;
 }) {
   const { client, drafts, bridge } = deps;
+  /** The server's drafts came with the connection being made or up now. They come just before it is said to be up. */
+  let came = false;
   /** The drafts here are what the server has over this connection. */
   let current = false;
+  let status = client.status;
   let placing = false;
   let again = false;
   const noRoom = new Set<string>();
@@ -45,7 +48,11 @@ export function createReplyPlacing(deps: {
   const stops = [
     bridge?.onUnsentReplies?.(() => void place()),
     client.onChange(() => {
-      if (client.status !== "connected") current = false;
+      if (client.status === status) return;
+      status = client.status;
+      current = came && status === "connected";
+      if (current) void place();
+      else came = false;
     }),
     drafts.subscribe(() => {
       if (noRoom.size > 0) void place();
@@ -54,6 +61,7 @@ export function createReplyPlacing(deps: {
   return {
     /** After the server's drafts are in `drafts`. */
     draftsCame(): void {
+      came = true;
       current = client.status === "connected";
       void place();
     },
