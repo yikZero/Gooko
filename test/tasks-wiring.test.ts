@@ -150,6 +150,7 @@ function setup(name: string) {
     },
     mcp: {} as never,
     jobs: { awaited: (row: { readonly id: string }) => awaited.has(row.id) } as never,
+    room: {} as never,
     tasks: watch.tasks,
   };
   const main = store.conversation(TEST_MAIN)!;

@@ -10,6 +10,7 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { handleJobDialog } from "../jobs/dialog.ts";
 import type { Jobs } from "../jobs/jobs.ts";
+import { type CommandRoom, handleRoomDialog } from "../jobs/room.ts";
 import { handleMacAppsDialog } from "../mac-apps/dialog.ts";
 import type { MacApps } from "../mac-apps/helper.ts";
 import { handleMachineDialog } from "../machines/dialog.ts";
@@ -85,6 +86,7 @@ export interface GookoDialogContext {
   readonly scheduleWarmRefill: (projectId: string) => void;
   readonly saveSchedule: (input: ScheduleInput) => ScheduleInfo;
   readonly jobs: Jobs; // background commands (src/jobs/jobs.ts)
+  readonly room: CommandRoom; // for one more build or test run (src/jobs/room.ts)
   readonly mcp: McpLive; // MCP changes reaching the person's conversations, sign-in cards (src/mcp/live.ts)
   readonly push?: Pick<PushService, "notify" | "timeSensitiveReplies">;
   readonly tasks: Tasks; // what was handed to assistants (src/tasks/tasks.ts)
@@ -199,6 +201,8 @@ export async function handleGookoDialog(
       return handleMemoryDialog(ctx, row, method, input);
     case "jobs":
       return handleJobDialog(ctx.jobs, row, method, input, jobSecrets(ctx, row));
+    case "room":
+      return await handleRoomDialog(ctx.room, row, input, ctx.host.lastClient(row.id)?.language, signal);
     case "tasks":
       return handleTaskDialog(
         {

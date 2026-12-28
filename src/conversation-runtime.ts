@@ -384,6 +384,11 @@ export function buildHistoryAround(
   };
 }
 
+/** Whether one of these conversations other than `id` and `except` is running a turn now. */
+export function othersRun(runtimes: Iterable<Runtime>, id: string, except: ReadonlySet<string>): boolean {
+  return [...runtimes].some((r) => r.id !== id && !except.has(r.id) && hasActiveRun(r.runs));
+}
+
 /** Whether a conversation's process can be stopped now: idle, nothing queued, not starting or closing. */
 export function isReclaimable(r: Runtime): boolean {
   return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);

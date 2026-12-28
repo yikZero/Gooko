@@ -166,6 +166,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
     mcp: {} as never,
     jobs: {} as never,
+    room: {} as never,
     tasks: { finishedOf: () => undefined, get: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;

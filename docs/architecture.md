@@ -83,6 +83,12 @@ of asking a model.
   settles, oldest first, without holding a Pi process meanwhile; Stop, archiving, a restart (or update hold) or the
   person being disabled drops it as interrupted. A session whose process group still holds other processes (a dev
   server) keeps them until it is archived.
+- **Overload**: that limit counts conversations, not what they start. So a build, test run or install of an agent
+  (`runsBuildOrTests`) waits while the computer is overloaded and other work of Gooko's runs, whoever it belongs to
+  (`src/jobs/room.ts`, `make -l`'s rule). Overloaded is a load average of `GOOKO_MAX_LOAD_PER_CORE` (4) for each core
+  with the CPUs fully taken, or memory about to run out (`src/host-load.ts`). They start one at a time, oldest first,
+  after 10 minutes in any case, and at once when their person writes. Every other command starts at once, and so does
+  what a subagent or a routine's run starts, which have a time budget.
 - **Proxy**: none by default. The owner sets one in first-run setup or Settings (with a connection test) or the host
   sets `GOOKO_HTTP_PROXY`, which wins and locks the address. Every Pi process (a conversation's child, the sign-in
   worker) gets it as `HTTP(S)_PROXY`, so a model request has no other way out and fails when the proxy does; the

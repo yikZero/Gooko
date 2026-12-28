@@ -72,8 +72,10 @@ import { UpkeepCoordinator } from "./gooko/upkeep.ts";
 import { WakeGate } from "./gooko/wake-gate.ts";
 import type { GookoHome } from "./home.ts";
 import { HostActivity } from "./host-activity.ts";
+import { hostOverloaded } from "./host-load.ts";
 import { hostDisplayName } from "./hostname.ts";
 import { Jobs } from "./jobs/jobs.ts";
+import { CommandRoom } from "./jobs/room.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
 import { MacApps } from "./mac-apps/helper.ts";
@@ -172,6 +174,7 @@ export class Gooko {
   readonly reads = createReadGate({ hostActivity: this.hostActivity, presence: () => this.#presence, host: () => this.#host, push: () => this.push });
   readonly tasks: TaskWatch; // what was handed to assistants, kept in step with its sessions (src/tasks/watch.ts)
   #presence: PushClientPresence = { devicesForUser: () => [] };
+  readonly #room: CommandRoom;
   readonly #activeRuns = new Map<string, ActiveRoutineRun>();
   readonly #setupTrackers = new Map<string, SetupTracker>();
   #setupAttemptSeq = 0;
@@ -206,6 +209,8 @@ export class Gooko {
     store: Store,
     host: ConversationHost,
     options: {
+      /** Load average for each core from which builds and tests wait (src/host-load.ts). */
+      maxLoadPerCore?: number;
       scheduler?: boolean;
       autoGreet?: boolean;
       wakeDebounceMs?: number;
@@ -476,6 +481,11 @@ export class Gooko {
     this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
+    this.#room = new CommandRoom({
+      overloaded: () => hostOverloaded(options.maxLoadPerCore),
+      othersWork: (id, waiting) => this.#background.atWork() || host.othersRun(id, waiting),
+      over: (id) => this.#background.waitOver(id),
+    });
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
     // Wire attention callbacks & start expiry timer BEFORE background sources start or boot-reconcile.
@@ -1129,7 +1139,7 @@ export class Gooko {
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         saveSchedule: (input) => this.#saveSchedule(input),
-        ...{ mcp: this.#mcp, jobs: this.#background, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
+        ...{ mcp: this.#mcp, jobs: this.#background, room: this.#room, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,
