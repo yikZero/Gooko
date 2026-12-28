@@ -25,6 +25,7 @@ import { cut } from "../../../../src/shared/message-format.ts";
 import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
+import { useFocused } from "../components/WindowFocusReporters.tsx";
 import { draftStore, useDraftRevision } from "../drafts.ts";
 import { connectionStatusKey, connectionTone } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -310,7 +311,7 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     // Not while its edge is dragged: an inert edge would let go of the pointer, and it may still be dragged open again.
-    <aside {...stylex.props(styles.side)} inert={(sidebarCollapsed && !resizing) || undefined} aria-hidden={(sidebarCollapsed && !resizing) || undefined}>
+    <Side folded={sidebarCollapsed && !resizing}>
       <div {...stylex.props(styles.clip)}>
         <div {...stylex.props(styles.content)}>
           <div data-drag-region="" {...stylex.props(styles.head)} />
@@ -408,14 +409,14 @@ export const Sidebar = memo(function Sidebar({
                                 const mainDraft = selected !== main.id ? draftStore.draftPreview(main.id) : undefined;
                                 if (mainDraft) {
                                   return (
-                                    <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${mainDraft}`}>
+                                    <span {...stylex.props(styles.navSub)} data-full-text={mainDraft}>
                                       <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
                                       {cut(mainDraft, PREVIEW_CHARS)}
                                     </span>
                                   );
                                 }
                                 return mainPreview ? (
-                                  <span {...stylex.props(styles.navSub)} title={mainPreview}>
+                                  <span {...stylex.props(styles.navSub)} data-full-text={mainPreview}>
                                     {cut(mainPreview, PREVIEW_CHARS)}
                                   </span>
                                 ) : null;
@@ -443,9 +444,7 @@ export const Sidebar = memo(function Sidebar({
                               <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} tone={tone} />
                               <span {...stylex.props(styles.navLines)}>
                                 <span {...stylex.props(styles.navTop)}>
-                                  <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={assistant.name}>
-                                    {assistant.name}
-                                  </span>
+                                  <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)}>{assistant.name}</span>
                                   {works ? (
                                     <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
                                       <Spinner size={12} />
@@ -457,12 +456,12 @@ export const Sidebar = memo(function Sidebar({
                                   )}
                                 </span>
                                 {draftText ? (
-                                  <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${draftText}`}>
+                                  <span {...stylex.props(styles.navSub)} data-full-text={draftText}>
                                     <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
                                     {cut(draftText, PREVIEW_CHARS)}
                                   </span>
                                 ) : subText ? (
-                                  <span {...stylex.props(styles.navSub)} title={subText}>
+                                  <span {...stylex.props(styles.navSub)} data-full-text={subText}>
                                     {cut(subText, PREVIEW_CHARS)}
                                   </span>
                                 ) : null}
@@ -550,6 +549,16 @@ export const Sidebar = memo(function Sidebar({
           }
         }}
       />
-    </aside>
+    </Side>
   );
 });
+
+/** The sidebar's own box. Apart from its content, so that going to another window and back draws only this again. */
+function Side({ folded, children }: { folded: boolean; children: ReactNode }) {
+  const inFront = useFocused();
+  return (
+    <aside {...stylex.props(styles.side, !inFront && styles.sideBehind)} inert={folded || undefined} aria-hidden={folded || undefined}>
+      {children}
+    </aside>
+  );
+}

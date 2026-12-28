@@ -56,6 +56,7 @@ const bridge: Required<DesktopBridge> = {
   fileApps: () => ask("gooko:fileApps"),
   openFileInApp: (target, app) => ask("gooko:openFileInApp", target, app),
   quickLook: (target) => ask("gooko:quickLook", target),
+  dragFile: (file) => ask("gooko:dragFile", file),
   macAppIcons: () => ask("gooko:macAppIcons"),
   machineAccess: (on) => ask("gooko:machineAccess", on),
   openThirdPartyNotices: () => ask("gooko:openThirdPartyNotices"),

@@ -131,6 +131,20 @@ test("kept copies do not fill the disk: the oldest go once they pass the limit",
   assert.ok(left.includes("new.mov") && !left.includes("old.mov"));
 });
 
+test("copies that were dragged out count and go as well, each in a folder of its own", async () => {
+  for (const [i, name] of ["old", "new"].entries()) {
+    const folder = path.join(copiesDir(), name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "clip.mov"), "");
+    fs.truncateSync(path.join(folder, "clip.mov"), 1.5 * GB);
+    fs.utimesSync(folder, new Date(), new Date(Date.now() - (2 - i) * 60_000));
+  }
+  await copies(body(1).response).copy(file, () => true, ignore);
+  const left = listed(copiesDir());
+  assert.equal(left.length, 2);
+  assert.ok(left.includes("new") && !left.includes("old"));
+});
+
 test("unpairing leaves no copy of the server's files, not even one still being written", async () => {
   const run = copies(() => body(1).response());
   const kept = await run.copy(file, () => true, ignore);

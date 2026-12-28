@@ -71,15 +71,19 @@ describe("the apps a file may be given to", () => {
   });
 });
 
-describe("Quick Look", () => {
+describe("a file for Quick Look or a drag out of the window", () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
   const gookoHome = process.env.GOOKO_HOME;
   const tmpdir = process.env.TMPDIR;
   let root = "";
   let local = true;
   const shown: string[][] = [];
+  const dragged: string[] = [];
+  /** What happens while the drag's picture is made. */
+  let whileDrawn = () => {};
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const quickLook = (target: unknown) => handlers.get("gooko:quickLook")?.({ sender: {} }, target);
+  const drag = (target: unknown) => handlers.get("gooko:dragFile")?.({ sender: { isDestroyed: () => false, send: () => undefined } }, target);
   const served: Record<string, string> = { "gooko-file://files/report": "%PDF", "gooko-file://files/app": "x", "gooko-file://files/empty": "" };
   const elsewhere = (name: string, id: string) => ({ name, urls: [`gooko-file://files/${id}`], job: "1" });
 
@@ -95,7 +99,7 @@ describe("Quick Look", () => {
     Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
     const deps = {
       ipcMain: {
-        on: () => undefined,
+        on: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler),
         handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler),
       },
       shell: {},
@@ -106,6 +110,8 @@ describe("Quick Look", () => {
       isLoopbackHost: () => false,
       thirdPartyNotices: () => undefined,
       getWindow: () => ({ previewFile: (file: string, name?: string) => void shown.push([file, name ?? ""]) }),
+      startDrag: (file: string) => void dragged.push(file),
+      dragIcon: async () => whileDrawn(),
       copies: createFileCopies({
         fetchFile: async (request) => {
           const body = served[request.url];
@@ -149,5 +155,38 @@ describe("Quick Look", () => {
     assert.equal(await quickLook(elsewhere("Installer.app", "app")), false);
     assert.equal(await quickLook(elsewhere("empty.pdf", "empty")), false);
     assert.equal(shown.length, 0);
+  });
+
+  test("this Mac's own file is dragged itself, a kept blob as a copy under the name the person sees", async () => {
+    local = true;
+    const report = path.join(root, "report.pdf");
+    assert.equal(await drag({ ...elsewhere("report.pdf", "report"), path: report }), true);
+    assert.equal(dragged.pop(), report);
+    assert.equal(await drag({ ...elsewhere("季度 报告.pdf", "report"), path: path.join(root, "link.pdf") }), true);
+    const copy = dragged.pop() ?? "";
+    assert.equal(path.basename(copy), "季度 报告.pdf");
+    assert.equal(fs.readFileSync(copy, "utf8"), "%PDF");
+  });
+
+  test("with the server elsewhere, a drag never takes this Mac's file at the same path, and two of one name stay two", async () => {
+    local = false;
+    const files = [
+      { ...elsewhere("report.pdf", "report"), path: path.join(root, "report.pdf") },
+      { ...elsewhere("report.pdf", "app"), job: "2" },
+    ];
+    for (const file of files) assert.equal(await drag(file), true);
+    assert.deepEqual(
+      dragged.splice(0).map((file) => [path.basename(file), path.relative(root, file).split(path.sep)[0], fs.readFileSync(file, "utf8")]),
+      [
+        ["report.pdf", "tmp", "%PDF"],
+        ["report.pdf", "tmp", "x"],
+      ],
+    );
+  });
+
+  test("a file let go before its drag began is not dragged: it would stick to the pointer", async () => {
+    whileDrawn = () => void handlers.get("gooko:stopFileTransfer")?.({ sender: {} }, "1");
+    assert.equal(await drag(elsewhere("report.pdf", "report")), undefined);
+    assert.deepEqual(dragged, []);
   });
 });

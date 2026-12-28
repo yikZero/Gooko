@@ -145,13 +145,11 @@ export const QueueDock = memo(function QueueDock({
                     ) : (
                       <span {...stylex.props(styles.waitingMark)} aria-hidden="true" />
                     )}
-                    <span {...stylex.props(styles.text, styles.textWaiting)} title={label || undefined}>
-                      {label}
-                    </span>
+                    <span {...stylex.props(styles.text, styles.textWaiting)}>{label}</span>
                     {firstAttachment && item.text && !isSystem && (
                       <QueueChip
                         mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
-                        title={item.files?.map((att) => att.name).join("\n")}
+                        title={attachmentCount > 1 ? item.files?.map((att) => att.name).join("\n") : undefined}
                         more={attachmentCount - 1}
                       >
                         {firstAttachment.name}
@@ -191,20 +189,16 @@ export const QueueDock = memo(function QueueDock({
                   >
                     <Icon icon={IconDotGrid2x3} />
                   </button>
-                  <button type="button" {...stylex.props(styles.textBtn)} title={item.text || undefined} disabled={isBusy} onClick={() => onEdit(item)}>
+                  <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy} onClick={() => onEdit(item)}>
                     <span {...stylex.props(styles.text, !item.text && styles.textEmpty)}>
                       {item.text || (attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"))}
                     </span>
                   </button>
-                  {item.quote && (
-                    <QueueChip mark={<Icon icon={IconTextQuote} />} title={item.quote.text}>
-                      {item.quote.text}
-                    </QueueChip>
-                  )}
+                  {item.quote && <QueueChip mark={<Icon icon={IconTextQuote} />}>{item.quote.text}</QueueChip>}
                   {firstAttachment && item.text && (
                     <QueueChip
                       mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
-                      title={item.files?.map((att) => att.name).join("\n")}
+                      title={attachmentCount > 1 ? item.files?.map((att) => att.name).join("\n") : undefined}
                       more={attachmentCount - 1}
                     >
                       {firstAttachment.name}
@@ -258,9 +252,7 @@ export const QueueDock = memo(function QueueDock({
                   <span {...stylex.props(styles.waitingMark)}>
                     <Spinner size={13} />
                   </span>
-                  <span {...stylex.props(styles.text, styles.textWaiting)} title={displayText || undefined}>
-                    {displayText}
-                  </span>
+                  <span {...stylex.props(styles.text, styles.textWaiting)}>{displayText}</span>
                   <span {...stylex.props(styles.waitingStatus)} role="status">
                     {waitingLabel}
                   </span>

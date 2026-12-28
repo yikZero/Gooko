@@ -276,7 +276,7 @@ export function NewTaskBranchControls({
             ) : undefined
           }
           trigger={({ open, triggerProps }) => (
-            <Tooltip content={warmChip ? `${branchChipLabel} · ${t("new.warmReadyShort")}` : branchChipLabel}>
+            <Tooltip content={warmChip && t("new.warmReadyShort")}>
               <button
                 type="button"
                 {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}

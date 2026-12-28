@@ -168,7 +168,6 @@ export function SidebarTasks({
     const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
-    const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
 
     const meta = hasDraft ? (
       <span {...stylex.props(styles.navMeta, styles.sessionMeta, styles.navDraftMeta, menuOpen && styles.sessionMetaHidden)}>{t("nav.draft")}</span>
@@ -186,7 +185,7 @@ export function SidebarTasks({
         data-unread={session?.unread || undefined}
         data-current={current || undefined}
       >
-        <Tooltip content={tipText} side="right" delay={300} disabled={!interactive || menuOpen || !tipText}>
+        <Tooltip content={says} side="right" delay={300} disabled={!interactive || menuOpen}>
           <button
             type="button"
             data-shot="nav-task"
@@ -255,9 +254,7 @@ export function SidebarTasks({
                 <Icon icon={open ? IconFolderOpen : IconFolder1} className={stylex.props(styles.folderIcon).className} />
               </WithDot>
             </span>
-            <span {...stylex.props(styles.folderTitle)} title={title}>
-              {title}
-            </span>
+            <span {...stylex.props(styles.folderTitle)}>{title}</span>
           </button>
           {/* An open folder shows its tasks; a folded one their count and the most urgent mark among them (a dot on its icon). */}
           {!open && rows.length > 0 && (

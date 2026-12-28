@@ -91,6 +91,8 @@ How its colors are set, after Radix Colors and Tailwind:
 
 So a color that is black or white at some strength is written from `--gooko-tone`, not as `rgba(0, 0, 0, …)`.
 
+The selected row of the sidebar is lighter while another window has the focus (`select-behind`), as in the Finder.
+
 **Neutral by default, on both clients.** A screen where nothing has stopped has no color in it but its links:
 unread is ink, and a list of rows shows one color at most, amber.
 Black, white and gray carry the order: ink for what is read first and for what can be pressed, muted for the rest.
@@ -276,6 +278,10 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   does it lie over the picture.
 - A day is picked with `DateField` (a field) or `DatePicker` (any button), a time of day with `ClockField`; in a menu the
   `Calendar` stands in the menu itself. Biome refuses the browser's own date and time fields: their popup cannot be styled.
+- A text its styles cut with "…" shows whole under a resting pointer, and one that is not cut shows nothing: `FullText`,
+  once per window, finds it by itself. So no `title` that repeats the text; a `title` or a `Tooltip` is for what the text
+  does not say, and then `FullText` keeps out of its way.
+- A file or picture in a chat can be dragged out to the Finder or another app (`fileDragProps`), as its menu's Download would give it.
 - How a group of settings works, where its rows cannot say it, is an `InfoTip` beside the heading: a few lines on hover, on
   a click or from the keyboard. What one needs in order to choose stays in the open, as the row's hint.
 - Controls side by side are one height, and one size is one height: buttons, fields, selects and segmented controls are

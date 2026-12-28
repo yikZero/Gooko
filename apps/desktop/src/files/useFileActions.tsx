@@ -2,7 +2,6 @@
 // file itself; with the server on another machine it gets a copy, kept in a temporary folder.
 import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
-import { toast } from "@/components/ui/Toaster";
 import { IconApps, IconArrowInbox, IconFinder, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
 import { extensionOf } from "../../../../src/shared/file-preview.ts";
 import blockedOpenExts from "../../electron/blocked-open-exts.json";
@@ -11,9 +10,10 @@ import type { FileTarget } from "../../electron/ipc-contract.ts";
 import safePreviewExts from "../../electron/safe-preview-exts.json";
 import type { GookoClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
+import { fileDragProps } from "./fileDrag.ts";
 import { type FileMenuFacts, type FileMenuRow, type FileOpenRow, fileMenuRows, fileOpenRows } from "./fileMenu.ts";
 import { copyImageToClipboard, type FileSource, kindOf, sourceUrls } from "./fileSource.ts";
-import { transfer } from "./transfers.ts";
+import { transfer, tried } from "./transfers.ts";
 
 const BLOCKED_OPEN_EXTS = new Set(blockedOpenExts);
 const SAFE_PREVIEW_EXTS = new Set(safePreviewExts);
@@ -81,20 +81,9 @@ async function perform(action: FileAction, client: GookoClient, source: FileSour
   }
 }
 
-/** Runs it and says how it went; `quiet` when what was clicked shows a success itself. */
-async function tried(action: () => Promise<string | boolean>, failed: string, quiet = false): Promise<boolean> {
-  try {
-    const done = await action();
-    if (done === false) toast.error(failed);
-    else if (typeof done === "string" && !quiet) toast.success(done);
-    return done !== false;
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err));
-    return false;
-  }
-}
-
 export interface FileActions {
+  /** Props for the element that stands for the file, to drag it out of the window. */
+  readonly drag: ReturnType<typeof fileDragProps>;
   /** Builds the menu: called when one opens, as a conversation holds many files and few of their menus are opened. */
   readonly items: () => MenuItem[];
   /** Only the ways to open it outside Gooko, for a view with buttons for the rest. */
@@ -173,6 +162,7 @@ export function useFileActions(
     if (open) refreshApps(client);
   };
   return {
+    drag: fileDragProps(client, source, isDir),
     items: () => fileMenuRows(facts()).map(itemOf),
     openItems,
     moreItems,

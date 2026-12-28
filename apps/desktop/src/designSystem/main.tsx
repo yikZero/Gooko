@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { createRoot } from "react-dom/client";
 import "../index.css";
+import { FullText } from "@/components/ui/FullText";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Toaster } from "@/components/ui/Toaster";
 import { TooltipProvider } from "@/components/ui/Tooltip";
@@ -94,5 +95,6 @@ createRoot(document.getElementById("root")!).render(
   <TooltipProvider>
     <DesignSystem />
     <Toaster />
+    <FullText />
   </TooltipProvider>,
 );

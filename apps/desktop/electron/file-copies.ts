@@ -1,6 +1,6 @@
-// Copies of the server's files on this Mac: what "Open with" and Quick Look are given when the server is on another
-// machine, and downloads. The bytes go from the connection to the disk, never through the window, so a file of any size
-// takes no memory; the window hears how far it is and can stop it.
+// Copies of the server's files on this Mac: what "Open with", Quick Look and a drag out of the window are given when the
+// server is on another machine, and downloads. The bytes go from the connection to the disk, never through the window, so
+// a file of any size takes no memory; the window hears how far it is and can stop it.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,7 +12,7 @@ import type { App, BrowserWindow, Dialog } from "electron";
 import { answeredError } from "../../../src/shared/error-codes.ts";
 import { baseMediaType, fileNameFor } from "../../../src/shared/file-preview.ts";
 import type { FileFetch } from "./file-proxy.ts";
-import type { FileProgress } from "./ipc-contract.ts";
+import type { FileProgress, RemoteFileTarget } from "./ipc-contract.ts";
 import { say } from "./main-text.ts";
 import { transferError } from "./pinned-https.ts";
 
@@ -80,6 +80,50 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
     throw new Error(reason);
   }
 
+  /** Writes the answer to the private file `place` names among the copies, older ones making room; undefined when it is too large to keep. */
+  async function keep(
+    response: Response,
+    {
+      job,
+      signal,
+      onProgress,
+      onWritten,
+    }: { job: string; signal: AbortSignal; onProgress: (progress: FileProgress) => void; onWritten?: (file: string) => Promise<void> },
+    place: (dir: string) => string | Promise<string>,
+  ): Promise<string | undefined> {
+    const total = sizeOf(response);
+    if ((total ?? 0) > MAX_COPIES_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      return undefined;
+    }
+    const dir = copiesDir();
+    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+    await pruneCopies(dir, total ?? 0);
+    const file = await place(dir);
+    await writeBody(response, file, { signal, maxBytes: MAX_COPIES_BYTES, onWritten, onProgress: (received) => onProgress({ job, received, total }) });
+    return file;
+  }
+
+  /** A copy under the file's own name, in a folder of its own: two files may have one name. */
+  async function namedCopy(
+    { name, urls, job }: RemoteFileTarget,
+    signal: AbortSignal,
+    onProgress: (progress: FileProgress) => void,
+  ): Promise<string | undefined> {
+    const response = await open(urls, signal);
+    const fullName = shortened(plainName(fileNameFor(name, baseMediaType(response.headers.get("content-type") ?? undefined))));
+    let folder: string | undefined;
+    try {
+      return await keep(response, { job, signal, onProgress, onWritten: markDownloaded }, async (dir) => {
+        folder = await fs.promises.mkdtemp(path.join(dir, `${Date.now().toString(36)}-`));
+        return path.join(folder, fullName);
+      });
+    } catch (error) {
+      if (folder) await fs.promises.rm(folder, { recursive: true, force: true });
+      throw error;
+    }
+  }
+
   return {
     /**
      * Copies the file to a private temporary one and returns its path; undefined when it was stopped, is too large to
@@ -96,21 +140,32 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
         const response = await open(wanted.urls, signal);
         const name = path.basename(fileNameFor(wanted.name, baseMediaType(response.headers.get("content-type") ?? undefined)));
         const safeName = safeCopyName(name);
-        const size = sizeOf(response);
-        if (!allowed(safeName) || size === 0 || (size ?? 0) > MAX_COPIES_BYTES) {
+        if (!allowed(safeName) || sizeOf(response) === 0) {
           await response.body?.cancel().catch(() => undefined);
           return undefined;
         }
-        const dir = copiesDir();
-        await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-        await pruneCopies(dir, size ?? 0);
-        const file = path.join(dir, `${Date.now().toString(36)}-${safeName}`);
-        await writeBody(response, file, {
-          signal,
-          maxBytes: MAX_COPIES_BYTES,
-          onProgress: (received) => onProgress({ job: wanted.job, received, total: size }),
-        });
-        return { file, name };
+        const file = await keep(response, { job: wanted.job, signal, onProgress }, (dir) => path.join(dir, `${Date.now().toString(36)}-${safeName}`));
+        return file ? { file, name } : undefined;
+      });
+    },
+
+    /**
+     * Gives the file to `start`, which begins a drag of it: `own` when it is on this Mac, else a private copy under the
+     * file's own name, since that is the name it lands with. False when there is none; undefined when it was stopped.
+     */
+    async drag(
+      raw: unknown,
+      own: string | undefined,
+      onProgress: (progress: FileProgress) => void,
+      start: (file: string, signal: AbortSignal) => Promise<void>,
+    ): Promise<boolean | undefined> {
+      const wanted = remoteFile(raw);
+      if (!wanted) return false;
+      return await asJob(wanted.job, async (signal) => {
+        const file = own ?? (await namedCopy(wanted, signal, onProgress));
+        if (!file) return false;
+        await start(file, signal);
+        return true;
       });
     },
 
@@ -188,9 +243,13 @@ const plainName = (name: string) =>
     .trim() || "file";
 
 function safeCopyName(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9._\u4e00-\u9fff-]/g, "_") || "file";
-  const ext = path.extname(cleaned).toLowerCase();
-  const stem = cleaned.slice(0, cleaned.length - ext.length).slice(0, Math.max(1, 120 - ext.length)) || "preview";
+  return shortened(name.replace(/[^a-zA-Z0-9._\u4e00-\u9fff-]/g, "_") || "file");
+}
+
+/** At most 120 characters, its extension whole and in small letters. */
+function shortened(name: string): string {
+  const ext = path.extname(name).toLowerCase();
+  const stem = name.slice(0, name.length - ext.length).slice(0, Math.max(1, 120 - ext.length)) || "preview";
   return `${stem}${ext}`;
 }
 
@@ -255,13 +314,21 @@ async function pruneCopies(dir: string, incoming: number): Promise<void> {
   for (const name of await fs.promises.readdir(dir)) {
     const full = path.join(dir, name);
     const stat = await fs.promises.stat(full).catch(() => undefined);
-    if (stat) entries.push({ full, mtimeMs: stat.mtimeMs, size: stat.size });
+    if (stat) entries.push({ full, mtimeMs: stat.mtimeMs, size: stat.isDirectory() ? await sizeWithin(full) : stat.size });
   }
   entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const cutoff = Date.now() - COPY_AGE_MS;
   let total = incoming;
   for (const [i, entry] of entries.entries()) {
     total += entry.size;
-    if (i >= MAX_COPIES - 1 || entry.mtimeMs < cutoff || total > MAX_COPIES_BYTES) await fs.promises.rm(entry.full, { force: true }).catch(() => undefined);
+    if (i >= MAX_COPIES - 1 || entry.mtimeMs < cutoff || total > MAX_COPIES_BYTES)
+      await fs.promises.rm(entry.full, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/** The bytes of the files right in a folder: a copy to drag out has one of its own. */
+async function sizeWithin(folder: string): Promise<number> {
+  const names = await fs.promises.readdir(folder).catch(() => []);
+  const sizes = await Promise.all(names.map(async (name) => (await fs.promises.stat(path.join(folder, name)).catch(() => undefined))?.size ?? 0));
+  return sizes.reduce((sum, size) => sum + size, 0);
 }

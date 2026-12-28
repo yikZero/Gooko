@@ -55,7 +55,7 @@ export function CodeHead({ language, filename, folder, children }: { language?: 
       <span {...stylex.props(styles.slot)}>
         <LanguageMark mark={codeLanguage(language, filename).mark} />
       </span>
-      <span {...stylex.props(styles.title)} title={folder ? `${folder}/${title}` : title}>
+      <span {...stylex.props(styles.title)} data-full-text={folder ? `${folder}/${title}` : undefined}>
         <span {...stylex.props(styles.name)}>{title}</span>
         {folder && <span {...stylex.props(styles.folder)}>{folder}</span>}
       </span>

@@ -30,7 +30,8 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **I1 Blobs are immutable; Pi gets its own copy.** A blob is always `0400` with no extension. A file handed to Pi is
   cloned by `materializeAttachmentForPi` into `~/.gooko/sessions/<convId>/attachments/` and set to `0600`. In
   `apps/desktop/electron/os-bridge.ts`, `gooko:openLocalPath`, `gooko:openInApp`, `gooko:openFileInApp`,
-  `gooko:quickLook` and `gooko:revealInFinder` refuse any path inside `~/.gooko/files/` (`isInsideGookoFilesCas`, checked on the resolved path and the real path).
+  `gooko:quickLook` and `gooko:revealInFinder` refuse any path inside `~/.gooko/files/` (`isInsideGookoFilesCas`, checked on the resolved path and the real path);
+  `gooko:dragFile` gives a copy of such a file instead.
 - **I2 Magic bytes decide the type; sizes are capped.** The client's `Content-Type` and the extension are hints only
   (`sniffMimeFromBytes`). Caps in `src/files/types.ts`: `MAX_UPLOAD_BYTES` 500 MiB for any attachment and
   `MAX_MESSAGE_FILES` 12 per message; `MAX_AVATAR_SOURCE_BYTES` 30 MiB (`AVATAR_MAX_PX = 512`);
@@ -71,7 +72,9 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   `gooko:openFileInApp` ("Open with") and `gooko:quickLook` take a path only when the server is on this Mac, else the
   file's `gooko-file://` addresses: `apps/desktop/electron/file-copies.ts` fetches a `0600` copy (I9). They skip the blocked extensions and the execute bit because nothing is run: the
   app comes from the table in `apps/desktop/electron/file-apps.ts` and must read that kind of file, so a script reaches
-  an editor and never Terminal. Do not add a terminal or a script runner to that table. On iOS, `FileCache`
+  an editor and never Terminal. Do not add a terminal or a script runner to that table.
+  `gooko:dragFile` gives any kind of file to where the person drops it, as a download does: this Mac's own file itself when
+  the server runs here (macOS copies it, and never moves it), else a copy in a folder of its own, marked like a download. On iOS, `FileCache`
   keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 40 MiB in memory, and opens a file through a hard link at
   `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 12
   million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).
@@ -118,6 +121,6 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - `pnpm verify`: `test/files-core.test.ts`, `test/files-http.test.ts`, `test/files-markdown-rewrite.test.ts`,
   `test/files-projection.test.ts`, `test/heic.test.ts`, `test/video.test.ts`, `test/avatar-store.test.ts`;
   pinned HTTPS and the desktop disk cache in `test/transport-perf.test.ts`; the "Open in" apps in
-  `test/desktop-open-in.test.ts`; the file menu, "Open with" and Quick Look in `test/desktop-file-actions.test.ts`; tall
+  `test/desktop-open-in.test.ts`; the file menu, "Open with", Quick Look and a drag out of the window in `test/desktop-file-actions.test.ts`; tall
   thumbnails in `test/file-thumbs.test.ts`; preview kinds, tables and encodings in `test/desktop-file-preview.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/FileCacheAndURITests.swift`, `apps/ios/GookoTests/FilePreviewTests.swift`.

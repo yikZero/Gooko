@@ -21,6 +21,7 @@ import {
 import { FilePreviewHost } from "@/components/FilePreviewHost";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { FullText } from "@/components/ui/FullText";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Toaster, toast } from "@/components/ui/Toaster";
@@ -143,6 +144,7 @@ export function App() {
           </VersionGate>
         )}
         <Toaster />
+        <FullText />
       </TooltipProvider>
     </QueryClientProvider>
   );

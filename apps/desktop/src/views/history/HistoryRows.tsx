@@ -13,6 +13,7 @@ import { asLinkIconKind } from "../../../../../src/shared/link-icons.ts";
 import type { GookoClient } from "../../client.ts";
 import { HighlightedSnippet } from "../../components/HighlightedSnippet.tsx";
 import { FileMark, LinkBrandIcon } from "../../components/LinkBrandIcon.tsx";
+import { fileDragProps } from "../../files/fileDrag.ts";
 import type { FileSource } from "../../files/fileSource.ts";
 import { fileResolver, isVideoMime } from "../../files/resolver.ts";
 import { useFileActions } from "../../files/useFileActions.tsx";
@@ -114,7 +115,7 @@ export const FileRow = memo(function FileRow({ client, record, onGoTo }: { clien
   return (
     <ContextMenu aria-label={file.name} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
       <div {...stylex.props(rowHoverMarker, styles.row)}>
-        <button type="button" {...stylex.props(styles.main)} title={file.sourcePath ?? file.name} aria-busy={preview.busy} onClick={open}>
+        <button type="button" {...actions.drag} {...stylex.props(styles.main)} title={file.sourcePath} aria-busy={preview.busy} onClick={open}>
           <span {...stylex.props(styles.tile)} aria-hidden="true">
             {preview.busy ? <Spinner size={14} /> : <FileMark name={file.name} mediaType={file.mediaType} size={16} />}
           </span>
@@ -130,22 +131,26 @@ export const LinkRow = memo(function LinkRow({ record, onGoTo }: { record: Recor
   const kind = asLinkIconKind(record.iconKind);
   return (
     <div {...stylex.props(rowHoverMarker, styles.row)}>
-      <a {...stylex.props(styles.main)} href={record.url} target="_blank" rel="noreferrer noopener" title={record.url}>
-        <span {...stylex.props(styles.tile)} aria-hidden="true">
-          {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} />}
-        </span>
-        <ItemLines title={record.title} detail={record.host} at={record.timestampMs} />
-      </a>
+      <Tooltip content={record.url}>
+        <a {...stylex.props(styles.main)} href={record.url} target="_blank" rel="noreferrer noopener">
+          <span {...stylex.props(styles.tile)} aria-hidden="true">
+            {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} />}
+          </span>
+          <ItemLines title={record.title} detail={record.host} at={record.timestampMs} />
+        </a>
+      </Tooltip>
       <LocateButton seq={record.seq} onGoTo={onGoTo} />
     </div>
   );
 });
 
 export const MediaCell = memo(function MediaCell({
+  client,
   record,
   onOpen,
   onGoTo,
 }: {
+  client: GookoClient;
   record: RecordOf<"media">;
   onOpen: (record: RecordOf<"media">) => void;
   onGoTo: GoTo;
@@ -158,6 +163,7 @@ export const MediaCell = memo(function MediaCell({
     <div {...stylex.props(rowHoverMarker, styles.cell)}>
       <button
         type="button"
+        {...fileDragProps(client, sourceOf(file))}
         {...stylex.props(styles.cellOpen)}
         data-history-file={`file:${file.id}`}
         aria-label={t(video ? "media.playVideoNamed" : "media.zoom", { name: file.name })}

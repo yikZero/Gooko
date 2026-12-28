@@ -81,7 +81,7 @@ export function AssistantMemory({
               <CardRow as="li" flush key={file.path}>
                 <CardRow xstyle={styles.fileRow} onClick={() => setReading({ file, open: true })}>
                   <Icon icon={IconFileText} size={16} className={sx(styles.fileIcon)} />
-                  <span dir="auto" title={file.title} {...stylex.props(styles.fileTitle)}>
+                  <span dir="auto" {...stylex.props(styles.fileTitle)}>
                     {file.title}
                   </span>
                   <Icon icon={IconChevronRightMedium} size={12} className={sx(styles.rowArrow)} />

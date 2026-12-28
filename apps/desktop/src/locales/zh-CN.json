@@ -540,6 +540,7 @@
   "media.defaultApp": "默认应用",
   "media.revealInFinder": "在访达中显示",
   "media.openInAppFailed": "无法打开文件",
+  "media.dragFailed": "无法获取文件",
   "media.preview": "预览",
   "media.openWith": "打开方式",
   "media.viewSource": "源码",

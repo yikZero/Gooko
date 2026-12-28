@@ -189,9 +189,7 @@ export function FileTree({
                 {icon}
               </span>
             )}
-            <span {...stylex.props(styles.label)} title={node.label}>
-              {node.label}
-            </span>
+            <span {...stylex.props(styles.label)}>{node.label}</span>
             {node.meta != null && <span {...stylex.props(styles.meta)}>{node.meta}</span>}
           </div>
         );
