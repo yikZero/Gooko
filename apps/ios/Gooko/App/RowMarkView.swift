@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The one mark at the end of a row: a dot for what asks for the person (`AlertTone`), a spinner for work under way. As
+/// The one mark of a row, before a task's title or at the end of any other: a dot for what asks for the person (`AlertTone`), a spinner for work under way. As
 /// wide for each, so marks down a list stand in one column. Drawn only: its row says it in words (`accessibilityValue`).
 struct RowMarkView: View {
     nonisolated static let width: CGFloat = 12

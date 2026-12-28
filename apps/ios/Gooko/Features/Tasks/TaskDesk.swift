@@ -145,25 +145,27 @@ struct TaskRows: View {
     let desk: TaskDesk
     /// Where a row is filed (a project, an assistant), which it says when there is nothing else to say of it.
     var filed: (TaskInfo) -> String? = { _ in nil }
-    var marked = true
     /// What the heading over them says already, and no row again.
     var heading: TaskWord?
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
+        let prTones = appState.conversations.reduce(into: [String: PrTone]()) { $0[$1.id] = $1.pr?.tone }
         ForEach(tasks) { task in
             NavigationLink(value: HomeRoute.conversation(task.id, title: task.title)) {
                 // How long it has waited moves on by itself.
                 if task.row?.since != nil {
-                    TimelineView(.everyMinute) { context in row(task, now: max(context.date, Date())) }
+                    TimelineView(.everyMinute) { context in
+                        row(task, pr: prTones[task.id], now: max(context.date, Date()))
+                    }
                 } else {
-                    row(task)
+                    row(task, pr: prTones[task.id])
                 }
             }
             .dimmed(whileWaiting: task.id, on: desk)
             // What its mark says, or where it stands, is said: a mark is only drawn.
             .accessibilityValue(spoken(task))
-            .gookoListRow()
+            .gookoLinedRow()
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected { finishButton(task, felt: true).tint(.gray) }
@@ -179,21 +181,22 @@ struct TaskRows: View {
                     Button {
                         desk.askName(task.id, now: task.title)
                     } label: {
-                        Label(L10n.t("tasks.rename"), systemImage: "pencil")
+                        Label(L10n.t("tasks.rename"), icon: .pencil)
                     }
                 }
             }
         }
     }
 
-    private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
+    private func row(_ task: TaskInfo, pr: PrTone?, now: Date = Date()) -> some View {
         let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
-        return TaskRow(task: task, line: line.isEmpty ? filed(task) ?? "" : line, marked: marked)
+        return TaskRow(
+            task: task, line: line.isEmpty ? filed(task) ?? "" : line, pr: pr)
     }
 
     private func spoken(_ task: TaskInfo) -> String {
         let listName = appState.taskListName(task.list)
-        return (marked ? TaskText.markWord(task, listName: listName) : nil) ?? TaskText.word(task, listName: listName)
+        return TaskText.markWord(task, listName: listName) ?? TaskText.word(task, listName: listName)
     }
 
     /// `felt`: a swipe answers with a tap of its own.
@@ -203,8 +206,8 @@ struct TaskRows: View {
             if task.isDone { desk.act(appState, .tasksReopen, task.id) } else { desk.done(appState, task.id) }
         } label: {
             task.isDone
-                ? Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
-                : Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
+                ? Label(L10n.t("tasks.reopen"), icon: .arrowUndoUp)
+                : Label(L10n.t("tasks.markDone"), icon: .checkmark1)
         }
     }
 
@@ -228,13 +231,13 @@ struct TaskParkButton: View {
                 if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                 desk.act(appState, .tasksUnpark, task.id)
             } label: {
-                Label(L10n.t("tasks.unpark"), systemImage: "eye")
+                Label(L10n.t("tasks.unpark"), icon: .eyeOpen)
             }
         } else if !task.isDone && task.attention != .blocked {
             Button {
                 desk.toPark = task
             } label: {
-                Label(L10n.t("tasks.park"), systemImage: "clock")
+                Label(L10n.t("tasks.park"), icon: .clock)
             }
         }
     }

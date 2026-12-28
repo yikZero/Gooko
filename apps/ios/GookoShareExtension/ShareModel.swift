@@ -47,7 +47,7 @@ final class ShareModel {
         loading = Task {
             let loaded = await ShareLoader.load(items, into: parcel)
             unreadable = loaded.unreadable
-            if loaded.isEmpty { phase = .failed }
+            if loaded.isEmpty, !Task.isCancelled { phase = .failed }
             return loaded.isEmpty ? nil : loaded
         }
         if let suggested, let assistant = assistants.first(where: { $0.id == suggested }) { choose(assistant) }

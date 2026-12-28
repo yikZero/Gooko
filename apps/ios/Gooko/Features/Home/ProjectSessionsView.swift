@@ -6,7 +6,6 @@ struct ProjectSessionsView: View {
     @Bindable var appState: AppState
     let projectId: String
 
-    @Environment(\.openNewTask) private var openNewTask
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var desk = TaskDesk()
     @State private var showParked = false
@@ -39,18 +38,18 @@ struct ProjectSessionsView: View {
                             withAnimation(.snappy(duration: 0.22)) { showParked.toggle() }
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: GookoList.markGap) {
+                            ListRowIcon(icon: .clock)
                             Text(L10n.plural("home.project.parked", count: item.parked.count))
-                                .font(GookoFont.secondary)
+                                .font(GookoFont.row)
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 4)
-                            Image(systemName: showParked ? "chevron.down" : "chevron.right")
+                            Image(icon: showParked ? .chevronDownMedium : .chevronRightMedium)
                                 .font(GookoFont.badgeSemibold)
                                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                                .accessibilityHidden(true)
                         }
                     }
-                    .gookoListRow()
+                    .gookoLinedRow()
                     if showParked {
                         TaskRows(
                             tasks: item.parked, appState: appState, desk: desk, filed: filed)
@@ -62,30 +61,24 @@ struct ProjectSessionsView: View {
         .gookoList()
         .overlay {
             if item.count == 0 {
-                ContentUnavailableView(L10n.t("home.project.empty"), systemImage: "folder")
+                ContentUnavailableView(L10n.t("home.project.empty"), icon: .folder1)
             }
         }
         .refreshable { await appState.refresh() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !item.unreadTaskIds.isEmpty {
+            if !item.unreadTaskIds.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         appState.markAllRead(conversations: item.unreadTaskIds)
                     } label: {
-                        Image(systemName: "text.badge.checkmark")
+                        Image(icon: .checklist)
                     }
                     .disabled(appState.connectionStatus != .connected)
                     .accessibilityLabel(L10n.t("home.markAllRead"))
                 }
-                Button {
-                    openNewTask(NewTaskSeed(project: project?.id))
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(L10n.t("tasks.new"))
             }
         }
         .taskDesk(desk, appState: appState)

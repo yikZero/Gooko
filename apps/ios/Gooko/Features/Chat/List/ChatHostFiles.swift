@@ -64,11 +64,11 @@ extension ChatHistoryController {
             children: [
                 UIAction(
                     title: L10n.t("search.openInBrowser"),
-                    image: UIImage(systemName: "safari")
+                    image: UIImage(icon: .compassRound)
                 ) { [weak self] _ in self?.openLink(link, rowId: rowId) },
                 UIAction(
                     title: L10n.t("search.copyLink"),
-                    image: UIImage(systemName: "link")
+                    image: UIImage(icon: .chainLink1)
                 ) { [weak self] _ in
                     UIPasteboard.general.string = link.absoluteString
                     self?.notifyCopied()
@@ -78,7 +78,7 @@ extension ChatHistoryController {
 
     private func taskMenu(_ id: String) -> UIMenu {
         let open = UIAction(
-            title: L10n.t("chat.result.openSession"), image: UIImage(systemName: "bubble.left")
+            title: L10n.t("chat.result.openSession"), image: UIImage(icon: .bubble2)
         ) { [weak self] _ in self?.openConversation(id) }
         let title = appState.tasks.first { $0.id == id }?.title ?? ""
         return UIMenu(title: title, options: .displayInline, children: [open])
@@ -86,7 +86,7 @@ extension ChatHistoryController {
 
     /// For a link that leads nowhere (yet): its text can still be copied.
     private func copyMenu(_ text: String) -> UIMenu {
-        let copy = UIAction(title: L10n.t("common.copy"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: L10n.t("common.copy"), image: UIImage(icon: .squareBehindSquare1)) { [weak self] _ in
             UIPasteboard.general.string = text
             self?.notifyCopied()
         }

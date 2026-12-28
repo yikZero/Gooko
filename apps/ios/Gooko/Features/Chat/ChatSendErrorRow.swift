@@ -9,10 +9,10 @@ struct ChatSendErrorRow: View {
 
     var body: some View {
         ComposerNotice(
-            systemImage: "exclamationmark.circle.fill", text: message, onClose: onDismiss,
+            icon: .exclamationCircleFill, text: message, onClose: onDismiss,
             actions: {
                 if let onRetry {
-                    PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise", action: onRetry)
+                    PillButton(title: L10n.t("common.retry"), icon: .arrowRotateClockwise, action: onRetry)
                 }
             })
     }

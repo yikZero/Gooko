@@ -8,6 +8,7 @@ import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
 import type { NotificationReply, QuestionAttentionPayload } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
+import { plainPreview } from "../shared/plain-preview.ts";
 import type { Store } from "../store.ts";
 import type { PushNotificationKind } from "./crypto.ts";
 import type { PushNotifyEvent, TimeSensitiveSource } from "./routing.ts";
@@ -31,6 +32,7 @@ export type NoticeTurn = "running" | { readonly actors: readonly { readonly kind
 
 /** What a trigger knows: the words, and what they are about. */
 export interface NoticeWords {
+  /** As it was written, Markdown and all: `pushEvent` makes the line a notification shows of it. */
   readonly body: string;
   readonly kind: PushNotificationKind;
   /** Instead of the conversation's own title (a routine's name, a task's title). */
@@ -94,7 +96,7 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
     conversationKind: kind,
     senderId,
     title,
-    body: words.body,
+    body: plainPreview(words.body),
     kind: words.kind,
     ...(client?.deviceId ? { initiatorDeviceId: client.deviceId } : {}),
     ...(client?.platform ? { initiatorPlatform: client.platform } : {}),

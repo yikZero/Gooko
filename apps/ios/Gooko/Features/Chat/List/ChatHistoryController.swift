@@ -270,7 +270,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         if bottomBlur.frame != bottomFrame { bottomBlur.frame = bottomFrame }
         if topBlur.fadeLength != fade { topBlur.fadeLength = fade }
         if bottomBlur.fadeLength != fade { bottomBlur.fadeLength = fade }
-        let pillSize = floatingDatePill.sizeThatFits(CGSize(width: view.bounds.width - 32, height: 28))
+        let pillSize = floatingDatePill.sizeThatFits(
+            CGSize(width: view.bounds.width - 2 * ChatMetrics.sideInset, height: 28))
         floatingDatePill.bounds = CGRect(origin: .zero, size: pillSize)
         floatingDatePill.center = CGPoint(x: view.bounds.midX, y: insets.top + 8 + pillSize.height / 2)
     }
@@ -1100,7 +1101,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 if let found = rows[idx].timestampMs { ts = found; break }
             }
         }
-        guard let ts, let text = ChatFloatingDatePill.label(for: ts) else { return }
+        guard let ts else { return }
+        guard let text = ChatFloatingDatePill.label(for: ts) else { return floatingDatePill.hideNow() }
         floatingDatePill.show(text: text)
     }
 

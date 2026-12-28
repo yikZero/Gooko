@@ -228,20 +228,21 @@ public struct DecisionSheetView: View {
 
     private func approvalControls(for question: AskQuestion) -> some View {
         HStack(spacing: 10) {
-            approvalButton(L10n.t("decision.approve"), icon: "checkmark.circle", approves: true, question)
-            approvalButton(L10n.t("decision.decline"), icon: "xmark.circle", approves: false, question)
+            approvalButton(
+                L10n.t("decision.approve"), icon: .checkCircle2, chosen: .checkCircle2Fill, approves: true, question)
+            approvalButton(L10n.t("decision.decline"), icon: .circleX, chosen: .circleXFill, approves: false, question)
         }
     }
 
     private func approvalButton(
-        _ title: String, icon: String, approves: Bool, _ question: AskQuestion
+        _ title: String, icon: AppIcon, chosen: AppIcon, approves: Bool, _ question: AskQuestion
     ) -> some View {
         let isChosen = draft.approval(of: question) == approves
         return Button {
             draft.approve(approves, question)
             selectionTick += 1
         } label: {
-            Label(title, systemImage: isChosen ? "\(icon).fill" : icon)
+            Label(title, icon: isChosen ? chosen : icon)
                 .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
@@ -270,7 +271,7 @@ public struct DecisionSheetView: View {
                     selectionTick += 1
                 } label: {
                     HStack(alignment: .top, spacing: 11) {
-                        Image(systemName: selectionIcon(selected: isSelected, multi: question.multiSelect))
+                        Image(icon: selectionIcon(selected: isSelected, multi: question.multiSelect))
                             .font(GookoFont.body)
                             .foregroundStyle(isSelected ? .primary : .secondary)
                             .padding(.top, 2)
@@ -328,11 +329,11 @@ public struct DecisionSheetView: View {
         }
     }
 
-    private func selectionIcon(selected: Bool, multi: Bool) -> String {
+    private func selectionIcon(selected: Bool, multi: Bool) -> AppIcon {
         if multi {
-            return selected ? "checkmark.square.fill" : "square"
+            return selected ? .squareCheckFill : .formSquare
         }
-        return selected ? "largecircle.fill.circle" : "circle"
+        return selected ? .circleDot : .formCircle
     }
 
     private func skipCurrentQuestion() {

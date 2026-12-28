@@ -11,7 +11,6 @@ import { say } from "./main-text.ts";
 import type { NotificationAnswer } from "./notification-replies.ts";
 import type { WindowState } from "./window-state.ts";
 
-const PRESETS: ReadonlySet<string> = new Set(["gooko"]);
 const MAX_AVATAR_BYTES = 128 * 1024;
 const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 
@@ -31,12 +30,6 @@ interface AssistantLike {
   readonly conversationId?: unknown;
   readonly name?: unknown;
   readonly avatar?: unknown;
-}
-
-/** Where a notification's avatar comes from: a built-in preset, or a PNG the renderer drew under this key. */
-export interface AvatarDescriptor {
-  preset?: string;
-  cacheKey?: string;
 }
 
 /** An image an avatar store hands back (Electron's `NativeImage`; a test's stand-in). */
@@ -80,42 +73,29 @@ export function isLongTermAssistant(conversation: ConversationLike | null | unde
 }
 
 /**
- * How a notification finds an avatar (AvatarSpec): a preset main has a PNG of, or the key of the PNG the renderer
- * drew (`notificationAvatars.ts`) for any other; `fallback` when it has neither.
+ * The key of the PNG the renderer drew of a long-term assistant's avatar (`notificationAvatars.ts`): a chosen picture,
+ * else an assistant's initials. None for a person's own Gooko with its default picture: macOS puts the app's icon on
+ * every notification, and that is the same picture.
  */
-function avatarDescriptor(input: unknown, fallback: AvatarDescriptor): AvatarDescriptor {
-  const spec: { kind?: unknown; id?: unknown; fileId?: unknown } | null | undefined = input && typeof input === "object" ? input : undefined;
-  if (spec?.kind === "preset" && typeof spec.id === "string" && PRESETS.has(spec.id)) return { preset: spec.id };
-  if (spec?.kind === "image" && typeof spec.fileId === "string") return { ...fallback, cacheKey: `img:${fnv1aHex(spec.fileId)}` };
-  return fallback;
-}
-
-/** Resolves the display title and avatar lookup descriptor for a long-term assistant conversation. */
-export function describeAssistant(
-  conversation: ConversationLike,
-  assistants: readonly (AssistantLike | null | undefined)[],
-): { title: string; avatar: AvatarDescriptor } {
-  const list = Array.isArray(assistants) ? assistants : [];
-  if (conversation.kind === "assistant") {
-    const match = list.find((a) => a && a.conversationId === conversation.id);
-    const title = (typeof match?.name === "string" && match.name.trim()) || (typeof conversation.title === "string" && conversation.title.trim()) || "Gooko";
-    const seed = typeof match?.id === "string" && match.id ? match.id : conversation.id;
-    return { title, avatar: avatarDescriptor(match?.avatar, { cacheKey: `mono:${fnv1aHex(`${seed}\n${title}`)}` }) };
-  }
-  const title = (typeof conversation.title === "string" && conversation.title.trim()) || "Gooko";
-  return { title, avatar: avatarDescriptor(conversation.avatar, { preset: "gooko" }) };
+export function avatarKey(conversation: ConversationLike, assistants: readonly (AssistantLike | null | undefined)[]): string | undefined {
+  const match = conversation.kind === "assistant" && Array.isArray(assistants) ? assistants.find((a) => a?.conversationId === conversation.id) : undefined;
+  const avatar = conversation.kind === "assistant" ? match?.avatar : conversation.avatar;
+  const spec: { kind?: unknown; fileId?: unknown } | undefined = avatar && typeof avatar === "object" ? avatar : undefined;
+  if (spec?.kind === "image" && typeof spec.fileId === "string") return `img:${fnv1aHex(spec.fileId)}`;
+  if (conversation.kind !== "assistant") return undefined;
+  const title = (typeof match?.name === "string" && match.name.trim()) || (typeof conversation.title === "string" && conversation.title.trim()) || "Gooko";
+  const seed = typeof match?.id === "string" && match.id ? match.id : conversation.id;
+  return `mono:${fnv1aHex(`${seed}\n${title}`)}`;
 }
 
 /**
- * Loads built-in preset PNG avatars and caches the PNGs the renderer drew (pictures, monograms) on disk
+ * Caches the PNGs the renderer drew (pictures, monograms) on disk
  * so macOS notifications can display the exact assistant avatar even when the window is closed.
  */
 export function createAvatarStore<Image extends AvatarImage>({
-  presetDir,
   cacheDir,
   nativeImage,
 }: {
-  presetDir: string;
   cacheDir: string;
   nativeImage: { createFromBuffer(buffer: Buffer): Image };
 }) {
@@ -161,29 +141,12 @@ export function createAvatarStore<Image extends AvatarImage>({
     return true;
   };
 
-  /** Resolves a NativeImage for the given descriptor, trying cached custom PNG first and preset PNG second. */
-  const resolve = (descriptor: AvatarDescriptor | undefined): Image | undefined => {
-    if (!descriptor) return undefined;
-    if (descriptor.cacheKey) {
-      const hit = memory.get(descriptor.cacheKey);
-      if (hit) return hit;
-      const disk = loadPng(cacheFileFor(descriptor.cacheKey));
-      if (disk) {
-        memory.set(descriptor.cacheKey, disk);
-        return disk;
-      }
-    }
-    if (descriptor.preset && PRESETS.has(descriptor.preset)) {
-      const presetKey = `preset:${descriptor.preset}`;
-      const hit = memory.get(presetKey);
-      if (hit) return hit;
-      const loaded = loadPng(path.join(presetDir, `${descriptor.preset}.png`));
-      if (loaded) {
-        memory.set(presetKey, loaded);
-        return loaded;
-      }
-    }
-    return undefined;
+  /** The PNG kept under this key, if there is one. */
+  const resolve = (key: string | undefined): Image | undefined => {
+    if (!key) return undefined;
+    const image = memory.get(key) ?? loadPng(cacheFileFor(key));
+    if (image) memory.set(key, image);
+    return image;
   };
 
   return { saveDataUrl, resolve };
@@ -194,7 +157,6 @@ export function createNotificationController(deps: {
   app: Pick<App, "getPath" | "dock">;
   Notification: typeof ElectronNotification;
   nativeImage: { createFromBuffer(buffer: Buffer): NativeImage };
-  presetDir: string;
   isFocused: () => boolean;
   viewing?: () => string | undefined;
   onOpenConversation: (conversationId: string) => void;
@@ -208,7 +170,6 @@ export function createNotificationController(deps: {
   const getAvatarStore = () => {
     if (!avatarStore) {
       avatarStore = createAvatarStore({
-        presetDir: deps.presetDir,
         cacheDir: path.join(deps.app.getPath("userData"), "notification-avatars"),
         nativeImage: deps.nativeImage,
       });
@@ -263,7 +224,7 @@ export function createNotificationController(deps: {
     /**
      * Shows a notification the server sent. The window in front shows nothing (it may have come forward since the
      * server decided), except an emergency for a conversation other than the one on screen; the avatar is the
-     * conversation's, as the lists this app holds have it.
+     * conversation's, as the lists this app holds have it (`avatarKey`).
      */
     show(notification: DesktopNotification, lists: { conversations?: readonly ConversationLike[]; assistants?: readonly AssistantLike[] } = {}): void {
       if (!enabled || !deps.Notification.isSupported()) return;
@@ -271,8 +232,7 @@ export function createNotificationController(deps: {
       const urgent = notification.timeSensitive === true;
       if (deps.isFocused() && (!urgent || deps.viewing?.() === notification.conversationId)) return;
       const conversation = (lists.conversations ?? []).find((c) => c?.id === notification.conversationId);
-      const avatar = isLongTermAssistant(conversation) ? describeAssistant(conversation, lists.assistants ?? []).avatar : { preset: "gooko" };
-      const icon = getAvatarStore().resolve(avatar);
+      const icon = isLongTermAssistant(conversation) ? getAvatarStore().resolve(avatarKey(conversation, lists.assistants ?? [])) : undefined;
       const body = typeof notification.body === "string" ? notification.body : "";
       const reply = deps.onAnswer ? notification.reply : undefined;
       present(

@@ -131,7 +131,7 @@ export const LinkRow = memo(function LinkRow({ record, onGoTo }: { record: Recor
   const kind = asLinkIconKind(record.iconKind);
   return (
     <div {...stylex.props(rowHoverMarker, styles.row)}>
-      <Tooltip content={record.url}>
+      <Tooltip content={record.url} side="left" delay={300}>
         <a {...stylex.props(styles.main)} href={record.url} target="_blank" rel="noreferrer noopener">
           <span {...stylex.props(styles.tile)} aria-hidden="true">
             {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} />}

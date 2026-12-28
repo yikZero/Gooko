@@ -438,23 +438,24 @@ final class ChatPassthroughView: UIView {
 
 // MARK: - Node views
 
-/// SF Symbols rasterized once per name, size, weight and color: a tinted template image re-renders whenever its view
+/// Icons rasterized once per name, size, weight and color: a tinted template image re-renders whenever its view
 /// is configured, a plain bitmap does not.
 @MainActor
 enum ChatSymbols {
     private static var cache: [String: UIImage] = [:]
 
     static func image(
-        _ name: String, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor, traits: UITraitCollection
+        _ name: AppIcon, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor, traits: UITraitCollection
     ) -> UIImage? {
         let resolved = color.resolvedColor(with: traits)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
-        let key = "\(name)|\(size)|\(weight.rawValue)|\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255)),\(Int(a * 255))"
+        let rgba = "\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255)),\(Int(a * 255))"
+        let key = "\(name.rawValue)|\(size)|\(weight.rawValue)|\(rgba)"
         if let image = cache[key] { return image }
         guard
             let symbol = UIImage(
-                systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))?
+                icon: name, with: UIImage.SymbolConfiguration(pointSize: size, weight: weight))?
                 .withTintColor(resolved, renderingMode: .alwaysOriginal)
         else { return nil }
         let format = UIGraphicsImageRendererFormat()
@@ -877,7 +878,7 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
 final class ChatImageNodeView: UIView, ChatReleasable {
     private let imageView = UIImageView()
     private let placeholder = UIActivityIndicatorView(style: .medium)
-    private let failedIcon = UIImageView(image: UIImage(systemName: "photo.badge.exclamationmark"))
+    private let failedIcon = UIImageView(image: UIImage(icon: .imageAlert))
     private let videoBadge = ChatVideoBadge()
     private let longBadge = ChatLongImageBadge()
     private var node: ChatImageNode?

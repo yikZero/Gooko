@@ -74,7 +74,7 @@ extension ChatRowLayoutEngine.Builder {
         }
 
         if hasDetail {
-            let chevronName = open ? "chevron.down" : "chevron.right"
+            let chevronName: AppIcon = open ? .chevronDownMedium : .chevronRightMedium
             nodes.append(
                 .symbol(
                     CGRect(x: x + 4, y: y + (height - 12) / 2, width: 12, height: 12),
@@ -151,7 +151,7 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 .symbol(
                     CGRect(x: bodyX + labelW + 4, y: endY + (linkH - 11) / 2, width: 11, height: 11),
-                    name: "arrow.up.right", size: 9.5, weight: .medium, color: .tertiaryLabel))
+                    name: .arrowUpRight, size: 9.5, weight: .medium, color: .tertiaryLabel))
             nodes.append(
                 .tap(
                     CGRect(x: bodyX, y: endY - 4, width: min(bodyWidth, labelW + 24), height: linkH + 8),
@@ -195,7 +195,7 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 .symbol(
                     CGRect(x: rx, y: y + (headH - 11) / 2, width: 12, height: 12),
-                    name: "arrow.up.right", size: 10, weight: .medium, color: .tertiaryLabel))
+                    name: .arrowUpRight, size: 10, weight: .medium, color: .tertiaryLabel))
             rx -= 6
         }
         rx -= timeW

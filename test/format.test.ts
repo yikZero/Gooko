@@ -15,6 +15,18 @@ test("plainPreview unwraps markdown links, images, and inline formatting", () =>
     "查看 #12345 与 fix 和 预览图",
   );
   assert.equal(plainPreview("## 标题\n- 第一项 ~~旧~~"), "标题 第一项 旧");
+  // A path with spaces is written in `<…>`, and a title may follow the address.
+  assert.equal(plainPreview('![图](</Users/me/a b.png>) 见 [表](</Users/me/c d.xlsx>) 和 ![二](/a.png "标题")'), "图 见 表 和 二");
+});
+
+test("plainPreview unwraps a link to a path with spaces, and emphasis in single marks, but no glob or name", () => {
+  assert.equal(plainPreview("见 [报告](/Users/me/My Files/r.pdf)。"), "见 报告。");
+  assert.equal(plainPreview("This is *important* and _new_, ***both***"), "This is important and new, both");
+  for (const text of ["*.ts and *.js", "2 * 3 * 4", "a_b_c", "src/_old_/x"]) assert.equal(plainPreview(text), text);
+});
+
+test("plainPreview is bounded without halving an emoji, which the iPhone would not read", () => {
+  assert.ok(plainPreview(`${"a".repeat(4095)}😀`).isWellFormed());
 });
 
 test("plainPreview reads a table as its cells, not as pipes and dashes", () => {

@@ -44,15 +44,15 @@ enum GookoButton {
 struct ConfirmButton: View {
     let title: String
     /// Drawn in place of the title, which VoiceOver still reads.
-    var systemImage: String? = nil
+    var icon: AppIcon? = nil
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             Group {
-                if let systemImage {
-                    Image(systemName: systemImage)
+                if let icon {
+                    Image(icon: icon)
                 } else {
                     Text(title)
                 }
@@ -87,13 +87,30 @@ func gookoSectionHeader(_ title: String) -> some View {
         .textCase(nil)
 }
 
-/// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike with no
-/// line between them, and groups set apart by the space over their header.
+enum PageMetrics {
+    /// From the sides of the screen to what is on a page: lists, a chat's messages, its composer.
+    nonisolated static let margin: CGFloat = 20
+    /// Of the sheets with settings and details. In the dark the system's own is a step lighter, and a whole page of it gray.
+    static let sheetGround = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.086, green: 0.086, blue: 0.094, alpha: 1)  // #161618
+            : .secondarySystemGroupedBackground
+    }
+}
+
+/// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike, and
+/// groups set apart by the space over their header. Tasks and projects stand behind a mark or an icon, all in one column,
+/// with a hairline under each from where its words begin (`gookoLinedRow`).
 enum GookoList {
     static let rowPadding: CGFloat = 9
     static let rowMinHeight: CGFloat = 46
+    /// The column of marks and icons, and the space to the words behind it.
+    static let markWidth: CGFloat = 24
+    static let markGap: CGFloat = 12
+    /// Above and below the words of a row with a line under it.
+    static let linedPadding: CGFloat = 13
     /// The system adds 22 of its own over a header.
-    static let headerInsets = EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16)
+    static let headerInsets = EdgeInsets(top: 6, leading: PageMetrics.margin, bottom: 2, trailing: PageMetrics.margin)
 }
 
 extension View {
@@ -110,9 +127,33 @@ extension View {
         frame(minHeight: GookoList.rowMinHeight - 2 * GookoList.rowPadding)
             .navigationLinkIndicatorVisibility(.hidden)
             .listRowInsets(
-                EdgeInsets(top: GookoList.rowPadding, leading: 16, bottom: GookoList.rowPadding, trailing: 16)
+                EdgeInsets(
+                    top: GookoList.rowPadding, leading: PageMetrics.margin, bottom: GookoList.rowPadding,
+                    trailing: PageMetrics.margin)
             )
             .listRowSeparator(.hidden)
+    }
+
+    /// A section with a header: the first of a list goes without the space the system keeps over a header, or it would
+    /// stand further under the bar than a row does.
+    func gookoListSection(isFirst: Bool) -> some View {
+        listSectionSeparator(.hidden)
+            .listSectionMargins(.top, isFirst ? 0 : nil)
+    }
+
+    /// A row of tasks or projects: what stands for it in the column of marks, its words, a hairline from where they begin.
+    func gookoLinedRow() -> some View {
+        navigationLinkIndicatorVisibility(.hidden)
+            .listRowInsets(
+                EdgeInsets(
+                    top: GookoList.linedPadding, leading: PageMetrics.margin, bottom: GookoList.linedPadding,
+                    trailing: PageMetrics.margin)
+            )
+            .alignmentGuide(.listRowSeparatorLeading) { _ in GookoList.markWidth + GookoList.markGap }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
+            .listRowSeparator(.hidden, edges: .top)
+            .listRowSeparator(.visible, edges: .bottom)
+            .listRowSeparatorTint(Color(uiColor: .separator).opacity(0.5))
     }
 }
 
@@ -131,6 +172,7 @@ struct GookoForm<Content: View>: View {
             Group { content }
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
+                .listRowBackground(RowGround())
         }
         .listStyle(.grouped)
         .listSectionSpacing(20)
@@ -138,6 +180,35 @@ struct GookoForm<Content: View>: View {
         .contentMargins(.top, 8, for: .scrollContent)
         // The rows' own ground, so none of them stands out as a card.
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background(Color(uiColor: PageMetrics.sheetGround))
+    }
+}
+
+/// The ground of a row in a sheet. A row with a color of its own no longer shows a press, so this does.
+private struct RowGround: UIViewRepresentable {
+    func makeUIView(context: Context) -> Ground { Ground() }
+
+    func updateUIView(_ view: Ground, context: Context) {}
+
+    final class Ground: UIView {
+        private var watch: [NSKeyValueObservation] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watch = []
+            backgroundColor = PageMetrics.sheetGround
+            var above = superview
+            while let view = above, !(view is UICollectionViewCell) { above = view.superview }
+            guard window != nil, let cell = above as? UICollectionViewCell else { return }
+            let show: @Sendable (UICollectionViewCell, Any) -> Void = { [weak self] cell, _ in
+                MainActor.assumeIsolated {
+                    let isPressed = cell.isHighlighted || cell.isSelected
+                    self?.backgroundColor = isPressed ? .systemFill : PageMetrics.sheetGround
+                }
+            }
+            watch = [
+                cell.observe(\.isHighlighted, changeHandler: show), cell.observe(\.isSelected, changeHandler: show),
+            ]
+        }
     }
 }

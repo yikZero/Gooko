@@ -540,7 +540,7 @@ extension ChatRowLayoutEngine.Builder {
 
     /// One line: optional icon (or spinner), title, optional preview, inline chevron. The whole row toggles `key`.
     mutating func disclosureHeader(
-        key: String, icon: String?, title: String, preview: String?, open: Bool, spin: Bool = false,
+        key: String, icon: AppIcon?, title: String, preview: String?, open: Bool, spin: Bool = false,
         dotColor: UIColor? = nil
     ) {
         let font = palette.typography.footnoteMedium
@@ -579,7 +579,7 @@ extension ChatRowLayoutEngine.Builder {
                 x = frame.maxX + 4
             }
         }
-        let chevronName = open ? "chevron.down" : "chevron.right"
+        let chevronName: AppIcon = open ? .chevronDownMedium : .chevronRightMedium
         nodes.append(
             .symbol(
                 CGRect(x: x, y: y + (height - 12) / 2, width: 12, height: 12), name: chevronName, size: 9.5,
@@ -609,7 +609,7 @@ extension ChatRowLayoutEngine.Builder {
         out.append(
             .symbol(
                 CGRect(x: chevronX, y: origin.y + (height - 12) / 2, width: 12, height: 12),
-                name: expanded ? "chevron.down" : "chevron.right", size: 9.5, weight: .medium,
+                name: expanded ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
                 color: .tertiaryLabel))
     }
 

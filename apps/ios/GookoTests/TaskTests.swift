@@ -88,6 +88,13 @@ struct TaskTests {
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked, updatedAt: 9)]).map(\.id) == ["b", "a"])
     }
 
+    @Test("Many new replies are cut to the first few, never for the sake of one")
+    func firstNews() {
+        let news = (1...5).map { task("n\($0)", .news) }
+        #expect(TaskInbox.firstNews(news).map(\.id) == ["n1", "n2", "n3"])
+        #expect(TaskInbox.firstNews(Array(news.prefix(4))).count == 4)
+    }
+
     @Test("The list keeps what runs, what is set aside and what is done out of For you; done is off the map")
     func homeGroups() {
         let tasks = [

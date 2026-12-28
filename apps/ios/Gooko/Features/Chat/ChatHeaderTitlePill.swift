@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// An assistant's chat in the bar: its picture in line with the buttons, its name under it, the picture's edge on the
-/// name's. The name hangs out of the bar, and `Overhang` keeps the chat clear of it.
+/// An assistant's chat in the bar: its picture, as large as on Home, from the top of the buttons; its name under it, the
+/// picture's edge on the name's. Both hang out of the bar, and `Overhang` keeps the chat clear of them.
 struct ChatAssistantTitle: View {
     let conversation: ConversationInfo
     /// The assistant's own (Gooko's is its conversation's).
     let spec: AvatarSpec?
 
-    /// As tall as the bar's buttons.
-    private static let pictureSize: CGFloat = 44
+    private static let pictureSize = AssistantRow.pictureSize
+    /// How tall the bar's buttons are.
+    private static let buttonHeight: CGFloat = 44
     /// How far the picture stands on the name: less than the space over the name's letters.
     private static let overlap: CGFloat = 4
     /// The bar's own space under its buttons.
@@ -24,6 +25,8 @@ struct ChatAssistantTitle: View {
                     .fixedSize()
                     .padding(.top, Self.pictureSize - Self.overlap)
             }
+            // The bar gives it no more than its buttons' height.
+            .frame(height: Self.buttonHeight, alignment: .top)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(conversation.title)
             .accessibilityAddTraits(.isHeader)
@@ -36,7 +39,10 @@ struct ChatAssistantTitle: View {
         var body: some View {
             NamePill(name: name)
                 .hidden()
-                .padding(.top, -(ChatAssistantTitle.overlap + ChatAssistantTitle.barMargin))
+                .padding(
+                    .top,
+                    ChatAssistantTitle.pictureSize - ChatAssistantTitle.buttonHeight
+                        - ChatAssistantTitle.overlap - ChatAssistantTitle.barMargin)
         }
     }
 
@@ -65,6 +71,8 @@ struct ChatHeaderTitlePill: View {
     /// What it is called until its own title is known.
     let title: String?
     var onTap: (() -> Void)? = nil
+    /// Over a second line, and smaller than any other name for it: the two leave air in the height of the bar's buttons.
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
     var body: some View {
         let branch = info?.branch.flatMap { $0.isEmpty ? nil : $0 }
@@ -72,27 +80,27 @@ struct ChatHeaderTitlePill: View {
         let pr = info?.pr
         let hasSubtitle = isDone || pr != nil || branch != nil
 
-        let pill = VStack(spacing: 1) {
+        let pill = VStack(spacing: 0) {
             Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
-                .font(hasSubtitle ? GookoFont.secondarySemibold : GookoFont.bodySemibold)
+                .font(hasSubtitle ? .system(size: titleSize, weight: .semibold) : GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             if isDone {
                 Text(L10n.t("tasks.reason.done"))
-                    .font(GookoFont.badgeMedium)
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else if let pr {
-                PrNumberLabel(pr: pr)
+                PrNumberLabel(pr: pr, font: .caption2.monospacedDigit().weight(.medium))
             } else if let branch {
                 Text(branch)
-                    .font(GookoFont.badgeMono)
+                    .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .frame(height: 44)
         .glassEffect(onTap != nil ? .regular.interactive() : .regular, in: .capsule)
         .overlay(
@@ -120,7 +128,8 @@ struct ChatBackButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "chevron.left")
+                // The system's own, as on every other page.
+                Image(systemName: "chevron.left")  // guard: system-icon
                     .font(GookoFont.bodySemibold)
                 Text(unread > 99 ? "99+" : "\(unread)")
                     .font(GookoFont.badgeSemibold)

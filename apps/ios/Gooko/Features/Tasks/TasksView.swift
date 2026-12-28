@@ -104,13 +104,16 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies.
-/// Under a line, always the same four rows, lead to what needs nothing from them now: what is running (`TaskShelfView`),
+/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies,
+/// the first few of many.
+/// Under them, always the same four rows, lead to what needs nothing from them now: what is running (`TaskShelfView`),
 /// what waits to be started (`ToStartView`), what is set aside and what is done.
 struct TasksView: View {
     @Bindable var appState: AppState
 
     @State private var desk = TaskDesk()
+    @State private var showsAllNews = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let tasks = appState.tasks
@@ -118,28 +121,34 @@ struct TasksView: View {
 
         List {
             ForEach(sections, id: \.zone) { section in
+                let isNews = section.zone == .news
+                let shown = isNews && !showsAllNews ? TaskInbox.firstNews(section.tasks) : section.tasks
                 Section {
                     TaskRows(
-                        tasks: section.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
-                        heading: section.zone == .news ? .reply : nil)
+                        tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder,
+                        heading: isNews ? .reply : nil)
+                    if shown.count < section.tasks.count {
+                        moreRow(section.tasks.count - shown.count)
+                    }
                 } header: {
                     gookoListHeader(TaskText.zoneTitle(section.zone))
                 }
-                .listSectionSeparator(.hidden)
+                .gookoListSection(isFirst: section.zone == sections.first?.zone)
             }
             if sections.isEmpty {
                 // A row, not over the list: the four rows are still there to go to.
-                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
+                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), icon: .checkCircle2)
                     .listRowSeparator(.hidden)
             }
             Section {
-                // A row lays its content out sideways, where a divider would stand upright.
-                VStack { Divider() }
-                    .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 10, trailing: 16))
+                Color.clear.frame(height: 28)
+                    .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .accessibilityHidden(true)
                 shelfRow(.running, count: TaskInbox.running(tasks).count)
-                row(L10n.t("tasks.section.asked"), count: appState.suggestions.count, opens: .toStart)
+                row(
+                    L10n.t("tasks.section.asked"), icon: .play, count: appState.suggestions.count, opens: .toStart
+                )
                 shelfRow(.parked, count: TaskInbox.parked(tasks).count)
                 // How many were ever done says nothing.
                 shelfRow(.done, count: 0)
@@ -155,25 +164,49 @@ struct TasksView: View {
         .taskDesk(desk, appState: appState)
     }
 
-    private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {
-        row(TaskText.shelfTitle(shelf), count: count, opens: .tasks(shelf))
+    private func moreRow(_ count: Int) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { showsAllNews = true }
+        } label: {
+            HStack(spacing: GookoList.markGap) {
+                ListRowIcon(icon: .chevronDownMedium)
+                Text(L10n.plural("tasks.moreReplies", count: count))
+                    .font(GookoFont.row)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .gookoLinedRow()
     }
 
-    private func row(_ title: String, count: Int, opens route: HomeRoute) -> some View {
+    private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {
+        let icon: AppIcon =
+            switch shelf {
+            case .running: .circleDashed
+            case .parked: .clock
+            case .done: .checkCircle2
+            }
+        return row(TaskText.shelfTitle(shelf), icon: icon, count: count, opens: .tasks(shelf))
+    }
+
+    private func row(_ title: String, icon: AppIcon, count: Int, opens route: HomeRoute) -> some View {
         NavigationLink(value: route) {
-            HStack(spacing: 8) {
+            HStack(spacing: GookoList.markGap) {
+                ListRowIcon(icon: icon)
                 Text(title)
-                    .font(GookoFont.body)
+                    .font(GookoFont.row)
                     .foregroundStyle(.primary)
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 if count > 0 {
                     Text(verbatim: "\(count)")
-                        .font(GookoFont.secondaryDigits)
+                        .font(GookoFont.secondary)
                         .foregroundStyle(.secondary)
                 }
             }
+            .frame(minHeight: 28)
         }
-        .gookoListRow()
+        .gookoLinedRow()
     }
 }
 
@@ -190,13 +223,13 @@ struct ToStartView: View {
         let noted = appState.suggestions.filter { $0.asked == true }
         let suggested = appState.suggestions.filter { $0.asked != true }
         List {
-            if !noted.isEmpty { section(L10n.t("tasks.section.noted"), noted) }
-            if !suggested.isEmpty { section(L10n.t("tasks.section.suggestions"), suggested) }
+            if !noted.isEmpty { section(L10n.t("tasks.section.noted"), noted, isFirst: true) }
+            if !suggested.isEmpty { section(L10n.t("tasks.section.suggestions"), suggested, isFirst: noted.isEmpty) }
         }
         .gookoList()
         .overlay {
             if appState.suggestions.isEmpty {
-                ContentUnavailableView(L10n.t("tasks.toStartEmpty"), systemImage: "checkmark.circle")
+                ContentUnavailableView(L10n.t("tasks.toStartEmpty"), icon: .checkCircle2)
             }
         }
         .refreshable { await appState.refresh() }
@@ -208,10 +241,12 @@ struct ToStartView: View {
         }
     }
 
-    private func section(_ title: String, _ suggestions: [SuggestionInfo]) -> some View {
+    private func section(_ title: String, _ suggestions: [SuggestionInfo], isFirst: Bool) -> some View {
         SuggestionsSection(
             title: title, suggestions: suggestions, appState: appState, desk: desk, onDetail: { detail = $0 },
-            onOpen: onOpen)
+            onOpen: onOpen
+        )
+        .gookoListSection(isFirst: isFirst)
     }
 }
 
@@ -229,7 +264,7 @@ struct TaskShelfView: View {
                 let tasks = TaskInbox.on(shelf, appState.tasks)
                 List {
                     TaskRows(
-                        tasks: tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false
+                        tasks: tasks, appState: appState, desk: desk, filed: appState.filedUnder
                     )
                     .listSectionSeparator(.hidden)
                 }
@@ -237,9 +272,9 @@ struct TaskShelfView: View {
                 .overlay {
                     if tasks.isEmpty {
                         if shelf == .running {
-                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), systemImage: "checkmark.circle")
+                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), icon: .checkCircle2)
                         } else {
-                            ContentUnavailableView(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
+                            ContentUnavailableView(L10n.t("tasks.parkedEmpty"), icon: .sleep)
                         }
                     }
                 }
@@ -273,11 +308,11 @@ private struct DoneTasksList: View {
             ForEach(groups) { group in
                 Section {
                     TaskRows(
-                        tasks: group.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false)
+                        tasks: group.tasks, appState: appState, desk: desk, filed: appState.filedUnder)
                 } header: {
                     gookoListHeader(TaskText.span(group.span))
                 }
-                .listSectionSeparator(.hidden)
+                .gookoListSection(isFirst: group.id == groups.first?.id)
             }
             // Once the first page is here: only then is there a place to go on from.
             if more && isConnected && (answers > 0 || (failed && !groups.isEmpty)) {
@@ -298,12 +333,12 @@ private struct DoneTasksList: View {
         .overlay {
             if groups.isEmpty {
                 if !more {
-                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), icon: .checkCircle2)
                 } else if appState.presentedStatus == .offline {
-                    ContentUnavailableView(L10n.t("common.offline"), systemImage: "wifi.slash")
+                    ContentUnavailableView(L10n.t("common.offline"), icon: .wifiOff)
                 } else if failed {
                     ContentUnavailableView {
-                        Label(L10n.t("tasks.done.failed"), systemImage: "exclamationmark.circle")
+                        Label(L10n.t("tasks.done.failed"), icon: .exclamationCircle)
                     } actions: {
                         Button(L10n.t("common.retry")) { Task { await load(fromStart: true) } }
                     }
@@ -378,13 +413,13 @@ struct TaskRow: View {
     let task: TaskInfo
     /// What there is to say of it, else where it is filed.
     var line = ""
-    /// Whether every mark shows (`RowMarkView`), or only the one of a task that has stopped on the person: a list of what
-    /// runs, or of new replies, says so once in its heading.
-    var marked = true
+    var pr: PrTone?
 
     var body: some View {
-        HStack(spacing: 10) {
-            ListRowText(title: task.title, line: line, isDone: task.isDone)
+        HStack(alignment: .firstTextBaseline, spacing: GookoList.markGap) {
+            // In the middle of the title's line.
+            ListRowMark(mark: task.mark)
+            ListRowText(title: task.title, line: line, isDone: task.isDone, pr: pr)
             Spacer(minLength: 0)
             if task.isDone, let at = task.doneAt {
                 RelativeTimeText(millis: at)
@@ -392,7 +427,6 @@ struct TaskRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            if let mark = task.mark, marked || mark == .needs { RowMarkView(mark: mark) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

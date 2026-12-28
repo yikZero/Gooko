@@ -16,6 +16,8 @@ export interface WireAlert {
   readonly body: string;
   readonly kind: string;
   readonly level: string;
+  /** The phone offers a reply field. */
+  readonly takesMessage: boolean;
 }
 
 export interface PhonePushOptions {
@@ -59,6 +61,7 @@ export function phonePush(home: GookoHome, store: Store, options: PhonePushOptio
             body: plain.body,
             kind: plain.kind,
             level: envelope.aps["interruption-level"] ?? "active",
+            takesMessage: !plain.opensOnly,
           });
           return state.result;
         },

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings: the computer first, with everything about the connection behind it (`ComputerSettingsView`), then what Gooko
-/// does by itself, how this app looks, and what belongs to the person.
+/// Settings: what this phone is connected to, first the computer (`ComputerSettingsView`); what the assistants do by
+/// themselves and may use; how the person talks to them; how this app looks and calls; and their data.
 public struct ConnectionSettingsView: View {
     @Bindable var appState: AppState
     @State private var language = AppLanguage.shared
@@ -14,10 +14,11 @@ public struct ConnectionSettingsView: View {
 
     public var body: some View {
         GookoForm {
-            computerSection
-            workSection
-            displaySection
-            accountSection
+            connectionSection
+            assistantSection
+            messageSection
+            appSection
+            dataSection
         }
         .navigationTitle(L10n.t("settings.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -25,13 +26,13 @@ public struct ConnectionSettingsView: View {
 
     // MARK: - Sections
 
-    private var computerSection: some View {
+    private var connectionSection: some View {
         Section {
             NavigationLink {
                 ComputerSettingsView(appState: appState)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    RowIcon(systemImage: "desktopcomputer")
+                    RowIcon(icon: .imac)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Self.computerName(appState))
@@ -51,33 +52,51 @@ public struct ConnectionSettingsView: View {
                 }
                 .frame(minHeight: 44)
             }
+
+            NavigationLink {
+                DevicesSettingsView(appState: appState)
+            } label: {
+                LabeledContent {
+                    if !appState.onlineDevices.isEmpty {
+                        Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
+                            .font(GookoFont.secondaryDigits)
+                            .foregroundStyle(.secondary)
+                    }
+                } label: {
+                    SettingsRowLabel(title: L10n.t("devices.title"), icon: .devices)
+                }
+            }
         }
     }
 
-    private var workSection: some View {
+    private var assistantSection: some View {
         Section {
-            NavigationLink {
-                NotificationSettingsView(appState: appState)
-            } label: {
-                SettingsRowLabel(title: L10n.t("notify.title"), systemImage: "bell")
-            }
-
             NavigationLink {
                 AutomaticSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("automatic.title"), systemImage: "checkmark.rectangle.portrait")
+                SettingsRowLabel(title: L10n.t("automatic.title"), icon: .noteCheck)
             }
 
             NavigationLink {
                 RoutinesView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
+                SettingsRowLabel(title: L10n.t("routines.title"), icon: .clock)
             }
 
             NavigationLink {
+                SecretsSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("settings.secrets"), icon: .key1)
+            }
+        }
+    }
+
+    private var messageSection: some View {
+        Section {
+            NavigationLink {
                 DictationSettingsView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("dictation.title"), systemImage: "mic")
+                SettingsRowLabel(title: L10n.t("dictation.title"), icon: .microphone)
             }
 
             if let midTurn = appState.selfInfo?.midTurn {
@@ -86,7 +105,7 @@ public struct ConnectionSettingsView: View {
                     Text(L10n.t("composer.queueButton")).tag("follow_up")
                 } label: {
                     SettingsRowLabel(
-                        title: L10n.t("settings.midTurn"), systemImage: "bubble.left.and.text.bubble.right")
+                        title: L10n.t("settings.midTurn"), icon: .bubbleText)
                 }
                 if let midTurnError {
                     ProblemText(midTurnError)
@@ -109,8 +128,14 @@ public struct ConnectionSettingsView: View {
         }
     }
 
-    private var displaySection: some View {
+    private var appSection: some View {
         Section {
+            NavigationLink {
+                NotificationSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("notify.title"), icon: .bell)
+            }
+
             Picker(
                 selection: Binding(
                     get: { AppAppearance(rawValue: appearance) ?? .system },
@@ -124,7 +149,7 @@ public struct ConnectionSettingsView: View {
                     Text(option.label).tag(option)
                 }
             } label: {
-                SettingsRowLabel(title: L10n.t("settings.appearance"), systemImage: "sun.max")
+                SettingsRowLabel(title: L10n.t("settings.appearance"), icon: .sun)
             }
 
             Picker(selection: $language.setting) {
@@ -132,37 +157,17 @@ public struct ConnectionSettingsView: View {
                     Text(option.displayName).tag(option)
                 }
             } label: {
-                SettingsRowLabel(title: L10n.t("settings.language"), systemImage: "globe")
+                SettingsRowLabel(title: L10n.t("settings.language"), icon: .globe2)
             }
         }
     }
 
-    private var accountSection: some View {
+    private var dataSection: some View {
         Section {
-            NavigationLink {
-                DevicesSettingsView(appState: appState)
-            } label: {
-                LabeledContent {
-                    if !appState.onlineDevices.isEmpty {
-                        Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
-                            .font(GookoFont.secondaryDigits)
-                            .foregroundStyle(.secondary)
-                    }
-                } label: {
-                    SettingsRowLabel(title: L10n.t("devices.title"), systemImage: "laptopcomputer.and.iphone")
-                }
-            }
-
-            NavigationLink {
-                SecretsSettingsView(appState: appState)
-            } label: {
-                SettingsRowLabel(title: L10n.t("settings.secrets"), systemImage: "key")
-            }
-
             NavigationLink {
                 DataExportView(appState: appState)
             } label: {
-                SettingsRowLabel(title: L10n.t("export.title"), systemImage: "square.and.arrow.up")
+                SettingsRowLabel(title: L10n.t("export.title"), icon: .shareOs)
             }
         }
     }
@@ -178,14 +183,14 @@ public struct ConnectionSettingsView: View {
             ? Color(uiColor: Palette.ok) : appState.connectionStatus.alert?.color ?? .secondary
     }
 
-    static func platformSymbol(_ platform: DevicePlatform) -> String {
+    static func platformSymbol(_ platform: DevicePlatform) -> AppIcon {
         switch platform {
-        case .ios: "iphone"
-        case .macos: "laptopcomputer"
-        case .android: "smartphone"
-        case .windows, .linux: "desktopcomputer"
-        case .web: "globe"
-        case .unknown: "display"
+        case .ios: .phone
+        case .macos: .macbook
+        case .android: .phone
+        case .windows, .linux: .imac
+        case .web: .globe2
+        case .unknown: .studioDisplay
         }
     }
 

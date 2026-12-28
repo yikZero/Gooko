@@ -1,4 +1,4 @@
-/// The category of a notification about a conversation, which the notification service extension sets and the app
+/// The category of a notification that takes a message, which the notification service extension sets and the app
 /// registers with its actions.
 enum NotificationCategory {
     static let conversation = "conversation"

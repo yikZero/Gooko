@@ -16,7 +16,7 @@ tuned separately, not inverted. The window is one sidebar, the conversation, and
 is open (a session's details); no second sidebar, so a small MacBook screen keeps room for the conversation.
 They lie flat, edge to edge: the sidebar on `colors.page`, the rest on `colors.panel`, a single hairline between them.
 The sidebar starts with search, then the inbox. It folds away whole (⌘B, or its edge dragged in), and the page slides
-over it. A new task starts from ⌘N, search or a project's "+"; it has no row of its own.
+over it. A new task starts from ⌘N, search or a project's "+"; it has no row of its own. The iPhone has no button for one: there a task is asked for in a chat.
 
 ## 2. Surfaces and shadows
 
@@ -127,9 +127,10 @@ A row of an assistant, a session or a project has room for one mark, or none:
   (`rowMark`); an app only draws it. The rest has none: their turn (`yours`, which is in the inbox), what is set aside, what is
   done, a draft. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
 - Where it sits: at the end of the row, in one column down the list; on the desktop's rows of two lines at the end of the
-  second, under the time. Never before a title: there it reads as another icon of the project. On the desktop it gives its place to the
-  row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
-  has a new reply (on the desktop in place of the count); not what only runs.
+  second, under the time. On the desktop never before a title: there it reads as another icon of the project. On the iPhone
+  a task's stands before its title, in the column the icons of the other rows have, and one without a mark has a faint dot
+  there. On the desktop it gives its place to the row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
+  has a new reply (in place of the count); not what only runs.
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
   the end only when there is no mark.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
@@ -227,8 +228,13 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
   button or on a tile, stays at 1.5 whatever is near it.
 - Outlines only, for the page one is on in a navigation too: its row and its label say that.
 - An icon beside text takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
-- On iOS, SF Symbols follow the weight and size of the font they are given: set the text's own font on them, not a size
-  and weight by hand. Outlines there too; `.fill` for what is selected or a state, as the system's own controls have it.
+- On iOS the same icons are custom symbols (`AppIcon`, `Image(icon:)`), made from `central.tsx` and `apps/ios/icons.svg` by
+  `pnpm icons:gen`. They follow the size and weight of the font they are given, their line with it: 1.75, 2, 2.25, each a
+  quarter more than here, which is as thick as the system's own symbols on the same pages. Set the text's own font on
+  them, not a size and weight by hand. The 24 units are 1.2 em there, which makes a circle as large as
+  Apple's. The keylines above hold, solid icons included; the pixel grid does not, since symbols scale with the text.
+  Outlines there too; the solid `…Fill` for the open tab, a state, and the composer's round buttons. What the system draws
+  itself stays Apple's: the back button, a row's chevron, App Shortcuts, a notification's buttons.
 
 A number that runs while it is looked at (a timer, a percentage) or stands in a column with others (times, costs, line
 numbers) uses `fontVariantNumeric: "tabular-nums"`. One on its own does not (a count, a version, a size, `#123`): every

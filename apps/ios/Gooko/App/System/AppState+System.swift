@@ -72,9 +72,10 @@ extension AppState {
     }
 
     private func sharedAssistant(_ conversation: ConversationInfo) -> SharedAssistant {
-        SharedAssistant(
+        let shown = face(of: conversation)
+        return SharedAssistant(
             id: conversation.id, name: conversation.title,
-            avatar: SharedAvatar.png(face(of: conversation), name: conversation.title))
+            avatar: SharedAvatar.png(shown, name: conversation.title), avatarIsAppIcon: shown.isAppIcon)
     }
 }
 

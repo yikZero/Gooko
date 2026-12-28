@@ -2,25 +2,23 @@ import SwiftUI
 
 /// The icon at the start of a settings row, as wide for each, so the words after it stand in one column.
 struct RowIcon: View {
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
-        Image(systemName: systemImage)
+        Image(icon: icon)
             .font(GookoFont.body)
             .foregroundStyle(.secondary)
-            .symbolVariant(.none)
             .frame(width: 22, alignment: .center)
-            .accessibilityHidden(true)
     }
 }
 
 struct SettingsRowLabel: View {
     let title: String
-    let systemImage: String
+    let icon: AppIcon
 
     var body: some View {
         HStack(spacing: 12) {
-            RowIcon(systemImage: systemImage)
+            RowIcon(icon: icon)
             Text(title)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)
@@ -51,6 +49,40 @@ struct RowText: View {
     }
 }
 
+/// The icon of a row in the column of marks (`GookoList.markWidth`).
+struct ListRowIcon: View {
+    let icon: AppIcon
+
+    var body: some View {
+        Image(icon: icon)
+            .font(GookoFont.row)
+            .foregroundStyle(.secondary)
+            // The column stays as wide as it is.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: GookoList.markWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A task's mark in that column, in the middle of its title's line; a faint dot when it has none.
+struct ListRowMark: View {
+    let mark: RowMark?
+
+    var body: some View {
+        Text(verbatim: " ")
+            .font(GookoFont.row)
+            .frame(width: GookoList.markWidth)
+            .overlay {
+                if let mark {
+                    RowMarkView(mark: mark)
+                } else {
+                    StatusDot(color: Color(uiColor: .quaternaryLabel), size: AlertDot.size)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 /// What a row of a plain list is called, over one line of what there is to say of it; two each at the sizes for
 /// accessibility.
 struct ListRowText: View {
@@ -58,17 +90,26 @@ struct ListRowText: View {
     var line = ""
     /// What is over: the name is as gray as the line.
     var isDone = false
+    /// The pull request it became: its icon, in its state's color, before the line.
+    var pr: PrTone?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(GookoFont.bodyMedium)
+                .font(GookoFont.row)
                 .foregroundStyle(isDone ? .secondary : .primary)
-            if !line.isEmpty {
-                Text(line)
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+            if !line.isEmpty || pr != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if let pr {
+                        Image(icon: pr == .merged ? .merged : .pullRequest)
+                            .foregroundStyle(pr.color)
+                            .accessibilityHidden(true)
+                    }
+                    Text(line.isEmpty ? pr?.label ?? "" : line)
+                        .foregroundStyle(.secondary)
+                }
+                .font(GookoFont.secondary)
             }
         }
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)

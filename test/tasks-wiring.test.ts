@@ -551,10 +551,10 @@ test("a task that newly needs its person is notified once; a session about to wa
   assert.equal(tasks.get(task.id)?.waitingOn, null);
   watch.sync();
   running.delete(id);
-  add(id, person("好"), asked("合并吗？"));
+  add(id, person("好"), asked("**合并** ![图](/tmp/a.png) 吗？"));
   watch.sync();
   assert.equal(sent.length, 1);
-  assert.equal(tasks.get(task.id)?.status.reason, "question");
+  assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line], ["question", "合并 图 吗？"]);
 
   // The pull request is merged while it sits idle: finished, without a sound.
   add(id, person("合并"), said("合并了。"));

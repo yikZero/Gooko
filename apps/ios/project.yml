@@ -116,9 +116,11 @@ targets:
       - path: GookoShareExtension
       - path: GookoShareShared
       - path: GookoPushShared/PushHostIdentity.swift
-      # The app's own words, in the language chosen there, and its type scale.
+      # The app's own words, in the language chosen there, its type scale and its icons.
       - path: Gooko/App/AppLanguage.swift
       - path: Gooko/App/AppTypography.swift
+      - path: Gooko/App/AppIcon.swift
+      - path: Gooko/Resources/Icons.xcassets
       - path: Gooko/Resources
         includes:
           - "**/Localizable.strings"

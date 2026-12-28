@@ -262,7 +262,6 @@
 "home.time.hoursAgo.one" = "%lld 小时前";
 "home.time.hoursAgo.other" = "%lld 小时前";
 "home.time.yesterday" = "昨天";
-"chat.date.today" = "今天";
 "composer.tapToRetry" = "轻点重试";
 "home.time.daysAgo.one" = "%lld 天前";
 "home.time.daysAgo.other" = "%lld 天前";
@@ -890,6 +889,8 @@
 "tab.home" = "首页";
 "home.moreAssistants.one" = "还有 %lld 位助手";
 "home.moreAssistants.other" = "还有 %lld 位助手";
+"tasks.moreReplies.one" = "还有 %lld 条";
+"tasks.moreReplies.other" = "还有 %lld 条";
 "tasks.reason.question" = "等你回答";
 "tasks.reason.failed" = "出错了";
 "tasks.reason.todo" = "等你处理";
@@ -976,7 +977,6 @@
 "tasks.done.earlier" = "更早";
 "tasks.done.failed" = "加载失败";
 "share.title" = "选择助手";
-"share.hint" = "会放进输入框，由你确认后再发送";
 "share.saved" = "已放进「%@」的输入框";
 "share.savedHint" = "打开 Gooko 查看并发送";
 "share.failed" = "无法读取分享的内容";

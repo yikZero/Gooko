@@ -23,7 +23,7 @@ struct SuggestionsSection: View {
                         who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
                 .dimmed(whileWaiting: suggestion.id, on: desk)
-                .gookoListRow()
+                .gookoLinedRow()
                 // Not by a swipe all the way: it starts work.
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if isConnected { startButton(suggestion).tint(.gray) }
@@ -46,7 +46,7 @@ struct SuggestionsSection: View {
         Button {
             desk.start(appState, suggestion, onOpen: onOpen)
         } label: {
-            Label(L10n.t("tasks.startAction"), systemImage: "play")
+            Label(L10n.t("tasks.startAction"), icon: .play)
         }
     }
 }
@@ -61,7 +61,7 @@ struct SuggestionAnswers: View {
             Button(role: .destructive) {
                 dismiss(["id": .string(suggestion.id)])
             } label: {
-                Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
+                Label(L10n.t("tasks.remove"), icon: .circleMinus)
             }
         } else {
             answer("irrelevant", L10n.t("tasks.suggestion.irrelevant"))
@@ -83,9 +83,12 @@ struct SuggestionRow: View {
 
     var body: some View {
         let second = [suggestion.why, suggestion.noticed, who].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        ListRowText(title: suggestion.title, line: second)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        HStack(alignment: .firstTextBaseline, spacing: GookoList.markGap) {
+            ListRowMark(mark: nil)
+            ListRowText(title: suggestion.title, line: second)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
@@ -130,10 +133,9 @@ struct SuggestionDetailSheet: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                                     Text(suggestion.sourceLabel ?? link).font(GookoFont.secondary)
                                         .multilineTextAlignment(.leading)
-                                    Image(systemName: "arrow.up.right").font(GookoFont.badgeSemibold).foregroundStyle(
+                                    Image(icon: .arrowUpRight).font(GookoFont.badgeSemibold).foregroundStyle(
                                         .secondary
                                     )
-                                    .accessibilityHidden(true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())

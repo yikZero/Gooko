@@ -43,9 +43,8 @@ struct ChatScrollToBottomButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "chevron.down")
+            Image(icon: .chevronDownMedium)
                 .font(GookoFont.secondarySemibold)
-                .offset(y: 0.5)
                 .frame(width: 30, height: 30)
                 // On the 30pt label, not the button: the glass circle around it is smaller than the button's bounds,
                 // whose corner left the dot floating outside it. Here it sits just inside the rim, top right.

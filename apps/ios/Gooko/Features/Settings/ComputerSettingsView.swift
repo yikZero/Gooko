@@ -101,12 +101,14 @@ private struct CandidateURLsView: View {
                             }
                             Spacer()
                             if url == appState.activeURL {
-                                Image(systemName: "checkmark")
+                                Image(icon: .checkmark1)
                                     .font(GookoFont.bodyMedium)
                                     .foregroundStyle(.primary)
                             }
                         }
                         .padding(.vertical, 1)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(url == appState.activeURL ? .isSelected : [])
                     }
                     .onDelete { offsets in
                         for index in offsets {
@@ -159,7 +161,7 @@ private struct DiagnosticsLogView: View {
     var body: some View {
         GookoForm {
             if logs.isEmpty {
-                ContentUnavailableView(L10n.t("settings.logs.empty"), systemImage: "doc.text")
+                ContentUnavailableView(L10n.t("settings.logs.empty"), icon: .fileText)
             } else {
                 ForEach(logs.reversed()) { entry in
                     HStack(alignment: .top, spacing: 10) {

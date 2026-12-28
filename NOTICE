@@ -11,8 +11,10 @@ affectUI (https://www.affectui.com)
     Copyright (c) 2026 Florian Höller (adfects). The license text is in apps/desktop/src/components/ui/LICENSE.md.
 
 Central Icons by iconists (https://iconists.co/central)
-  - apps/desktop/src/icons/central.tsx: the icons the desktop app uses, from two styles, and
-    src/shared/file-icons.json: the marks of files on desktop and iOS, embedded under the maintainer's license.
+  - apps/desktop/src/icons/central.tsx: the icons the desktop app uses, from two styles;
+    apps/ios/icons.svg: those only the iPhone app uses; apps/ios/Gooko/Resources/Icons.xcassets: its symbols, made
+    from both; and src/shared/file-icons.json: the marks of files on desktop and iOS. Embedded under the maintainer's
+    license.
     Not covered by this project's license.
 
 models.dev (https://github.com/anomalyco/models.dev), MIT License, Copyright (c) 2025 models.dev
@@ -34,6 +36,10 @@ MarkdownView (https://github.com/Lakr233/MarkdownView), MIT License
   - apps/ios/Gooko/Features/Chat/List/ChatStreamingTail.swift follows the rules of its streaming tail, written anew;
     the cases in test/fixtures/markdown-streaming-tail.json marked "source": "markdownview" follow its
     StreamingTailTests.
+
+Tabs (https://github.com/sunniekapar/tabs), MIT License, Copyright (c) 2026 Sunnie Kapar
+  - apps/ios/Gooko/Features/Home/HomeBarLens.swift follows the way its bar draws around the glass of a system segmented
+    control, and has parts of its code. The license text is at the end of that file.
 
 Pi (https://github.com/earendil-works/pi), MIT License
   - Gooko runs Pi as its agent runtime and ships it as a dependency.

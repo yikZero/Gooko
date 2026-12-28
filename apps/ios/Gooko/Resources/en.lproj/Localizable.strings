@@ -262,7 +262,6 @@
 "home.time.hoursAgo.one" = "%lldh";
 "home.time.hoursAgo.other" = "%lldh";
 "home.time.yesterday" = "Yesterday";
-"chat.date.today" = "Today";
 "composer.tapToRetry" = "Tap to retry";
 "home.time.daysAgo.one" = "%lldd";
 "home.time.daysAgo.other" = "%lldd";
@@ -890,6 +889,8 @@
 "tab.home" = "Home";
 "home.moreAssistants.one" = "%lld more assistant";
 "home.moreAssistants.other" = "%lld more assistants";
+"tasks.moreReplies.one" = "%lld more reply";
+"tasks.moreReplies.other" = "%lld more replies";
 "tasks.reason.question" = "Needs your answer";
 "tasks.reason.failed" = "Error";
 "tasks.reason.todo" = "Waiting on you";
@@ -976,7 +977,6 @@
 "tasks.done.earlier" = "Earlier";
 "tasks.done.failed" = "Couldn’t load finished tasks";
 "share.title" = "Choose an assistant";
-"share.hint" = "It goes in the input box. Nothing is sent until you send it.";
 "share.saved" = "Added to %@’s input box";
 "share.savedHint" = "Open Gooko to look it over and send it";
 "share.failed" = "Couldn’t read what was shared";

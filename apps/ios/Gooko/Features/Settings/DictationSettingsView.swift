@@ -47,7 +47,7 @@ struct DictationSettingsView: View {
                     (heard, meant) = ("", "")
                     showAdd = true
                 } label: {
-                    Image(systemName: "plus")
+                    Image(icon: .plusLarge)
                 }
                 .disabled(!isConnected)
                 .accessibilityLabel(L10n.t("dictation.add"))

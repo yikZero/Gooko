@@ -439,6 +439,7 @@ describe("v11 entry projection guardrails", () => {
     assert.equal(notes[0]!.id, 1);
     assert.equal(notes[0]!.text.includes("fix-bug-a1b2c3"), false);
     assert.equal(notes[0]!.text.includes("![shot]"), false);
+    assert.match(notes[0]!.text, /Fixed bug shot /, "a picture is its description");
     // Ensure no lone UTF-16 surrogate was produced at the truncation boundary.
     const lastCodeUnit = notes[0]!.text.charCodeAt(notes[0]!.text.length - 2);
     assert.equal(lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff, false);

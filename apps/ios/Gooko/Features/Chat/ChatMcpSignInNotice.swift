@@ -13,7 +13,7 @@ struct ChatMcpSignInNotice: View {
 
     var body: some View {
         ComposerNotice(
-            systemImage: "key.fill",
+            icon: .keyFill,
             text: errorMessage ?? L10n.t(notice.resumes ? "mcp.signInOnMacResumes" : "mcp.signInOnMac", notice.server),
             closeLabel: L10n.t("mcp.signInLater"), isClosing: busy,
             onClose: { Task { await dismiss() } },

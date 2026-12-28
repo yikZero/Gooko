@@ -16,7 +16,7 @@ extension View {
                 Button {
                     onOpen()
                 } label: {
-                    Label(L10n.t("home.openConversation"), systemImage: "bubble.left.and.bubble.right")
+                    Label(L10n.t("home.openConversation"), icon: .bubbles)
                 }
             }
             if conversation.unread, appState.connectionStatus == .connected {
@@ -24,7 +24,7 @@ extension View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     appState.markRead(conversation: conversation.id)
                 } label: {
-                    Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
+                    Label(L10n.t("home.markRead"), icon: .bubbleCheck)
                 }
             }
             if conversation.kind == "session" {
@@ -32,7 +32,7 @@ extension View {
                     UIPasteboard.general.string = conversation.title
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
-                    Label(L10n.t("home.copyTitle"), systemImage: "doc.on.doc")
+                    Label(L10n.t("home.copyTitle"), icon: .squareBehindSquare1)
                 }
             }
         } preview: {

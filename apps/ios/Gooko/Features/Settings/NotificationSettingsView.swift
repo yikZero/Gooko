@@ -92,7 +92,7 @@ struct NotificationSettingsView: View {
                 ProgressView()
                     .controlSize(.small)
             case .sent:
-                Image(systemName: "checkmark")
+                Image(icon: .checkmark1)
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(.primary)
             }
@@ -105,9 +105,9 @@ struct NotificationSettingsView: View {
         let pm = appState.pushManager
         return Section {
             if !pm.isEntitled {
-                pushStatusRow(L10n.t("push.statusNotEntitled"), systemImage: "bell.slash")
+                pushStatusRow(L10n.t("push.statusNotEntitled"), icon: .bellOff)
             } else if !pm.hostSupportsDirectForThisApp {
-                pushStatusRow(L10n.t("push.statusHostNotReady"), systemImage: "bell.slash")
+                pushStatusRow(L10n.t("push.statusHostNotReady"), icon: .bellOff)
             } else if pm.authorizationStatus == .notDetermined {
                 Button {
                     Task { await requestPushPermission() }
@@ -115,7 +115,7 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.allowButton"),
-                            systemImage: "bell.badge"
+                            icon: .bellActive
                         )
                         Spacer(minLength: 8)
                         if requestingPermission {
@@ -125,7 +125,7 @@ struct NotificationSettingsView: View {
                 }
                 .disabled(requestingPermission || !isConnected)
             } else if pm.authorizationStatus == .denied {
-                pushStatusRow(L10n.t("push.statusDenied"), systemImage: "bell.slash")
+                pushStatusRow(L10n.t("push.statusDenied"), icon: .bellOff)
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -134,29 +134,28 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.openSystemSettings"),
-                            systemImage: "gear"
+                            icon: .settingsGear2
                         )
                         Spacer(minLength: 8)
-                        Image(systemName: "arrow.up.forward")
+                        Image(icon: .arrowUpRight)
                             .font(GookoFont.badgeSemibold)
                             .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
                     }
                 }
             } else if let push = settings.push {
                 Toggle(isOn: control({ $0.push?.enabled == true }, { .pushEnabled($0) })) {
-                    SettingsRowLabel(title: L10n.t("push.enable"), systemImage: "bell")
+                    SettingsRowLabel(title: L10n.t("push.enable"), icon: .bell)
                 }
                 .disabled(!canInteract)
 
                 if push.enabled {
                     Toggle(isOn: control({ $0.push?.alwaysPushToPhone == true }, { .alwaysPushToPhone($0) })) {
-                        SettingsRowLabel(title: L10n.t("push.alwaysPushToPhone"), systemImage: "macbook.and.iphone")
+                        SettingsRowLabel(title: L10n.t("push.alwaysPushToPhone"), icon: .devices)
                     }
                     .disabled(!canInteract)
 
                     Toggle(isOn: control({ $0.push?.sessionAskUser == true }, { .sessionAskUser($0) })) {
-                        SettingsRowLabel(title: L10n.t("push.sessionAskUser"), systemImage: "questionmark.bubble")
+                        SettingsRowLabel(title: L10n.t("push.sessionAskUser"), icon: .bubbleQuestion)
                     }
                     .disabled(!canInteract)
                 }
@@ -169,7 +168,7 @@ struct NotificationSettingsView: View {
             {
                 if pm.isActiveOnHost {
                     Text(
-                        "\(Image(systemName: "lock.fill")) \(L10n.t(push.alwaysPushToPhone ? "push.footerAlways" : "push.footerSmart"))"
+                        "\(Image(icon: .lockFill)) \(L10n.t(push.alwaysPushToPhone ? "push.footerAlways" : "push.footerSmart"))"
                     )
                     .font(GookoFont.meta)
                 } else {
@@ -180,9 +179,9 @@ struct NotificationSettingsView: View {
         }
     }
 
-    private func pushStatusRow(_ text: String, systemImage: String) -> some View {
+    private func pushStatusRow(_ text: String, icon: AppIcon) -> some View {
         HStack(spacing: 12) {
-            RowIcon(systemImage: systemImage)
+            RowIcon(icon: icon)
             Text(text)
                 .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
@@ -193,7 +192,7 @@ struct NotificationSettingsView: View {
     private var quietHoursSection: some View {
         Section {
             Toggle(isOn: control({ $0.quietEnabled }, { .quietEnabled($0) })) {
-                SettingsRowLabel(title: L10n.t("notify.quietHours"), systemImage: "moon")
+                SettingsRowLabel(title: L10n.t("notify.quietHours"), icon: .moon)
             }
             .disabled(!canInteract)
 
@@ -222,7 +221,7 @@ struct NotificationSettingsView: View {
     private var timeSensitiveSection: some View {
         Section {
             Toggle(isOn: control({ $0.aiTimeSensitive }, { .aiTimeSensitive($0) })) {
-                SettingsRowLabel(title: L10n.t("notify.timeSensitive"), systemImage: "exclamationmark.bubble")
+                SettingsRowLabel(title: L10n.t("notify.timeSensitive"), icon: .bubbleAlert)
             }
             .disabled(!canInteract)
         } footer: {

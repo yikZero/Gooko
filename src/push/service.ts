@@ -564,7 +564,8 @@ export class PushService {
       (this.#generation.get(noticeKey(userId, conversationId)) ?? 0) === generation && this.#ledger.get(userId, conversationId) !== undefined;
     this.#inFlight.add(key);
     try {
-      const payload = { conversationId, title: notice.words.title, body: notice.words.body, senderId: notice.words.senderId, kind: notice.words.kind };
+      const { title, body, senderId, kind, reply } = notice.words;
+      const payload: AlertPayload = { conversationId, title, body, senderId, kind, ...(reply ? {} : { opensOnly: true }) };
       const result = await this.#dispatchOne(row, payload, badge, alert, current);
       if (result.ok) {
         if (current()) {

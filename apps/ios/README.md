@@ -46,7 +46,7 @@ builds, which expire after 7 days.
 | --- | --- |
 | Share sheet | `GookoShareExtension`: every assistant, and the ones written to in the sheet's first row (`AssistantDonation`) |
 | Handoff | The conversation on screen, to and from the desktop app (`HandoffActivity`) |
-| Notifications | The assistant's picture (`NotificationService`), and a reply field that sends without opening the app (`NotificationReply`) |
+| Notifications | The assistant's picture (`NotificationService`; not Gooko's default one, which is the app's icon), and a reply field that sends without opening the app (`NotificationReply`), unless something has to be looked at first (an approval) |
 | Links | `gooko://new`, `gooko://tasks/<id>`, `gooko://assistants/<id>` (`docs/links.md`, `AppState.handleDeepLink`): a new task is only filled in, a conversation is asked for before it opens (`LinkedConversation`) |
 | Siri, Spotlight, Shortcuts, Action button | Open an assistant, start a task, add text and files to an assistant's input box (`GookoShortcuts`) |
 
@@ -60,6 +60,9 @@ builds, which expire after 7 days.
 - The picture needs the Communication Notifications capability on the app's id. Automatic signing adds it.
 - Apple gives a share extension no promised way to open its app. When opening does not work, the sheet says the content
   is in the input box.
+- The system's sheet for a share extension is always full height. `NSExtensionShareWantsFullScreenPresentation` puts the
+  page over the whole screen instead, clear, and it draws a card as high as its contents (`ShareCard`). Apple does not
+  document that key for share extensions; where it does nothing, the same page fills the tall sheet.
 - Handoff needs both apps signed by the same team, and both devices on one Apple Account with Handoff, Bluetooth and
   Wi-Fi on. An app signed ad hoc or run from a checkout does not take part.
 - The share extension has a bundle id of its own, `<GOOKO_BUNDLE_ID>.share`, in the same App Group. Automatic signing

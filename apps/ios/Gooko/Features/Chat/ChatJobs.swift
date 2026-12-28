@@ -31,7 +31,7 @@ struct ChatJobsPill: View {
             .buttonStyle(.plain)
             .padding(.vertical, -7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, PageMetrics.margin)
             .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
             .sheet(isPresented: $showJobs) {
                 ChatJobsSheet(appState: appState, conversationId: conversationId)
@@ -73,7 +73,7 @@ private struct ChatJobsSheet: View {
             .listStyle(.insetGrouped)
             .overlay {
                 if let jobs, jobs.isEmpty {
-                    ContentUnavailableView(L10n.t("jobs.empty"), systemImage: "terminal")
+                    ContentUnavailableView(L10n.t("jobs.empty"), icon: .console)
                 } else if jobs == nil && errorMessage == nil {
                     ProgressView()
                 }
@@ -91,7 +91,7 @@ private struct ChatJobsSheet: View {
                     ChatJobDetail(
                         job: job, stopping: stopping.contains(id), errorMessage: stopError, onStop: { stop(id) })
                 } else {
-                    ContentUnavailableView(L10n.t("jobs.empty"), systemImage: "terminal")
+                    ContentUnavailableView(L10n.t("jobs.empty"), icon: .console)
                 }
             }
         }

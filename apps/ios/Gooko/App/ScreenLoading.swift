@@ -94,7 +94,7 @@ struct ProblemText: View {
         if let onRetry {
             VStack(alignment: .leading, spacing: 8) {
                 words
-                PillButton(title: L10n.t("common.retry"), systemImage: "arrow.clockwise", action: onRetry)
+                PillButton(title: L10n.t("common.retry"), icon: .arrowRotateClockwise, action: onRetry)
             }
         } else {
             words

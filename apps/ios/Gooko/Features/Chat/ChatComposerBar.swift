@@ -165,7 +165,7 @@ public struct ChatComposerBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if isEditingQueue {
                 HStack(spacing: 6) {
-                    Image(systemName: "pencil")
+                    Image(icon: .pencil)
                         .font(GookoFont.badgeSemibold)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.editingQueue"))
@@ -236,7 +236,7 @@ public struct ChatComposerBar: View {
             .padding(.vertical, 2)
         }
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PageMetrics.margin)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
         .animation(.snappy(duration: 0.22), value: quote)
@@ -312,7 +312,7 @@ public struct ChatComposerBar: View {
             isInputFocused = false
             showAttachSheet = true
         } label: {
-            quietAction("plus", enabled: isConnected)
+            quietAction(.plusLarge, enabled: isConnected)
         }
         .buttonStyle(.plain)
         .disabled(!isConnected)
@@ -320,8 +320,8 @@ public struct ChatComposerBar: View {
     }
 
     /// A round control of the bottom row: filled when it acts, quiet when it cannot (glass would sit on the card's glass).
-    private func roundAction(_ systemImage: String, size: CGFloat = 15, enabled: Bool = true) -> some View {
-        Image(systemName: systemImage)
+    private func roundAction(_ icon: AppIcon, size: CGFloat = 15, enabled: Bool = true) -> some View {
+        Image(icon: icon)
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(enabled ? Color(uiColor: tone.onSend) : Color(.tertiaryLabel))
             .frame(width: 34, height: 34)
@@ -333,8 +333,8 @@ public struct ChatComposerBar: View {
     }
 
     /// One that is always there or beside another: no shape around it.
-    private func quietAction(_ systemImage: String, enabled: Bool = true) -> some View {
-        Image(systemName: systemImage)
+    private func quietAction(_ icon: AppIcon, enabled: Bool = true) -> some View {
+        Image(icon: icon)
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(enabled ? Color.primary : Color(.tertiaryLabel))
             .frame(width: 44, height: 44)
@@ -343,7 +343,7 @@ public struct ChatComposerBar: View {
 
     private var queueCapsule: some View {
         HStack(spacing: 3) {
-            Image(systemName: "arrow.up")
+            Image(icon: .arrowUp)
                 .font(GookoFont.badgeSemibold)
             Text(L10n.t("composer.queueButton"))
                 .font(GookoFont.metaMedium)
@@ -388,10 +388,10 @@ public struct ChatComposerBar: View {
         } label: {
             switch dictation.phase {
             case .idle:
-                if quiet { quietAction("mic") } else { roundAction("mic.fill") }
+                if quiet { quietAction(.microphone) } else { roundAction(.microphoneFill) }
             case .listening:
                 Group {
-                    if quiet { quietAction("waveform") } else { roundAction("waveform") }
+                    if quiet { quietAction(.voiceHigh) } else { roundAction(.voiceHigh) }
                 }
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
             case .starting, .downloading, .finishing:
@@ -405,7 +405,7 @@ public struct ChatComposerBar: View {
     private var stopButton: some View {
         // Still a button while it stops, as on desktop: a second Stop takes back what was sent since, or tries again.
         Button(action: onAbort) {
-            if isStopping { busyAction } else { roundAction("stop.fill", size: 12, enabled: isConnected) }
+            if isStopping { busyAction } else { roundAction(.stopFill, size: 12, enabled: isConnected) }
         }
         .buttonStyle(.plain)
         .disabled(!isConnected)
@@ -424,7 +424,7 @@ public struct ChatComposerBar: View {
                 busyAction
             } else {
                 Button(action: onSaveQueueEdit) {
-                    roundAction(hasSubmittableContent ? "checkmark" : "trash", size: 14, enabled: isConnected)
+                    roundAction(hasSubmittableContent ? .checkmark1 : .trashCan, size: 14, enabled: isConnected)
                 }
                 .buttonStyle(.plain)
                 .disabled(!isConnected)
@@ -443,13 +443,13 @@ public struct ChatComposerBar: View {
                     send(onSendOther)
                 } label: {
                     if queuesMidTurn {
-                        Label(L10n.t("queue.steerNowA11y"), systemImage: "arrow.up")
+                        Label(L10n.t("queue.steerNowA11y"), icon: .arrowUp)
                     } else {
-                        Label(L10n.t("composer.enqueueA11y"), systemImage: "clock")
+                        Label(L10n.t("composer.enqueueA11y"), icon: .clock)
                     }
                 }
             } label: {
-                if queuesMidTurn { queueCapsule } else { roundAction("arrow.up", size: 16) }
+                if queuesMidTurn { queueCapsule } else { roundAction(.arrowUp, size: 16) }
             } primaryAction: {
                 send(onSend)
             }
@@ -459,7 +459,7 @@ public struct ChatComposerBar: View {
             Button {
                 send(onSend)
             } label: {
-                roundAction("arrow.up", size: 16, enabled: canSend)
+                roundAction(.arrowUp, size: 16, enabled: canSend)
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
@@ -494,7 +494,7 @@ public struct ChatComposerBar: View {
                         Circle()
                             .fill(Color.black.opacity(0.64))
                             .frame(width: 20, height: 20)
-                        Image(systemName: "xmark")
+                        Image(icon: .crossLarge)
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
                     }
@@ -534,11 +534,11 @@ public struct ChatComposerBar: View {
                             .tint(.white)
                     } else if item.error != nil {
                         shape.fill(.black.opacity(0.42))
-                        Image(systemName: item.canRetry ? "arrow.clockwise" : "exclamationmark.triangle.fill")
+                        Image(icon: item.canRetry ? .arrowRotateClockwise : .exclamationTriangleFill)
                             .font(GookoFont.meta)
                             .foregroundStyle(.white)
                     } else if item.isVideo {
-                        Image(systemName: "play.fill")
+                        Image(icon: .playFill)
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 22, height: 22)
@@ -570,7 +570,7 @@ public struct ChatComposerBar: View {
                     Circle()
                         .fill(Color.black.opacity(0.64))
                         .frame(width: 20, height: 20)
-                    Image(systemName: "xmark")
+                    Image(icon: .crossLarge)
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.white)
                 }
@@ -620,7 +620,7 @@ public struct ChatComposerBar: View {
                         ProgressView()
                             .controlSize(.mini)
                     } else if item.error != nil {
-                        Image(systemName: item.canRetry ? "arrow.clockwise" : "exclamationmark.triangle.fill")
+                        Image(icon: item.canRetry ? .arrowRotateClockwise : .exclamationTriangleFill)
                             .font(GookoFont.badge)
                             .foregroundStyle(Color(Palette.warn))
                     } else {
@@ -664,7 +664,7 @@ public struct ChatComposerBar: View {
                     Circle()
                         .fill(Color(.tertiarySystemFill))
                         .frame(width: 20, height: 20)
-                    Image(systemName: "xmark")
+                    Image(icon: .crossLarge)
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.secondary)
                 }

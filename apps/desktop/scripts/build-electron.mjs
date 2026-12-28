@@ -1,8 +1,7 @@
 // Bundles Electron's main process and its preload (electron/) into dist-electron/, the files the app runs:
-// main.cjs with the packages it needs left as requires, preload.cjs as the one file a sandboxed preload must be,
-// and the preset avatars the main process reads from beside itself.
+// main.cjs with the packages it needs left as requires, and preload.cjs as the one file a sandboxed preload must be.
 //   node scripts/build-electron.mjs
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "rolldown";
@@ -39,7 +38,6 @@ export async function buildElectron() {
     }),
   ]);
   assertSelfContainedPreload(join(out, "preload.cjs"));
-  cpSync(join(source, "avatars"), join(out, "avatars"), { recursive: true });
   return out;
 }
 

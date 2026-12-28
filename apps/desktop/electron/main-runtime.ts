@@ -87,7 +87,7 @@ type MainConnection = InstanceType<MainTransport["Connection"]>;
 
 export interface MainRuntimeDeps {
   electron: MainElectron;
-  /** Where the built main process sits: the preload and the preset avatars are beside it, the page one folder up. */
+  /** Where the built main process sits: the preload is beside it, the page one folder up. */
   dirname: string;
   /** The server connection, for a test to replace. */
   transport?: MainTransport;
@@ -191,7 +191,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     app,
     Notification,
     nativeImage,
-    presetDir: path.join(dirname, "avatars"),
     isFocused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
     viewing,
     onOpenConversation: windowAsks.openConversation,

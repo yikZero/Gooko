@@ -286,6 +286,12 @@ public enum TaskInbox {
             .filter { !$0.tasks.isEmpty }
     }
 
+    /// The new replies shown until the person asks for the rest, so that many do not push what is under them away. One is
+    /// never left over alone: it takes no more room than the row that would say so.
+    public static func firstNews(_ news: [TaskInfo]) -> [TaskInfo] {
+        news.count > 4 ? Array(news.prefix(3)) : news
+    }
+
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {
         switch shelf {
         case .running: running(tasks)

@@ -27,6 +27,9 @@ public struct SessionDetailSheet: View {
 
     private var actionBusy: Bool { running != nil }
     private var isConnected: Bool { appState.connectionStatus == .connected }
+    /// The first answer is there, whatever it is; without the computer it shows what this phone knows. Once shown it
+    /// stays, also while it loads again.
+    @State private var isReady = false
 
     public init(
         appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
@@ -77,10 +80,9 @@ public struct SessionDetailSheet: View {
                                     .font(GookoFont.body)
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "arrow.up.right")
+                                Image(icon: .arrowUpRight)
                                     .font(GookoFont.metaMedium)
                                     .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
                             }
                         }
                     }
@@ -97,11 +99,15 @@ public struct SessionDetailSheet: View {
                     }
                 }
             }
-            .animation(.easeOut(duration: 0.18), value: loadingInfo)
-            .animation(.easeOut(duration: 0.18), value: loadingDiff)
             .refreshable {
                 await loadOverview()
             }
+            // Laid out once it is known what there is, and faded in where it stands: rows that came one by one would push
+            // each other about while the sheet still slides up. The list itself never moves with an animation.
+            .animation(.easeOut(duration: 0.18)) { $0.opacity(isReady ? 1 : 0) }
+            .accessibilityHidden(!isReady)
+            .background(Color(uiColor: PageMetrics.sheetGround).ignoresSafeArea())
+            .overlay { if !isReady { LateSpinner() } }
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -110,11 +116,14 @@ public struct SessionDetailSheet: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
+                        Image(icon: .crossLarge)
                     }
                     .accessibilityLabel(L10n.t("common.close"))
                 }
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
+            }
+            .onChange(of: !loadingInfo || !isConnected, initial: true) { _, known in
+                if known { isReady = true }
             }
             // Also when its folder is back (opened again) or its setup is through.
             .loads(appState, key: conversation.setup, isLoaded: info != nil) { await loadOverview() }
@@ -130,7 +139,7 @@ public struct SessionDetailSheet: View {
             Button {
                 desk.askName(conversation.id, now: conversation.title)
             } label: {
-                Label(L10n.t("tasks.rename"), systemImage: "pencil")
+                Label(L10n.t("tasks.rename"), icon: .pencil)
             }
             if let task = appState.tasks.first(where: { $0.id == conversation.id }) {
                 TaskParkButton(task: task, appState: appState, desk: desk)
@@ -139,17 +148,17 @@ public struct SessionDetailSheet: View {
                 Button {
                     desk.done(appState, conversation.id)
                 } label: {
-                    Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
+                    Label(L10n.t("tasks.markDone"), icon: .checkmark1)
                 }
             } else {
                 Button {
                     desk.act(appState, .tasksReopen, conversation.id)
                 } label: {
-                    Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
+                    Label(L10n.t("tasks.reopen"), icon: .arrowUndoUp)
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            Image(icon: .dotGrid1x3Horizontal)
         }
         .accessibilityLabel(L10n.t("common.more"))
         .disabled(!isConnected)
@@ -384,6 +393,19 @@ struct SessionHeading: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Says that something is on its way once it has taken a while: most answers are there before that.
+private struct LateSpinner: View {
+    @State private var isLate = false
+
+    var body: some View {
+        ZStack { if isLate { ProgressView() } }
+            .task {
+                guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                withAnimation(.easeOut(duration: 0.2)) { isLate = true }
+            }
     }
 }
 

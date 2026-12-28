@@ -78,7 +78,7 @@ private struct ChatVideoScreen: View {
                             progress = 0
                             retryNonce += 1
                         } label: {
-                            Label(L10n.t("common.retry"), systemImage: "arrow.clockwise")
+                            Label(L10n.t("common.retry"), icon: .arrowRotateClockwise)
                                 .font(GookoFont.metaMedium)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
@@ -120,7 +120,7 @@ private struct ChatVideoScreen: View {
                 Button {
                     dismiss()
                 } label: {
-                    Image(systemName: "xmark")
+                    Image(icon: .crossLarge)
                         .font(GookoFont.secondarySemibold)
                         .frame(width: 36, height: 36)
                 }
@@ -130,7 +130,7 @@ private struct ChatVideoScreen: View {
                 Spacer()
                 if let file {
                     ShareLink(item: file) {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(icon: .shareOs)
                             .font(GookoFont.secondarySemibold)
                             .frame(width: 36, height: 36)
                     }
@@ -171,7 +171,7 @@ private struct ChatVideoScreen: View {
 
 /// Drawn over a video's poster in the list: a play mark and the length.
 final class ChatVideoBadge: UIView {
-    private let play = UIImageView(image: UIImage(systemName: "play.fill"))
+    private let play = UIImageView(image: UIImage(icon: .playFill))
     private let disc = UIView()
     private let length = UILabel()
 

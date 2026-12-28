@@ -30,6 +30,8 @@ export interface PushPlaintextPayload {
   readonly conversationId: string;
   readonly senderId: string;
   readonly kind: PushNotificationKind;
+  /** Nothing can be sent from it, it only opens the conversation (I15a). Absent: the phone offers a message. */
+  readonly opensOnly?: true;
 }
 
 export interface EncryptedApnsPayload {
@@ -216,6 +218,7 @@ export function buildEncryptedApnsEnvelope(options: {
       conversationId: options.payload.conversationId,
       senderId: options.payload.senderId,
       kind: options.payload.kind,
+      ...(options.payload.opensOnly ? { opensOnly: true as const } : {}),
     };
     const enc = encryptPushPayload(options.key, options.deviceId, options.kv, plain, options.nonce);
     const envelope: EncryptedApnsPayload = {

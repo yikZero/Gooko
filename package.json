@@ -26,6 +26,7 @@
     "format": "biome check --write .",
     "i18n": "node scripts/i18n.mjs",
     "colors:gen": "node scripts/colors.mjs gen",
+    "icons:gen": "node scripts/ios-icons.mjs",
     "prompt:audit": "node scripts/prompt-audit.mjs",
     "licenses:check": "node scripts/licenses.mjs",
     "eval": "node evals/cli.ts",
