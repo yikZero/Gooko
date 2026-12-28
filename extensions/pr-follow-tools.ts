@@ -12,7 +12,7 @@ const ASK =
   'The question: when you have opened a pull request and they have not said whether to follow it, end that turn by asking, through wrap_up with two replies in their language, the recommended first, such as "Handle this PR automatically" and "Not now". Ask once per PR, not after later pushes.';
 
 const AUTO =
-  "Your person chose to have every PR followed: Gooko follows one you opened by itself once your turn ends (a draft, once it is ready for review), so do not ask about it and do not call this for it. Call it only when they ask to follow one they had stopped, or a draft.";
+  "Your person chose to have every PR followed: Gooko follows one you opened by itself once your turn ends (of a draft its checks and conflicts, the rest once it is ready for review), so do not ask about it, do not call this for it, and do not wait for its CI after a push: a failing check wakes you. Call it only when they ask to follow one they had stopped.";
 
 export function createPrFollowTools(host: HostCall, json: JsonWrap, auto = false) {
   return [

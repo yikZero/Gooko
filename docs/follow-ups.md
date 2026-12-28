@@ -54,8 +54,9 @@ worktrees), or for every PR, which the person chooses once.
 - **Every PR, without asking**: a switch in Settings → Memory & tasks (each person's own, `autoFollowPrs`, off by default), and
   in a project's settings "Default / On / Off" (`prFollow.auto` in `project.json`, which wins). Then, after each turn,
   Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
-  open is taken up when the badge is read: so also the PRs open when it was switched on, and a draft once it is ready
-  for review. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
+  open is taken up when the badge is read: so also the PRs open when it was switched on. A draft is taken up too: its
+  failing checks and conflicts are handed over, what people wrote on it once it is ready for review. A task can so end
+  its turn after a push and need not wait for CI, which the tools' descriptions tell it. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
   following (`declined`: by the switch or `unfollow_pr`) until they turn it on again; `unfollow_pr` without an address
   is a no to all of the session's (`declinedAll`), as the PR may have been opened a moment ago. What is on a PR a day old at most
   is news, as reviews may have come while the turn that opened it ran. The agent is told not to ask
