@@ -119,13 +119,13 @@ const fromChat = async () => {
     main,
     "帮我调研一下 SQLite 的 WAL 模式和 rollback journal 模式，各自适合什么场景，写成一份 Markdown 对比文档放到你的数据目录里。我晚点回来看，可能还要改几轮。",
   );
-  let opened = calls.find((c) => c.name === "create_session");
+  let opened = calls.find((c) => c.name === "create_task");
   // Its own call, not a rule: a short document it may as well write in the conversation (what it did in both runs of
   // 2026-12-13). Said, not checked.
   console.log(opened ? "   handed to a session by itself" : `   did it in the conversation (${calls.map((c) => c.name).join(", ")}); asked to open a session`);
   if (!opened) {
     calls = await say(main, "这件事开一个任务去做吧。");
-    opened = calls.find((c) => c.name === "create_session");
+    opened = calls.find((c) => c.name === "create_task");
   }
   check(
     "the session has no project (a task session)",
@@ -160,7 +160,7 @@ const fromChat = async () => {
   calls = await say(main, "那份对比文档再加一节：什么时候不该用 WAL。");
   check(
     "a change to the same work goes to its session",
-    calls.some((c) => c.name === "send_to_session") && !calls.some((c) => c.name === "create_session"),
+    calls.some((c) => c.name === "send_to_task") && !calls.some((c) => c.name === "create_task"),
     calls.map((c) => c.name).join(", "),
   );
   check("still one task", tasks().length === 1, String(tasks().length));
@@ -252,7 +252,7 @@ const fromPage = async () => {
   const [noted] = store.suggestions.waiting(owner).filter((s) => s.asked);
   check(
     "noted, not started",
-    noted !== undefined && !calls.some((c) => c.name === "create_session"),
+    noted !== undefined && !calls.some((c) => c.name === "create_task"),
     calls.map((c) => `${c.name} ${JSON.stringify(c.arguments ?? {}).slice(0, 160)}`).join("; ") || "no tools",
   );
   if (!noted) return;

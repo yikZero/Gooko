@@ -205,6 +205,11 @@ public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     public var pendingJobs: Int? = nil
     /// A session is a task: when it was finished (ms).
     public var doneAt: Double? = nil
+    /// Gooko's and an assistant's: the mark at the end of its row. A session's is its task's (`TaskInfo.mark`).
+    public var mark: RowMark? = nil
+
+    /// Its mark, without a new reply that was read here a moment ago (`AppState.markRead`), before the server says so.
+    var shownMark: RowMark? { mark == .new && !unread ? nil : mark }
 
     /// Whether the session is mid-turn or preparing its workspace (its task cannot be finished until stopped).
     public var isBusy: Bool { running || setup == "preparing" }

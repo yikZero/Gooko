@@ -75,8 +75,10 @@ function cutPoint(entries: readonly ProjectedSessionEntry[], start: number, keep
     if (onlyOmittedAfter(entries.slice(kept + 1))) kept += 1;
     break;
   }
-  while (kept > start && !isCompaction(entries[kept - 1]!) && entries[kept - 1]!.messages.length === 0) kept -= 1;
+  // Asked of the message the cut falls on: what the model never reads (an extension's cost, a new name) may stand
+  // before it and is kept with it, but does not make it the middle of a turn, as it does for Pi.
   const whole = entries[kept] !== undefined && isTurnStart(entries[kept]!);
+  while (kept > start && !isCompaction(entries[kept - 1]!) && entries[kept - 1]!.messages.length === 0) kept -= 1;
   const turnStart = whole ? -1 : entries.findLastIndex((entry, index) => index <= kept && index >= start && isTurnStart(entry));
   return { kept, turnStart };
 }

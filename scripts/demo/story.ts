@@ -611,7 +611,7 @@ $$
       {
         tool: "send_to_member",
         args: {
-          member: l("Ben", "阿川"),
+          name: l("Ben", "阿川"),
           message: l(
             "Lunch at Alice’s parents’ on Saturday at noon. Could you pick up Grandma? Alice brings the cake.",
             "周六中午去小夏爸妈家吃饭，请你接一下奶奶，蛋糕小夏带。",
@@ -694,7 +694,7 @@ $$
       {
         tool: "send_to_assistant",
         args: {
-          assistant: "Clover",
+          id: "Clover",
           message: l(
             "Find a bakery on Alice’s way home for a 5-person low-sugar cake for Saturday lunch.",
             "帮小夏在下班顺路找一家能订五人份低糖蛋糕的店，周六中午用。",
@@ -712,7 +712,7 @@ $$
       { minutesAgo: 6, user: l("Lovely, thank him for me", "太好了，替我谢谢他") },
       {
         tool: "send_to_member",
-        args: { member: l("Ben", "阿川"), message: l("Alice says thank you for taking Mochi.", "小夏说谢谢你带年糕去。") },
+        args: { name: l("Ben", "阿川"), message: l("Alice says thank you for taking Mochi.", "小夏说谢谢你带年糕去。") },
         result: '{"sent":true}',
         seconds: 2,
       },
@@ -1124,7 +1124,7 @@ $$
       },
       {
         id: "testflight-review-check",
-        name: l("Check 2.0 TestFlight review", "跟进 2.0 TestFlight 审核"),
+        name: l("Check 2.0 TestFlight review", "看 2.0 TestFlight 审核结果"),
         description: l("One-time check once external beta review settles", "一次性检查外测包审核是否通过"),
         prompt: l(
           "Check whether Paperboat 2.0 beta build cleared TestFlight review and let Alice know if the 50-person invite can go out.",

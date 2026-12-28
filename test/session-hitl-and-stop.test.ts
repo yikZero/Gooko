@@ -16,7 +16,7 @@ import { attentionOf } from "../src/tasks/state.ts";
 import { sessionFactsOf } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
-describe("HITL request_secret gate, stop_session, and run read-only routine inspection", () => {
+describe("HITL request_secret gate, stop_task, and run read-only routine inspection", () => {
   it("preserves followUp and marks asking/urgent when settling with a pending request_secret", () => {
     const outcome = formatSettledOutcome({
       aborted: false,
@@ -78,7 +78,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
     assert.equal(asstDecision.nextFollowUp, true);
   });
 
-  it("treats any assistant-initiated stop_session abort cleanly (including main stopping a specialist session)", () => {
+  it("treats any assistant-initiated stop_task abort cleanly (including main stopping a specialist session)", () => {
     const decision = evaluateSessionSettlement({
       ownerConversation: "assistant_scout",
       followUp: true,
@@ -174,7 +174,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
     }
   });
 
-  it("stop_session aborts delegated sessions, guards owner-driven turns unless force=true, and run reads own routines only", async () => {
+  it("stop_task aborts delegated sessions, guards owner-driven turns unless force=true, and run reads own routines only", async () => {
     const root = scratch("stop-run");
     try {
       const home = testHome(root);
@@ -244,18 +244,18 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       } as unknown as GookoDialogContext;
 
       const asstRow = store.conversation(asstId)!;
-      // 1. Assistant-started turn: stop_session stops it cleanly.
+      // 1. Assistant-started turn: stop_task stops it cleanly.
       store.recordCommand("cmd-scout", "sess-1", { type: "prompt", message: "Please run tests" }, { origin: `assistant:${asstId}`, intent: "peer" });
       const tagged = formatCommandKeyMarker("cmd-scout", "Please run tests");
       store.appendEntries("sess-1", [{ id: "u1", type: "message", message: { role: "user", content: tagged } } as { id: string }]);
-      const stopped = (await handleGookoDialog(ctx, asstRow, "stop_session", { session: "sess-1" })) as Record<string, unknown>;
+      const stopped = (await handleGookoDialog(ctx, asstRow, "stop_task", { id: "sess-1" })) as Record<string, unknown>;
       assert.equal(stopped.stopped, true);
       assert.equal(stopped.running, false);
       assert.equal(abortedCalls.length, 1);
       assert.deepEqual(abortedCalls[0]?.actor, { kind: "assistant", conversationId: asstId });
 
       // 2. Idle session returns already_idle.
-      const idle = (await handleGookoDialog(ctx, asstRow, "stop_session", { session: "sess-1" })) as Record<string, unknown>;
+      const idle = (await handleGookoDialog(ctx, asstRow, "stop_task", { id: "sess-1" })) as Record<string, unknown>;
       assert.equal(idle.stopped, false);
       assert.equal(idle.already_idle, true);
 
@@ -263,16 +263,16 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       running = true;
       store.appendEntries("sess-1", [{ id: "u2", type: "message", message: { role: "user", content: "I am testing something myself" } } as { id: string }]);
       assert.ok(holdStopForOwner(store, () => true, "sess-1", asstId));
-      const refused = (await handleGookoDialog(ctx, asstRow, "stop_session", { session: "sess-1" })) as Record<string, unknown>;
+      const refused = (await handleGookoDialog(ctx, asstRow, "stop_task", { id: "sess-1" })) as Record<string, unknown>;
       assert.equal(refused.stopped, false);
-      assert.match(String(refused.error ?? ""), /actively driving|talked to this session/);
+      assert.match(String(refused.error ?? ""), /actively driving|talked to this task/);
       assert.equal(abortedCalls.length, 1);
-      const forced = (await handleGookoDialog(ctx, asstRow, "stop_session", { session: "sess-1", force: true })) as Record<string, unknown>;
+      const forced = (await handleGookoDialog(ctx, asstRow, "stop_task", { id: "sess-1", force: true })) as Record<string, unknown>;
       assert.equal(forced.stopped, true);
       assert.equal(abortedCalls.length, 2);
 
-      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via session_digest),
-      //     historical owner messages must NOT falsely block stop_session during a subsequent system wake.
+      // 3b. When live actor tracking says owner is NOT driving (and owner messages were already seen via get_task),
+      //     historical owner messages must NOT falsely block stop_task during a subsequent system wake.
       yourPersonSaid(store, asstRow, "sess-1");
       store.recordCommand("cmd-job", "sess-1", { type: "prompt", message: "Job done" }, { origin: "system", intent: "job" });
       const sysWake = formatCommandKeyMarker("cmd-job", "Job done");
@@ -315,12 +315,12 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
         listed.schedules.map((s) => s.id),
         ["sched-scout"],
       );
-      const runs = (await handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-scout" })) as { runs: { id: number }[] };
-      assert.equal(runs.runs[0]?.id, scoutRunId);
-      const runDetail = (await handleGookoDialog(ctx, runRow, "routine_run", { run: scoutRunId })) as { run: { id: number } };
-      assert.equal(runDetail.run.id, scoutRunId);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_runs", { id: "sched-main" }), /does not belong|不属于/);
-      await assert.rejects(() => handleGookoDialog(ctx, runRow, "routine_run", { run: mainRunId }), /does not belong|不属于/);
+      const runs = (await handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-scout" })) as { runs: { run: number }[] };
+      assert.equal(runs.runs[0]?.run, scoutRunId);
+      const runDetail = (await handleGookoDialog(ctx, runRow, "list_schedules", { run: scoutRunId })) as { run: number };
+      assert.equal(runDetail.run, scoutRunId);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { id: "sched-main" }), /does not belong|不属于/);
+      await assert.rejects(() => handleGookoDialog(ctx, runRow, "list_schedules", { run: mainRunId }), /does not belong|不属于/);
       await assert.rejects(() => handleGookoDialog(ctx, runRow, "save_schedule", { id: "sched-scout", name: "x" }), /not allowed in a background routine/);
       // Fail closed once activeRuns no longer tracks the run.
       activeRuns.delete("run-1");
@@ -389,7 +389,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       assert.ok(delivered.messages[0]?.content.includes("Second update"));
       assert.equal(delivered.messages[0]?.details.deliveryIds.length, 1);
 
-      // 6. send_to_session (even with mode: "steer") holds once when target has a pending ask_user / request_secret, then passes on retry.
+      // 6. send_to_task (even with mode: "steer") holds once when target has a pending ask_user / request_secret, then passes on retry.
       running = false;
       store.appendEntries("sess-1", [
         {
@@ -436,16 +436,16 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
           },
         },
       } as unknown as GookoDialogContext;
-      const firstTry = (await handleGookoDialog(peerCtx, asstRow, "send_to_session", {
-        session: "sess-1",
+      const firstTry = (await handleGookoDialog(peerCtx, asstRow, "send_to_task", {
+        id: "sess-1",
         message: "Unrelated task",
         mode: "steer",
       })) as { sent: boolean; pending_questions?: string[] };
       assert.equal(firstTry.sent, false);
       assert.deepEqual(firstTry.pending_questions, ["Scope：Which scope?"]);
       assert.equal(sendCalls.length, 0);
-      const retry = (await handleGookoDialog(peerCtx, asstRow, "send_to_session", {
-        session: "sess-1",
+      const retry = (await handleGookoDialog(peerCtx, asstRow, "send_to_task", {
+        id: "sess-1",
         message: "Owner picked Core",
         mode: "steer",
       })) as { sent: boolean };

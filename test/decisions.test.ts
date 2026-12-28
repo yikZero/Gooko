@@ -27,7 +27,7 @@ test("extractAskQuestionsFromCall validates decision, multiSelect, approval, cap
           header: "通知范围",
           question: "哪些端需要提醒？",
           context: "哪些端需要提醒？",
-          multiSelect: true,
+          multi_select: true,
           options: [{ label: "MacBook" }, { label: "iPad" }, { label: "iPhone" }],
         },
         {

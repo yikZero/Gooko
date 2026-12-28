@@ -7,8 +7,9 @@ import type { Translate } from "../apps/desktop/src/i18n.ts";
 import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
+import { formatMinutes } from "../apps/desktop/src/turnFolding.ts";
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
-import { folderMark, markOf, NO_PROJECT_FOLDER, sessionMark, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
+import { folderMarked, NO_PROJECT_FOLDER, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import {
   canPark,
   doneGroups,
@@ -21,10 +22,10 @@ import {
   timeForDay,
   waitingSections,
 } from "../apps/desktop/src/views/tasks/taskList.ts";
-import { rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
+import { markWord, rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
 import type { TaskAttention, TaskInfo, TaskReason, TaskWord } from "../src/protocol.ts";
 import { linkLabel } from "../src/shared/link-label.ts";
-import { byPlace, type TaskFacts, taskCountsOf, taskView } from "../src/shared/task-view.ts";
+import { byPlace, type TaskFacts, taskView } from "../src/shared/task-view.ts";
 
 let n = 0;
 /** A task as the server sends it: `reason` defaults to the zone's usual one. */
@@ -49,7 +50,11 @@ const task = (attention: TaskAttention, extra: Partial<TaskFacts> = {}): TaskInf
 const sent = (...tasks: TaskInfo[]) => tasks.sort(byPlace);
 
 const t = ((key: string, params?: Record<string, string | number>) => formatMessage(en, en, key, params)) as Translate;
-const say = { when: (at: number) => `@${at}`, listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko") };
+const say = {
+  when: (at: number) => `@${at}`,
+  sinceText: (at: number) => formatMinutes(Date.now() - at, "en"),
+  listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko"),
+};
 
 test("inside a folder: what waits on you (stopped on you before your turn), new reply, running, quiet, each newest first", () => {
   const tasks = sent(
@@ -67,7 +72,7 @@ test("inside a folder: what waits on you (stopped on you before your turn), new 
   );
 });
 
-test("set-aside tasks are collected at the end of their folder, the newest first, and do not set its mark", () => {
+test("set-aside tasks are collected at the end of their folder, the newest first", () => {
   const tasks = sent(
     task("parked", { id: "p-old", project: "app", updatedAt: 1 }),
     task("quiet", { id: "q", project: "app", updatedAt: 2 }),
@@ -77,9 +82,6 @@ test("set-aside tasks are collected at the end of their folder, the newest first
   const [app, loose] = tasksByProject(tasks, ["app"]);
   assert.deepEqual([app?.tasks.map((x) => x.id), app?.parked.map((x) => x.id)], [["q"], ["p-new", "p-old"]]);
   assert.deepEqual([loose?.id, loose?.tasks.length, loose?.parked.map((x) => x.id)], [NO_PROJECT_FOLDER, 0, ["p-loose"]]);
-  // A folded folder shows the most urgent mark of what is not set aside; set aside alone, none.
-  assert.equal(folderMark([...(app?.tasks ?? []), ...(app?.parked ?? [])]), "none");
-  assert.equal(folderMark(loose?.parked ?? []), "none");
 });
 
 test("a link is shown as what it points at, not its whole address", () => {
@@ -110,7 +112,7 @@ test("a link is shown as what it points at, not its whole address", () => {
   );
 });
 
-test("the sidebar is a map: every project, an empty one too, then the tasks in none; a folded folder shows its most urgent mark", () => {
+test("the sidebar is a map: every project, an empty one too, then the tasks in none", () => {
   const tasks = sent(
     task("running", { id: "run", project: "app" }),
     task("yours", { id: "ready", project: "app", reason: "ready" }),
@@ -134,26 +136,33 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one in color for what has stopped on the person, a failed task included, so only for what is
-  // counted; one for what there is to look at (their turn, a new reply); spinner, none. A folded folder's is its first row's.
-  assert.deepEqual(
-    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
-    ["waiting", "news", "running", "news", "none", "none", "done"],
-  );
-  assert.equal(markOf(task("blocked", { reason: "failed" })), "waiting");
-  assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
-  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
-  assert.equal(folderMark(sent(task("running"), task("news"))), "news");
-  assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
-  assert.equal(folderMark([]), "none");
-  // As many rows in color as the number beside "For you" says.
-  assert.equal(tasks.filter((x) => markOf(x) === "waiting").length, taskCountsOf(tasks).waiting);
 });
 
-test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {
+test("a folded project shows what asks for the person in it: what needs them before a new reply, never what only runs", () => {
+  const needs = task("blocked", { mark: "needs" });
+  const reply = task("news", { mark: "new" });
+  const runs = task("running", { mark: "running" });
+  assert.equal(folderMarked([runs, reply, needs]), needs);
+  // Their turn, its reply not opened yet, listed after one that runs: the order of the list does not hide it.
+  const turn = task("yours", { mark: "new" });
+  assert.equal(folderMarked([task("yours", { mark: "running" }), turn]), turn);
+  assert.equal(folderMarked([runs, task("yours"), task("quiet")]), undefined);
+});
+
+test("a mark says in words why it is there: the two dots differ only in color", () => {
+  assert.equal(markWord(task("blocked", { mark: "needs", reason: "failed" })), "failed");
+  assert.equal(markWord(task("running", { mark: "running", activity: "queued" })), "queued");
+  // Their turn, but the mark is about its reply, or that it is at work again.
+  assert.equal(markWord(task("yours", { mark: "new" })), "reply");
+  assert.equal(markWord(task("yours", { mark: "running" })), "running");
+  assert.equal(markWord(task("yours")), undefined);
+});
+
+test("the For you list: running in one line, then what waits on you (stopped on you first), what is finished, new replies, each newest first; set aside and done apart", () => {
   const tasks = sent(
     task("news", { id: "news", updatedAt: 9 }),
     task("yours", { id: "yours-old", updatedAt: 1 }),
+    task("yours", { id: "ready", reason: "ready", updatedAt: 10 }),
     task("yours", { id: "yours-new", updatedAt: 8 }),
     task("blocked", { id: "blocked", updatedAt: 2 }),
     task("running", { id: "run-a", updatedAt: 3 }),
@@ -167,6 +176,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
     [
       ["waiting", ["blocked", "yours-new", "yours-old"]],
+      ["finished", ["ready"]],
       ["news", ["news"]],
     ],
   );
@@ -231,6 +241,19 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
   assert.equal(timeForDay("2026-12-18", new Date(2026, 11, 17, 23, 30)), "09:00");
 });
 
+test("a task a follow-up looks after says when it looks next", () => {
+  const line = rowText({ list: "main_u1", row: { word: "watching", next: 9 } }, t, say);
+  assert.equal(line, "Waiting for a result · Next check @9");
+});
+
+test("a task that waits for a command says which one, and how long once that is a minute", () => {
+  const line = (since: number) => rowText({ list: "main_u1", row: { word: "jobs", line: "Build the app", since } }, t, say);
+  const now = Date.now();
+  assert.equal(line(now - 14.9 * 60_000), "Waiting for a command: Build the app · 14m");
+  assert.equal(line(now - 125 * 60_000), "Waiting for a command: Build the app · 2h 5m");
+  assert.equal(line(now - 59_000), "Waiting for a command: Build the app");
+});
+
 test("every word the server sends for a task has its text in both languages", () => {
   const words: Record<TaskWord, true> = {
     question: true,
@@ -247,6 +270,8 @@ test("every word the server sends for a task has its text in both languages", ()
     preparing: true,
     jobs: true,
     checks: true,
+    watching: true,
+    pr: true,
     handing_back: true,
   };
   for (const [language, messages] of Object.entries({ en, zhCN })) {
@@ -289,14 +314,4 @@ test("a finished task can be written in; a routine's run and a removed assistant
   assert.equal(isReadOnly("run-r1", undefined), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "archived" }), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "ready" }), false);
-});
-
-test("search marks a session as the sidebar marks its task, even while its turn runs on", () => {
-  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("blocked")), "waiting");
-  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "waiting");
-  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
-  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
-  // One that never got going (its setup failed, its first message was not sent) waits by its task; a finished one does not.
-  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, task("blocked", { reason: "failed" })), "waiting");
-  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, task("done")), "none");
 });

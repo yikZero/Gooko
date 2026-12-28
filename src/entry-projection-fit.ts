@@ -108,6 +108,7 @@ function shrinkProjectedEntry(entry: ProjectedEntry, slimFiles: boolean): Projec
       return {
         ...entry,
         text: cutLongString(entry.text),
+        ...(entry.said ? { said: entry.said.map(cutLongString) } : {}),
         ...(entry.files ? { files: slimFiles ? entry.files.map(slimFileObject) : entry.files } : {}),
       };
     case "assistant": {

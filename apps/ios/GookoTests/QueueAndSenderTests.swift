@@ -63,7 +63,7 @@ struct QueueAndSenderTests {
             ))
         let peerItems = MessageParser.buildDisplayItems(from: [peerEntry])
         #expect(peerItems.count == 1)
-        guard case .user(_, let text, _, let answers, let sender, _, _) = peerItems[0] else {
+        guard case .user(_, let text, _, let answers, let sender, _, _, _) = peerItems[0] else {
             Issue.record("Expected .user item")
             return
         }
@@ -81,7 +81,7 @@ struct QueueAndSenderTests {
             ))
         let answerItems = MessageParser.buildDisplayItems(from: [answerEntry])
         #expect(answerItems.count == 1)
-        guard case .user(_, _, _, let projectedAnswers, let ansSender, _, _) = answerItems[0] else {
+        guard case .user(_, _, _, let projectedAnswers, let ansSender, _, _, _) = answerItems[0] else {
             Issue.record("Expected .user item for answer")
             return
         }
@@ -90,13 +90,41 @@ struct QueueAndSenderTests {
         #expect(projectedAnswers[0].answer == "立即发布")
     }
 
+    @Test("The person's words an assistant handed on are messages of theirs above its brief, with their files")
+    @MainActor
+    func handedOnWordsAreThePersons() throws {
+        func rows(said: [String], files: [FileObject]) -> [ChatRow] {
+            let entry = ProjectedEntry.user(
+                ProjectedUserEntry(
+                    seq: 4, id: "u-said", text: "Fix the save button", files: files,
+                    peer: ProjectedPeer(id: "biscuit", conversationId: "assistant_biscuit", name: "饼干"), said: said))
+            return ChatRow.rows(
+                items: MessageParser.buildDisplayItems(from: [entry]), draft: [], isGenerating: false)
+        }
+        let shot = FileObject(id: "f1", name: "shot.png", mediaType: "image/png", size: 10)
+        let both = rows(said: ["It does nothing", "Leave the styles"], files: [shot])
+        let drawn = both.compactMap { row -> (String, Int, String?)? in
+            guard case .user(let text, let files, _, let sender, _) = row.kind else { return nil }
+            return (text, files.count, sender?.name)
+        }
+        #expect(drawn.map(\.0) == ["It does nothing", "Leave the styles", "Fix the save button"])
+        #expect(drawn.map(\.1) == [1, 0, 0])
+        #expect(drawn.map(\.2) == [nil, nil, "饼干"])
+        #expect(both.map { $0.handedOn?.first } == [true, false, nil])
+        #expect(Set(both.map(\.id)).count == 3)
+        #expect(both.map { ChatRow.entryId(ofRow: $0.id) } == ["u-said", "u-said", "u-said"])
+
+        // Files sent without a word still show as the person's.
+        #expect(rows(said: [], files: [shot]).count == 2)
+    }
+
     @Test("A sender comes only from server peer field: a body prefix without peer stays plain owner text")
     func untaggedPrefixIsText() throws {
         let plainEntry = ProjectedEntry.user(
             ProjectedUserEntry(seq: 3, id: "u-plain", text: "[From assistant Gooko]\n检查日志"))
         let items = MessageParser.buildDisplayItems(from: [plainEntry])
         #expect(items.count == 1)
-        guard case .user(_, let body, _, _, let sender, _, _) = items[0] else {
+        guard case .user(_, let body, _, _, let sender, _, _, _) = items[0] else {
             Issue.record("Expected .user item")
             return
         }

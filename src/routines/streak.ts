@@ -1,5 +1,5 @@
 // A routine's run of failures is told to its person once (src/gooko.ts `onFailureStreak`): a marker in kv remembers it
-// was told until a run goes well. A blocked run (`report_routine_issue`) the next run may get through by itself only
+// was told until a run goes well. A blocked run (`report_problem`) the next run may get through by itself only
 // counts once it happens twice in a row; one with no next run (a one-off, a follow-up's last check) is told at once.
 import type { ScheduleRunStatus } from "../protocol.ts";
 import type { Store } from "../store.ts";

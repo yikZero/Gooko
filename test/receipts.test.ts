@@ -34,15 +34,15 @@ const shown = (calls: readonly Call[], results: ReadonlyMap<string, { isError: b
 test("receipts project completed maintenance & memory writes and skips errors or unrelated writes", () => {
   const calls = [
     { id: "c1", name: "save_user_context", arguments: { content: "# Owner" } },
-    { id: "c2", name: "save_project", arguments: { project: "demo" } },
+    { id: "c2", name: "save_project", arguments: { id: "demo" } },
     { id: "c3", name: "save_action", arguments: { project: "demo", name: "review" } },
     { id: "c4", name: "save_skill", arguments: { name: "weekly-digest", description: "Weekly rollup" } },
     { id: "c4b", name: "save_schedule", arguments: { name: "Daily PR check" } },
     { id: "c5", name: "write", arguments: { path: "/Users/me/.gooko/assistants/gooko/memory/preferences.md" } },
     { id: "c6", name: "edit", arguments: { path: "memory/preferences.md" } }, // duplicate -> collapsed
     { id: "c7", name: "write", arguments: { path: "src/index.ts" } }, // non-memory -> ignored
-    { id: "c8", name: "save_project", arguments: { project: "failed" } }, // errored -> ignored
-    { id: "c9", name: "save_project", arguments: { project: "noop" } }, // no changes -> ignored
+    { id: "c8", name: "save_project", arguments: { id: "failed" } }, // errored -> ignored
+    { id: "c9", name: "save_project", arguments: { id: "noop" } }, // no changes -> ignored
   ];
   const results = new Map([
     ["c1", { isError: false, text: JSON.stringify({ chars: 42 }) }],

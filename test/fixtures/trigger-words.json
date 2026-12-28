@@ -35,9 +35,9 @@
     "zhNamed": "3 个后台命令",
     "enNamed": "3 background commands"
   },
-  { "line": { "label": "pr" }, "zh": "PR 跟进", "en": "PR follow-up" },
-  { "line": { "label": "pr", "number": 42 }, "zh": "PR #42 跟进", "en": "PR #42 follow-up" },
-  { "line": { "label": "prs", "count": 2 }, "zh": "2 个 PR 跟进", "en": "2 PR follow-ups" },
+  { "line": { "label": "pr" }, "zh": "处理 PR", "en": "Work on a PR" },
+  { "line": { "label": "pr", "number": 42 }, "zh": "处理 PR #42", "en": "Work on PR #42" },
+  { "line": { "label": "prs", "count": 2 }, "zh": "处理 2 个 PR", "en": "Work on 2 PRs" },
   { "line": { "label": "handover", "name": "Compare prices" }, "zh": "交办任务「Compare prices」", "en": "Handed over “Compare prices”" },
   {
     "line": { "label": "handover", "name": "Compare prices", "project": "acme-app" },

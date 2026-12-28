@@ -1,4 +1,4 @@
-// Commands that go on in the background: a bash command that takes long, start_job / job_status / stop_job, and how the
+// Commands that go on in the background: a bash command that takes long, start_job / list_jobs / stop_job, and how the
 // end of one is told: in the turn that runs, or as a message that starts one.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -160,10 +160,10 @@ scenario("background/start-status-stop", { ...SERVER }, async (lab) => {
   const [job] = await jobs(lab, id);
   await lab.until(() => readFileSync(job!.logPath, "utf8").includes("err"), "its output");
   lab.plan(id, [
-    does("job_status", { id: job!.id }),
+    does("list_jobs", { id: job!.id }),
     does("read", { path: job!.logPath }),
     does("stop_job", { id: job!.id }),
-    does("job_status", { id: job!.id }),
+    does("list_jobs", { id: job!.id }),
     does("stop_job", { id: job!.id }),
     says("Stopped."),
   ]);
@@ -188,10 +188,10 @@ scenario("background/refused", { ...SERVER }, async (lab) => {
     does("start_job", { command: " ", description: "Nothing" }),
     does("start_job", { command: "true", description: "Nowhere", cwd: "not/there" }),
     does("start_job", { command: "true", description: "Secret", secrets: ["LAB_TOKEN"] }),
-    does("job_status", { id: "job_00000000" }),
+    does("list_jobs", { id: "job_00000000" }),
     does("stop_job", { id: "job_00000000" }),
-    does("job_status", { id: "job_00000000", wait_seconds: 5 }),
-    does("job_status", { wait_seconds: 5 }),
+    does("list_jobs", { id: "job_00000000", wait_seconds: 5 }),
+    does("list_jobs", { wait_seconds: 5 }),
     // Ten at once, and no more.
     { calls: Array.from({ length: 11 }, (_, i) => call("start_job", { command: until("go"), description: `Number ${i + 1}`, notify: "none" })) },
     says("That is all."),
@@ -237,7 +237,7 @@ scenario("background/told-in-the-running-turn", { ...SERVER }, async (lab) => {
   lab.plan(id, [
     does("start_job", { command: "echo checked; exit 3", description: "Quick check" }),
     does("bash", { command: `${until("seen")}; echo other work` }),
-    does("job_status"),
+    does("list_jobs"),
     says("The check failed."),
   ]);
   const asked = ask(lab, id, "check it while you work");
@@ -273,10 +273,10 @@ scenario("background/its-log-read-to-the-end", { ...SERVER }, async (lab) => {
 scenario("background/waiting-in-the-turn", { ...SERVER }, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [
-    { calls: [call("start_job", { command: "sleep 1; echo short", description: "Short" }), call("job_status", { wait_seconds: 60 })] },
+    { calls: [call("start_job", { command: "sleep 1; echo short", description: "Short" }), call("list_jobs", { wait_seconds: 60 })] },
     { calls: [call("start_job", { command: until("go"), description: "Long" })] },
-    does("job_status", { wait_seconds: 1 }),
-    does("job_status", { wait_seconds: 60 }),
+    does("list_jobs", { wait_seconds: 1 }),
+    does("list_jobs", { wait_seconds: 60 }),
     says("You wrote."),
     says("Long ended."),
   ]);
@@ -296,7 +296,7 @@ scenario("background/waiting-in-the-turn", { ...SERVER }, async (lab) => {
 
 scenario("background/stop-while-waiting-in-the-turn", { ...SERVER }, async (lab) => {
   const id = await lab.session();
-  lab.plan(id, [does("start_job", { command: until("go"), description: "Long" }), does("job_status", { wait_seconds: 60 })]);
+  lab.plan(id, [does("start_job", { command: until("go"), description: "Long" }), does("list_jobs", { wait_seconds: 60 })]);
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "wait" });
     await lab.until(() => lab.seen(id, "tool_execution_start") === 2, "the call that waits");

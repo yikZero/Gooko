@@ -1,4 +1,4 @@
-// An agent's secret tools (`list_available_secrets`, `request_secret`, `run_with_secrets`, extensions/secret-tools.ts):
+// An agent's secret tools (`list_secrets`, `request_secret`, `run_with_secrets`, extensions/secret-tools.ts):
 // what this conversation may inject (src/vault/secrets.ts), and the card that asks its person for more.
 import { resolve } from "node:path";
 import { assistantSlugFromId } from "../assistant.ts";
@@ -21,7 +21,7 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
   const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
   // A coding session may also use what its person allowed every session of its project (src/vault/secrets.ts).
   const grants = row.kind === "session" && project?.userId === row.userId ? project : undefined;
-  if (method === "list_available_secrets") {
+  if (method === "list_secrets") {
     return { ok: true, ...ctx.secrets.listForAgent(row.id, grants?.id) };
   }
   if (method === "request_secret") {
@@ -29,16 +29,16 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
     const label = typeof input.label === "string" ? input.label : undefined;
     const reason = typeof input.reason === "string" ? input.reason : undefined;
     const suggestedScope =
-      input.suggestedScope === "session" || input.suggestedScope === "hour" || input.suggestedScope === "permanent" ? input.suggestedScope : undefined;
+      input.suggested_scope === "session" || input.suggested_scope === "hour" || input.suggested_scope === "permanent" ? input.suggested_scope : undefined;
     const callId = typeof input.callId === "string" ? input.callId : undefined;
     // A routine this conversation may manage (main any, a specialist its own); otherwise the card offers nothing.
     const slug = row.kind === "assistant" ? assistantSlugFromId(row.id) : undefined;
-    const asked = typeof input.routine === "string" && input.routine.trim() ? ctx.store.getSchedule(input.routine.trim()) : undefined;
+    const asked = typeof input.schedule === "string" && input.schedule.trim() ? ctx.store.getSchedule(input.schedule.trim()) : undefined;
     const mine = asked?.userId === row.userId && (!slug || asked.assistant === slug);
     const routine = asked && mine ? { id: asked.id, name: asked.name, rev: routineRev(asked) } : undefined;
     // Already allowed for the whole project: no card (unless asked for a routine too, which the card still offers).
     const granted = grants ? ctx.secrets.projectGrants(grants.id).includes(name.trim()) : false;
-    if (grants && granted && input.routine === undefined) {
+    if (grants && granted && input.schedule === undefined) {
       return {
         ok: true,
         status: "already_authorized",
@@ -69,14 +69,14 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
       return {
         ok: true,
         status: "awaiting_owner_secret",
-        requestId: req.id,
+        request_id: req.id,
         name: req.name,
-        existsInKeychain: req.existsInKeychain,
-        suggestedScope: req.suggestedScope,
-        ...(input.routine === undefined
+        exists_in_keychain: req.existsInKeychain,
+        suggested_scope: req.suggestedScope,
+        ...(input.schedule === undefined
           ? {}
           : {
-              routine: routine
+              schedule: routine
                 ? `The card offers the owner a checkbox to also allow routine "${routine.name}" to use it (saved permanently only). Only the owner can tick it.`
                 : "No such routine here: the card does not offer to allow it.",
             }),
@@ -104,7 +104,7 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
   const command = typeof input.command === "string" ? input.command : "";
   const rawCwd = typeof input.cwd === "string" ? input.cwd.trim() : "";
   const reqCwd = rawCwd ? resolve(row.cwd, rawCwd) : row.cwd;
-  const asked = typeof input.timeoutSec === "number" && Number.isFinite(input.timeoutSec) ? input.timeoutSec : undefined;
+  const asked = typeof input.timeout_seconds === "number" && Number.isFinite(input.timeout_seconds) ? input.timeout_seconds : undefined;
   const run = row.kind === "run" ? ctx.activeRuns.get(row.id) : undefined;
   const left = run ? Math.max(1, Math.floor((run.deadline - Date.now()) / 1000)) : undefined;
   // Within a routine, a command ends with the run at the latest (60 s is run_with_secrets' own default).

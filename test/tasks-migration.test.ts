@@ -20,13 +20,14 @@ function before(name: string) {
   new Store(path).close();
   const db = new DatabaseSync(path);
   db.exec("DROP INDEX idx_conversations_tasks; DROP INDEX idx_conversations_source");
-  const added = "list summary source_key source_link waiting_on parked_at park_until park_note woke_at needs_kind needs_text proposed_done done_note";
+  const added = "list summary source_key source_link waiting_on parked_at park_until park_note park_over woke_at needs_kind needs_text proposed_done done_note";
   for (const column of `${added} marked_by auto_done_pr resources done_at done_by moved_at`.split(" "))
     db.exec(`ALTER TABLE conversations DROP COLUMN ${column}`);
   for (const column of ["asked", "project_id"]) db.exec(`ALTER TABLE task_suggestions DROP COLUMN ${column}`);
   db.exec("ALTER TABLE task_suggestions ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'");
   db.exec("ALTER TABLE task_suggestions ADD COLUMN started INTEGER NOT NULL DEFAULT 0");
   db.exec("ALTER TABLE drafts DROP COLUMN quote");
+  db.exec("ALTER TABLE conversations DROP COLUMN first_said");
   db.exec(TASKS_14);
   db.exec("PRAGMA user_version = 14");
   const put = (table: string, row: Record<string, string | number | null>) =>

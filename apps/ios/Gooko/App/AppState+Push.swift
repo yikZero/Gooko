@@ -49,6 +49,13 @@ extension AppState {
         }
     }
 
+    /// The inbox came on screen or left it. What the server told of several tasks at once is seen there.
+    func showInbox(_ shown: Bool) {
+        inboxOnScreen = shown
+        if shown { pushManager.clearDeliveredNotifications(for: InboxNotice.id) }
+        if connectionStatus == .connected { scheduleClientStateSync() }
+    }
+
     func setupPushBridge() {
         let bridge = PushBridge.shared
         bridge.onTokenUpdated = { [weak self] tokenHex in
@@ -63,7 +70,9 @@ extension AppState {
             self?.pendingDeepLinkConversationId = conversationId
         }
         bridge.isViewingConversation = { [weak self] conversationId in
-            self?.activeConversationId == conversationId
+            guard let self else { return false }
+            return conversationId == InboxNotice.id
+                ? self.inboxOnScreen : self.activeConversationId == conversationId
         }
 
         if let existingToken = bridge.latestDeviceTokenHex {
@@ -132,6 +141,7 @@ extension AppState {
                 params: [
                     "state": .string(active ? "focused" : "away"),
                     "conversationId": convId.map(JSONValue.string) ?? .null,
+                    "inbox": .bool(active && convId == nil && inboxOnScreen),
                 ]
             )
         )

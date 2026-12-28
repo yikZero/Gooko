@@ -64,6 +64,8 @@ export interface SessionOptions extends CoreOptions {
   readonly tools: ToolChoice;
   /** `goOn` comes next: a run with a script in it is left as it is until then. */
   readonly goesOn?: boolean | undefined;
+  /** The size, by the model's window, at which a run is compacted between two of its requests; without it, Pi's own. */
+  readonly compactAt?: ((contextWindow: number) => number) | undefined;
   /** The store takes nothing any more, or what it has is not known here: only a new process can go on. */
   readonly onBroken: (error: unknown) => void;
 }
@@ -105,7 +107,7 @@ export class Session {
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
-    this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle());
+    this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle(), options.compactAt);
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
@@ -369,8 +371,7 @@ export class Session {
     this.#turn.to({ is: "unasking", run, after: [] });
     this.#tools.calls.goOn();
     await this.#over(run, await this.#rests.wake(false));
-    this.#writeNotes();
-    await this.#core.written;
+    await this.#writeNotes();
     this.#tools.calls.endRun();
     const after = this.#turn.ended(next);
     // What came meanwhile goes after what ended the turn, which begins now.
@@ -457,11 +458,11 @@ export class Session {
       first = takesUp ?? (await this.#prepare(trigger));
     } catch (error) {
       this.#turn.to({ is: "idle" });
-      this.#writeNotes();
+      void this.#writeNotes();
       this.#becameIdle();
       throw error;
     }
-    this.#writeNotes();
+    void this.#writeNotes();
     onStarted?.();
     await this.#drive(run, async () => {
       await this.#began();
@@ -485,8 +486,7 @@ export class Session {
       if (this.#run === run) {
         if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
         this.#instructions.end();
-        this.#writeNotes();
-        await this.#core.written;
+        await this.#writeNotes();
         await this.#settle(run);
       }
     }
@@ -501,8 +501,7 @@ export class Session {
 
   /** A message that came while the extensions heard of the end. */
   async #cameLate(): Promise<Start | undefined> {
-    this.#writeNotes();
-    await this.#core.written;
+    await this.#writeNotes();
     await this.#core.told;
     const late = await this.#dequeue(["steer", "followUp"], () => this.#beforeNextRequest());
     if (late) await this.#began();
@@ -595,7 +594,7 @@ export class Session {
     if (!this.#turn.left) return;
     await endLeftover(this.#harness, this.#core);
     this.#turn.left = undefined;
-    this.#writeNotes();
+    void this.#writeNotes();
   }
 
   /** A turn that got no answer ends in one that says why, as one stopped while it was written does. */
@@ -610,9 +609,10 @@ export class Session {
     await this.#core.commit((tx) => tx.appendEntry(AssistantEntry, this.#core.root.id, { model: [message] }));
   }
 
-  #writeNotes(): void {
-    if (this.#turn.left) return;
-    for (const note of this.#atTurnEnd.splice(0)) this.#core.write(customEntry(note));
+  /** Resolves once they are stored. */
+  #writeNotes(): Promise<unknown> {
+    if (!this.#turn.left) for (const note of this.#atTurnEnd.splice(0)) this.#core.write(customEntry(note));
+    return this.#core.written;
   }
 
   /** The tools of an answer are done and the model is about to be asked again. */
@@ -625,8 +625,7 @@ export class Session {
     if (!ending) await this.#boundaries.turnOver(this.#answered);
     // The calls ended by themselves when the run was stopped; now the run does.
     if (this.#stopped || ending) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
-    this.#writeNotes();
-    await this.#core.written;
+    await this.#writeNotes();
     const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
     if (!input) await this.#beforeNextRequest();
     else {
@@ -649,6 +648,8 @@ export class Session {
 
   async #beforeNextRequest(): Promise<void> {
     await this.#compactor.beforeRequest();
+    // What an extension has to say of the compaction goes with that request.
+    await this.#writeNotes();
     await this.#instructions.refresh();
   }
 
@@ -656,8 +657,7 @@ export class Session {
   async #whatNext(): Promise<Start | undefined> {
     const answer = this.#answered;
     const goOn = await this.#boundaries.turnOver(this.#answered);
-    this.#writeNotes();
-    await this.#core.written;
+    await this.#writeNotes();
     if (answer && answer.stopReason !== "error") {
       const cut = answer.stopReason === "length" ? callsOf(answer) : [];
       if (cut.length > 0) {
@@ -685,8 +685,7 @@ export class Session {
   async #failed(): Promise<void> {
     const answer = this.#answered!;
     await this.#boundaries.turnOver(answer);
-    this.#writeNotes();
-    await this.#core.written;
+    await this.#writeNotes();
     this.#ended(true);
     this.#core.omit(answer);
   }

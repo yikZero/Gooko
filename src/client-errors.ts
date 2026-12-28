@@ -10,16 +10,33 @@ export { type ClientLanguage, clientLanguage, isLocalText, type LocalText, local
 export class ClientError extends Error {
   readonly text: LocalText;
   readonly code: ErrorCode;
-  constructor(en: string, zh: string, code: ErrorCode = "failed") {
-    super(en);
+  constructor(en: string, zh: string, code: ErrorCode = "failed", hint?: string) {
+    super(hint ? `${en}. ${hint}` : en);
     this.name = "ClientError";
     this.text = { en, zh };
     this.code = code;
   }
 }
 
-/** An error to show a person: English, then Simplified Chinese; the code where an app or a person acts on it. */
-export const clientError = (en: string, zh: string, code?: ErrorCode): ClientError => new ClientError(en, zh, code);
+/**
+ * An error to show a person: English, then Simplified Chinese; the code where an app or a person acts on it. `hint` is for
+ * the model alone, which reads the error's message: what to call next. An app never shows it.
+ */
+export const clientError = (en: string, zh: string, code?: ErrorCode, hint?: string): ClientError => new ClientError(en, zh, code, hint);
+
+/** The most ids an error lists. */
+const FEW = 12;
+
+/**
+ * The hint of an error about a wrong id: the right ones with their names when they are few enough to read, else the tool
+ * that lists them (`lookUp`, a sentence).
+ */
+export function idHint(known: readonly { readonly id: string; readonly name: string }[], lookUp = ""): string {
+  if (known.length === 0) return "There are none.";
+  const shown = known.slice(0, FEW).map(({ id, name }) => (name === id ? id : `${id} (${name})`));
+  const more = known.length > FEW ? ` and ${known.length - FEW} more. ${lookUp}` : ".";
+  return `There are: ${shown.join(", ")}${more}`.trimEnd();
+}
 
 /** A request that is wrong in itself: a mistake in an app, not something a person did, so English does for both. */
 export const invalidParams = (message: string): ClientError => new ClientError(message, message, "invalid_params");

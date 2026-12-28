@@ -176,21 +176,21 @@ test("set_assistant_avatar: Gooko changes its own and its assistants', an assist
   assert.equal(readAssistant(home, TEST_USER, pip.id)?.avatar?.kind, "image");
   await handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "horns" });
   assert.equal(readIdentity(home, TEST_USER).avatar?.kind, "image");
-  await handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "drop" });
+  await handleGookoDialog(ctx, main, "set_assistant_avatar", { id: "ivy", preset: "drop" });
   // The app finds the one an assistant has among its choices.
   const drop = { kind: "image", fileId: (await familyChoices()).find((o) => o.id === "drop")!.fileId };
   assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, drop);
   assert.deepEqual(store.files.owners(drop.fileId), [TEST_USER]);
 
-  await assert.rejects(() => handleGookoDialog(ctx, asPip, "set_assistant_avatar", { target: "Ivy", preset: "initials" }), zhError(/只能换自己的头像/));
+  await assert.rejects(() => handleGookoDialog(ctx, asPip, "set_assistant_avatar", { id: "Ivy", preset: "initials" }), zhError(/只能换自己的头像/));
   await assert.rejects(() => handleGookoDialog(ctx, asPip, "set_assistant_avatar", { preset: "gooko" }), zhError(/只有默认助手/));
   await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", {}), /one of/);
   await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "drop", image_path: drawn.imagePath }), /one of/);
   await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { preset: "initials" }), /not initials/);
   // A name nobody knows is refused before anything is saved.
-  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "ivy", preset: "retired" }), /preset is gooko, initials or one of/);
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { id: "ivy", preset: "retired" }), /preset is gooko, initials or one of/);
   assert.deepEqual(readAssistant(home, TEST_USER, ivy.id)?.avatar, drop);
-  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { target: "nobody", preset: "drop" }), zhError(/没有这个助手/));
+  await assert.rejects(() => handleGookoDialog(ctx, main, "set_assistant_avatar", { id: "nobody", preset: "drop" }), zhError(/没有这个助手/));
   assert.equal(saved.length, 2);
   assert.deepEqual(recycled, []);
 });

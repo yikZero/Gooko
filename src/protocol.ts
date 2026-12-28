@@ -207,6 +207,11 @@ export type ProjectedEntry =
       readonly files?: readonly FileObject[];
       readonly quote?: MessageQuote;
       readonly peer?: { readonly id: string; readonly conversationId: string; readonly name: string };
+      /**
+       * On a message of `peer`: what the person wrote to it that led to this, a text for each of their messages, word
+       * for word. `files` came with those then, `text` is the assistant's own. Empty when they sent only files.
+       */
+      readonly said?: readonly string[];
       readonly answers?: readonly AnswerItem[];
     })
   | (ProjectedEntryBase & {
@@ -439,6 +444,12 @@ export interface SessionFolderWorktreeInput {
   readonly branch?: string;
 }
 
+/**
+ * The one mark at the end of a row, decided by the server (src/shared/task-view.ts `rowMark`): `needs`, it goes no
+ * further until its person acts (a question, a failure); `running`; `new`, a reply they have not opened. None: nothing to do there.
+ */
+export type RowMark = "needs" | "running" | "new";
+
 export interface ConversationInfo {
   readonly id: string;
   readonly kind: "main" | "assistant" | "session" | "run";
@@ -457,8 +468,8 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
-  /** An assistant's that goes no further until its person answers: a question, an update to agree to, a secret to give. A task says so itself (`TaskInfo.attention`). */
-  readonly waiting?: true;
+  /** Gooko's and an assistant's: the mark at the end of its row. A session's is its task's (`TaskInfo.mark`). */
+  readonly mark?: RowMark;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -884,12 +895,15 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
  */
 export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
+/** What keeps a running task busy, or what the server sees a quiet one wait for. */
+export type TaskActivity = "running" | "queued" | "preparing" | "jobs" | "handing_back" | "watching" | "checks" | "pr";
+
 /** The few words for where a task stands, as a key the apps word: its reason, or what it is busy with or waits for. */
-export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+export type TaskWord = TaskReason | TaskActivity;
 
 /**
  * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
- * is (nothing when there is neither), then until when. What each says is decided by the server
+ * is (nothing when there is neither), then until when, when it is looked at next, or how long it has waited. What each says is decided by the server
  * (src/shared/task-view.ts); the apps word the key and write the time their person's way.
  */
 export interface TaskRowText {
@@ -897,6 +911,10 @@ export interface TaskRowText {
   readonly line?: string;
   /** `parked`: until when. */
   readonly until?: number;
+  /** `watching`: when its follow-up looks next. */
+  readonly next?: number;
+  /** `jobs`: since when the command it waits for (`line`) runs. */
+  readonly since?: number;
 }
 
 /** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside the inbox. */
@@ -924,17 +942,23 @@ export interface TaskInfo {
   readonly word: TaskWord;
   /** What its row says under the title. */
   readonly row: TaskRowText;
+  readonly mark?: RowMark;
   /**
    * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
-   * or what the work waits on, if it was said.
+   * or what the work waits on, if it was said. `running` with `jobs`: the command it waits for, as its assistant named it.
    */
   readonly line?: string;
   /**
-   * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: `checks` while its
-   * pull request's checks run.
+   * `running`: what keeps it busy (`jobs`: it waits for a background command; `handing_back`: its result is on its way to the assistant). `idle`: what it waits for
+   * as the server sees it: `watching` while a follow-up about it looks for something, `checks` while its pull request's
+   * checks run, `pr` while that is open.
    */
-  readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+  readonly activity?: TaskActivity;
+  /** `watching`: when the follow-up looks next. */
+  readonly nextCheck?: number;
+  /** `jobs`: since when that command runs. */
+  readonly since?: number;
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
   readonly project?: string;
   /** `parked`: when its person set it aside, */
@@ -1534,6 +1558,8 @@ export interface QueuedMessage {
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
+  /** As on the entry it will be (`ProjectedEntry.said`). */
+  readonly said?: readonly string[];
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
@@ -1556,6 +1582,7 @@ export interface HandoffMessage {
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
+  readonly said?: readonly string[];
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];

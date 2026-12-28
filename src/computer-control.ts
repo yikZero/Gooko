@@ -23,6 +23,7 @@ import { DriverHost, type DriverSetup, type DriverStatus } from "./computer-driv
 import { classifyDriverError, readDriverOutcome, record } from "./computer-errors.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
 import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapshots.ts";
+import { toolLines, toolSchemas } from "./computer-tool-list.ts";
 import { CuaClient, type McpCallResponse } from "./cua-client.ts";
 import { DRIVER_BROWSER_TOOLS } from "./cua-daemon.ts";
 import { HostActivity } from "./host-activity.ts";
@@ -34,6 +35,7 @@ const HUMAN_YIELD_MS = 3_000;
 const HUMAN_WAIT_MS = 20_000;
 const QUEUE_WAIT_MS = 90_000;
 const MAX_TEXT_CHARS = 24_000;
+const STALE = "STALE_ELEMENT_TOKEN";
 
 /** What the computer needs to know about the people sharing this Mac (src/gooko.ts). */
 export interface ComputerPeople {
@@ -208,12 +210,12 @@ export class ComputerController {
     const tools = [...(await client.listTools()).filter((t) => !withheld(t.name)), RELEASE_LEASE];
     if (Array.isArray(names) && names.length > 0) {
       const wanted = new Set(names);
-      return { ok: true, tools: tools.filter((t) => wanted.has(t.name)), missing: names.filter((n) => !tools.some((t) => t.name === n)) };
+      return { ok: true, tools: toolSchemas(tools.filter((t) => wanted.has(t.name))), missing: names.filter((n) => !tools.some((t) => t.name === n)) };
     }
     return {
       ok: true,
-      tools: tools.map((t) => ({ name: t.name, description: t.description ?? "" })),
-      hint: "Call computer_list_tools with `names` to fetch schemas for only the tools you need, then invoke computer_call. Prefer `run_steps` (with native `observe: {}`) when the next steps are already known. Use `agent_display` + `set_window_frame` to work on an off-screen 1:1 virtual display without disturbing the main screen, and `start_recording` (`record_video: true`) / `stop_recording` for visual replay.",
+      tools: toolLines(tools),
+      hint: "Call computer_list_tools with `names` for how to call the tools you need, all of them at once, then invoke computer_call. Prefer `run_steps` (with native `observe: {}`) when the next steps are already known. Use `agent_display` + `set_window_frame` to work on an off-screen 1:1 virtual display without disturbing the main screen, and `start_recording` (`record_video: true`) / `stop_recording` for visual replay.",
     };
   }
 
@@ -239,6 +241,7 @@ export class ComputerController {
     const calls = [{ tool: name, args: rawArgs }, ...steps];
     for (const call of reading ? [...calls, { tool: "get_window_state", args: reading }] : calls) {
       const no = checkCall(call.tool, call.args, deps);
+      if (no?.code === STALE) return await this.#withWindowNow(client, conversationId, no, call.args, deps.foreignPids, evidenceDir, rawArgs.observe);
       if (no) return no;
     }
 
@@ -252,10 +255,41 @@ export class ComputerController {
     await this.#people.beforeCapture(conversationId);
 
     try {
-      return await this.#send(client, conversationId, name, name === "run_steps" ? { ...rawArgs, steps } : rawArgs, evidenceDir);
+      const result = await this.#send(client, conversationId, name, name === "run_steps" ? { ...rawArgs, steps } : rawArgs, evidenceDir);
+      // Only of a single action: of a batch, the steps before it are done.
+      if (result.code !== STALE || name === "run_steps") return result;
+      return await this.#withWindowNow(client, conversationId, result, rawArgs, deps.foreignPids, evidenceDir, rawArgs.observe);
     } catch (error) {
       return failure(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /**
+   * An action refused for its old token, with the window as it is now: the agent would read that next. It finds its
+   * element there itself. Nothing is done with a new token here: the row may be another element by now.
+   */
+  async #withWindowNow(
+    client: CuaClient,
+    conversationId: string,
+    refused: ComputerCallResult,
+    rawArgs: Readonly<Record<string, unknown>>,
+    foreignPids: ReadonlySet<number>,
+    evidenceDir: string,
+    observe: unknown,
+  ): Promise<ComputerCallResult> {
+    const window = this.#snapshots.staleWindow(conversationId, withTarget(rawArgs));
+    if (!window || foreignPids.has(window.pid)) return refused;
+    if (await this.#awaitLease(conversationId)) return refused;
+    await this.#people.beforeCapture(conversationId);
+    const { observation, image } = await this.#observe(client, conversationId, window.pid, window.window_id, record(observe) ?? {}, evidenceDir, window.since);
+    if (!observation?.ok) return { ...refused, observation };
+    return {
+      ...refused,
+      error:
+        "The element token is from an earlier read, so nothing was done. `observation` is the window as it is now, or what changed since that read. Check that your element is still there and call again with its new token, `<snapshot_id>:<row>`.",
+      observation,
+      ...(image?.imagePath ? { imagePath: image.imagePath, mimeType: image.mimeType ?? "image/png" } : {}),
+    };
   }
 
   async #awaitPerson(conversationId: string): Promise<ComputerCallResult | undefined> {
@@ -382,7 +416,7 @@ export class ComputerController {
     else if (state) this.#snapshots.recordPicture(conversationId, state.pid, state.window_id, state);
   }
 
-  /** The window after an action (Cindy's `observe: {}` pattern), read as it was before unless asked otherwise. */
+  /** The window as it is now (after an action: Cindy's `observe: {}` pattern), read as it was before unless asked otherwise; with `since`, what changed. */
   async #observe(
     client: CuaClient,
     conversationId: string,
@@ -390,6 +424,7 @@ export class ComputerController {
     windowId: unknown,
     observe: Readonly<Record<string, unknown>>,
     evidenceDir: string,
+    since?: string,
   ): Promise<{ readonly observation?: ComputerCallResult["observation"]; readonly image?: ReturnType<typeof parseMcpContent> }> {
     const scope = { ...this.#snapshots.getScope(conversationId, pid, windowId), ...scopeOf(observe) };
     try {
@@ -398,11 +433,15 @@ export class ComputerController {
         pid,
         window_id: windowId,
         ...scope,
+        ...(since ? { since } : {}),
         include_screenshot: observe.include_screenshot === true,
       });
       const seen = parseMcpContent(resp, evidenceDir, "cua-observe");
       if (readDriverOutcome(resp, seen.text ?? "").failed) return { observation: { ok: false, error: seen.text || "Follow-up get_window_state failed" } };
       this.#snapshots.recordObservation(conversationId, pid, windowId, resp.structuredContent, scope);
+      // Rows it cannot match to those it knew: no token of it would be taken.
+      if (since && !this.#snapshots.sinceFor(conversationId, pid, windowId, "latest"))
+        return await this.#observe(client, conversationId, pid, windowId, observe, evidenceDir);
       return {
         observation: { ok: true, data: boundComputerData(seen.parsed), ...(seen.imagePath ? { screenshotPath: seen.imagePath } : {}) },
         ...(seen.imagePath ? { image: seen } : {}),

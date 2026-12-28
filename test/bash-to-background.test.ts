@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { movingBashOperations } from "../extensions/bash-to-background.ts";
 import { registerDescribedBash } from "../extensions/described-bash.ts";
+import type { HostCall } from "../extensions/host.ts";
 import { wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { Jobs, jobsDir, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
@@ -24,7 +25,7 @@ interface Outcome {
 function setup(
   t: TestContext,
   name: string,
-  options: { foregroundMs?: number; steeredMs?: number; maxLogBytes?: number; quietMs?: number; onHandOver?: () => Promise<void> } = {},
+  options: { foregroundMs?: number; steeredMs?: number; maxLogBytes?: number; quietMs?: number; onHandOver?: () => Promise<void>; room?: HostCall } = {},
 ) {
   const root = scratch(name);
   const home = testHome(root);
@@ -64,8 +65,9 @@ function setup(
       steeredMs: options.steeredMs ?? 100,
       ...(options.maxLogBytes ? { maxLogBytes: options.maxLogBytes } : {}),
       ...(options.quietMs ? { quietMs: options.quietMs } : {}),
-      host: async <T>(method: string, payload: unknown) => {
+      host: async <T>(method: string, payload: unknown, signal?: AbortSignal) => {
         asked.push(method);
+        if (method === "command_room") return options.room?.<T>(method, payload, signal);
         const answer = handleJobDialog(jobs, row(), method, payload as Record<string, unknown>) as T;
         if (method === "adopt_job") await options.onHandOver?.();
         return answer;
@@ -411,4 +413,36 @@ test("one that waited in the foreground for room gets the default time from when
   assert.ok(job && job.timeoutMs >= ranFor + 30 * 60_000);
   jobs().check();
   assert.equal(job.state, "running");
+});
+
+/** A server without room: a wait there ends only with its signal. */
+const FULL = (async (_method, payload, signal) => {
+  if (!(payload as { wait?: boolean }).wait) return { held: "Waiting" };
+  return new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+}) as HostCall;
+/** Counts as a test run, and leaves a mark once it has started. */
+const TEST_RUN = "echo > ran; make --version > /dev/null; echo tested";
+
+test("on an overloaded computer a test run waits, any other command starts, and the person's message ends the wait", async (t) => {
+  const { cwd, run, steer } = setup(t, "bash-room", { foregroundMs: 20_000, room: FULL });
+  assert.deepEqual(await run("echo quick"), { text: "quick\n", isError: false });
+  let over = false;
+  const tested = run(TEST_RUN).finally(() => {
+    over = true;
+  });
+  await sleep(500);
+  assert.equal(over, false);
+  assert.equal(existsSync(join(cwd, "ran")), false, "not started");
+  steer();
+  assert.match((await tested).text, /tested/);
+});
+
+test("Stop ends a wait for room, and the command never runs", async (t) => {
+  const { cwd, run } = setup(t, "bash-room-stop", { room: FULL });
+  const stop = new AbortController();
+  const tested = run(TEST_RUN, { signal: stop.signal });
+  await sleep(300);
+  stop.abort();
+  assert.deepEqual(await tested, { text: "aborted", isError: true });
+  assert.equal(existsSync(join(cwd, "ran")), false);
 });

@@ -39,7 +39,7 @@ public struct StepNames: Sendable, Equatable {
 public struct ToolStepLabel: Sendable, Equatable, Codable {
     public enum Verb: String, Sendable, CaseIterable {
         case say, read, search, list, edit, write, run, script, findTool
-        case listSessions, checkSession, createSession, addWorktree, messageSession, stopSession, archiveSession
+        case checkSession, createSession, addWorktree, messageSession, stopSession, archiveSession
         case listAssistants, checkAssistant, messageAssistant, messageMember, recall, research, designAvatars,
             setIdentity, setAvatar, saveAssistant, deleteAssistant
         case listRoutines, saveRoutine, deleteRoutine, runRoutine, checkRuns, checkRun, notify, markTimeSensitive, ask

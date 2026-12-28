@@ -147,13 +147,13 @@ export function agentMcpInput(params: AgentMcpParams, existing: RawMcpEntry | un
     const o = params.oauth;
     oauth = {
       ...kept?.oauth,
-      ...(typeof o.clientId === "string" && o.clientId.trim() ? { clientId: o.clientId.trim() } : {}),
-      ...(o.clientSecret !== undefined ? { clientSecret: resolveValue("oauth", "clientSecret", o.clientSecret, userId, hasSecret) } : {}),
-      ...(typeof o.callbackPort === "number" && Number.isInteger(o.callbackPort) ? { callbackPort: o.callbackPort } : {}),
-      ...(typeof o.callbackUrl === "string" && o.callbackUrl.trim() ? { callbackUrl: o.callbackUrl.trim() } : {}),
+      ...(typeof o.client_id === "string" && o.client_id.trim() ? { clientId: o.client_id.trim() } : {}),
+      ...(o.client_secret !== undefined ? { clientSecret: resolveValue("oauth", "client_secret", o.client_secret, userId, hasSecret) } : {}),
+      ...(typeof o.callback_port === "number" && Number.isInteger(o.callback_port) ? { callbackPort: o.callback_port } : {}),
+      ...(typeof o.callback_url === "string" && o.callback_url.trim() ? { callbackUrl: o.callback_url.trim() } : {}),
       ...(typeof o.scope === "string" && o.scope.trim() ? { scope: o.scope.trim() } : {}),
-      ...(o.clientRegistration === "auto" || o.clientRegistration === "dcr" || o.clientRegistration === "cimd"
-        ? { clientRegistration: o.clientRegistration }
+      ...(o.client_registration === "auto" || o.client_registration === "dcr" || o.client_registration === "cimd"
+        ? { clientRegistration: o.client_registration }
         : {}),
     };
   }
@@ -225,8 +225,8 @@ export function describeForAgent(server: McpServerConfig): Record<string, unknow
     ...(keys(server.headers)?.length ? { headers: keys(server.headers) } : {}),
     ...(keys(server.env)?.length ? { env: keys(server.env) } : {}),
     ...(hidden.length ? { hidden_tools: hidden } : {}),
-    in_sessions: server.scopes.session,
-    in_routines: server.scopes.run,
+    in_tasks: server.scopes.session,
+    in_schedules: server.scopes.run,
     ...(server.oauth || server.hasOAuthToken ? { signed_in: Boolean(server.hasOAuthToken) } : {}),
     ...(awaitsSignIn(server) ? { needs_sign_in: true } : {}),
   };

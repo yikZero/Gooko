@@ -24,10 +24,7 @@ struct ReplySender: Sendable {
         let outcome = await withTaskGroup(of: Outcome.self) { group in
             group.addTask { await answer(to: message, key: key, about: conversationId) }
             group.addTask {
-                let deadline = ContinuousClock.now + giveUpAfter
-                while ContinuousClock.now < deadline, (try? await Task.sleep(for: askAgainAfter)) != nil {
-                    _ = await connection.send(message)
-                }
+                try? await Task.sleep(for: giveUpAfter)
                 return .notSent
             }
             await connection.start(with: pairing, at: conversationId)
@@ -41,9 +38,14 @@ struct ReplySender: Sendable {
 
     private func answer(to message: ClientMessage, key: String, about conversationId: String) async -> Outcome {
         var badge: Int?
+        // Asking again starts once the message has been sent: from a clock of its own it could send the message as soon
+        // as the connection is up, before the read.
+        var askingAgain: Task<Void, Never>?
+        defer { askingAgain?.cancel() }
         for await event in connection.events {
             switch event {
             case .message(.welcome(let welcome)):
+                askingAgain?.cancel()
                 badge = welcome.badge
                 // The read first: it is about what was there before the reply.
                 _ = await connection.send(
@@ -51,6 +53,11 @@ struct ReplySender: Sendable {
                         key: UUID().uuidString, method: .conversationsMarkRead, params: ["id": .string(conversationId)])
                 )
                 _ = await connection.send(message)
+                askingAgain = Task {
+                    while (try? await Task.sleep(for: askAgainAfter)) != nil {
+                        _ = await connection.send(message)
+                    }
+                }
             case .message(.ack(let answered, let status, _, _)) where answered == key && status != "restarting":
                 return ["accepted", "duplicate"].contains(status) ? .sent(badge: badge) : .notSent
             case .statusChanged(let status) where status.isTerminalError:

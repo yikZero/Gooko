@@ -154,15 +154,18 @@ struct TaskRows: View {
             Button {
                 onOpen(.conversation(task.id, title: task.title))
             } label: {
-                TaskRow(
-                    task: task, line: TaskText.line(task, listName: appState.taskListName(task.list)),
-                    who: filed(task), marked: marked)
+                // How long it has waited moves on by itself.
+                if task.row?.since != nil {
+                    TimelineView(.everyMinute) { context in row(task, now: max(context.date, Date())) }
+                } else {
+                    row(task)
+                }
             }
             .buttonStyle(.pressable)
             .dimmed(whileWaiting: task.id, on: desk)
-            // Where it stands is said: a mark is only drawn.
-            .accessibilityValue(TaskText.word(task, listName: appState.taskListName(task.list)))
-            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
+            // What its mark says, or where it stands, is said: a mark is only drawn.
+            .accessibilityValue(spoken(task))
+            .gookoListRow()
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected { finishButton(task, felt: true).tint(.gray) }
@@ -183,6 +186,17 @@ struct TaskRows: View {
                 }
             }
         }
+    }
+
+    private func row(_ task: TaskInfo, now: Date = Date()) -> some View {
+        TaskRow(
+            task: task, line: TaskText.line(task, listName: appState.taskListName(task.list), now: now),
+            who: filed(task), marked: marked)
+    }
+
+    private func spoken(_ task: TaskInfo) -> String {
+        let listName = appState.taskListName(task.list)
+        return (marked ? TaskText.markWord(task, listName: listName) : nil) ?? TaskText.word(task, listName: listName)
     }
 
     /// `felt`: a swipe answers with a tap of its own.

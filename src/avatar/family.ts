@@ -129,7 +129,7 @@ export function designFrom(raw: Readonly<Record<string, unknown>>): AvatarDesign
     ...(raw.eyes === undefined ? {} : { eyes: oneOf("eyes", raw.eyes, ["two", "one", "sleepy"] as const) }),
     ...(raw.mouth === undefined ? {} : { mouth: oneOf("mouth", raw.mouth, ["smile", "nose", "none"] as const) }),
     ...(raw.tilt === undefined ? {} : { tilt: number("tilt", raw.tilt, -25, 25) }),
-    ...(raw.faceY === undefined ? {} : { faceY: number("faceY", raw.faceY, -100, 150) }),
+    ...(raw.face_y === undefined ? {} : { faceY: number("face_y", raw.face_y, -100, 150) }),
   };
 }
 

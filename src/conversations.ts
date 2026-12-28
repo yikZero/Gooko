@@ -112,7 +112,8 @@ export class ConversationHost {
       onFilesArchived: (convId, entryId) => store.indexEntryFiles(convId, entryId),
     });
     this.#options = options;
-    this.#turns = new SessionTurns(options.maxRunningSessions ?? 3, this.#runtimes, (id) => store.conversation(id));
+    const waitChanged = () => this.#hooks.slotWaitChanged?.();
+    this.#turns = new SessionTurns(options.maxRunningSessions ?? 3, this.#runtimes, (id) => store.conversation(id), waitChanged);
     const changed = (id: string) => {
       this.broadcastDock(id);
       this.#hooks.runningChanged?.(id);
@@ -131,7 +132,7 @@ export class ConversationHost {
   }
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
-  /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
+  /** A card its agent goes on without (`keep_working`) was opened: its person is told if it stays open. */
   readonly askedMeanwhile = (id: string, callId: string): void => this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;
@@ -162,6 +163,9 @@ export class ConversationHost {
     const row = this.#store.conversation(id);
     return row ? this.#toConversationInfo(row) : undefined;
   }
+
+  /** Whether what was sent to a session waits until one more of its person's sessions may run. */
+  readonly awaitsSlot = (id: string): boolean => this.#runtimes.get(id)?.awaitingSlot === true;
 
   /** Client context that most recently sent a message/command to this conversation. */
   lastClient(id: string): ClientContext | undefined {
@@ -311,6 +315,8 @@ export class ConversationHost {
 
   /** Whether a turn has ended and is still being settled (stored, reported) before the conversation counts as stopped. */
   readonly isSettling = (id: string): boolean => runState.hasSettlingRun(this.#runtimes.get(id)?.runs);
+  /** Whether a conversation other than `id` and `except` is running a turn now. */
+  readonly othersRun = (id: string, except: ReadonlySet<string>): boolean => rt.othersRun(this.#runtimes.values(), id, except);
   /** When the active run opened (ms); undefined when none is starting or streaming. */
   readonly runStartedAt = (id: string): number | undefined => runState.activeRunOf(this.#runtimes.get(id)?.runs)?.startedAt;
   isBusy(id: string): boolean {
@@ -547,9 +553,7 @@ export class ConversationHost {
     const stored =
       command.type === "answer" && client?.language
         ? { ...command, language: client.language }
-        : resolvedFiles?.length
-          ? { ...command, files: resolvedFiles }
-          : command;
+        : { ...command, ...(resolvedFiles?.length ? { files: resolvedFiles } : {}), ...(prepared?.said ? { said: prepared.said } : {}) };
     const gone = row.status === "archived" ? this.#hooks.revive?.(id) : undefined; // last: a message refused above takes nothing up
     if (gone) return refuse(gone);
     // Recorded between the lookup above and here by a concurrent retry with the same key.
@@ -926,8 +930,7 @@ export class ConversationHost {
         this.#admitted.add(except);
         return;
       }
-      const idle = alive.filter(([, r]) => rt.isReclaimable(r)).sort(([, a], [, b]) => a.lastActive - b.lastActive);
-      for (const [id] of idle) {
+      for (const id of rt.reclaimOrder(alive, (id) => this.#hooks.awaitsJob?.(id) ?? false)) {
         if (await this.#reclaim(id)) {
           this.#admitted.add(except);
           return;

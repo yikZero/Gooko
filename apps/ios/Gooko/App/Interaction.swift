@@ -97,11 +97,10 @@ enum GookoList {
 }
 
 extension View {
-    /// A row of a plain list: `leading` is where its content starts, `separatorFrom` how far in from there its
-    /// hairline does (where the text starts).
-    func gookoListRow(leading: CGFloat = 16, separatorFrom: CGFloat = 0) -> some View {
+    /// A row of a plain list: `separatorFrom` is how far in its hairline starts (where the text does).
+    func gookoListRow(separatorFrom: CGFloat = 0) -> some View {
         listRowInsets(
-            EdgeInsets(top: GookoList.rowPadding, leading: leading, bottom: GookoList.rowPadding, trailing: 16)
+            EdgeInsets(top: GookoList.rowPadding, leading: 16, bottom: GookoList.rowPadding, trailing: 16)
         )
         .listRowSeparatorTint(GookoList.separator)
         .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + separatorFrom }
