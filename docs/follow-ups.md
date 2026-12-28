@@ -12,7 +12,7 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
   `save_schedule(kind: "watch")`, writes how to check into `prompt` (the command, link or integration it would use
   then) and the earliest time a result could exist into `run_at`. If it cannot say how to check on this machine, it
   creates nothing and promises nothing. Gooko and every assistant can create one; the nightly memory tidy-up cannot. A
-  person can create one too in Settings → Schedules, with the type **Follow-up**.
+  person can create one too in Settings → Schedules, with the type **Wait for a result**.
 - **When it checks**: from `runAt` on. After a check that finds nothing, the next one comes
   `clamp(now − runAt, 1 day, 3 days)` later: days 0, 1, 2, 4, 7, 10 and 13 (`nextWatchCheck`, defined in
   `src/routines/cron.ts` and re-exported from `src/routines/scheduler.ts`).
@@ -41,9 +41,9 @@ Separate from routines: a coding session can have Gooko follow its open pull req
 opt-in: per pull request (saying yes to one PR does not follow another opened later in another of the session's
 worktrees), or for every PR, which the person chooses once.
 
-- **Turning it on**: the person flips **Follow this PR** in the session's details (`sessions.pr.setFollowed`), or tells the
+- **Turning it on**: the person flips **Handle this PR automatically** in the session's details (`sessions.pr.setFollowed`), or tells the
   agent, which calls `follow_pr`. When the agent has opened a PR, the tool's description has it end that turn by asking,
-  with `wrap_up` quick replies such as "Follow this PR" / "Not now" in the person's language; on yes it calls
+  with `wrap_up` quick replies such as "Handle this PR automatically" / "Not now" in the person's language; on yes it calls
   `follow_pr`. It asks once per PR, not after later pushes. Gooko does not watch the agent's commands for a PR: one the
   agent forgot to ask about is not followed until the person says so.
   `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so. The PRs chosen

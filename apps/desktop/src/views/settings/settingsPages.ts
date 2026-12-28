@@ -49,7 +49,7 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
         id: "automatic-features",
         labelKey: "settings.automatic",
         icon: IconNoteCheck,
-        keywords: ["automatic", "memory", "suggestions", "settle", "pr", "pull request", "自动", "记忆", "建议", "复查", "自动跟进"],
+        keywords: ["automatic", "memory", "suggestions", "settle", "pr", "pull request", "自动", "记忆", "建议", "复查", "自动处理", "自动跟进"],
       },
       {
         id: "notifications",

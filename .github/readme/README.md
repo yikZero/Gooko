@@ -14,7 +14,7 @@ pnpm demo --clean        # when done: deletes the demo's data
 |---|---|---|
 | `welcome-light.webp`, `welcome-dark.webp` | The first page, before **Get started** | The example beside it has played to its end |
 | `home-light.webp`, `home-dark.webp` | Gooko's conversation | As it opens, scrolled to the end: from the morning brief to the last reply |
-| `tasks-light.webp`, `tasks-dark.webp` | For you | The first tab |
+| `tasks-light.webp`, `tasks-dark.webp` | Inbox | The first filter, For you |
 
 The story starts over with each `pnpm demo`, times included, so take the pictures soon after. The window's page is
 1280 × 752, taken at 2x, and stands in a Mac window on a quiet ground of 1440 × 912; the files are WebP, 2880 px wide. The

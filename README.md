@@ -45,7 +45,7 @@ still running stays out of the way, and the rest can wait until the day you choo
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/tasks-dark.webp">
-    <img src=".github/readme/en/tasks-light.webp" alt="The For you page: three things waiting for you, two new replies, two suggestions, one session running" width="880">
+    <img src=".github/readme/en/tasks-light.webp" alt="The Inbox: three things waiting for you, two new replies, two suggestions, one task running" width="880">
   </picture>
 </p>
 
