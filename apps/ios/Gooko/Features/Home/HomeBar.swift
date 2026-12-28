@@ -124,7 +124,11 @@ extension AppTab {
 struct HomeBarGround: View {
     /// A chat's ground is not quite the lists' black in the dark.
     let isChat: Bool
+    /// The room the bar takes, from the bottom of the screen.
     let height: CGFloat
+
+    /// Over that room, where a list's rows fade out. A chat's composer stands there, and has its own (`ChatEdgeBlurView`).
+    private var fade: CGFloat { isChat ? 0 : 14 }
 
     var body: some View {
         let ground = Color(uiColor: isChat ? ChatPalette.canvasBackground : .systemBackground)
@@ -132,11 +136,12 @@ struct HomeBarGround: View {
             Spacer(minLength: 0)
             LinearGradient(
                 stops: [
-                    .init(color: ground.opacity(0), location: 0), .init(color: ground, location: 0.4),
+                    .init(color: ground.opacity(0), location: 0),
+                    .init(color: ground, location: (fade + 7) / (height + fade)),
                 ],
                 startPoint: .top, endPoint: .bottom
             )
-            .frame(height: height)
+            .frame(height: height + fade)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
