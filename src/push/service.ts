@@ -19,7 +19,6 @@ import { type Notice, type NoticeText, PushLedger } from "./ledger.ts";
 import { PushLimits } from "./limits.ts";
 import {
   byPress,
-  type ClientPresenceSnapshot,
   describeDevices,
   isBehind,
   isUrgent,
