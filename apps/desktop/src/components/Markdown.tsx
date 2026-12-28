@@ -409,7 +409,8 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
         </>
       );
     }
-    if (gooko.kind === "task") return <TaskLink client={env.client} id={gooko.id} checked={env.checked} gap={gap} words={linkChildren} />;
+    if (gooko.kind === "task")
+      return <TaskLink client={env.client} id={gooko.id} checked={env.checked} preview={!env.disableLinkPreview} gap={gap} words={linkChildren} />;
     return <span>{linkChildren}</span>;
   }
   // An email address copies on click; writing to it is in the right-click menu.

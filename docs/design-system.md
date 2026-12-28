@@ -338,7 +338,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   its whole name: several formats share a mark, and an app from before the marks shows only the name.
 - A task named in a reply looks the same (`TaskLink`): its title as it is now after the bubble of a conversation, gray like
   a plain page's mark, with a check in it once the task is finished. No other state; the marks are in
-  `src/shared/file-icons.json` too.
+  `src/shared/file-icons.json` too. Resting on it shows where it stands: its state, its pull request unless the line names
+  it, when it last moved, and the line its row in the inbox has. Every such link has the card, also when there is
+  only a state to show: one that comes at times looks broken.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in
   `apps/desktop/src/files/`); a new place that shows files uses them rather than its own menu.
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in
