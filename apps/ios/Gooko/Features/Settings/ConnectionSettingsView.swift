@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings: the computer first, with everything about the connection behind it (`ComputerSettingsView`), then what Gooko
-/// does by itself, how this app looks, and what belongs to the person.
+/// Settings: what this phone is connected to, first the computer (`ComputerSettingsView`); what the assistants do by
+/// themselves and may use; how the person talks to them; how this app looks and calls; and their data.
 public struct ConnectionSettingsView: View {
     @Bindable var appState: AppState
     @State private var language = AppLanguage.shared
@@ -14,10 +14,11 @@ public struct ConnectionSettingsView: View {
 
     public var body: some View {
         GookoForm {
-            computerSection
-            workSection
-            displaySection
-            accountSection
+            connectionSection
+            assistantSection
+            messageSection
+            appSection
+            dataSection
         }
         .navigationTitle(L10n.t("settings.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -25,7 +26,7 @@ public struct ConnectionSettingsView: View {
 
     // MARK: - Sections
 
-    private var computerSection: some View {
+    private var connectionSection: some View {
         Section {
             NavigationLink {
                 ComputerSettingsView(appState: appState)
@@ -51,17 +52,25 @@ public struct ConnectionSettingsView: View {
                 }
                 .frame(minHeight: 44)
             }
+
+            NavigationLink {
+                DevicesSettingsView(appState: appState)
+            } label: {
+                LabeledContent {
+                    if !appState.onlineDevices.isEmpty {
+                        Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
+                            .font(GookoFont.secondaryDigits)
+                            .foregroundStyle(.secondary)
+                    }
+                } label: {
+                    SettingsRowLabel(title: L10n.t("devices.title"), icon: .devices)
+                }
+            }
         }
     }
 
-    private var workSection: some View {
+    private var assistantSection: some View {
         Section {
-            NavigationLink {
-                NotificationSettingsView(appState: appState)
-            } label: {
-                SettingsRowLabel(title: L10n.t("notify.title"), icon: .bell)
-            }
-
             NavigationLink {
                 AutomaticSettingsView(appState: appState)
             } label: {
@@ -74,6 +83,16 @@ public struct ConnectionSettingsView: View {
                 SettingsRowLabel(title: L10n.t("routines.title"), icon: .clock)
             }
 
+            NavigationLink {
+                SecretsSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("settings.secrets"), icon: .key1)
+            }
+        }
+    }
+
+    private var messageSection: some View {
+        Section {
             NavigationLink {
                 DictationSettingsView(appState: appState)
             } label: {
@@ -109,8 +128,14 @@ public struct ConnectionSettingsView: View {
         }
     }
 
-    private var displaySection: some View {
+    private var appSection: some View {
         Section {
+            NavigationLink {
+                NotificationSettingsView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("notify.title"), icon: .bell)
+            }
+
             Picker(
                 selection: Binding(
                     get: { AppAppearance(rawValue: appearance) ?? .system },
@@ -137,28 +162,8 @@ public struct ConnectionSettingsView: View {
         }
     }
 
-    private var accountSection: some View {
+    private var dataSection: some View {
         Section {
-            NavigationLink {
-                DevicesSettingsView(appState: appState)
-            } label: {
-                LabeledContent {
-                    if !appState.onlineDevices.isEmpty {
-                        Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
-                            .font(GookoFont.secondaryDigits)
-                            .foregroundStyle(.secondary)
-                    }
-                } label: {
-                    SettingsRowLabel(title: L10n.t("devices.title"), icon: .devices)
-                }
-            }
-
-            NavigationLink {
-                SecretsSettingsView(appState: appState)
-            } label: {
-                SettingsRowLabel(title: L10n.t("settings.secrets"), icon: .key1)
-            }
-
             NavigationLink {
                 DataExportView(appState: appState)
             } label: {

@@ -90,6 +90,12 @@ func gookoSectionHeader(_ title: String) -> some View {
 enum PageMetrics {
     /// From the sides of the screen to what is on a page: lists, a chat's messages, its composer.
     nonisolated static let margin: CGFloat = 20
+    /// Of the sheets with settings and details. In the dark the system's own is a step lighter, and a whole page of it gray.
+    static let sheetGround = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.086, green: 0.086, blue: 0.094, alpha: 1)  // #161618
+            : .secondarySystemGroupedBackground
+    }
 }
 
 /// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike, and
@@ -166,6 +172,7 @@ struct GookoForm<Content: View>: View {
             Group { content }
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
+                .listRowBackground(RowGround())
         }
         .listStyle(.grouped)
         .listSectionSpacing(20)
@@ -173,22 +180,35 @@ struct GookoForm<Content: View>: View {
         .contentMargins(.top, 8, for: .scrollContent)
         // The rows' own ground, so none of them stands out as a card.
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .background { NotRaised() }
+        .background(Color(uiColor: PageMetrics.sheetGround))
     }
 }
 
-/// In the dark the system draws the colors of a sheet a step lighter, as it stands over a page. With that step a whole
-/// page of them looks gray, so the page this is in has the colors of one that stands over nothing: rows, ground and all.
-private struct NotRaised: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
+/// The ground of a row in a sheet. A row with a color of its own no longer shows a press, so this does.
+private struct RowGround: UIViewRepresentable {
+    func makeUIView(context: Context) -> Ground { Ground() }
 
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+    func updateUIView(_ view: Ground, context: Context) {}
 
-    final class Controller: UIViewController {
-        override func didMove(toParent parent: UIViewController?) {
-            super.didMove(toParent: parent)
-            parent?.traitOverrides.userInterfaceLevel = .base
+    final class Ground: UIView {
+        private var watch: [NSKeyValueObservation] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watch = []
+            backgroundColor = PageMetrics.sheetGround
+            var above = superview
+            while let view = above, !(view is UICollectionViewCell) { above = view.superview }
+            guard window != nil, let cell = above as? UICollectionViewCell else { return }
+            let show: @Sendable (UICollectionViewCell, Any) -> Void = { [weak self] cell, _ in
+                MainActor.assumeIsolated {
+                    let isPressed = cell.isHighlighted || cell.isSelected
+                    self?.backgroundColor = isPressed ? .systemFill : PageMetrics.sheetGround
+                }
+            }
+            watch = [
+                cell.observe(\.isHighlighted, changeHandler: show), cell.observe(\.isSelected, changeHandler: show),
+            ]
         }
     }
 }
