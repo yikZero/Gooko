@@ -87,6 +87,21 @@ struct AppStateBackgroundTests {
         #expect(unpaired.pendingPairLink == link)
     }
 
+    @Test("An unpaired app that went to the background and came back connects once it is paired")
+    func awayBeforePairing() async {
+        let connection = GookoConnection()
+        let appState = AppState(
+            storage: InMemoryPairingStorage(pairing: nil), connection: connection,
+            historyCache: HistoryCacheStore(databaseURL: nil), backgroundTasks: MockBackgroundTaskController())
+        appState.handleSceneBackground()
+        await waitUntil { await connection.isBackgrounded }
+        #expect(await connection.isBackgrounded)
+        appState.handleSceneActive()
+        await waitUntil { await !connection.isBackgrounded }
+        // Still taken for backgrounded, it would not dial at all, and the app would say "Connecting…" forever.
+        #expect(await connection.isBackgrounded == false)
+    }
+
     private func makeFixture() throws -> (
         appState: AppState,
         connection: GookoConnection,

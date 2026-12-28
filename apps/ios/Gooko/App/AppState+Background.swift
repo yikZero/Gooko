@@ -38,14 +38,16 @@ extension AppState {
         sceneActiveTask?.cancel()
         let pendingAway = backgroundAwayTask
         let pendingBackground = cancelBackgroundWork()
-        guard pairing != nil, !connectionStatus.isTerminalError else { return }
         sceneActiveTask = Task { [weak self] in
             guard let self else { return }
             // The connection waits only for going away's `setBackgrounded(true)`, not for its cache writes: on a busy
             // phone those can wait seconds for a thread, and the connection with them.
             await pendingAway?.value
             guard !Task.isCancelled, self.backgroundedAt == nil else { return }
+            // Unpaired too: pairing would otherwise start a connection that still takes the app for backgrounded and
+            // never dials.
             await self.connection.setBackgrounded(false)
+            guard self.pairing != nil, !self.connectionStatus.isTerminalError else { return }
             if away > Self.assumeDeadAfterBackground {
                 await self.connection.reconnectNow(reason: L10n.t("log.reason.foreground"))
             } else {
