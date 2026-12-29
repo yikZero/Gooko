@@ -857,11 +857,11 @@ export class Gooko {
     if (this.#autoGreet) this.#firstModel.changed();
   }
 
-  /** Setups, first messages and routine runs in progress. */
+  /** Setups, first messages, routine runs and subagents in progress. */
   inFlight(): string[] {
     return [
       ...this.#scheduler.active().map((id) => `routine ${id}`),
-      ...this.#upkeep.inFlight(),
+      ...[this.#upkeep, this.#background.subagents].flatMap((runs) => runs.inFlight()),
       ...(this.#jobs.size > 0 ? [`${this.#jobs.size} session setup(s)`] : []),
     ];
   }
@@ -889,7 +889,7 @@ export class Gooko {
   }
 
   #syncKeepAwake(): void {
-    this.#keepAwake.setActiveCount(this.#lastRunningHostCount + this.#activeRuns.size);
+    this.#keepAwake.setActiveCount(this.#lastRunningHostCount + this.#activeRuns.size + this.#background.subagentsAtWork());
   }
 
   /** The host's automation as one person sees it: their own Chrome, the shared computer. */
@@ -1079,7 +1079,7 @@ export class Gooko {
     this.#computer.releaseConversation(row.id);
     if (row.kind === "run") {
       this.#activeRuns.get(row.id)?.resolve?.({ aborted: run.aborted, exited: run.exited });
-      this.#upkeep.settled(row.id, run);
+      for (const runs of [this.#upkeep, this.#background.subagents]) runs.settled(row.id, run);
       return;
     }
     const manualAbort = run.aborted && run.abortedBy?.kind === "owner";

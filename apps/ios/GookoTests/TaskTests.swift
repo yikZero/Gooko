@@ -446,9 +446,9 @@ struct TaskTests {
             let build = { (minutes: Double) in
                 TaskRowText(word: .jobs, line: "Build the app", since: nowMs - minutes * 60_000)
             }
-            #expect(line(build(14.9)) == "Waiting for a command: Build the app · 14m")
-            #expect(line(build(125)) == "Waiting for a command: Build the app · 2h 5m")
-            #expect(line(build(0.9)) == "Waiting for a command: Build the app")
+            #expect(line(build(14.9)) == "Waiting for a background job: Build the app · 14m")
+            #expect(line(build(125)) == "Waiting for a background job: Build the app · 2h 5m")
+            #expect(line(build(0.9)) == "Waiting for a background job: Build the app")
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
             #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))

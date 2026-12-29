@@ -15,7 +15,7 @@ import { type JobRecord, Jobs, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/
 import { waitedFor } from "../src/jobs/wait.ts";
 import type { InputDetails } from "../src/protocol.ts";
 import { isAlive } from "../src/signals.ts";
-import { letGo, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
+import { letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 interface Sent {
   readonly id: string;
@@ -53,6 +53,7 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
   const host = {
     launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, FROM_PI: "yes" }),
     isRunning: () => state.busy,
+    ...noSubagents,
   };
   const all: Jobs[] = [];
   const pumps: BackgroundPump[] = [];
@@ -206,7 +207,7 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   assert.deepEqual(jobs.pgids("s1"), [job.pid]);
   assert.deepEqual(jobs.pgids("s2"), []);
   // Another conversation cannot see or stop it.
-  assert.throws(() => jobs.halt(h.row("s2"), job.id), /No such background command/);
+  assert.throws(() => jobs.halt(h.row("s2"), job.id), /No such background job/);
   jobs.halt(h.row(), job.id);
   assert.equal(job.state, "stopped");
   // Asked to end, all of it at once, not only the shell that started it.
@@ -330,6 +331,27 @@ test("news not taken (Gooko restarting) is told later, by the next server if nee
   assert.doesNotMatch(h.sent[1]!.message, /"Fails"/);
 });
 
+test("a subagent's answer is told whole, and one that a restart cut off is told as lost", async (t) => {
+  const h = setup(t, "jobs-subagent");
+  const first = h.make();
+  first.start();
+  const track = (command: string) => first.track(h.row(), { description: `Look at ${command}`, command, timeoutMs: 60_000 });
+  const lines = Array.from({ length: 40 }, (_, at) => `finding ${at}`).join("\n");
+  first.finish(track("a.ts"), lines);
+  await until(() => h.sent.length === 1, "its answer");
+  assert.ok(h.sent[0]!.message.includes(lines), "not only its last lines, as of a command");
+  // What it had said when its time was up is worth as much.
+  first.finish(track("b.ts"), "Half of it.", "took more than 60 minutes");
+  await until(() => h.sent.length === 2, "the unfinished one");
+  assert.match(h.sent[1]!.message, /did not finish: took more than 60 minutes[\s\S]*Half of it\./);
+  const cut = track("c.ts");
+  first.stop();
+  first.finish(cut, "", "stopped midway"); // its agent ends with the server
+  h.make().start();
+  await until(() => h.sent.length === 3, "the next server's word");
+  assert.match(h.sent[2]!.message, /"Look at c\.ts": did not finish: cut off: Gooko restarted/);
+});
+
 test("a command gone without its exit code is lost, and the bridge's answers name its log", async (t) => {
   const h = setup(t, "jobs-dialog");
   const jobs = h.make();
@@ -351,7 +373,7 @@ test("a command gone without its exit code is lost, and the bridge's answers nam
   assert.equal(status.logs.replace("<id>", id!), log_path);
   assert.equal(status.jobs[0]!.id, id);
   assert.match(String(status.jobs[0]!.reason), /without leaving its exit code/);
-  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "list_jobs", { id }), /No such background command/);
+  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "list_jobs", { id }), /No such background job/);
   // notify none: nobody is woken.
   await sleep(300);
   assert.equal(h.sent.length, 0);
@@ -776,7 +798,7 @@ test("a wait ends with the first command to end, at its limit, at once with noth
   const left = wait(60);
   h.state.busy = false; // stopped, or its person wrote: nobody waits any more
   assert.equal(await left, "limit");
-  await assert.rejects(async () => wait(1, "job_00000000"), /No such background command/);
+  await assert.rejects(async () => wait(1, "job_00000000"), /No such background job/);
   jobs.halt(h.row(), server.id);
 });
 

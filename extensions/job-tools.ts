@@ -7,6 +7,7 @@ import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
 import { waitForRoom } from "./command-room.ts";
 import { defineTool } from "./define-tool.ts";
 import { askUntil, type HostCall, type JsonWrap } from "./host.ts";
+import { formatModelRef, resolveModel } from "./request-model.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
 
@@ -40,7 +41,7 @@ function readToItsEnd(event: ToolResultEvent): string | undefined {
   return JOB_LOG.test(path) ? path : undefined;
 }
 
-/** Holds the call until a command ends, a message for the model comes in, or the time is up; what to tell it then. */
+/** Holds the call until a job ends, a message for the model comes in, or the time is up; what to tell it then. */
 async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefined, seconds: number, signal?: AbortSignal): Promise<string | undefined> {
   const startedAt = Date.now();
   const got = await askUntil(
@@ -51,9 +52,41 @@ async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefine
     return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn with one short line, no summary: you get it next. Answer it before you wait again.";
   const outcome = got.answer;
   if (outcome?.error) throw new Error(outcome.error);
-  if (outcome?.outcome === "none") return "Nothing to wait for: no command that tells you its end is running.";
+  if (outcome?.outcome === "none") return "Nothing to wait for: nothing that tells you its end is running.";
   if (outcome?.outcome !== "limit") return undefined;
   return `Nothing ended in ${Math.round((Date.now() - startedAt) / 1000)} seconds. End your turn and say what you are waiting for: you get a message when it ends.`;
+}
+
+/** Only a session's (src/shared/bridge-methods.ts): an assistant hands work out as a task. */
+export function createSubagentTool(pi: Pick<ExtensionAPI, "getThinkingLevel">, host: HostCall, json: JsonWrap) {
+  return defineTool({
+    name: "start_subagent",
+    description:
+      "Hand one question about the code or other files to a subagent and get on with your work. It starts with an empty context and can only read and search files (no shell, no web), and its last message comes back to you by itself: with your next tool result while you work, else in a message that starts you again. " +
+      "Use it when an answer takes reading a lot of which you need only the conclusion (how something works across many files), and for a review by someone who did not write the change. Independent questions go to several at once, at most 8 at a time. " +
+      "Look it up yourself when a few reads or one search will do: every subagent starts from nothing. Do not do meanwhile what you handed out. With nothing else to do, end your turn, or wait with list_jobs; stop_job stops one.",
+    parameters: Type.Object({
+      description: Type.String({ description: "What it looks into, in 3 to 6 words, shown to your person (e.g. 'Review the sign-in change')" }),
+      prompt: Type.String({
+        description:
+          "All it needs to know, as it sees nothing of this conversation: the question, where to look (paths), what you know already, and what to report. What only a command shows (a diff, a log), write to a file for it first",
+      }),
+      id: Type.Optional(
+        Type.String({ description: "The id of an earlier start_subagent, to ask that one more: it still knows what it read. One at work reads it at once" }),
+      ),
+      model: Type.Optional(
+        Type.String({
+          description: "provider/id of another model, only when your person or a skill names one (default: yours; one asked again keeps its own)",
+        }),
+      ),
+    }),
+    async execute(_id, { model, ...params }, _signal, _onUpdate, ctx) {
+      const found = model?.trim() ? resolveModel(ctx.modelRegistry, model) : undefined;
+      if (found && !found.ok) throw new Error(found.error);
+      const use = found?.model ?? (params.id ? undefined : ctx.model);
+      return json(await host("start_subagent", { ...params, ...(use ? { model: formatModelRef(use), thinking: pi.getThinkingLevel() } : {}) }));
+    },
+  });
 }
 
 export function createJobTools(host: HostCall, json: JsonWrap) {
@@ -93,11 +126,11 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     defineTool({
       name: "list_jobs",
       description:
-        "Background commands started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
-        "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
+        "Background commands and subagents started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output (a subagent: its answer). Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
+        "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a job ends or your person writes. Never sleep in bash or loop over a log for that.",
       parameters: Type.Object({
-        id: Type.Optional(Type.String({ description: "A job id from start_job" })),
-        wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a command to end (at most ${MAX_WAIT_SECONDS})` })),
+        id: Type.Optional(Type.String({ description: "The id of the job, from when it was started or from list_jobs" })),
+        wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a job to end (at most ${MAX_WAIT_SECONDS})` })),
       }),
       async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
         const note = seconds && seconds > 0 ? await wait(host, ctx, id, seconds, signal) : undefined;
@@ -107,9 +140,10 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "stop_job",
-      description: "Stop a running background command and everything it started. Its log stays: read its log_path if you need what it printed.",
+      description:
+        "Stop a running background command and everything it started, or a subagent. Its log stays: read its log_path if you need what it printed or said.",
       parameters: Type.Object({
-        id: Type.String({ description: "A job id from start_job" }),
+        id: Type.String({ description: "The id of the job, from when it was started or from list_jobs" }),
       }),
       async execute(_id, params) {
         return json(await host("stop_job", params));

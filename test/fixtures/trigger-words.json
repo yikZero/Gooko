@@ -1,39 +1,39 @@
 [
-  { "line": { "label": "job" }, "zh": "后台命令", "en": "Background command" },
+  { "line": { "label": "job" }, "zh": "后台工作", "en": "Background job" },
   {
     "line": { "label": "job", "name": "Run tests" },
-    "zh": "后台命令「Run tests」已结束",
-    "en": "Background command “Run tests” ended",
-    "zhNamed": "后台命令「Run tests」",
-    "enNamed": "Background command “Run tests”"
+    "zh": "后台工作「Run tests」已结束",
+    "en": "Background job “Run tests” ended",
+    "zhNamed": "后台工作「Run tests」",
+    "enNamed": "Background job “Run tests”"
   },
   {
     "line": { "label": "job", "name": "Run tests", "failed": true },
-    "zh": "后台命令「Run tests」失败",
-    "en": "Background command “Run tests” failed",
-    "zhNamed": "后台命令「Run tests」",
-    "enNamed": "Background command “Run tests”"
+    "zh": "后台工作「Run tests」失败",
+    "en": "Background job “Run tests” failed",
+    "zhNamed": "后台工作「Run tests」",
+    "enNamed": "Background job “Run tests”"
   },
   {
     "line": { "label": "job", "name": "Run tests", "code": 2, "failed": true },
-    "zh": "后台命令「Run tests」失败（退出码 2）",
-    "en": "Background command “Run tests” exited with code 2",
-    "zhNamed": "后台命令「Run tests」",
-    "enNamed": "Background command “Run tests”"
+    "zh": "后台工作「Run tests」失败（退出码 2）",
+    "en": "Background job “Run tests” exited with code 2",
+    "zhNamed": "后台工作「Run tests」",
+    "enNamed": "Background job “Run tests”"
   },
   {
     "line": { "label": "jobs", "count": 3 },
-    "zh": "3 个后台命令已结束",
-    "en": "3 background commands ended",
-    "zhNamed": "3 个后台命令",
-    "enNamed": "3 background commands"
+    "zh": "3 项后台工作已结束",
+    "en": "3 background jobs ended",
+    "zhNamed": "3 项后台工作",
+    "enNamed": "3 background jobs"
   },
   {
     "line": { "label": "jobs", "count": 3, "failed": true },
-    "zh": "3 个后台命令异常结束",
-    "en": "3 background commands ended with errors",
-    "zhNamed": "3 个后台命令",
-    "enNamed": "3 background commands"
+    "zh": "3 项后台工作异常结束",
+    "en": "3 background jobs ended with errors",
+    "zhNamed": "3 项后台工作",
+    "enNamed": "3 background jobs"
   },
   { "line": { "label": "pr" }, "zh": "处理 PR", "en": "Work on a PR" },
   { "line": { "label": "pr", "number": 42 }, "zh": "处理 PR #42", "en": "Work on PR #42" },

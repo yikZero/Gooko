@@ -397,6 +397,10 @@ export function isReclaimable(r: Runtime): boolean {
   return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
 }
 
+/** Those with a process, or let in for one, but `except`: callers that wait for room at the same time do not block each other. */
+export const holdingRoom = (runtimes: ReadonlyMap<string, Runtime>, admitted: ReadonlySet<string>, except: string): [string, Runtime][] =>
+  [...runtimes].filter(([id, r]) => id !== except && (r.agent?.running || admitted.has(id)) && !r.closing);
+
 /** The conversations whose process may be stopped for room: the least recently used first, one a command will wake (`awaitsJob`) last. */
 export function reclaimOrder(alive: readonly (readonly [string, Runtime])[], awaitsJob: (id: string) => boolean): string[] {
   const idle = alive.filter(([, r]) => isReclaimable(r)).map(([id, r]) => ({ id, at: r.lastActive, awaits: Number(awaitsJob(id)) }));

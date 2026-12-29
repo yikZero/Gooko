@@ -14,7 +14,7 @@ import { wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { Jobs, jobsDir, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
 import { isAlive } from "../src/signals.ts";
-import { letGo, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
+import { letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 type Handler = (event: Record<string, unknown>) => unknown;
 interface Outcome {
@@ -40,7 +40,7 @@ function setup(
     const jobs = new Jobs({
       home,
       store,
-      host: { launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), isRunning: () => true },
+      host: { launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), isRunning: () => true, ...noSubagents },
       pollMs: 50,
       mergeMs: 1,
     });

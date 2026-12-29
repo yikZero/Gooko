@@ -221,7 +221,7 @@ enum ChatMention {
 
     /// Turns each known `@Name` of `attributed` that is not part of a link into a chip: the avatar (an object marker
     /// sized by a run delegate, as the link icons are) and the name, tappable through `.link`.
-    /// `bare`: no avatar, only `@Name` in the weight of a link (a message bubble).
+    /// `bare`: as it was written, only in the weight of a link (a message bubble).
     static func apply(to attributed: NSMutableAttributedString, targets: [MentionTarget], bare: Bool = false) {
         guard !targets.isEmpty else { return }
         let matches = MentionMatcher.find(attributed.string, targets: targets)
@@ -237,8 +237,7 @@ enum ChatMention {
             attributes[.link] = url
             if bare {
                 attributes[.font] = ChatMarkdown.linkFont(font)
-                let name = NSAttributedString(string: "@\(match.target.name)", attributes: attributes)
-                attributed.replaceCharacters(in: match.range, with: name)
+                attributed.setAttributes(attributes, range: match.range)
                 continue
             }
             let chip = NSMutableAttributedString(string: "\u{2060}\(match.target.name)", attributes: attributes)

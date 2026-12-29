@@ -171,7 +171,7 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
   const baseStatus = running
     ? elapsed
     : job.state === "exited" && job.exitCode !== undefined
-      ? `${t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`
+      ? `${job.exitCode === 0 ? t("chat.resultDone") : t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`
       : job.state === "stopped"
         ? `${t("chat.resultStopped")} · ${elapsed}`
         : `${t("chat.step.failed")} · ${elapsed}`;

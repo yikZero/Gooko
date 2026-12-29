@@ -128,7 +128,7 @@ struct TimelinePolicyTests {
             let linked = ChatRow.linkSystemTriggers(items, hasLiveDraft: false)
             #expect(linked.absorbedIndices == [1, 2])
             let head = try #require(linked.triggersByAssistantIndex[3]?.last)
-            #expect(head.turnTitle == "Background command “Run tests” exited with code 1 · Work on PR #42")
+            #expect(head.turnTitle == "Background job “Run tests” exited with code 1 · Work on PR #42")
             // The turn is marked for the failed command, though the last line is the pull request's.
             #expect(head.turnFailed)
             #expect(!head.failed)
@@ -169,11 +169,16 @@ struct TimelinePolicyTests {
             id: "job_1", description: "Run tests", outcome: "exited with code 1", exitCode: 1, failed: true,
             tail: "2 failed")
         let line = TriggerLine.job(name: "Run tests", code: 1, failed: true)
+        let answer = JobOutcomeDetail(
+            id: "job_2", description: "Look", outcome: "done", failed: false, tail: "In:\n```\nls\n```")
         guard case .trigger(_, let withJob) = trigger("t1", line, details: .job(jobs: [job], failed: true)),
             case .trigger(_, let withBody) = trigger("t2", .pr(number: 42), body: "PR #42 CI failed")
         else {
             Issue.record("Expected .trigger items")
             return
+        }
+        if case .trigger(_, let withCode) = trigger("t3", line, details: .job(jobs: [answer], failed: false)) {
+            #expect(withCode.body == "Look\ndone\n````\nIn:\n```\nls\n```\n````", "code in it does not end it")
         }
         #expect(withJob.body == "Run tests\nexited with code 1\n```\n2 failed\n```")
         #expect(withBody.body == "PR #42 CI failed")

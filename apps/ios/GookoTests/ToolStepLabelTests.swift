@@ -60,7 +60,7 @@ struct ToolStepLabelTests {
             #expect(ToolStepLabel(verb: .script).text == "Run script")
             #expect(
                 ToolStepLabel(verb: .startJob, target: "Build and ship", risks: [.push]).text
-                    == "Start background command Build and ship · Pushes code")
+                    == "Start background job Build and ship · Pushes code")
         }
     }
 

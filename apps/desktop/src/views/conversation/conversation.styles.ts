@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { messageHoverMarker } from "@/theme/markers.stylex";
-import { bubbleColors, colors, controlHeight, focusRing, fontSize, layout, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { bubbleColors, colors, controlHeight, fontSize, layout, lineHeight, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -181,6 +181,9 @@ export const conversationStyles = stylex.create({
     maxWidth: "100%",
   },
   msgUser: {
+    // The focus ring of what stands on it, in its own ink: the page's is as dark as the bubble.
+    "--gooko-focus": bubbleColors.muted,
+    position: "relative",
     alignSelf: "auto",
     maxWidth: "100%",
     backgroundColor: bubbleColors.bg,
@@ -198,6 +201,7 @@ export const conversationStyles = stylex.create({
     },
   },
   msgUserFromAssistant: {
+    "--gooko-focus": colors.muted,
     backgroundColor: colors.tray,
     boxShadow: shadows.hairlineInset,
     color: colors.ink,
@@ -229,15 +233,13 @@ export const conversationStyles = stylex.create({
   msgUserToggle: {
     // In the bubble's ink, whichever it is.
     color: { default: "color-mix(in srgb, currentColor 70%, transparent)", ":hover:not(:disabled)": "inherit" },
-    // The card clips what is outside it: the focus ring goes inside.
-    outlineOffset: focusRing.inside,
   },
-  // Folded: the whole faded strip, the words at its foot.
+  // Folded: the whole faded strip, the words at its foot. In from the bubble's edges by its padding.
   msgUserToggleOver: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 16,
+    width: "calc(100% - 32px)",
+    bottom: 8,
     height: 64,
     alignItems: "flex-end",
   },

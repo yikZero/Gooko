@@ -27,5 +27,5 @@ test("what several wake-ups say stands on one line", () => {
     { label: "jobs", count: 2 },
     { label: "pr", number: 42 },
   ];
-  assert.equal(triggerWords(lines, say(en)), "2 background commands ended · Work on PR #42");
+  assert.equal(triggerWords(lines, say(en)), "2 background jobs ended · Work on PR #42");
 });

@@ -26,8 +26,8 @@ export function useMentions(): MentionContextValue {
   return useContext(MentionContext);
 }
 
-/** `bare`: `@Name` in the text's own look, for a message bubble (BubbleText.tsx). */
-export function MentionChip({ target, onOpen, bare }: { target: MentionTarget; onOpen?: (conversationId: string) => void; bare?: boolean }) {
+/** `typed`: the mention as it was written, in the text's own look, for a message bubble (BubbleText.tsx). */
+export function MentionChip({ target, onOpen, typed }: { target: MentionTarget; onOpen?: (conversationId: string) => void; typed?: string }) {
   const t = useT();
   const own = useGookoIdentity();
   const src = isGookoId(target.conversationId) ? own.src : assistantAvatarSrc(target);
@@ -41,19 +41,19 @@ export function MentionChip({ target, onOpen, bare }: { target: MentionTarget; o
   return (
     // A span, not a button: the name stays selectable, and a copy of the message gives `@Name` back.
     <span
-      {...stylex.props(styles.chip, open && (bare ? mediaStyles.bubbleLink : styles.chipLink))}
+      {...stylex.props(styles.chip, open && (typed ? mediaStyles.bubbleLink : styles.chipLink))}
       data-mention={target.id}
       {...(open ? { role: "link", tabIndex: 0, title: t("chat.openAssistant", { name: target.name }), onClick: open, onKeyDown } : {})}
     >
-      {bare ? null : src ? (
+      {typed ? null : src ? (
         <img src={src} alt="" {...stylex.props(styles.avatar, styles.picture)} />
       ) : (
         // The avatar's tint for this name; the initial is generated content, so it is never selected or copied.
         <span data-initial={initialsOf(target.name)} aria-hidden="true" {...monogram} style={{ ...monogram.style, ...avatarTint(target.id) }} />
       )}
       {/* Not shown beside the avatar, which stands for it, but part of the selection and of what is copied. */}
-      {bare ? "@" : <span {...stylex.props(styles.at)}>@</span>}
-      {target.name}
+      {!typed && <span {...stylex.props(styles.at)}>@</span>}
+      {typed ?? target.name}
     </span>
   );
 }

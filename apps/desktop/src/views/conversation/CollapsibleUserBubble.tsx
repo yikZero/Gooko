@@ -87,9 +87,8 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
       <div ref={textRef} {...stylex.props(styles.msgUserText, collapsed && styles.msgUserTextCollapsed)}>
         <BubbleText text={text} />
         {collapsed && <div aria-hidden="true" {...stylex.props(styles.msgUserFade, fromAssistant && styles.msgUserFadeFromAssistant)} />}
-        {collapsed && toggle}
       </div>
-      {collapsible && expanded && toggle}
+      {collapsible && toggle}
     </div>
   );
 });

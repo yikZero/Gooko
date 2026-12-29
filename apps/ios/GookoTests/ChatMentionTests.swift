@@ -166,7 +166,7 @@ struct ChatMentionTests {
         #expect(ChatMarkdown.openableURL(from: link.url) == nil)
     }
 
-    @Test("In a message bubble a mention is its name without a picture, and one in code or a link stays text")
+    @Test("In a message bubble a mention is as typed, without a picture, and one in code or a link stays text")
     func userMessage() {
         let text = ChatMarkdown.typed(
             "@gooko 看下 https://example.com/@biscuit `@Gooko` [@Biscuit](https://example.com)\n```\n@Biscuit\n```\n@biscuit",
@@ -178,7 +178,7 @@ struct ChatMentionTests {
             guard let id = (value as? URL).flatMap(ChatMention.conversationId(from:)) else { return }
             mentions.append("\((text.string as NSString).substring(with: range)) \(id)")
         }
-        #expect(mentions == ["@Gooko main_u", "@Biscuit assistant_biscuit"])
+        #expect(mentions == ["@gooko main_u", "@biscuit assistant_biscuit"])
         #expect(ChatMarkdown.copyable("交给 @Gooko") == "交给 @Gooko")
     }
 }

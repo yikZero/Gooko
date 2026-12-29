@@ -41,7 +41,7 @@ export function hasOtherActiveFollowUp(
   });
 }
 
-const WAITING = "is not done: it waits for a background command, goes on when that ends, and reports back then.";
+const WAITING = "is not done: it waits for a background job, goes on when that ends, and reports back then.";
 
 /** Reports a delegated assistant conversation's settled turn back to its owning conversation when `followUp` is armed. */
 export function reportAssistantSettlement(
@@ -164,7 +164,7 @@ export function stopJobFor(deps: SettlementReportDeps, row: ConversationRow, run
   deps.store.setFollowUp(row.id, false);
   const wake = !deps.hasOtherActiveFollowUp(row.id, row.ownerConversation);
   const who = row.kind === "session" ? "Session" : "Assistant";
-  const text = `${who} "${row.title}" (${row.id}) is not done and stands still: your person stopped the background command it waited for ("${job.description}").`;
+  const text = `${who} "${row.title}" (${row.id}) is not done and stands still: your person stopped the background job it waited for ("${job.description}").`;
   deps.noteTo(row.ownerConversation, row.id, text, { wake, priority: "action" });
   if (!wake) deps.waitForBatch(row.ownerConversation);
 }

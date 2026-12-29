@@ -16,7 +16,7 @@ import { anyFailed, triggerWords } from "./triggerWords.ts";
 
 function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   const t = useT();
-  const statusText = job.exitCode !== undefined ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
+  const statusText = job.exitCode ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
   const meta = [statusText, job.duration].filter(Boolean).join(" · ");
 
   return (

@@ -57,6 +57,8 @@ export interface JobOutcomeDetail {
   readonly failed: boolean;
   readonly logPath?: string;
   readonly tail?: string;
+  /** Not a command but a subagent, for the words the model reads: `command` is what it was asked, `tail` its answer. */
+  readonly subagent?: true;
 }
 
 export interface SecretOutcomeDetail {
