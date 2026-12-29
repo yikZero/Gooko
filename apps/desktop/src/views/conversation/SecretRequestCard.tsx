@@ -26,7 +26,9 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
   const t = useT();
   const [scope, setScope] = useState<SecretScope>(request.suggestedScope);
   const [value, setValue] = useState("");
-  const [overwriteMode, setOverwriteMode] = useState(!request.existsInKeychain);
+  /** Nothing saved to allow, or what is saved is wrong. */
+  const asksForValue = !request.existsInKeychain || request.replace === true;
+  const [overwriteMode, setOverwriteMode] = useState(asksForValue);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   // The owner's own tick: also allow the routine the assistant named to use this secret (saved permanently only).
@@ -65,12 +67,12 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     if (!request.id) return;
     setScope(request.suggestedScope);
     setValue("");
-    setOverwriteMode(!request.existsInKeychain);
+    setOverwriteMode(asksForValue);
     setBusy(false);
     setError(undefined);
     setAllowRoutine(false);
     setAllowProject(false);
-    if (!request.existsInKeychain) {
+    if (asksForValue) {
       // Only autofocus when nothing else (like the composer textarea) holds focus.
       requestAnimationFrame(() => {
         const active = document.activeElement;
@@ -79,7 +81,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
         }
       });
     }
-  }, [request.id, request.existsInKeychain, request.suggestedScope]);
+  }, [request.id, asksForValue, request.suggestedScope]);
 
   const enterOverwriteMode = () => {
     setOverwriteMode(true);

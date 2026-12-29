@@ -210,29 +210,40 @@ public enum MessageParser {
     }
 
     /// Folds finished multi-round assistant turns (interleaved narration & multiple tool bursts) into one leading process disclosure.
-    public static func foldFinishedSegments(_ segments: [TurnSegment]) -> (segments: [TurnSegment], folded: Bool) {
+    /// A turn can be over without an answer: it gave way to its person's next message, or ended on a card for them. The
+    /// last thing it said then stays out, as nothing else tells what it was doing (`endsInSteps`). Not one that was
+    /// `stopped`: that is said on the bar. Desktop: `foldTurnSegments`.
+    public static func foldFinishedSegments(
+        _ segments: [TurnSegment], stopped: Bool = false
+    ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
         let processIndices = segments.indices.filter {
             if case .process = segments[$0] { return true }
             return false
         }
         guard let firstProcIdx = processIndices.first, let lastProcIdx = processIndices.last else {
-            return (segments, false)
+            return (segments, false, false)
         }
         let hasPrecedingText = segments[..<lastProcIdx].contains {
             if case .text = $0 { return true }
             return false
         }
         guard processIndices.count > 1 || hasPrecedingText else {
-            return (segments, false)
+            return (segments, false, false)
         }
 
         let foldEnd = lastProcIdx + 1
         guard case .process(let firstProcId, _) = segments[firstProcIdx] else {
-            return (segments, false)
+            return (segments, false, false)
         }
+        let lastWords: TurnSegment? =
+            foldEnd < segments.count || stopped
+            ? nil
+            : segments.last {
+                if case .text(_, let markdown) = $0 { !markdown.allSatisfy(\.isWhitespace) } else { false }
+            }
 
         var timeline: [ProcessStep] = []
-        for seg in segments[..<foldEnd] {
+        for seg in segments[..<foldEnd] where seg != lastWords {
             switch seg {
             case .process(_, let steps):
                 timeline.append(contentsOf: steps)
@@ -243,13 +254,14 @@ public enum MessageParser {
                 }
             }
         }
-        guard !timeline.isEmpty else { return (segments, false) }
+        guard !timeline.isEmpty else { return (segments, false, false) }
 
         var out: [TurnSegment] = [.process(id: firstProcId, steps: timeline)]
         if foldEnd < segments.count {
             out.append(contentsOf: segments[foldEnd...])
         }
-        return (out, true)
+        if let lastWords { out.append(lastWords) }
+        return (out, true, lastWords != nil)
     }
 
     public static func extractToolResult(from projected: ProjectedEntry) -> (

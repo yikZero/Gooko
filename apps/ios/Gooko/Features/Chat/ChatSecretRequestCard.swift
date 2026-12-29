@@ -8,7 +8,7 @@ struct ChatSecretRequestCard: View {
 
     @State private var value = ""
     @State private var scope: SecretScope
-    @State private var overwriteMode = false
+    @State private var overwriteMode: Bool
     @State private var busy = false
     @State private var errorMessage: String?
     /// The owner's own tick: also allow the routine the assistant named to use this secret (Keychain storage only).
@@ -18,6 +18,7 @@ struct ChatSecretRequestCard: View {
         self.appState = appState
         self.request = request
         _scope = State(initialValue: request.suggestedScope)
+        _overwriteMode = State(initialValue: request.replace == true)
     }
 
     private var showExistingAuth: Bool {

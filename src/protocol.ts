@@ -1495,6 +1495,8 @@ export interface PendingSecretRequest {
   readonly suggestedScope: SecretScope;
   /** A secret of this name is saved (the name is the wire's from when they were kept in the Keychain). */
   readonly existsInKeychain: boolean;
+  /** The saved one is wrong or no longer works: the card opens on the field for a new value. */
+  readonly replace?: true;
   /** A routine the owner may allow to use this secret from the card (asked by the assistant, granted only by the owner). */
   readonly routine?: { readonly id: string; readonly name: string; readonly rev?: string };
   /** The coding session's project: the owner may let all its sessions use the secret from the card (saved ones only). */

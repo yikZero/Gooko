@@ -2,6 +2,16 @@
 // `Conversation.tsx`).
 
 extension ChatRow {
+    /// A stored turn's segments as they are drawn: whole while it is `live` or stays `open`, else folded.
+    static func shown(
+        _ segments: [TurnSegment], stop: EntryStop?, live: [TurnSegment]?, open: Bool
+    ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
+        if let live { return (live, false, false) }
+        if open { return (segments, false, false) }
+        let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: false)
+        return MessageParser.foldFinishedSegments(segments, stopped: stop != nil || isCut)
+    }
+
     /// Sets `answered` once the rows are known.
     static func markAnswered(_ rows: inout [ChatRow]) {
         var answered = false
@@ -13,6 +23,7 @@ extension ChatRow {
                 let endsInText = if case .text = segments.last { true } else { false }
                 answered =
                     rows[index].settled && !streaming && stop == nil && endsInText
+                    && !rows[index].endsInSteps
                     && !MessageParser.isCut(segments: segments, stop: stop, streaming: false)
             case .runResultCards:
                 rows[index].answered = answered

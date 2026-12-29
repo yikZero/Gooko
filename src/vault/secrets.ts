@@ -456,6 +456,7 @@ export class SecretVault {
     readonly reason?: string;
     readonly suggestedScope?: SecretScope;
     readonly callId?: string;
+    readonly replace?: boolean;
     readonly routine?: { readonly id: string; readonly name: string; readonly rev?: string };
     readonly project?: { readonly id: string; readonly title: string };
   }): PendingSecretRequest {
@@ -472,6 +473,7 @@ export class SecretVault {
       ...(input.reason?.trim() ? { reason: safeSlice(input.reason.trim(), 0, 240) } : {}),
       suggestedScope: normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
       existsInKeychain,
+      ...(input.replace && existsInKeychain ? { replace: true as const } : {}),
       ...(input.routine ? { routine: { ...input.routine } } : {}),
       ...(input.project ? { project: { ...input.project } } : {}),
       createdAt: now,

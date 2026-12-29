@@ -38,7 +38,7 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
     const routine = asked && mine ? { id: asked.id, name: asked.name, rev: routineRev(asked) } : undefined;
     // Already allowed for the whole project: no card (unless asked for a routine too, which the card still offers).
     const granted = grants ? ctx.secrets.projectGrants(grants.id).includes(name.trim()) : false;
-    if (grants && granted && input.schedule === undefined) {
+    if (grants && granted && input.schedule === undefined && input.replace !== true) {
       return {
         ok: true,
         status: "already_authorized",
@@ -60,6 +60,7 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
         reason,
         suggestedScope,
         callId,
+        replace: input.replace === true,
         routine,
         ...(offered ? { project: { id: offered.id, title: offered.title } } : {}),
       });

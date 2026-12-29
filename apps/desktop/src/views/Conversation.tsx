@@ -201,7 +201,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const [settled, setSettled] = useState({ streaming, staysOpen: false });
   if (settled.streaming !== streaming) setSettled({ streaming, staysOpen: !streaming && goesOn });
   const open = streaming || settled.staysOpen;
-  const folded = useMemo(() => foldTurnSegments(filteredSegments, open), [filteredSegments, open]);
+  const folded = useMemo(() => foldTurnSegments(filteredSegments, open, stopNote !== undefined), [filteredSegments, open, stopNote]);
   const foldedSteps = useMemo<readonly ProcessStep[]>(() => flattenFoldedTimeline(folded), [folded]);
 
   const turnDurationMs = streaming ? undefined : base.turnMs;
@@ -250,6 +250,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     if (cards.length === 0) return null;
     return <DecisionReceipt key={cards[0]!.callId} questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />;
   };
+  /** Where the words under the bar stood: a card answered after them comes below them. */
+  const finalAt = folded.finalText ? filteredSegments.findIndex((seg) => seg.key === folded.finalText?.key) : segments.length - 1;
   const showLiveLoader = streaming && !madeWay && (segments.length === 0 || answeredLast);
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
@@ -314,7 +316,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               steps={foldedSteps}
               durationMs={turnDurationMs}
               stopped={stoppedInfo}
-              unanswered={!folded.finalText || stopNote !== undefined}
+              unanswered={!folded.answered || stopNote !== undefined}
               client={client}
               scopeKey={itemId}
               segmentKey="__turn"
@@ -322,13 +324,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               onManualOpenChange={handleTurnProcessToggle}
             />
           )}
-          {receiptBetween(0, segments.length - 1)}
+          {receiptBetween(0, finalAt)}
           {folded.finalText && (
             <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} finalAnswer>
               {folded.finalText.text}
             </Markdown>
           )}
-          {receiptBetween(segments.length, segments.length)}
+          {receiptBetween(finalAt + 1, segments.length)}
         </>
       ) : (
         <>
