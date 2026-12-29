@@ -169,7 +169,8 @@ struct TimelinePolicyTests {
             id: "job_1", description: "Run tests", outcome: "exited with code 1", exitCode: 1, failed: true,
             tail: "2 failed")
         let line = TriggerLine.job(name: "Run tests", code: 1, failed: true)
-        let answer = JobOutcomeDetail(id: "job_2", description: "Look", outcome: "done", tail: "In:\n```\nls\n```")
+        let answer = JobOutcomeDetail(
+            id: "job_2", description: "Look", outcome: "done", failed: false, tail: "In:\n```\nls\n```")
         guard case .trigger(_, let withJob) = trigger("t1", line, details: .job(jobs: [job], failed: true)),
             case .trigger(_, let withBody) = trigger("t2", .pr(number: 42), body: "PR #42 CI failed")
         else {
