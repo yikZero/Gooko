@@ -24,7 +24,7 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     // The protocol is read by the iOS tests too: every layer runs.
     [["src/protocol.ts"], ["verify", "e2e", "tear", "ios", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
     [["src/attention/store.ts"], ["verify", "e2e", "tear", "macos"], { macos_tests: true, desktop_app: true }],
-    [["apps/desktop/src/client.ts"], ["verify", "e2e", "tear"], { desktop_app: true }],
+    [["apps/desktop/src/client.ts"], ["verify", "e2e", "tear", "pages"], { desktop_app: true }],
     // What a model is sent: the wire test (test/e2e/prompt-wire.test.ts) is among the real-Pi ones.
     [["extensions/gooko-bridge.ts"], ["verify", "e2e", "macos"], { macos_tests: true, desktop_app: true }],
     [["src/gooko/launch.ts"], ["verify", "e2e", "macos"], { macos_tests: true, desktop_app: true }],
@@ -41,8 +41,8 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     [["test/fixtures/gooko-uris.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
     // A table the iOS app ships.
     [["src/shared/link-icons.json"], ["verify", "ios", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
-    [["apps/desktop/src/views/conversation/Row.tsx"], ["verify", "scroll"], { desktop_app: true }],
-    [["apps/desktop/src/views/Conversation.tsx"], ["verify", "scroll"], { desktop_app: true }],
+    [["apps/desktop/src/views/conversation/Row.tsx"], ["verify", "scroll", "pages"], { desktop_app: true }],
+    [["apps/desktop/src/views/Conversation.tsx"], ["verify", "scroll", "pages"], { desktop_app: true }],
     [["apps/desktop/scroll-lab.html"], ["verify", "scroll"], { desktop_app: true }],
     [["apps/desktop/scripts/scroll-lab-runner.cjs"], ["verify", "scroll", "macos"], { macos_tests: true, desktop_app: true }],
     [["test/models/wake-gate.tear.ts"], ["verify", "guard-tests", "tear", "macos"], { macos_tests: true }],

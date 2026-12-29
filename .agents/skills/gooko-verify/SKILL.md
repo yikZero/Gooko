@@ -23,6 +23,7 @@ node scripts/guard-tests.mjs  # anti-tampering diff check on test files
 pnpm test:e2e        # zero-quota real Pi E2E: protocol, tool loop, subagent, compaction, queue
 pnpm test:tear       # Tear MBT stateful models (test/models/); needs Bun 1.4.5, CI's: 1.3 has no node:sqlite
 pnpm test:scroll     # the real desktop conversation in a hidden Electron window
+pnpm test:pages      # every page of the desktop app in a development build: none logs an error or stays empty
 pnpm verify:ios      # swift-format, then the iOS unit tests on a simulator of their own
 ```
 

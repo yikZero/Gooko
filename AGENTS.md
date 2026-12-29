@@ -10,7 +10,7 @@ and is not in git. Reviewing a change: `REVIEW.md`. Working without a Mac, as in
 ## Done means
 
 - `pnpm verify:changed` passes. It runs `pnpm verify` and what the changed paths call for: the real-Pi E2E tests and
-  the Tear models, the scroll lab, the iOS tests. The table is `scripts/verify-changed.mjs`, which CI's path filter
+  the Tear models, the scroll lab, the desktop app's pages, the iOS tests. The table is `scripts/verify-changed.mjs`, which CI's path filter
   reads too. A check this machine cannot run (the iOS tests off a Mac) it lists as not verified: repeat that list when
   you report the work. Reading failures: `.agents/skills/gooko-verify/SKILL.md`.
 - A bug fix comes with a test or a Tear replay token that fails without the fix.

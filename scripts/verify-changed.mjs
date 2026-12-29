@@ -183,6 +183,21 @@ export const CHECKS = [
     command: () => ["pnpm test:scroll"],
     needs: "display",
   },
+  {
+    id: "pages",
+    paths: [
+      "apps/desktop/src/",
+      "apps/desktop/electron/",
+      "apps/desktop/index.html",
+      "apps/desktop/design-system.html",
+      "apps/desktop/vite.config.ts",
+      "apps/desktop/scripts/dev.mjs",
+      "apps/desktop/scripts/hidden-window.cjs",
+      "scripts/demo/",
+    ],
+    command: () => ["pnpm test:pages"],
+    needs: "display",
+  },
   { id: "ios", paths: IOS, command: () => ["pnpm verify:ios"], needs: "xcode", ci: { output: "ios", paths: IOS_CI } },
   {
     id: "macos",
