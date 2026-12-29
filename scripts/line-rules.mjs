@@ -1,7 +1,16 @@
-// Rules of scripts/guard.mjs that one line of Swift shows, each from a bug that shipped or a set that must stay whole:
-// nothing here lints Swift by our own rules (TypeScript's are in scripts/biome). Every rule carries a line it must refuse
+// Rules of scripts/guard.mjs that one line of code shows, each from a bug that shipped or a set that must stay whole:
+// nothing here lints Swift by our own rules (TypeScript's are in scripts/biome, but for those both apps share). Every rule carries a line it must refuse
 // and one it must let through: guard checks both on every run, so an edit cannot leave a rule that never fires.
 export const LINE_RULES = [
+  {
+    // Ten places moved the list, each stepping around the others: one that forgot made it jump (I14 of
+    // docs/guardrails/scroll-and-chat-list.md).
+    files: /^apps\/desktop\/src\/views\/(?:Conversation\.tsx|conversation\/(?!chatScroll\.ts$).*\.tsx?)$/,
+    line: /\.scrollTop\s*[-+]?=(?!=)|\.scroll(?:To|By|IntoView)\(/,
+    say: "moves a list by itself; say what you want of ChatScroll (conversation/chatScroll.ts), which alone moves the conversation's",
+    refuses: "el.scrollTop = el.scrollHeight;",
+    allows: "if (el.scrollTop === 0) scroll.toBottom();",
+  },
   {
     // An optional call evaluates no argument when it is nil: the request itself was never sent.
     files: /^apps\/ios\/.*\.swift$/,

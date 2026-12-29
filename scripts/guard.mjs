@@ -606,7 +606,7 @@ for (const path of activeFiles) {
 
 // One-line rules (scripts/line-rules.mjs), and that each still refuses the line it was written for.
 for (const rule of brokenRules()) fail(`scripts/line-rules.mjs: a rule no longer tells its own two examples apart: ${rule}`);
-for (const path of activeFiles) if (path.endsWith(".swift")) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
+for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
 
 // The page's Content-Security-Policy keeps what `default-src` does not cover, and never lets code in from elsewhere.
 const PAGE = "apps/desktop/index.html";

@@ -5,15 +5,16 @@
 Read this before changing how a conversation scrolls or lays out its rows:
 
 - Desktop: `apps/desktop/src/views/Conversation.tsx` and, under `apps/desktop/src/views/conversation/`,
-  `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`, `renderWindow.ts`, `scrollMemory.ts`,
-  `glideToBottom.ts`, `turnMemo.ts`.
+  `chatScroll.ts`, `glide.ts`, `readerPlace.ts`, `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`,
+  `renderWindow.ts`, `scrollMemory.ts`, `turnMemo.ts`.
 - iOS: under `apps/ios/Gooko/Features/Chat/List/`, `ChatHistoryController.swift`, `ChatReader.swift`,
   `ChatListLayout.swift`, `ChatBottomGlide.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
 
 ## Vocabulary
 
 - **Following and reading.** Following: new content keeps the list at the bottom. Reading: the row the reader looks at
-  stays where it is. Desktop holds this in the ref `pinned`; iOS in `ChatReader.Mode` (`following`, `reading`,
+  stays where it is. Desktop holds this in `ChatScroll.place` (`readerPlace.ts`: `following`,
+  `reading`, `jumping`); iOS in `ChatReader.Mode` (`following`, `reading`,
   `gliding`).
 - **Holding (iOS, `ChatReader.holding`).** A message has its menu open or some of its text selected: updates keep the
   page still, at the bottom too.
@@ -39,7 +40,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I2 Desktop thresholds.** With `dist` the distance from the bottom: a scroll unpins only when `isReaderScroll()` is
   true, and one going up does at its first pixel. A distance to cover first would never be covered while steps fold:
   the resize observer goes back to the bottom on every frame. Going down to `dist < 80` pins again. The jump-to-bottom
-  control shows when `!pinned.current && dist > 140`. The top fade applies when `scrollTop < 48`.
+  control shows when `!scroll.following && dist > 140`. The top fade applies when `scrollTop < 48`.
 - **I3 Desktop scroll memory.** `scrollMemory.ts` remembers at most `MAX_SCROLL_MEMORY` (40) conversations. An
   unpinned place is `{ anchorId, offsetTop, seen }`: a row and its offset from the top of the viewport, never a raw
   `scrollTop`, and the newest entry seen before leaving the bottom, after which the way down says that something came.
@@ -80,11 +81,12 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
   conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
   anew, it is folded as any other (`sendWhileThinking` in the scroll lab).
-- **I14 One thing moves the list to the bottom.** While a glide runs (`glideToBottom.ts`, `ChatBottomGlide`), nothing else
-  moves the list: no animation of UIKit's, no second write of the offset. On iOS the glide goes down with the keyboard at
-  the keyboard's pace (`keepPace`), takes over an animation from where it is on screen, and undoes what UIKit clamps as
-  insets and heights change. It goes one way, never past the end, and a late frame does not make it leap (`springStep`,
-  `ChatGlideSpring`: a frame counts for 34 ms at most). From more than one view away it fades instead of racing past.
+- **I14 The list is where it belongs; only its picture glides.** One object moves the list (desktop `ChatScroll`; guard
+  refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
+  and that distance goes to nothing (`glide.ts`), played by the compositor. So nothing has to ask whether the list is on
+  its way, and the picture moves on while the page is busy. A change on the way goes on from what is on screen: measured
+  by a row that shows, so what grows above it is no part of the way. It goes one way, never past the end. From more than
+  one view away it fades instead of racing past. The reader's wheel or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end, and fade in (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
