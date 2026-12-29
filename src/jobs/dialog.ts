@@ -60,6 +60,13 @@ export function handleJobDialog(
       // The agent has just said the rest itself, and the tool's description says when it hears of the end.
       return { id: job.id, log_path: job.logPath };
     }
+    case "start_subagent": {
+      const [id, model, thinking] = [text("id") || undefined, text("model") || undefined, text("thinking") || undefined];
+      return jobs.subagents.start(row, { description: text("description"), prompt: text("prompt"), id, model, thinking }).then(({ job, joined }) => ({
+        id: job.id,
+        ...(joined ? { note: "It is still at work and reads this now: one answer comes for both." } : {}),
+      }));
+    }
     // Not a tool: the bash tool hands over a command that takes long (extensions/bash-to-background.ts).
     case "adopt_job": {
       const number = (key: string) => (typeof input[key] === "number" && Number.isFinite(input[key]) ? (input[key] as number) : undefined);

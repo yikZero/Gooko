@@ -13,7 +13,7 @@ import type { WakeClaimMessage } from "../src/background/source.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import { Jobs } from "../src/jobs/jobs.ts";
 import { PrFollower } from "../src/sessions/pr-follow.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
+import { noSubagents, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 propTest(
   "WakeGate.check strictly enforces archived > awaiting > running > no_slot > transient_busy > ok",
@@ -138,7 +138,7 @@ test("BackgroundPump delivers a deferred job wake on unblock without polling", a
   const jobs = new Jobs({
     home,
     store,
-    host: { launchEnv: () => ({}), isRunning: () => false },
+    host: { launchEnv: () => ({}), isRunning: () => false, ...noSubagents },
     onPoke: (id) => pump.poke(id),
     mergeMs: 0,
     pollMs: 50,

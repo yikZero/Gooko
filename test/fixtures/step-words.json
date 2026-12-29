@@ -259,21 +259,25 @@
     "running": "正在使用工具 {target}",
     "done": "使用工具 {target}"
   },
+  "askSubagent": {
+    "running": "正在启动 subagent「{target}」",
+    "done": "启动 subagent「{target}」"
+  },
   "startJob": {
     "running": "正在后台运行 {target}",
     "done": "后台运行 {target}"
   },
   "checkJobs": {
-    "running": "正在查看后台命令 {target}",
-    "done": "查看后台命令 {target}"
+    "running": "正在查看后台运行 {target}",
+    "done": "查看后台运行 {target}"
   },
   "waitJobs": {
-    "running": "正在等后台命令结束",
-    "done": "等后台命令结束"
+    "running": "正在等后台完成",
+    "done": "等后台完成"
   },
   "stopJob": {
-    "running": "正在停止后台命令 {target}",
-    "done": "停止后台命令 {target}"
+    "running": "正在停止后台运行 {target}",
+    "done": "停止后台运行 {target}"
   },
   "listTasks": {
     "running": "正在查看任务",

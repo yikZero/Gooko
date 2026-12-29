@@ -65,7 +65,7 @@ Each conversation has a `kind` (`src/protocol.ts`):
 | `main` | A person's own Gooko: one long-lived conversation with a soul (`SOUL.md`), memory and skills |
 | `assistant` | Another long-lived assistant a person created, with its own soul and memory |
 | `session` | A coding conversation in a project, optionally in its own worktree; no persona, no memory of its own (lasting knowledge belongs to its project: decision 9). Without a project and opened by an assistant, a task session: work that is not code, in a scratch folder. Every session is a task on its assistant's list (`src/tasks/`, decision 10) |
-| `run` | One background run of a routine, a memory tidy-up or a follow-up check |
+| `run` | One background run of a routine, a memory tidy-up or a follow-up check; owned by a session, a subagent (`src/jobs/subagents.ts`) |
 
 The server works out a session's state (running, queued, needs you, idle, archived) and its git facts (branch,
 uncommitted changes, ahead/behind, linked PR and checks) itself; the app and the assistants read those facts instead
@@ -150,6 +150,10 @@ of asking a model.
   boot reconciliation. A background command that ends while a turn runs does not wait for that: the turn's next tool
   result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
   with `list_jobs` (`wait_seconds`, `src/jobs/wait.ts`).
+- **Subagents** (`start_subagent`, sessions only: an assistant hands work out as a task): a `run` conversation in a process
+  of its own (decision 1), followed as a background command is, so its answer, Stop, waiting and archiving are those of a
+  job. It gets tools to look, not to edit; that its shell changes nothing is said, not enforced. Asked again, it goes on in
+  its conversation. They do not count towards `GOOKO_MAX_PROCESSES`; one that a restart cuts off is told as lost.
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
   running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which

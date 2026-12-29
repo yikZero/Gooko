@@ -436,4 +436,12 @@ export interface MessageParams {
   "automation.setup.driverUpdateWhy": { readonly version: string | number };
   "settings.followAdmin": { readonly name: string | number };
   "picker.followDefault": { readonly name: string | number };
+  "chat.step.running.askSubagent": { readonly target: string | number };
+  "chat.step.done.askSubagent": { readonly target: string | number };
+  "chat.triggerSubagent": { readonly name: string | number };
+  "chat.triggerSubagents": { readonly count: string | number };
+  "chat.triggerSubagentEnded": { readonly name: string | number };
+  "chat.triggerSubagentFailed": { readonly name: string | number };
+  "chat.triggerSubagentsEnded": { readonly count: string | number };
+  "chat.triggerSubagentsFailed": { readonly count: string | number };
 }

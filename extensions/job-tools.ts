@@ -7,6 +7,7 @@ import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
 import { waitForRoom } from "./command-room.ts";
 import { defineTool } from "./define-tool.ts";
 import { askUntil, type HostCall, type JsonWrap } from "./host.ts";
+import { formatModelRef, resolveModel } from "./request-model.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
 
@@ -56,6 +57,38 @@ async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefine
   return `Nothing ended in ${Math.round((Date.now() - startedAt) / 1000)} seconds. End your turn and say what you are waiting for: you get a message when it ends.`;
 }
 
+/** Only a session's (src/shared/bridge-methods.ts): an assistant hands work out as a task. */
+export function createSubagentTool(pi: Pick<ExtensionAPI, "getThinkingLevel">, host: HostCall, json: JsonWrap) {
+  return defineTool({
+    name: "start_subagent",
+    description:
+      "Hand one question to a subagent and get on with your work. It starts with an empty context, looks (files, shell, the web through your MCP tools), changes nothing, and its last message comes back to you by itself: with your next tool result while you work, else in a message that starts you again. " +
+      "Use it when an answer takes reading a lot of which you need only the conclusion (how something works across many files, what a library's docs say), and for a review by someone who did not write the change. Independent questions go to several at once. " +
+      "Look it up yourself when a few reads or one search will do: every subagent starts from nothing. Do not do meanwhile what you handed out. With nothing else to do, end your turn, or wait with list_jobs; stop_job stops one.",
+    parameters: Type.Object({
+      description: Type.String({ description: "What it looks into, in 3 to 6 words, shown to your person (e.g. 'Review the sign-in change')" }),
+      prompt: Type.String({
+        description:
+          "All it needs to know, as it sees nothing of this conversation: the question, where to look (paths, the diff's file), what you know already, and what to report",
+      }),
+      id: Type.Optional(
+        Type.String({ description: "The id of an earlier start_subagent, to ask that one more: it still knows what it read. One at work reads it at once" }),
+      ),
+      model: Type.Optional(
+        Type.String({
+          description: "provider/id of another model, only when your person or a skill names one (default: yours; one asked again keeps its own)",
+        }),
+      ),
+    }),
+    async execute(_id, { model, ...params }, _signal, _onUpdate, ctx) {
+      const found = model?.trim() ? resolveModel(ctx.modelRegistry, model) : undefined;
+      if (found && !found.ok) throw new Error(found.error);
+      const use = found?.model ?? (params.id ? undefined : ctx.model);
+      return json(await host("start_subagent", { ...params, ...(use ? { model: formatModelRef(use), thinking: pi.getThinkingLevel() } : {}) }));
+    },
+  });
+}
+
 export function createJobTools(host: HostCall, json: JsonWrap) {
   return [
     defineTool({
@@ -93,10 +126,10 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     defineTool({
       name: "list_jobs",
       description:
-        "Background commands started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output. Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
+        "Background commands and subagents started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output (a subagent: its answer). Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
         "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
       parameters: Type.Object({
-        id: Type.Optional(Type.String({ description: "A job id from start_job" })),
+        id: Type.Optional(Type.String({ description: "The id start_job or start_subagent gave" })),
         wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a command to end (at most ${MAX_WAIT_SECONDS})` })),
       }),
       async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
@@ -107,9 +140,9 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "stop_job",
-      description: "Stop a running background command and everything it started. Its log stays: read its log_path if you need what it printed.",
+      description: "Stop a running background command and everything it started, or a subagent. Its log stays: read its log_path if you need what it printed.",
       parameters: Type.Object({
-        id: Type.String({ description: "A job id from start_job" }),
+        id: Type.String({ description: "The id start_job or start_subagent gave" }),
       }),
       async execute(_id, params) {
         return json(await host("stop_job", params));

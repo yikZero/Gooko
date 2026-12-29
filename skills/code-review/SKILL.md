@@ -39,8 +39,7 @@ Pick the level from what your person said and from the change; say which you use
 
 - **Quick** (asked for a quick look, or a small change of a few files): review it yourself. Report only what you are
   most sure of.
-- **Standard** (the default): go through the whole diff twice, one pass after the other, each looking for its own
-  things only. Finish a pass and write its candidates down before you start the next:
+- **Standard** (the default): two passes through the whole diff, each looking for its own things only:
   - A, behavior: logic, edge cases (empty, missing, concurrent, repeated), state kept consistent, regressions in
     callers (`rg` the changed functions; `git log -L` or blame where the history matters). For each value the change
     adds to something others read (a case of a type, a message kind, a field, an error), open the code that reads it,
@@ -50,8 +49,15 @@ Pick the level from what your person said and from the change; say which you use
 - **Deep** (asked for a thorough or deep review, or the change touches sign-in, secrets, permissions, several people's
   data, network exposure, or what runs commands): the two above, plus C, security (as in "Security mode" below).
 
-You review with this conversation's model. Asked for another model's opinion, say that your person can choose it for
-the conversation and ask again.
+With a `start_subagent` tool, give each pass to a subagent, all in one message: someone who did not write the change
+sees more in it. A subagent knows nothing of this conversation, so its prompt holds the folder to read in (the PR's
+worktree for a PR), the diff file, the PR's title and description, the rule files, its pass as written here and the rules
+for a candidate below. Say nothing of what you think of the change. When your person asked for another model, or their
+notes name one for reviews, give one of them that `model`. Remove a worktree only once they have all answered.
+
+Without that tool, make the passes yourself, one after the other: finish one and write its candidates down before you
+start the next. You then review with this conversation's model: asked for another one's opinion, say that your person can
+choose it for the conversation and ask again.
 
 In each pass: read the whole changed files and the callers that matter, not only the diff; look only at what the change
 introduced or now breaks; note each candidate as `file:line`, a one-sentence summary, how it goes wrong (the input or sequence, and what happens), and the rule quoted when it is a rule break. Never report:
@@ -64,8 +70,8 @@ them.
 
 Candidates are claims, not findings. For each one, try to disprove it in the code: open the lines, follow the path,
 look for the guard one frame up, the type that rules the input out, the test that covers it. Keep it only if you can
-point at the `file:line` that makes it happen and found nothing that stops it. You wrote the candidate, so you lean
-towards it: look first for what refutes it. Drop duplicates.
+point at the `file:line` that makes it happen and found nothing that stops it. One you wrote yourself you
+lean towards: look first for what refutes it. About one a subagent reported you can ask it more (its `id`). Drop duplicates.
 
 ## Report
 
@@ -77,7 +83,7 @@ In your person's language, most severe first:
 
 Each: `file:line`, one sentence on the problem, how it happens, and what to change. Nothing found: say so, and what you
 checked (the level, and bugs, rules, security). Say what you could not check (a file you could not read, a path you
-could not follow, a pass you did not finish). Where the
+could not follow, a pass that was not finished). Where the
 description claims a whole set (every caller, each platform, all the tests), check the set; one you only sampled is
 reported as not checked.
 

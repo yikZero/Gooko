@@ -1,4 +1,4 @@
-// Shared headless `kind: "run"` Pi execution lifecycle for background upkeep runners (Dream, memory capture).
+// Shared headless `kind: "run"` Pi execution lifecycle for background upkeep runners (Dream, memory capture) and subagents.
 import type { ConversationHost, SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { removeScratch } from "../scratch.ts";
@@ -21,6 +21,7 @@ export interface HeadlessPiJob {
 export interface HeadlessPiResult {
   readonly ok: boolean;
   readonly error?: string;
+  /** Its last words, also when it did not get to its end. */
   readonly reply?: string;
   readonly tokensUsed: number;
 }
@@ -78,6 +79,8 @@ export async function runHeadlessPi(
   });
   const { promise: settled, resolve: resolveRun } = Promise.withResolvers<Pick<SettledRun, "aborted" | "exited">>();
   const unregister = register(runId, resolveRun);
+  // One that goes on in its conversation has answers from before.
+  const before = store.entries(runId, 1).at(-1)?.seq ?? 0;
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -92,11 +95,12 @@ export async function runHeadlessPi(
     }
     const outcome = await settled;
     const entries = store.entries(runId, 120);
-    const last = lastAssistantFromEntries(entries);
-    const tokensUsed = sumRunTokens(entries);
-    if (timedOut) return { ok: false, error: `took more than ${Math.round(job.timeoutMs / 60_000)} minutes`, tokensUsed };
-    if (outcome.aborted || outcome.exited || last?.error) return { ok: false, error: last?.error || "stopped midway", tokensUsed };
-    return { ok: true, ...(last?.text ? { reply: last.text } : {}), tokensUsed };
+    const last = lastAssistantFromEntries(entries, before);
+    const tokensUsed = sumRunTokens(entries.filter(({ seq }) => seq > before));
+    const reply = last?.text ? { reply: last.text } : {};
+    if (timedOut) return { ok: false, error: `took more than ${Math.round(job.timeoutMs / 60_000)} minutes`, ...reply, tokensUsed };
+    if (outcome.aborted || outcome.exited || last?.error) return { ok: false, error: last?.error || "stopped midway", ...reply, tokensUsed };
+    return { ok: true, ...reply, tokensUsed };
   } finally {
     clearTimeout(timer);
     unregister();

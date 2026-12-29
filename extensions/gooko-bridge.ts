@@ -21,7 +21,7 @@ import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
 import { hintAtHistory, lastOf } from "./history-hint.ts";
 import { host, isSteered } from "./host.ts";
-import { createJobTools, tellEndedJobs } from "./job-tools.ts";
+import { createJobTools, createSubagentTool, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { captures, compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { createMacAppTools } from "./mac-app-tools.ts";
@@ -756,6 +756,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
     pi.registerTool(notifyAssistantTool);
+    pi.registerTool(createSubagentTool(pi, host, json));
     for (const tool of taskTools.session) pi.registerTool(tool);
     for (const tool of createPrFollowTools(host, json, process.env.GOOKO_PR_FOLLOW === "auto")) pi.registerTool(tool);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.

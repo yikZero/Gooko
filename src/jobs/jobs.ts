@@ -10,12 +10,14 @@
 //   idle sweep leaves its process group alone (`pgids`).
 // - The bash tool runs its commands the same way and hands over one that takes long (`adopt`): from then on it is a job
 //   like any other (extensions/bash-to-background.ts).
+// - A subagent (src/jobs/subagents.ts) is followed as a job too: a conversation at work in place of a process, its last
+//   message the log.
 // - When it ends it wakes the conversation as the system, with its exit code and last lines. Several ending within a
 //   few seconds go in one message; a conversation in the middle of a turn gets it once that turn ends.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -31,6 +33,8 @@ import { commandGroups, endCommand, isAlive, killEnding } from "../signals.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { exitPath, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
+import { dropUnrecorded, exitMtimeMs, fileSize, isDirectory, readRecords, safeList, saveRecord } from "./records.ts";
+import { Subagents } from "./subagents.ts";
 
 export type JobState = "running" | "exited" | "stopped" | "timed_out" | "lost";
 export type JobNotify = "on_complete" | "on_failure" | "none";
@@ -43,7 +47,10 @@ export interface JobRecord {
   readonly command: string;
   readonly cwd: string;
   readonly logPath: string;
-  readonly pid: number;
+  /** The process of its command; a subagent has none. */
+  readonly pid?: number;
+  /** A subagent: the conversation it works in. `command` is what it was asked. */
+  readonly subagent?: string;
   readonly startedAt: number;
   readonly timeoutMs: number;
   readonly notify: JobNotify;
@@ -63,6 +70,9 @@ export interface JobRecord {
   /** When the message saying it ended landed in its conversation. */
   noticeAt?: number;
 }
+
+/** A job that is a command, not a subagent. */
+export type CommandJob = JobRecord & { readonly pid: number };
 
 /** A command the bash tool started and that still runs. */
 export interface AdoptJob {
@@ -93,7 +103,7 @@ export interface JobSecret {
 export interface JobsDeps {
   readonly home: GookoHome;
   readonly store: Store;
-  readonly host: Pick<ConversationHost, "launchEnv" | "isRunning">;
+  readonly host: Pick<ConversationHost, "launchEnv" | "isRunning" | "command" | "retire" | "unretire">;
   readonly now?: () => number;
   /** Whether Gooko holds new work, about to restart. */
   readonly held?: () => boolean;
@@ -118,8 +128,6 @@ const MERGE_MS = 5000;
 /** Ended jobs, their logs too, are kept this long, and at most this many per conversation. */
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_PER_CONVERSATION = 30;
-/** A log with no record is of a command the bash tool ran, whose Pi died before it could remove it. */
-const KEEP_UNRECORDED_MS = 24 * 60 * 60 * 1000;
 /** The wrapper of `wrapperArgs`, its output through the filter that redacts its secrets (src/jobs/redact-log.ts): node and the filter's path
  * come before the exit file, still the last argument (what a restarted server knows it by). */
 const REDACTED_WRAPPER =
@@ -137,12 +145,16 @@ export class Jobs implements BackgroundSource {
   readonly #mergeDueAt = new Map<string, number>();
   /** The conversations whose turn waits for a command now, and for which, if for one (src/jobs/wait.ts). */
   readonly waits = new Map<string, { readonly id: string | undefined }>();
+  readonly subagents: Subagents;
+  /** The subagents this server runs: one it does not know ended with the server before. */
+  readonly #tracked = new Set<string>();
   #poll: NodeJS.Timeout | undefined;
   #stopped = false;
 
   constructor(deps: JobsDeps) {
     this.#deps = deps;
     this.#now = deps.now ?? Date.now;
+    this.subagents = new Subagents(deps, this);
   }
 
   /** Picks up the jobs of the server before this one and starts watching, until `signal` (the server stopping). */
@@ -174,15 +186,15 @@ export class Jobs implements BackgroundSource {
   pgids(conversationId?: string): number[] {
     return [...this.#jobs.values()]
       .filter((job) => job.state === "running" && (conversationId === undefined || job.conversationId === conversationId))
-      .map((job) => job.pid);
+      .flatMap((job) => job.pid ?? []);
   }
 
-  run(row: ConversationRow, input: StartJob, secrets: readonly JobSecret[] = []): JobRecord {
+  run(row: ConversationRow, input: StartJob, secrets: readonly JobSecret[] = []): CommandJob {
     const command = input.command.trim();
-    const description = safeSlice(input.description.trim().replace(/\s+/g, " "), 0, 120);
+    const description = oneLine(input.description);
     if (!command) throw clientError("command is empty", "命令为空");
     if (!description) throw clientError("description is empty: say in a few words what the command does", "缺少 description：用几个字说明命令做什么");
-    if (this.#ofConversation(row.id).filter((job) => job.state === "running").length >= MAX_RUNNING_PER_CONVERSATION)
+    if (this.#commandsRunning(row.id) >= MAX_RUNNING_PER_CONVERSATION)
       throw clientError(
         `${MAX_RUNNING_PER_CONVERSATION} background commands already run here: wait for one or stop one first`,
         `这里已有 ${MAX_RUNNING_PER_CONVERSATION} 个后台命令在运行，请等一个结束或先停掉一个`,
@@ -224,7 +236,7 @@ export class Jobs implements BackgroundSource {
       rmSync(logPath, { force: true });
       throw clientError("The command could not be started", "命令没能启动");
     }
-    const job: JobRecord = {
+    const job: CommandJob = {
       id,
       userId: row.userId,
       conversationId: row.id,
@@ -240,7 +252,7 @@ export class Jobs implements BackgroundSource {
       state: "running",
     };
     this.#jobs.set(id, job);
-    this.#save(job);
+    saveRecord(job);
     this.#prune(row.id);
     this.#deps.onChange?.(row.id);
     return job;
@@ -251,20 +263,20 @@ export class Jobs implements BackgroundSource {
    * many run already, it has just ended, or it is not one of this conversation's. Once this returned the job, its end
    * is told here and nowhere else.
    */
-  adopt(row: ConversationRow, input: AdoptJob): JobRecord | undefined {
+  adopt(row: ConversationRow, input: AdoptJob): CommandJob | undefined {
     if (this.#stopped || row.status === "archived" || !JOB_ID.test(input.id) || this.#jobs.has(input.id)) return undefined;
     if (!Number.isInteger(input.pid) || input.pid <= 1) return undefined;
-    if (this.#ofConversation(row.id).filter((job) => job.state === "running").length >= MAX_RUNNING_PER_CONVERSATION) return undefined;
+    if (this.#commandsRunning(row.id) >= MAX_RUNNING_PER_CONVERSATION) return undefined;
     const logPath = join(jobsDir(this.#deps.home, row.userId, row.id), `${input.id}.log`);
     if (readExit(logPath) !== undefined || !(this.#deps.isJob ?? isJobProcess)(input.pid, logPath)) return undefined;
     const now = this.#now();
     const startedAt = Math.min(now, input.startedAt);
     const command = input.command.trim();
-    const job: JobRecord = {
+    const job: CommandJob = {
       id: input.id,
       userId: row.userId,
       conversationId: row.id,
-      description: safeSlice((input.description.trim() || command).replace(/\s+/g, " "), 0, 120),
+      description: oneLine(input.description.trim() || command),
       command,
       cwd: input.cwd,
       logPath,
@@ -274,11 +286,51 @@ export class Jobs implements BackgroundSource {
       notify: "on_complete",
       state: "running",
     };
-    this.#save(job);
+    saveRecord(job);
     this.#jobs.set(job.id, job);
     this.#prune(row.id);
     this.#deps.onChange?.(row.id);
     return job;
+  }
+
+  /** Follows a subagent that starts now, until `finish`. Without `subagent` it is a new one, with a conversation of its own. */
+  track(row: ConversationRow, input: Pick<JobRecord, "description" | "command" | "timeoutMs" | "subagent">): JobRecord {
+    const description = oneLine(input.description);
+    if (!description) throw clientError("description is empty: say in a few words what the subagent does", "缺少 description：用几个字说明 subagent 做什么");
+    const dir = jobsDir(this.#deps.home, row.userId, row.id);
+    mkdirSync(dir, { recursive: true });
+    const suffix = randomBytes(4).toString("hex");
+    const id = `job_${suffix}`;
+    const own = { id, description, logPath: join(dir, `${id}.log`), subagent: input.subagent ?? `run-subagent-${suffix}` };
+    const job: JobRecord = {
+      ...input,
+      ...own,
+      userId: row.userId,
+      conversationId: row.id,
+      cwd: row.cwd,
+      startedAt: this.#now(),
+      notify: "on_complete",
+      state: "running",
+    };
+    this.#tracked.add(id);
+    this.#jobs.set(id, job);
+    saveRecord(job);
+    this.#prune(row.id);
+    this.#deps.onChange?.(row.id);
+    return job;
+  }
+
+  /** A subagent is done: its last words are the log. `failure`: why it did not get to its end. */
+  finish(job: JobRecord, reply: string, failure?: string): void {
+    this.#tracked.delete(job.id);
+    if (job.state !== "running" || this.#stopped) return; // stopped before, or the next server tells that it was lost
+    writeFileSync(job.logPath, reply);
+    if (failure === undefined) this.#end(job, "exited", 0);
+    else this.#end(job, "lost", undefined, failure);
+  }
+
+  #commandsRunning(conversationId: string): number {
+    return this.#ofConversation(conversationId).filter((job) => job.state === "running" && !job.subagent).length;
   }
 
   /** Number of currently running background commands owned by this conversation's person. */
@@ -290,9 +342,9 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
-  /** Whether any conversation's background command is at work: not a server or watcher left running (`none`, `on_failure`). */
+  /** Whether any conversation's background command is at work (a subagent is a run, which its host knows): not a server or watcher left running (`none`, `on_failure`). */
   atWork(): boolean {
-    return [...this.#jobs.values()].some((job) => job.state === "running" && job.notify === "on_complete");
+    return [...this.#jobs.values()].some((job) => job.state === "running" && !job.subagent && job.notify === "on_complete");
   }
 
   /** Number of finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -322,6 +374,7 @@ export class Jobs implements BackgroundSource {
         id: job.id,
         description: job.description,
         command: job.command,
+        ...(job.subagent ? { subagent: true as const } : {}),
         state: job.state,
         startedAt: job.startedAt,
         ...(job.endedAt !== undefined ? { endedAt: job.endedAt } : {}),
@@ -365,14 +418,15 @@ export class Jobs implements BackgroundSource {
   async stopConversation(conversationId: string): Promise<void> {
     const mine = this.#ofConversation(conversationId);
     const running = mine.filter((job) => job.state === "running");
-    const groups = running.length ? commandGroups(running.map((job) => job.pid)) : [];
+    const pids = running.flatMap((job) => job.pid ?? []);
+    const groups = pids.length ? commandGroups(pids) : [];
     for (const job of running) this.#end(job, "stopped", undefined, STOPPED_BY_ARCHIVE, true);
     let clearedDeferred = false;
     for (const job of mine) {
       if (job.state !== "running" && (!job.told || job.claimed)) {
         job.told = true;
         delete job.claimed;
-        this.#save(job);
+        saveRecord(job);
         clearedDeferred = true;
       }
     }
@@ -410,7 +464,7 @@ export class Jobs implements BackgroundSource {
     for (const job of this.#ofConversation(conversationId)) {
       if (!wanted.has(job.id) || job.state === "running" || job.told || job.claimed) continue;
       job.told = true;
-      this.#save(job);
+      saveRecord(job);
       count += 1;
     }
     if (count > 0) {
@@ -459,7 +513,7 @@ export class Jobs implements BackgroundSource {
     for (const job of ended) {
       job.told = true;
       delete job.claimed;
-      this.#save(job);
+      saveRecord(job);
     }
     this.#deps.onChange?.(conversationId);
     return true;
@@ -507,7 +561,7 @@ export class Jobs implements BackgroundSource {
       job.claimed = true;
       if (callId) job.claimedCall = callId;
       else delete job.claimedCall;
-      this.#save(job);
+      saveRecord(job);
     }
     return ended;
   }
@@ -559,7 +613,7 @@ export class Jobs implements BackgroundSource {
       job.told = true;
       job.noticeAt = this.#now();
       delete job.claimed;
-      this.#save(job);
+      saveRecord(job);
       changed = true;
     }
     if (changed) this.#deps.onChange?.(conversationId);
@@ -572,7 +626,7 @@ export class Jobs implements BackgroundSource {
     for (const job of this.#ofConversation(conversationId)) {
       if (!wanted.has(job.id) || job.told || !job.claimed) continue;
       delete job.claimed;
-      this.#save(job);
+      saveRecord(job);
       changed = true;
     }
     this.#mergeDueAt.delete(conversationId);
@@ -603,7 +657,7 @@ export class Jobs implements BackgroundSource {
       for (const job of claimedJobs) {
         delete job.claimed;
         if (persisted.has(job.id) || this.#read(job)) job.told = true;
-        this.#save(job);
+        saveRecord(job);
       }
       this.#deps.onChange?.(convId);
     }
@@ -634,6 +688,11 @@ export class Jobs implements BackgroundSource {
   }
 
   #look(job: JobRecord, now: number): void {
+    if (job.pid === undefined) {
+      // `finish` ends it, its time limit included.
+      if (!this.#tracked.has(job.id)) this.#end(job, "lost", undefined, "cut off: Gooko restarted");
+      return;
+    }
     const code = readExit(job.logPath);
     if (code !== undefined) {
       this.#end(job, "exited", code);
@@ -657,10 +716,11 @@ export class Jobs implements BackgroundSource {
     job.endedAt = this.#now();
     if (exitCode !== undefined) job.exitCode = exitCode;
     if (reason) job.reason = reason;
-    if (kill) endCommand(job.pid, KILL_AFTER_MS);
+    if (kill && job.subagent) this.subagents.stop(job.subagent);
+    else if (kill && job.pid !== undefined) endCommand(job.pid, KILL_AFTER_MS);
     job.told = !worthTelling(job);
     delete job.claimed;
-    this.#save(job);
+    saveRecord(job);
     this.#deps.onChange?.(job.conversationId);
     if (!job.told) {
       const mergeMs = Math.max(0, this.#deps.mergeMs ?? MERGE_MS);
@@ -681,26 +741,9 @@ export class Jobs implements BackgroundSource {
     for (const userId of safeList(users)) {
       for (const conversation of safeList(join(users, userId, "jobs"))) {
         const dir = join(users, userId, "jobs", conversation);
-        for (const name of safeList(dir)) {
-          if (!name.endsWith(".json")) continue;
-          try {
-            const job = JSON.parse(readFileSync(join(dir, name), "utf8")) as JobRecord;
-            // Only what this server would have written there: its own paths are made again, not taken from the file.
-            const fits =
-              JOB_ID.test(job.id) &&
-              name === `${job.id}.json` &&
-              job.userId === userId &&
-              job.conversationId === conversation &&
-              job.logPath === join(dir, `${job.id}.log`) &&
-              Number.isInteger(job.pid) &&
-              job.pid > 1;
-            if (fits) this.#jobs.set(job.id, job);
-          } catch {
-            // a record cut short by a crash: its command is lost to Gooko
-          }
-        }
+        for (const job of readRecords(dir, userId, conversation)) this.#jobs.set(job.id, job);
         this.#prune(conversation);
-        this.#dropUnrecorded(dir);
+        dropUnrecorded(dir);
       }
     }
     this.reconcileOnBoot();
@@ -709,6 +752,7 @@ export class Jobs implements BackgroundSource {
         // A pid of another process now (reused after a restart) is not this job; one that just ended is checked below.
         const other =
           job.state === "running" &&
+          job.pid !== undefined &&
           readExit(job.logPath) === undefined &&
           isAlive(job.pid) &&
           !(this.#deps.isJob ?? isJobProcess)(job.pid, job.logPath) &&
@@ -733,27 +777,9 @@ export class Jobs implements BackgroundSource {
       for (const path of [job.logPath, exitPath(job.logPath), recordPath(job.logPath)]) rmSync(path, { force: true });
     }
   }
-
-  #dropUnrecorded(dir: string): void {
-    const names = new Set(safeList(dir));
-    for (const name of names) {
-      const id = /^(job_[0-9a-f]{8})\.(?:log|exit)$/.exec(name)?.[1];
-      if (!id || names.has(`${id}.json`)) continue;
-      const path = join(dir, name);
-      try {
-        if (Date.now() - statSync(path).mtimeMs > KEEP_UNRECORDED_MS) rmSync(path, { force: true });
-      } catch {
-        // gone in the meantime
-      }
-    }
-  }
-
-  #save(job: JobRecord): void {
-    const path = recordPath(job.logPath);
-    writeFileSync(`${path}.tmp`, `${JSON.stringify(job)}\n`);
-    renameSync(`${path}.tmp`, path);
-  }
 }
+
+const oneLine = (text: string): string => safeSlice(text.trim().replace(/\s+/g, " "), 0, 120);
 
 /** Whether the job's end is news for its conversation. */
 function worthTelling(job: JobRecord): boolean {
@@ -766,34 +792,3 @@ export const jobsDir = (home: GookoHome, userId: string, conversationId: string)
   if (!isConversationId(conversationId)) throw clientError("Invalid conversation folder", "无效的对话目录", "invalid_params");
   return join(personDir(home, userId), "jobs", conversationId);
 };
-function exitMtimeMs(logPath: string): number | undefined {
-  try {
-    return statSync(exitPath(logPath)).mtimeMs;
-  } catch {
-    return undefined;
-  }
-}
-
-function fileSize(path: string): number {
-  try {
-    return statSync(path).size;
-  } catch {
-    return 0;
-  }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function safeList(dir: string): string[] {
-  try {
-    return existsSync(dir) ? readdirSync(dir) : [];
-  } catch {
-    return [];
-  }
-}

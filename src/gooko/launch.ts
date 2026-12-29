@@ -7,6 +7,7 @@ import type { Launch } from "../conversations.ts";
 import { findCuaDriverBinary } from "../cua-binary.ts";
 import { withGitHubApp } from "../github-app/launch.ts";
 import type { GookoHome } from "../home.ts";
+import { isSubagent } from "../jobs/subagents.ts";
 import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import type { Machines } from "../machines/machines.ts";
 import { findChrome } from "../managed-chrome.ts";
@@ -283,6 +284,15 @@ function privacyRule(ctx: LaunchContext, row: ConversationRow): string | undefin
 // A person's Gooko and assistants talk at a person's pace: the one-hour prompt cache outlasts a short break (docs/memory.md).
 const LONG_CACHE = "long";
 
+/** A subagent looks and reports. The shell is for reading history and running checks: that it changes nothing is said, not enforced. */
+const SUBAGENT_TOOLS = ["read", "grep", "find", "ls", "bash", "tool_search", "mcp__*"];
+const SUBAGENT_BRIEF = [
+  "You are a subagent inside Gooko: a session handed you one question, which stands in the first message. You see nothing else of its conversation, and nobody answers questions here.",
+  "- Only look: do not change, create or delete files outside $TMPDIR, commit, push, or send anything anywhere. The session works in the same folder at the same time. Use bash to search, to read history and to run the checks you were asked for.",
+  "- Your last message is all the session gets. Start with the answer. Back each claim with where you saw it (`file:line`, a command and what it printed, a link), and say what you could not check.",
+  "- A message that comes while you work adds to the question: your last message still answers all of it.",
+].join("\n");
+
 async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Launch> {
   const settings = loadSettings(ctx.home);
   const projects = loadProjects(ctx.home);
@@ -372,6 +382,23 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         PATH: withAutomation(await toolPath(row.cwd)),
         GOOKO_EVIDENCE_DIR: evidenceDir(ctx.home, row.id),
         PI_CACHE_RETENTION: LONG_CACHE,
+      },
+    };
+  }
+
+  if (isSubagent(ctx.store, row.id)) {
+    const session = ctx.store.conversation(row.ownerConversation)!;
+    const project = projects.find((p) => p.id === session.project);
+    const port = ctx.sessionPort(session.id);
+    return {
+      agent: { ...mcpFor(session.kind), tools: SUBAGENT_TOOLS },
+      appendSystemPrompt: [SUBAGENT_BRIEF, RUN_BASE_RULES, project?.instructions, projectResources(row.cwd).appendSystemPrompt].filter(Boolean).join("\n\n"),
+      env: {
+        ...project?.env,
+        ...skillEnv,
+        ...sessionEnv(project, { workspaces: session.workspaces, sessionDir: session.sessionDir, port }),
+        PATH: withAutomation(await toolPath(row.cwd)),
+        GOOKO_EVIDENCE_DIR: evidenceDir(ctx.home, row.id),
       },
     };
   }

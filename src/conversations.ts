@@ -48,6 +48,7 @@ import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
 import { conversationMark, conversationSessionDir, type GookoHome, piEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
+import { isSubagent } from "./jobs/subagents.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
@@ -922,13 +923,12 @@ export class ConversationHost {
     return true;
   }
 
-  /** Makes room for one more Pi process by stopping the least recently used idle one (one decision at a time). */
+  /** Makes room for one more Pi process by stopping the least recently used idle one (one decision at a time). Subagents need none. */
   #makeRoom(except: string): Promise<void> {
     const decide = async () => {
       const limit = this.#options.maxProcesses ?? 8;
-      // Count only live or explicitly admitted slots so concurrent callers waiting on #makeRoom do not block each other.
-      const alive = [...this.#runtimes.entries()].filter(([id, r]) => id !== except && (r.agent?.running || this.#admitted.has(id)) && !r.closing);
-      if (alive.length < limit) {
+      const alive = rt.holdingRoom(this.#runtimes, this.#admitted, except).filter(([id]) => !isSubagent(this.#store, id));
+      if (alive.length < limit || isSubagent(this.#store, except)) {
         this.#admitted.add(except);
         return;
       }

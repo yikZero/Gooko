@@ -35,6 +35,34 @@
     "zhNamed": "3 个后台命令",
     "enNamed": "3 background commands"
   },
+  {
+    "line": { "label": "job", "name": "Find the login code", "subagent": true },
+    "zh": "subagent「Find the login code」已完成",
+    "en": "Subagent “Find the login code” finished",
+    "zhNamed": "subagent「Find the login code」的结果",
+    "enNamed": "Result of subagent “Find the login code”"
+  },
+  {
+    "line": { "label": "job", "name": "Find the login code", "subagent": true, "failed": true },
+    "zh": "subagent「Find the login code」未完成",
+    "en": "Subagent “Find the login code” didn’t finish",
+    "zhNamed": "subagent「Find the login code」的结果",
+    "enNamed": "Result of subagent “Find the login code”"
+  },
+  {
+    "line": { "label": "jobs", "count": 2, "subagent": true },
+    "zh": "2 个 subagent 已完成",
+    "en": "2 subagents finished",
+    "zhNamed": "2 个 subagent 的结果",
+    "enNamed": "Results of 2 subagents"
+  },
+  {
+    "line": { "label": "jobs", "count": 2, "subagent": true, "failed": true },
+    "zh": "2 个 subagent 已结束，有的未完成",
+    "en": "2 subagents ended, some didn’t finish",
+    "zhNamed": "2 个 subagent 的结果",
+    "enNamed": "Results of 2 subagents"
+  },
   { "line": { "label": "pr" }, "zh": "处理 PR", "en": "Work on a PR" },
   { "line": { "label": "pr", "number": 42 }, "zh": "处理 PR #42", "en": "Work on PR #42" },
   { "line": { "label": "prs", "count": 2 }, "zh": "处理 2 个 PR", "en": "Work on 2 PRs" },

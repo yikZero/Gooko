@@ -101,6 +101,8 @@ export const BRIDGE_METHODS = {
 
   // Background commands: they outlive the turn and wake the conversation, which a run is not there for.
   start_job: { for: INTERACTIVE, area: "jobs", changesFiles: true },
+  // Not an assistant's: it hands work out as a task.
+  start_subagent: { for: SESSION, area: "jobs" },
   list_jobs: { for: INTERACTIVE, area: "jobs" },
   stop_job: { for: INTERACTIVE, area: "jobs" },
   job_wait: { for: INTERACTIVE, area: "jobs", tool: false },

@@ -1079,7 +1079,7 @@ export class Gooko {
     this.#computer.releaseConversation(row.id);
     if (row.kind === "run") {
       this.#activeRuns.get(row.id)?.resolve?.({ aborted: run.aborted, exited: run.exited });
-      this.#upkeep.settled(row.id, run);
+      for (const runs of [this.#upkeep, this.#background.subagents]) runs.settled(row.id, run);
       return;
     }
     const manualAbort = run.aborted && run.abortedBy?.kind === "owner";

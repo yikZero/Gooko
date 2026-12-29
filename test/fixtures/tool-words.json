@@ -595,6 +595,20 @@
       "en": ["Starting background command Run the test suite", "Started background command Run the test suite"]
     },
     {
+      "name": "start_subagent",
+      "args": {
+        "description": "Find the login code",
+        "prompt": "Where is the login code?"
+      },
+      "step": {
+        "verb": "askSubagent",
+        "target": "Find the login code",
+        "activity": "research"
+      },
+      "zh": ["正在启动 subagent「Find the login code」", "启动 subagent「Find the login code」"],
+      "en": ["Starting subagent “Find the login code”", "Started subagent “Find the login code”"]
+    },
+    {
       "name": "bash",
       "args": {
         "command": "git clean -fdx && pkill -f vite",
@@ -647,8 +661,8 @@
         "target": "job_1a2b3c4d",
         "activity": "generic"
       },
-      "zh": ["正在查看后台命令 job_1a2b3c4d", "查看后台命令 job_1a2b3c4d"],
-      "en": ["Checking background commands job_1a2b3c4d", "Checked background commands job_1a2b3c4d"]
+      "zh": ["正在查看后台运行 job_1a2b3c4d", "查看后台运行 job_1a2b3c4d"],
+      "en": ["Checking background work job_1a2b3c4d", "Checked background work job_1a2b3c4d"]
     },
     {
       "name": "job_status",
@@ -660,8 +674,8 @@
         "target": "job_1a2b3c4d",
         "activity": "generic"
       },
-      "zh": ["正在查看后台命令 job_1a2b3c4d", "查看后台命令 job_1a2b3c4d"],
-      "en": ["Checking background commands job_1a2b3c4d", "Checked background commands job_1a2b3c4d"]
+      "zh": ["正在查看后台运行 job_1a2b3c4d", "查看后台运行 job_1a2b3c4d"],
+      "en": ["Checking background work job_1a2b3c4d", "Checked background work job_1a2b3c4d"]
     },
     {
       "name": "list_jobs",
@@ -670,8 +684,8 @@
         "verb": "checkJobs",
         "activity": "generic"
       },
-      "zh": ["正在查看后台命令", "查看后台命令"],
-      "en": ["Checking background commands", "Checked background commands"]
+      "zh": ["正在查看后台运行", "查看后台运行"],
+      "en": ["Checking background work", "Checked background work"]
     },
     {
       "name": "list_jobs",
@@ -683,8 +697,8 @@
         "verb": "waitJobs",
         "activity": "generic"
       },
-      "zh": ["正在等后台命令结束", "等后台命令结束"],
-      "en": ["Waiting for a background command", "Waited for a background command"]
+      "zh": ["正在等后台完成", "等后台完成"],
+      "en": ["Waiting for background work", "Waited for background work"]
     },
     {
       "name": "stop_job",
@@ -696,8 +710,8 @@
         "target": "job_1a2b3c4d",
         "activity": "generic"
       },
-      "zh": ["正在停止后台命令 job_1a2b3c4d", "停止后台命令 job_1a2b3c4d"],
-      "en": ["Stopping background command job_1a2b3c4d", "Stopped background command job_1a2b3c4d"]
+      "zh": ["正在停止后台运行 job_1a2b3c4d", "停止后台运行 job_1a2b3c4d"],
+      "en": ["Stopping background work job_1a2b3c4d", "Stopped background work job_1a2b3c4d"]
     },
     {
       "name": "routine_runs",

@@ -14,9 +14,10 @@ import { useT } from "../../i18n.ts";
 import { NotesLine } from "./NotesLine.tsx";
 import { anyFailed, triggerWords } from "./triggerWords.ts";
 
-function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
+function JobOutcomeBlock({ job, client }: { job: JobOutcomeDetail; client?: GookoClient }) {
   const t = useT();
-  const statusText = job.exitCode !== undefined ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
+  const statusText =
+    job.exitCode !== undefined && !job.subagent ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
   const meta = [statusText, job.duration].filter(Boolean).join(" · ");
 
   return (
@@ -27,13 +28,18 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
         <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>{meta}</span>
       </div>
       {job.command && <pre {...stylex.props(styles.code)}>{job.command}</pre>}
-      {job.logPath && (
+      {job.logPath && !job.subagent && (
         <div {...stylex.props(styles.pathRow)}>
           <span {...stylex.props(styles.pathText)}>{job.logPath}</span>
           <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
         </div>
       )}
-      {job.tail && (
+      {job.tail && job.subagent && client && (
+        <div {...stylex.props(styles.prose)}>
+          <Markdown client={client}>{job.tail}</Markdown>
+        </div>
+      )}
+      {job.tail && !job.subagent && (
         <>
           <div {...stylex.props(styles.sectionLabel)}>{t("chat.step.output")}</div>
           <pre {...stylex.props(styles.code, styles.output)}>{job.tail}</pre>
@@ -60,7 +66,7 @@ export const TriggerDetailContent = memo(function TriggerDetailContent({
     return (
       <div {...stylex.props(styles.detail)}>
         {jobs.map((job) => (
-          <JobOutcomeBlock key={job.id} job={job} />
+          <JobOutcomeBlock key={job.id} job={job} client={client} />
         ))}
       </div>
     );

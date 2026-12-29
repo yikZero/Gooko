@@ -104,6 +104,9 @@ and teardown code in `src/gooko.ts`.
   after that call's result (`replyStored`). Stored alone is not read: Stop stores the results it cut off. A result no
   reply followed gives it back (`releaseCalls`, on `settled`, `exit` and `retired`), but not on the `settled` of an older
   turn while a newer one runs. What no tool result carried is the pump's, as before.
+  A subagent (`src/jobs/subagents.ts`) is such a job without a process: `Jobs.finish` ends it, once, with its last
+  message as the log. A question for one that was just stopped waits until its conversation is put away
+  (`Subagents.start`), or the old turn's end would archive the new one.
 - **I15 A wait holds nothing back.** `list_jobs` with `wait_seconds` ends when a command ends, a message waits in Pi's
   queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
   not wait for it). It lives in memory only. A wait for room (`src/jobs/room.ts`) is no work others wait for.

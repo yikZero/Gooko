@@ -100,3 +100,10 @@ export const zhError =
 /** A translator over one locale file's words (apps/desktop/src/locales), for code that takes the app's `t`. */
 export const translator = (words: Record<string, string>) => (key: string, vars?: Record<string, string | number>) =>
   (words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? ""));
+
+/** For a `Jobs` whose host runs no conversations, and so no subagents. */
+export const noSubagents = {
+  command: () => Promise.reject(new Error("no conversations here")),
+  retire: () => Promise.reject(new Error("no conversations here")),
+  unretire: () => undefined,
+};
