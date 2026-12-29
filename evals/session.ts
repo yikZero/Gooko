@@ -276,7 +276,7 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
       const assistant = e.message as { content?: unknown; stopReason?: string; errorMessage?: string };
       lastStop = { reason: assistant.stopReason, error: assistant.errorMessage };
       const text = textOf(assistant.content);
-      if (text.trim()) finalText = text.slice(0, 1500);
+      if (text.trim()) finalText = text.slice(0, 6000);
     } else if (e.type === "agent_settled") aborted = e.aborted;
   });
 

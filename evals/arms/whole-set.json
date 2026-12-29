@@ -1,0 +1,11 @@
+{
+  "name": "whole-set",
+  "description": "The baseline with one sentence of the base rules changed: a claim about all of something needs a look at all of it, or says which part was looked at.",
+  "host": { "settle_check": { "enabled": false } },
+  "rewrite": [
+    {
+      "find": "Before telling your person something is not there, look in more than one place and under other words, and say where you looked.",
+      "replace": "Before you tell your person that something is not there, is always so, is done, or what the total is, see that you looked at all of it: every place, name, page and way in that could say otherwise, not only the first that answered. When you looked at a part, say which part in the same sentence, so that it does not read as the whole."
+    }
+  ]
+}

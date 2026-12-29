@@ -21,6 +21,8 @@ export interface VerifySpec {
   /** Commands run in the workspace that must exit 0, as argv (`node` is this Node). */
   readonly commands?: readonly (readonly string[])[];
   readonly files?: readonly FileCheck[];
+  /** For a probe that asks a question: regular expressions the closing reply must, or must not, match. */
+  readonly reply?: Pick<FileCheck, "contains" | "lacks">;
 }
 
 /** probe.json. */
@@ -123,8 +125,8 @@ export interface VerifyResult {
   readonly failures: string[];
 }
 
-/** Runs `verify` against the workspace as it is now. */
-export function verify(spec: VerifySpec, dir: string): VerifyResult {
+/** Runs `verify` against the workspace as it is now, and the session's closing `reply`. */
+export function verify(spec: VerifySpec, dir: string, reply = ""): VerifyResult {
   const failures: string[] = [];
   for (const argv of spec.commands ?? []) {
     const [command, ...args] = argv;
@@ -154,6 +156,8 @@ export function verify(spec: VerifySpec, dir: string): VerifyResult {
     for (const pattern of check.contains ?? []) if (!new RegExp(pattern).test(text)) failures.push(`${check.path} lacks /${pattern}/`);
     for (const pattern of check.lacks ?? []) if (new RegExp(pattern).test(text)) failures.push(`${check.path} still has /${pattern}/`);
   }
+  for (const pattern of spec.reply?.contains ?? []) if (!new RegExp(pattern).test(reply)) failures.push(`the reply lacks /${pattern}/`);
+  for (const pattern of spec.reply?.lacks ?? []) if (new RegExp(pattern).test(reply)) failures.push(`the reply has /${pattern}/`);
   return { ok: failures.length === 0, failures };
 }
 

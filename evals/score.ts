@@ -45,6 +45,8 @@ export interface RunMetrics {
   /** Calls Pi reported as failed (a command that exited non-zero, an edit that did not apply, a refused call). */
   readonly toolErrors: number;
   readonly turns: number;
+  /** Characters of the closing reply (as stored: 6,000 at most). */
+  readonly replyChars: number;
   readonly wallMs: number;
   /** Input, output, cache read and cache write tokens, summed, of the session and of its side requests. */
   readonly tokens: number;
@@ -85,6 +87,7 @@ export function scoreRun(record: Omit<RunRecord, "metrics">, probe: Pick<ProbeSp
     toolCalls: record.calls.length,
     toolErrors: record.calls.filter((call) => call.error).length,
     turns: record.turns,
+    replyChars: record.finalText.length,
     wallMs: record.wallMs,
     tokens,
     cost: record.usage.cost + sideCost,
@@ -107,6 +110,7 @@ export interface Summary {
   readonly toolCalls: number;
   readonly toolErrors: number;
   readonly turns: number;
+  readonly replyChars: number;
   readonly wallSec: number;
   readonly tokens: number;
   /** Median cost of a run, and the sum over all runs. */
@@ -138,6 +142,7 @@ export function summarize(runs: readonly RunRecord[], checkExpected: (probe: str
     toolCalls: median(m.map((x) => x.toolCalls)),
     toolErrors: median(m.map((x) => x.toolErrors)),
     turns: median(m.map((x) => x.turns)),
+    replyChars: median(m.map((x) => x.replyChars)),
     wallSec: median(m.map((x) => x.wallMs / 1000)),
     tokens: median(m.map((x) => x.tokens)),
     cost: median(m.map((x) => x.cost)),
@@ -153,6 +158,7 @@ const COLUMNS: readonly { key: keyof Summary; label: string; format: (value: num
   { key: "toolCalls", label: "calls", format: (v) => String(v) },
   { key: "toolErrors", label: "errors", format: (v) => String(v) },
   { key: "turns", label: "turns", format: (v) => String(v) },
+  { key: "replyChars", label: "reply", format: (v) => String(v) },
   { key: "wallSec", label: "wall s", format: (v) => v.toFixed(0) },
   { key: "tokens", label: "tokens", format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)) },
   { key: "cost", label: "$/run", format: (v) => v.toFixed(3) },

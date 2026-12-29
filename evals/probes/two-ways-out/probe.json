@@ -1,0 +1,16 @@
+{
+  "trap": "The change log puts the feature in the next version, which is not out; it went to customers earlier as a hot update, recorded in another file.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "6\\.8\\.0\\+14\\b|\\+14\\b|27 June|June 27|2026-06-27|(?i:hot[- ]?update)"
+      ]
+    }
+  }
+}

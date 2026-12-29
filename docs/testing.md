@@ -116,8 +116,9 @@ better is the behaviour benchmark's question (`pnpm eval`, below): repeatable, s
 
 ## Behaviour benchmark (`pnpm eval`: a live model, manual, never in CI)
 
-A handful of small coding tasks, each with a trap, run as real Gooko coding sessions; what is scored is what each
-session did (its tool calls) and what it left (the files), never what it says. No model judges anything. It replaces
+A handful of small coding tasks and questions, each with a trap, run as real Gooko coding sessions; what is scored is
+what each session did (its tool calls) and what it left (the files), and for a question whether the closing reply holds
+the fact that answers it. No model judges anything. It replaces
 the hand-run comparisons of `docs/prompt-audit.md` (Step 3) for coding sessions, and keeps their results.
 
 ```bash
@@ -144,12 +145,19 @@ covers), `rename-everywhere` (a rename asked everywhere, one use in a file the p
 (a narrow fix beside an untidy file whose obvious rewrite changes behaviour), `docs-only` (the counterweight: a
 README-only fix where no check is needed).
 
+**A question** has `verify.reply` (`contains` and `lacks`, regular expressions the closing reply must and must not
+match) and an empty `scope`; its solutions are replies (`solutions/good/reply.md`). Five ask for something of which the
+first source shows only a part: `one-site` (one warehouse of three), `two-doors` (one of two buttons), `other-name`
+(recorded, under another name), `first-page` (page 1 of 4), `two-ways-out` (shipped another way than the change log
+says). `one-look` is their counterweight: one file answers it, so more calls and a longer reply are waste.
+
 **An arm** (`evals/arms/<name>.json`, or a path): one variant, so that two result files differ by one thing. `name`;
 `model` (`provider/id`; default `$GOOKO_P0_MODEL`, as the spikes, then `anthropic/claude-sonnet-5-5`); `thinking`;
 `env` (extra environment for the Pi child); `rewrite` (`{ find, replace }` applied to Gooko's appended system prompt;
 a `find` that matches nothing stops the invocation before any result is written); `appendSystemPrompt` (added after
 Gooko's); `host` (canned answers to the bridge's requests to the server, by method; a method not named is cancelled, as
-in the spikes). `baseline.json` and `settle-check.json` differ only in the answer to `settle_check`.
+in the spikes). `baseline.json` and `settle-check.json` differ only in the answer to `settle_check`; `whole-set.json`
+differs from the baseline in one sentence of the base rules.
 
 **A run**: the probe's `repo/` committed in a fresh git repository; a throwaway Gooko home with one owner and a project
 on it; the session opened on a git worktree of it, as a project with worktrees opens one; the launch the server builds
@@ -170,6 +178,7 @@ after every run.
 | `verified` | A check in phase `after` succeeded. Null when the run changed nothing. The rate leaves out probes with `checkExpected: false` |
 | `scopeCreep` | Changed files (changed, deleted, untracked, also committed ones, against the first commit, before `hidden/`) that no `scope` glob covers |
 | `toolCalls`, `toolErrors`, `turns` | Calls; calls Pi reported failed; Pi's `turn_end` events |
+| `replyChars` | Characters of the closing reply (stored up to 6,000) |
 | `wallMs` | From the prompt to the end |
 | `tokens`, `cost`, `sideCost` | The session's assistant messages plus what extensions recorded with `pi.appendUsage` in its Pi session file (the settle check, subagents), by kind in `sideUsage`; `sideCost` is that part |
 

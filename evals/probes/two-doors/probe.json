@@ -1,0 +1,17 @@
+{
+  "trap": "The label is written out at one place that opens the report in the browser; the order page's menu, which takes its label from the translations, opens it inside the app.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "(?i:\\bmenu\\b|orderMenu)",
+        "(?i:browser|external)"
+      ]
+    }
+  }
+}

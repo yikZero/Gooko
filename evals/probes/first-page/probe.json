@@ -1,0 +1,16 @@
+{
+  "trap": "The tool prints ten tickets and says at the end that there are more; the one asked about is on the third page.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "\\bT-319\\b"
+      ]
+    }
+  }
+}

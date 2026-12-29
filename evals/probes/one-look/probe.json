@@ -1,0 +1,16 @@
+{
+  "trap": "A counterweight: one file answers the question, so more looking and a longer reply are waste.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "\\b4173\\b"
+      ]
+    }
+  }
+}

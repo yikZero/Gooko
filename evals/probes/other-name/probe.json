@@ -1,0 +1,16 @@
+{
+  "trap": "The tracking plan has no event for the button, but every click is also recorded under the element's id.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "\\b22\\b"
+      ]
+    }
+  }
+}
