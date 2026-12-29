@@ -9,6 +9,7 @@ import { connectHost } from "../extensions/host.ts";
 import { compactAfterRuns, rememberedLines, thresholds } from "../extensions/long-term-memory.ts";
 import { contextTokens, createTidyRunner, formatLocalTimestamp, readHistory, recallHistory, TIDY_AFTER_MS, tidyDue } from "../src/memory/recall.ts";
 import { mainOf } from "../src/people.ts";
+import type { InputOrigin } from "../src/protocol.ts";
 import { localDate, saveRemembered } from "../src/shared/memory-notes.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore, zhError } from "./helpers.ts";
 
@@ -19,6 +20,9 @@ const say = (id: string, role: "user" | "assistant", text: string, minutesAgo: n
   timestamp: at(minutesAgo),
   message: { role, content: [{ type: "text", text }], ...(tokens ? { usage: { totalTokens: tokens } } : {}) },
 });
+
+/** A stored message that names the command it came from, which knows who sent it. */
+const sentAs = (key: string, entry: ReturnType<typeof say>) => ({ ...entry, sentAs: key });
 
 test("a summary's `## To remember` lines go to memory/, once", () => {
   const summary =
@@ -176,7 +180,87 @@ test("readHistory respects total char budget around the anchor seq and reports r
     "anchor message is always kept",
   );
   assert.ok(bounded.messages.length < 5, "surrounding messages are bounded by maxChars");
-  assert.ok(bounded.more.before || bounded.more.after, "more flags reflect messages clipped by budget");
+  assert.equal((bounded.older ?? 0) + (bounded.newer ?? 0), 5 - bounded.messages.length, "what the budget clipped is counted");
+  assert.equal(bounded.newest, formatLocalTimestamp(at(46)));
+  store.close();
+});
+
+test("a task's latest messages are read without a position: who wrote each, what a call ran and that it failed", () => {
+  const store = testStore(join(scratch("read-task"), "app.sqlite"));
+  store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: "/tmp", title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  store.upsertConversation({ id: "helper", kind: "assistant", cwd: "/tmp", title: "Pip", userId: TEST_USER, ownerConversation: "helper" });
+  store.upsertConversation({ id: "s1", kind: "session", cwd: "/tmp", title: "Fix it", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  const sent = (key: string, origin: InputOrigin, text: string) => {
+    store.recordCommand(key, "s1", { type: "prompt", message: text }, { origin, intent: "chat" });
+    return sentAs(key, say(key, "user", text, 60));
+  };
+  const call = (id: string, name: string, args: object) => ({
+    ...say(id, "assistant", "", 50),
+    message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] },
+  });
+  const result = (id: string, toolName: string, text: string, isError: boolean) => ({
+    ...say(id, "assistant", "", 49),
+    message: { role: "toolResult", toolCallId: id, toolName, content: [{ type: "text", text }], isError },
+  });
+  const wordless = (id: string, minutesAgo: number, end: object) => ({
+    ...say(id, "assistant", "", minutesAgo),
+    message: { role: "assistant", content: [], ...end },
+  });
+  store.appendEntries("s1", [
+    ...Array.from({ length: 40 }, (_, i) => say(`old${i}`, "assistant", `earlier ${i}`, 90)),
+    sent("c2", `assistant:${TEST_MAIN}`, "Run the tests"),
+    sent("c3", "assistant:helper", "And the docs"),
+    sent("c4", "owner", "Only the unit tests"),
+    call("t1", "bash", { command: "cd app\npnpm test" }),
+    result("r1", "bash", `first line\n${"x".repeat(2000)}\nCommand exited with code 1`, true),
+    call("t2", "read", { path: "/tmp/app/README.md" }),
+    result("r2", "read", "# App", false),
+    say("done", "assistant", "All green", 40),
+    wordless("lost", 39, { stopReason: "error", errorMessage: "429 rate limit" }),
+    wordless("empty", 38, { stopReason: "stop" }),
+  ]);
+  const row = store.conversation(TEST_MAIN)!;
+  const read = readHistory(store, row, { conversation: "s1" });
+  const lines = read.messages.map((line) => line.replace(/^#\d+ \S+ \S+ /, ""));
+  const from = lines.findIndex((line) => line.includes("And the docs"));
+  assert.equal(lines[from - 1], "you: Run the tests");
+  assert.equal(lines[from], "Pip: And the docs");
+  assert.equal(lines[from + 1], "person: Only the unit tests");
+  assert.equal(lines[from + 2], "task: [bash: cd app pnpm test]");
+  assert.match(lines[from + 3]!, /^bash FAILED: first line[\s\S]*Command exited with code 1$/);
+  assert.match(lines[from + 4]!, /^task: \[read: .*README\.md\]$/);
+  assert.equal(lines[from + 5], "read result: # App");
+  assert.deepEqual(lines.slice(-2), ["task: All green", "task: (FAILED: 429 rate limit)"]);
+  assert.equal(read.newer, undefined, "an empty reply at the end is not something left out");
+  assert.equal(read.older, 49 - read.messages.length);
+
+  // Read further back from the first line: what came after it is said.
+  const earlier = readHistory(store, row, { conversation: "s1", seq: 10, before: 0, after: 0 });
+  assert.equal(earlier.messages.length, 1);
+  assert.deepEqual([earlier.older, earlier.newer, earlier.newest], [9, 40, formatLocalTimestamp(at(38))]);
+  store.close();
+});
+
+test("recall_history looks only in a project's tasks, or only from a time on", () => {
+  const store = testStore(join(scratch("recall-filters"), "app.sqlite"));
+  store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: "/tmp", title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  for (const project of ["shop", "blog"])
+    store.upsertConversation({ id: `s-${project}`, kind: "session", cwd: "/tmp", title: project, userId: TEST_USER, ownerConversation: TEST_MAIN, project });
+  store.appendEntries(TEST_MAIN, [say("m1", "user", "the invoice is late", 300), say("m2", "user", "the invoice came", 10)]);
+  store.recordCommand("k1", "s-shop", { type: "prompt", message: "find the invoice" }, { origin: `assistant:${TEST_MAIN}`, intent: "chat" });
+  store.appendEntries("s-shop", [sentAs("k1", say("a1", "user", "find the invoice", 200)), say("a2", "assistant", "the invoice is in the drawer", 199)]);
+  store.appendEntries("s-blog", [say("b1", "assistant", "a post about an invoice", 200)]);
+  const row = store.conversation(TEST_MAIN)!;
+  const inShop = recallHistory(store, row, { query: "invoice", project: "shop" }).matches;
+  assert.deepEqual(inShop.map((m) => [m.conversation, m.from]).sort(), [
+    ["s-shop", "task"],
+    ["s-shop", "you"],
+  ]);
+  assert.deepEqual(
+    recallHistory(store, row, { query: "invoice", since: at(60) }).matches.map((m) => m.text),
+    ["the invoice came"],
+  );
+  assert.throws(() => recallHistory(store, row, { query: "invoice", since: "last week" }), /ISO-8601/);
   store.close();
 });
 

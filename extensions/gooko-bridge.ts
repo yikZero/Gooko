@@ -351,7 +351,8 @@ const sessionTools = [
       return json(await host("create_task", params));
     },
   }),
-  getTaskTool,
+  // A scheduled run has no read_history.
+  { ...getTaskTool, description: `${getTaskTool.description} What it did, step by step, is in read_history with its id as \`conversation\`.` },
   defineTool({
     name: "send_to_task",
     description:

@@ -91,7 +91,7 @@ export const BRIDGE_METHODS = {
   report_problem: { for: RUN, area: "routines" },
 
   // Memory.
-  recall_history: { for: ASSISTANTS, area: "memory" },
+  recall_history: { for: ASSISTANTS, area: "memory", namesProject: "project" },
   read_history: { for: ASSISTANTS, area: "memory" },
   memory_recall: { for: ASSISTANTS, area: "memory", tool: false },
   // Whether its person lets it note things down unasked: asked around a compaction, which files notes too.
