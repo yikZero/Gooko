@@ -15,7 +15,8 @@ fingerprint, from the pairing QR code or as proven by the exchange over the 6-di
 pnpm check:ios     # <1s: swift-format lint, iOS guard rules, i18n check, test guard
 pnpm verify:ios    # full gate: check:ios + xcodegen + simulator unit tests
 pnpm ios:sim       # build signed Simulator app (keeps Keychain pairing), install, and launch
-pnpm ios:format    # format Swift sources in place
+pnpm format        # format every source in place, the Swift ones too
+pnpm gen           # write the generated files again: the colors and icons shared with the desktop app
 ```
 
 To open in Xcode directly:

@@ -88,7 +88,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   `.tertiaryLabel` for decorative chevrons, arrows, and input placeholders.
 - Neutral by default: `.primary`, `.secondary` and the app's ink accent, for buttons, selections and error lines too. Which
   color is allowed for what is the table in `docs/design-system.md` §3, with the desktop's values in `Palette`
-  (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm colors:gen`). Never `.blue`, `.orange`, `.green`, `.red`,
+  (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm gen`). Never `.blue`, `.orange`, `.green`, `.red`,
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
   and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).

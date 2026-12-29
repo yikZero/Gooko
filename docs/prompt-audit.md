@@ -29,10 +29,10 @@ deleted, a rule code or a check can hold moves into code, and task-level detail 
 
 ### Step 1: run the static and transcript audit (read-only, takes seconds)
 
-Locally, the repository's shared layer only:
+Locally, the repository's shared layer only (`pnpm check` runs it too, and says one line when nothing is wrong):
 
 ```bash
-pnpm prompt:audit
+node scripts/prompt-audit.mjs
 ```
 
 On the host, in the source folder, the shared layer plus your own live assistants (read-only: it touches no other

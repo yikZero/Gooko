@@ -1,7 +1,7 @@
 // The icons of the iPhone app, as custom symbols: they take the size, weight and color of the text they stand beside,
 // as SF Symbols do. Which ones there are is `AppIcon` (apps/ios/Gooko/App/AppIcon.swift); a drawing comes from
 // apps/ios/icons.svg, and what is not there from the desktop's icons/central.tsx, so that both apps draw it alike.
-//   pnpm icons:gen    writes apps/ios/Gooko/Resources/Icons.xcassets after a change in any of the three
+//   pnpm gen    writes apps/ios/Gooko/Resources/Icons.xcassets after a change in any of the three
 // `scripts/guard.mjs` fails when the symbols are out of date.
 //
 // A symbol holds outlines, not lines, for three weights. The system works out the others and the scales from them, for
@@ -373,7 +373,7 @@ export function iconProblems() {
   const there = new Set(written());
   const stale = [...files].filter(([path, text]) => !there.has(path) || readFileSync(join(root, path), "utf8") !== text).map(([path]) => path);
   const extra = [...there].filter((path) => !files.has(path));
-  return [...stale, ...extra].map((path) => `${path} is out of date: run \`pnpm icons:gen\``);
+  return [...stale, ...extra].map((path) => `${path} is out of date: run \`pnpm gen\``);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

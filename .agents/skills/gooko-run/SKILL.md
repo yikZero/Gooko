@@ -53,3 +53,4 @@ message sent there is sent, a setting changed is changed. Pairing it is up to it
   say what it shows.
 
 `pnpm test:pages` goes through every page like this and fails when one logs an error; `pnpm verify:changed` runs it.
+`pnpm test:pages --shots <dir>` also takes a picture of each in light and dark, in both languages.

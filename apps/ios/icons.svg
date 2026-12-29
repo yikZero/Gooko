@@ -4,7 +4,7 @@
   iPhone app uses, outlined and (-fill) filled. The others it takes from apps/desktop/src/icons/central.tsx.
   Embedded under the owner's Central Icons license; not covered by this project's open-source license: see LICENSE and
   NOTICE. Do not copy them out of this project or publish them as an icon set.
-  A line without a stroke-width is as thick as the words beside it. After a change: pnpm icons:gen.
+  A line without a stroke-width is as thick as the words beside it. After a change: pnpm gen.
   A drawing changed or made for Gooko says so with "Optical:", as on the desktop (docs/design-system.md section 4).
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">

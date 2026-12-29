@@ -4,7 +4,7 @@ import UIKit
 /// The app's icons: Central Icons, as on the desktop. Each is a custom symbol, so it takes the size, weight and color of the
 /// text it stands beside, as an SF Symbol does.
 ///
-/// A new one: add its case, named as the desktop's `Icon…` or as its drawing in `apps/ios/icons.svg`, and run `pnpm icons:gen`.
+/// A new one: add its case, named as the desktop's `Icon…` or as its drawing in `apps/ios/icons.svg`, and run `pnpm gen`.
 /// Outlines; `…Fill` for the open tab, a state, and the round buttons of the composer. What the system draws itself (App
 /// Shortcuts, a notification's buttons) takes only SF Symbols.
 enum AppIcon: String, CaseIterable, Sendable {

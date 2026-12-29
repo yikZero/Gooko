@@ -17,7 +17,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - A component for one feature lives beside the screen that uses it (`views/routines/ScheduleRow.tsx`,
   `views/settings/SkillGrid.tsx`), not in `components/ui`.
 - Interface words go through `useT()` in React components (so they re-render on language switch and `{param}` names are
-  type-checked via `pnpm i18n gen`) with matching keys in `apps/desktop/src/locales/en.json` and `zh-CN.json`; inside
+  type-checked via `pnpm gen`) with matching keys in `apps/desktop/src/locales/en.json` and `zh-CN.json`; inside
   `components/ui`, use `useUi()` from `@/uiText`; in Settings screens, use `<SettingsPageHeader>` /
   `<SettingsSectionHeader>` (`views/settings/SettingsHeader.tsx`). Follow `docs/i18n.md`,
   `apps/desktop/src/locales/glossary.json`, and `.agents/skills/gooko-i18n/SKILL.md` (Three Tests before adding subtitles,
@@ -62,7 +62,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - Components take `xstyle` for StyleX overrides (merged last); `className` is for a plain class name only.
 - Colors only from `theme/tokens.stylex.ts` (`colors`, `overlay`, `shadows`); the guard counts literals. `--gooko-accent`
   is ink (near black or white). Neutral by default: when a color is allowed, and which one (red is rarely it), is the table in
-  `docs/design-system.md` §3. After changing a shared color in `styles/tokens.css`, run `pnpm colors:gen` for iOS.
+  `docs/design-system.md` §3. After changing a shared color in `styles/tokens.css`, run `pnpm gen` for iOS.
 - A status dot is `<Dot tone>` (`components/ui/Dot.tsx`), at the end of a row (`RowMarkSlot`); which tone says what
   and where it sits: `docs/design-system.md` §3.
 - A new color in `styles/tokens.css` is one line for both themes, `light-dark(<light>, <dark>)`; only a shadow gets a

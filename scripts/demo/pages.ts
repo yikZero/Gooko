@@ -2,14 +2,17 @@
 // does not show what it is for. React says only there that two siblings share a key, a hook is called out of order or
 // an update loops; the built app is silent about it.
 //   pnpm test:pages [--lang zh-CN]
+//   pnpm test:pages --shots <dir>    # also a picture of each in light and dark; in English and Chinese without --lang
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { Page } from "playwright-core";
 import { type DemoLanguage, story } from "./story.ts";
 import { startDemo, wordsOf } from "./window.ts";
 
-const { values: options } = parseArgs({ options: { lang: { type: "string", default: "en" } } });
-const language = options.lang as DemoLanguage;
+const { values: options } = parseArgs({ options: { lang: { type: "string" }, shots: { type: "string" } } });
+const languages = (options.lang ? [options.lang] : options.shots ? ["en", "zh-CN"] : ["en"]) as DemoLanguage[];
 /** What a page logs just after it is drawn (an effect, an answer of the server) still counts as its own. */
 const SETTLE_MS = 400;
 const WAIT = { timeout: 15_000 };
@@ -19,7 +22,7 @@ interface Failure {
   readonly error: string;
 }
 
-async function walk(page: Page, url: string): Promise<{ readonly seen: number; readonly failures: readonly Failure[] }> {
+async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ readonly seen: number; readonly failures: readonly Failure[] }> {
   const words = wordsOf(language);
   const failures: Failure[] = [];
   let seen = 0;
@@ -39,22 +42,45 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
     );
   });
   page.on("pageerror", (error) => fail(String(error)));
-  const visit = async (name: string, go: () => Promise<unknown>) => {
+  const shoot = async (dir: string) => {
+    const name = `${String(seen).padStart(2, "0")}-${at.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}`;
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page
+        .locator("[data-diagram-pending]")
+        .first()
+        .waitFor({ state: "detached", ...WAIT });
+      await sleep(SETTLE_MS);
+      await page.screenshot({ path: join(dir, `${name}-${colorScheme}-${language}.png`) });
+    }
+  };
+  /** `picture`: not of a page that another visit shows too, nor of the design page, longer than the window. */
+  const visit = async (name: string, go: () => Promise<unknown>, { picture = true } = {}) => {
     at = name;
     seen += 1;
-    await go().catch((error: unknown) => fail(error instanceof Error ? error.message.split("\n")[0]! : String(error)));
-    await sleep(SETTLE_MS);
+    try {
+      await go();
+      await sleep(SETTLE_MS);
+      if (options.shots && picture) await shoot(options.shots);
+    } catch (error) {
+      fail(error instanceof Error ? error.message.split("\n")[0]! : String(error));
+    }
   };
   const button = (name: string) => page.getByRole("button", { name, exact: true });
 
   // Again from the start, now that somebody listens.
-  await visit("start", async () => {
+  const start = async () => {
     await page.reload();
     await page.locator("[data-main-assistant]").waitFor(WAIT);
-  });
-  const conversations = await page
-    .locator("button[data-conversation-id]")
-    .evaluateAll((rows) => rows.map((row) => ({ id: (row as HTMLElement).dataset.conversationId!, name: row.textContent!.trim().slice(0, 24) })));
+  };
+  await visit("start", start, { picture: false });
+  const conversations = await page.locator("button[data-conversation-id]").evaluateAll((rows) =>
+    rows.map((row) => ({
+      id: (row as HTMLElement).dataset.conversationId!,
+      // biome-ignore lint/performance/useDomNodeTextContent: a line each for an assistant's name, time and last words
+      name: (row as HTMLElement).innerText.split("\n").find((line) => line.trim().length > 1)!,
+    })),
+  );
   // Fewer would go unnoticed: a selector that finds nothing passes every page it does not open.
   const expected = 1 + story(language).assistants.length + story(language).sessions.length;
   if (conversations.length < expected / 2) fail(`the sidebar lists ${conversations.length} conversations of ${expected}`);
@@ -65,14 +91,20 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
       await page.locator("[data-chat-scroll] article").first().waitFor(WAIT);
     });
   }
+  await visit("new task", async () => {
+    await page.keyboard.press("ControlOrMeta+n");
+    await page.getByRole("dialog").waitFor(WAIT);
+  });
+  await page.keyboard.press("Escape");
   await visit("inbox", async () => {
     await button(words["nav.inbox"]!).click(WAIT);
     await page.locator("[data-inbox-row]").first().waitFor(WAIT);
   });
-  await visit("settings", async () => {
+  const openSettings = async () => {
     await button(words["nav.settings"]!).click(WAIT);
     await page.getByRole("heading", { level: 1, name: words["settings.general"]!, exact: true }).waitFor(WAIT);
-  });
+  };
+  await visit("settings", openSettings, { picture: false });
   const settings = page.getByRole("navigation", { name: words["settings.title"]!, exact: true }).locator("button");
   const sections = (await settings.allTextContents()).slice(1);
   if (sections.length < 10) fail(`the settings list ${sections.length} pages`);
@@ -85,25 +117,31 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
       await page.getByRole("heading", { level: 1, name, exact: true }).waitFor(WAIT);
     });
   }
-  await visit("design system", async () => {
+  const designSystem = async () => {
     await page.goto(`${url}/design-system.html`);
     await page.locator("[id=Receipts] button").first().waitFor(WAIT);
-  });
+  };
+  await visit("design system", designSystem, { picture: false });
   return { seen, failures };
 }
 
-let failed = true;
-try {
-  const demo = await startDemo(language);
+let failed = false;
+if (options.shots) mkdirSync(options.shots, { recursive: true });
+// One after the other: in a new checkout the first start downloads Electron, which two at once would write over each other.
+for (const language of languages) {
   try {
-    const { seen, failures } = await walk(demo.page, demo.url);
-    for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);
-    console.log(failures.length ? `${failures.length} errors on ${seen} pages` : `✓ ${seen} pages, no errors`);
-    failed = failures.length > 0;
-  } finally {
-    await demo.stop();
+    const demo = await startDemo(language);
+    try {
+      const { seen, failures } = await walk(demo.page, demo.url, language);
+      for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);
+      console.log(failures.length ? `${failures.length} errors on ${seen} pages (${language})` : `✓ ${seen} pages, no errors (${language})`);
+      failed ||= failures.length > 0;
+    } finally {
+      await demo.stop();
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    failed = true;
   }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
 }
 process.exit(failed ? 1 : 0);
