@@ -1,6 +1,6 @@
 // The one place that moves a conversation's list. Everything else says what it wants: the bottom, a row, a correction of
 // so many pixels. The list is always where it belongs at once; a glide is only how its picture gets there (glide.ts).
-import { type Glide, glideAt, glideFrames, glideOn, keepsClock } from "./glide.ts";
+import { type Glide, glideAt, glideFrames, glideOn } from "./glide.ts";
 import { type ReaderEvent, type ReaderPlace, readerAfter } from "./readerPlace.ts";
 import { ROW_ID_ATTR } from "./scrollMemory.ts";
 
@@ -105,7 +105,7 @@ export class ChatScroll {
     else if (this.#aim) this.#moveTo(this.#placeFor(this.#aim), "along");
   }
 
-  /** To the bottom, gliding. */
+  /** To the bottom: gliding, or there at once from far up (`glideOn`). */
   toBottom(): void {
     this.tell({ type: "toBottom" });
     this.#ended = undefined;
@@ -121,21 +121,13 @@ export class ChatScroll {
     this.tell({ type: "jumpAsked" });
   }
 
-  /** The latest messages took the place of an older part of the conversation: at their end, fading in. */
-  showLatest(): void {
-    this.tell({ type: "toBottom" });
-    this.arrive();
-    this.#moveTo(this.#end(), false);
-    this.#fly({ off: 0, speed: 0, shows: 0 });
-  }
-
   /** Another conversation is shown, its reader at `place`. */
   open(place: ReaderPlace): void {
     this.arrive();
     this.place = place;
   }
 
-  /** Opened at the bottom. */
+  /** Opened at the bottom, or the latest messages took the place of an older part of the conversation. */
   openAtBottom(): void {
     this.arrive();
     this.tell({ type: "toBottom" });
@@ -268,18 +260,19 @@ export class ChatScroll {
     const flight = this.#flight;
     if (Math.abs(by) < 0.5) return;
     const ms = flight ? elapsed(flight.animation) : 0;
-    this.#fly(glideOn(flight?.glide, ms, by, this.#box!.clientHeight, turns), flight && { from: flight, ms });
+    this.#fly(glideOn(flight?.glide, ms, by, this.#box!.clientHeight, turns), flight?.animation);
   }
 
-  #fly(glide: Glide, on?: { readonly from: Flight; readonly ms: number }): void {
+  /** `on`: what it goes on from. */
+  #fly(glide: Glide, on?: Animation): void {
     const messages = this.#messages;
     if (!messages || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const { keyframes, duration } = glideFrames(glide);
     // Fills backwards: until its first moment it is drawn as at it.
     const animation = messages.animate(keyframes, { duration, fill: "backwards" });
-    if (on && on.from.animation.startTime !== null) {
+    if (on && on.startTime !== null) {
       // It keeps time with what is on screen already.
-      animation.startTime = keepsClock(on.from.glide, on.ms) ? on.from.animation.startTime : performance.now();
+      animation.startTime = performance.now();
     } else {
       // A new one starts with the next frame, however long the page takes to get there and whatever joins it before.
       // Left to start by itself, it would be on its way on screen a while before the page is told since when.

@@ -87,11 +87,13 @@ Read this before changing how a conversation scrolls or lays out its rows:
   compositor (`glide.ts`): it moves on while the page is busy. iOS counts from `ChatScroll.place` and moves the offset
   frame by frame: UIKit unmounts rows that only an animation still shows, and a list taller than the screen to keep them
   took twice the memory for commits that are far shorter than a frame. A change on the way goes on from what is on screen: measured
-  by a row that shows, so what grows above it is no part of the way. It goes one way, never past the end. From more than
-  one view away it fades instead of racing past. The reader's wheel or finger puts the list where they see it.
+  by a row that shows, so what grows above it is no part of the way. It goes one way, never past the end. From further
+  than what shows of the list (on iOS without what the bars, the composer and the keyboard cover) it is there at once,
+  without racing past and without a fade: nothing on screen would still be there after it. The reader's wheel
+  or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
-  place in one frame at their end, and fade in (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
+  place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
 
 ## Before you change it
 

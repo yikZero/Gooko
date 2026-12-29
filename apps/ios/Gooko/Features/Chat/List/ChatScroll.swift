@@ -49,13 +49,6 @@ struct ChatGlideSpring {
 /// its own).
 @MainActor
 final class ChatScroll {
-    /// From further than one screen away nothing in between can be read: what is on screen fades into the end.
-    private static let maxScreens: CGFloat = 1
-    /// Core Animation keeps every `CATransition` under this key, whatever it is added for.
-    static let fadeKey = kCATransition
-    private static let fadeDuration: CFTimeInterval = 0.22
-    /// What is left to glide as it fades in.
-    private static let fadeRise: CGFloat = 24
     /// What arrives this long after a glide began still glides in with it; then it is a reply streaming, followed as ever.
     private static let joins: CFTimeInterval = 0.9
     /// Tight, so a light drag up at once stops the list from following.
@@ -109,6 +102,11 @@ final class ChatScroll {
     /// New content at the bottom glides in with a glide that only just began.
     var takesAlong: Bool { flight.map { clock.now - $0.began < Self.joins } ?? false }
 
+    /// What shows of the list between the bars and the composer or the keyboard.
+    private var visibleHeight: CGFloat {
+        list.bounds.height - list.contentInset.top - list.contentInset.bottom
+    }
+
     /// The end of the list with `content` in it.
     func maxY(content: CGFloat) -> CGFloat {
         max(minY, content + list.contentInset.bottom - list.bounds.height)
@@ -130,7 +128,8 @@ final class ChatScroll {
         if UIAccessibility.isReduceMotionEnabled || list.window == nil {
             stop()
         } else {
-            fly(to: y, from: list.contentOffset.y, row: row)
+            // From further than what shows, nothing on screen now would still be there: no way to see.
+            fly(to: y, from: list.contentOffset.y, row: row, within: visibleHeight)
         }
         guard let left = flight?.left else {
             list.contentOffset.y = y
@@ -167,15 +166,6 @@ final class ChatScroll {
         list.contentOffset.y = place
         ended?()
         onArrived()
-    }
-
-    /// What the list shows after this update fades in over what it shows now. It moves nothing.
-    func fade() {
-        let fade = CATransition()
-        fade.type = .fade
-        fade.duration = Self.fadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        list.layer.add(fade, forKey: Self.fadeKey)
     }
 
     // MARK: Changes to the list
@@ -261,13 +251,14 @@ final class ChatScroll {
 
     // MARK: The glide
 
-    /// The list belongs at `place`, and its picture glides there from `shown`. One that runs goes on at its speed.
-    private func fly(to place: CGFloat, from shown: CGFloat, row: String?) {
+    /// The list belongs at `place`, and its picture glides there from `shown`. One that runs goes on at its speed. From
+    /// further than `reach` (the list's height: what arrives at the end, a long message too, comes in from below) it is
+    /// there at once.
+    private func fly(to place: CGFloat, from shown: CGFloat, row: String?, within reach: CGFloat? = nil) {
         var left = place - shown
-        if abs(left) > list.bounds.height * Self.maxScreens {
-            fade()
-            left = left < 0 ? -Self.fadeRise : Self.fadeRise
-        }
+        let isFar = abs(left) > reach ?? list.bounds.height
+        // Nothing is left to glide: it arrives with the next frame.
+        if isFar { left = 0 }
         if let before = flight?.left {
             // Never away from the place, nor so fast that it would go past it and come back.
             if left * before < 0 { flight?.spring = ChatGlideSpring() } else { flight?.spring.reaches(left) }
@@ -276,7 +267,7 @@ final class ChatScroll {
             flight?.row = row
             return
         }
-        guard abs(left) > 0.5 else { return }
+        guard abs(left) > 0.5 || isFar else { return }
         // The part of the keyboard's slide that is over is done already. Most of it over, the list would have to go all the
         // way in the few frames left.
         if let slide = pace?.remaining {
@@ -289,9 +280,9 @@ final class ChatScroll {
     }
 
     /// An animation of UIKit's that moves the list (the keyboard, a fling) ends here, where it is on screen now: read
-    /// first, for ending it puts the list where it was going. A fade goes on: it moves nothing.
+    /// first, for ending it puts the list where it was going.
     func endAnimations() {
-        let movers = (list.layer.animationKeys() ?? []).filter { $0 != Self.fadeKey }
+        let movers = list.layer.animationKeys() ?? []
         let shown = movers.isEmpty ? nil : list.layer.presentation()?.bounds.origin.y
         list.setContentOffset(list.contentOffset, animated: false)
         for key in movers { list.layer.removeAnimation(forKey: key) }

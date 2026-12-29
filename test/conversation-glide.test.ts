@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Glide, glideAt, glideFrames, glideOn } from "../apps/desktop/src/views/conversation/glide.ts";
+import { glideAt, glideFrames, glideOn } from "../apps/desktop/src/views/conversation/glide.ts";
 import { type ReaderEvent, type ReaderPlace, readerAfter } from "../apps/desktop/src/views/conversation/readerPlace.ts";
 
 const VIEW = 800;
@@ -44,21 +44,11 @@ describe("the messages glide to where the list is", () => {
     }
   });
 
-  it("fades from more than a view away: nothing that shows moves far", () => {
-    const { keyframes } = glideFrames(glideOn(undefined, 0, 5000, VIEW, true));
-    const off = (k: Keyframe) => Number.parseFloat(String(k.transform).slice("translateY(".length));
-    for (let i = 1; i < keyframes.length; i++) {
-      const by = Math.abs(off(keyframes[i]!) - off(keyframes[i - 1]!));
-      assert.ok(by < 30 || (keyframes[i]!.opacity === 0 && keyframes[i - 1]!.opacity === 0), `${by} px while it shows`);
+  it("from more than a view away it is there at once, also when that much comes on the way", () => {
+    const gliding = glideOn(undefined, 0, 400, VIEW, true);
+    for (const there of [glideOn(undefined, 0, VIEW + 1, VIEW, true), glideOn(undefined, 0, -5000, VIEW, true), glideOn(gliding, 50, 5000, VIEW, false)]) {
+      assert.ok(glideFrames(there).keyframes.every((k) => k.transform === "translateY(0.00px)"));
     }
-    assert.deepEqual([off(keyframes.at(-1)!), keyframes.at(-1)!.opacity], [0, 1]);
-  });
-
-  it("what arrives while the old place fades out leaves it where it is on screen", () => {
-    const fading = glideOn(undefined, 0, 5000, VIEW, true);
-    const on: Glide = glideOn(fading, 40, 60, VIEW, false);
-    assert.equal(glideAt(on, 40).off, 5060);
-    assert.equal(glideAt(on, 40).shows, glideAt(fading, 40).shows);
   });
 });
 

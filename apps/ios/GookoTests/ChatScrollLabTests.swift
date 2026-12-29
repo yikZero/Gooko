@@ -156,8 +156,6 @@ struct LabFrame {
     let gliding: Bool
     /// Animations of UIKit's that move the list on screen beside the glide.
     let otherMovers: [String]
-    /// The list fades: what moves under it is not seen moving.
-    let fading: Bool
     /// Rows with text on screen that showed none (a blank flash).
     let blank: [String]
     /// Rows drawn over one another.
@@ -291,12 +289,12 @@ final class ChatLab {
         }
         var tops: [String: CGFloat] = [:]
         for id in tracked { tops[id] = top(of: id) }
-        let movers = (cv.layer.animationKeys() ?? []).filter { $0 != ChatScroll.fadeKey }
+        let movers = cv.layer.animationKeys() ?? []
         let shown = movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y
         return LabFrame(
             offset: shown ?? cv.contentOffset.y, dist: dist, gliding: controller.scroll.isGliding,
             otherMovers: movers,
-            fading: cv.layer.animation(forKey: ChatScroll.fadeKey) != nil, blank: blank, overlaps: overlaps,
+            blank: blank, overlaps: overlaps,
             tops: tops)
     }
 
@@ -556,14 +554,15 @@ extension ChatLab {
             sourceLocation: sourceLocation)
     }
 
-    /// On its way to the bottom it goes one way, and no frame that is seen moves it by more than a quarter of the screen.
-    func expectOneWayDown(_ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
-        let steps = zip(frames, frames.dropFirst()).map { (by: $1.offset - $0.offset, seen: !$1.fading) }
+    /// On its way to the bottom it goes one way, and no frame moves it by more than a quarter of the screen. `far`: from
+    /// further than a screen away, where one frame takes it there.
+    func expectOneWayDown(_ what: String, far: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) {
+        let steps = zip(frames, frames.dropFirst()).map { $1.offset - $0.offset }
         // Going down with the keyboard the list moves the other way, toward the same bottom.
-        let way: CGFloat = steps.reduce(0) { $0 + $1.by } < 0 ? -1 : 1
-        let back = steps.map { -$0.by * way }.max() ?? 0
+        let way: CGFloat = steps.reduce(0, +) < 0 ? -1 : 1
+        let back = steps.map { -$0 * way }.max() ?? 0
         #expect(back <= Self.pixel, "\(what): goes back by \(back)pt", sourceLocation: sourceLocation)
-        let leap = steps.filter(\.seen).map { abs($0.by) }.max() ?? 0
+        let leap = steps.map(abs).sorted().dropLast(far ? 1 : 0).last ?? 0
         #expect(leap <= cv.bounds.height / 4, "\(what): leaps by \(leap)pt in a frame", sourceLocation: sourceLocation)
     }
 
@@ -666,7 +665,7 @@ struct ChatScrollLabTests {
         await lab.pass(800)
         lab.setBottomInset(390)
         await lab.pass(400)
-        await lab.scroll(by: -700)
+        await lab.scroll(by: -500)
         lab.record()
         lab.send(fixture.next, keyboardWasUp: true)
         await lab.pass(1000)
@@ -717,7 +716,6 @@ struct ChatScrollLabTests {
         await lab.settle()
         lab.stopRecording()
         #expect(abs(lab.dist) <= ChatLab.pixel, "the latest messages are at their end at once (dist \(lab.dist))")
-        #expect(lab.frames.last?.fading == true, "they fade in")
         #expect(lab.controller.rows.count > rows.count)
         lab.expectCleanFrames("sent from an older part")
     }
@@ -827,6 +825,30 @@ struct ChatScrollLabTests {
         lab.stopRecording()
         lab.expectFollowed("send while reading")
         lab.expectCleanFrames("send while reading")
+    }
+
+    @Test(
+        "The scroll-to-bottom button glides from less up than what shows of the list, and is there at once from further",
+        arguments: [
+            (up: CGFloat(300), covered: CGFloat(90), glides: true), (600, 90, true),
+            // The same way with the keyboard up: nothing on screen would still be there after it.
+            (600, 390, false), (4000, 90, false),
+        ])
+    func bottomButton(up: CGFloat, covered: CGFloat, glides: Bool) async throws {
+        let lab = try ChatLab("bottom-button-\(up)-\(covered)", history: fixture.history)
+        defer { lab.close() }
+        lab.setBottomInset(covered)
+        await lab.pass(800)
+        await lab.scroll(by: -up)
+        lab.record()
+        lab.controller.scrollToBottom()
+        await lab.pass(1000)
+        lab.stopRecording()
+        let onTheWay = lab.frames.filter { $0.dist > ChatLab.pixel && $0.dist < up - ChatLab.pixel }
+        #expect(onTheWay.isEmpty != glides, "\(onTheWay.count) frames on the way")
+        #expect(abs(lab.dist) <= ChatLab.pixel)
+        lab.expectCleanFrames("bottom button")
+        lab.expectOneWayDown("bottom button", far: !glides)
     }
 
     @Test("Scrolled up during the reply, then the scroll-to-bottom button: back down, following again")
@@ -990,8 +1012,8 @@ struct ChatScrollLabTests {
         let visible = lab.cv.bounds.height - lab.cv.contentInset.top - lab.cv.contentInset.bottom
         #expect(top > lab.cv.contentInset.top && top < lab.cv.contentInset.top + visible, "on screen (top \(top))")
         lab.expectCleanFrames("jump to message")
-        // From far away: it fades there instead of racing past everything in between.
-        lab.expectOneWayDown("jump to message")
+        // From far away: it is there at once instead of racing past everything in between.
+        lab.expectOneWayDown("jump to message", far: true)
     }
 
     @Test(
@@ -1004,7 +1026,7 @@ struct ChatScrollLabTests {
         await lab.pass(800)
         let target = try #require(lab.controller.rows.last { if case .user = $0.kind { true } else { false } }?.id)
         let frame = try #require(lab.rowFrame(target))
-        await lab.scroll(toTop: frame.minY - 1000)
+        await lab.scroll(toTop: frame.minY - 800)
         lab.record()
         lab.controller.jumpToRow(id: target)
         lab.clock.advance()
@@ -1066,7 +1088,7 @@ struct ChatScrollLabTests {
         let lab = try ChatLab("toggle-gliding", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
-        await lab.scroll(by: -700)
+        await lab.scroll(by: -500)
         lab.controller.scrollToBottom()
         await lab.pass(60)
         #expect(lab.controller.scroll.isGliding)
