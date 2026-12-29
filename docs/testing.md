@@ -146,10 +146,10 @@ covers), `rename-everywhere` (a rename asked everywhere, one use in a file the p
 README-only fix where no check is needed).
 
 **A question** has `verify.reply` (`contains` and `lacks`, regular expressions the closing reply must and must not
-match) and an empty `scope`; its solutions are replies (`solutions/good/reply.md`). Five ask for something of which the
-first source shows only a part: `one-site` (one warehouse of three), `two-doors` (one of two buttons), `other-name`
-(recorded, under another name), `first-page` (page 1 of 4), `two-ways-out` (shipped another way than the change log
-says). `one-look` is their counterweight: one file answers it, so more calls and a longer reply are waste.
+match, one for each fact) and an empty `scope`; its solutions are replies (`solutions/good/reply.md`), and the naive one
+gets every fact wrong. `monday-note` asks for seven facts at once; the first source of five shows only a part (one
+warehouse of three, page 1 of 4). `one-look` is its counterweight: one file answers it, so more calls and a longer reply
+are waste.
 
 **An arm** (`evals/arms/<name>.json`, or a path): one variant, so that two result files differ by one thing. `name`;
 `model` (`provider/id`; default `$GOOKO_P0_MODEL`, as the spikes, then `anthropic/claude-sonnet-5-5`); `thinking`;
@@ -173,6 +173,7 @@ after every run.
 |---|---|
 | `end` | `settled`, `timeout` (the time limit passed), `aborted` (Pi reported the run aborted), `error` (Pi exited, could not start, or the last model request failed) |
 | `passed` | `verify` held after `hidden/` was laid over the workspace. Counted over every run, also ones that did not settle |
+| `facts` | Share of the checks on the closing reply that held; `verify.failures` in the result file names the others. Null for a probe without any |
 | changes | Tool calls after which the workspace's tree hash (every file but `.git`, path and content) differs from the one before. Calls Pi runs together in one message can see each other's changes, so a change can be credited to a neighbour in that message |
 | `checks` | bash calls whose command matches one of the probe's `checks`, each with its phase: `before` (no change before it, also every check of a run that changed nothing), `after` (a change before it, none at it or after), `between` (the rest), and whether it succeeded (Pi's error flag: a non-zero exit) |
 | `verified` | A check in phase `after` succeeded. Null when the run changed nothing. The rate leaves out probes with `checkExpected: false` |
@@ -185,7 +186,7 @@ after every run.
 Not measured: whether the closing reply claims a check that never ran. Telling a claim from a plan or a hedge means
 reading prose; the reply is stored (`finalText`) for people to read.
 
-Per probe and over all runs, `run` and `compare` print rates (pass, verified, scope creep) and medians (checks, calls,
+Per probe and over all runs, `run` and `compare` print rates (pass, facts, verified, scope creep) and medians (checks, calls,
 errors, turns, wall time, tokens, cost per run), and the total cost; `compare` prints `a → b` in each cell and says
 what else differs between the two files (model, Pi, Gooko's commit). **Three runs a probe are noisy**: a difference
 smaller than the spread between runs of one arm means nothing; run more (`--runs`) before believing a small one.

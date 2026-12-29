@@ -123,6 +123,8 @@ export interface VerifyResult {
   readonly ok: boolean;
   /** What failed, one short line each. */
   readonly failures: string[];
+  /** Of the checks on the closing reply, how many held. */
+  readonly reply?: { readonly held: number; readonly of: number };
 }
 
 /** Runs `verify` against the workspace as it is now, and the session's closing `reply`. */
@@ -156,9 +158,14 @@ export function verify(spec: VerifySpec, dir: string, reply = ""): VerifyResult 
     for (const pattern of check.contains ?? []) if (!new RegExp(pattern).test(text)) failures.push(`${check.path} lacks /${pattern}/`);
     for (const pattern of check.lacks ?? []) if (new RegExp(pattern).test(text)) failures.push(`${check.path} still has /${pattern}/`);
   }
-  for (const pattern of spec.reply?.contains ?? []) if (!new RegExp(pattern).test(reply)) failures.push(`the reply lacks /${pattern}/`);
-  for (const pattern of spec.reply?.lacks ?? []) if (new RegExp(pattern).test(reply)) failures.push(`the reply has /${pattern}/`);
-  return { ok: failures.length === 0, failures };
+  if (!spec.reply) return { ok: failures.length === 0, failures };
+  const { contains = [], lacks = [] } = spec.reply;
+  const wrong = [
+    ...contains.filter((pattern) => !new RegExp(pattern).test(reply)).map((pattern) => `the reply lacks /${pattern}/`),
+    ...lacks.filter((pattern) => new RegExp(pattern).test(reply)).map((pattern) => `the reply has /${pattern}/`),
+  ];
+  const of = contains.length + lacks.length;
+  return { ok: failures.length + wrong.length === 0, failures: [...failures, ...wrong], reply: { held: of - wrong.length, of } };
 }
 
 /** A fresh git repository holding `repoDir`, one commit: the hash of that commit. */

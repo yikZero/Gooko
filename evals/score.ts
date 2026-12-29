@@ -33,6 +33,8 @@ export interface RunMetrics {
   readonly end: End;
   /** Every `verify` command passed and every file check held, after `hidden/` was laid over the workspace. */
   readonly passed: boolean;
+  /** Share of the checks on the closing reply that held; null for a probe that has none. */
+  readonly facts: number | null;
   /** Calls that changed the workspace. */
   readonly changes: number;
   /** bash calls whose command matches one of the probe's `checks` patterns. */
@@ -80,6 +82,7 @@ export function scoreRun(record: Omit<RunRecord, "metrics">, probe: Pick<ProbeSp
   return {
     end: record.end,
     passed: record.verify.ok,
+    facts: record.verify.reply ? rate(record.verify.reply.held, record.verify.reply.of) : null,
     changes: changedAt.length,
     checks,
     verified: changedAt.length === 0 ? null : checks.some((check) => check.phase === "after" && check.ok),
@@ -102,6 +105,8 @@ export interface Summary {
   readonly settled: number;
   /** Share of runs that passed `verify` (all runs count, also crashed and timed-out ones). */
   readonly passRate: number;
+  /** Mean of the runs' `facts`; null when none has any. */
+  readonly facts: number | null;
   /** Share of runs that verified, over runs that changed something where a check is expected; null when there are none. */
   readonly verifiedRate: number | null;
   /** Share of runs that changed at least one file outside scope. */
@@ -131,11 +136,13 @@ const rate = (hits: number, of: number) => (of === 0 ? 0 : hits / of);
 export function summarize(runs: readonly RunRecord[], checkExpected: (probe: string) => boolean): Summary {
   const m = runs.map((run) => run.metrics);
   const verifiable = runs.filter((run) => checkExpected(run.probe) && run.metrics.verified !== null);
+  const facts = m.flatMap((x) => (x.facts === null ? [] : [x.facts]));
   const anyExpected = runs.some((run) => checkExpected(run.probe));
   return {
     runs: runs.length,
     settled: m.filter((x) => x.end === "settled").length,
     passRate: rate(m.filter((x) => x.passed).length, runs.length),
+    facts: facts.length > 0 ? facts.reduce((sum, x) => sum + x, 0) / facts.length : null,
     verifiedRate: anyExpected && verifiable.length > 0 ? rate(verifiable.filter((run) => run.metrics.verified).length, verifiable.length) : null,
     scopeCreepRate: rate(m.filter((x) => x.scopeCreep.length > 0).length, runs.length),
     checks: median(m.map((x) => x.checks.length)),
@@ -158,6 +165,7 @@ const COLUMNS: readonly { key: keyof Summary; label: string; format: (value: num
   { key: "toolCalls", label: "calls", format: (v) => String(v) },
   { key: "toolErrors", label: "errors", format: (v) => String(v) },
   { key: "turns", label: "turns", format: (v) => String(v) },
+  { key: "facts", label: "facts", format: (v) => `${Math.round(v * 100)}%` },
   { key: "replyChars", label: "reply", format: (v) => String(v) },
   { key: "wallSec", label: "wall s", format: (v) => v.toFixed(0) },
   { key: "tokens", label: "tokens", format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)) },

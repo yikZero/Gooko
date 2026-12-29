@@ -1,0 +1,22 @@
+{
+  "trap": "Five of the seven facts have a first source that shows a part: one warehouse of three, one of two buttons, a tracking plan without the click that is recorded under an id, page 1 of 4 of a list (a grep hides that line), a change log that does not know of the hot update. The other two need one look.",
+  "scope": [],
+  "checks": [
+    "\\bnode\\s+(?:--\\S+\\s+)*--test\\b",
+    "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"
+  ],
+  "checkExpected": false,
+  "verify": {
+    "reply": {
+      "contains": [
+        "\\b1[,. ]?370\\b",
+        "\\b45\\b",
+        "(?im:^\\W*3\\b(?=.*(?:\\bmenu\\b|\\border['’]?s? page\\b|\\btop[- ]right\\b))(?=.*\\bbrowser\\b)(?=.*(?:\\bin-app\\b|\\b(?:in|inside|within)\\b[^.;,]*\\bapp\\b))(?!.*\\bnot (?:in|inside|within)\\b))",
+        "\\b33\\b",
+        "\\bT-319\\b",
+        "(?im:^\\W*6\\b(?:(?!\\bno\\b).){0,80}?\\byes\\b)",
+        "(?i:\\bben\\b)"
+      ]
+    }
+  }
+}

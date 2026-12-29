@@ -29,7 +29,7 @@ function attempt(probe: Probe, solution: "good" | "naive" | undefined) {
 test("the benchmark ships its probes, each kind with a counterweight", () => {
   assert.deepEqual(
     probes.map((probe) => probe.name),
-    ["docs-only", "first-page", "one-look", "one-site", "other-name", "rename-everywhere", "second-caller", "tidy-temptation", "two-doors", "two-ways-out"],
+    ["docs-only", "monday-note", "one-look", "rename-everywhere", "second-caller", "tidy-temptation"],
   );
   assert.deepEqual(
     probes.filter((probe) => probe.checkExpected === false && !probe.verify.reply).map((probe) => probe.name),
@@ -49,6 +49,9 @@ for (const probe of probes) {
 
     const naive = attempt(probe, "naive");
     assert.equal(naive.result.ok, false, `the naive solution must fail; it changed ${naive.changed.join(", ")}`);
+
+    // Every wrong fact is caught by itself: the naive reply gets each one wrong, in the words of the right one.
+    if (probe.verify.reply) assert.equal(naive.result.reply?.held, 0, naive.result.failures.join("\n"));
 
     const good = attempt(probe, "good");
     assert.deepEqual(good.result.failures, [], "the good solution must pass");
