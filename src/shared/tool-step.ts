@@ -318,7 +318,6 @@ export type StepVerb =
   | "deleteRoutine"
   | "runRoutine"
   | "startJob"
-  | "askSubagent"
   | "checkJobs"
   | "waitJobs"
   | "stopJob"

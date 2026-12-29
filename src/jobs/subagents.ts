@@ -11,6 +11,8 @@ import type { JobRecord, Jobs } from "./jobs.ts";
 
 /** Longer than most take: it ends one that goes round in circles. */
 const LIMIT_MS = 60 * 60_000;
+/** At work for one session at a time: each is a process of its own. */
+const MAX_AT_WORK = 8;
 
 /** Whether a conversation is a subagent's: a run that a session owns; a routine's belongs to an assistant. */
 export function isSubagent(store: Pick<Store, "conversation">, id: string): boolean {
@@ -53,16 +55,28 @@ export class Subagents {
     this.#working.get(conversation)?.(run);
   }
 
+  /** Those at work: an update waits for them, as they do not outlive the server the way a command does. */
+  inFlight(): string[] {
+    return [...this.#turns.keys()].map((conversation) => `subagent ${conversation}`);
+  }
+
   async start(row: ConversationRow, input: StartSubagent): Promise<{ readonly job: JobRecord; readonly joined: boolean }> {
     const prompt = input.prompt.trim();
     if (!prompt) throw clientError("prompt is empty", "缺少要交代的内容");
     const earlier = input.id ? this.#jobs.find(row, input.id) : undefined;
     if (earlier && !earlier.subagent) throw clientError(`${earlier.id} is a background command, not a subagent`, `${earlier.id} 是后台命令，不是 subagent`);
-    const live = earlier && this.#jobs.list(row).find((job) => job.state === "running" && job.subagent === earlier.subagent);
+    const atWork = this.#jobs.list(row).filter((job) => job.state === "running" && job.subagent);
+    const live = earlier && atWork.find((job) => job.subagent === earlier.subagent);
     if (live?.subagent) {
       await this.#tell(live.subagent, prompt);
       return { job: live, joined: true };
     }
+    if (atWork.length >= MAX_AT_WORK)
+      throw clientError(
+        `${MAX_AT_WORK} subagents already work here: wait for one or stop one first`,
+        `这里已有 ${MAX_AT_WORK} 个 subagent 在工作，请等一个结束或先停掉一个`,
+        "conflict",
+      );
     const job = this.#jobs.track(row, {
       description: input.description.trim() || earlier?.description || "",
       command: prompt,

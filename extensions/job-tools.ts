@@ -62,14 +62,14 @@ export function createSubagentTool(pi: Pick<ExtensionAPI, "getThinkingLevel">, h
   return defineTool({
     name: "start_subagent",
     description:
-      "Hand one question to a subagent and get on with your work. It starts with an empty context, looks (files, shell, the web through your MCP tools), changes nothing, and its last message comes back to you by itself: with your next tool result while you work, else in a message that starts you again. " +
-      "Use it when an answer takes reading a lot of which you need only the conclusion (how something works across many files, what a library's docs say), and for a review by someone who did not write the change. Independent questions go to several at once. " +
+      "Hand one question about the code or other files to a subagent and get on with your work. It starts with an empty context and can only read and search files (no shell, no web), and its last message comes back to you by itself: with your next tool result while you work, else in a message that starts you again. " +
+      "Use it when an answer takes reading a lot of which you need only the conclusion (how something works across many files), and for a review by someone who did not write the change. Independent questions go to several at once, at most 8 at a time. " +
       "Look it up yourself when a few reads or one search will do: every subagent starts from nothing. Do not do meanwhile what you handed out. With nothing else to do, end your turn, or wait with list_jobs; stop_job stops one.",
     parameters: Type.Object({
       description: Type.String({ description: "What it looks into, in 3 to 6 words, shown to your person (e.g. 'Review the sign-in change')" }),
       prompt: Type.String({
         description:
-          "All it needs to know, as it sees nothing of this conversation: the question, where to look (paths, the diff's file), what you know already, and what to report",
+          "All it needs to know, as it sees nothing of this conversation: the question, where to look (paths), what you know already, and what to report. What only a command shows (a diff, a log), write to a file for it first",
       }),
       id: Type.Optional(
         Type.String({ description: "The id of an earlier start_subagent, to ask that one more: it still knows what it read. One at work reads it at once" }),

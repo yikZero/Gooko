@@ -17,16 +17,11 @@ function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
     case "job": {
       const { name, code } = line;
       if (name === undefined) return t("chat.fromJobs");
-      if (line.subagent) return t(!outcome ? "chat.triggerSubagent" : line.failed ? "chat.triggerSubagentFailed" : "chat.triggerSubagentEnded", { name });
       if (!outcome) return t("chat.triggerJob", { name });
       if (!line.failed) return t("chat.triggerJobEnded", { name });
       return code !== undefined ? t("chat.triggerJobFailedCode", { name, code }) : t("chat.triggerJobFailed", { name });
     }
     case "jobs":
-      if (line.subagent) {
-        const key = !outcome ? "chat.triggerSubagents" : line.failed ? "chat.triggerSubagentsFailed" : "chat.triggerSubagentsEnded";
-        return t(key, { count: line.count });
-      }
       if (!outcome) return t("chat.triggerJobs", { count: line.count });
       return t(line.failed ? "chat.triggerJobsFailed" : "chat.triggerJobsEnded", { count: line.count });
     case "pr":

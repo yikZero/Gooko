@@ -171,7 +171,7 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
   const baseStatus = running
     ? elapsed
     : job.state === "exited" && job.exitCode !== undefined
-      ? `${job.subagent ? t("chat.resultDone") : t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`
+      ? `${job.exitCode === 0 ? t("chat.resultDone") : t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`
       : job.state === "stopped"
         ? `${t("chat.resultStopped")} · ${elapsed}`
         : `${t("chat.step.failed")} · ${elapsed}`;
@@ -191,12 +191,10 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
       </div>
       <div {...stylex.props(styles.cmd)}>{job.command}</div>
       {job.tail && <pre {...stylex.props(styles.tail)}>{job.tail}</pre>}
-      {!job.subagent && (
-        <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(styles.logPath)}>{job.logPath}</span>
-          <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
-        </div>
-      )}
+      <div {...stylex.props(styles.foot)}>
+        <span {...stylex.props(styles.logPath)}>{job.logPath}</span>
+        <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
+      </div>
     </div>
   );
 }
@@ -254,11 +252,11 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
         : pendingCount > 0
           ? t("chat.pendingJobsActive", { count: pendingCount })
           : "";
-  const pillLabel = statusSummary || t("chat.besideIt");
+  const pillLabel = statusSummary || t("chat.fromJobs");
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
-      <Tooltip content={t("chat.besideIt")} side="bottom" disabled={open}>
+      <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
         <Popover.Trigger render={<HeaderButton pressed={open} />}>
           <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
           {pillLabel}
@@ -266,7 +264,7 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
       </Tooltip>
       <Popover.Panel align="end" data-menu="" xstyle={styles.popup}>
         <div {...stylex.props(styles.popupHead)}>
-          <span>{t("chat.besideIt")}</span>
+          <span>{t("chat.fromJobs")}</span>
           {statusSummary ? <span>{statusSummary}</span> : null}
         </div>
         <div {...stylex.props(styles.list)}>

@@ -44,7 +44,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
             setIdentity, setAvatar, saveAssistant, deleteAssistant
         case listRoutines, saveRoutine, deleteRoutine, runRoutine, checkRuns, checkRun, notify, markTimeSensitive, ask
         case listTasks, saveTask, closeTask, archiveTask, suggestTask, dismissSuggestion
-        case startJob, askSubagent, checkJobs, waitJobs, stopJob
+        case startJob, checkJobs, waitJobs, stopJob
         case checkProject, updateProject, saveProject, removeProject, browseFolder, saveAction, deleteAction
         case listReminders, saveReminder, deleteReminder, listEvents, saveEvent, deleteEvent
         case listShortcuts, runShortcut

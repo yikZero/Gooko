@@ -57,7 +57,7 @@ export interface JobOutcomeDetail {
   readonly failed: boolean;
   readonly logPath?: string;
   readonly tail?: string;
-  /** It was no command but a subagent: `command` is what it was asked, `tail` its answer. */
+  /** Not a command but a subagent, for the words the model reads: `command` is what it was asked, `tail` its answer. */
   readonly subagent?: true;
 }
 
@@ -1638,8 +1638,6 @@ export interface BackgroundJobInfo {
   readonly id: string;
   readonly description: string;
   readonly command: string;
-  /** As in `JobOutcomeDetail`. */
-  readonly subagent?: true;
   readonly state: "running" | "exited" | "stopped" | "timed_out" | "lost";
   readonly startedAt: number;
   readonly endedAt?: number;

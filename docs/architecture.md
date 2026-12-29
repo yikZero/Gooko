@@ -152,8 +152,9 @@ of asking a model.
   with `list_jobs` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Subagents** (`start_subagent`, sessions only: an assistant hands work out as a task): a `run` conversation in a process
   of its own (decision 1), followed as a background command is, so its answer, Stop, waiting and archiving are those of a
-  job. It gets tools to look, not to edit; that its shell changes nothing is said, not enforced. Asked again, it goes on in
-  its conversation. They do not count towards `GOOKO_MAX_PROCESSES`; one that a restart cuts off is told as lost.
+  job. It reads and searches files and has no other tool: no shell, no MCP server. Asked again, it goes on in its
+  conversation. At most 8 work for a session at a time, beside `GOOKO_MAX_PROCESSES`. An update waits for them; one that
+  a restart cuts off all the same is told as lost. The apps show one as any other background job.
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
   running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which

@@ -374,7 +374,6 @@ export class Jobs implements BackgroundSource {
         id: job.id,
         description: job.description,
         command: job.command,
-        ...(job.subagent ? { subagent: true as const } : {}),
         state: job.state,
         startedAt: job.startedAt,
         ...(job.endedAt !== undefined ? { endedAt: job.endedAt } : {}),

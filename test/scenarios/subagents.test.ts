@@ -45,8 +45,7 @@ scenario("subagents/answer-wakes-the-session", SERVER, async (lab) => {
   const [sent] = lab.requests(sub!.id);
   assert.doesNotMatch(wordsOf(sent), /SECRET-WISH/, "it sees nothing of the conversation");
   const tools = toolNames(sent!).filter((name) => !name.startsWith("__"));
-  for (const no of ["edit", "write", "start_subagent", "start_job", "ask_user", "request_secret"]) assert.equal(tools.includes(no), false, no);
-  assert.ok(tools.includes("read") && tools.includes("bash"), tools.join());
+  assert.deepEqual(tools.toSorted(), ["find", "grep", "ls", "read"], "it can only read");
 });
 
 scenario("subagents/asked-again-it-remembers", SERVER, async (lab) => {
@@ -122,4 +121,34 @@ scenario("subagents/stopped", SERVER, async (lab) => {
   await lab.gooko.archive(id, {});
   await lab.until(() => !lab.host.isRunning(latest), "the archived session's subagent to stop");
   again.open();
+});
+
+scenario("subagents/an-update-waits-and-there-is-a-limit", SERVER, async (lab) => {
+  const id = await lab.session();
+  const held = gate();
+  answers(lab, { ALPHA: { text: "Done.", hold: held.held } });
+  lab.plan(id, [{ calls: Array.from({ length: 9 }, (_, at) => hand(`ALPHA ${at}`)) }, says("At work.")]);
+  await ask(lab, id, "nine at once");
+  assert.equal(newResults(lab.requests(id)[1]).filter((result) => /8 subagents already work here/.test(result)).length, 1);
+  assert.equal(lab.gooko.inFlight().filter((work) => work.startsWith("subagent ")).length, 8);
+  held.open();
+  await over(lab, id);
+  assert.deepEqual(lab.gooko.inFlight(), []);
+});
+
+scenario("subagents/cut-off-it-tells-what-it-had", SERVER, async (lab) => {
+  const id = await lab.session();
+  const held = gate();
+  const look = (path: string) => call("ls", { path });
+  // Its last whole message is a bare step: what it said before that has to come back.
+  const steps: WireReply[] = [{ text: "It starts in a.ts:3.", calls: [look(".")] }, { calls: [look("..")] }, { text: "", hold: held.held }];
+  answers(lab, { ALPHA: () => steps.shift()! });
+  lab.plan(id, [{ calls: [hand("ALPHA")] }, says("Waiting.")]);
+  await ask(lab, id, "go");
+  const [sub] = subagents(lab, id);
+  await lab.until(() => lab.requests(sub!.id).length === 3, "its third step");
+  lab.host.kill(sub!.id);
+  await over(lab, id);
+  held.open();
+  assert.match(wordsOf(lab.requests(id).at(-1)), /did not finish: stopped midway[\s\S]*It starts in a\.ts:3\./);
 });

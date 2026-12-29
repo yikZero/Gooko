@@ -857,11 +857,11 @@ export class Gooko {
     if (this.#autoGreet) this.#firstModel.changed();
   }
 
-  /** Setups, first messages and routine runs in progress. */
+  /** Setups, first messages, routine runs and subagents in progress. */
   inFlight(): string[] {
     return [
       ...this.#scheduler.active().map((id) => `routine ${id}`),
-      ...this.#upkeep.inFlight(),
+      ...[this.#upkeep, this.#background.subagents].flatMap((runs) => runs.inFlight()),
       ...(this.#jobs.size > 0 ? [`${this.#jobs.size} session setup(s)`] : []),
     ];
   }

@@ -41,7 +41,7 @@
   "report_problem": { "verb": "notify", "forms": [{ "keys": ["summary", "category"], "as": "named" }] },
   "mark_time_sensitive": { "verb": "markTimeSensitive", "forms": [{ "keys": ["reason"], "as": "named" }] },
   "start_job": { "verb": "startJob", "forms": [{ "keys": ["description", "command"], "as": "plain" }] },
-  "start_subagent": { "verb": "askSubagent", "forms": [{ "keys": ["description"], "as": "plain" }] },
+  "start_subagent": { "verb": "startJob", "forms": [{ "keys": ["description"], "as": "plain" }] },
   "list_jobs": { "verb": "checkJobs", "forms": [{ "keys": ["id"], "as": "plain" }] },
   "stop_job": { "verb": "stopJob", "forms": [{ "keys": ["id"], "as": "plain" }] },
   "ask_user": { "verb": "ask", "forms": [{ "keys": ["header", "question"], "as": "named", "first": "questions" }] },

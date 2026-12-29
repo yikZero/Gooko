@@ -9,13 +9,10 @@ import { cutLine } from "./message-format.ts";
 import { isSystemSender, isTriggerIntent } from "./timeline-events.ts";
 
 export type TriggerLine =
-  /**
-   * One background command ended; without a name, one from before its outcome was recorded. `code`: what a failed one
-   * exited with. `subagent`: it was no command but a subagent, or all of several were.
-   */
-  | { readonly label: "job"; readonly name?: string; readonly code?: number; readonly subagent?: true; readonly failed?: true }
+  /** One background command ended; without a name, one from before its outcome was recorded. `code`: what a failed one exited with. */
+  | { readonly label: "job"; readonly name?: string; readonly code?: number; readonly failed?: true }
   /** Several did; `failed`: at least one of them did not end well. */
-  | { readonly label: "jobs"; readonly count: number; readonly subagent?: true; readonly failed?: true }
+  | { readonly label: "jobs"; readonly count: number; readonly failed?: true }
   | { readonly label: "pr"; readonly number?: number }
   | { readonly label: "prs"; readonly count: number }
   | { readonly label: "handover"; readonly name: string; readonly project?: string }
@@ -34,7 +31,6 @@ const NAME_CHARS = 36;
 const TITLE_CHARS = 48;
 const PROJECT_CHARS = 24;
 
-const ofSubagents = (yes: boolean): { subagent?: true } => (yes ? { subagent: true } : {});
 const failed = (yes: boolean): { failed?: true } => (yes ? { failed: true } : {});
 
 function lineOf(intent: InputIntent | undefined, details: InputDetails | undefined, sender: string): TriggerLine {
@@ -43,14 +39,12 @@ function lineOf(intent: InputIntent | undefined, details: InputDetails | undefin
     case "job": {
       const [job, ...more] = details.jobs;
       if (!job) return { label: "job", ...failed(details.failed) };
-      if (more.length > 0)
-        return { label: "jobs", count: details.jobs.length, ...ofSubagents(details.jobs.every((each) => each.subagent)), ...failed(details.failed) };
+      if (more.length > 0) return { label: "jobs", count: details.jobs.length, ...failed(details.failed) };
       const name = cutLine(job.description, NAME_CHARS);
       return {
         label: "job",
         ...(name ? { name } : {}),
         ...(job.failed && job.exitCode !== undefined ? { code: job.exitCode } : {}),
-        ...ofSubagents(job.subagent === true),
         ...failed(job.failed),
       };
     }
@@ -128,11 +122,7 @@ export function joinTriggerLines(lines: readonly TriggerLine[], next: TriggerLin
   const last = lines.at(-1);
   const countOf = (line: TriggerLine | undefined) => (line?.label === "jobs" ? line.count : line?.label === "job" ? 1 : 0);
   if (last && countOf(last) > 0 && countOf(next) > 0) {
-    const subagents = "subagent" in last && "subagent" in next;
-    return [
-      ...lines.slice(0, -1),
-      { label: "jobs", count: countOf(last) + countOf(next), ...ofSubagents(subagents), ...failed(lineFailed(last) || lineFailed(next)) },
-    ];
+    return [...lines.slice(0, -1), { label: "jobs", count: countOf(last) + countOf(next), ...failed(lineFailed(last) || lineFailed(next)) }];
   }
   return lines.length < MAX_LINES ? [...lines, next] : lines;
 }

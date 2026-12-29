@@ -50,9 +50,9 @@ Pick the level from what your person said and from the change; say which you use
   data, network exposure, or what runs commands): the two above, plus C, security (as in "Security mode" below).
 
 With a `start_subagent` tool, give each pass to a subagent, all in one message: someone who did not write the change
-sees more in it. A subagent knows nothing of this conversation, so its prompt holds the folder to read in (the PR's
-worktree for a PR), the diff file, the PR's title and description, the rule files, its pass as written here and the rules
-for a candidate below. Say nothing of what you think of the change. When your person asked for another model, or their
+sees more in it. A subagent knows nothing of this conversation and can only read files, so write the rule files as
+fetched, and history that matters, beside the diff file first. Its prompt holds the folder to read in (the PR's worktree
+for a PR), those files, the PR's title and description, its pass as written here and the rules for a candidate below. Say nothing of what you think of the change. When your person asked for another model, or their
 notes name one for reviews, give one of them that `model`. Remove a worktree only once they have all answered.
 
 Without that tool, make the passes yourself, one after the other: finish one and write its candidates down before you

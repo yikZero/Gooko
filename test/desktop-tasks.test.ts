@@ -273,9 +273,9 @@ test("a task a follow-up looks after says when it looks next", () => {
 test("a task that waits for a command says which one, and how long once that is a minute", () => {
   const line = (since: number) => rowText({ list: "main_u1", row: { word: "jobs", line: "Build the app", since } }, t, say);
   const now = Date.now();
-  assert.equal(line(now - 14.9 * 60_000), "Waiting for background work: Build the app · 14m");
-  assert.equal(line(now - 125 * 60_000), "Waiting for background work: Build the app · 2h 5m");
-  assert.equal(line(now - 59_000), "Waiting for background work: Build the app");
+  assert.equal(line(now - 14.9 * 60_000), "Waiting for a background job: Build the app · 14m");
+  assert.equal(line(now - 125 * 60_000), "Waiting for a background job: Build the app · 2h 5m");
+  assert.equal(line(now - 59_000), "Waiting for a background job: Build the app");
 });
 
 test("every word the server sends for a task has its text in both languages", () => {

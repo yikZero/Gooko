@@ -58,6 +58,15 @@ function sumRunTokens(entries: readonly { readonly entry: unknown }[]): number {
   return total;
 }
 
+/** The newest thing the model said after `afterSeq`, whatever it did since. */
+function lastWords(entries: readonly { readonly seq: number; readonly entry: unknown }[], afterSeq: number): string {
+  for (let end = entries.length; end > 0 && entries[end - 1]!.seq > afterSeq; end -= 1) {
+    const text = lastAssistantFromEntries(entries.slice(end - 1, end))?.text;
+    if (text) return text;
+  }
+  return "";
+}
+
 export async function runHeadlessPi(
   deps: { readonly home: GookoHome; readonly store: Store; readonly host: Pick<ConversationHost, "command" | "retire"> },
   job: HeadlessPiJob,
@@ -97,9 +106,12 @@ export async function runHeadlessPi(
     const entries = store.entries(runId, 120);
     const last = lastAssistantFromEntries(entries, before);
     const tokensUsed = sumRunTokens(entries.filter(({ seq }) => seq > before));
-    const reply = last?.text ? { reply: last.text } : {};
+    // Cut off in the middle of a step, its last message has no words: what it said before is what there is.
+    const cutOff = timedOut || outcome.aborted || outcome.exited || last?.error;
+    const words = last?.text || (cutOff ? lastWords(entries, before) : "");
+    const reply = words ? { reply: words } : {};
     if (timedOut) return { ok: false, error: `took more than ${Math.round(job.timeoutMs / 60_000)} minutes`, ...reply, tokensUsed };
-    if (outcome.aborted || outcome.exited || last?.error) return { ok: false, error: last?.error || "stopped midway", ...reply, tokensUsed };
+    if (cutOff) return { ok: false, error: last?.error || "stopped midway", ...reply, tokensUsed };
     return { ok: true, ...reply, tokensUsed };
   } finally {
     clearTimeout(timer);
