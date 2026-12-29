@@ -8,7 +8,7 @@ interface Seen {
   readonly top: number;
   /** How far the end of the messages is below the view, on screen. */
   readonly left: number;
-  /** How much of the messages shows: 0 while they are faded out. */
+  /** How much of the messages shows (1: all of it). */
   readonly shows: number;
 }
 
@@ -58,15 +58,20 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
     on = false;
     return seen;
   }
-  function judge(seen: readonly Seen[]) {
+  /** `far`: from further than a view away, where one frame takes it to the bottom. */
+  function judge(seen: readonly Seen[], far = false) {
     // The page sees none of what the screen showed while it was held up (`sendWhileHeldUp` does): a step it saw late is
     // that many frames'.
     const frames = (ms: number) => Math.max(1, ms / 17);
-    const steps = seen.slice(1).map((now, i) => ({ by: (now.top - seen[i]!.top) / frames(now.at - seen[i]!.at), shows: Math.min(now.shows, seen[i]!.shows) }));
-    atMost("never goes back up", Math.max(...steps.map((s) => -s.by)), limits.hold);
-    atMost("no frame leaps while it shows", Math.max(...steps.filter((s) => s.shows > 0.1).map((s) => Math.abs(s.by))), box().clientHeight * LEAP);
+    const steps = seen
+      .slice(1)
+      .map((now, i) => (now.top - seen[i]!.top) / frames(now.at - seen[i]!.at))
+      .sort((a, b) => a - b);
+    if (far) steps.pop();
+    atMost("never goes back up", -steps[0]!, limits.hold);
+    atMost("no frame leaps", steps.at(-1)!, box().clientHeight * LEAP);
     atMost("ends at the bottom", seen.at(-1)!.left, limits.bottom);
-    atLeast("ends in full view", seen.at(-1)!.shows, 1);
+    atLeast("shows all the while", Math.min(...seen.map((s) => s.shows)), 1);
   }
 
   return {
@@ -76,7 +81,7 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       await lab.readerScroll(-2200);
       const seen = await watch(lab.send, 1100);
       atLeast("was reading up", seen[0]!.left, 1500);
-      judge(seen);
+      judge(seen, true);
       const log = await lab.replay();
       atMost("follows the reply", Math.max(...log.map((s) => s.dist)), limits.bottom);
     },
@@ -133,13 +138,13 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       atMost("the picture does not stop with the page", still, 75);
     },
 
-    /** Sent from far up: what is on screen fades out, and the bottom fades in. Nothing in between races past. */
-    async sendFromFarUpFades() {
+    /** Sent from far up: the bottom is there in the next frame. Nothing in between races past, and nothing fades. */
+    async sendFromFarUp() {
       await lab.open();
       await lab.readerScroll(-4000);
       const seen = await watch(lab.send, 1100);
       atLeast("was far up", seen[0]!.left, box().clientHeight * 2);
-      judge(seen);
+      judge(seen, true);
     },
 
     /** Settings opened while it goes to the bottom, and back: it follows the reply again. */
@@ -162,7 +167,7 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       await lab.apply((v) => ({ ...v, anchorHasNewer: true }));
       const waits = await watch(lab.send, 200);
       atMost("stays while the latest are on their way", Math.max(...waits.map((s) => Math.abs(s.top - waits[0]!.top))), limits.hold);
-      judge(await watch(() => lab.apply((v) => ({ ...v, anchorHasNewer: false })), 600));
+      judge(await watch(() => lab.apply((v) => ({ ...v, anchorHasNewer: false })), 600), true);
     },
   };
 }

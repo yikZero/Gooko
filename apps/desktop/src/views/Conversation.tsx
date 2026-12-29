@@ -662,7 +662,7 @@ export function Conversation({
     if (!view.loaded) return;
     if (leavingFor.current === id && !view.anchorHasNewer) {
       leavingFor.current = undefined;
-      scroll.showLatest();
+      scroll.openAtBottom();
     } else scroll.follow();
   }, [draftToolsCount, unsentCount, view.state.turnStartedAt, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
 

@@ -616,7 +616,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             goesToLatest = false
             scroll.stop()
             _ = reader.toBottom()
-            scroll.fade()
         }
         defer { Self.signposter.endInterval("commit", signpost) }
         let oldIds = rows.map(\.id)
