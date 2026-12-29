@@ -83,7 +83,9 @@ enum ChatMarkdown {
         let markdown =
             style.streaming
             ? MentionMatcher.holdStreamingTail(ChatStreamingTail.repair(markdown), targets: style.mentions) : markdown
-        for part in MarkdownImageSplitter.split(TaskRef.link(markdown, style: style)) {
+        let linked = TaskRef.link(markdown, style: style)
+        if style.bubble { return textBlocks(linked, style: style) }
+        for part in MarkdownImageSplitter.split(linked) {
             switch part {
             case .image(_, let alt, let source):
                 out.append(.image(alt: alt, source: source))
@@ -278,7 +280,7 @@ enum ChatMarkdown {
                     default: break
                     }
                 }
-                if let imgURL = run.imageURL {
+                if let imgURL = run.imageURL, !style.bubble {
                     let src = imgURL.absoluteString
                     if let prev = lastTableImage, prev.row == row, prev.col == column, prev.source == src,
                         let lastIdx = table?.images.indices.last
@@ -310,8 +312,9 @@ enum ChatMarkdown {
             }
 
             // An image inside prose shows as an image block between the text around it (CommonMark allows images
-            // anywhere; the old renderer drew them inline, and the turn hides tool images it expects shown here).
-            if let url = run.imageURL {
+            // anywhere; the old renderer drew them inline, and the turn hides tool images it expects shown here). In a
+            // message bubble it is its description, in the line.
+            if let url = run.imageURL, !style.bubble {
                 flushText()
                 // As parsed (still percent-encoded): remote URLs load as given; host lookups try the decoded form too.
                 blocks.append(.image(alt: content, source: url.absoluteString))
@@ -637,7 +640,15 @@ enum ChatMarkdown {
         } else {
             previousLink = nil
         }
-        if run.imageURL != nil {
+        if style.bubble, let url = run.imageURL {
+            // A picture on the web is never loaded: its description opens it.
+            if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                let openable = openableURL(from: url)
+            {
+                attributes[.link] = openable
+                font = linkFont(font)
+            }
+        } else if run.imageURL != nil {
             // Only reached inside a table cell (prose images become blocks): show the alt text.
             color = style.secondaryColor
             text = content.isEmpty ? L10n.t("common.image") : content

@@ -200,7 +200,7 @@ struct ChatSelectableTextTests {
             all == "先看 这个\n\n• https://example.com/a/b?c=1\n\nlet a = 1\n  b\n\n@Gooko 再说 🙂")
         // The space between two paragraphs means the nearest line with words.
         let first = try place("先看", in: text)
-        let third = try place("example.com", in: text)
+        let third = try place("https", in: text)
         let blank = text.block(at: CGPoint(x: first.x, y: (first.y + third.y) / 2)).map(text.text)
         #expect(blank == "先看 这个" || blank == "https://example.com/a/b?c=1")
     }

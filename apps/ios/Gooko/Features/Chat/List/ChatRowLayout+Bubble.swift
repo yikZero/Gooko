@@ -60,11 +60,6 @@ struct ChatBubbleText {
             add(.text(layout), layout.size, lines: layout.withLines { lines, _ in lines.count })
             isCut = layout.isTruncated
         }
-        // Pictures from a table's cells stand below it, one a line.
-        let blocks = blocks.flatMap { block -> [ChatMarkdownBlock] in
-            guard case .imageStrip(let items) = block else { return [block] }
-            return items.map { .image(alt: $0.alt, source: $0.source) }
-        }
         for block in blocks {
             if isCut || (maxLines > 0 && left <= 0) {
                 isCut = true
@@ -93,18 +88,10 @@ struct ChatBubbleText {
                     lines: shown.count)
                 isCut = shown.count < rows.count
             case .rule: add(.rule, CGSize(width: 0, height: Self.ruleHeight), lines: 0)
-            case .image(let alt, let source): addText(picture(alt, source))
-            case .imageStrip: break
+            // In a bubble a picture is words in its line (`ChatMarkdown.inline`).
+            case .image, .imageStrip: break
             }
         }
-    }
-
-    /// A picture on the web is never loaded, as in a reply: it is a link. Any other is its description.
-    private func picture(_ alt: String, _ source: String) -> NSAttributedString {
-        let font = palette.typography.body
-        return ChatMarkdown.remoteImageLink(
-            alt: alt, source: source, font: ChatMarkdown.linkFont(font), linkColor: palette.link)
-            ?? ChatMarkdown.label(alt.isEmpty ? source : alt, font: font, color: palette.label)
     }
 
     func nodes(at origin: CGPoint, width: CGFloat) -> [ChatNode] {

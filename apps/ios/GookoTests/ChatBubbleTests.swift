@@ -38,7 +38,8 @@ struct ChatBubbleTests {
 
     @Test("A link in a bubble opens and has the text's own color and no mark")
     func links() throws {
-        let written = "看 [设计稿](https://github.com/acme/app) 和 https://github.com/acme/app/pull/12，还有 [本机](./a.md)"
+        let written =
+            "看 [设计稿](https://github.com/acme/app) 和 https://github.com/acme/app/pull/12，还有 [本机](./a.md) ![图](https://example.com/a.png)"
         let text = try #require(ChatSelectableText.all(in: layout(written)).first?.pieces.first).layout.attributed
         var links: [String] = []
         let whole = NSRange(location: 0, length: text.length)
@@ -50,7 +51,10 @@ struct ChatBubbleTests {
         text.enumerateAttribute(.link, in: whole) { value, _, _ in
             if let url = value as? URL { links.append(url.absoluteString) }
         }
-        #expect(links == ["https://github.com/acme/app", "https://github.com/acme/app/pull/12"])
+        #expect(
+            links == [
+                "https://github.com/acme/app", "https://github.com/acme/app/pull/12", "https://example.com/a.png",
+            ])
     }
 
     nonisolated private static func lines(_ count: Int, _ line: (Int) -> String) -> String {
