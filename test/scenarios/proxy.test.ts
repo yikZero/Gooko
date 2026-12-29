@@ -182,20 +182,6 @@ proxied("settle-check", { settings: { settleCheck: { enabled: true } } }, async 
   assert.equal(lab.requests(id).length, 4);
 });
 
-proxied("subagents", {}, async (lab) => {
-  const id = await lab.session();
-  const task = (label: string) => ({ name: "subagent", input: { label, task: `look around for ${label}` } });
-  lab.plan(id, [
-    { calls: [task("one")] },
-    { calls: [{ name: "bash", input: { command: PROXY_LINES } }] },
-    { text: "The subagent is done." },
-    { text: "All done." },
-  ]);
-  await say(lab, id, "hand it on");
-  assert.equal(lab.requests(id).length, 4);
-  assert.ok(conversationText(lab.requests(id)[2]!).includes(`HTTPS_PROXY=${proxy.url}`), "a subagent's commands have the proxy too");
-});
-
 proxied("memory-capture", { timeout: 180_000 }, async (lab) => {
   lab.api.reply = (request) => (lab.store.conversation(request.conversation ?? "")?.kind === "run" ? "- LAB-CAPTURED Alice prefers trains" : undefined);
   const capture = await lab.started("run", async () => {

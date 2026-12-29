@@ -50,7 +50,7 @@ export interface RunMetrics {
   readonly tokens: number;
   /** Dollars, the session's and its side requests' (`sideUsage`). */
   readonly cost: number;
-  /** The part of `cost` that side requests spent (the settle check, subagents). */
+  /** The part of `cost` that side requests spent (the settle check). */
   readonly sideCost: number;
 }
 

@@ -309,6 +309,7 @@ function summarizeNestedArgs(args: unknown): string | undefined {
 function extractNestedCalls(callId: string, message: Record<string, unknown>): ProjectedNestedCalls | undefined {
   const toolName = strField(message, "toolName");
   const details = asRecord(message.details);
+  // The `subagent` tool is gone; conversations from when there was one still show what it did.
   const subagentCalls =
     (toolName === "subagent" || (!toolName && Array.isArray(details?.toolCalls))) && Array.isArray(details?.toolCalls) && details.toolCalls.length > 0
       ? details.toolCalls

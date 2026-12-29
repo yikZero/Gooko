@@ -186,12 +186,16 @@ test("the checker's model: the setting's when it is signed in, else the session'
   assert.equal(unsigned.model, own);
   assert.match(unsigned.note ?? "", /not authenticated/);
   assert.equal(checkerModel(registry, own, "acme/gone").model, own);
+  // By its id alone, when only one has it.
+  assert.equal(checkerModel(registry, own, "Small").model, cheap);
   assert.equal(checkerModel(registry, undefined, undefined).model, undefined);
 
   assert.equal(checkerThinking({ reasoning: true }, undefined), "low");
   assert.equal(checkerThinking({ reasoning: true }, "high"), "high");
   assert.equal(checkerThinking({ reasoning: true }, "nonsense"), "low");
   assert.equal(checkerThinking({ reasoning: false }, "high"), "off");
+  // A level the model does not have steps down, never up.
+  assert.equal(checkerThinking({ reasoning: true, thinkingLevelMap: { high: null } }, "high"), "medium");
 });
 
 /** The extension's handlers on a stand-in for Pi: events in, what it returned and appended out. */

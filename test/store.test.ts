@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { contextTokens } from "../src/memory/recall.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const fresh = () => {
@@ -117,6 +118,17 @@ test("note recovery finds a receipt followed by a large batch of other entries",
     ["not yet in the transcript"],
   );
   store.close();
+});
+
+test("what a tool's own requests used counts as usage, and never as the size of the conversation's context", () => {
+  const store = fresh();
+  const said = (id: string, message: Record<string, unknown>) => ({ id, type: "message", message: { content: [], ...message } });
+  store.appendEntries("c", [
+    said("a1", { role: "assistant", usage: { totalTokens: 20_200 } }),
+    said("r1", { role: "toolResult", toolCallId: "call-1", toolName: "codemode", usage: { totalTokens: 241_000 } }),
+  ]);
+  assert.equal(store.usageToday().tokens, 261_200);
+  assert.equal(contextTokens(store.entries("c", 40)), 20_200);
 });
 
 test("usage is counted by the day the entry was stored", () => {

@@ -77,13 +77,6 @@ const rows = db
            AND CASE WHEN json_valid(json_extract(p.value, '$.text')) THEN json_type(json_extract(p.value, '$.text'), '$.ok') END = 'false'
        ) END AS failed,
        CASE WHEN role = 'assistant' THEN json_extract(entry, '$.message.stopReason') END AS stopReason,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.details.model') END AS subModel,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.details.turns') END AS subTurns,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.input') END AS subInput,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.output') END AS subOutput,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.cacheRead') END AS subCacheRead,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.cacheWrite') END AS subCacheWrite,
-       CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.cost.total') END AS subCost,
        CASE WHEN type = 'compaction' THEN length(json_extract(entry, '$.summary')) END AS summaryChars,
        CASE WHEN type = 'compaction' THEN json_extract(entry, '$.fromHook') END AS fromHook,
        CASE WHEN type = 'usage' THEN COALESCE(NULLIF(json_extract(entry, '$.kind'), ''), 'usage')
@@ -181,14 +174,6 @@ const statsOf = (kind) => {
   return stats.get(kind);
 };
 
-/** Subagent runs tracked separately by details.model so their small contexts do not skew parent context buckets. */
-const subagents = new Map();
-const subagentOf = (model) => {
-  const key = model || "?";
-  if (!subagents.has(key)) subagents.set(key, { runs: 0, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });
-  return subagents.get(key);
-};
-
 /** How the assistant messages of each model ended (Pi's stopReason), whatever the kind of conversation. */
 const endings = new Map();
 const recordEnding = (row) => {
@@ -273,16 +258,6 @@ for (const row of rows) {
     if (row.image) {
       gap.image = true;
       s.imageResults += 1;
-    }
-    if (row.tool === "subagent") {
-      const sub = subagentOf(row.subModel);
-      sub.runs += 1;
-      sub.turns += Number(row.subTurns) || 0;
-      sub.input += Number(row.subInput) || 0;
-      sub.output += Number(row.subOutput) || 0;
-      sub.cacheRead += Number(row.subCacheRead) || 0;
-      sub.cacheWrite += Number(row.subCacheWrite) || 0;
-      sub.cost += Number(row.subCost) || 0;
     }
     continue;
   }
@@ -467,7 +442,6 @@ const report = {
   ),
   thinking,
   replyEndings: endingsReport(),
-  subagents: Object.fromEntries(sortedEntries(subagents, (entry) => entry.runs)),
   otherUsage: [...otherUsage.values()].sort(
     (a, b) => b.cost - a.cost || b.tokens - a.tokens || a.kind.localeCompare(b.kind) || a.source.localeCompare(b.source),
   ),
@@ -603,23 +577,6 @@ else
       percent(e.ended.aborted, e.messages),
     ]),
   );
-const subRows = Object.entries(report.subagents);
-if (subRows.length > 0) {
-  console.log("\n== Subagents (by model) ==");
-  table(
-    ["model", "runs", "turns", "input", "output", "cache read", "cache write", "cost"],
-    subRows.map(([model, s]) => [
-      model,
-      s.runs,
-      s.turns,
-      millions(s.input),
-      millions(s.output),
-      millions(s.cacheRead),
-      millions(s.cacheWrite),
-      `$${s.cost.toFixed(4)}`,
-    ]),
-  );
-}
 if (report.otherUsage.length > 0) {
   console.log("\n== Other usage (cache warming, compaction, custom) ==");
   table(

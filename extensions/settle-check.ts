@@ -10,8 +10,8 @@ import { cut, safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
 import { type HostCall, logToHost } from "./host.ts";
 import { oneRequest } from "./one-request.ts";
+import { clampThinkingLevel, formatModelRef, type RequestModel, resolveModel } from "./request-model.ts";
 import { textOf, withResultEnds } from "./result-ends.ts";
-import { clampThinkingLevel, formatModelRef, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
 
 /** A long tool result's start and end (extensions/result-ends.ts): what the check needs of one is at its end. */
 export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
@@ -173,12 +173,12 @@ export function advisoryText(points: readonly string[]): string {
 
 /** The checker's model: the one in settings when it is there and signed in, else the session's own (never another provider's on its own). */
 export function checkerModel(
-  registry: Parameters<typeof resolveSubagentModel>[0],
-  current: SubagentModel | undefined,
+  registry: Parameters<typeof resolveModel>[0],
+  current: RequestModel | undefined,
   requested: string | undefined,
-): { readonly model?: SubagentModel; readonly note?: string } {
+): { readonly model?: RequestModel; readonly note?: string } {
   if (!requested?.trim()) return current ? { model: current } : {};
-  const found = resolveSubagentModel(registry, current, requested);
+  const found = resolveModel(registry, requested);
   if (found.ok) return { model: found.model };
   return { ...(current ? { model: current } : {}), note: found.error };
 }

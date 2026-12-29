@@ -1,10 +1,10 @@
-// What the scenarios about work handed on share: answers chosen by what a request is about (a subagent's requests come
-// from the same conversation as its caller's), answers held until the test lets them go, and processes looked for by name.
+// What the scenarios about work handed on share: answers chosen by what a request is about,
+// answers held until the test lets them go, and processes looked for by name.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
-import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
+import type { WireReply, WireRequest } from "../fixtures/mock-anthropic.ts";
 import type { Stage } from "./stage.ts";
 
 type Block = { readonly type?: string; readonly text?: string; readonly content?: unknown };
@@ -23,7 +23,7 @@ const blocks = (content: unknown): Block[] =>
   typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
 const messagesOf = (request: WireRequest) => (request.body.messages ?? []) as { readonly role: string; readonly content: unknown }[];
 
-/** The first thing said in a request: a subagent's task. */
+/** The first thing said in a request. */
 export const firstWords = (request: WireRequest): string => blocks(messagesOf(request)[0]?.content).find((block) => block.type === "text")?.text ?? "";
 /** The results that came with a request's newest message, as text. */
 export const newResults = (request: WireRequest | undefined): string[] =>
@@ -58,32 +58,6 @@ export function answering(lab: Stage, rule: (request: WireRequest) => { readonly
     return own ? own.reply : others?.(request);
   };
 }
-
-/** Whether a request is a subagent's: its own prompt, or the last resort of one that did not come to an end. */
-export const isSubagent = (request: WireRequest) => /You are an? (?:general|explore) subagent|transcript below of a subagent's work/.test(systemText(request));
-
-/** Answers for subagents, by task: one a request, in order; then the scripted ones. */
-export function subagents(lab: Stage, scripts: Readonly<Record<string, readonly (WireReply | string)[]>>): void {
-  const left = new Map(Object.entries(scripts).map(([task, replies]) => [task, [...replies]]));
-  answering(lab, (request) => {
-    if (!isSubagent(request)) return undefined;
-    const task = [...left.keys()].find((each) => firstWords(request).includes(each));
-    return { reply: task === undefined ? undefined : left.get(task)?.shift() };
-  });
-}
-
-/** The requests of the subagents of a conversation, by task: those of several come mixed. */
-export function subagentRequests(lab: Stage, conversation: string): Record<string, WireRequest[]> {
-  const out: Record<string, WireRequest[]> = {};
-  for (const request of lab.requests(conversation).filter(isSubagent)) {
-    const task = firstWords(request).split("\n", 1)[0]!.slice(0, 80);
-    out[task] = [...(out[task] ?? []), request];
-  }
-  return out;
-}
-
-/** What the conversation's own model was sent, without its subagents'. */
-export const callerRequests = (lab: Stage, conversation: string) => lab.requests(conversation).filter((request) => !isSubagent(request));
 
 /**
  * A command to look for with `processes`, which sees the whole computer: this run of the tests has its own, so a second

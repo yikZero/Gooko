@@ -1,5 +1,5 @@
 // What a routine's pre-check script runs with (src/routines/run.ts routinePrecheckEnv), its dry run, and how many
-// skipped runs are kept; and the read-only classifier for MCP tools that subagents use (src/shared/mcp-readonly.ts).
+// skipped runs are kept.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +7,6 @@ import test from "node:test";
 import { type GookoHome, prepareHome } from "../src/home.ts";
 import { routineDir, routinePrecheckEnv } from "../src/routines/run.ts";
 import { RoutineScheduler, validateScheduleInput } from "../src/routines/scheduler.ts";
-import { isReadOnlyMcpToolName } from "../src/shared/mcp-readonly.ts";
 import { Store } from "../src/store.ts";
 import { tmpRoot } from "./helpers.ts";
 
@@ -16,15 +15,6 @@ function makeHome(dir: string, httpProxy?: string): GookoHome {
   prepareHome(home);
   return home;
 }
-
-test("shared read-only classifier allows read tools and blocks write tools", () => {
-  assert.equal(isReadOnlyMcpToolName("search_items", { readOnlyHint: true }), true);
-  assert.equal(isReadOnlyMcpToolName("get_post", { readOnlyHint: true }), true);
-  assert.equal(isReadOnlyMcpToolName("send_message", { readOnlyHint: false }), false);
-  assert.equal(isReadOnlyMcpToolName("send_message_draft", { readOnlyHint: false }), false);
-  assert.equal(isReadOnlyMcpToolName("delete_record", { readOnlyHint: true }), false);
-  assert.equal(isReadOnlyMcpToolName("post_comment"), false);
-});
 
 test("a pre-check runs with Gooko's Pi environment, its routine's id and the proxy flag, and no server bin directory on PATH", async () => {
   const dir = mkdtempSync(join(tmpRoot(), "gooko-precheck-env-"));

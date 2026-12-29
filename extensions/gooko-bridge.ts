@@ -38,7 +38,6 @@ import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
 import { recordRun, settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
-import { setupSubagent } from "./subagent/index.ts";
 import { readStanding } from "./task-standing.ts";
 import { createTaskTools, TITLE_RULE } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
@@ -779,7 +778,6 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (machines.length > 0) for (const tool of createMachineTools(host, json, machines)) if (allowed.includes(tool.name)) pi.registerTool(tool);
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
-    setupSubagent(pi);
     // Unified background wake handler: claims all ready sources (notes, jobs, PR follow-up) synchronously while Pi is idle.
     pi.registerCommand("gooko-wake", {
       description: "Gooko: claim and deliver pending background updates",

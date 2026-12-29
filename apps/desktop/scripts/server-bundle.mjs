@@ -458,7 +458,7 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
     join(server, "src", "server.ts"),
     join(server, "src", "conversations.ts"),
     join(server, "src", "gooko.ts"),
-    join(server, "extensions", "subagent", "index.ts"),
+    join(server, "extensions", "gooko-bridge.ts"),
   ];
   for (const entry of smokeEntries) {
     execFileSync(node, ["--input-type=module", "-e", `await import(${JSON.stringify(entry)})`], { stdio: "inherit" });

@@ -17,6 +17,43 @@ import { SCHEMA_VERSION } from "../src/store-migrations.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 describe("v11 entry projection guardrails", () => {
+  it("an older conversation's `subagent` result still shows the calls it made", () => {
+    const projected = projectEntry(
+      {
+        seq: 1,
+        entryId: "tr-9",
+        entry: {
+          id: "tr-9",
+          type: "message",
+          message: {
+            role: "toolResult",
+            toolCallId: "call-9",
+            toolName: "subagent",
+            content: [{ type: "text", text: "done" }],
+            details: {
+              toolCalls: [
+                { name: "grep", summary: "auth", status: "ok", durationMs: 12 },
+                { name: "bash", summary: "git log -n 5", status: "ok", durationMs: 35 },
+                { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "\u001b[31mrate limited\u001b[0m" },
+              ],
+            },
+            nestedCalls: {
+              complete: true,
+              calls: [{ id: "call-9/1", name: "mcp__slack__search_messages", status: "error" }],
+            },
+          },
+        },
+      },
+      { longTerm: false },
+    );
+    assert.equal(projected.kind, "tool_result");
+    const nested = projected.nestedCalls;
+    assert.equal(nested?.calls.length, 3);
+    assert.equal(nested?.calls[0]?.name, "grep");
+    assert.equal(nested?.calls[0]?.summary, "auth");
+    assert.equal(nested?.calls[2]?.error, "rate limited");
+  });
+
   it("projects hidden plumbing as lightweight hidden placeholders preserving seq/id", () => {
     for (const raw of [
       { id: "m1", type: "model_change" },

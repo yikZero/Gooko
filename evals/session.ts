@@ -65,7 +65,7 @@ export interface SessionTrace {
   /** The session's own assistant messages, summed. */
   readonly usage: Usage;
   /**
-   * Model requests an extension made on its own and recorded with `pi.appendUsage` (a subagent, the settle check,
+   * Model requests an extension made on its own and recorded with `pi.appendUsage` (the settle check,
    * Pi's cache warming), by kind, read from the Pi session file after the run.
    */
   readonly sideUsage: Record<string, Usage>;

@@ -101,7 +101,6 @@ export const SCENARIOS = {
   recovery: ["cut-off", "lock", "process", "rests", "worker"].map((part) => `src/agent/${part}.ts`).concat("test/scenarios/again.ts"),
   retry: ["src/agent/answers.ts", "src/agent/retries.ts"],
   settle: ["src/agent/bind-extensions.ts", "src/agent/boundaries.ts", "src/agent/run.ts"],
-  subagent: ["src/agent/nested-calls.ts"],
 };
 const SCENARIO_PATHS = ["src/agent/", "test/scenarios/", PI];
 const EVERYDAY = ["turns", "queue", "stop"];

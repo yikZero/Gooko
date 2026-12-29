@@ -28,7 +28,6 @@ const UNIT = /_(ms|seconds|minutes|hours|days)$/;
  * tool follows the rules instead.
  */
 const EXCEPTIONS: Readonly<Record<string, string>> = {
-  "subagent: verb": "the word for it in every agent product; it does one thing",
   "wrap_up: verb": "a phrasal verb",
   "wrap_up: words": "its call is not shown: the apps draw its line under the reply",
   "bash: verb": "Pi's tool, with a description for people",
