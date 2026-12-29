@@ -18,7 +18,8 @@ import { PrMark } from "./PrMark.tsx";
 /**
  * `words` are the link's own. A task that is not among the ones the client has was finished a while ago if the server
  * `checked` the text (src/tasks/links.ts), and may be anyone's or none if not: then only the words stay.
- * `preview`: resting on it shows where the task stands, unless the text is in such a card itself.
+ * `preview`: resting on it shows where the task stands, unless the text is in such a card itself. `bare`: without its
+ * mark, for a message bubble.
  */
 export function TaskLink({
   client,
@@ -26,13 +27,15 @@ export function TaskLink({
   checked,
   preview,
   gap,
+  bare,
   words,
 }: {
   client: GookoClient;
   id: string;
   checked: boolean;
   preview: boolean;
-  gap: ReactNode;
+  gap?: ReactNode;
+  bare?: boolean;
   words: ReactNode;
 }) {
   const t = useT();
@@ -56,9 +59,11 @@ export function TaskLink({
       onClick={open}
       onKeyDown={onKeyDown}
     >
-      <InlineMark>
-        <InlineTaskMark done={done} />
-      </InlineMark>
+      {!bare && (
+        <InlineMark>
+          <InlineTaskMark done={done} />
+        </InlineMark>
+      )}
       {task?.title ?? words}
     </span>
   );

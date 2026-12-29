@@ -68,7 +68,7 @@ final class ChatTextSelection: NSObject {
                 ?? Self.rewritten(target, in: texts)
         else { return }
         // A long message of the person's shows its first lines: the rest opens below them, and they stay where they are.
-        if text.pieces.contains(where: { $0.layout.isTruncated }) {
+        if layout.isFolded {
             pending = target
             list.unfold(rowId)
             return
@@ -182,7 +182,7 @@ final class ChatTextSelection: NSObject {
     /// The rows are where they go: the selection lies on its row again.
     func place() {
         if let pending, let id = successor(of: pending.rowId), let layout = list.displayed[id],
-            !ChatSelectableText.all(in: layout).contains(where: { $0.pieces.contains { $0.layout.isTruncated } })
+            !layout.isFolded
         {
             select(pending)
             return

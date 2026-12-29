@@ -505,3 +505,41 @@
 .gooko-panel-prose .gooko-prose :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 500;
 }
+
+/* A message bubble has a color of its own: its text keeps to one, in strengths of the ink it is written in. Links and
+   mentions are told by their weight (BubbleMarkdown.tsx). */
+.gooko-prose[data-bubble] {
+  --gooko-link: currentColor;
+  --gooko-link-hover: currentColor;
+  --gooko-ink: currentColor;
+  --gooko-strong: currentColor;
+  --gooko-text: currentColor;
+  --gooko-muted: color-mix(in srgb, currentColor 68%, transparent);
+  --gooko-faint: color-mix(in srgb, currentColor 50%, transparent);
+  --gooko-line: color-mix(in srgb, currentColor 16%, transparent);
+  --gooko-line-strong: color-mix(in srgb, currentColor 28%, transparent);
+  --gooko-card: transparent;
+  --gooko-tray: color-mix(in srgb, currentColor 10%, transparent);
+  --gooko-block-head: color-mix(in srgb, currentColor 10%, transparent);
+  --gooko-chip-hover: color-mix(in srgb, currentColor 14%, transparent);
+  --gooko-button: transparent;
+  --gooko-on-button: currentColor;
+}
+:where(.gooko-prose[data-bubble]) pre {
+  margin: var(--gooko-prose-block) 0;
+}
+/* Wrapped, not scrolled: a bubble is narrow, and what was pasted into it is to be read. */
+.gooko-prose[data-bubble] pre {
+  padding: 8px var(--gooko-prose-inset);
+  border-radius: 10px;
+  background: var(--gooko-tray);
+  font: var(--gooko-prose-small) / var(--gooko-prose-small-line) var(--gooko-mono);
+  white-space: pre-wrap;
+}
+.gooko-prose[data-bubble] [data-streamdown="table-header-cell"] {
+  background: transparent;
+}
+.gooko-prose[data-bubble] li.task-list-item input[type="checkbox"] {
+  box-shadow: inset 0 0 0 1px var(--gooko-line-strong);
+  color: inherit;
+}

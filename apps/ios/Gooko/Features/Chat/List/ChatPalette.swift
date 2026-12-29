@@ -144,18 +144,18 @@ struct ChatPalette: @unchecked Sendable, Equatable {
     let typography: ChatTypography
     let userBubbleFillColor: UIColor
     let userBubbleStrokeColor: UIColor
-    let label: CGColor
-    let secondaryLabel: CGColor
-    let tertiaryLabel: CGColor
+    var label: CGColor
+    var secondaryLabel: CGColor
+    var tertiaryLabel: CGColor
     let userBubbleText: CGColor
-    let link: CGColor
-    let pillFill: CGColor
-    let pillStroke: CGColor
-    let quoteBar: CGColor
-    let separator: CGColor
-    let background: CGColor
-    let tableHeader: CGColor
-    let tableStripe: CGColor
+    var link: CGColor
+    var pillFill: CGColor
+    var pillStroke: CGColor
+    var quoteBar: CGColor
+    var separator: CGColor
+    var background: CGColor
+    var tableHeader: CGColor
+    var tableStripe: CGColor
 
     static func resolve(_ traits: UITraitCollection, bubbleTone: ChatBubbleTone = .session) -> ChatPalette {
         func c(_ color: UIColor) -> CGColor { color.resolvedColor(with: traits).cgColor }

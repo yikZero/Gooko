@@ -1,28 +1,30 @@
 // Collapsible user message bubble: folds tall pasted logs/prompts past ~10 rendered lines with a soft bubble-matched
-// fade. The fade says there is more; the chevron on it shows while the message is hovered or focused, and the whole
-// faded strip opens it (iOS, with no hover, keeps its visible pill). Zero overhead for short messages.
+// fade. "Show all" stands on it in line with the text, without a box, and the whole faded strip opens it (iOS puts the
+// words in a pill). Zero overhead for short messages.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FoldChevron } from "@/components/ui/Fold";
-import { MentionText } from "../../components/MentionChip.tsx";
+import { TextButton } from "@/components/ui/TextButton";
+import type { GookoClient } from "../../client.ts";
+import { BubbleMarkdown } from "../../components/BubbleMarkdown.tsx";
 import { useT } from "../../i18n.ts";
-import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
+import { foldedHead, mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
 import { chatScrollOf, JUMP_HEADER_ROOM } from "./chatScroll.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 
 export interface CollapsibleUserBubbleProps {
+  readonly client: GookoClient;
   readonly text: string;
   readonly fromAssistant?: boolean;
   readonly highlighted?: boolean;
   readonly stateKey?: string;
 }
 
-export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text, fromAssistant, highlighted, stateKey }: CollapsibleUserBubbleProps) {
+export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ client, text, fromAssistant, highlighted, stateKey }: CollapsibleUserBubbleProps) {
   const t = useT();
   const candidate = mightNeedUserMessageCollapse(text);
-  const [collapsible, setCollapsible] = useState(false);
+  const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = usePersistedOpen(stateKey);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
@@ -31,14 +33,14 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
   // biome-ignore lint/correctness/useExhaustiveDependencies: text changes can alter rendered scrollHeight
   useLayoutEffect(() => {
     if (!candidate) {
-      setCollapsible(false);
+      setTall(false);
       return;
     }
     const el = textRef.current;
     if (!el) return;
     const measure = () => {
       const next = shouldCollapseUserMessageHeight(el.scrollHeight);
-      setCollapsible((prev) => (prev === next ? prev : next));
+      setTall((prev) => (prev === next ? prev : next));
     };
     measure();
     if (typeof ResizeObserver !== "function") return;
@@ -46,6 +48,9 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
     ro.observe(el);
     return () => ro.disconnect();
   }, [candidate, text]);
+
+  const head = foldedHead(text);
+  const collapsible = tall || head.length < text.length;
 
   // Auto-expand when jumped to via search so matched lines inside the folded region become immediately visible.
   useEffect(() => {
@@ -72,25 +77,20 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
   };
 
   const toggle = (
-    <button
-      type="button"
+    <TextButton
+      size="md"
       aria-expanded={expanded}
-      aria-label={expanded ? t("tool.showLess") : t("tool.showAll")}
       onClick={handleToggle}
-      {...stylex.props(
-        styles.msgUserToggle,
-        collapsed ? styles.msgUserToggleOver : styles.msgUserToggleUnder,
-        fromAssistant && styles.msgUserToggleFromAssistant,
-      )}
+      xstyle={[styles.msgUserToggle, collapsed ? styles.msgUserToggleOver : styles.msgUserToggleUnder]}
     >
-      <FoldChevron open={expanded} down xstyle={styles.msgUserToggleIcon} />
-    </button>
+      {expanded ? t("tool.showLess") : t("tool.showAll")}
+    </TextButton>
   );
 
   return (
     <div ref={bubbleRef} {...stylex.props(styles.msgUser, fromAssistant && styles.msgUserFromAssistant)}>
       <div ref={textRef} {...stylex.props(styles.msgUserText, collapsed && styles.msgUserTextCollapsed)}>
-        <MentionText text={text} />
+        <BubbleMarkdown client={client}>{collapsed ? head : text}</BubbleMarkdown>
         {collapsed && <div aria-hidden="true" {...stylex.props(styles.msgUserFade, fromAssistant && styles.msgUserFadeFromAssistant)} />}
         {collapsed && toggle}
       </div>

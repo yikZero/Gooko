@@ -63,5 +63,8 @@ struct ChatTaskLinkTests {
         #expect(layout.taskIds == ["s-done", "s-open"])
         let renamed = tasks.merging(["s-open": TaskRef(title: "New name", done: false)]) { $1 }
         #expect(layout.tasks(tasks) != layout.tasks(renamed))
+        let own = ChatRow(
+            id: "u", kind: .user(text: "And [y](gooko://tasks/s-open)?", files: [], answers: []), gapAbove: 0)
+        #expect(own.linkedTaskIds == ["s-open"])
     }
 }

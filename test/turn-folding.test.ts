@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   attachThoughtsToNarration,
+  foldedHead,
   foldThoughts,
   foldTurnSegments,
   formatSeconds,
@@ -103,6 +104,14 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(shouldCollapseUserMessageHeight(USER_MESSAGE_COLLAPSE_THRESHOLD), false);
     assert.equal(shouldCollapseUserMessageHeight(USER_MESSAGE_COLLAPSE_THRESHOLD + 1), true);
     assert.equal(shouldCollapseUserMessageHeight(Number.NaN), false);
+  });
+
+  it("a folded message keeps the start of a very long text, in whole lines, and all of any other", () => {
+    assert.equal(foldedHead("short\ntext"), "short\ntext");
+    const log = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+    const head = foldedHead(log);
+    assert.ok(head.length < log.length && log.startsWith(`${head}\n`));
+    assert.ok(foldedHead("x".repeat(100_000)).length > 1000);
   });
 
   it("hands thoughts to the step they led to, joins back-to-back ones, and leaves ones before narration, the end or still live", () => {

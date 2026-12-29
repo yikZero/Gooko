@@ -73,6 +73,8 @@ enum ChatMarkdown {
         /// The text is still arriving: its unfinished end is closed (`ChatStreamingTail`), and a mention at its very end
         /// waits for the name to finish.
         var streaming = false
+        /// The text of a message bubble (`bubbleBlocks`): a link and a mention have their weight and no mark.
+        var bubble = false
     }
 
     static func blocks(_ markdown: String, style: Style) -> [ChatMarkdownBlock] {
@@ -189,7 +191,7 @@ enum ChatMarkdown {
         )
         let prepared = cjkFriendlyEmphasis(markdown)
         guard var parsed = try? AttributedString(markdown: prepared, options: options) else {
-            return [.text(plain(markdown, style: style))]
+            return [.text(written(markdown, style: style))]
         }
         if prepared != markdown { parsed = removingCJKSentinels(parsed) }
 
@@ -475,13 +477,13 @@ enum ChatMarkdown {
         return raw.removingPercentEncoding ?? raw
     }
 
-    /// Detects bare `http(s)://` URLs inside plain text and attaches `.link`, styling, and brand icons to those ranges.
+    /// Detects bare `http(s)://` URLs inside plain text and attaches `.link`, styling, and brand icons (`marks`) to those
+    /// ranges.
     private static func applyBareURLs(
         to attributed: NSMutableAttributedString,
         linkColor: CGColor,
         font: UIFont,
-        underline: Bool = false,
-        darkSurface: Bool = false
+        marks: Bool
     ) {
         let string = attributed.string
         guard string.contains("://") else { return }
@@ -514,16 +516,12 @@ enum ChatMarkdown {
             attributed.addAttribute(.link, value: valid, range: range)
             attributed.addAttribute(.ctForegroundColor, value: linkColor, range: range)
             attributed.addAttribute(.foregroundColor, value: UIColor(cgColor: linkColor), range: range)
-            if underline {
-                attributed.addAttribute(.gookoUnderline, value: true, range: range)
-            } else {
-                attributed.addAttribute(.font, value: linkFont(font), range: range)
-            }
-            if let icon = ChatLinkIcon.match(url: valid) {
+            attributed.addAttribute(.font, value: linkFont(font), range: range)
+            if marks, let icon = ChatLinkIcon.match(url: valid) {
                 let paragraph =
                     attributed.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
                 let prefix = ChatLinkIcon.attachment(
-                    icon, font: font, url: valid, color: linkColor, paragraphStyle: paragraph, darkSurface: darkSurface)
+                    icon, font: font, url: valid, color: linkColor, paragraphStyle: paragraph)
                 attributed.insert(prefix, at: range.location)
                 addMarkGap(to: attributed, before: range.location)
             }
@@ -531,7 +529,7 @@ enum ChatMarkdown {
     }
 
     /// The font of a link in text of this font: medium, as on the desktop; bold text stays bold.
-    private static func linkFont(_ font: UIFont) -> UIFont {
+    static func linkFont(_ font: UIFont) -> UIFont {
         let traits = font.fontDescriptor.symbolicTraits
         if traits.contains(.traitBold) { return font }
         let medium = UIFont.systemFont(ofSize: font.pointSize, weight: .medium)
@@ -596,7 +594,7 @@ enum ChatMarkdown {
         // A single newline, which Foundation gives as a space: a line break, as on the desktop (`remarkLineBreaks`).
         // CommonMark joins the lines for text wrapped by hand; in a chat a line ends only where one is meant.
         if intent.contains(.softBreak) { text = "\u{2028}" }
-        if !intent.contains(.code), text.range(of: "<br", options: .caseInsensitive) != nil {
+        if !style.bubble, !intent.contains(.code), text.range(of: "<br", options: .caseInsensitive) != nil {
             text = breakTag.stringByReplacingMatches(
                 in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\u{2028}")
         }
@@ -628,7 +626,7 @@ enum ChatMarkdown {
             color = style.linkColor
             if !intent.contains(.code) { font = linkFont(font) }
             attributes[.link] = openable
-            if previousLink != openable,
+            if !style.bubble, previousLink != openable,
                 let icon = ChatLinkIcon.match(url: openable)
                     ?? .forHostLink(openable, files: style.files, tasks: style.tasks)
             {
@@ -662,8 +660,8 @@ enum ChatMarkdown {
             result.insert(linkIconPrefix, at: 0)
         }
         if !intent.contains(.code), attributes[.link] == nil, run.imageURL == nil {
-            applyBareURLs(to: result, linkColor: style.linkColor, font: font)
-            ChatMention.apply(to: result, targets: style.mentions)
+            applyBareURLs(to: result, linkColor: style.linkColor, font: font, marks: !style.bubble)
+            ChatMention.apply(to: result, targets: style.mentions, bare: style.bubble)
         }
         return result
     }
@@ -676,26 +674,6 @@ enum ChatMarkdown {
         return min(0, side - CGFloat(width))
     }
 
-    static func plain(_ text: String, style: Style, font: UIFont? = nil) -> NSAttributedString {
-        let resolvedFont = font ?? style.baseFont
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = ChatMetrics.lineSpacing(for: resolvedFont)
-        paragraph.lineBreakMode = .byWordWrapping
-        let attributed = NSMutableAttributedString(
-            string: text,
-            attributes: [
-                .font: resolvedFont,
-                .ctForegroundColor: style.textColor,
-                .foregroundColor: UIColor(cgColor: style.textColor),
-                .paragraphStyle: paragraph,
-            ])
-        // User bubbles sit on an inverted dark fill in both appearances: underline URLs and use bright dark-surface icon tints.
-        applyBareURLs(
-            to: attributed, linkColor: style.textColor, font: resolvedFont, underline: true, darkSurface: true)
-        ChatMention.apply(to: attributed, targets: style.mentions, asWritten: true)
-        return attributed
-    }
-
     /// A Markdown image on another server, as a link to tap (its alt text, else its host); nil for anything else.
     static func remoteImageLink(alt: String, source: String, font: UIFont, linkColor: CGColor) -> NSAttributedString? {
         guard let url = URL(string: source), let scheme = url.scheme?.lowercased(),
@@ -706,6 +684,12 @@ enum ChatMarkdown {
             attributedString: label(alt.isEmpty ? (url.host ?? source) : alt, font: font, color: linkColor))
         text.addAttribute(.link, value: openable, range: NSRange(location: 0, length: text.length))
         return text
+    }
+
+    /// Text as it was typed, in the look of the text around it.
+    static func written(_ text: String, style: Style) -> NSAttributedString {
+        let font = style.baseFont
+        return label(text, font: font, color: style.textColor, lineSpacing: ChatMetrics.lineSpacing(for: font))
     }
 
     /// Plain styled text (labels inside rows: thinking, notices, tool output).

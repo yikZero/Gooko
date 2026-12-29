@@ -1257,9 +1257,13 @@ struct ChatListTests {
         let longLines1 = (1...90).map { "第 \($0) 行：流式输出超长内容分段测试，确保超过单张位图像素上限。" }.joined(separator: "\n\n")
         let longLines2 = longLines1 + "\n\n第 91 行：**新增粗体结尾**，验证不会整块闪白。"
 
-        let shortLayout = ChatTextLayout(ChatMarkdown.plain(shortLines, style: style), maxWidth: 361, palette: palette)
-        let longLayout1 = ChatTextLayout(ChatMarkdown.plain(longLines1, style: style), maxWidth: 361, palette: palette)
-        let longLayout2 = ChatTextLayout(ChatMarkdown.plain(longLines2, style: style), maxWidth: 361, palette: palette)
+        func laidOut(_ text: String) -> ChatTextLayout {
+            let text = ChatMarkdown.label(text, font: style.baseFont, color: style.textColor)
+            return ChatTextLayout(text, maxWidth: 361, palette: palette)
+        }
+        let shortLayout = laidOut(shortLines)
+        let longLayout1 = laidOut(longLines1)
+        let longLayout2 = laidOut(longLines2)
 
         let scale: CGFloat = 3
         #expect(ChatTextRenderer.fitsBitmap(shortLayout, scale: scale))

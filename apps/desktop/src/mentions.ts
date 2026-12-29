@@ -1,7 +1,6 @@
-// `@Name` in message text, where Name is a known assistant's name: shown as a small avatar + name chip. An id is never
+// `@Name` in message text, where Name is a known assistant's name: shown as a link to its conversation, in a reply with its avatar. An id is never
 // written with @: it says nothing about who is meant.
 // Pure (no React, no DOM): the matching rules live here and are mirrored by the iOS `MentionMatcher`.
-import { fenceReader } from "../../../src/shared/markdown-fences.ts";
 import type { AvatarSpec } from "./client.ts";
 
 export interface MentionTarget {
@@ -21,7 +20,7 @@ export interface MentionMatch {
 /** A person's own Gooko is not in the assistant list; it answers to `@` and its name (Gooko until they give it another). */
 export const GOOKO_MENTION: MentionTarget = { id: "main", name: "Gooko", conversationId: "" };
 
-/** Custom element the remark plugin emits; Markdown.tsx renders it as the chip. */
+/** Custom element the remark plugin emits; `MentionChip` draws it. */
 export const MENTION_TAG = "gooko-mention";
 
 /** `@Gooko` opens this person's own Gooko (`homeId`, `main_<user>`). */
@@ -99,47 +98,6 @@ export function findMentions(text: string, targets: readonly MentionTarget[], op
     at = text.indexOf("@", next);
   }
   return out;
-}
-
-// A code span, a Markdown link or image, an autolink, or a bare URL: whatever they hold stays as written.
-const OPAQUE = /(`+)[\s\S]*?\1|!?\[[^\]\n]*\]\([^)\n]*\)|<[^<>\s]+>|https?:\/\/[^\s<>]+/g;
-
-/** Ranges of `source` that are code or links. */
-function opaqueRanges(source: string): [number, number][] {
-  const ranges: [number, number][] = [];
-  const inFence = fenceReader();
-  let offset = 0;
-  // Where the fenced lines being read began; consecutive blocks make one range.
-  let fenceStart: number | undefined;
-  let prose = 0;
-  const flush = (end: number) => {
-    const chunk = source.slice(prose, end);
-    for (const match of chunk.matchAll(OPAQUE)) ranges.push([prose + match.index, prose + match.index + match[0].length]);
-  };
-  for (const line of source.split("\n")) {
-    if (inFence(line)) {
-      if (fenceStart === undefined) {
-        flush(offset);
-        fenceStart = offset;
-      }
-    } else if (fenceStart !== undefined) {
-      ranges.push([fenceStart, offset - 1]);
-      fenceStart = undefined;
-      prose = offset - 1;
-    }
-    offset += line.length + 1;
-  }
-  if (fenceStart !== undefined) ranges.push([fenceStart, source.length]);
-  else flush(source.length);
-  return ranges;
-}
-
-/** Mentions in text shown as written (a user message): code spans, fenced code and links are skipped. */
-export function findMentionsInSource(source: string, targets: readonly MentionTarget[], options: { streaming?: boolean } = {}): MentionMatch[] {
-  const matches = findMentions(source, targets, options);
-  if (matches.length === 0) return matches;
-  const ranges = opaqueRanges(source);
-  return matches.filter((m) => !ranges.some(([start, end]) => m.start < end && m.end > start));
 }
 
 /** `text` cut at its mentions: strings and matches in order. */

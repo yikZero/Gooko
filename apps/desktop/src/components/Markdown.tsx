@@ -18,7 +18,6 @@ import {
 import {
   CodeBlock,
   type DiagramPlugin,
-  defaultRehypePlugins,
   type MathPlugin,
   type PluginConfig,
   Streamdown,
@@ -36,15 +35,15 @@ import { parseGookoUri } from "../../../../src/shared/gooko-uri.ts";
 import { resolveLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import { isLocalTarget } from "../../../../src/shared/local-target.ts";
 import { openFence } from "../../../../src/shared/markdown-fences.ts";
+import { isWebAddress, webPicture } from "../bubbleText.ts";
 import type { GookoClient } from "../client.ts";
 import { codePlugin } from "../codeHighlighter.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
 import { bareGithubPr, prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { closeAutolinkEmphasis, remarkBreakTags, remarkLineBreaks, separateNumberedLists } from "../markdownBreaks.ts";
-import { cjkEmphasisSpacing, cjkPlugin, remarkDefaults, remarkStripCjkSpacing } from "../markdownCjk.ts";
-import { escapeCurrencyDollars } from "../markdownMath.ts";
+import { remarkLineBreaks } from "../markdownBreaks.ts";
+import { cjkPlugin } from "../markdownCjk.ts";
 import { holdStreamingMention, MENTION_TAG, remarkMentions } from "../mentions.ts";
 import { isDarkNow, useIsDark } from "../theme.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
@@ -52,9 +51,10 @@ import { ChatImage } from "./ChatImage.tsx";
 import { ChatVideo } from "./ChatVideo.tsx";
 import { useDiagramSpace } from "./diagramSpace.ts";
 import { InlineMark, inlineMark, LinkBrandIcon, MarkGap } from "./LinkBrandIcon.tsx";
-import { copyEmailWithToast, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
+import { EmailLink, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
 import { MarkdownTable } from "./MarkdownTable.tsx";
 import { MentionChip, useMentions } from "./MentionChip.tsx";
+import { LINKS, prepareMarkdown, REHYPE_PLUGINS, STATIC_REMARK_PLUGINS } from "./markdownPlugins.ts";
 import { TaskLink } from "./TaskLink.tsx";
 
 const BASE_PLUGINS: PluginConfig = {
@@ -162,78 +162,7 @@ function remarkStreamingLocalTargets() {
   };
 }
 
-const STATIC_REMARK_PLUGINS = [...remarkDefaults, remarkBreakTags, remarkStripCjkSpacing];
 const STREAMING_REMARK_PLUGINS = [...STATIC_REMARK_PLUGINS, remarkStreamingLocalTargets];
-
-/** An opening bracket or quote, and the full-width marks, which end in a blank of their own. */
-const NO_GAP_AFTER = /[([{"'“‘/（［【〔《〈「『、，。；：！？]$/;
-
-interface HastNode {
-  type: string;
-  value?: string;
-  tagName?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-}
-
-/** A link right after one of those gets no space before its mark (`MarkGap`). */
-function rehypeTightLinks() {
-  const walk = (node: HastNode) => {
-    node.children?.forEach((child, i, all) => {
-      if (child.tagName === "a" && NO_GAP_AFTER.test(all[i - 1]?.value ?? "")) child.properties = { ...child.properties, dataTight: "" };
-      walk(child);
-    });
-  };
-  return walk;
-}
-
-// Links open in the default browser (Electron hands them over); Streamdown's own confirmation dialog is off.
-const LINKS = { enabled: false } as const;
-
-/** One of Streamdown's own plugins. Without the sanitizer a message's HTML would go into the page as it is, so a missing one is an error. */
-function builtIn(name: "raw" | "sanitize" | "undoubleClobberPrefix" | "harden") {
-  const plugin = defaultRehypePlugins[name];
-  if (!plugin) throw new Error(`Streamdown has no ${name} plugin any more`);
-  return plugin;
-}
-
-// Extend Streamdown's default sanitize schema at module scope instead of passing `allowedTags`:
-// non-empty `allowedTags` disables Streamdown's incremental streaming block-prefix cache (`Qr`).
-// Explicitly allow lowercase `"gooko"` (no trailing colon) in `protocols.href` and `protocols.src`.
-const REHYPE_PLUGINS: NonNullable<StreamdownProps["rehypePlugins"]> = (() => {
-  const sanitizeEntry = builtIn("sanitize");
-  const sanitizeWithGooko = Array.isArray(sanitizeEntry)
-    ? ([
-        sanitizeEntry[0],
-        (() => {
-          const base = sanitizeEntry[1] as {
-            tagNames?: string[];
-            attributes?: Record<string, unknown>;
-            protocols?: { href?: string[]; src?: string[]; [key: string]: unknown };
-            [key: string]: unknown;
-          };
-          const baseHref = base?.protocols?.href ?? ["http", "https", "irc", "ircs", "mailto", "xmpp", "tel", "streamdown"];
-          const baseSrc = base?.protocols?.src ?? ["http", "https", "streamdown"];
-          return {
-            ...base,
-            tagNames: [...(base?.tagNames ?? []), MENTION_TAG],
-            attributes: { ...base?.attributes, [MENTION_TAG]: ["target"] },
-            protocols: {
-              ...base?.protocols,
-              href: baseHref.includes("gooko") ? baseHref : [...baseHref, "gooko"],
-              src: baseSrc.includes("gooko") ? baseSrc : [...baseSrc, "gooko"],
-            },
-          };
-        })(),
-      ] as typeof sanitizeEntry)
-    : sanitizeEntry;
-  return [builtIn("raw"), sanitizeWithGooko, builtIn("undoubleClobberPrefix"), builtIn("harden"), rehypeTightLinks];
-})();
-
-/** The text rewrites run before Streamdown parses a reply (each one leaves fenced code as written). */
-function prepareMarkdown(text: string): string {
-  return escapeCurrencyDollars(cjkEmphasisSpacing(closeAutolinkEmphasis(separateNumberedLists(text))));
-}
 
 /** Tracks fenced-code state across completed lines so streaming preprocessing runs in O(tail) instead of O(N). */
 interface PrepCache {
@@ -352,20 +281,12 @@ function MarkdownImg({ src, alt }: { src?: string; alt?: string }) {
   }
   // A picture on another server is never loaded (the page's CSP refuses it too): its address could carry what a web
   // page told the assistant to leak, and the request tells that server who is reading. It shows as a link.
-  if (/^(?:https?:)?\/\//i.test(raw)) {
-    const href = raw.startsWith("//") ? `https:${raw}` : raw;
-    return <MarkdownLink href={href}>{alt || hostOf(href)}</MarkdownLink>;
+  if (isWebAddress(raw)) {
+    const picture = webPicture(raw, alt);
+    return <MarkdownLink href={picture.href}>{picture.words}</MarkdownLink>;
   }
   // Unresolved local/relative targets are rendered as plain text (never 404 or leak local paths).
   return alt ? <span>{alt}</span> : null;
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...rest }: { href?: string; children?: ReactNode; "data-tight"?: string }) {
@@ -410,20 +331,13 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
   const email = mailtoAddress(rawHref);
   if (email) {
     return (
-      <a
-        href={rawHref}
-        {...rest}
-        onClick={(event) => {
-          event.preventDefault();
-          copyEmailWithToast(email, env.t);
-        }}
-      >
+      <EmailLink href={rawHref} address={email} {...rest}>
         {linkChildren}
-      </a>
+      </EmailLink>
     );
   }
   // Unrewritten local/relative links stay plain text (server only rewrites verified paths to `gooko://`).
-  if (!rawHref || (!/^(?:https?:)?\/\//i.test(rawHref) && !rawHref.startsWith("#"))) {
+  if (!rawHref || (!isWebAddress(rawHref) && !rawHref.startsWith("#"))) {
     return <span>{linkChildren}</span>;
   }
   const pr = bareGithubPr(href, childText(linkChildren));
@@ -486,7 +400,7 @@ function MarkdownMention({ target, children: written }: { target?: string; child
 }
 
 /** A to-do's box in a list: it says how the item stands, as the item's text is beside it and not its label. */
-function MarkdownCheckbox({ node: _node, ...props }: ComponentPropsWithoutRef<"input"> & { node?: unknown }) {
+export function MarkdownCheckbox({ node: _node, ...props }: ComponentPropsWithoutRef<"input"> & { node?: unknown }) {
   const t = useT();
   return <input {...props} aria-label={t(props.checked ? "chat.todoDone" : "chat.todoOpen")} />;
 }

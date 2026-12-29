@@ -83,8 +83,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         font: UIFont,
         url: URL,
         color: CGColor,
-        paragraphStyle: NSParagraphStyle? = nil,
-        darkSurface: Bool = false
+        paragraphStyle: NSParagraphStyle? = nil
     ) -> NSAttributedString {
         let span = icon.span
         let width = icon.glyphSize(for: font) * (span.upperBound - span.lowerBound) / 24
@@ -112,9 +111,6 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         ]
         if let delegate = CTRunDelegateCreate(&callbacks, refCon) {
             iconAttrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = delegate
-        }
-        if darkSurface {
-            iconAttrs[.gookoDarkSurface] = true
         }
         if let paragraphStyle {
             iconAttrs[.paragraphStyle] = paragraphStyle

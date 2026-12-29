@@ -187,21 +187,22 @@ struct ChatSelectableTextTests {
         #expect(ChatSelectableText.all(in: layout(.thinking(label: "Thinking"))).isEmpty)
     }
 
-    @Test("The person's own words: a line as they typed it, asterisks, links and blank lines included")
+    @Test("The person's own words are selected as they read in the bubble, code and what follows it included")
     func ownMessage() throws {
-        let written = "先看 **这个**\n\n- https://example.com/a/b?c=1\n@gooko 再说 🙂"
+        let written = "先看 **这个**\n\n- https://example.com/a/b?c=1\n\n```\nlet a = 1\n  b\n```\n@gooko 再说 🙂"
         let main = MentionTarget(id: "main", name: "Gooko", conversationId: "main_u1")
         let text = try message(
             layout(.user(text: written, files: [], answers: []), mentions: [main]))
-        #expect(try pressed("先看", in: text) == "先看 **这个**")
+        #expect(try pressed("先看", in: text) == "先看 这个")
         #expect(try pressed("再说", in: text) == "@Gooko 再说 🙂")
         let all = text.text(in: NSRange(location: 0, length: text.length))
-        #expect(all == written.replacingOccurrences(of: "@gooko", with: "@Gooko"))
-        // The blank line means the nearest line with words.
+        #expect(
+            all == "先看 这个\n\n• https://example.com/a/b?c=1\n\nlet a = 1\n  b\n\n@Gooko 再说 🙂")
+        // The space between two paragraphs means the nearest line with words.
         let first = try place("先看", in: text)
-        let third = try place("- ", in: text)
+        let third = try place("example.com", in: text)
         let blank = text.block(at: CGPoint(x: first.x, y: (first.y + third.y) / 2)).map(text.text)
-        #expect(blank == "先看 **这个**" || blank == "- https://example.com/a/b?c=1")
+        #expect(blank == "先看 这个" || blank == "https://example.com/a/b?c=1")
     }
 
     @Test("A selection across paragraphs, list items, code and a table is copied as it reads")

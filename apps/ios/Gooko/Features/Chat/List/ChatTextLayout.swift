@@ -10,18 +10,14 @@ extension NSAttributedString.Key {
     static let gookoQuote = NSAttributedString.Key("GookoQuote")
     /// Struck-through text (Core Text has no strikethrough; drawn by `ChatTextLayout`).
     static let gookoStrike = NSAttributedString.Key("GookoStrike")
-    /// Underlined text (used for links on inverted user bubbles where blue lacks contrast).
-    static let gookoUnderline = NSAttributedString.Key("GookoUnderline")
     /// Inline brand/file icon drawn before a link via Core Text (`value: ChatLinkIcon`).
     static let gookoLinkIcon = NSAttributedString.Key("GookoLinkIcon")
     /// A list's paragraph (value: nesting depth, Int), and the bullet or number it starts with (value: `true`): what a
     /// selection leaves out and how its text is copied (`ChatPlainText`).
     static let gookoList = NSAttributedString.Key("GookoList")
     static let gookoListMarker = NSAttributedString.Key("GookoListMarker")
-    /// Marks a run sitting on an inverted dark surface (e.g. user bubbles) so brand icons pick dark-surface contrast.
     /// The avatar of a mentioned assistant, drawn in front of its name (`value: ChatMentionAvatar`).
     static let gookoMention = NSAttributedString.Key("GookoMention")
-    static let gookoDarkSurface = NSAttributedString.Key("GookoDarkSurface")
 }
 
 /// Something drawn into a bitmap off the main thread (text, tables).
@@ -50,7 +46,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         case label
         /// Rendered Markdown: copied as it reads.
         case prose
-        /// Shown as it was written (the person's own words, code): copied character for character.
+        /// Shown as it was written (code, a raw error): copied character for character.
         case asWritten
     }
 
@@ -67,10 +63,11 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     private let pills: [CGRect]
     private let quoteBars: [CGRect]
     private let strikes: [(CGRect, CGColor)]
-    private let underlines: [(CGRect, CGColor)]
     private let linkIcons: [(CGRect, ChatLinkIcon, CGColor)]
     private let mentionAvatars: [(CGRect, ChatMentionAvatar, Bool)]
     private let links: [Link]
+    /// What a link is lit up in while it is pressed.
+    let linkColor: CGColor?
     private let pillFill: CGColor?
     private let pillStroke: CGColor?
     private let quoteColor: CGColor?
@@ -109,10 +106,10 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         self.pills = []
         self.quoteBars = []
         self.strikes = []
-        self.underlines = []
         self.linkIcons = []
         self.mentionAvatars = []
         self.links = []
+        self.linkColor = nil
         self.pillFill = nil
         self.pillStroke = nil
         self.quoteColor = nil
@@ -170,7 +167,6 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         // Decorations: walk runs once and record rects in layout coordinates.
         var pills: [CGRect] = []
         var strikes: [(CGRect, CGColor)] = []
-        var underlines: [(CGRect, CGColor)] = []
         var linkIcons: [(CGRect, ChatLinkIcon, CGColor)] = []
         var mentionAvatars: [(CGRect, ChatMentionAvatar, Bool)] = []
         var links: [Link] = []
@@ -243,13 +239,6 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                     strikes.append(
                         (CGRect(x: rect.minX, y: origin.y - ascent * 0.32, width: rect.width, height: 1), color))
                 }
-                if attrs[.gookoUnderline] != nil {
-                    let value = attrs[.ctForegroundColor] as CFTypeRef?
-                    let color =
-                        value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.label
-                        ?? CGColor(gray: 0, alpha: 1)
-                    underlines.append((CGRect(x: rect.minX, y: origin.y + 1.5, width: rect.width, height: 1), color))
-                }
                 if let icon = attrs[.gookoLinkIcon] as? ChatLinkIcon {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
                     // Where the mark's own room starts: the caret position (`x`) is before the gap of the character
@@ -262,8 +251,8 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                     let fallback =
                         value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.link
                         ?? CGColor(gray: 0, alpha: 1)
-                    let onDark = (palette?.isDark ?? false) || (attrs[.gookoDarkSurface] != nil)
-                    linkIcons.append((iconRect, icon, icon.color(isDark: onDark, fallback: fallback)))
+                    linkIcons.append(
+                        (iconRect, icon, icon.color(isDark: palette?.isDark ?? false, fallback: fallback)))
                 }
                 if let avatar = attrs[.gookoMention] as? ChatMentionAvatar {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
@@ -275,7 +264,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         }
         self.pills = pills
         self.strikes = strikes
-        self.underlines = underlines
+        self.linkColor = palette?.link
         self.linkIcons = linkIcons
         self.mentionAvatars = mentionAvatars
         self.links = links
@@ -378,10 +367,6 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
             avatar.draw(in: ctx, rect: rect, isDark: isDark)
         }
         for (rect, color) in strikes {
-            ctx.setFillColor(color)
-            ctx.fill(rect)
-        }
-        for (rect, color) in underlines {
             ctx.setFillColor(color)
             ctx.fill(rect)
         }
@@ -739,8 +724,8 @@ final class ChatTextView: ChatBitmapView {
                 path.addPath(rounded)
             }
         }
-        linkHighlightLayer.fillColor =
-            Palette.link.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
+        let color = textLayout?.linkColor.map(UIColor.init(cgColor:)) ?? Palette.link
+        linkHighlightLayer.fillColor = color.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
         linkHighlightLayer.path = path
         CATransaction.begin()
         CATransaction.setDisableActions(true)

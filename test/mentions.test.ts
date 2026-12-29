@@ -1,7 +1,7 @@
 // `@Name` chips (apps/desktop/src/mentions.ts): which text is a mention of a known assistant.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMentions, findMentionsInSource, holdStreamingMention, mentionTargets, remarkMentions, splitMentions } from "../apps/desktop/src/mentions.ts";
+import { findMentions, holdStreamingMention, mentionTargets, remarkMentions, splitMentions } from "../apps/desktop/src/mentions.ts";
 
 const targets = mentionTargets(
   [
@@ -57,26 +57,6 @@ test("the streaming tail waits for the name to end", () => {
   assert.deepEqual(found(holdStreamingMention("交给 @Star", targets)), []);
   assert.equal(holdStreamingMention("交给 @Star。", targets), "交给 @Star。");
   assert.equal(holdStreamingMention("交给 @Sta", targets), "交给 @Sta");
-});
-
-test("text shown as written skips code and links", () => {
-  const source = [
-    "@Gooko 看 `@Biscuit` 和 ``a ` @Star``",
-    "[@Starlight](https://example.com/@gooko) https://example.com/@Biscuit <https://x.dev/@Star>",
-    "```sh",
-    "echo @Gooko",
-    "```",
-    "~~~",
-    "@Biscuit",
-    "~~~",
-    "完了 @Biscuit",
-    "```",
-    "@Star",
-  ].join("\n");
-  assert.deepEqual(
-    findMentionsInSource(source, targets).map((m) => source.slice(m.start, m.end)),
-    ["@Gooko", "@Biscuit"],
-  );
 });
 
 test("splitting keeps every character", () => {

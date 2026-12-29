@@ -1,0 +1,77 @@
+[
+  {
+    "why": "a tag in a line",
+    "text": "把 <Button size=\"sm\"> 换成 <Link>，**别动** </div>",
+    "shown": "把 <Button size=\"sm\"> 换成 <Link>，别动 </div>"
+  },
+  {
+    "why": "Markdown right after a tag",
+    "text": "<div>\n**bold** and `code`\n</div>",
+    "shown": "<div> bold and code </div>"
+  },
+  {
+    "why": "a comment and a break",
+    "text": "<!-- todo --> one<br>two",
+    "shown": "<!-- todo --> one<br>two"
+  },
+  {
+    "why": "a tag in code has no mark added",
+    "text": "`<a>` and ``b ` <c>``\n\n```html\n<p>x</p>\n```",
+    "shown": "<a> and b ` <c> <p>x</p>"
+  },
+  {
+    "why": "a name in double underscores",
+    "text": "改 __init__.py 和 (__main__)，`__all__` __两个 词__ https://example.com/__a__",
+    "shown": "改 __init__.py 和 (__main__)，__all__ 两个 词 https://example.com/__a__"
+  },
+  {
+    "why": "an address in angle brackets is a link",
+    "text": "<https://example.com/a> <alice@example.com>",
+    "shown": "https://example.com/a alice@example.com"
+  },
+  {
+    "why": "a bracket already escaped, and one that opens nothing",
+    "text": "\\<b> 1 < 2 <3",
+    "shown": "<b> 1 < 2 <3"
+  },
+  {
+    "why": "a line that would define a link",
+    "text": "[1]: https://example.com\n[later]: read this",
+    "shown": "[1]: https://example.com [later]: read this"
+  },
+  {
+    "why": "a line that would define a footnote",
+    "text": "[^1]: see below",
+    "shown": "[^1]: see below"
+  },
+  {
+    "why": "money is not a formula",
+    "text": "$5 to $10, $$x$$",
+    "shown": "$5 to $10, $$x$$"
+  },
+  {
+    "why": "a picture on this computer is its description",
+    "text": "![shot](./a.png) ![](b.png)",
+    "shown": "shot b.png"
+  },
+  {
+    "why": "only a number",
+    "text": "1.",
+    "shown": "1."
+  },
+  {
+    "why": "only a mark",
+    "text": "#",
+    "shown": "#"
+  },
+  {
+    "why": "only a rule",
+    "text": "---",
+    "shown": "---"
+  },
+  {
+    "why": "only a quote mark",
+    "text": ">",
+    "shown": ">"
+  }
+]

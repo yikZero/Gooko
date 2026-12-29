@@ -93,7 +93,7 @@ function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, qu
       {files && files.length > 0 && <UserAttachments client={client} files={files} />}
       {said.map((words, index) => (
         <div key={index} {...stylex.props(styles.msgUserRow)}>
-          <CollapsibleUserBubble text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
+          <CollapsibleUserBubble client={client} text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
         </div>
       ))}
       {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={text} seq={entry.seq} />}
@@ -206,7 +206,13 @@ function UserMessage({
       ) : (
         canCopy && (
           <div {...stylex.props(styles.msgUserRow)}>
-            <CollapsibleUserBubble text={userText} fromAssistant={Boolean(sender)} highlighted={highlighted} stateKey={itemId ? `user:${itemId}` : undefined} />
+            <CollapsibleUserBubble
+              client={client}
+              text={userText}
+              fromAssistant={Boolean(sender)}
+              highlighted={highlighted}
+              stateKey={itemId ? `user:${itemId}` : undefined}
+            />
           </div>
         )
       )}
