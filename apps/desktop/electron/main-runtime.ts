@@ -70,7 +70,6 @@ export type MainElectron = Pick<
   | "Menu"
   | "nativeImage"
   | "nativeTheme"
-  | "net"
   | "Notification"
   | "powerMonitor"
   | "protocol"
@@ -102,7 +101,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     Menu,
     nativeImage,
     nativeTheme,
-    net,
     Notification,
     powerMonitor,
     protocol,
