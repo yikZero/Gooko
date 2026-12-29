@@ -665,7 +665,7 @@ struct ChatScrollLabTests {
         await lab.pass(800)
         lab.setBottomInset(390)
         await lab.pass(400)
-        await lab.scroll(by: -700)
+        await lab.scroll(by: -500)
         lab.record()
         lab.send(fixture.next, keyboardWasUp: true)
         await lab.pass(1000)
@@ -828,23 +828,27 @@ struct ChatScrollLabTests {
     }
 
     @Test(
-        "The scroll-to-bottom button glides from less than a screen up, and is there with the next frame from further",
-        arguments: [CGFloat(-300), -4000])
-    func bottomButton(by up: CGFloat) async throws {
-        let lab = try ChatLab("bottom-button-\(up)", history: fixture.history)
+        "The scroll-to-bottom button glides from less up than what shows of the list, and is there at once from further",
+        arguments: [
+            (up: CGFloat(300), covered: CGFloat(90), glides: true), (600, 90, true),
+            // The same way with the keyboard up: nothing on screen would still be there after it.
+            (600, 390, false), (4000, 90, false),
+        ])
+    func bottomButton(up: CGFloat, covered: CGFloat, glides: Bool) async throws {
+        let lab = try ChatLab("bottom-button-\(up)-\(covered)", history: fixture.history)
         defer { lab.close() }
+        lab.setBottomInset(covered)
         await lab.pass(800)
-        await lab.scroll(by: up)
+        await lab.scroll(by: -up)
         lab.record()
         lab.controller.scrollToBottom()
         await lab.pass(1000)
         lab.stopRecording()
-        let far = up < -lab.cv.bounds.height
-        let onTheWay = lab.frames.filter { $0.dist > ChatLab.pixel && $0.dist < -up - ChatLab.pixel }
-        #expect(onTheWay.isEmpty == far, "\(onTheWay.count) frames on the way")
+        let onTheWay = lab.frames.filter { $0.dist > ChatLab.pixel && $0.dist < up - ChatLab.pixel }
+        #expect(onTheWay.isEmpty != glides, "\(onTheWay.count) frames on the way")
         #expect(abs(lab.dist) <= ChatLab.pixel)
         lab.expectCleanFrames("bottom button")
-        lab.expectOneWayDown("bottom button", far: far)
+        lab.expectOneWayDown("bottom button", far: !glides)
     }
 
     @Test("Scrolled up during the reply, then the scroll-to-bottom button: back down, following again")
@@ -1022,7 +1026,7 @@ struct ChatScrollLabTests {
         await lab.pass(800)
         let target = try #require(lab.controller.rows.last { if case .user = $0.kind { true } else { false } }?.id)
         let frame = try #require(lab.rowFrame(target))
-        await lab.scroll(toTop: frame.minY - 1000)
+        await lab.scroll(toTop: frame.minY - 800)
         lab.record()
         lab.controller.jumpToRow(id: target)
         lab.clock.advance()
@@ -1084,7 +1088,7 @@ struct ChatScrollLabTests {
         let lab = try ChatLab("toggle-gliding", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
-        await lab.scroll(by: -700)
+        await lab.scroll(by: -500)
         lab.controller.scrollToBottom()
         await lab.pass(60)
         #expect(lab.controller.scroll.isGliding)

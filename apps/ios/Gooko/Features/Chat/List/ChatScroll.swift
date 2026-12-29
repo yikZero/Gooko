@@ -49,8 +49,6 @@ struct ChatGlideSpring {
 /// its own).
 @MainActor
 final class ChatScroll {
-    /// From further than one screen away nothing in between can be read: the list is there at once.
-    private static let maxScreens: CGFloat = 1
     /// What arrives this long after a glide began still glides in with it; then it is a reply streaming, followed as ever.
     private static let joins: CFTimeInterval = 0.9
     /// Tight, so a light drag up at once stops the list from following.
@@ -104,6 +102,11 @@ final class ChatScroll {
     /// New content at the bottom glides in with a glide that only just began.
     var takesAlong: Bool { flight.map { clock.now - $0.began < Self.joins } ?? false }
 
+    /// What shows of the list between the bars and the composer or the keyboard.
+    private var visibleHeight: CGFloat {
+        list.bounds.height - list.contentInset.top - list.contentInset.bottom
+    }
+
     /// The end of the list with `content` in it.
     func maxY(content: CGFloat) -> CGFloat {
         max(minY, content + list.contentInset.bottom - list.bounds.height)
@@ -125,7 +128,8 @@ final class ChatScroll {
         if UIAccessibility.isReduceMotionEnabled || list.window == nil {
             stop()
         } else {
-            fly(to: y, from: list.contentOffset.y, row: row)
+            // From further than what shows, nothing on screen now would still be there: no way to see.
+            fly(to: y, from: list.contentOffset.y, row: row, within: visibleHeight)
         }
         guard let left = flight?.left else {
             list.contentOffset.y = y
@@ -247,10 +251,12 @@ final class ChatScroll {
 
     // MARK: The glide
 
-    /// The list belongs at `place`, and its picture glides there from `shown`. One that runs goes on at its speed.
-    private func fly(to place: CGFloat, from shown: CGFloat, row: String?) {
+    /// The list belongs at `place`, and its picture glides there from `shown`. One that runs goes on at its speed. From
+    /// further than `reach` (the list's height: what arrives at the end, a long message too, comes in from below) it is
+    /// there at once.
+    private func fly(to place: CGFloat, from shown: CGFloat, row: String?, within reach: CGFloat? = nil) {
         var left = place - shown
-        let isFar = abs(left) > list.bounds.height * Self.maxScreens
+        let isFar = abs(left) > reach ?? list.bounds.height
         // Nothing is left to glide: it arrives with the next frame.
         if isFar { left = 0 }
         if let before = flight?.left {
