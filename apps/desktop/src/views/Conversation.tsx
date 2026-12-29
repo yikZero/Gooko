@@ -68,6 +68,7 @@ import {
   placeOnOpening,
   RememberScrollPosition,
   ROW_ID_ATTR,
+  rememberScrollPosition,
   rowSelector,
   viewportAnchorShift,
 } from "./conversation/scrollMemory.ts";
@@ -602,7 +603,7 @@ export function Conversation({
     },
     [scroll],
   );
-  const reader = useReaderScroll(scrollEl);
+  const reader = useReaderScroll(scrollEl, scroll.takeOver);
   // Keep pinned to bottom when container or live tail resizes, and update jump-to-bottom visibility
   // when streaming grows below the viewport while unpinned in the 80–140px threshold band.
   useEffect(() => {
@@ -679,6 +680,8 @@ export function Conversation({
     if (scroll.place === "jumping") {
       if (pendingJumpKey) handledJumpRef.current = pendingJumpKey;
       client.dropHistoryAround(id);
+      // Nor is the place they once left it at gone back to, which only waited for the jump.
+      if (restoredIdRef.current !== id) rememberScrollPosition(id, { pinned: true });
       scroll.tell({ type: "staysHere" });
     }
     if (view.anchorHasNewer) {
@@ -1158,8 +1161,10 @@ export function Conversation({
     <div {...stylex.props(styles.chatStage)}>
       <div {...stylex.props(styles.messages)} ref={setBoxRef} onScroll={handleScroll} onClickCapture={handleToggleClick} data-chat-scroll="">
         {!view.loaded && serverOff ? (
-          <div {...stylex.props(styles.chatEmptyState)}>
-            <EmptyState bare tall icon={IconBubble2} title={t("chat.paused")} />
+          <div {...stylex.props(styles.messagesContent)}>
+            <div {...stylex.props(styles.chatEmptyState)}>
+              <EmptyState bare tall icon={IconBubble2} title={t("chat.paused")} />
+            </div>
           </div>
         ) : !view.loaded ? (
           <Loading label={t("chat.loading")} xstyle={styles.chatLoading}>

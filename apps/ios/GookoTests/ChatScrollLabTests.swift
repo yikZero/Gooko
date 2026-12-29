@@ -567,6 +567,12 @@ extension ChatLab {
         #expect(leap <= cv.bounds.height / 4, "\(what): leaps by \(leap)pt in a frame", sourceLocation: sourceLocation)
     }
 
+    /// Never blank below the last row, also when steps fold on the way down.
+    func expectNeverPastEnd(_ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        let past = -(frames.map(\.dist).min() ?? 0)
+        #expect(past <= Self.pixel, "\(what): shows \(past)pt past the end", sourceLocation: sourceLocation)
+    }
+
     /// At the bottom on every recorded frame that is not part of a glide.
     func expectFollowed(
         _ what: String, limit: CGFloat = ChatLab.pixel, sourceLocation: SourceLocation = #_sourceLocation
@@ -631,6 +637,7 @@ struct ChatScrollLabTests {
         lab.stopRecording()
         lab.shot("settled")
         lab.expectFollowed("follow")
+        lab.expectNeverPastEnd("follow")
         lab.expectCleanFrames("follow")
         #expect(abs(lab.dist) <= ChatLab.pixel)
     }
@@ -1029,6 +1036,7 @@ struct ChatScrollLabTests {
         lab.stopRecording()
         #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
         lab.expectOneWayDown("reply while gliding")
+        lab.expectNeverPastEnd("reply while gliding")
         lab.expectCleanFrames("reply while gliding")
     }
 

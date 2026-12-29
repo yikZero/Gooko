@@ -329,7 +329,8 @@ public final class ConversationViewModel {
             let items = MessageParser.buildDisplayItems(from: entries, precomputedToolResults: results)
             return (items, results)
         }.value
-        guard anchorGeneration == anchorGen else { return }
+        // Given up meanwhile (a message sent).
+        guard !Task.isCancelled, anchorGeneration == anchorGen else { return }
         mutationGeneration &+= 1
         snapshotGeneration &+= 1
         pendingDraftFlush?.cancel()

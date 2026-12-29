@@ -738,6 +738,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       flushSync(() => setJump({ seq: target.seq, nonce: 1 }));
       return target.id;
     },
+    jumpToEnd: () => flushSync(() => setJump({ seq: LAB.history.at(-1)!.seq, nonce: 1 })),
     readerScroll,
     sleep,
     box,

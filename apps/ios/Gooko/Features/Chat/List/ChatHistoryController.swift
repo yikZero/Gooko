@@ -651,6 +651,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // Where the rows show that it goes on from.
         if glides { scroll.endAnimations() }
         let shown = glides && !rows.isEmpty ? snapshot(.hold(nil), asShown: true) : nil
+        let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5
         committing = true
         defer { committing = false }
 
@@ -669,7 +670,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
 
         let target = self.target(for: anchor)
-        let from = shown.flatMap { self.target(for: $0, pastEnd: true) }
+        // An end that comes closer (steps folding) is where the list is then. Only the keyboard going down leaves it past
+        // the end for a moment.
+        let from = shown.flatMap { self.target(for: $0, pastEnd: isPastEnd) }
         if reload {
             fullReloadCount += 1
             scroll.change(to: target, from: from, atBottom: anchor.isBottom, reload: true) {
@@ -838,8 +841,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             if !viewModel.anchorHasNewer { goesToLatest = true }
             return
         }
-        if reader.toBottom() { scheduleUpdate() }
+        // On its way before what was put off goes in: that would put it there at once.
+        scroll.endAnimations()
+        let flush = reader.toBottom()
         scroll.toBottom()
+        if flush { scheduleUpdate() }
         reportEdges()
     }
 
@@ -1003,6 +1009,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     func scrollViewDidEndScrollingAnimation(_: UIScrollView) {
         scrollEnded()
+    }
+
+    func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
+        // UIKit moves it now, and what arrives on the way does not take it back down.
+        scroll.stop()
+        reader.scrolled(nearBottom: scroll.maxY <= scroll.minY + 1)
+        return true
     }
 
     func scrollViewDidScrollToTop(_: UIScrollView) {

@@ -14,6 +14,8 @@ interface Lab {
   readonly replay: () => Promise<readonly { readonly dist: number }[]>;
   /** Jumps to a message less than a view away, and says which. */
   readonly jump: () => string;
+  /** Jumps to the last message, which is at the very end. */
+  readonly jumpToEnd: () => void;
   readonly readerScroll: (dy: number, speed?: number) => Promise<void>;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly box: () => HTMLElement;
@@ -109,6 +111,34 @@ export function glidingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       const was = lab.firstVisible();
       await sleep(900);
       atMost("what they see stays", lab.driftOf(was), limits.hold);
+    },
+
+    /** An up key as the message sent has almost come in: they left the bottom, and the reply does not take them back. */
+    async keyAsItLands() {
+      await lab.open();
+      const row = lab.rows().at(-1);
+      const from = topOf(row)!;
+      void lab.send();
+      // Until it is on its way, and not yet there.
+      while (Math.abs(topOf(row)! - from) < 45) await frame();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+      await frame();
+      atLeast("stopped on the way", lab.dist(), 2);
+      atMost("just above the bottom", lab.dist(), 80);
+      const was = lab.firstVisible();
+      await lab.replay();
+      atMost("what they see stays", lab.driftOf(was), limits.hold);
+    },
+
+    /** Jumped to the last message, at the very end: from there the reply is followed. */
+    async jumpToTheEnd() {
+      await lab.open();
+      await lab.readerScroll(-300);
+      lab.jumpToEnd();
+      await sleep(1200);
+      atMost("at the bottom", lab.dist(), limits.bottom);
+      const log = await lab.replay();
+      atMost("follows the reply", Math.max(...log.map((s) => s.dist)), limits.bottom);
     },
 
     /** The reader scrolls up on the way down: it stops where they see it, and the reply does not take them along. */

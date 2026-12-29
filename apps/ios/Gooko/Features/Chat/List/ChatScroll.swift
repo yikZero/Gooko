@@ -129,18 +129,19 @@ final class ChatScroll {
         before?()
         if UIAccessibility.isReduceMotionEnabled || list.window == nil {
             stop()
+        } else {
+            fly(to: y, from: list.contentOffset.y, row: row)
+        }
+        guard let left = flight?.left else {
             list.contentOffset.y = y
+            // The row it went to is there for `ended`.
+            list.layoutIfNeeded()
             onArrived()
             ended?()
             return
         }
-        fly(to: y, from: list.contentOffset.y, row: row)
         flight?.ended = ended
-        list.contentOffset.y = y - (flight?.left ?? 0)
-        if flight == nil {
-            onArrived()
-            ended?()
-        }
+        list.contentOffset.y = y - left
     }
 
     /// The reader's finger moves it (a text selection dragged past the edge).

@@ -10,9 +10,9 @@ function isEditable(target: EventTarget | null): boolean {
  * Tracks the reader scrolling up on the message scroller: wheel up, scroll keys outside text fields, or a drag with the
  * primary button (scrollbar, text selection). Returns whether the current scroll is theirs: rows growing and the
  * browser's scroll anchoring also move the element, and those must not take the conversation off the bottom.
- * `forget`: they asked for the bottom since.
+ * `forget`: they asked for the bottom since. `keyedUp`: they pressed a key that scrolls up.
  */
-export function useReaderScroll(scrollEl: HTMLElement | null): { readonly isReaders: () => boolean; readonly forget: () => void } {
+export function useReaderScroll(scrollEl: HTMLElement | null, keyedUp: () => void): { readonly isReaders: () => boolean; readonly forget: () => void } {
   const lastUpAt = useRef(Number.NEGATIVE_INFINITY);
   const dragging = useRef(false);
   useEffect(() => {
@@ -25,7 +25,10 @@ export function useReaderScroll(scrollEl: HTMLElement | null): { readonly isRead
     };
     const key = (e: KeyboardEvent) => {
       if (isEditable(e.target)) return;
-      if (UP_KEYS.has(e.key) || (e.key === " " && e.shiftKey)) markUp();
+      if (!UP_KEYS.has(e.key) && !(e.key === " " && e.shiftKey)) return;
+      markUp();
+      // Not one that a menu or a list took for itself.
+      if (!e.defaultPrevented) keyedUp();
     };
     const down = (e: PointerEvent) => {
       if (e.button === 0) dragging.current = true;
@@ -53,7 +56,7 @@ export function useReaderScroll(scrollEl: HTMLElement | null): { readonly isRead
       window.removeEventListener("pointermove", move);
       window.removeEventListener("blur", up);
     };
-  }, [scrollEl]);
+  }, [scrollEl, keyedUp]);
   const isReaders = useCallback(() => dragging.current || performance.now() - lastUpAt.current < 300, []);
   const forget = useCallback(() => {
     lastUpAt.current = Number.NEGATIVE_INFINITY;

@@ -65,8 +65,8 @@ export class ChatScroll {
   attach(box: HTMLElement | null): void {
     this.arrive();
     for (const type of ["wheel", "pointerdown", "touchstart"]) {
-      this.#box?.removeEventListener(type, this.#takeOver);
-      box?.addEventListener(type, this.#takeOver, { passive: true });
+      this.#box?.removeEventListener(type, this.#touched);
+      box?.addEventListener(type, this.#touched, { passive: true });
     }
     if (box) byElement.set(box, this);
     this.#box = box;
@@ -87,12 +87,12 @@ export class ChatScroll {
   scrolled(byReader: boolean): void {
     const box = this.#box;
     if (!box) return;
-    if (this.#flight) {
-      // The browser holds a row as something above it grew: `#moveTo` makes up for that.
-      if (!byReader) return;
-      this.#stay();
-    }
     const moved = box.scrollTop - this.#seen;
+    if (this.#flight) {
+      // Else it was this, or the browser holding a row as something above it grew: `#moveTo` makes up for that.
+      if (byReader && moved < 0) this.takeOver();
+      return;
+    }
     this.#seen = box.scrollTop;
     this.tell({ type: "scrolled", byReader, moved, dist: this.dist });
   }
@@ -137,6 +137,7 @@ export class ChatScroll {
 
   /** Opened at the bottom. */
   openAtBottom(): void {
+    this.arrive();
     this.tell({ type: "toBottom" });
     this.#moveTo(this.#end(), false);
   }
@@ -180,16 +181,21 @@ export class ChatScroll {
     animation.cancel();
   }
 
-  /** The reader takes the list in hand: it is where they see it. */
-  readonly #takeOver = (event: Event): void => {
+  /** The reader takes the list in hand on its way: it is where they see it. */
+  readonly takeOver = (): void => {
+    if (!this.#flight) return;
+    this.#stay();
+    this.tell({ type: "tookOver", dist: this.dist });
+  };
+
+  readonly #touched = (event: Event): void => {
     const flight = this.#flight;
     if (!this.#box || !flight) {
       if (event.type !== "pointerdown") this.#asked = undefined;
       return;
     }
     if (event.type === "pointerdown" && Math.abs(glideAt(flight.glide, elapsed(flight.animation)).off) < COMING_TO_REST) return;
-    this.#stay();
-    this.tell({ type: "tookOver", dist: this.dist });
+    this.takeOver();
   };
 
   /** A glide ends where it shows. */
@@ -288,6 +294,8 @@ export class ChatScroll {
     animation.onfinish = () => {
       const ended = this.#ended;
       this.#land();
+      // Nothing scrolls anymore to say so: a message at the very end was gone to, and it is followed from there.
+      this.scrolled(false);
       ended?.(false);
     };
   }

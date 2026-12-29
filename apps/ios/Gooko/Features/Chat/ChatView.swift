@@ -652,7 +652,13 @@ public struct ChatView: View {
                 if let seq = appState.openChat(
                     conversationId, at: initialJumpSeq, isBack: hasOpened, wasInOlderPart: wasInOlderPart)
                 {
-                    await jumpToSeq(seq)
+                    goTo(seq: seq)
+                    let jump = historyJumpTask
+                    await withTaskCancellationHandler {
+                        await jump?.value
+                    } onCancel: {
+                        jump?.cancel()
+                    }
                 }
                 if !Task.isCancelled { hasOpened = true }
                 defer {
