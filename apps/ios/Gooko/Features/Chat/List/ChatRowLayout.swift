@@ -381,31 +381,6 @@ final class ChatTableNode: ChatDrawable, @unchecked Sendable {
         self.size = CGSize(width: columnWidths.reduce(0, +), height: rowHeights.reduce(0, +))
     }
 
-    /// Columns as wide as their longest cell, up to a limit; the last takes what is left of `available`.
-    static func laidOut(_ rows: [[NSAttributedString]], available: CGFloat, palette: ChatPalette) -> ChatTableNode {
-        let columns = rows.map(\.count).max() ?? 0
-        let pad = cellPadding
-        var layouts: [[ChatTextLayout]] = []
-        var widths = [CGFloat](repeating: 0, count: columns)
-        for row in rows {
-            var line: [ChatTextLayout] = []
-            for column in 0..<columns {
-                let cell = column < row.count ? row[column] : NSAttributedString(string: "")
-                let layout = ChatTextLayout(cell, maxWidth: 220, palette: palette, role: .prose)
-                line.append(layout)
-                widths[column] = max(widths[column], layout.size.width + pad.width * 2)
-            }
-            layouts.append(line)
-        }
-        widths = widths.map { max($0, 44) }
-        let total = widths.reduce(0, +)
-        if total < available, let last = widths.indices.last {
-            widths[last] += available - total
-        }
-        let heights = layouts.map { line in (line.map(\.size.height).max() ?? 0) + pad.height * 2 }
-        return ChatTableNode(cells: layouts, columnWidths: widths, rowHeights: heights, palette: palette)
-    }
-
     /// Background, header, stripes, cell text and hairlines, in UIKit coordinates. Any thread. With `clip` (a tile),
     /// only the rows and columns that intersect it are drawn.
     func draw(in ctx: CGContext, clip: CGRect?) {
@@ -517,13 +492,8 @@ final class ChatRowLayout: @unchecked Sendable {
     let nodes: [ChatNode]
     let regions: [Region]
     let taskIds: [String]
-    /// A long message of the person's that shows its first lines.
-    let isFolded: Bool
 
-    init(
-        height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = [], isFolded: Bool = false
-    ) {
-        self.isFolded = isFolded
+    init(height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = []) {
         self.height = height
         self.nodes = nodes
         self.regions = regions
@@ -642,8 +612,7 @@ enum ChatRowLayoutEngine {
             builder.thinkingPlaceholder(label: resolvedLabel, detail: detail)
         }
         return ChatRowLayout(
-            height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds,
-            isFolded: builder.isFolded)
+            height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds)
     }
 
     struct Builder {
@@ -651,7 +620,6 @@ enum ChatRowLayoutEngine {
         var nodes: [ChatNode] = []
         var regions: [ChatRowLayout.Region] = []
         var y: CGFloat = 0
-        var isFolded = false
 
         static func measureWidth(_ text: String, font: UIFont) -> CGFloat {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
@@ -696,9 +664,8 @@ enum ChatRowLayoutEngine {
             return .text(CGRect(x: frame.minX, y: y, width: layout.size.width, height: layout.size.height), layout)
         }
 
-        func style(text: CGColor, on palette: ChatPalette? = nil, streaming: Bool = false) -> ChatMarkdown.Style {
-            let palette = palette ?? self.palette
-            return ChatMarkdown.Style(
+        func style(text: CGColor, streaming: Bool = false) -> ChatMarkdown.Style {
+            ChatMarkdown.Style(
                 textColor: text, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette,
                 baseFont: palette.typography.body, mentions: context.mentions, tasks: context.tasks,
                 linksChecked: !streaming, streaming: streaming)
@@ -777,12 +744,85 @@ enum ChatRowLayoutEngine {
 
             y = appendUserFileChips(files: files, maxBubble: maxBubble, startY: y, first: &first, into: &nodes)
 
+            let padding = ChatMetrics.userBubblePadding
+            let innerMax = maxBubble - padding.left - padding.right
             if !answers.isEmpty {
                 decisionReceipt(answers, hasContentAbove: !first, alignTrailing: true)
                 first = false
             } else if !text.isEmpty {
                 y += gap(6, &first)
-                bubble(rowId: rowId, text: text, isFromAssistant: sender != nil, maxWidth: maxBubble)
+                let isFromAssistant = sender != nil
+                let textInk = isFromAssistant ? palette.label : palette.userBubbleText
+                let bubbleFill = isFromAssistant ? ChatPalette.assistantBubbleFill : palette.bubbleTone.fill
+                let bubbleStroke = isFromAssistant ? ChatPalette.assistantBubbleStroke : palette.bubbleTone.stroke
+                let inBubble = palette.onBubble(ink: textInk)
+                let attributed = ChatMarkdown.typed(text, style: style(text: textInk))
+                let expanded = isOpen("user:\(rowId)")
+                // Collapsible only when ten lines really cut it (not by character count, which misjudges both ways).
+                let collapsed = ChatTextLayout(
+                    attributed, maxWidth: innerMax, maxLines: ChatMetrics.collapsedUserLines, palette: inBubble,
+                    role: .asWritten)
+                let long = collapsed.isTruncated
+                let layout =
+                    long && expanded
+                    ? ChatTextLayout(attributed, maxWidth: innerMax, palette: inBubble, role: .asWritten) : collapsed
+                let font = palette.typography.footnoteSemibold
+                let chipHeight = max(26, ceil(font.lineHeight) + 10)
+                let toggleHeight: CGFloat = long ? chipHeight + 10 : 0
+                let innerWidth = long ? innerMax : layout.size.width
+                let bubble = CGRect(
+                    x: contentRight - innerWidth - padding.left - padding.right,
+                    y: y,
+                    width: innerWidth + padding.left + padding.right,
+                    height: layout.size.height + toggleHeight + padding.top + padding.bottom
+                )
+                nodes.append(.fill(bubble, color: bubbleFill, radius: ChatMetrics.bubbleRadius, stroke: bubbleStroke))
+                nodes.append(
+                    .text(
+                        CGRect(
+                            origin: CGPoint(x: bubble.minX + padding.left, y: bubble.minY + padding.top),
+                            size: layout.size), layout))
+                if long {
+                    let textFrame = CGRect(
+                        origin: CGPoint(x: bubble.minX + padding.left, y: bubble.minY + padding.top), size: layout.size)
+                    if !expanded {
+                        // The last lines melt into the bubble instead of stopping at a hard edge.
+                        nodes.append(
+                            .fade(
+                                CGRect(x: textFrame.minX, y: textFrame.maxY - 44, width: innerWidth, height: 46),
+                                color: bubbleFill))
+                    }
+                    let title = expanded ? L10n.t("chat.row.collapse") : L10n.t("chat.row.expandAll")
+                    let titleWidth = Self.measureWidth(title, font: font)
+                    let chip = CGRect(
+                        x: textFrame.minX, y: textFrame.maxY + 8, width: 12 + titleWidth + 4 + 12 + 10,
+                        height: chipHeight)
+                    // The chip is drawn in the ink of the bubble it sits in: the owner's, or a lighter one from an assistant.
+                    let chipInk: UIColor = isFromAssistant ? .label : ChatPalette.userBubbleTextColor
+                    nodes.append(
+                        .fill(chip, color: chipInk.fading(isFromAssistant ? 0.08 : 0.16), radius: chipHeight / 2))
+                    nodes.append(
+                        labelNode(
+                            CGRect(x: chip.minX + 12, y: chip.minY, width: titleWidth + 2, height: chip.height), title,
+                            isFromAssistant ? .expandToggleOnAssistant : .expandToggle))
+                    nodes.append(
+                        .symbol(
+                            CGRect(
+                                x: chip.minX + 12 + titleWidth + 4, y: chip.minY + (chip.height - 12) / 2, width: 12,
+                                height: 12),
+                            name: expanded ? .chevronTopMedium : .chevronDownMedium, size: 10, weight: .bold,
+                            color: chipInk.fading(0.8)
+                        ))
+                    // The chip, and the faded lines above it, toggle.
+                    let target =
+                        expanded
+                        ? chip.insetBy(dx: -8, dy: -8)
+                        : CGRect(
+                            x: textFrame.minX, y: textFrame.maxY - 44, width: innerWidth,
+                            height: chip.maxY + 8 - (textFrame.maxY - 44))
+                    nodes.append(.tap(target, .toggle("user:\(rowId)")))
+                }
+                y = bubble.maxY
             }
         }
 
@@ -1019,7 +1059,7 @@ enum ChatRowLayoutEngine {
                     target.append(.code(CGRect(x: origin.x, y: cy, width: width, height: height), node))
                     cy += height
                 case .table(let rows):
-                    let node = ChatTableNode.laidOut(rows, available: width, palette: palette)
+                    let node = table(rows, available: width)
                     target.append(.table(CGRect(x: origin.x, y: cy, width: width, height: node.size.height), node))
                     cy += node.size.height
                 case .rule:
@@ -1044,6 +1084,30 @@ enum ChatRowLayoutEngine {
                 if cy == startY { cy = prevY }
             }
             return cy
+        }
+
+        func table(_ rows: [[NSAttributedString]], available: CGFloat) -> ChatTableNode {
+            let columns = rows.map(\.count).max() ?? 0
+            let pad = ChatTableNode.cellPadding
+            var layouts: [[ChatTextLayout]] = []
+            var widths = [CGFloat](repeating: 0, count: columns)
+            for row in rows {
+                var line: [ChatTextLayout] = []
+                for column in 0..<columns {
+                    let cell = column < row.count ? row[column] : NSAttributedString(string: "")
+                    let layout = ChatTextLayout(cell, maxWidth: 220, palette: palette, role: .prose)
+                    line.append(layout)
+                    widths[column] = max(widths[column], layout.size.width + pad.width * 2)
+                }
+                layouts.append(line)
+            }
+            widths = widths.map { max($0, 44) }
+            let total = widths.reduce(0, +)
+            if total < available, let last = widths.indices.last {
+                widths[last] += available - total
+            }
+            let heights = layouts.map { line in (line.map(\.size.height).max() ?? 0) + pad.height * 2 }
+            return ChatTableNode(cells: layouts, columnWidths: widths, rowHeights: heights, palette: palette)
         }
 
         // MARK: Disclosures (notice; the process timeline is in ChatRowLayout+Process.swift)

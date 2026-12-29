@@ -157,31 +157,28 @@ struct ChatMentionTests {
         #expect(link.highlightRect.intersects(rect))
         // One line, as tall as the same text without a chip.
         let plain = ChatTextLayout(
-            ChatMarkdown.label(
-                "交给 Biscuit 了", font: style.baseFont, color: style.textColor,
-                lineSpacing: ChatMetrics.lineSpacing(for: style.baseFont)), maxWidth: 300)
+            ChatMarkdown.typed(
+                "交给 Biscuit 了",
+                style: ChatMarkdown.Style(
+                    textColor: style.textColor, secondaryColor: style.secondaryColor, linkColor: style.linkColor,
+                    palette: style.palette)), maxWidth: 300)
         #expect(abs(layout.size.height - plain.size.height) <= 1)
         #expect(ChatMarkdown.openableURL(from: link.url) == nil)
     }
 
     @Test("In a message bubble a mention is its name without a picture, and one in code or a link stays text")
     func userMessage() {
-        let text =
-            "@gooko 看下 https://example.com/@biscuit\n`@Gooko` [@Biscuit](https://example.com/a)\n```\n@Biscuit\n```\n@biscuit"
-        var names: [String] = []
-        var ids: [String?] = []
-        for block in ChatMarkdown.bubbleBlocks(text, style: style) {
-            guard case .text(let text) = block else { continue }
-            let whole = NSRange(location: 0, length: text.length)
-            text.enumerateAttribute(.gookoMention, in: whole) { avatar, _, _ in #expect(avatar == nil) }
-            text.enumerateAttribute(.link, in: whole) { value, range, _ in
-                guard let url = value as? URL, url.scheme == ChatMention.scheme else { return }
-                names.append((text.string as NSString).substring(with: range))
-                ids.append(ChatMention.conversationId(from: url))
-            }
+        let text = ChatMarkdown.typed(
+            "@gooko 看下 https://example.com/@biscuit `@Gooko` [@Biscuit](https://example.com)\n```\n@Biscuit\n```\n@biscuit",
+            style: style)
+        let whole = NSRange(location: 0, length: text.length)
+        text.enumerateAttribute(.gookoMention, in: whole) { avatar, _, _ in #expect(avatar == nil) }
+        var mentions: [String] = []
+        text.enumerateAttribute(.link, in: whole) { value, range, _ in
+            guard let id = (value as? URL).flatMap(ChatMention.conversationId(from:)) else { return }
+            mentions.append("\((text.string as NSString).substring(with: range)) \(id)")
         }
-        #expect(names == ["@Gooko", "@Biscuit"])
-        #expect(ids == ["main_u", "assistant_biscuit"])
+        #expect(mentions == ["@Gooko main_u", "@Biscuit assistant_biscuit"])
         #expect(ChatMarkdown.copyable("交给 @Gooko") == "交给 @Gooko")
     }
 }

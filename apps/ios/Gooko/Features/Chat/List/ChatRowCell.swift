@@ -842,8 +842,8 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
                 path.addPath(rounded)
             }
         }
-        let color = table.map { UIColor(cgColor: $0.palette.link) } ?? Palette.link
-        linkHighlightLayer.fillColor = color.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
+        linkHighlightLayer.fillColor =
+            Palette.link.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
         linkHighlightLayer.path = path
         CATransaction.begin()
         CATransaction.setDisableActions(true)

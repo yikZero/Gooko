@@ -26,7 +26,7 @@ export function useMentions(): MentionContextValue {
   return useContext(MentionContext);
 }
 
-/** `bare`: `@Name` in the text's own look, for a message bubble (BubbleMarkdown.tsx). */
+/** `bare`: `@Name` in the text's own look, for a message bubble (BubbleText.tsx). */
 export function MentionChip({ target, onOpen, bare }: { target: MentionTarget; onOpen?: (conversationId: string) => void; bare?: boolean }) {
   const t = useT();
   const own = useGookoIdentity();
@@ -41,7 +41,7 @@ export function MentionChip({ target, onOpen, bare }: { target: MentionTarget; o
   return (
     // A span, not a button: the name stays selectable, and a copy of the message gives `@Name` back.
     <span
-      {...stylex.props(styles.chip, open && (bare ? mediaStyles.fileLink : styles.chipLink))}
+      {...stylex.props(styles.chip, open && (bare ? mediaStyles.bubbleLink : styles.chipLink))}
       data-mention={target.id}
       {...(open ? { role: "link", tabIndex: 0, title: t("chat.openAssistant", { name: target.name }), onClick: open, onKeyDown } : {})}
     >

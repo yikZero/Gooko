@@ -37,28 +37,11 @@ export function mailtoAddress(href: string | undefined): string | undefined {
   }
 }
 
-function copyEmailWithToast(address: string, t: Translator): void {
+export function copyEmailWithToast(address: string, t: Translator): void {
   void navigator.clipboard
     .writeText(address)
     .then(() => toast.success(t("common.emailCopied")))
     .catch(() => undefined);
-}
-
-/** An email address in a text: a click copies it; writing to it is in the right-click menu. */
-export function EmailLink({ href, address, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { address: string }) {
-  const t = useT();
-  return (
-    <a
-      href={href}
-      {...rest}
-      onClick={(event) => {
-        event.preventDefault();
-        copyEmailWithToast(address, t);
-      }}
-    >
-      {children}
-    </a>
-  );
 }
 
 /** Builds right-click context menu items for external links (and selected text) inside the main workspace. */

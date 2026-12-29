@@ -82,6 +82,24 @@ export const mediaStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",
   },
+  /** A link or a mention in a message bubble: the text's own color, told by its weight. */
+  bubbleLink: {
+    userSelect: "text",
+    color: "inherit",
+    fontWeight: 500,
+    textDecorationLine: "underline",
+    textDecorationStyle: "dashed",
+    textDecorationThickness: 1,
+    textUnderlineOffset: 3,
+    textDecorationColor: {
+      default: "transparent",
+      ":hover": "color-mix(in srgb, currentColor 60%, transparent)",
+      ":focus-visible": "color-mix(in srgb, currentColor 60%, transparent)",
+    },
+    transitionProperty: "text-decoration-color",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: "ease",
+  },
   userAttachments: {
     display: "flex",
     flexWrap: "wrap",

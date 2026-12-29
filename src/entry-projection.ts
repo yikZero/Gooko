@@ -554,7 +554,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       stripPeerPrefix: stripPeer,
       hasFiles: userFiles.length > 0,
     });
-    // Only another assistant names a task by its link. A person's words go to the apps as they typed them.
+    // Shown as it was typed, not as Markdown; only another assistant names a task by its link.
     const text = stripPeer ? humanizeGookoUris(said) : said;
     const answers = normalizeAnswers(cmdDetails?.kind === "answer" ? cmdDetails.answers : undefined);
     const peer =

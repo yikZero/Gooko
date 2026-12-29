@@ -15,8 +15,7 @@ extension ChatRow {
         case .runResultCards(let cards, let rest, _): cards.map(\.reply) + (rest.map { [$0.body] } ?? [])
         case .trigger(let trigger): [trigger.body]
         case .routineResult(_, let body), .notice(_, _, let body, _, _, _), .compaction(let body, _): [body]
-        case .user(let text, _, _, _, _): [text]
-        case .thinking: []
+        case .user, .thinking: []
         }
     }
 

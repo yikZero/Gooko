@@ -188,6 +188,7 @@ export const conversationStyles = stylex.create({
     borderRadius: radii.xl,
     paddingBlock: 8,
     paddingInline: 16,
+    whiteSpace: "pre-wrap",
     overflowWrap: "break-word",
     color: bubbleColors.ink,
     fontSize: fontSize.message,
@@ -203,6 +204,8 @@ export const conversationStyles = stylex.create({
   },
   msgUserText: {
     position: "relative",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
   },
   msgUserTextCollapsed: {
     // Ten lines: USER_MESSAGE_COLLAPSED_HEIGHT (turnFolding.ts).

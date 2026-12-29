@@ -256,9 +256,7 @@ struct ChatTextLayoutTests {
     @MainActor
     @Test("A text too large for one bitmap is split into strips that cover it, each drawing real pixels")
     func strips() throws {
-        let long = ChatMarkdown.label(
-            (1...400).map { "第 \($0) 行：一段很长的粘贴内容" }.joined(separator: "\n"), font: style.baseFont,
-            color: style.textColor)
+        let long = ChatMarkdown.typed((1...400).map { "第 \($0) 行：一段很长的粘贴内容" }.joined(separator: "\n"), style: style)
         let layout = ChatTextLayout(long, maxWidth: 280, palette: style.palette)
         #expect(!ChatTextRenderer.fitsBitmap(layout, scale: 3))
         let strips = ChatStrip.strips(for: layout)
@@ -321,8 +319,7 @@ struct ChatTextLayoutTests {
         flat.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: flat.length))
         #expect(ChatTextLayout(flat, maxWidth: 300).size.height < layout.size.height)
 
-        let long = ChatMarkdown.label(
-            String(repeating: "很长的一行文字，", count: 80), font: style.baseFont, color: style.textColor)
+        let long = ChatMarkdown.typed(String(repeating: "很长的一行文字，", count: 80), style: style)
         let cut = ChatTextLayout(long, maxWidth: 280, maxLines: 10)
         let full = ChatTextLayout(long, maxWidth: 280)
         #expect(cut.isTruncated)
@@ -412,7 +409,7 @@ struct ChatTextLayoutTests {
         let hitCenter = CGPoint(x: entry.highlightRect.midX, y: entry.highlightRect.midY)
         #expect(bareLayout.link(at: hitCenter)?.absoluteString == "https://example.com/docs/guide")
 
-        let plain = try #require(text(ChatMarkdown.blocks("看下 https://example.com/test(1)。", style: style).first))
+        let plain = ChatMarkdown.typed("看下 https://example.com/test(1)。", style: style)
         let plainLayout = ChatTextLayout(plain, maxWidth: 280, palette: style.palette)
         #expect(plainLayout.linkEntries.first?.url.absoluteString == "https://example.com/test(1)")
 

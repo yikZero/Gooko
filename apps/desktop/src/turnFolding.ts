@@ -135,8 +135,7 @@ const MIN_CANDIDATE_NEWLINES = 8;
 
 /**
  * Fast lower-bound pre-filter so short user bubbles skip DOM measurement and ResizeObserver overhead.
- * Even in a narrow split-view column, text below both thresholds stays under `USER_MESSAGE_COLLAPSE_THRESHOLD`; a few
- * short headings under each other go past it, and are not worth a fold.
+ * Even in a narrow split-view column, text below both thresholds cannot exceed `USER_MESSAGE_COLLAPSE_THRESHOLD`.
  */
 export function mightNeedUserMessageCollapse(text: string): boolean {
   if (text.length >= MIN_CANDIDATE_CHARS) return true;
@@ -148,16 +147,6 @@ export function mightNeedUserMessageCollapse(text: string): boolean {
     }
   }
   return false;
-}
-
-/** Far more than ten lines hold: a long log is read as Markdown only this far until it is unfolded. */
-const FOLDED_HEAD_CHARS = 4000;
-
-/** What a folded user message needs of its text: all of it, or whole lines from the start of a very long one. */
-export function foldedHead(text: string): string {
-  if (text.length <= FOLDED_HEAD_CHARS) return text;
-  const end = text.lastIndexOf("\n", FOLDED_HEAD_CHARS);
-  return text.slice(0, end > 0 ? end : FOLDED_HEAD_CHARS);
 }
 
 /** True when a user message's rendered text height warrants collapsing behind a "Show all" toggle. */

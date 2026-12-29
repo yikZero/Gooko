@@ -5,26 +5,24 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TextButton } from "@/components/ui/TextButton";
-import type { GookoClient } from "../../client.ts";
-import { BubbleMarkdown } from "../../components/BubbleMarkdown.tsx";
+import { BubbleText } from "../../components/BubbleText.tsx";
 import { useT } from "../../i18n.ts";
-import { foldedHead, mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
+import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
 import { chatScrollOf, JUMP_HEADER_ROOM } from "./chatScroll.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 
 export interface CollapsibleUserBubbleProps {
-  readonly client: GookoClient;
   readonly text: string;
   readonly fromAssistant?: boolean;
   readonly highlighted?: boolean;
   readonly stateKey?: string;
 }
 
-export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ client, text, fromAssistant, highlighted, stateKey }: CollapsibleUserBubbleProps) {
+export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text, fromAssistant, highlighted, stateKey }: CollapsibleUserBubbleProps) {
   const t = useT();
   const candidate = mightNeedUserMessageCollapse(text);
-  const [tall, setTall] = useState(false);
+  const [collapsible, setCollapsible] = useState(false);
   const [expanded, setExpanded] = usePersistedOpen(stateKey);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
@@ -33,14 +31,14 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ clien
   // biome-ignore lint/correctness/useExhaustiveDependencies: text changes can alter rendered scrollHeight
   useLayoutEffect(() => {
     if (!candidate) {
-      setTall(false);
+      setCollapsible(false);
       return;
     }
     const el = textRef.current;
     if (!el) return;
     const measure = () => {
       const next = shouldCollapseUserMessageHeight(el.scrollHeight);
-      setTall((prev) => (prev === next ? prev : next));
+      setCollapsible((prev) => (prev === next ? prev : next));
     };
     measure();
     if (typeof ResizeObserver !== "function") return;
@@ -48,9 +46,6 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ clien
     ro.observe(el);
     return () => ro.disconnect();
   }, [candidate, text]);
-
-  const head = foldedHead(text);
-  const collapsible = tall || head.length < text.length;
 
   // Auto-expand when jumped to via search so matched lines inside the folded region become immediately visible.
   useEffect(() => {
@@ -90,7 +85,7 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ clien
   return (
     <div ref={bubbleRef} {...stylex.props(styles.msgUser, fromAssistant && styles.msgUserFromAssistant)}>
       <div ref={textRef} {...stylex.props(styles.msgUserText, collapsed && styles.msgUserTextCollapsed)}>
-        <BubbleMarkdown client={client}>{collapsed ? head : text}</BubbleMarkdown>
+        <BubbleText text={text} />
         {collapsed && <div aria-hidden="true" {...stylex.props(styles.msgUserFade, fromAssistant && styles.msgUserFadeFromAssistant)} />}
         {collapsed && toggle}
       </div>
