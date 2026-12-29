@@ -14,8 +14,9 @@ import { CONTROL_SECTIONS } from "./Controls.tsx";
 import { CONVERSATION_SECTIONS } from "./Conversation.tsx";
 import { FOUNDATION_SECTIONS } from "./Foundations.tsx";
 import { ICON_SECTIONS } from "./Icons.tsx";
+import { RECEIPT_SECTIONS } from "./Receipts.tsx";
 
-const SECTIONS = [...FOUNDATION_SECTIONS, ...ICON_SECTIONS, ...CONVERSATION_SECTIONS, ...CONTROL_SECTIONS];
+const SECTIONS = [...FOUNDATION_SECTIONS, ...ICON_SECTIONS, ...CONVERSATION_SECTIONS, ...RECEIPT_SECTIONS, ...CONTROL_SECTIONS];
 const MODES: readonly ThemeMode[] = ["light", "dark", "system"];
 
 function DesignSystem() {

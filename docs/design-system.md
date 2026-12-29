@@ -5,7 +5,8 @@ How the desktop app looks and moves, for anyone changing its interface. `scripts
 yet: bring a screen in line when you work on it, and don't copy what doesn't.
 
 All tokens and shared controls on one page, in light and in dark: `pnpm desktop:dev`, then
-<http://localhost:5199/design-system.html> (`apps/desktop/src/designSystem/`). A new token or shared control goes there too.
+<http://localhost:5199/design-system.html> (`apps/desktop/src/designSystem/`), in any browser. A new token or shared control goes there too, and a part of a
+conversation with states that are hard to come by (`Receipts.tsx`).
 
 > *Rules are good servants, but poor masters — question them boldly, change them with care.*
 
