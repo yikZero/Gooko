@@ -42,7 +42,8 @@ const ENGINE_OWN = "pi.dev";
 const portOf = (url: string) => Number(new URL(url).port);
 const agentEnv = { NODE_OPTIONS: `--import=${pathToFileURL(LAB_DNS).href}`, NODE_EXTRA_CA_CERTS: tls.ca };
 // What the server starts itself (a sign-in to an MCP server) has the server's own environment.
-Object.assign(process.env, agentEnv);
+// Its own gh reports how it is used to GitHub, a sample of its runs: a host no scenario names, in some runs only.
+Object.assign(process.env, agentEnv, { GH_TELEMETRY: "0" });
 const PROXY_LINES = "env | grep -iE '^(http|https|no|all)_proxy=' | LC_ALL=C sort";
 
 const NEVER = "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local";
