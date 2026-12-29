@@ -5,6 +5,7 @@
 //   pnpm verify:changed                  run what the changes since origin's default branch call for (commits, working tree, untracked)
 //   pnpm verify:changed --list           only say what would run
 //   pnpm verify:changed --base <ref>     compare with another base
+//   pnpm verify:changed --verbose        all the output of the checks, not only what failed (scripts/checks.mjs)
 //   node scripts/verify-changed.mjs --base <sha> --github-output    CI: write the path-filtered jobs to $GITHUB_OUTPUT
 //                                       --pull-request              the fewer of them a pull request runs
 //
@@ -16,6 +17,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { runSteps } from "./checks.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -309,6 +311,7 @@ function main() {
     options: {
       base: { type: "string" },
       list: { type: "boolean", default: false },
+      verbose: { type: "boolean", default: false },
       "github-output": { type: "boolean", default: false },
       "pull-request": { type: "boolean", default: false },
     },
@@ -347,21 +350,12 @@ function main() {
     return;
   }
 
-  const results = [];
-  for (const item of run) {
-    for (const command of item.commands) {
-      console.log(`\n==> ${command}`);
-      const started = Date.now();
-      const status = spawnSync(command, { cwd: REPO_ROOT, shell: true, stdio: "inherit" }).status ?? 1;
-      results.push({ command, status, seconds: Math.round((Date.now() - started) / 1000) });
-    }
-  }
-  console.log("\nverify:changed:");
-  for (const result of results) {
-    console.log(`  ${result.status === 0 ? "✓" : "✗"} ${result.command} (${result.status === 0 ? `${result.seconds}s` : `exit ${result.status}`})`);
-  }
+  const passed = runSteps(
+    run.flatMap((item) => item.commands.map((command) => ({ name: command, command }))),
+    { verbose: values.verbose },
+  );
   notVerified();
-  if (results.some((result) => result.status !== 0)) process.exit(1);
+  if (!passed) process.exit(1);
 }
 
 if (import.meta.main) main();

@@ -4,6 +4,9 @@
 
 - While working: the one test file, `node --test test/<name>.test.ts`.
 - Before finishing: `pnpm verify:changed`, once. It picks from the table below; nothing else has to be remembered.
+- `pnpm check`, `pnpm test`, `pnpm verify` and `pnpm verify:changed` say one line for a check that passes, and of one that
+  fails what failed and the file with all of its output (`scripts/checks.mjs`). So there is no need to cut their output;
+  `--verbose` prints everything, as GitHub Actions does.
 - `package.json` names what people, CI or a skill run again and again. A tool with several actions is one script that
   takes the action (`pnpm i18n check`), a flag is not a script (`pnpm demo --clean`), and a tool for one occasion is run
   as what it is (`node scripts/usage-report.mjs`, `node spikes/dream.ts`).

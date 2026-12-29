@@ -27,6 +27,8 @@ pnpm test:pages      # every page of the desktop app in a development build: non
 pnpm verify:ios      # swift-format, then the iOS unit tests on a simulator of their own
 ```
 
+It says one line for a check that passes, and at its end what failed in the others with the path of their whole output: read it as it is, without `tail` or `grep` (`--verbose` prints everything).
+
 A check it lists as not verified on this machine did not run: say so in your summary instead of calling the change verified.
 
 ## 2. Adversarial & independent verification
