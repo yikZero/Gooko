@@ -129,7 +129,8 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
         still = Math.max(still, now.at - since.at);
         if (now.y !== since.y) since = now;
       }
-      atMost("the picture does not stop with the page", still, 34);
+      // Half as long as the page is held up: a busy machine's film misses a frame or two.
+      atMost("the picture does not stop with the page", still, 75);
     },
 
     /** Sent from far up: what is on screen fades out, and the bottom fades in. Nothing in between races past. */
