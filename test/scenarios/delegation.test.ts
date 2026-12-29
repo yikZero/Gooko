@@ -82,6 +82,10 @@ scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   lab.plan(lab.main, [does("list_tasks"), does("get_task", { id }), says("It is fixed.")]);
   await ask(lab, lab.main, "is it done?");
   assert.match(JSON.stringify(result(lab, lab.main)), /The login works again\./);
+  // How it went is there to read: what Gooko itself sent is not told as the person's words.
+  lab.plan(lab.main, [does("read_history", { conversation: id }), says("In one go.")]);
+  await ask(lab, lab.main, "how did it go?");
+  assert.match(JSON.stringify(result(lab, lab.main)), /you: [^"]*Fix the login[\s\S]*task: The login works again\./);
 });
 
 scenario("delegation/result-comes-back", {}, async (lab) => {

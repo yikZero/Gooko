@@ -274,6 +274,10 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
       parameters: Type.Object({
         query: Type.String({ description: "Words to find" }),
         everywhere: Type.Optional(Type.Boolean({ description: "Search all of your person's conversations and assistants, not only this one" })),
+        project: Type.Optional(
+          Type.String({ description: "Only messages in the tasks of this project (id, see <gooko-projects>). `memories` are not narrowed" }),
+        ),
+        since: Type.Optional(Type.String({ description: "Only messages from then on: ISO-8601 with the offset. `memories` are not narrowed" })),
       }),
       async execute(_id, params) {
         return json(await host("recall_history", params));
@@ -283,11 +287,12 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
   pi.registerTool(
     defineTool({
       name: "read_history",
-      description: "Read the messages around a position (`seq`, from recall_history) in this conversation or another of your person's.",
+      description:
+        "Read the messages of this conversation or another of your person's, a task's too: the latest, or those around a position (`seq`). Shows who wrote each, what every tool call ran and which ones FAILED. `older` and `newer` count the messages left out, `newest` is when the last of them was written: when `newer` is there, what you read may have been changed since.",
       parameters: Type.Object({
-        seq: Type.Number({ description: "Position to read around" }),
-        conversation: Type.Optional(Type.String({ description: "Conversation id from recall_history (default: this one)" })),
-        before: Type.Optional(Type.Number({ description: "Messages before (default 6, at most 30)" })),
+        seq: Type.Optional(Type.Number({ description: "Position to read around, from recall_history or a line read before (default: the latest messages)" })),
+        conversation: Type.Optional(Type.String({ description: "Conversation id from recall_history, or a task's id (default: this one)" })),
+        before: Type.Optional(Type.Number({ description: "Messages before (default 6, or 30 without `seq`; at most 30)" })),
         after: Type.Optional(Type.Number({ description: "Messages after (default 6, at most 30)" })),
       }),
       async execute(_id, params) {

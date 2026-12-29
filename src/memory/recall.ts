@@ -8,8 +8,9 @@ import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { parseCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
 import { settingsFor } from "../settings.ts";
-import { cut } from "../shared/message-format.ts";
-import type { ConversationRow, Store } from "../store.ts";
+import { cut, cutLine, isFailedToolResultEntry, safeTail } from "../shared/message-format.ts";
+import { summarizeToolCall } from "../shared/tool-step.ts";
+import type { ConversationRow, EntryRow, Store } from "../store.ts";
 import { cleanMessageForRecall, formatAutoRecall } from "./related.ts";
 import type { MemoryScope } from "./search-index.ts";
 
@@ -31,7 +32,15 @@ interface EntryLike {
   readonly display?: boolean;
   readonly content?: unknown;
   readonly usage?: UsageLike;
-  readonly message?: { readonly role?: string; readonly content?: unknown; readonly usage?: UsageLike; readonly toolName?: string };
+  readonly message?: {
+    readonly role?: string;
+    readonly content?: unknown;
+    readonly usage?: UsageLike;
+    readonly toolName?: string;
+    readonly isError?: boolean;
+    readonly stopReason?: string;
+    readonly errorMessage?: string;
+  };
 }
 
 const tokensOf = (u: UsageLike | undefined) => (u ? u.totalTokens || (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0) : 0);
@@ -63,17 +72,43 @@ export function tidyDue(store: Store, isRunning: (id: string) => boolean, now = 
     .map((row) => row.id);
 }
 
+/** A tool call as `[bash: git status]`: a script's own words, else what the call was about. */
+function callText(name: string, args: unknown): string {
+  const { command, code } = (args ?? {}) as { readonly command?: unknown; readonly code?: unknown };
+  const script = [command, code].find((value) => typeof value === "string");
+  const about = typeof script === "string" ? cutLine(script, 200) : summarizeToolCall(name, args);
+  return about ? `[${name}: ${about}]` : `[${name}]`;
+}
+
 const textOf = (content: unknown): string =>
   typeof content === "string"
     ? content
     : Array.isArray(content)
       ? content
-          .map((block: { type?: string; text?: string; name?: string }) =>
-            block?.type === "text" ? (block.text ?? "") : block?.type === "toolCall" ? `[${block.name ?? "tool"}]` : "",
+          .map((block: { type?: string; text?: string; name?: string; arguments?: unknown }) =>
+            block?.type === "text" ? (block.text ?? "") : block?.type === "toolCall" ? callText(block.name ?? "tool", block.arguments) : "",
           )
           .filter(Boolean)
           .join("\n")
       : "";
+
+/** What a tool answered, cut. A failure often says why at its end (a command's last lines), so that stays too. */
+function resultText(text: string, failed: boolean): string {
+  return failed && text.length > 600 ? `${cut(text, 200)}\n${safeTail(text, 400)}` : cut(text, 600);
+}
+
+/**
+ * Who wrote a message, as the conversation that looks it up (`reader`) would say it: `you`, the `person`, a `task`, or
+ * another assistant by name. What an assistant sent to a task is not the person's word.
+ */
+function speaker(store: Store, reader: string, where: ConversationRow, role: "user" | "assistant", origin?: EntryRow["origin"]): string {
+  if (role === "user" && origin === "system") return "Gooko";
+  if (role === "user" && !origin?.startsWith("assistant:")) return "person";
+  const id = role === "user" ? origin!.slice("assistant:".length) : where.id;
+  if (id === reader) return "you";
+  const row = store.conversation(id);
+  return row?.kind === "session" ? "task" : (row?.title ?? "assistant");
+}
 
 /** Total character budget returned by one `read_history` call so a single span cannot flood context. */
 export const MAX_READ_HISTORY_CHARS = 24_000;
@@ -121,25 +156,28 @@ export function createTidyRunner(
 }
 
 /** One stored entry as a line of plain text, or undefined for what is not part of the conversation. */
-function entryLine(seq: number, raw: unknown, commandMessage?: string, meta?: { readonly commandKey?: string | null }): string | undefined {
-  const e = raw as EntryLike;
+function entryLine(entry: EntryRow, who: (role: "user" | "assistant") => string, commandMessage?: string): string | undefined {
+  const e = entry.entry as EntryLike;
   const formatted = formatLocalTimestamp(e?.timestamp);
-  const when = formatted ? `${formatted} ` : "";
-  if (e?.type === "compaction") return `#${seq} ${when}(compacted here)`;
-  if (e?.type === "custom_message" && e.display) return `#${seq} ${when}note: ${cut(textOf(e.content), 1500)}`;
+  const at = `#${entry.seq} ${formatted ? `${formatted} ` : ""}`;
+  if (e?.type === "compaction") return `${at}(compacted here)`;
+  if (e?.type === "custom_message" && e.display) return `${at}note: ${cut(textOf(e.content), 1500)}`;
   const m = e?.type === "message" ? e.message : undefined;
   if (!m) return undefined;
   if (m.role === "user") {
-    const clean = projectUserText(textOf(m.content), commandMessage, {
-      stripCommandKey: Boolean(meta?.commandKey),
-    });
-    return `#${seq} ${when}person: ${cut(clean, 4000)}`;
+    const clean = projectUserText(textOf(m.content), commandMessage, { stripCommandKey: Boolean(entry.commandKey) });
+    return `${at}${who("user")}: ${cut(clean, 4000)}`;
   }
   if (m.role === "assistant") {
-    const text = textOf(m.content);
-    return text ? `#${seq} ${when}you: ${cut(text, 4000)}` : undefined;
+    // A reply that was stopped or whose request failed often has no words at all.
+    const ended = m.stopReason === "aborted" ? "(stopped)" : m.stopReason === "error" ? `(FAILED: ${cutLine(m.errorMessage ?? "error", 300)})` : "";
+    const text = [cut(textOf(m.content), 4000), ended].filter(Boolean).join("\n");
+    return text ? `${at}${who("assistant")}: ${text}` : undefined;
   }
-  if (m.role === "toolResult") return `#${seq} ${when}${m.toolName ?? "tool"} result: ${cut(textOf(m.content), 600)}`;
+  if (m.role === "toolResult") {
+    const failed = isFailedToolResultEntry({ message: m });
+    return `${at}${m.toolName ?? "tool"} ${failed ? "FAILED" : "result"}: ${resultText(textOf(m.content), failed)}`;
+  }
   return undefined;
 }
 
@@ -154,9 +192,12 @@ function memoryScopes(store: Store, anchor: ConversationRow, everywhere: boolean
   return [...own, ...others];
 }
 
-export function recallHistory(store: Store, row: ConversationRow, input: { query?: unknown; everywhere?: unknown }) {
+export function recallHistory(store: Store, row: ConversationRow, input: { query?: unknown; everywhere?: unknown; project?: unknown; since?: unknown }) {
   const query = typeof input.query === "string" ? input.query.trim() : "";
   if (!query) throw new Error("query is required");
+  const project = typeof input.project === "string" ? input.project.trim() : "";
+  const sinceMs = typeof input.since === "string" && input.since.trim() ? Date.parse(input.since) : undefined;
+  if (Number.isNaN(sinceMs)) throw new Error("since is a time: ISO-8601 with its offset");
   const anchor = row;
   const everywhere = input.everywhere === true;
   const scopes = memoryScopes(store, anchor, everywhere);
@@ -176,15 +217,20 @@ export function recallHistory(store: Store, row: ConversationRow, input: { query
     userId: anchor.userId,
     includeArchived: true,
     limit: 12,
-    ...(everywhere ? { scope: "all" as const } : { scope: "conversation" as const, conversationId: anchor.id }),
+    ...(project ? { project } : {}),
+    ...(sinceMs === undefined ? {} : { sinceMs }),
+    // A project's messages are in its tasks, never in this conversation.
+    ...(everywhere || project ? { scope: "all" as const } : { scope: "conversation" as const, conversationId: anchor.id }),
   });
+  const saidBy = (id: string, seq: number, role: "user" | "assistant") =>
+    speaker(store, anchor.id, store.conversation(id)!, role, role === "user" ? store.entriesAround(id, seq, 0, 0).entries[0]?.origin : undefined);
   return {
     memories,
     matches: found.messages.map((hit) => ({
       ...(hit.conversationId === anchor.id ? {} : { conversation: hit.conversationId, title: hit.conversationTitle }),
       seq: hit.seq,
       when: formatLocalTimestamp(hit.timestampMs),
-      from: hit.role === "user" ? "person" : hit.role === "assistant" ? "you" : hit.role,
+      from: hit.role === "user" || hit.role === "assistant" ? saidBy(hit.conversationId, hit.seq, hit.role) : hit.role,
       text: hit.snippet,
     })),
   };
@@ -198,21 +244,21 @@ export function readHistory(
 ) {
   const id = typeof input.conversation === "string" && input.conversation.trim() ? input.conversation.trim() : row.id;
   // Someone else's conversation is not there for this one.
-  if (store.conversation(id)?.userId !== row.userId)
+  const where = store.conversation(id);
+  if (where?.userId !== row.userId)
     throw clientError(`No such conversation: ${id}`, `没有这个对话：${id}`, "not_found", "recall_history finds messages with their conversation and seq.");
-  const seq = Number(input.seq);
-  if (!Number.isFinite(seq)) throw new Error("seq is required: recall_history finds messages with theirs");
-  const span = (raw: unknown) => Math.max(0, Math.min(30, Number.isFinite(Number(raw)) ? Number(raw) : 6));
-  const around = store.entriesAround(id, seq, span(input.before), span(input.after));
+  const latest = input.seq === undefined;
+  const seq = latest ? Number.MAX_SAFE_INTEGER : Number(input.seq);
+  if (!Number.isFinite(seq)) throw new Error("seq is a number: recall_history finds messages with theirs");
+  const span = (raw: unknown, unsaid = 6) => Math.max(0, Math.min(30, Number.isFinite(Number(raw)) ? Number(raw) : unsaid));
+  const around = store.entriesAround(id, seq, span(input.before, latest ? 30 : 6), span(input.after));
   const cmdMeta = store.commandMetaBatch(around.entries.map((e) => e.commandKey ?? ""));
   const rendered = around.entries.flatMap((e) => {
     const cmdMessage = e.commandKey ? cmdMeta.get(e.commandKey)?.commandMessage : undefined;
-    const line = entryLine(e.seq, e.entry, cmdMessage, { commandKey: e.commandKey });
+    const line = entryLine(e, (role) => speaker(store, row.id, where, role, e.origin), cmdMessage);
     return line ? [{ seq: e.seq, line }] : [];
   });
-  if (rendered.length === 0) {
-    return { conversation: id, messages: [], more: { before: around.hasOlder, after: around.hasNewer } };
-  }
+  if (rendered.length === 0) return { conversation: id, messages: [] };
   // Anchor on the requested `seq` (or closest entry) and expand outward within the char budget so the match is never dropped.
   let anchor = rendered.findIndex((item) => item.seq >= seq);
   if (anchor < 0) anchor = rendered.length - 1;
@@ -238,10 +284,15 @@ export function readHistory(
       takeLeft = true;
     }
   }
+  // What was read and has nothing to show is not left out.
+  const from = start === 0 ? around.entries[0]! : rendered[start]!;
+  const to = end === rendered.length - 1 ? around.entries.at(-1)! : rendered[end]!;
+  const outside = store.messagesOutside(id, from.seq, to.seq);
   return {
     conversation: id,
     messages: rendered.slice(start, end + 1).map((item) => item.line),
-    more: { before: around.hasOlder || start > 0, after: around.hasNewer || end < rendered.length - 1 },
+    ...(outside.older > 0 ? { older: outside.older } : {}),
+    ...(outside.newer > 0 ? { newer: outside.newer, newest: formatLocalTimestamp(outside.newestAt ?? undefined) } : {}),
   };
 }
 

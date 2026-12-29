@@ -56,3 +56,16 @@ export function entriesAround(
   const keptNewer = hasNewer ? newerRows.slice(0, safeAfter) : newerRows;
   return { entries: [...keptOlder, ...keptNewer].map(toEntryRow), hasOlder, hasNewer };
 }
+
+/** How many messages (a person's, the model's, a tool's result) lie before `fromSeq` and after `toSeq`, and when the newest was stored (ms). */
+export function messagesOutside(
+  prepare: Prepare,
+  conversationId: string,
+  fromSeq: number,
+  toSeq: number,
+): { readonly older: number; readonly newer: number; readonly newestAt: number | null } {
+  return prepare(
+    `SELECT COUNT(CASE WHEN seq < ? THEN 1 END) AS older, COUNT(CASE WHEN seq > ? THEN 1 END) AS newer, MAX(timestamp_ms) AS newestAt
+     FROM entries WHERE conversation_id = ? AND entry_type = 'message' AND role IN ('user', 'assistant', 'toolResult')`,
+  ).get(fromSeq, toSeq, conversationId) as { older: number; newer: number; newestAt: number | null };
+}

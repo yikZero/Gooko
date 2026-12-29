@@ -1002,6 +1002,9 @@ export class Store {
   entriesAround(conversationId: string, anchorSeq: number, before = 25, after = 25): ReturnType<typeof windows.entriesAround> {
     return windows.entriesAround((sql) => this.#stmt(sql), conversationId, anchorSeq, before, after);
   }
+  messagesOutside(conversationId: string, fromSeq: number, toSeq: number): ReturnType<typeof windows.messagesOutside> {
+    return windows.messagesOutside((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq);
+  }
 
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
   search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
