@@ -99,7 +99,8 @@ function AssistantRow({
         </span>
         {(text || info.mark) && (
           <span {...stylex.props(styles.navSecond)}>
-            <span {...stylex.props(styles.navSub)} data-full-text={text}>
+            {/* A glimpse of what the row opens, cut on purpose: `FullText` stays out of it. */}
+            <span {...stylex.props(styles.navSub)} data-tip="">
               {draft && <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>}
               {text && cut(text, PREVIEW_CHARS)}
             </span>

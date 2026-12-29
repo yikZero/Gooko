@@ -308,7 +308,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   `Calendar` stands in the menu itself. Biome refuses the browser's own date and time fields: their popup cannot be styled.
 - A text its styles cut with "…" shows whole under a resting pointer, and one that is not cut shows nothing: `FullText`,
   once per window, finds it by itself. So no `title` that repeats the text; a `title` or a `Tooltip` is for what the text
-  does not say, and then `FullText` keeps out of its way.
+  does not say, and then `FullText` keeps out of its way. So it does over a glimpse of what a press opens (an assistant's
+  last words in the sidebar), marked with an empty `data-tip`.
 - A file or picture in a chat can be dragged out to the Finder or another app (`fileDragProps`), as its menu's Download would give it.
 - How a group of settings works, where its rows cannot say it, is an `InfoTip` beside the heading: a few lines on hover, on
   a click or from the keyboard. What one needs in order to choose stays in the open, as the row's hint.
