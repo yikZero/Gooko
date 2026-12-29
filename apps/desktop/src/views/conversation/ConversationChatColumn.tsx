@@ -648,8 +648,9 @@ export function ConversationChatColumn({
               }
             />
           </QuoteActionsContext>
+          {/* A key of its own: the composer beside it has the id, and React loses one of two siblings with the same key. */}
           <ReplyAnnouncer
-            key={id}
+            key={`announcer:${id}`}
             name={assistantName ?? t("search.roleAssistant")}
             known={view.loaded && !view.fromCache}
             streaming={Boolean(view.state.streaming)}
