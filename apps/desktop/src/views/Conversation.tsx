@@ -51,7 +51,7 @@ import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
 import { ConversationExpandProvider, useConversationExpandStore } from "./conversation/expandState.tsx";
 import { extractGalleryCatalog } from "./conversation/galleryCatalog.ts";
-import { glideToBottom, glideToRow } from "./conversation/glideToBottom.ts";
+import { fadeIn, glideToBottom, glideToRow } from "./conversation/glideToBottom.ts";
 import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
@@ -597,6 +597,8 @@ export function Conversation({
       clearTimeout(highlightTimerRef.current);
       stopGlide.current?.();
       stopGlide.current = null;
+      // Hidden, the page keeps its refs: left set, nothing would follow the bottom or go to it again.
+      scrollingDown.current = false;
       jumpGlide.current?.stop();
       jumpGlide.current = null;
     },
@@ -660,13 +662,21 @@ export function Conversation({
     stopGlide.current = null;
     chromeRef.current?.reset();
   }, [id, jumpSeq]);
+  /** The conversation that goes from an older part of it to its latest messages. */
+  const leavingFor = useRef<string>(undefined);
   // Follow the bottom while pinned (live tail updates, newly settled turns, or exiting anchor mode). A reader scrolled
   // up stays where they are: the browser's scroll anchoring, and AnchorKeeper where it can't, hold their place.
   // biome-ignore lint/correctness/useExhaustiveDependencies: triggers for live tail, new entries, and anchor mode exit
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !view.loaded) return;
+    const arrives = leavingFor.current === id && !view.anchorHasNewer;
+    if (arrives) {
+      leavingFor.current = undefined;
+      pinned.current = true;
+    }
     if (pinned.current && !scrollingDown.current) el.scrollTop = el.scrollHeight;
+    if (arrives) fadeIn(el);
   }, [draftToolsCount, unsentCount, view.state.turnStartedAt, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
 
   // Show older history before the reader reaches the top: within 1.5 viewports of it, again after each step until
@@ -695,10 +705,9 @@ export function Conversation({
 
   const scrollToBottom = useCallback(() => {
     if (view.anchorHasNewer) {
-      // Leaving anchor mode replaces `view.entries` asynchronously; don't start a glide on the old DOM
-      // or `scrollingDown.current` will block `useLayoutEffect` from snapping to the fresh tail.
+      // The latest messages are on their way: what is here stays as it is until they take its place.
       cancelScrollingDown();
-      pinned.current = true;
+      leavingFor.current = id;
       chromeRef.current?.setAway(undefined);
       client.exitAnchorMode(id);
       return;
@@ -1106,6 +1115,7 @@ export function Conversation({
     const covered = view.loaded && coversSeq(view.entries, jumpSeq);
     if (!covered) {
       pinned.current = false;
+      leavingFor.current = undefined;
       if (fetchingJumpRef.current !== jumpKey) {
         fetchingJumpRef.current = jumpKey;
         void client

@@ -80,6 +80,14 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
   conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
   anew, it is folded as any other (`sendWhileThinking` in the scroll lab).
+- **I14 One thing moves the list to the bottom.** While a glide runs (`glideToBottom.ts`, `ChatBottomGlide`), nothing else
+  moves the list: no animation of UIKit's, no second write of the offset. On iOS the glide goes down with the keyboard at
+  the keyboard's pace (`keepPace`), takes over an animation from where it is on screen, and undoes what UIKit clamps as
+  insets and heights change. It goes one way, never past the end, and a late frame does not make it leap (`springStep`,
+  `ChatGlideSpring`: a frame counts for 34 ms at most). From more than one view away it fades instead of racing past.
+- **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
+  conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
+  place in one frame at their end, and fade in (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
 
 ## Before you change it
 
@@ -99,6 +107,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the reader off the bottom whenever a picture decodes or a code block grows during streaming.
 - **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,
   a jump). Everywhere else, move `bounds.origin.y`.
+- **Looking at the model instead of the screen.** On iOS an offset inside `UIView.animate` is at its end at once, while
+  the screen is on its way. A new animation of the list's insets or offset needs the check for other movers
+  (`LabFrame.otherMovers`), which every scenario of the iOS lab makes through `expectCleanFrames`.
 - **Cutting the render window at any entry.** A window that starts mid-turn shows steps without the message that
   asked for them. Go through `initialRenderFrom` and `revealOlder`; do not slice the entries yourself.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the

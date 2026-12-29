@@ -49,7 +49,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: listLayout)
     private let topBlur = ChatEdgeBlurView(edge: .top)
     private let bottomBlur = ChatEdgeBlurView(edge: .bottom)
-    private let floatingDatePill = ChatFloatingDatePill()
+    let floatingDatePill = ChatFloatingDatePill()
 
     /// Displayed rows, oldest first (chronological), with the layouts cells use.
     private(set) var rows: [ChatRow] = []
@@ -107,6 +107,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reader.glideStarted()
         glide.start()
     }
+
+    /// Asked to go to the bottom from an older part of the conversation: nothing moves until the latest messages are here,
+    /// and then they fade in at their end.
+    private var goesToLatest = false
 
     /// The glide stops short (a finger, a jump, the status bar): the reader is wherever it stopped.
     private func stopGlide() {
@@ -311,13 +315,32 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
         let topDelta = inset.top - old.top
         let bottomDelta = inset.bottom - old.bottom
-        let change = {
+        // Sync large bottom inset changes with the actual keyboard curve, but never fight an active finger drag.
+        let slides = animated && abs(bottomDelta) > 40 && view.window != nil && !collectionView.isTracking
+        let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
+        let duration = kb?.duration ?? 0.25
+        let options = kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
+        // Also when nothing glides yet: a message sent just after goes on with it.
+        if slides { glide.keepPace(with: clock.remaining(duration: duration, options: options, in: view)) }
+        let resize = {
             if self.collectionView.frame != newFrame { self.collectionView.frame = newFrame }
             self.collectionView.contentInset = inset
             self.collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
                 top: self.insets.top + 8, left: 0, bottom: self.insets.bottom + 8, right: 0)
+        }
+        if animatingToBottom {
+            // The glide alone moves the list: it stays where it is on screen, also where UIKit would take it to its new end.
+            UIView.performWithoutAnimation {
+                let shown = collectionView.contentOffset
+                resize()
+                collectionView.contentOffset = shown
+            }
+            return
+        }
+        let change = {
+            resize()
             if stick {
-                if !self.animatingToBottom { self.collectionView.contentOffset.y = self.maxOffsetY() }
+                self.collectionView.contentOffset.y = self.maxOffsetY()
             } else if !self.collectionView.isTracking {
                 // Keep the currently read passage clear when top bars change or the keyboard rises over the bottom,
                 // and give the same distance back when it goes down: up and down again leaves the passage where it was.
@@ -328,11 +351,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 if adjusted != self.collectionView.contentOffset.y { self.collectionView.contentOffset.y = adjusted }
             }
         }
-        // Sync large bottom inset changes with the actual keyboard curve, but never fight an active finger drag.
-        if animated, abs(bottomDelta) > 40, view.window != nil, !collectionView.isTracking {
-            let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
-            let duration = kb?.duration ?? 0.25
-            let options = kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
+        if slides {
             UIView.animate(withDuration: duration, delay: 0, options: options, animations: change)
         } else {
             change()
@@ -441,9 +460,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
             items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
-            isCompacting: viewModel.state.isCompacting && (!longTerm || waiting),
+            isCompacting: viewModel.state.isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
-            atLatest: !viewModel.anchorHasNewer, pendingNotes: shownPending,
+            atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
             steers: steers, steeredTurns: steered.turns, next: next,
@@ -641,13 +660,24 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         assert((reader.mode == .gliding) == glide.isRunning, "the reader and the glide disagree")
         #endif
         let signpost = Self.signposter.beginInterval("commit")
+        let latestArrives = goesToLatest && !viewModel.showsOlderPart
+        if latestArrives {
+            goesToLatest = false
+            glide.stop()
+            _ = reader.snappedToBottom()
+            ChatBottomGlide.fade(collectionView)
+        }
         defer { Self.signposter.endInterval("commit", signpost) }
         let oldIds = rows.map(\.id)
         let newIds = newRows.map(\.id)
         let change = ChatRowChange(oldIds, newIds)
-        let intent = reader.intent(
-            topOnly: change.topOnly, fingerDown: collectionView.isTracking,
-            moving: collectionView.isDragging || collectionView.isDecelerating)
+        // The latest messages take the place of an older part at their end, also under a finger: what it held is gone.
+        let intent =
+            latestArrives
+            ? .followBottom
+            : reader.intent(
+                topOnly: change.topOnly, fingerDown: collectionView.isTracking,
+                moving: collectionView.isDragging || collectionView.isDecelerating)
         // Reading mid-fling: changes below the reader (a streaming answer) wait for the fling to end, so the offset is
         // never corrected under a moving finger. Older history at the top goes in at once.
         if intent == .wait {
@@ -678,8 +708,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // then asks of the person, glide in from below; everything else lands in this same layout pass, before any cell is laid out where it will not stay.
         var target = self.target(for: anchor)
         let glideIn =
-            intent == .followBottom && !reload && (change.same ? asks : change.prefix > 0) && view.window != nil
-            && !UIAccessibility.isReduceMotionEnabled && (target ?? 0) > collectionView.contentOffset.y + 0.5
+            intent == .followBottom && !reload && !latestArrives && (change.same ? asks : change.prefix > 0)
+            && view.window != nil && !UIAccessibility.isReduceMotionEnabled
+            && (target ?? 0) > collectionView.contentOffset.y + 0.5
         if glideIn { target = nil }
         if reload {
             fullReloadCount += 1
@@ -714,6 +745,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                     }
                 }
                 collectionView.layoutIfNeeded()
+                // With a new content height UIKit takes a list that is past its end back to it at once. Going down with the
+                // keyboard it is past the end, and the glide takes it back.
+                if let target, animatingToBottom, abs(collectionView.contentOffset.y - target) > 0.5 {
+                    collectionView.bounds.origin.y = target
+                    collectionView.layoutIfNeeded()
+                }
                 for indexPath in collectionView.indexPathsForVisibleItems {
                     if let cell = collectionView.cellForItem(at: indexPath) as? ChatRowCell {
                         configure(cell, at: indexPath.item)
@@ -745,26 +782,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             onShown = nil
         }
         resumeSettled()
-    }
-
-    /// A message the reader just sent rises into place.
-    private func animateSent(_ inserted: [IndexPath]) {
-        guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
-        for indexPath in inserted where rows.indices.contains(indexPath.item) {
-            guard case .user = rows[indexPath.item].kind,
-                let cell = collectionView.cellForItem(at: indexPath) as? ChatRowCell
-            else { continue }
-            let target = cell.rowView
-            target.alpha = 0
-            target.transform = CGAffineTransform(translationX: 0, y: 14).scaledBy(x: 0.97, y: 0.97)
-            UIView.animate(
-                withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.2,
-                options: [.allowUserInteraction]
-            ) {
-                target.alpha = 1
-                target.transform = .identity
-            }
-        }
     }
 
     /// Tight distance for user-gesture unpin/re-pin so a light upward drag immediately pauses streaming auto-follow.
@@ -814,7 +831,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 guard let id = successor(of: candidate.id), let index = rows.firstIndex(where: { $0.id == id }) else {
                     continue
                 }
-                return min(max(tops.rows[index] - candidate.distance, minY), maxY)
+                // Gliding down with the keyboard it is past the end for a moment: the glide brings it back.
+                return max(min(tops.rows[index] - candidate.distance, animatingToBottom ? .infinity : maxY), minY)
             }
             return nil
         }
@@ -884,6 +902,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     func scrollToBottom() {
         textSelection.clear()
+        if viewModel.showsOlderPart || goesToLatest {
+            stopGlide()
+            // Not when it stays what is on screen (offline).
+            if !viewModel.anchorHasNewer { goesToLatest = true }
+            return
+        }
         // A glide already running just goes on toward the new bottom (`start` is a no-op then).
         if UIAccessibility.isReduceMotionEnabled {
             glide.stop()
@@ -902,6 +926,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Scrolls smoothly to center a specific row (used by global & in-conversation search jump) and flashes a subtle highlight.
     func jumpToRow(id: String) {
         stopGlide()
+        goesToLatest = false
         if !computing, !showingPartial, let resolved = resolvedRowId(for: id) {
             scrollToRowAndPulse(id: resolved, animated: true)
         } else {
@@ -1078,32 +1103,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reportEdges()
         updateFloatingDatePill(show: true)
         floatingDatePill.scheduleHide()
-    }
-
-    private func updateFloatingDatePill(show: Bool) {
-        guard show, !rows.isEmpty, collectionView.contentSize.height > collectionView.bounds.height * 0.6 else {
-            return
-        }
-        let topEdge = collectionView.contentOffset.y + collectionView.contentInset.top
-        let visibleTop =
-            collectionView.indexPathsForVisibleItems
-            .sorted { $0.item < $1.item }
-            .first { (listLayout.frame(at: $0.item)?.maxY ?? 0) > topEdge }
-            ?? collectionView.indexPathsForVisibleItems.min()
-        guard let startIdx = visibleTop?.item else { return }
-        // Walk nearby rows if the topmost item is a timestamp-less notice/compaction.
-        var ts: Double?
-        for idx in startIdx..<min(rows.count, startIdx + 6) {
-            if let found = rows[idx].timestampMs { ts = found; break }
-        }
-        if ts == nil {
-            for idx in stride(from: startIdx - 1, through: max(0, startIdx - 5), by: -1) {
-                if let found = rows[idx].timestampMs { ts = found; break }
-            }
-        }
-        guard let ts else { return }
-        guard let text = ChatFloatingDatePill.label(for: ts) else { return floatingDatePill.hideNow() }
-        floatingDatePill.show(text: text)
     }
 
     private func reportEdges() {

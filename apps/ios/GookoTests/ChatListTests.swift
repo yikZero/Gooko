@@ -9,6 +9,9 @@ import UIKit
 @MainActor
 private func atRest(_ controller: ChatHistoryController) async {
     try? await Task.sleep(for: .milliseconds(500))
+    // A glide runs on the display's frames: on a busy machine half a second is not enough of them.
+    let deadline = ContinuousClock.now + .seconds(5)
+    while controller.isGliding, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
     await controller.settled()
     controller.view.layoutIfNeeded()
 }

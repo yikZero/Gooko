@@ -116,12 +116,6 @@ public struct ChatView: View {
 
     private var isGenerating: Bool { viewModel.state.isTurnGoing }
 
-    /// Whether a message sent now shows before the host has it: not one that belongs at the tail while an older part of the
-    /// conversation is on screen.
-    private var showsSendsAtOnce: Bool {
-        !viewModel.sendStartsTurn || !viewModel.anchorHasNewer
-    }
-
     private var showsQueue: Bool {
         !isReadOnly
             && (!viewModel.followUps.isEmpty || !viewModel.queueing.isEmpty)
@@ -332,7 +326,7 @@ public struct ChatView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
-                    if !viewModel.anchorHasNewer && !isNearBottom && viewModel.loaded {
+                    if !viewModel.showsOlderPart && !isNearBottom && viewModel.loaded {
                         ChatScrollToBottomButton(
                             unseenCount: unseenWhileScrolledUp,
                             showLiveDot: isGenerating || hasLiveReplyBelow
@@ -847,8 +841,9 @@ public struct ChatView: View {
         let retryKey = viewModel.sends.message.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
-        // the conversation compacts it is drawn waiting.
-        let showsAtOnce = retryKey == nil && showsSendsAtOnce && !trimmed.hasPrefix("/")
+        // the conversation compacts it is drawn waiting. Sent from an older part of it, it comes on screen with the latest
+        // messages.
+        let showsAtOnce = retryKey == nil && !trimmed.hasPrefix("/")
         if viewModel.anchorHasNewer {
             appState.exitAnchorMode(conversation: conversationId)
         }
@@ -921,14 +916,13 @@ public struct ChatView: View {
     /// Sends `message` without touching what the person is typing in the composer: a message from there that is still on
     /// its way does not hold it back.
     private func sendAlone(_ message: String, retry: WritableKeyPath<ChatSends, RetryKey>) async {
-        let showsAtOnce = showsSendsAtOnce
         appState.exitAnchorMode(conversation: conversationId)
         sendError = nil
         let seq = viewModel.latestSeq
         let retryKey = viewModel.sends[keyPath: retry].key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
-        if showsAtOnce && retryKey == nil {
+        if retryKey == nil {
             viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
         }
         scrollToBottomTick += 1
@@ -970,7 +964,7 @@ public struct ChatView: View {
         let retryKey = viewModel.sends.answer.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // An answer to a turn that runs is that turn's to take in: no message of its own.
-        let startsTurn = viewModel.sendStartsTurn && !viewModel.anchorHasNewer
+        let startsTurn = viewModel.sendStartsTurn
         if viewModel.anchorHasNewer { appState.exitAnchorMode(conversation: conversationId) }
         sendError = nil
         viewModel.decisionDraft?.notSent = nil

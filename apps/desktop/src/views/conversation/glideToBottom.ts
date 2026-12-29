@@ -2,58 +2,109 @@
 // owner just sent lands, a reply starts, an older page arrives above. A native smooth scroll aims where the target was
 // when it started.
 
-/** Further than this many viewports from the bottom, skip to one viewport away first: a long glide reads as lag. */
-const MAX_GLIDE_VIEWPORTS = 1.5;
-/** Time constant of the approach: the remaining distance shrinks by ~63% every TAU_MS. */
-const TAU_MS = 85;
+/** How fast it closes in, per second: a spring that starts and ends at rest and never swings past (iOS `ChatGlideSpring` too). */
+const PULL = 18;
+/** A frame that took longer moves the box as one this long: after a commit that held the page up, it does not leap. */
+const LONGEST_FRAME_MS = 34;
 /** Give up gliding and land after this long, whatever is still arriving. */
 const MAX_MS = 900;
+/** From further than one view away nothing in between can be read: what is on screen fades out, and the end fades in. */
+const FADE_OUT_MS = 90;
+const FADE_IN_MS = 180;
+/** What is left to glide as it fades in. */
+const FADE_RISE = 24;
 
-/** Starts a glide; `ended` runs once it lands or wheel, pointer or touch input takes over. Returns a function that stops
- * it quietly. */
-export function glideToBottom(el: HTMLElement, ended: () => void): () => void {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const bottom = () => el.scrollHeight - el.clientHeight;
+/** Where a glide is after a frame: how much is left, and how fast that changes (px a second, below 0 as it closes in). */
+export function springStep(left: number, speed: number, ms: number): { readonly left: number; readonly speed: number } {
+  const dt = Math.min(Math.max(ms, 0), LONGEST_FRAME_MS) / 1000;
+  const pull = speed + PULL * left;
+  const fade = Math.exp(-PULL * dt);
+  const next = (left + pull * dt) * fade;
+  // The end came closer while it moved: it stops there instead of going past and back.
+  return next * left <= 0 ? { left: 0, speed: 0 } : { left: next, speed: (speed - PULL * pull * dt) * fade };
+}
+
+/** What is in the box now took the place of something else at once: it fades in. It moves nothing. */
+export function fadeIn(el: HTMLElement): void {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_IN_MS, easing: "ease-out" });
+}
+
+/** Moves the box to `target`, read again every frame, until it is there or the reader takes over (`interrupted`). The
+ * only thing that scrolls it meanwhile. Returns a function that stops it quietly. */
+function glide(el: HTMLElement, target: () => number | undefined, instant: boolean, ended: (interrupted: boolean) => void): () => void {
   let frame = 0;
+  let fading: Animation | undefined;
   const stop = () => {
     cancelAnimationFrame(frame);
+    if (fading) fading.onfinish = null;
+    fading?.cancel();
     el.removeEventListener("wheel", interrupt);
     el.removeEventListener("pointerdown", interrupt);
     el.removeEventListener("touchstart", interrupt);
   };
   const interrupt = () => {
     stop();
-    ended();
+    ended(true);
   };
   const land = () => {
     stop();
-    el.scrollTop = bottom();
-    ended();
+    const to = target();
+    if (to !== undefined) el.scrollTop = to;
+    ended(false);
   };
-  if (reduced) {
+  if (instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     land();
     return stop;
   }
   el.addEventListener("wheel", interrupt, { passive: true });
   el.addEventListener("pointerdown", interrupt, { passive: true });
   el.addEventListener("touchstart", interrupt, { passive: true });
-  const far = el.clientHeight * MAX_GLIDE_VIEWPORTS;
-  if (bottom() - el.scrollTop > far) el.scrollTop = bottom() - far;
-  const start = performance.now();
-  let last = start;
+  let start = 0;
+  let last = 0;
+  let speed = 0;
   const step = (now: number) => {
-    const left = bottom() - el.scrollTop;
-    if (left <= 1 || now - start > MAX_MS) {
+    // From the first frame on, not from the call: what was sent is laid out in between, and that time is not the glide's.
+    start ||= now;
+    const to = target();
+    const left = to === undefined ? 0 : to - el.scrollTop;
+    if (to === undefined || Math.abs(left) <= 1 || now - start > MAX_MS) {
       land();
       return;
     }
-    const k = 1 - Math.exp(-(now - last) / TAU_MS);
+    const next = springStep(left, speed, last ? now - last : 1000 / 60);
     last = now;
-    el.scrollTop += Math.max(1, left * k);
+    speed = next.speed;
+    const before = el.scrollTop;
+    el.scrollTop += Math.sign(left) * Math.max(1, Math.abs(left - next.left));
+    // Held at an end the target rounds past: as close as it gets.
+    if (Math.abs(el.scrollTop - before) < 0.5) {
+      land();
+      return;
+    }
     frame = requestAnimationFrame(step);
   };
-  frame = requestAnimationFrame(step);
+  const first = target();
+  if (first === undefined || Math.abs(first - el.scrollTop) <= el.clientHeight) {
+    frame = requestAnimationFrame(step);
+    return stop;
+  }
+  fading = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT_MS, easing: "ease-out", fill: "forwards" });
+  fading.onfinish = () => {
+    const to = target();
+    if (to !== undefined) el.scrollTop = to - Math.sign(to - el.scrollTop) * FADE_RISE;
+    fading?.cancel();
+    fadeIn(el);
+    fading = undefined;
+    frame = requestAnimationFrame(step);
+  };
   return stop;
+}
+
+/** Starts a glide; `ended` runs once it lands or wheel, pointer or touch input takes over. Returns a function that stops
+ * it quietly. */
+export function glideToBottom(el: HTMLElement, ended: () => void): () => void {
+  return glide(el, () => el.scrollHeight - el.clientHeight, false, ended);
 }
 
 /** Room a jump leaves above a row for the conversation's header (the same 56px the turns keep as `scrollMarginTop`). */
@@ -78,53 +129,5 @@ export function glideToRow(el: HTMLElement, findRow: () => HTMLElement | null, i
     const want = el.scrollTop + rect.top - el.getBoundingClientRect().top - jumpRowOffset(rect.height, el.clientHeight);
     return Math.min(Math.max(0, el.scrollHeight - el.clientHeight), Math.max(0, want));
   };
-  let frame = 0;
-  const stop = () => {
-    cancelAnimationFrame(frame);
-    el.removeEventListener("wheel", interrupt);
-    el.removeEventListener("pointerdown", interrupt);
-    el.removeEventListener("touchstart", interrupt);
-  };
-  const interrupt = () => {
-    stop();
-    ended(true);
-  };
-  const land = () => {
-    stop();
-    const to = target();
-    if (to !== undefined) el.scrollTop = to;
-    ended(false);
-  };
-  if (instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    land();
-    return stop;
-  }
-  el.addEventListener("wheel", interrupt, { passive: true });
-  el.addEventListener("pointerdown", interrupt, { passive: true });
-  el.addEventListener("touchstart", interrupt, { passive: true });
-  const first = target();
-  const far = el.clientHeight * MAX_GLIDE_VIEWPORTS;
-  if (first !== undefined && Math.abs(first - el.scrollTop) > far) el.scrollTop = first - Math.sign(first - el.scrollTop) * far;
-  const start = performance.now();
-  let last = start;
-  const step = (now: number) => {
-    const to = target();
-    const left = to === undefined ? 0 : to - el.scrollTop;
-    if (to === undefined || Math.abs(left) <= 1 || now - start > MAX_MS) {
-      land();
-      return;
-    }
-    const k = 1 - Math.exp(-Math.max(0, now - last) / TAU_MS);
-    last = now;
-    const before = el.scrollTop;
-    el.scrollTop += Math.sign(left) * Math.max(1, Math.abs(left) * k);
-    // Held at an end the target rounds past: as close as it gets.
-    if (Math.abs(el.scrollTop - before) < 0.5) {
-      land();
-      return;
-    }
-    frame = requestAnimationFrame(step);
-  };
-  frame = requestAnimationFrame(step);
-  return stop;
+  return glide(el, target, instant, ended);
 }

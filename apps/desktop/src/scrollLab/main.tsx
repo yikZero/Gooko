@@ -2,7 +2,7 @@
 // made-up history, turns replayed the way the host streams them, and what the reader sees checked at every step. Each
 // scenario runs on a fresh page (`?sc=<name>`) and leaves `window.LAB_RESULT`; the runner serves the requests a page
 // can't do itself (a real wheel gesture or mouse drag, a window resize, a screenshot) through `window.LAB_REQ`.
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "streamdown/styles.css";
@@ -18,6 +18,7 @@ import "./pictures.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
+import { sendingScenarios } from "./sending.ts";
 import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
 
 type Entry = ProjectedEntry;
@@ -59,6 +60,7 @@ const WORKING = { running: true, streaming: true, turnStartedAt: Date.now() };
 let setView: (f: (v: V) => V) => void = noop;
 let setSending: (s: SendingMessage[]) => void = noop;
 let setSteers: (s: QueuedMessage[]) => void = noop;
+let setHidden: (hidden: boolean) => void = noop;
 let setJump: (j: { seq: number; nonce: number } | undefined) => void = noop;
 let current: V;
 const convRef: { current: ConversationHandle | null } = { current: null };
@@ -68,24 +70,29 @@ function Harness({ initial }: { initial: V }) {
   const [sending, ss] = useState<SendingMessage[]>([]);
   const [steers, st] = useState<QueuedMessage[]>([]);
   const [jump, sj] = useState<{ seq: number; nonce: number } | undefined>(undefined);
+  const [hidden, sh] = useState(false);
   current = v;
   setView = sv;
   setSending = ss;
   setSteers = st;
   setJump = sj;
+  setHidden = sh;
+  // As the app keeps it while Settings is open.
   return (
-    <Conversation
-      id="lab"
-      kind="assistant"
-      view={v}
-      client={client}
-      sending={sending}
-      pendingSteers={steers}
-      jumpSeq={jump?.seq}
-      jumpNonce={jump?.nonce}
-      conversationRef={convRef}
-      onQuickReply={async () => true}
-    />
+    <Activity mode={hidden ? "hidden" : "visible"}>
+      <Conversation
+        id="lab"
+        kind="assistant"
+        view={v}
+        client={client}
+        sending={sending}
+        pendingSteers={steers}
+        jumpSeq={jump?.seq}
+        jumpNonce={jump?.nonce}
+        conversationRef={convRef}
+        onQuickReply={async () => true}
+      />
+    </Activity>
   );
 }
 
@@ -382,18 +389,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await sleep(600);
     atMost("close: the head stays", Math.abs(topOf(head)! - t0), HOLD);
     atLeast("still reading up there", dist(), 1000);
-  },
-
-  /** Reading earlier messages, then sends: it glides to the bottom and follows the reply. */
-  async sendWhileReading() {
-    await mount(LAB.history);
-    await readerScroll(-2200);
-    atLeast("was reading up", dist(), 1500);
-    await sendEcho(LAB.turn);
-    await sleep(1100);
-    atMost("glided to the bottom", dist(), BOTTOM);
-    const log = await replay(LAB.turn);
-    atMost("follows the reply", maxOf(log.map((s) => s.dist)), BOTTOM);
   },
 
   /** Goes up during the reply, then the jump-to-bottom button: back down, following again to the end. */
@@ -752,6 +747,20 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     truthy,
     atLeast,
     atMost,
+    limits: { bottom: BOTTOM, hold: HOLD },
+  }),
+
+  ...sendingScenarios({
+    open: () => mount(LAB.history),
+    send: () => sendEcho(LAB.turn),
+    hide: (hidden) => flushSync(() => setHidden(hidden)),
+    replay: () => replay(LAB.turn),
+    apply,
+    readerScroll,
+    sleep,
+    box,
+    atMost,
+    atLeast,
     limits: { bottom: BOTTOM, hold: HOLD },
   }),
 

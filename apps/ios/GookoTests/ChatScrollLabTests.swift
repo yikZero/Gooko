@@ -132,6 +132,15 @@ final class LabClock: ChatFrameClock {
         return { [weak self] in self?.ticks[id] = nil }
     }
 
+    /// UIKit's own curves run on the display's time: here one of the same kind, on the lab's.
+    func remaining(duration: TimeInterval, options _: UIView.AnimationOptions, in _: UIView) -> () -> CGFloat {
+        let end = now + duration
+        return { [weak self] in
+            guard let self, now < end else { return 0 }
+            return CGFloat(pow((end - now) / duration, 3))
+        }
+    }
+
     func advance() {
         now += 1.0 / 60
         for (_, tick) in ticks.sorted(by: { $0.key < $1.key }) { tick(now) }
@@ -140,10 +149,15 @@ final class LabClock: ChatFrameClock {
 
 /// One frame as the reader saw it.
 struct LabFrame {
+    /// Where the list is on screen: on its way, while UIKit animates it.
     let offset: CGFloat
     /// Distance from the bottom (0: at the bottom).
     let dist: CGFloat
     let gliding: Bool
+    /// Animations of UIKit's that move the list on screen beside the glide.
+    let otherMovers: [String]
+    /// The list fades: what moves under it is not seen moving.
+    let fading: Bool
     /// Rows with text on screen that showed none (a blank flash).
     let blank: [String]
     /// Rows drawn over one another.
@@ -277,8 +291,12 @@ final class ChatLab {
         }
         var tops: [String: CGFloat] = [:]
         for id in tracked { tops[id] = top(of: id) }
+        let movers = (cv.layer.animationKeys() ?? []).filter { $0 != ChatBottomGlide.fadeKey }
+        let shown = movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y
         return LabFrame(
-            offset: cv.contentOffset.y, dist: dist, gliding: controller.isGliding, blank: blank, overlaps: overlaps,
+            offset: shown ?? cv.contentOffset.y, dist: dist, gliding: controller.isGliding,
+            otherMovers: movers,
+            fading: cv.layer.animation(forKey: ChatBottomGlide.fadeKey) != nil, blank: blank, overlaps: overlaps,
             tops: tops)
     }
 
@@ -292,9 +310,15 @@ final class ChatLab {
         recording = false
     }
 
+    /// As the end of a turn of the run loop does: what is on screen (the presentation layer) is what was set.
+    private func showOnScreen() {
+        cv.layoutIfNeeded()
+        CATransaction.flush()
+    }
+
     private func sampleIfRecording() {
         guard recording else { return }
-        cv.layoutIfNeeded()
+        showOnScreen()
         frames.append(sample())
     }
 
@@ -348,6 +372,7 @@ final class ChatLab {
         controller.scrollViewWillBeginDragging(cv)
         cv.contentOffset.y = min(max(topY, -cv.contentInset.top), maxY)
         controller.scrollViewDidEndDragging(cv, willDecelerate: false)
+        showOnScreen()
         sampleIfRecording()
         await pass(60)
     }
@@ -512,7 +537,7 @@ final class ChatLab {
 // MARK: - Checks
 
 extension ChatLab {
-    /// No blank text and no overlapping rows on any recorded frame.
+    /// No blank text and no overlapping rows on any recorded frame, and nothing beside a glide moves the list.
     func expectCleanFrames(_ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let blanks = frames.enumerated().filter { !$0.element.blank.isEmpty }
         #expect(
@@ -524,6 +549,22 @@ extension ChatLab {
             overlaps.isEmpty,
             "\(what): rows overlapping on \(overlaps.count) frames: \(overlaps.first?.element.overlaps ?? [])",
             sourceLocation: sourceLocation)
+        let fought = frames.filter { $0.gliding && !$0.otherMovers.isEmpty }
+        #expect(
+            fought.isEmpty,
+            "\(what): UIKit animates the list beside the glide on \(fought.count) frames: \(fought.first?.otherMovers ?? [])",
+            sourceLocation: sourceLocation)
+    }
+
+    /// On its way to the bottom it goes one way, and no frame that is seen moves it by more than a quarter of the screen.
+    func expectOneWayDown(_ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        let steps = zip(frames, frames.dropFirst()).map { (by: $1.offset - $0.offset, seen: !$1.fading) }
+        // Going down with the keyboard the list moves the other way, toward the same bottom.
+        let way: CGFloat = steps.reduce(0) { $0 + $1.by } < 0 ? -1 : 1
+        let back = steps.map { -$0.by * way }.max() ?? 0
+        #expect(back <= Self.pixel, "\(what): goes back by \(back)pt", sourceLocation: sourceLocation)
+        let leap = steps.filter(\.seen).map { abs($0.by) }.max() ?? 0
+        #expect(leap <= cv.bounds.height / 4, "\(what): leaps by \(leap)pt in a frame", sourceLocation: sourceLocation)
     }
 
     /// At the bottom on every recorded frame that is not part of a glide.
@@ -609,6 +650,69 @@ struct ChatScrollLabTests {
         lab.stopRecording()
         lab.expectFollowed("keyboard down while sending")
         lab.expectCleanFrames("keyboard down while sending")
+    }
+
+    @Test("Sent from a little above the bottom with the keyboard up: one movement down, no step back")
+    func sentAboveBottomWithKeyboardUp() async throws {
+        let lab = try ChatLab("keyboard-send-up", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.setBottomInset(390)
+        await lab.pass(400)
+        await lab.scroll(by: -700)
+        lab.record()
+        lab.send(fixture.next, keyboardWasUp: true)
+        await lab.pass(1000)
+        lab.stopRecording()
+        #expect(abs(lab.dist) <= ChatLab.pixel)
+        lab.expectOneWayDown("sent above the bottom")
+        lab.expectCleanFrames("sent above the bottom")
+    }
+
+    @Test("Sent as the keyboard is almost down: it does not go the whole way in the frames the keyboard has left")
+    func sentAsKeyboardLands() async throws {
+        let lab = try ChatLab("keyboard-lands", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.setBottomInset(390)
+        await lab.pass(400)
+        await lab.scroll(by: -900)
+        lab.setBottomInset(90)
+        await lab.waitReal(400)  // the slide of the reader's passage is UIKit's
+        await lab.pass(200)
+        lab.record()
+        lab.send(fixture.next)
+        await lab.pass(1000)
+        lab.stopRecording()
+        #expect(abs(lab.dist) <= ChatLab.pixel)
+        lab.expectOneWayDown("sent as the keyboard lands")
+    }
+
+    @Test("Sent from an older part of the conversation: it stays as it is until the latest messages take its place")
+    func sentFromOlderPart() async throws {
+        let lab = try ChatLab("older-part", history: fixture.history)
+        defer { lab.close() }
+        await lab.vm.applyAnchorWindowOffMain(
+            HistoryAroundResponse(
+                conversation: "lab-older-part", epoch: 1, entries: Array(fixture.history.prefix(60)),
+                total: fixture.history.count, hasOlder: false, hasNewer: true, info: nil))
+        await lab.pass(800)
+        await lab.scroll(by: -600)
+        let was = lab.cv.contentOffset.y
+        let rows = lab.controller.rows.map(\.id)
+        lab.record()
+        lab.vm.clearAnchorMode()
+        lab.send(fixture.next)
+        await lab.pass(200)
+        #expect(lab.controller.rows.map(\.id) == rows, "nothing is added to the older part")
+        #expect(lab.frames.allSatisfy { $0.offset == was }, "the older part stays where it is")
+        _ = await lab.vm.applySnapshotOffMain(ChatLab.snapshot("older-part", fixture.history))
+        await lab.settle()
+        lab.stopRecording()
+        #expect(abs(lab.dist) <= ChatLab.pixel, "the latest messages are at their end at once (dist \(lab.dist))")
+        #expect(lab.frames.last?.fading == true, "they fade in")
+        #expect(lab.controller.rows.count > rows.count)
+        lab.expectCleanFrames("sent from an older part")
     }
 
     @Test("Reading earlier messages while the reply streams and folds: the row read never moves")
@@ -711,6 +815,7 @@ struct ChatScrollLabTests {
         lab.send(fixture.next)
         await lab.pass(1000)
         #expect(abs(lab.dist) <= ChatLab.pixel, "glided to the bottom (dist \(lab.dist))")
+        lab.expectOneWayDown("send while reading")
         try await lab.replay(fixture.next)
         lab.stopRecording()
         lab.expectFollowed("send while reading")

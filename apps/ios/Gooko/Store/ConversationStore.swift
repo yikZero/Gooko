@@ -48,6 +48,10 @@ public final class ConversationViewModel {
     public private(set) var latestSeq: Int?
     /// True while viewing a historical anchor window (`conversations.history.getAround`) that does not reach the latest live tail.
     public private(set) var anchorHasNewer = false
+    /// On its way from that older part to the latest messages: it is still what is on screen until their snapshot comes.
+    private(set) var leavesOlderPart = false
+    /// What is on screen is an older part of the conversation: nothing at its end is the conversation's end.
+    var showsOlderPart: Bool { anchorHasNewer || leavesOlderPart }
     /// What it is, while the list does not have it (`SnapshotPayload.info`, or as it was when it left the list).
     public private(set) var info: ConversationInfo?
 
@@ -168,6 +172,7 @@ public final class ConversationViewModel {
         rawState = ConversationReducer.applySnapshot(payload, preserving: rawState)
         rebuildAllDisplayItems()
         scrollTrigger &+= 1
+        leavesOlderPart = false
         snapshotTick &+= 1
     }
 
@@ -212,6 +217,7 @@ public final class ConversationViewModel {
             total = payload.total
             draftSegments = MessageParser.buildDraftSegments(from: payload.draft)
             applyDock(payload.draft.dock)
+            leavesOlderPart = false
             snapshotTick &+= 1
             return true
         }
@@ -223,6 +229,7 @@ public final class ConversationViewModel {
         {
             rawState.total = payload.total
             total = payload.total
+            leavesOlderPart = false
             snapshotTick &+= 1
             return true
         }
@@ -276,6 +283,7 @@ public final class ConversationViewModel {
         draftSegments = parsed.draftSegs
         rebuildTrailingAssistantIndex()
         scrollTrigger &+= 1
+        leavesOlderPart = false
         snapshotTick &+= 1
         return true
     }
@@ -294,6 +302,7 @@ public final class ConversationViewModel {
         pendingDraftClearTask = nil
         isFromCache = false
         anchorHasNewer = payload.hasNewer
+        leavesOlderPart = false
         if let info = payload.info { setInfo(info) }
         let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
@@ -329,6 +338,7 @@ public final class ConversationViewModel {
         pendingDraftClearTask = nil
         isFromCache = false
         anchorHasNewer = payload.hasNewer
+        leavesOlderPart = false
         if let info = payload.info { setInfo(info) }
         let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
@@ -355,6 +365,7 @@ public final class ConversationViewModel {
 
     public func clearAnchorMode() {
         anchorGeneration &+= 1
+        if anchorHasNewer { leavesOlderPart = true }
         anchorHasNewer = false
     }
 

@@ -403,10 +403,10 @@ export function ConversationChatColumn({
 
   /** A message sent now waits behind a turn or another message, rather than starting a turn. */
   const waitsBehind = running || outgoing.length > 0 || handoff.length > 0;
-  const sendStateRef = useRef({ waitsBehind, midTurn, anchorHasNewer: view.anchorHasNewer });
+  const sendStateRef = useRef({ waitsBehind, midTurn });
   useLayoutEffect(() => {
-    sendStateRef.current = { waitsBehind, midTurn, anchorHasNewer: view.anchorHasNewer };
-  }, [waitsBehind, midTurn, view.anchorHasNewer]);
+    sendStateRef.current = { waitsBehind, midTurn };
+  }, [waitsBehind, midTurn]);
 
   const sayNotSent = useCallback(
     ({ error, unsent }: Partial<Failure>) => setNotice({ error: error ? t("composer.notSentWhy", { error }) : t("composer.notSent"), unsent }),
@@ -420,9 +420,10 @@ export function ConversationChatColumn({
       const snap = sendStateRef.current;
       // Drawn at once, where the host will list it: at the tail when it starts a turn here, else with what waits behind
       // the turn or the message that is there. Not a "/" command (it may never become a message), not a retry (the
-      // first attempt may already be there). While the conversation compacts it waits, drawn as waiting.
+      // first attempt may already be there). While the conversation compacts it waits, drawn as waiting. Sent from an older
+      // part of the conversation, it comes on screen with the latest messages.
       const echo: SendingMessage | undefined =
-        !retry && !message.startsWith("/") && (snap.waitsBehind || !snap.anchorHasNewer)
+        !retry && !message.startsWith("/")
           ? {
               key: crypto.randomUUID(),
               conversation: targetId,
@@ -522,15 +523,14 @@ export function ConversationChatColumn({
     async (request: string, answers: readonly AnswerItem[]): Promise<boolean> => {
       const targetId = id;
       const snap = sendStateRef.current;
-      const echo: SendingMessage | undefined =
-        !snap.waitsBehind && !snap.anchorHasNewer
-          ? {
-              key: crypto.randomUUID(),
-              conversation: targetId,
-              text: "",
-              answers,
-            }
-          : undefined;
+      const echo: SendingMessage | undefined = !snap.waitsBehind
+        ? {
+            key: crypto.randomUUID(),
+            conversation: targetId,
+            text: "",
+            answers,
+          }
+        : undefined;
       if (echo) setSendingAll((prev) => [...prev, echo]);
       const dropEcho = () => echo && setSendingAll((prev) => prev.filter((item) => item.key !== echo.key));
       conversationRef.current?.scrollToBottom();
