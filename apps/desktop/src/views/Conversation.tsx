@@ -409,8 +409,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           {receipts.map((receipt) => (
             <ReceiptLine key={receipt.key} receipt={receipt} client={client} onOpenSettings={onOpenSettings} />
           ))}
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
-          {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly />}
         </div>
       )}
       {!streaming && (
@@ -426,7 +424,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
-      {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
+      {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && (
         <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}

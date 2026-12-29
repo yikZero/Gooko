@@ -298,6 +298,19 @@ test("what changed goes to the person's receipt and not to the model", () => {
   ]);
 });
 
+test("the card over something new says what it is and when it runs, not how it works; over a change, all that changed", () => {
+  const card = (kind: "schedule" | "skill", changes: ToolReceipt["changes"]) =>
+    receiptCard({ key: kind, kind, target: "Daily", ...(changes ? { changes } : {}) })?.changes?.map(({ field }) => field);
+  const later = { ...daily, description: "Reads the inbox", timeoutMinutes: 30, prompt: "Check the inbox.\nList three." };
+  assert.deepEqual(card("schedule", scheduleChanges(undefined, later)), ["when", "description"]);
+  // Nothing else says what it is for.
+  assert.deepEqual(card("schedule", scheduleChanges(undefined, daily)), ["when", "prompt"]);
+  assert.deepEqual(card("schedule", scheduleChanges(daily, later)), ["description", "timeout", "prompt"]);
+  const skill = { description: "Reviews", body: "Read the diff.", manualOnly: false };
+  assert.deepEqual(card("skill", skillChanges(undefined, skill)), ["description"]);
+  assert.deepEqual(card("skill", skillChanges(skill, { ...skill, body: "Read it twice." })), ["body"]);
+});
+
 test("who does a scheduled task, what it follows up and that only its person starts a skill are said when they change", () => {
   const watch: ScheduleInfo = { ...daily, kind: "watch", assistant: "travel" };
   assert.deepEqual(scheduleChanges(watch, { ...watch, assistant: "mail" }, { before: "t-1", after: "t-2" }), [

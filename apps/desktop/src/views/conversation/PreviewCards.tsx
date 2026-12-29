@@ -33,24 +33,27 @@ export function receiptIcon(kind: MaintenanceReceipt["kind"]) {
 
 /** What a receipt's turn changed: field by field, or (a memory file, an older result) the text or diff written. */
 export function ReceiptPreviewContent({ receipt, client }: { receipt: MaintenanceReceipt; client: GookoClient }) {
-  const t = useT();
   const { changes, preview } = receiptCard(receipt) ?? {};
   if (!preview && !changes) return null;
+  // No heading over fields: the line under the card has just said what they are of.
+  if (changes) {
+    return (
+      <div {...stylex.props(styles.receiptPreviewBody)}>
+        <ReceiptChanges changes={changes} client={client} />
+      </div>
+    );
+  }
   return (
     <div {...stylex.props(styles.receiptPreview)}>
       <div {...stylex.props(styles.receiptPreviewHead)}>
         <span {...stylex.props(styles.receiptPreviewPath)}>
           <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPreviewPathIcon).className} />
-          <span {...stylex.props(!changes && sharedStyles.mono, styles.receiptPreviewPathText)}>
-            {changes && receipt.kind === "profile" ? t("settings.personalization") : receipt.target}
-          </span>
+          <span {...stylex.props(sharedStyles.mono, styles.receiptPreviewPathText)}>{receipt.target}</span>
         </span>
         {receipt.detail && <span {...stylex.props(styles.receiptPreviewMeta)}>{receipt.detail}</span>}
       </div>
       <div {...stylex.props(styles.receiptPreviewBody)}>
-        {changes ? (
-          <ReceiptChanges changes={changes} client={client} />
-        ) : preview?.mode === "write" && preview.content ? (
+        {preview?.mode === "write" && preview.content ? (
           <div {...mergeStylexClass("gooko-prose gooko-prose--compact", stylex.props(styles.receiptPreviewProse))}>
             <Markdown client={client} disableLinkPreview document>
               {preview.content}

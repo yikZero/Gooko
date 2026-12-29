@@ -541,8 +541,9 @@ export const conversationStyles = stylex.create({
     boxShadow: `0 0 0 2px ${colors.card}`,
   },
 
-  // Receipt pills strip
+  // Receipt pills strip, as far from the words as `msgReplies`.
   receiptStrip: {
+    marginTop: 4,
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
@@ -635,10 +636,6 @@ export const conversationStyles = stylex.create({
     flexShrink: 0,
     marginInlineStart: -2,
     color: colors.faint,
-    opacity: { default: 0, [stylex.when.ancestor(":hover")]: 1, [stylex.when.ancestor(":focus-visible")]: 1 },
-    transitionProperty: "opacity",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
   },
 
   // Inline decision receipt card (merged into the assistant turn that asked)
@@ -989,38 +986,35 @@ export const conversationStyles = stylex.create({
     lineHeight: lineHeight.body,
     color: colors.ink,
   },
+  // Labels in one column and what they say in the next, all from the same edge; a diff takes both.
   receiptChanges: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
+    display: "grid",
+    gridTemplateColumns: "fit-content(120px) minmax(0, 1fr)",
+    columnGap: 12,
+    rowGap: 6,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.ink,
   },
   receiptChange: {
-    display: "flex",
-    gap: 12,
+    display: "contents",
   },
   receiptChangeLong: {
+    gridColumn: "1 / -1",
     display: "flex",
     flexDirection: "column",
     gap: 4,
   },
   receiptChangeLabel: {
-    flexShrink: 0,
     color: colors.muted,
-  },
-  receiptChangeValue: {
-    flex: 1,
-    minWidth: 0,
-    textAlign: "end",
-    overflowWrap: "anywhere",
   },
   receiptChangeFrom: {
     color: colors.muted,
   },
   receiptChangeText: {
     whiteSpace: "pre-wrap",
+    // No last line of one character.
+    textWrap: "pretty",
     overflowWrap: "anywhere",
   },
   receiptPreviewDiffs: {

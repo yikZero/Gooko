@@ -168,8 +168,12 @@ export interface MessageParams {
   "receipt.action": { readonly name: string | number };
   "receipt.actionDelete": { readonly name: string | number };
   "receipt.skill": { readonly name: string | number };
+  "receipt.skillNew": { readonly name: string | number };
+  "receipt.skillChanged": { readonly name: string | number };
   "receipt.skillDelete": { readonly name: string | number };
   "receipt.schedule": { readonly name: string | number };
+  "receipt.scheduleNew": { readonly name: string | number };
+  "receipt.scheduleChanged": { readonly name: string | number };
   "receipt.scheduleDelete": { readonly name: string | number };
   "receipt.moreChanges": { readonly count: string | number };
   "decision.waiting": { readonly count: number };

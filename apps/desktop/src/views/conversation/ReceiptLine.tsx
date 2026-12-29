@@ -24,7 +24,7 @@ export function ReceiptLine({
   const t = useT();
   const { section } = receipt;
   const open = section && onOpenSettings ? () => onOpenSettings(section) : undefined;
-  const hasCard = receiptCard(receipt) !== undefined;
+  const card = receiptCard(receipt);
   const words = (
     <>
       <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptLineIcon).className} />
@@ -34,14 +34,14 @@ export function ReceiptLine({
   );
   // A button also when it opens nothing: the card over it then comes with the keyboard too.
   const line =
-    open || hasCard ? (
-      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.receiptLine, styles.receiptLineLive)} onClick={open}>
+    open || card ? (
+      <button type="button" {...stylex.props(styles.receiptLine, styles.receiptLineLive)} onClick={open}>
         {words}
       </button>
     ) : (
       <span {...stylex.props(styles.receiptLine)}>{words}</span>
     );
-  if (hasCard) {
+  if (card) {
     return (
       <HoverCard
         side="top"
@@ -49,7 +49,8 @@ export function ReceiptLine({
         offset={4}
         openDelay={240}
         closeDelay={180}
-        width={360}
+        // Fields are as wide as they need; a text or a diff has the whole width.
+        width={card.changes ? undefined : 360}
         xstyle={styles.receiptPreviewCard}
         content={<ReceiptPreviewContent receipt={receipt} client={client} />}
       >

@@ -45,7 +45,7 @@ const FIELD_LABEL: Record<ReceiptField, PlainMessageKey> = {
   instructions: "project.instructions",
 };
 
-/** Texts of several lines, which stand under their label; the others stand beside it. */
+/** Texts of several lines, shown as written; the others are put in words. */
 const LONG: ReadonlySet<ReceiptField> = new Set([
   "description",
   "prompt",
@@ -85,12 +85,20 @@ export function ReceiptChanges({ changes, client }: { changes: readonly ReceiptC
         const { field, folder, when, pieces } = change;
         const name = t(FIELD_LABEL[field] ?? "receipt.fieldOther");
         const label = folder ? `${name} · ${folder}` : name;
-        if (LONG.has(field)) {
+        // The profile's text is all it has: the line under the card names it.
+        if (pieces || field === "profile") {
           return (
             <div key={`${field}:${folder}`} {...stylex.props(styles.receiptChangeLong)}>
-              {/* The profile's text is all it has: the card is already headed with it. */}
               {field !== "profile" && <span {...stylex.props(styles.receiptChangeLabel)}>{label}</span>}
               {pieces ? <DiffChunks chunks={pieces} more={change.more} /> : <span {...stylex.props(styles.receiptChangeText)}>{change.to}</span>}
+            </div>
+          );
+        }
+        if (LONG.has(field)) {
+          return (
+            <div key={`${field}:${folder}`} {...stylex.props(styles.receiptChange)}>
+              <span {...stylex.props(styles.receiptChangeLabel)}>{label}</span>
+              <span {...stylex.props(styles.receiptChangeText)}>{change.to}</span>
             </div>
           );
         }
@@ -99,7 +107,7 @@ export function ReceiptChanges({ changes, client }: { changes: readonly ReceiptC
         return (
           <div key={`${field}:${folder}`} {...stylex.props(styles.receiptChange)}>
             <span {...stylex.props(styles.receiptChangeLabel)}>{label}</span>
-            <span {...stylex.props(styles.receiptChangeValue)}>
+            <span {...stylex.props(styles.receiptChangeText)}>
               {from !== undefined && from !== to && <span {...stylex.props(styles.receiptChangeFrom)}>{from} → </span>}
               {to}
             </span>
