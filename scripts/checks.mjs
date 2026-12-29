@@ -69,7 +69,8 @@ export function essence(output) {
 
 /** How many tests passed, where Node's test runner counted them. */
 function counted(output) {
-  const count = (what) => Number(output.match(new RegExp(`^ℹ ${what} (\\d+)$`, "m"))?.[1] ?? 0);
+  // At the end: a test may have printed a run of its own.
+  const count = (what) => Number([...output.matchAll(new RegExp(`^ℹ ${what} (\\d+)$`, "gm"))].at(-1)?.[1] ?? 0);
   const skipped = count("skipped");
   return count("pass") ? `${count("pass")} passed${skipped ? `, ${skipped} skipped` : ""}, ` : "";
 }
