@@ -3,6 +3,8 @@
 const { app, BrowserWindow } = require("electron");
 
 for (const name of ["show", "showInactive", "focus"]) BrowserWindow.prototype[name] = () => {};
+// To the app it is on the screen: a window that is not gets nothing of what streams (electron/main-runtime.ts).
+BrowserWindow.prototype.isVisible = () => true;
 app.focus = () => {};
 app.dock?.hide();
 app.on("browser-window-created", (_event, window) => window.webContents.setBackgroundThrottling(false));
