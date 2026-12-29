@@ -108,7 +108,7 @@ export type EntryStop =
   | { readonly kind: "length" }
   | { readonly kind: "error"; readonly errorKind?: ModelErrorKind; readonly message: string; readonly raw: string };
 
-/** One nested tool call trace inside a tool result (codemode `nestedCalls` or subagent `details.toolCalls`). */
+/** One nested tool call trace inside a tool result (codemode `nestedCalls`, or `details.toolCalls` of the `subagent` tool that older conversations used). */
 export interface ProjectedNestedCall {
   readonly id: string;
   readonly name: string;

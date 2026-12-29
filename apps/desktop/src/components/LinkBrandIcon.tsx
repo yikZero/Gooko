@@ -144,7 +144,7 @@ const TASK_DONE = fileMark("taskDone", "code");
 /** A line grows with its mark: on a preview's card the usual one would be a heavy frame. */
 const LARGE_STROKE = 1;
 
-function Mark({ spec, className, size, medium }: { spec: IconSpec; className?: string; size?: number; medium?: boolean }) {
+function Mark({ spec, className, size }: { spec: IconSpec; className?: string; size?: number }) {
   const inline = !className && size === undefined;
   const [from, to] = (inline && spec.span) || [0, 24];
   return (
@@ -164,7 +164,7 @@ function Mark({ spec, className, size, medium }: { spec: IconSpec; className?: s
           d={spec.line}
           fill="none"
           stroke="currentColor"
-          strokeWidth={inline || medium ? FILE_ICONS.textStrokeWidth : size && size > 32 ? LARGE_STROKE : FILE_ICONS.strokeWidth}
+          strokeWidth={inline ? FILE_ICONS.textStrokeWidth : size && size > 32 ? LARGE_STROKE : FILE_ICONS.strokeWidth}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -192,9 +192,8 @@ export function InlineFileMark({ name, mediaType }: { name: string; mediaType?: 
 /** A task's mark in text: the bubble of a conversation, with a check in it once the task is finished. */
 export const InlineTaskMark = ({ done }: { done: boolean }) => <Mark spec={done ? TASK_DONE : TASK} />;
 
-/** `medium`: with the line it has in text, for a place that shows the mark next to its link. */
-export function LinkBrandIcon({ kind, className, medium }: { kind: LinkIconKind; className?: string; medium?: boolean }) {
-  return <Mark spec={ICONS[kind]} className={className} medium={medium} />;
+export function LinkBrandIcon({ kind, className }: { kind: LinkIconKind; className?: string }) {
+  return <Mark spec={ICONS[kind]} className={className} />;
 }
 
 /** The mark of a file by its name, else its media type; a plain page for a kind without one. */

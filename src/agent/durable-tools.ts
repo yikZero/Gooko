@@ -12,7 +12,7 @@ import { createToolSearchTool, TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-
 const SCRIPT_MEMORY_BYTES = 256 * 1024 * 1024;
 /** Each has a worker and memory of its own. */
 const SCRIPTS_AT_ONCE = 2;
-/** The ones that run may wait for this one (a subagent's script): past this it runs beside them. */
+/** Past this one runs beside those that still run: a script that hangs holds up no other for good. */
 const SCRIPT_WAIT_MS = 60_000;
 /** Tools behind a script's `models.*`: neither the apps nor the extensions hear of their calls. */
 const WITHIN_SCRIPTS = "pi.codemode.";

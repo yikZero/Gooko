@@ -200,7 +200,6 @@ Left as is, worth measuring next time:
   get written.
 - Skills that have not been opened for a long time still send their descriptions with every request: those used only
   in coding sessions could be turned off for long-term conversations.
-- A subagent is not told its 40-turn / 10-minute limit; real runs stay far below it.
 
 ### 2026-12-13: the morning brief and the daytime check make suggestions
 

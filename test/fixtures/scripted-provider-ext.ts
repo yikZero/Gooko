@@ -113,20 +113,6 @@ const ZERO_USAGE: ScriptedUsage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.flatMap((part) => (part && typeof part === "object" && "text" in part && typeof part.text === "string" ? [part.text] : [])).join("\n");
-}
-
-/** The tool results since the last assistant message, joined (what a reply to a subagent task quotes back). */
-function trailingToolResults(context: { messages?: readonly { role?: string; content?: unknown }[] }): string {
-  const out: string[] = [];
-  const messages = context.messages ?? [];
-  for (let i = messages.length - 1; i >= 0 && messages[i]?.role === "toolResult"; i -= 1) out.unshift(textOf(messages[i]?.content));
-  return out.join(" | ");
-}
-
 /** Each `[TOOLJSON:<name>:<json object>]` in order: the object may nest (it ends at its own closing brace). */
 function toolJsonMarkers(prompt: string): [string, string][] {
   const out: [string, string][] = [];
@@ -154,9 +140,7 @@ function toolJsonMarkers(prompt: string): [string, string][] {
  * The tool calls a prompt scripts for its first turn:
  * - `[TOOLJSON:<name>:<json object>]`, any number of them: one assistant message with all those calls (run together),
  *   after the text of a `[SAY:<text>]` when the prompt has one;
- * - `[TOOL:<name>:<arg>]`: one call (`bash` gets `command`, others `input`);
- * - a subagent's own task (it sees no markers of its parent): `READ_FILE:<path>` reads it, `TRY_BASH:<cmd>` asks for bash,
- *   `TRY_WRITE:<path>` asks to write that file.
+ * - `[TOOL:<name>:<arg>]`: one call (`bash` gets `command`, others `input`).
  */
 function scriptedCalls(prompt: string, startedAt: number): ScriptedToolCall[] {
   const json = toolJsonMarkers(prompt);
@@ -168,12 +152,6 @@ function scriptedCalls(prompt: string, startedAt: number): ScriptedToolCall[] {
     const args = single[1] === "bash" ? { command: single[2]! } : { input: single[2]! };
     return [{ type: "toolCall", id: `call-${startedAt}`, name: single[1]!, arguments: args }];
   }
-  const read = /READ_FILE:(\S+)/.exec(prompt);
-  if (read) return [{ type: "toolCall", id: `call-${startedAt}`, name: "read", arguments: { path: read[1]! } }];
-  const bash = /TRY_BASH:(.+)/.exec(prompt);
-  if (bash) return [{ type: "toolCall", id: `call-${startedAt}`, name: "bash", arguments: { command: bash[1]! } }];
-  const write = /TRY_WRITE:(\S+)/.exec(prompt);
-  if (write) return [{ type: "toolCall", id: `call-${startedAt}`, name: "write", arguments: { path: write[1]!, content: "written\n" } }];
   return [];
 }
 
@@ -290,8 +268,7 @@ export default function scriptedProviderExtension(pi: ExtensionAPI): void {
           return;
         }
 
-        // Scripted tool calls run real tools once; after their results the reply says `tool-done`, or quotes them back
-        // (`seen: …`) for a prompt that scripted a subagent's task.
+        // Scripted tool calls run real tools once; after their results the reply says `tool-done`.
         const calls = afterToolResult ? [] : scriptedCalls(prompt, startedAt);
         // `[DELAY:<ms>]`: think that long before writing (the prompt is stored meanwhile, as in a real turn).
         const delay = afterToolResult ? 0 : Number(/\[DELAY:(\d+)\]/.exec(prompt)?.[1] ?? 0);
@@ -319,8 +296,7 @@ export default function scriptedProviderExtension(pi: ExtensionAPI): void {
           return;
         }
 
-        const afterTool = /READ_FILE:|TRY_BASH:|TRY_WRITE:/.test(prompt) ? `seen: ${trailingToolResults(context).slice(0, 600)}` : "tool-done";
-        const { chunks, delayMs } = afterToolResult ? { chunks: [afterTool], delayMs: 5 } : scriptedReplyFor(prompt);
+        const { chunks, delayMs } = afterToolResult ? { chunks: ["tool-done"], delayMs: 5 } : scriptedReplyFor(prompt);
         let accumulated = "";
         stream.push({ type: "text_start", contentIndex: 0, partial: makeMessage(model, [{ type: "text", text: "" }], "stop", startedAt) });
 

@@ -806,8 +806,6 @@
   "settings.themeLight": "Light",
   "settings.themeDark": "Dark",
   "settings.pointer": "Show a hand cursor on buttons",
-  "settings.linkPreviews": "Show link previews on hover",
-  "settings.linkPreviewsHint": "Fetches a page’s title and preview image when you hover over a link",
   "settings.advanced": "Advanced",
   "settings.contextSection": "About you",
   "settings.contextSectionSub": "Gooko also updates this as you chat",

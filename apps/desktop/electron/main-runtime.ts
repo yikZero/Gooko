@@ -33,7 +33,6 @@ import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
 import { createKeptLists, type Lists, listMessages, NO_LISTS, withListMessage } from "./kept-lists.ts";
-import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { macAppIcons } from "./mac-app-icons.ts";
 import { createMachineAccess, piEnvDaemon } from "./machine-access.ts";
@@ -71,7 +70,6 @@ export type MainElectron = Pick<
   | "Menu"
   | "nativeImage"
   | "nativeTheme"
-  | "net"
   | "Notification"
   | "powerMonitor"
   | "protocol"
@@ -103,7 +101,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     Menu,
     nativeImage,
     nativeTheme,
-    net,
     Notification,
     powerMonitor,
     protocol,
@@ -544,14 +541,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     rememberWindowState: windowState.remember,
     onNotificationsChanged: () => presenceTracker.sync(),
   });
-  const fetchLinkPreview = createLinkPreviewFetcher((url, init) => net.fetch(url, init));
-
-  const onLinkPreview = handleIpc(ipcMain, {
-    "gooko:linkPreview": async (event, url) => {
-      if (!trusted(event) || typeof url !== "string") return null;
-      return fetchLinkPreview(url);
-    },
-  });
   const onSend = handleIpc(ipcMain, {
     "gooko:send": createOutgoingHandler({
       trusted,
@@ -761,7 +750,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...askChannels,
     ...replyChannels,
     ...registerWindowIpc({ ipcMain, trusted, app, nativeTheme, window: () => win, revealWindow, onTheme, onLanguage }),
-    ...onLinkPreview,
     ...errorLog.registerIpc({ ipcMain, trusted }),
     ...registerPresenceIpc({ ipcMain, trusted, presence: presenceTracker }),
     ...onSend,

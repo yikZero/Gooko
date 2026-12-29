@@ -9,14 +9,7 @@ import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { gookoHome } from "../src/home.ts";
 import { mainOf, personGookoDir } from "../src/people.ts";
 import { savePersonSettings } from "../src/settings.ts";
-import {
-  BRIDGE_METHODS,
-  type BridgeAudience,
-  bridgeMethod,
-  bridgeTools,
-  PARENT_ONLY_BRIDGE_TOOLS,
-  READ_ONLY_BRIDGE_TOOLS,
-} from "../src/shared/bridge-methods.ts";
+import { BRIDGE_METHODS, type BridgeAudience, bridgeMethod, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { Store } from "../src/store.ts";
 import { AUDIENCES, inspectBridge, LAUNCH } from "./bridge-tools.ts";
 
@@ -44,84 +37,6 @@ test("only background runs stop prompt cache warming via cache_warming_decision"
   for (const audience of ["main", "assistant", "session"] as const) {
     assert.equal(inspectBridge(LAUNCH[audience]).handlers.get("cache_warming_decision") ?? undefined, undefined, audience);
   }
-});
-
-test("subagents: a person's conversations have them, explore gets the read-only tools, none gets the parent-only ones", () => {
-  for (const audience of AUDIENCES) assert.equal(registered(LAUNCH[audience]).has("subagent"), audience !== "run", audience);
-  // What speaks to people or other conversations, starts lasting work, reshapes the assistant, writes a project's
-  // memory, uses saved secrets, runs in the background or drives the browser or the computer stays the conversation's.
-  assert.deepEqual([...PARENT_ONLY_BRIDGE_TOOLS].sort(), [
-    "add_worktree",
-    "ask_user",
-    "browser_call",
-    "browser_list_tools",
-    "close_task",
-    "computer_call",
-    "computer_list_tools",
-    "create_task",
-    "delete_calendar_event",
-    "delete_reminder",
-    "delete_schedule",
-    "delete_skill",
-    "dismiss_suggestion",
-    "draw_avatar",
-    "follow_pr",
-    "list_calendar_events",
-    "list_jobs",
-    "list_mcp_servers",
-    "list_reminders",
-    "list_secrets",
-    "list_shortcuts",
-    "machine_bash",
-    "machine_copy",
-    "machine_edit",
-    "machine_read",
-    "machine_write",
-    "mark_time_sensitive",
-    "note_project",
-    "notify_user",
-    "report_problem",
-    "request_secret",
-    "request_update",
-    "run_schedule",
-    "run_shortcut",
-    "run_with_secrets",
-    "save_assistant",
-    "save_calendar_event",
-    "save_mcp_server",
-    "save_project",
-    "save_reminder",
-    "save_schedule",
-    "save_skill",
-    "save_user_context",
-    "send_to_assistant",
-    "send_to_member",
-    "send_to_task",
-    "set_assistant_avatar",
-    "set_identity",
-    "start_job",
-    "stop_job",
-    "stop_task",
-    "suggest_task",
-    "unfollow_pr",
-    "update_project",
-    "update_task",
-  ]);
-  for (const name of READ_ONLY_BRIDGE_TOOLS) assert.equal(PARENT_ONLY_BRIDGE_TOOLS.has(name), false, name);
-  // A new bridge tool says which it is: one that reads goes to subagents, anything else stays the conversation's.
-  for (const [method, spec] of Object.entries(BRIDGE_METHODS)) {
-    if ("tool" in spec && spec.tool === false) continue;
-    assert.ok("readOnly" in spec || "parentOnly" in spec, `${method} is neither readOnly nor parentOnly`);
-  }
-  assert.deepEqual([...READ_ONLY_BRIDGE_TOOLS].sort(), [
-    "get_assistant",
-    "get_project",
-    "get_task",
-    "list_schedules",
-    "list_tasks",
-    "read_history",
-    "recall_history",
-  ]);
 });
 
 test("the server refuses what the table does not give a conversation", async () => {

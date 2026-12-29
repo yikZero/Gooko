@@ -42,8 +42,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I2 The preload is one file that requires only `electron`.** The window is sandboxed, and a sandboxed preload
   cannot load anything else. `assertSelfContainedPreload` fails the build otherwise. Keep the preload's imports to
   types and `electron`.
-- **I3 What the main bundle leaves external is shipped.** `ELECTRON_MAIN_DEPS` (`ws`, `htmlparser2`, `ipaddr.js`) are
-  not bundled; `apps/desktop/scripts/package.mjs` stages them from the same list. A new runtime dependency of the main
+- **I3 What the main bundle leaves external is shipped.** `ELECTRON_MAIN_DEPS` (`ws`) is not
+  bundled; `apps/desktop/scripts/package.mjs` stages it from the same list. A new runtime dependency of the main
   process is either bundled or added to that list.
 - **I4 Renderer sandbox.** The window keeps `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. The
   app holds the single-instance lock, prevents `will-attach-webview`, and grants only `clipboard-sanitized-write` and

@@ -1,4 +1,4 @@
-// The calls a tool made itself (a codemode script's, a subagent's), as the result of the calling tool keeps them: each
+// The calls a tool made itself (a codemode script's), as the result of the calling tool keeps them: each
 // shows as a step under it. Durable has them while the caller runs; this is what stays.
 import type { Usage } from "@earendil-works/pi-ai";
 import type { NestedToolSlot } from "@earendil-works/pi-durable";

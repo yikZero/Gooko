@@ -1,4 +1,4 @@
-// Model thinking-level helpers shared by settings pickers and in-process subagents.
+// Model thinking-level helpers shared by settings pickers and the extensions.
 // Mirrors Pi's `getSupportedThinkingLevels` (`@earendil-works/pi-ai` is omitted from the app bundle;
 // `test/settings.test.ts` checks this copy against the pinned Pi version).
 

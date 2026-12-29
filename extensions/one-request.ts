@@ -5,9 +5,8 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "../src/shared/thinking.ts";
 import { logToHost } from "./host.ts";
+import { type RequestModel, reasoningOptionFor } from "./request-model.ts";
 import { textOf } from "./result-ends.ts";
-import { createTimedSignal } from "./subagent/concurrency.ts";
-import { reasoningOptionFor, type SubagentModel } from "./subagent/models.ts";
 
 /** The answer's text; undefined when there is none (it failed, took too long, or the person stopped the run). */
 export async function oneRequest(
@@ -16,7 +15,7 @@ export async function oneRequest(
   /** `kind`: what its cost is filed under and its failures are logged as. */
   request: {
     readonly kind: string;
-    readonly model: SubagentModel;
+    readonly model: RequestModel;
     readonly thinking: ThinkingLevel;
     readonly system: string;
     readonly message: string;
@@ -25,7 +24,8 @@ export async function oneRequest(
 ): Promise<string | undefined> {
   const { kind, model, timeoutMs } = request;
   const reasoning = reasoningOptionFor(request.thinking);
-  const { signal } = createTimedSignal(ctx.signal, timeoutMs);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
   // Stopped by its person (when Pi gives the boundary a signal at all): nothing to report.
   const stopped = () => ctx.signal?.aborted === true;
   const failed = (why: string): undefined => {

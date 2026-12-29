@@ -11,7 +11,7 @@ import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import type { Machines } from "../machines/machines.ts";
 import { findChrome } from "../managed-chrome.ts";
 import { mcpSetup } from "../mcp.ts";
-import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
+import { isMainId, personDataDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
 import { loadProjects, PORT_SPAN, type Project, projectNotesMeta, sessionEnv, toolPath } from "../projects.ts";
 import { BASE_RULES, RUN_BASE_RULES, SESSION_BASE_RULES } from "../prompt.ts";
@@ -302,7 +302,6 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const machines = row.kind === "run" ? [] : (ctx.machines?.list(row.userId) ?? []).map(({ id, name }) => ({ id, name }));
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
-  const multiUser = otherPeople(ctx.store, row.userId).length > 0;
   const skillEnv: Record<string, string> = {
     GOOKO_ASSISTANT_SKILLS_DIR: join(gookoDir, "skills"),
     GOOKO_SHARED_SKILLS_DIR: join(ctx.home.root, "shared", "skills"),
@@ -313,7 +312,6 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     ...(macApps.length ? { GOOKO_MAC_APPS: macApps.join(",") } : {}),
     ...(machines.length ? { GOOKO_MACHINES: JSON.stringify(machines) } : {}),
     ...(member ? { GOOKO_MEMBER: "1" } : {}),
-    ...(multiUser ? { GOOKO_USERS_ROOT: join(ctx.home.root, "users"), GOOKO_USER_DIR: personDir(ctx.home, row.userId) } : {}),
   };
   const others = row.kind === "main" ? otherGookos(ctx.home, ctx.store, row.userId) : [];
 

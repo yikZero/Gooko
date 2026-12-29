@@ -11,7 +11,6 @@ import { toast } from "@/components/ui/Toaster";
 import { type GookoClient, type QueueMode, useClient } from "../../client.ts";
 import { LanguageSelect } from "../../components/LanguageSelect.tsx";
 import { useT } from "../../i18n.ts";
-import { setLinkPreviews, useLinkPreviews } from "../../linkPreviews.ts";
 import { errorText } from "../../requestError.ts";
 import { applyPointer, POINTER_KEY, setThemeMode, useThemeMode } from "../../theme.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -28,7 +27,6 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
   const themeLabelId = useId();
   const theme = useThemeMode();
   const [pointer, setPointer] = useState(() => localStorage.getItem(POINTER_KEY) === "1");
-  const linkPreviews = useLinkPreviews();
   const hasChecklist = useRemainingSetupSteps(client).left.length > 0;
 
   return (
@@ -51,12 +49,6 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
       <SettingsSectionHeader title={t("settings.interactionSection")} />
       <Card as="section" flush xstyle={settingsStyles.card} aria-label={t("settings.interactionSection")}>
         <MidTurnRow client={client} />
-        <CardRow roomy>
-          <RowText title={t("settings.linkPreviews")} description={t("settings.linkPreviewsHint")} />
-          <span {...stylex.props(settingsStyles.control)}>
-            <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
-          </span>
-        </CardRow>
         <CardRow roomy>
           <RowText title={t("settings.pointer")} />
           <span {...stylex.props(settingsStyles.control)}>

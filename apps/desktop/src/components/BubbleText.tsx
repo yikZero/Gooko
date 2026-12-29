@@ -6,7 +6,7 @@ import { Fragment, memo } from "react";
 import { fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { findMentions, splitMentions } from "../mentions.ts";
 import { type TypedPart, typedParts } from "../typedText.ts";
-import { LinkHoverPreview } from "./LinkHoverPreview.tsx";
+import { ExternalLink } from "./ExternalLink.tsx";
 import { MentionChip, useMentions } from "./MentionChip.tsx";
 import { mediaStyles } from "./media.styles.ts";
 
@@ -24,9 +24,9 @@ function Part({ part }: { part: TypedPart }) {
       return <pre {...stylex.props(styles.block)}>{part.text}</pre>;
     case "link":
       return (
-        <LinkHoverPreview href={part.href} {...stylex.props(mediaStyles.bubbleLink)}>
+        <ExternalLink href={part.href} {...stylex.props(mediaStyles.bubbleLink)}>
           {part.text}
-        </LinkHoverPreview>
+        </ExternalLink>
       );
   }
 }
