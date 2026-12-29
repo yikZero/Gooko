@@ -198,7 +198,7 @@ runner on a real Pi child with the scripted provider, also the settle-check arm 
 ## Desktop app
 
 - `pnpm --filter @gooko/desktop check` (types) and `npx vite build`.
-- `pnpm desktop:shots`: five pages in light/dark × zh-CN/en through agent-browser over CDP, into `/tmp/gooko-shots`.
+- `pnpm desktop:shots`: five pages in light/dark × zh-CN/en on the demo's data, into `/tmp/gooko-shots` (or the folder given).
 - Packaged app: `pnpm --filter @gooko/desktop package` + `node apps/desktop/scripts/app-smoke.mjs`.
 
 ## Sessions testing their own work

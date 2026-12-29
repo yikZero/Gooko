@@ -2,14 +2,11 @@
 // does not show what it is for. React says only there that two siblings share a key, a hook is called out of order or
 // an update loops; the built app is silent about it.
 //   pnpm test:pages [--lang zh-CN]
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { Page } from "playwright-core";
 import { type DemoLanguage, story } from "./story.ts";
-import { openPage, wordsOf } from "./window.ts";
+import { startDemo, wordsOf } from "./window.ts";
 
 const { values: options } = parseArgs({ options: { lang: { type: "string", default: "en" } } });
 const language = options.lang as DemoLanguage;
@@ -74,7 +71,7 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
   });
   await visit("settings", async () => {
     await button(words["nav.settings"]!).click(WAIT);
-    await page.getByRole("heading", { level: 1 }).waitFor(WAIT);
+    await page.getByRole("heading", { level: 1, name: words["settings.general"]!, exact: true }).waitFor(WAIT);
   });
   const settings = page.getByRole("navigation", { name: words["settings.title"]!, exact: true }).locator("button");
   const sections = (await settings.allTextContents()).slice(1);
@@ -84,7 +81,8 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
       const row = settings.nth(index + 1);
       await row.click(WAIT);
       await page.locator('nav button[aria-current="page"]', { hasText: name }).waitFor(WAIT);
-      await page.locator("main h1").first().waitFor(WAIT);
+      // By its name: the page before it and the conversation behind the settings have a heading too.
+      await page.getByRole("heading", { level: 1, name, exact: true }).waitFor(WAIT);
     });
   }
   await visit("design system", async () => {
@@ -94,34 +92,18 @@ async function walk(page: Page, url: string): Promise<{ readonly seen: number; r
   return { seen, failures };
 }
 
-const demo = spawn(process.execPath, [fileURLToPath(new URL("main.ts", import.meta.url)), "--dev", "--hidden", "--lang", language], {
-  stdio: ["ignore", "pipe", "pipe"],
-});
-const said: string[] = [];
-const exited = new Promise<void>((resolve) => demo.once("exit", () => resolve()));
-const started = new Promise<{ readonly cdp: number; readonly url: string }>((resolve, reject) => {
-  for (const stream of [demo.stdout, demo.stderr]) {
-    createInterface({ input: stream }).on("line", (line) => {
-      said.push(line);
-      if (line.startsWith('{"cdp"')) resolve(JSON.parse(line) as { cdp: number; url: string });
-    });
-  }
-  void exited.then(() => reject(new Error(`the demo did not start:\n${said.slice(-20).join("\n")}`)));
-});
-
 let failed = true;
 try {
-  const { cdp, url } = await started;
-  const { browser, page } = await openPage(cdp, url);
-  const { seen, failures } = await walk(page, url);
-  await browser.close();
-  for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);
-  console.log(failures.length ? `${failures.length} errors on ${seen} pages` : `✓ ${seen} pages, no errors`);
-  failed = failures.length > 0;
+  const demo = await startDemo(language);
+  try {
+    const { seen, failures } = await walk(demo.page, demo.url);
+    for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);
+    console.log(failures.length ? `${failures.length} errors on ${seen} pages` : `✓ ${seen} pages, no errors`);
+    failed = failures.length > 0;
+  } finally {
+    await demo.stop();
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-} finally {
-  demo.kill("SIGINT");
-  await exited;
 }
 process.exit(failed ? 1 : 0);

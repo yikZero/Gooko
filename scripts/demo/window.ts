@@ -1,6 +1,9 @@
 // The demo's window from outside, over Chrome's DevTools protocol.
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright-core";
 import type { DemoLanguage } from "./story.ts";
 
@@ -40,5 +43,49 @@ export async function getStarted(cdp: number, url: string, language: DemoLanguag
     await page.locator("[data-main-assistant]").waitFor({ timeout: START_MS });
   } finally {
     await browser.close();
+  }
+}
+
+export interface RunningDemo {
+  readonly page: Page;
+  readonly url: string;
+  /** Ends its processes and deletes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** `pnpm demo --dev --hidden` in `language`, once its window is past the welcome page. */
+export async function startDemo(language: DemoLanguage): Promise<RunningDemo> {
+  const demo = spawn(process.execPath, [fileURLToPath(new URL("main.ts", import.meta.url)), "--dev", "--hidden", "--lang", language], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const said: string[] = [];
+  const exited = new Promise<void>((resolve) => demo.once("exit", () => resolve()));
+  const started = new Promise<{ readonly cdp: number; readonly url: string }>((resolve, reject) => {
+    for (const stream of [demo.stdout, demo.stderr]) {
+      createInterface({ input: stream }).on("line", (line) => {
+        said.push(line);
+        if (line.startsWith('{"cdp"')) resolve(JSON.parse(line) as { cdp: number; url: string });
+      });
+    }
+    void exited.then(() => reject(new Error(`the demo did not start:\n${said.slice(-20).join("\n")}`)));
+  });
+  const end = async () => {
+    demo.kill("SIGINT");
+    await exited;
+  };
+  try {
+    const { cdp, url } = await started;
+    const { browser, page } = await openPage(cdp, url);
+    return {
+      page,
+      url,
+      stop: async () => {
+        await browser.close().catch(() => undefined);
+        await end();
+      },
+    };
+  } catch (error) {
+    await end();
+    throw error;
   }
 }

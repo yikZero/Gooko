@@ -21,7 +21,7 @@ export interface OnboardingShellProps {
   preview?: SetupProgress;
   /** Which step this is; the welcome screen has none. */
   stage?: SetupStage;
-  /** Preserves `data-shot="ob-card"` on the column for `scripts/ui-shots.sh`. */
+  /** The column's `data-shot`, to find it from outside. */
   shotId?: string;
   /** Gooko's face over the title, on the welcome screen. */
   mark?: ReactNode;

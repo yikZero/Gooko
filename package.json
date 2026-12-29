@@ -37,7 +37,7 @@
     "desktop:dev": "pnpm --filter @gooko/desktop dev:app",
     "desktop:package": "pnpm --filter @gooko/desktop package",
     "desktop:publish": "node scripts/desktop-publish.mjs",
-    "desktop:shots": "apps/desktop/scripts/ui-shots.sh",
+    "desktop:shots": "node scripts/demo/shots.ts",
     "ios:sim": "scripts/ios-sim.sh",
     "ios:release": "node scripts/ios-release.mjs",
     "ios:format": "scripts/ios-format.sh",
