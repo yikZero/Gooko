@@ -41,7 +41,7 @@ Pick the level from what your person said and from the change; say which you use
   most sure of.
 - **Standard** (the default): two passes through the whole diff, each looking for its own things only:
   - A, behavior: logic, edge cases (empty, missing, concurrent, repeated), state kept consistent, regressions in
-    callers (`rg` the changed functions; `git log -L` or blame where the history matters). For each value the change
+    callers (search for the changed functions; read their history where it matters). For each value the change
     adds to something others read (a case of a type, a message kind, a field, an error), open the code that reads it,
     which is often outside the diff, and see that it handles the new one instead of dropping it or falling to a default.
   - B, rules and safety: clear breaks of the rule files (quote the rule), secrets, injection, who may see or change

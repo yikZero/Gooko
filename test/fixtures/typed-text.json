@@ -69,6 +69,11 @@
     ]
   },
   {
+    "why": "an address leads somewhere",
+    "text": "https://... 或 http://",
+    "parts": [["text", "https://... 或 http://"]]
+  },
+  {
     "why": "an address in code is code",
     "text": "`curl https://example.com`",
     "parts": [["code", "curl https://example.com"]]

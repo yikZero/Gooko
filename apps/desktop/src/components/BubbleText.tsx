@@ -34,7 +34,11 @@ function Part({ part }: { part: TypedPart }) {
 function WithMentions({ text }: { text: string }) {
   const { targets, onOpen } = useMentions();
   return splitMentions(text, findMentions(text, targets)).map((part, i) =>
-    typeof part === "string" ? <Fragment key={i}>{part}</Fragment> : <MentionChip key={i} target={part.target} onOpen={onOpen} bare />,
+    typeof part === "string" ? (
+      <Fragment key={i}>{part}</Fragment>
+    ) : (
+      <MentionChip key={i} target={part.target} onOpen={onOpen} typed={text.slice(part.start, part.end)} />
+    ),
   );
 }
 

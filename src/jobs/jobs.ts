@@ -32,7 +32,7 @@ import { safeSlice } from "../shared/message-format.ts";
 import { commandGroups, endCommand, isAlive, killEnding } from "../signals.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { exitPath, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "./command.ts";
-import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
+import { buildJobsEndedMessage, formatDuration, jobForClient, jobOutcomeDetail } from "./format.ts";
 import { dropUnrecorded, exitMtimeMs, fileSize, isDirectory, readRecords, safeList, saveRecord } from "./records.ts";
 import { Subagents } from "./subagents.ts";
 
@@ -312,9 +312,10 @@ export class Jobs implements BackgroundSource {
       notify: "on_complete",
       state: "running",
     };
+    writeFileSync(job.logPath, "");
+    saveRecord(job);
     this.#tracked.add(id);
     this.#jobs.set(id, job);
-    saveRecord(job);
     this.#prune(row.id);
     this.#deps.onChange?.(row.id);
     return job;
@@ -323,10 +324,16 @@ export class Jobs implements BackgroundSource {
   /** A subagent is done: its last words are the log. `failure`: why it did not get to its end. */
   finish(job: JobRecord, reply: string, failure?: string): void {
     this.#tracked.delete(job.id);
-    if (job.state !== "running" || this.#stopped) return; // stopped before, or the next server tells that it was lost
+    if (this.#stopped) return; // the next server tells that it was lost
     writeFileSync(job.logPath, reply);
+    if (job.state !== "running") return; // stopped: what it had said is in its log
     if (failure === undefined) this.#end(job, "exited", 0);
     else this.#end(job, "lost", undefined, failure);
+  }
+
+  /** The subagents at work, whoever's: the computer stays awake for them. */
+  subagentsAtWork(): number {
+    return [...this.#jobs.values()].filter((job) => job.state === "running" && job.subagent).length;
   }
 
   #commandsRunning(conversationId: string): number {
@@ -368,23 +375,7 @@ export class Jobs implements BackgroundSource {
     const mine = this.list(row).filter((job) => job.state === "running" || !job.told || (job.endedAt ?? job.startedAt) >= recentCutoff);
     const rank = (j: JobRecord) => (j.state === "running" ? 0 : !j.told ? 1 : 2);
     mine.sort((a, b) => rank(a) - rank(b) || b.startedAt - a.startedAt);
-    return mine.slice(0, Math.max(6, mine.filter((job) => job.state === "running").length)).map((job) => {
-      const tail = logTail(job.logPath, 10, 1200);
-      return {
-        id: job.id,
-        description: job.description,
-        command: job.command,
-        state: job.state,
-        startedAt: job.startedAt,
-        ...(job.endedAt !== undefined ? { endedAt: job.endedAt } : {}),
-        timeoutMs: job.timeoutMs,
-        ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
-        ...(job.reason ? { reason: job.reason } : {}),
-        logPath: job.logPath,
-        ...(tail ? { tail } : {}),
-        ...(job.state !== "running" && !job.told ? { pendingDelivery: true } : {}),
-      };
-    });
+    return mine.slice(0, Math.max(6, mine.filter((job) => job.state === "running").length)).map(jobForClient);
   }
 
   /** This conversation's jobs, newest first. */
@@ -399,7 +390,7 @@ export class Jobs implements BackgroundSource {
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
     if (!job || job.conversationId !== row.id || job.userId !== row.userId)
-      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found", "list_jobs without an id lists this conversation's.");
+      throw clientError(`No such background job: ${id}`, `没有这项后台工作：${id}`, "not_found", "list_jobs without an id lists this conversation's.");
     return job;
   }
 
@@ -432,6 +423,8 @@ export class Jobs implements BackgroundSource {
     if (clearedDeferred) this.#deps.onChange?.(conversationId);
     this.#mergeDueAt.delete(conversationId);
     const end = Date.now() + KILL_AFTER_MS + 1000;
+    const subagents = this.subagents.over(mine.flatMap((job) => job.subagent ?? []));
+    await Promise.race([subagents, sleep(KILL_AFTER_MS + 1000, undefined, { ref: false })]);
     while (groups.some((group) => isAlive(-group)) && Date.now() < end) await sleep(100);
   }
 

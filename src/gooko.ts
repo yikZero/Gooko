@@ -889,7 +889,7 @@ export class Gooko {
   }
 
   #syncKeepAwake(): void {
-    this.#keepAwake.setActiveCount(this.#lastRunningHostCount + this.#activeRuns.size);
+    this.#keepAwake.setActiveCount(this.#lastRunningHostCount + this.#activeRuns.size + this.#background.subagentsAtWork());
   }
 
   /** The host's automation as one person sees it: their own Chrome, the shared computer. */

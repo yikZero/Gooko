@@ -93,7 +93,7 @@ export async function runHeadlessPi(
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    void host.command(`abort-${runId}`, runId, { type: "abort" }).catch(() => undefined);
+    void host.command(`abort-${job.commandPrefix}-${runId}`, runId, { type: "abort" }).catch(() => undefined);
     setTimeout(() => resolveRun({ aborted: true }), 15_000).unref();
   }, job.timeoutMs);
   timer.unref();

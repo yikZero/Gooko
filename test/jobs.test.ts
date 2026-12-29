@@ -207,7 +207,7 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   assert.deepEqual(jobs.pgids("s1"), [job.pid]);
   assert.deepEqual(jobs.pgids("s2"), []);
   // Another conversation cannot see or stop it.
-  assert.throws(() => jobs.halt(h.row("s2"), job.id), /No such background command/);
+  assert.throws(() => jobs.halt(h.row("s2"), job.id), /No such background job/);
   jobs.halt(h.row(), job.id);
   assert.equal(job.state, "stopped");
   // Asked to end, all of it at once, not only the shell that started it.
@@ -373,7 +373,7 @@ test("a command gone without its exit code is lost, and the bridge's answers nam
   assert.equal(status.logs.replace("<id>", id!), log_path);
   assert.equal(status.jobs[0]!.id, id);
   assert.match(String(status.jobs[0]!.reason), /without leaving its exit code/);
-  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "list_jobs", { id }), /No such background command/);
+  assert.throws(() => handleJobDialog(jobs, h.row("s2"), "list_jobs", { id }), /No such background job/);
   // notify none: nobody is woken.
   await sleep(300);
   assert.equal(h.sent.length, 0);
@@ -798,7 +798,7 @@ test("a wait ends with the first command to end, at its limit, at once with noth
   const left = wait(60);
   h.state.busy = false; // stopped, or its person wrote: nobody waits any more
   assert.equal(await left, "limit");
-  await assert.rejects(async () => wait(1, "job_00000000"), /No such background command/);
+  await assert.rejects(async () => wait(1, "job_00000000"), /No such background job/);
   jobs.halt(h.row(), server.id);
 });
 

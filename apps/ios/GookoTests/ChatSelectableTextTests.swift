@@ -194,9 +194,9 @@ struct ChatSelectableTextTests {
         let text = try message(
             layout(.user(text: written, files: [], answers: []), mentions: [main]))
         #expect(try pressed("先看", in: text) == "先看 **这个**")
-        #expect(try pressed("再说", in: text) == "@Gooko 再说 🙂")
+        #expect(try pressed("再说", in: text) == "@gooko 再说 🙂")
         let all = text.text(in: NSRange(location: 0, length: text.length))
-        #expect(all == written.replacingOccurrences(of: "@gooko", with: "@Gooko"))
+        #expect(all == written)
         // The blank line means the nearest line with words.
         let first = try place("先看", in: text)
         let third = try place("- ", in: text)

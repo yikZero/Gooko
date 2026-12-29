@@ -278,7 +278,7 @@ test("delegated work that waits for a background command reports once that comma
   assert.equal(h.store.conversation("a")?.followUp, true);
   assert.equal(notes().length, 1);
   assert.equal(notes()[0]![0], "info");
-  assert.match(notes()[0]![1], /is not done: it waits for a background command[\s\S]*waiting for the tests/);
+  assert.match(notes()[0]![1], /is not done: it waits for a background job[\s\S]*waiting for the tests/);
   h.store.appendEntries("b", [reply("b done")]);
   h.settle("b", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, []);
@@ -312,7 +312,7 @@ test("delegated work that waits for a background command reports once that comma
   await h.gooko.handle("jobs.stop", { conversationId: "a", id: long }, "k-stop-a", client);
   assert.deepEqual(h.wakes, [TEST_MAIN]);
   assert.equal(h.store.conversation("a")?.followUp, false);
-  assert.match(notes().at(-1)![1], /stands still: your person stopped the background command it waited for \("Run a"\)/);
+  assert.match(notes().at(-1)![1], /stands still: your person stopped the background job it waited for \("Run a"\)/);
 });
 
 test("a session's settled turn writes the to-do line it ended on as its task's mark, saying whose turn it was", async (t) => {

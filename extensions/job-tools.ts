@@ -41,7 +41,7 @@ function readToItsEnd(event: ToolResultEvent): string | undefined {
   return JOB_LOG.test(path) ? path : undefined;
 }
 
-/** Holds the call until a command ends, a message for the model comes in, or the time is up; what to tell it then. */
+/** Holds the call until a job ends, a message for the model comes in, or the time is up; what to tell it then. */
 async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefined, seconds: number, signal?: AbortSignal): Promise<string | undefined> {
   const startedAt = Date.now();
   const got = await askUntil(
@@ -52,7 +52,7 @@ async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefine
     return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn with one short line, no summary: you get it next. Answer it before you wait again.";
   const outcome = got.answer;
   if (outcome?.error) throw new Error(outcome.error);
-  if (outcome?.outcome === "none") return "Nothing to wait for: no command that tells you its end is running.";
+  if (outcome?.outcome === "none") return "Nothing to wait for: nothing that tells you its end is running.";
   if (outcome?.outcome !== "limit") return undefined;
   return `Nothing ended in ${Math.round((Date.now() - startedAt) / 1000)} seconds. End your turn and say what you are waiting for: you get a message when it ends.`;
 }
@@ -127,10 +127,10 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       name: "list_jobs",
       description:
         "Background commands and subagents started in this conversation: without id, one line each for those running and the last that ended; with id, that one in full: its command, times and last lines of output (a subagent: its answer). Use it when your person asks, or for a notify: none command; for one that notifies you, there is no need to check. " +
-        "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a command ends or your person writes. Never sleep in bash or loop over a log for that.",
+        "When nothing is left to do without a result that should come within minutes, call it alone with wait_seconds: it returns as soon as a job ends or your person writes. Never sleep in bash or loop over a log for that.",
       parameters: Type.Object({
-        id: Type.Optional(Type.String({ description: "The id start_job or start_subagent gave" })),
-        wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a command to end (at most ${MAX_WAIT_SECONDS})` })),
+        id: Type.Optional(Type.String({ description: "The id of the job, from when it was started or from list_jobs" })),
+        wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a job to end (at most ${MAX_WAIT_SECONDS})` })),
       }),
       async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
         const note = seconds && seconds > 0 ? await wait(host, ctx, id, seconds, signal) : undefined;
@@ -140,9 +140,10 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
     }),
     defineTool({
       name: "stop_job",
-      description: "Stop a running background command and everything it started, or a subagent. Its log stays: read its log_path if you need what it printed.",
+      description:
+        "Stop a running background command and everything it started, or a subagent. Its log stays: read its log_path if you need what it printed or said.",
       parameters: Type.Object({
-        id: Type.String({ description: "The id start_job or start_subagent gave" }),
+        id: Type.String({ description: "The id of the job, from when it was started or from list_jobs" }),
       }),
       async execute(_id, params) {
         return json(await host("stop_job", params));

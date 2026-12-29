@@ -67,16 +67,22 @@ enum ChatTypedText {
             if match.range(at: 2).location != NSNotFound {
                 add(.code(unpadded(ns.substring(with: match.range(at: 2)))), match.range)
             } else if match.range(at: 3).location != NSNotFound {
-                guard let url = URL(string: ns.substring(with: match.range(at: 4))) else { continue }
+                guard let url = address(ns.substring(with: match.range(at: 4))) else { continue }
                 add(.link(ns.substring(with: match.range(at: 3)), url), match.range)
             } else {
-                let address = ChatMarkdown.withoutProse(ns.substring(with: match.range))
-                guard let url = URL(string: address) else { continue }
+                let written = ChatMarkdown.withoutProse(ns.substring(with: match.range))
+                guard let url = address(written) else { continue }
                 add(
-                    .link(address, url), NSRange(location: match.range.location, length: (address as NSString).length))
+                    .link(written, url), NSRange(location: match.range.location, length: (written as NSString).length))
             }
         }
         if last < ns.length { parts.append(.text(ns.substring(from: last))) }
+    }
+
+    /// A web address leads to a host: `https://` alone is text.
+    private static func address(_ written: String) -> URL? {
+        guard let url = URL(string: written), url.host()?.isEmpty == false else { return nil }
+        return url
     }
 
     /// One space at either end only sets the code off from its backticks (`` ` ``).

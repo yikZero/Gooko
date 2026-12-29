@@ -39,8 +39,8 @@ export interface SubagentsDeps {
 export class Subagents {
   readonly #deps: SubagentsDeps;
   readonly #jobs: Jobs;
-  /** Those at work, by conversation. */
-  readonly #working = new Map<string, (run: Pick<SettledRun, "aborted" | "exited">) => void>();
+  /** Those at work, by conversation, and the job each works on. */
+  readonly #working = new Map<string, { readonly job: string; readonly settled: (run: Pick<SettledRun, "aborted" | "exited">) => void }>();
 
   /** The last question of each, until its conversation is put away: the next one waits for that. */
   readonly #turns = new Map<string, Promise<void>>();
@@ -52,12 +52,17 @@ export class Subagents {
 
   /** Its turn is over. */
   settled(conversation: string, run: SettledRun): void {
-    this.#working.get(conversation)?.(run);
+    this.#working.get(conversation)?.settled(run);
   }
 
   /** Those at work: an update waits for them, as they do not outlive the server the way a command does. */
   inFlight(): string[] {
-    return [...this.#turns.keys()].map((conversation) => `subagent ${conversation}`);
+    return [...this.#turns.keys()].map((id) => this.#deps.store.conversation(id)?.title || id);
+  }
+
+  /** Once these are put away, their processes gone. */
+  async over(conversations: readonly string[]): Promise<void> {
+    await Promise.all(conversations.map((id) => this.#turns.get(id)));
   }
 
   async start(row: ConversationRow, input: StartSubagent): Promise<{ readonly job: JobRecord; readonly joined: boolean }> {
@@ -68,7 +73,7 @@ export class Subagents {
     const atWork = this.#jobs.list(row).filter((job) => job.state === "running" && job.subagent);
     const live = earlier && atWork.find((job) => job.subagent === earlier.subagent);
     if (live?.subagent) {
-      await this.#tell(live.subagent, prompt);
+      await this.#tell(live.subagent, live.id, prompt);
       return { job: live, joined: true };
     }
     if (atWork.length >= MAX_AT_WORK)
@@ -84,9 +89,12 @@ export class Subagents {
       ...(earlier?.subagent ? { subagent: earlier.subagent } : {}),
     });
     const conversation = job.subagent!;
-    const turn = (this.#turns.get(conversation) ?? Promise.resolve()).then(() => this.#work(row, job, input));
+    const turn = (this.#turns.get(conversation) ?? Promise.resolve())
+      .then(() => this.#work(row, job, input))
+      // Its answer could not be written: `Jobs` tells that it was lost.
+      .catch((error: unknown) => console.error(`[subagents] ${job.id}: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => this.#turns.get(conversation) === turn && this.#turns.delete(conversation));
     this.#turns.set(conversation, turn);
-    void turn.then(() => this.#turns.get(conversation) === turn && this.#turns.delete(conversation));
     return { job, joined: false };
   }
 
@@ -96,13 +104,16 @@ export class Subagents {
   }
 
   /** More for one that is at work: it reads this in its turn. */
-  async #tell(conversation: string, message: string): Promise<void> {
+  async #tell(conversation: string, job: string, message: string): Promise<void> {
     const key = `ask-${crypto.randomUUID()}`;
-    const ack = await this.#deps.host.command(key, conversation, { type: "steer", message });
-    if (ack.t !== "ack" || ack.status === "failed")
+    // Into its own turn only: not that of the question before, which was stopped, nor a new one, cut off as this one ends.
+    const meta = { onlyIfRunning: true } as const;
+    const own = this.#working.get(conversation)?.job === job;
+    const ack = own ? await this.#deps.host.command(key, conversation, { type: "steer", message }, undefined, undefined, false, meta) : undefined;
+    if (ack?.t !== "ack" || ack.status === "failed")
       throw clientError(
         "The subagent did not take this: it is just starting or ending. Ask again once you have its answer.",
-        "subagent 没收到：它刚开始或正要结束。等它答完再问一次",
+        "subagent 没收到：它刚开始或正要结束。等它答完再问一次。",
         "conflict",
       );
   }
@@ -133,7 +144,7 @@ export class Subagents {
           timeoutMs: LIMIT_MS,
         },
         (id, settled) => {
-          this.#working.set(id, settled);
+          this.#working.set(id, { job: job.id, settled });
           return () => void this.#working.delete(id);
         },
       );

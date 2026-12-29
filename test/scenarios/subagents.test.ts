@@ -1,6 +1,7 @@
 // Subagents: a session hands out a question and goes on. What the subagent is sent and may do, how its answer comes back
 // (in the turn that runs, or as a message that starts one), asking it more, and stopping it.
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { toolNames, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { type Stage, scenario } from "./stage.ts";
 import { call, gate, newResults, wordsOf } from "./work.ts";
@@ -104,23 +105,41 @@ scenario("subagents/stopped", SERVER, async (lab) => {
   await lab.until(() => lab.requests(sub!.id).length > 0, "it to work");
   const job = jobId(lab.requests(id)[1]);
   // Stopped and asked again in one go: the new question waits until the old turn is put away.
-  lab.plan(id, [{ calls: [call("stop_job", { id: job })] }, { calls: [hand("BETA", { id: job })] }, says("Waiting.")]);
+  lab.plan(id, [{ calls: [call("stop_job", { id: job })] }, { calls: [hand("BETA", { id: job }), hand("DELTA", { id: job })] }, says("Waiting.")]);
   await ask(lab, id, "stop it, ask something else");
   held.open();
   await over(lab, id);
   const words = wordsOf(lab.requests(id).at(-1));
   assert.match(words, /After the stop\./);
   assert.doesNotMatch(words, /Never read\./);
-  // Archiving the session ends what still runs for it.
-  const again = gate();
-  answers(lab, { GAMMA: { text: "Too late.", hold: again.held } });
-  lab.plan(id, [{ calls: [hand("GAMMA")] }, says("Waiting.")]);
-  await ask(lab, id, "one more");
-  const latest = subagents(lab, id).at(-1)!.id;
-  await lab.until(() => lab.requests(latest).length > 0, "the last one to work");
+  const { log_path: log } = JSON.parse(
+    lab
+      .requests(id)
+      .flatMap(newResults)
+      .find((result) => result.includes("log_path"))!,
+  ) as { log_path: string };
+  assert.equal(readFileSync(log, "utf8"), "Never read.", "what it had said by then stays in its log");
+  assert.match(lab.requests(id).flatMap(newResults).join("\n"), /did not take this/, "DELTA is refused, not lost with the turn that was stopped");
+});
+
+scenario("subagents/archived-with-its-session", SERVER, async (lab) => {
+  const { id: project } = (await lab.gooko.handle("projects.save", { title: "Own folder", folders: [lab.repo], worktree: true }, "save", lab.client)) as {
+    id: string;
+  };
+  const id = lab.gooko.createSession({ userId: lab.owner, project, title: "Own folder", origin: "owner" });
+  await lab.until(() => lab.store.conversation(id)?.status === "ready", "the session's folder");
+  const folder = lab.store.conversation(id)!.cwd;
+  assert.notEqual(folder, lab.repo);
+  const held = gate();
+  answers(lab, { ALPHA: { text: "Too late.", hold: held.held } });
+  lab.plan(id, [{ calls: [hand("ALPHA")] }, says("Waiting.")]);
+  await ask(lab, id, "go");
+  const [sub] = subagents(lab, id);
+  await lab.until(() => lab.requests(sub!.id).length > 0, "it to work");
   await lab.gooko.archive(id, {});
-  await lab.until(() => !lab.host.isRunning(latest), "the archived session's subagent to stop");
-  again.open();
+  assert.equal(lab.host.isRunning(sub!.id), false);
+  assert.equal(existsSync(folder), false, "nothing works in the folder any more, so it goes too");
+  held.open();
 });
 
 scenario("subagents/an-update-waits-and-there-is-a-limit", SERVER, async (lab) => {
@@ -130,7 +149,7 @@ scenario("subagents/an-update-waits-and-there-is-a-limit", SERVER, async (lab) =
   lab.plan(id, [{ calls: Array.from({ length: 9 }, (_, at) => hand(`ALPHA ${at}`)) }, says("At work.")]);
   await ask(lab, id, "nine at once");
   assert.equal(newResults(lab.requests(id)[1]).filter((result) => /8 subagents already work here/.test(result)).length, 1);
-  assert.equal(lab.gooko.inFlight().filter((work) => work.startsWith("subagent ")).length, 8);
+  assert.equal(lab.gooko.inFlight().length, 8);
   held.open();
   await over(lab, id);
   assert.deepEqual(lab.gooko.inFlight(), []);

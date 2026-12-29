@@ -35,7 +35,12 @@ public struct SystemTriggerItem: Sendable, Equatable {
     private static func detail(_ job: JobOutcomeDetail) -> String {
         var lines = ["\(job.description)\n\(job.outcome)"]
         if let logPath = job.logPath, !logPath.isEmpty { lines.append("Log: \(logPath)") }
-        if let tail = job.tail, !tail.isEmpty { lines.append("```\n\(tail)\n```") }
+        if let tail = job.tail, !tail.isEmpty {
+            // Longer than any in the output, so none of those closes it.
+            let longest = tail.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
+            let fence = String(repeating: "`", count: max(3, longest + 1))
+            lines.append("\(fence)\n\(tail)\n\(fence)")
+        }
         return lines.joined(separator: "\n")
     }
 }
