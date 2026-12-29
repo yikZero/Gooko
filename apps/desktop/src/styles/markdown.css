@@ -536,6 +536,19 @@
   font: var(--gooko-prose-small) / var(--gooko-prose-small-line) var(--gooko-mono);
   white-space: pre-wrap;
 }
+/* The bubble hugs its text: a list at its edge adds nothing, and a box stands as far from it as a line's letters do. */
+.gooko-prose[data-bubble] > div > :is(ol, ul):first-child > li:first-child {
+  margin-top: 0;
+}
+.gooko-prose[data-bubble] > div > :is(ol, ul):last-child > li:last-child {
+  margin-bottom: 0;
+}
+.gooko-prose[data-bubble] > div > :is(pre, [data-streamdown="table-wrapper"]):first-child {
+  margin-top: 4px;
+}
+.gooko-prose[data-bubble] > div > :is(pre, [data-streamdown="table-wrapper"]):last-child {
+  margin-bottom: 4px;
+}
 .gooko-prose[data-bubble] [data-streamdown="table-header-cell"] {
   background: transparent;
 }

@@ -238,7 +238,7 @@ export const conversationStyles = stylex.create({
     height: 64,
     alignItems: "flex-end",
   },
-  msgUserToggleUnder: { marginTop: 6 },
+  msgUserToggleUnder: { display: "flex", marginTop: 6 },
   msgAnswerCard: {
     display: "flex",
     flexDirection: "column",
