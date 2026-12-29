@@ -15,28 +15,14 @@ description: Work on Gooko without a Mac, from Linux or a cloud container - setu
 
 ## See the desktop app
 
-`pnpm demo` is the real app and server on made-up data, apart from `~/.gooko` (options: the header of
-`scripts/demo/main.ts`). Run it in the background with a port to drive the window by:
-
-```bash
-xvfb-run -a pnpm demo --cdp 9333              # --lang zh-CN for Chinese
-curl -s http://127.0.0.1:9333/json/version    # answers once the window is open
-```
-
-Connect with `agent-browser connect 9333`, or Playwright's `chromium.connectOverCDP("http://127.0.0.1:9333")` and its
-first page, and click **Get started** (`开始使用`) once. For the theme set `localStorage["gooko.theme"]` to `light` or
-`dark` and reload. After a change in `apps/desktop/src`, run `pnpm --filter @gooko/desktop exec vite build` and reload the
-page; after any other, stop the demo with SIGINT and start it again.
-
-Prefer it to a page with a mocked `window.gooko`: the mock has to be written again for every screen, and shows what you
-made up instead of what the server sends. A mock is for a state the demo cannot reach.
+As on a Mac (`.agents/skills/gooko-run/SKILL.md`), with a display for its window: `xvfb-run -a pnpm demo --dev`.
 
 The fonts are not a Mac's. Do not judge a line break or a pixel of alignment from these pictures, and do not use them in
 the README (`.github/readme/README.md`).
 
 ## Checks that need a display or a Mac
 
-- `xvfb-run -a pnpm verify:changed` gives the scroll lab the display it needs, when the change calls for it. One scenario:
+- `xvfb-run -a pnpm verify:changed` gives the scroll lab and `pnpm test:pages` the display they need, when the change calls for them. One scenario:
   `xvfb-run -a pnpm test:scroll <name>`.
 - iOS, with a Swift toolchain for Linux from swift.org on `PATH` (about 1 GB; unpack it outside the repository):
 

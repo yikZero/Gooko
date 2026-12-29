@@ -114,5 +114,5 @@ Pick the first that fits (`docs/design-system.md` §9):
 
 - While working: `pnpm check` (types, biome, guard, i18n; 15 seconds); `npx biome check --write apps/desktop/src` fixes
   formatting. When done: `pnpm verify:changed` once; it already runs `pnpm verify`, so do not run the parts again.
-- Look at it only when the look or the interaction changed: build, open the app, and check the states the change
-  touches (light and dark, keyboard, a narrow window, as they apply).
+- Look at it only when the look or the interaction changed, and check the states the change touches (light and dark,
+  keyboard, a narrow window, as they apply): `.agents/skills/gooko-run/SKILL.md` has the quickest way to each.

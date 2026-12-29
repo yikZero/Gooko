@@ -4,9 +4,9 @@ How the desktop app looks and moves, for anyone changing its interface. `scripts
 `pnpm i18n check` check what can be checked; the rest is for review. Some older screens don't follow every rule
 yet: bring a screen in line when you work on it, and don't copy what doesn't.
 
-All tokens and shared controls on one page, in light and in dark: `pnpm desktop:dev`, then
-<http://localhost:5199/design-system.html> (`apps/desktop/src/designSystem/`), in any browser. A new token or shared control goes there too, and a part of a
-conversation with states that are hard to come by (`Receipts.tsx`).
+All tokens and shared controls on one page, in light and in dark (`apps/desktop/src/designSystem/`): `pnpm desktop:dev`,
+then <http://localhost:5199/design-system.html> in any browser. A new token or shared control goes there too, and a part
+of a conversation whose states are hard to come by (`Receipts.tsx`).
 
 > *Rules are good servants, but poor masters — question them boldly, change them with care.*
 
