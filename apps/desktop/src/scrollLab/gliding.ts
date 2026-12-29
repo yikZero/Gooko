@@ -97,6 +97,20 @@ export function glidingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       atMost("ends at the bottom", lab.dist(), limits.bottom);
     },
 
+    /** The arrow keys on the way down: it stops there, and the reply does not take them along. */
+    async keysWhileGliding() {
+      await lab.open();
+      await lab.readerScroll(-600);
+      await lab.send();
+      lab.box().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+      lab.box().dispatchEvent(new Event("scroll"));
+      await sleep(100);
+      atLeast("stopped on the way", lab.dist(), 20);
+      const was = lab.firstVisible();
+      await sleep(900);
+      atMost("what they see stays", lab.driftOf(was), limits.hold);
+    },
+
     /** The reader scrolls up on the way down: it stops where they see it, and the reply does not take them along. */
     async takesOverWhileGliding() {
       await lab.open();

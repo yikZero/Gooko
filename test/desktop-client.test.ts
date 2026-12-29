@@ -316,6 +316,17 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   assert.equal(await left, undefined);
   assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
   stopLast();
+
+  // Given up for the latest (a message sent) before the page came: it does not take their place.
+  client.views.clear();
+  const dropped = client.loadHistoryAround("s1", 50);
+  const stopDropped = client.subscribe("s1");
+  bridge.onMessage(snapshot(page(200, 101)));
+  client.dropHistoryAround("s1");
+  answer?.();
+  assert.equal(await dropped, undefined);
+  assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
+  stopDropped();
 });
 
 test("a notification opens its conversation at the latest, also one left at an old search hit", async (ctx) => {

@@ -81,6 +81,17 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       atMost("follows the reply", Math.max(...log.map((s) => s.dist)), limits.bottom);
     },
 
+    /** Sent at the bottom, as most are: the message glides in, it does not pop up. */
+    async sendAtBottom() {
+      await lab.open();
+      const seen = await watch(lab.send, 900);
+      judge(seen);
+      const came = seen.filter((now, i) => i > 0 && now.top - seen[i - 1]!.top > 0.5).length;
+      atLeast("frames it comes in over", came, 6);
+      const log = await lab.replay();
+      atMost("follows the reply", Math.max(...log.map((s) => s.dist)), limits.bottom);
+    },
+
     /** Sent a little above the bottom, and the page is held up on the way (a long commit): it goes on, it does not leap. */
     async sendGlidesOneWay() {
       await lab.open();
@@ -115,8 +126,8 @@ export function sendingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       let still = 0;
       let since = moving.find((f) => f.y !== moving[0]!.y)!;
       for (const now of moving.filter((f) => f.at > since.at && f.y < moving.at(-1)!.y - 10)) {
+        still = Math.max(still, now.at - since.at);
         if (now.y !== since.y) since = now;
-        else still = Math.max(still, now.at - since.at);
       }
       atMost("the picture does not stop with the page", still, 34);
     },

@@ -12,7 +12,8 @@ export function jumpRowOffset(rowHeight: number, viewHeight: number, headerRoom 
   return rowHeight <= viewHeight - 2 * headerRoom ? (viewHeight - rowHeight) / 2 : headerRoom;
 }
 
-/** What arrives this long after a glide began still glides in with it; then it is a reply streaming, followed as ever. */
+/** What arrives this long after the bottom was asked for glides in, the message sent first of all; then it is a reply
+ * streaming, followed as ever. */
 const JOINS_MS = 900;
 
 /** With less than this left of a glide, a click is one on what shows, not a hand on the list. */
@@ -21,8 +22,6 @@ const COMING_TO_REST = 80;
 interface Flight {
   readonly glide: Glide;
   readonly animation: Animation;
-  /** When the first of the glides that led to this one began. */
-  readonly began: number;
 }
 
 /** A row that shows, and how far down the messages it was. */
@@ -43,6 +42,8 @@ export class ChatScroll {
   place: ReaderPlace;
   #box: HTMLElement | null = null;
   #flight: Flight | undefined;
+  /** When the bottom was asked for; undefined once the reader or the page went on to something else. */
+  #asked: number | undefined;
   /** Runs once the picture is where the list is, or the reader took over (`interrupted`). */
   #ended: ((interrupted: boolean) => void) | undefined;
   /** The row a jump glides to: it is held there against what still changes above it. */
@@ -86,6 +87,11 @@ export class ChatScroll {
   scrolled(byReader: boolean): void {
     const box = this.#box;
     if (!box) return;
+    if (this.#flight) {
+      // The browser holds a row as something above it grew: `#moveTo` makes up for that.
+      if (!byReader) return;
+      this.#stay();
+    }
     const moved = box.scrollTop - this.#seen;
     this.#seen = box.scrollTop;
     this.tell({ type: "scrolled", byReader, moved, dist: this.dist });
@@ -93,8 +99,10 @@ export class ChatScroll {
 
   /** Something in the list or the list itself has another height: a reader at the bottom stays there. */
   follow(): void {
-    if (this.following) this.#moveTo(this.#end(), this.#joins());
-    else if (this.#aim) this.#moveTo(this.#placeFor(this.#aim), true);
+    // A row that was replaced on the way (a line folded into its turn) leaves the list where it was put.
+    if (!this.#aim?.isConnected) this.#aim = undefined;
+    if (this.following) this.#moveTo(this.#end(), this.#joins() && "along");
+    else if (this.#aim) this.#moveTo(this.#placeFor(this.#aim), "along");
   }
 
   /** To the bottom, gliding. */
@@ -102,7 +110,15 @@ export class ChatScroll {
     this.tell({ type: "toBottom" });
     this.#ended = undefined;
     this.#aim = undefined;
-    this.#moveTo(this.#end(), true);
+    this.#asked = performance.now();
+    this.#moveTo(this.#end(), "there");
+  }
+
+  /** A message to show is asked for: until it is here, the list stays where they see it. */
+  jumpAsked(): void {
+    this.#stay();
+    this.#asked = undefined;
+    this.tell({ type: "jumpAsked" });
   }
 
   /** The latest messages took the place of an older part of the conversation: at their end, fading in. */
@@ -129,7 +145,9 @@ export class ChatScroll {
   toRow(row: HTMLElement, instant: boolean, ended: (interrupted: boolean) => void): void {
     this.tell({ type: "staysHere" });
     this.#ended = undefined;
-    this.#moveTo(this.#placeFor(row), !instant);
+    this.#asked = undefined;
+    if (instant) this.arrive();
+    this.#moveTo(this.#placeFor(row), !instant && "there");
     if (this.#flight) {
       this.#aim = row;
       this.#ended = ended;
@@ -141,8 +159,13 @@ export class ChatScroll {
     if (this.#box) this.#moveTo(this.#box.scrollTop + by, false);
   }
 
-  /** The picture is where the list is, at once. */
+  /** The picture is where the list is, at once, and what comes next is there at once too. */
   arrive(): void {
+    this.#asked = undefined;
+    this.#land();
+  }
+
+  #land(): void {
     this.#ended = undefined;
     this.#aim = undefined;
     this.#mark = undefined;
@@ -160,15 +183,25 @@ export class ChatScroll {
   /** The reader takes the list in hand: it is where they see it. */
   readonly #takeOver = (event: Event): void => {
     const flight = this.#flight;
+    if (!this.#box || !flight) {
+      if (event.type !== "pointerdown") this.#asked = undefined;
+      return;
+    }
+    if (event.type === "pointerdown" && Math.abs(glideAt(flight.glide, elapsed(flight.animation)).off) < COMING_TO_REST) return;
+    this.#stay();
+    this.tell({ type: "tookOver", dist: this.dist });
+  };
+
+  /** A glide ends where it shows. */
+  #stay(): void {
+    const flight = this.#flight;
     if (!this.#box || !flight) return;
     const { off } = glideAt(flight.glide, elapsed(flight.animation));
-    if (event.type === "pointerdown" && Math.abs(off) < COMING_TO_REST) return;
     const ended = this.#ended;
     this.arrive();
     this.#moveTo(this.#box.scrollTop - off, false);
-    this.tell({ type: "tookOver", dist: this.dist });
     ended?.(true);
-  };
+  }
 
   #end(): number {
     const box = this.#box;
@@ -177,13 +210,13 @@ export class ChatScroll {
 
   #placeFor(row: HTMLElement): number {
     const box = this.#box!;
-    const rect = row.getBoundingClientRect();
-    const top = box.scrollTop + rect.top - this.#shownOff() - box.getBoundingClientRect().top;
-    return Math.min(this.#end(), Math.max(0, top - jumpRowOffset(rect.height, box.clientHeight)));
+    // By what holds the messages, which no glide moves.
+    const top = box.scrollTop + box.firstElementChild!.getBoundingClientRect().top - box.getBoundingClientRect().top + this.#down(row);
+    return Math.min(this.#end(), Math.max(0, top - jumpRowOffset(row.offsetHeight, box.clientHeight)));
   }
 
   #joins(): boolean {
-    return this.#flight !== undefined && performance.now() - this.#flight.began < JOINS_MS;
+    return this.#asked !== undefined && performance.now() - this.#asked < JOINS_MS;
   }
 
   /** How far down the messages an element is. */
@@ -207,14 +240,9 @@ export class ChatScroll {
     return mark;
   }
 
-  /** How far off the messages are in what the page measures now. */
-  #shownOff(): number {
-    const flight = this.#flight;
-    return flight ? glideAt(flight.glide, Number(flight.animation.currentTime ?? 0)).off : 0;
-  }
-
-  /** The list goes to `to`. `glides`: its picture goes on from what is on screen. */
-  #moveTo(to: number, glides: boolean): void {
+  /** The list goes to `to`. Its picture goes on from what is on screen: `there` when it is sent somewhere, `along` when
+   * where it was going moved. */
+  #moveTo(to: number, glides: "there" | "along" | false): void {
     const box = this.#box;
     if (!box) return;
     const from = box.scrollTop;
@@ -226,15 +254,15 @@ export class ChatScroll {
     const mark = this.#mark?.row.isConnected ? this.#mark : undefined;
     const at = mark ? this.#down(mark.row) : 0;
     if (mark) this.#mark = { row: mark.row, at };
-    if (glides) this.#glide(box.scrollTop - before - (mark ? at - mark.at : 0));
+    if (glides) this.#glide(box.scrollTop - before - (mark ? at - mark.at : 0), glides === "there");
   }
 
   /** The list went `by` px on from what is on screen. */
-  #glide(by: number): void {
+  #glide(by: number, turns: boolean): void {
     const flight = this.#flight;
     if (Math.abs(by) < 0.5) return;
     const ms = flight ? elapsed(flight.animation) : 0;
-    this.#fly(glideOn(flight?.glide, ms, by, this.#box!.clientHeight), flight && { from: flight, ms });
+    this.#fly(glideOn(flight?.glide, ms, by, this.#box!.clientHeight, turns), flight && { from: flight, ms });
   }
 
   #fly(glide: Glide, on?: { readonly from: Flight; readonly ms: number }): void {
@@ -243,15 +271,23 @@ export class ChatScroll {
     const { keyframes, duration } = glideFrames(glide);
     // Fills backwards: until its first moment it is drawn as at it.
     const animation = messages.animate(keyframes, { duration, fill: "backwards" });
-    // A new one starts when it is first painted, however long the page takes for that. One that goes on keeps time with
-    // what is on screen already.
-    if (on) animation.startTime = keepsClock(on.from.glide, on.ms) ? on.from.animation.startTime : performance.now();
+    if (on && on.from.animation.startTime !== null) {
+      // It keeps time with what is on screen already.
+      animation.startTime = keepsClock(on.from.glide, on.ms) ? on.from.animation.startTime : performance.now();
+    } else {
+      // A new one starts with the next frame, however long the page takes to get there and whatever joins it before.
+      // Left to start by itself, it would be on its way on screen a while before the page is told since when.
+      animation.pause();
+      requestAnimationFrame(() => {
+        if (this.#flight?.animation === animation) animation.startTime = performance.now();
+      });
+    }
     this.#drop();
-    this.#flight = { glide, animation, began: on?.from.began ?? performance.now() };
+    this.#flight = { glide, animation };
     this.#mark = this.#markFrom(glideAt(glide, 0).off);
     animation.onfinish = () => {
       const ended = this.#ended;
-      this.arrive();
+      this.#land();
       ended?.(false);
     };
   }

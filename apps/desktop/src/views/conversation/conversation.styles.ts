@@ -82,13 +82,12 @@ export const conversationStyles = stylex.create({
     minHeight: 0,
     // Its size is its column's, never its rows': without this, each letter typed in the composer lays out every row.
     contain: "size",
-    // Lets what is inside measure itself by the room between the paddings (`cqh`).
+    // Lets what is inside measure itself by the view (`cqh`).
     containerType: "size",
     overflowY: "auto",
     // The browser's scroll anchoring keeps the reader's place as rows above change height (anchorKeeper.ts covers
     // the two commits it can't).
     overscrollBehaviorY: "contain",
-    paddingTop: MESSAGES_PADDING_TOP,
     paddingRight: layout.columnInset,
     paddingBottom: 0,
     paddingLeft: layout.columnInset,
@@ -115,6 +114,8 @@ export const conversationStyles = stylex.create({
     flexDirection: "column",
     // No gap: the room between items is decided per pair (rhythm.ts), as <Gap> elements.
     minHeight: "100cqh",
+    // Here, not on the list: what glides is clipped at the list's own edge.
+    paddingTop: MESSAGES_PADDING_TOP,
     // Lives on the inner flex child (not the overflow flex container) so Chromium always preserves scrollable
     // clearance above the composer's 18px top fade gradient when scrolled to the bottom.
     paddingBottom: 48,
@@ -123,7 +124,7 @@ export const conversationStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 16,
-    paddingTop: 8,
+    paddingTop: MESSAGES_PADDING_TOP + 8,
   },
   chatLoadingUser: {
     alignSelf: "flex-end",

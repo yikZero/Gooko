@@ -43,12 +43,20 @@ export function glideAt(glide: Glide, ms: number): GlideMoment {
   };
 }
 
-/** The list went `by` px further, `ms` into `glide` (or with nothing on its way): the picture goes on from what shows. */
-export function glideOn(glide: Glide | undefined, ms: number, by: number, view: number): Glide {
+/**
+ * The list went `by` px further, `ms` into `glide` (or with nothing on its way): the picture goes on from what shows.
+ * `turns`: it was sent somewhere else, maybe back up. Else its end moved: an end come closer than what shows is where
+ * the picture is then, not somewhere to come back from.
+ */
+export function glideOn(glide: Glide | undefined, ms: number, by: number, view: number, turns: boolean): Glide {
   if (glide?.leaves !== undefined && ms < FADE_OUT_MS) return { ...glide, leaves: glide.leaves + by };
   const now = glide ? glideAt(glide, ms) : { off: 0, speed: 0, shows: 1 };
   const off = now.off + by;
-  if (Math.abs(off) <= view) return { off, speed: now.speed, shows: now.shows };
+  if (!turns && off * now.off < 0) return { off: 0, speed: 0, shows: now.shows };
+  // Never away from the end, nor so fast that it would go past it and come back.
+  const fastest = -PULL * off;
+  const speed = Math.min(Math.max(now.speed, Math.min(0, fastest)), Math.max(0, fastest));
+  if (Math.abs(off) <= view) return { off, speed, shows: now.shows };
   return { leaves: off, off: Math.sign(off) * FADE_RISE, speed: 0, shows: 0 };
 }
 

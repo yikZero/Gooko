@@ -7,13 +7,13 @@ const VIEW = 800;
 
 describe("the messages glide to where the list is", () => {
   it("goes one way and never past the end, whatever joins it on the way", () => {
-    let glide = glideOn(undefined, 0, 400, VIEW);
+    let glide = glideOn(undefined, 0, 400, VIEW, true);
     let began = 0;
     let shown = -glideAt(glide, 0).off;
     let end = 0;
     for (let ms = 0; ms < 1500; ms += 8) {
       if (ms % 80 === 0 && ms < 500) {
-        glide = glideOn(glide, ms - began, 24, VIEW);
+        glide = glideOn(glide, ms - began, 24, VIEW, false);
         began = ms;
         end += 24;
       }
@@ -25,8 +25,27 @@ describe("the messages glide to where the list is", () => {
     assert.ok(end - shown < 0.01);
   });
 
+  it("an end that comes closer on the way is not gone past", () => {
+    for (const by of [-40, -90, -99, -130, -300]) {
+      const glide = glideOn(undefined, 0, 400, VIEW, true);
+      const on = glideOn(glide, 150, by, VIEW, false);
+      for (let ms = 0; ms < 1500; ms += 8) assert.ok(glideAt(on, ms).off >= -1e-6, `${by}: past the end by ${-glideAt(on, ms).off} at ${ms} ms`);
+    }
+  });
+
+  it("sent back up on the way, it turns there from where it shows", () => {
+    const on = glideOn(glideOn(undefined, 0, 400, VIEW, true), 100, -600, VIEW, true);
+    let shown = glideAt(on, 0).off;
+    assert.ok(shown < -200);
+    for (let ms = 8; ms < 1500; ms += 8) {
+      const { off } = glideAt(on, ms);
+      assert.ok(off >= shown - 1e-6 && off <= 1e-6, `${shown} -> ${off} at ${ms} ms`);
+      shown = off;
+    }
+  });
+
   it("fades from more than a view away: nothing that shows moves far", () => {
-    const { keyframes } = glideFrames(glideOn(undefined, 0, 5000, VIEW));
+    const { keyframes } = glideFrames(glideOn(undefined, 0, 5000, VIEW, true));
     const off = (k: Keyframe) => Number.parseFloat(String(k.transform).slice("translateY(".length));
     for (let i = 1; i < keyframes.length; i++) {
       const by = Math.abs(off(keyframes[i]!) - off(keyframes[i - 1]!));
@@ -36,8 +55,8 @@ describe("the messages glide to where the list is", () => {
   });
 
   it("what arrives while the old place fades out leaves it where it is on screen", () => {
-    const fading = glideOn(undefined, 0, 5000, VIEW);
-    const on: Glide = glideOn(fading, 40, 60, VIEW);
+    const fading = glideOn(undefined, 0, 5000, VIEW, true);
+    const on: Glide = glideOn(fading, 40, 60, VIEW, false);
     assert.equal(glideAt(on, 40).off, 5060);
     assert.equal(glideAt(on, 40).shows, glideAt(fading, 40).shows);
   });

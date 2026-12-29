@@ -596,6 +596,7 @@ export function Conversation({
   useEffect(
     () => () => {
       if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = 0;
       clearTimeout(highlightTimerRef.current);
       scroll.arrive();
     },
@@ -677,6 +678,7 @@ export function Conversation({
     // A message still being fetched to jump to is given up.
     if (scroll.place === "jumping") {
       if (pendingJumpKey) handledJumpRef.current = pendingJumpKey;
+      client.dropHistoryAround(id);
       scroll.tell({ type: "staysHere" });
     }
     if (view.anchorHasNewer) {
@@ -1075,7 +1077,7 @@ export function Conversation({
 
     const covered = view.loaded && coversSeq(view.entries, jumpSeq);
     if (!covered) {
-      scroll.tell({ type: "jumpAsked" });
+      scroll.jumpAsked();
       leavingFor.current = undefined;
       if (fetchingJumpRef.current !== jumpKey) {
         fetchingJumpRef.current = jumpKey;
@@ -1096,11 +1098,12 @@ export function Conversation({
 
     const rawItemId = findItemIdForSeq(items, jumpSeq);
     if (!rawItemId) {
+      handledJumpRef.current = jumpKey;
       scroll.tell({ type: "staysHere" });
       return;
     }
     const itemId = absorbedToTurnId.get(rawItemId) ?? absorbedTriggerToTurnId.get(rawItemId) ?? rawItemId;
-    scroll.tell({ type: "jumpAsked" });
+    scroll.jumpAsked();
     setHighlightItemId(undefined);
     const findRow = () =>
       box.current?.querySelector<HTMLElement>(`[data-item-id=${JSON.stringify(itemId)}]`) ??
@@ -1113,11 +1116,11 @@ export function Conversation({
       // Sent, or asked for the bottom, meanwhile: the jump is given up.
       if (scroll.place !== "jumping") return;
       const row = findRow();
+      handledJumpRef.current = jumpKey;
       if (!row) {
         scroll.tell({ type: "staysHere" });
         return;
       }
-      handledJumpRef.current = jumpKey;
       restoredIdRef.current = id; // The jump placed the reading position: the restore waiting on it must not move it.
       placed.current = true;
       seenSeq.current = lastSeqRef.current;

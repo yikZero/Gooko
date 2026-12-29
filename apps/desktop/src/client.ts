@@ -688,10 +688,15 @@ export class GookoClient {
     return res;
   }
 
+  /** The page asked for by `loadHistoryAround` is not wanted anymore: it does not take the place of what is loaded. */
+  dropHistoryAround(id: string): void {
+    this.#anchorGen.set(id, (this.#anchorGen.get(id) ?? 0) + 1);
+  }
+
   exitAnchorMode(id: string): void {
     const view = this.view(id);
     if (!view.anchorHasNewer || this.status !== "connected") return;
-    this.#anchorGen.set(id, (this.#anchorGen.get(id) ?? 0) + 1);
+    this.dropHistoryAround(id);
     if (this.#subscribed.has(id)) {
       this.#exitingAnchor.add(id);
       this.#cursor.delete(id);

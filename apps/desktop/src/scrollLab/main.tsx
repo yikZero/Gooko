@@ -168,7 +168,8 @@ async function apply(f: (v: V) => V, wait = 3) {
 /** Sends the turn's message the way the composer does when idle: drawn at once, then down to the bottom. */
 async function sendEcho(turn: Entry[]) {
   const user = turn[0] as Extract<Entry, { kind: "user" }>;
-  flushSync(() => setSending([{ key: `k-${user.seq}`, conversation: "lab", text: user.text }]));
+  // As the composer does it: the bottom is asked for first, and the message is drawn after that.
+  setSending([{ key: `k-${user.seq}`, conversation: "lab", text: user.text }]);
   convRef.current?.scrollToBottom();
   await frames(4);
 }

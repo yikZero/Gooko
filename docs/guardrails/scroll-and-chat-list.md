@@ -24,7 +24,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **`AnchorKeeper`.** A desktop React class component that renders nothing. It reads the DOM in
   `getSnapshotBeforeUpdate` and corrects `scrollTop` in `componentDidUpdate`, for the two cases Chromium's scroll
   anchoring does not cover: older rows prepended at `scrollTop` 0 (`capturePrependAnchor`), and the live turn settling
-  (`captureSettleAnchor` and `restoreSettleAnchor` in `settleAnchor.ts`).
+  (`captureSettleAnchor` and `settleShift` in `settleAnchor.ts`).
 - **Render window (`renderWindow.ts`).** A conversation opened at the bottom with more than `WINDOW_OPEN_OVER` (192)
   entries in memory renders its last `WINDOW_KEEP` (128), then `WINDOW_STEP` (64) more per step as the reader goes up.
 - **`prepared` and `displayed` (iOS).** `prepared` holds row layouts computed ahead of the screen, partly off the main
