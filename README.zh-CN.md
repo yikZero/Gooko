@@ -4,7 +4,7 @@
 
 # Gooko
 
-**你的 AI，一直在。**
+**你的 AI 一直在**
 
 住在你自己的电脑上，写代码，也管日常琐事。
 
@@ -64,17 +64,17 @@
 
 ### 还有这些
 
-- **接上你的工具。** 可以连接 MCP 服务、添加技能。你允许之后，它还能操作浏览器和 Mac 应用。
-- **随时插话。** 它干到一半你也可以发消息，它会先看完再继续。
-- **在 Mac 上随手就用。** 在通知里直接回复，或者把文件拖到程序坞的图标上。
-- **收好你的密钥。** API key 加密保存，不会出现在聊天记录里。
-- **和家人一起用。** 几个人可以共用一台电脑，助手、记忆和对话各归各的。
+- **接上你的工具**：可以连接 MCP 服务、添加技能。你允许之后，它还能操作浏览器和 Mac 应用。
+- **随时插话**：它干到一半你也可以发消息，它会先看完再继续。
+- **在 Mac 上随手就用**：在通知里直接回复，或者把文件拖到程序坞的图标上。
+- **收好你的密钥**：API 密钥加密保存，不会出现在聊天记录里。
+- **和家人一起用**：几个人可以共用一台电脑，助手、记忆和对话各归各的。
 
 ## 安装
 
 **装在你的 Mac 上**，需要 Apple 芯片和 macOS 15 或更高版本：
 
-1. 从 [Releases](https://github.com/yikZero/gooko/releases/latest) 下载 `Gooko.dmg`，把 Gooko 拖进“应用程序”。
+1. 从 [Releases](https://github.com/yikZero/gooko/releases/latest) 下载 `Gooko.dmg`，把 Gooko 拖进「应用程序」。
 2. 打开后点**开始使用**，再点**安装**。
 3. 登录一家模型服务，比如 Anthropic、OpenAI 或 Google，也可以沿用电脑上已有的 Pi。
 
@@ -89,7 +89,7 @@ curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-ser
 订阅账号能不能在 Gooko 这类第三方应用里使用，由各家服务的条款决定，请先确认。
 
 > [!IMPORTANT]
-> Gooko 里的智能体对运行它的系统账号有**完全访问权限**，包括文件、命令和已登录的服务，没有沙盒。
+> Gooko 里的助手对运行它的系统账号有**完全访问权限**，包括文件、命令和已登录的服务，没有沙盒。
 > 对话和记忆保存在你自己的电脑上，每次请求需要的内容会发给你选择的模型服务。
 > 安装前请先读 [SECURITY.md](SECURITY.md)。Gooko 还在早期开发阶段，变化会比较频繁。
 
@@ -106,7 +106,7 @@ curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-ser
 
 ## 由来
 
-最初我只是每天在用 Grok Bot 的主助手。有天夜里在巴厘岛听见大壁虎（gecko）叫，就有了 Gooko 这个名字。后来受够了云端助手不稳定、不能换模型、聊天记录也不归自己，便基于 Pi，把私人助手和写代码合成了自己电脑上的一套循环。它自己往前推进的方式，受了 [dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) 的启发。我自己每天用它干活，边用边改了一个月，现在分享出来。
+最初我每天在用 Grok Bot 的主助手。有天夜里在巴厘岛听见大壁虎（gecko）叫，就有了 Gooko 这个名字。后来受够了云端助手不稳定、不能换模型、聊天记录也不归自己，便基于 Pi，把私人助手和写代码合成了自己电脑上的一套循环。它自己往前推进的方式，受了 [dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) 的启发。我自己每天用它干活，边用边改了一个月，现在分享出来。
 
 ## 文档
 
@@ -120,8 +120,8 @@ curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-ser
 | 让助手用自己的 GitHub 身份 | [docs/github-app.md](docs/github-app.md) |
 | 了解怎么更新 | [docs/update.md](docs/update.md) |
 | 了解它会记住什么 | [docs/memory.md](docs/memory.md) |
-| 了解它怎么跟进任务 | [docs/follow-ups.md](docs/follow-ups.md) |
-| 和别人共用一台主机 | [docs/multi-user.md](docs/multi-user.md) |
+| 了解它怎么自动处理任务与 PR | [docs/follow-ups.md](docs/follow-ups.md) |
+| 和别人共用一台电脑 | [docs/multi-user.md](docs/multi-user.md) |
 | 构建 iOS 应用 | [apps/ios/README.md](apps/ios/README.md) |
 | 看它怎么用 Pi，跑一个例子 | [docs/pi.md](docs/pi.md) |
 | 了解整体结构 | [docs/architecture.md](docs/architecture.md) |

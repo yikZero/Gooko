@@ -4,9 +4,9 @@
 
 # Gooko
 
-**Your AI, always on.**
+**Your AI stays on**
 
-Lives on your own computer, for code and everyday life.
+A private assistant on your own computer, for code and everyday life.
 
 [Download](https://github.com/yikZero/gooko/releases/latest) · [Install guide](docs/install.md) · [Security](SECURITY.md) · English · [简体中文](README.zh-CN.md)
 
@@ -70,11 +70,11 @@ another app. The iPhone app is not in the App Store yet, so for now you [build i
 
 ### And also
 
-- **Your tools.** Connect MCP servers and add skills. With your permission, Gooko can use your browser and Mac apps.
-- **Change your mind.** Write while Gooko is working, and it reads that before it goes on.
-- **Close at hand on the Mac.** Reply in a notification, or drop a file on the Dock icon.
-- **Your keys.** Save API keys encrypted, so that they stay out of your chats.
-- **Your family.** Several people can share one computer, each with their own assistants, memory and conversations.
+- **Your tools:** Connect MCP servers and add skills. With your permission, Gooko can use your browser and Mac apps.
+- **Change your mind:** Write while Gooko is working, and it reads that before it goes on.
+- **Close at hand on the Mac:** Reply in a notification, or drop a file on the Dock icon.
+- **Your keys:** Save API keys encrypted, so that they stay out of your chats.
+- **Your family:** Several people can share one computer, each with their own assistants, memory and conversations.
 
 ## Install
 
@@ -114,7 +114,7 @@ leave on. Connections are encrypted, and each device is paired once.
 
 ## Why Gooko
 
-It began with the main assistant of Grok Bot, which I used every day. The name came one night in Bali, with the geckos
+It began with Grok Bot’s primary bot, which I used every day. The name came one night in Bali, with the geckos
 calling. But the cloud assistants I tried were unreliable, tied me to their models and kept my chats. So I put a personal assistant and
 coding into one loop on my own computer, on top of Pi. The way it keeps itself going was inspired by
 [dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype). After a month of using it for
@@ -131,7 +131,7 @@ everything and changing it as I went, I’m sharing it.
 | Know how updates work | [docs/update.md](docs/update.md) |
 | Understand what it remembers | [docs/memory.md](docs/memory.md) |
 | Know how it follows up on tasks | [docs/follow-ups.md](docs/follow-ups.md) |
-| Share one host with other people | [docs/multi-user.md](docs/multi-user.md) |
+| Share one computer with other people | [docs/multi-user.md](docs/multi-user.md) |
 | Build the iOS app | [apps/ios/README.md](apps/ios/README.md) |
 | See how it uses Pi, with an example to run | [docs/pi.md](docs/pi.md) |
 | See how the pieces fit | [docs/architecture.md](docs/architecture.md) |
