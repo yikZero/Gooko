@@ -133,6 +133,7 @@ everything and changing it as I went, I’m sharing it.
 | Know how it follows up on tasks | [docs/follow-ups.md](docs/follow-ups.md) |
 | Share one host with other people | [docs/multi-user.md](docs/multi-user.md) |
 | Build the iOS app | [apps/ios/README.md](apps/ios/README.md) |
+| See how it uses Pi, with an example to run | [docs/pi.md](docs/pi.md) |
 | See how the pieces fit | [docs/architecture.md](docs/architecture.md) |
 
 ## Contributing
