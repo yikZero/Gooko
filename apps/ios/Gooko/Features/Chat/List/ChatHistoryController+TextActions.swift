@@ -131,10 +131,11 @@ extension ChatHistoryController {
         guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index) else {
             return
         }
-        let visibleTop = collectionView.contentOffset.y + collectionView.contentInset.top
+        let visibleTop = scroll.place + collectionView.contentInset.top
         guard frame.minY < visibleTop else { return }
         let target = frame.minY - collectionView.contentInset.top - 8
-        collectionView.setContentOffset(CGPoint(x: 0, y: min(max(target, minOffsetY()), maxOffsetY())), animated: true)
+        reader.scrolled(nearBottom: false)
+        scroll.go(to: target, row: id)
     }
 
     func rowFrame(_ id: String) -> CGRect? {

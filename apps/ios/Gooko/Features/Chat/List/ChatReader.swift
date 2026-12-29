@@ -5,7 +5,7 @@ import Foundation
 ///
 /// ```text
 /// following ──scrolls away──▶ reading ──scrolls back within 24 pt──▶ following
-/// any ──bottom button, send──▶ gliding ──lands──▶ following      (a finger on the way: reading or following)
+/// any ──bottom button, send──▶ following      (a finger on the way there: reading or following)
 /// any ──search jump──▶ jumping(row) ──row on screen──▶ reading
 /// ```
 struct ChatReader: Equatable {
@@ -14,8 +14,6 @@ struct ChatReader: Equatable {
         case following
         /// Scrolled away: what they read stays where it is.
         case reading
-        /// On the way back to the bottom (the glide follows the bottom by itself).
-        case gliding
         /// A search jump waiting for its row to be laid out.
         case jumping(String)
     }
@@ -41,8 +39,8 @@ struct ChatReader: Equatable {
     /// An update was put off until the scroll ends.
     private(set) var waiting = false
 
-    /// Insets and new content keep the bottom in view (the glide counts: it is heading there).
-    var sticksToBottom: Bool { mode == .gliding || (mode == .following && !holding) }
+    /// Insets and new content keep the bottom in view.
+    var sticksToBottom: Bool { mode == .following && !holding }
     var jumpTarget: String? {
         if case .jumping(let id) = mode { id } else { nil }
     }
@@ -56,28 +54,17 @@ struct ChatReader: Equatable {
         mode = nearBottom ? .following : .reading
     }
 
-    /// A drag, a fling or a UIKit scroll animation ended (a glide or a pending jump keeps going). True when a put-off
-    /// update should go in now.
+    /// A drag, a fling or a glide ended (a pending jump keeps going). True when a put-off update should go in now.
     mutating func scrollEnded(nearBottom: Bool) -> Bool {
         if mode == .following || mode == .reading { mode = nearBottom ? .following : .reading }
         return takeWaiting()
     }
 
-    /// The bottom button, or a message sent.
-    mutating func glideStarted() {
-        mode = .gliding
-    }
-
-    /// At the bottom at once (the bottom button with Reduce Motion): following, whatever came before. True when a put-off
-    /// update should go in now.
-    mutating func snappedToBottom() -> Bool {
+    /// The bottom button, or a message sent: following, whatever came before. True when a put-off update should go in
+    /// now.
+    mutating func toBottom() -> Bool {
         mode = .following
-        return takeWaiting()
-    }
-
-    /// The glide reached the bottom. True when a put-off update should go in now.
-    mutating func glideLanded() -> Bool {
-        if mode == .gliding { mode = .following }
+        holding = false
         return takeWaiting()
     }
 

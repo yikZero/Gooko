@@ -8,14 +8,14 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `chatScroll.ts`, `glide.ts`, `readerPlace.ts`, `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`,
   `renderWindow.ts`, `scrollMemory.ts`, `turnMemo.ts`.
 - iOS: under `apps/ios/Gooko/Features/Chat/List/`, `ChatHistoryController.swift`, `ChatReader.swift`,
-  `ChatListLayout.swift`, `ChatBottomGlide.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
+  `ChatListLayout.swift`, `ChatScroll.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
 
 ## Vocabulary
 
 - **Following and reading.** Following: new content keeps the list at the bottom. Reading: the row the reader looks at
   stays where it is. Desktop holds this in `ChatScroll.place` (`readerPlace.ts`: `following`,
-  `reading`, `jumping`); iOS in `ChatReader.Mode` (`following`, `reading`,
-  `gliding`).
+  `reading`, `jumping`); iOS in `ChatReader.Mode` (`following`,
+  `reading`, `jumping`).
 - **Holding (iOS, `ChatReader.holding`).** A message has its menu open or some of its text selected: updates keep the
   page still, at the bottom too.
 - **Reader scroll (`useReaderScroll`).** Whether the current `scroll` event is the reader's: a wheel up, an up key
@@ -55,11 +55,11 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I6 iOS collection view setup.** `contentInsetAdjustmentBehavior = .never`,
   `automaticallyAdjustsScrollIndicatorInsets = false`, and `topEdgeEffect` and `bottomEdgeEffect` hidden.
 - **I7 iOS commit.** A commit that is not a reload runs inside `CATransaction.setDisableActions(true)` and
-  `UIView.performWithoutAnimation`. When the offset must move and the anchor is not the bottom, it is written through
-  `collectionView.bounds.origin.y`, so a fling in progress keeps its momentum. `setContentOffset(_:animated: false)`
+  `UIView.performWithoutAnimation`. When the offset must move (`ChatScroll.change`) and the anchor is not the bottom, it
+  is written through `bounds.origin.y`, so a fling in progress keeps its momentum. `setContentOffset(_:animated: false)`
   is for the bottom anchor, where it also cancels a scroll animation in flight.
-- **I8 iOS thresholds.** In `ChatHistoryController.swift`: `stickThreshold` 24, `buttonShowThreshold` 120,
-  `buttonHideThreshold` 48 (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving` and
+- **I8 iOS thresholds.** `nearBottom` 24 in `ChatScroll.swift`; `buttonShowThreshold` 120 and
+  `buttonHideThreshold` 48 in `ChatHistoryController.swift` (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving` and
   the change is not `topOnly`: the commit waits for the scroll to end.
 - **I9 iOS anchor order.** With no row held explicitly, the visible rows that start at or below
   `adjustedContentInset.top` come first as anchors. A row cut off at the top edge that grows (a picture learning its
@@ -81,10 +81,12 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
   conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
   anew, it is folded as any other (`sendWhileThinking` in the scroll lab).
-- **I14 The list is where it belongs; only its picture glides.** One object moves the list (desktop `ChatScroll`; guard
+- **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
-  and that distance goes to nothing (`glide.ts`), played by the compositor. So nothing has to ask whether the list is on
-  its way, and the picture moves on while the page is busy. A change on the way goes on from what is on screen: measured
+  and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the
+  compositor (`glide.ts`): it moves on while the page is busy. iOS counts from `ChatScroll.place` and moves the offset
+  frame by frame: UIKit unmounts rows that only an animation still shows, and a list taller than the screen to keep them
+  took twice the memory for commits that are far shorter than a frame. A change on the way goes on from what is on screen: measured
   by a row that shows, so what grows above it is no part of the way. It goes one way, never past the end. From more than
   one view away it fades instead of racing past. The reader's wheel or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
@@ -112,6 +114,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **Looking at the model instead of the screen.** On iOS an offset inside `UIView.animate` is at its end at once, while
   the screen is on its way. A new animation of the list's insets or offset needs the check for other movers
   (`LabFrame.otherMovers`), which every scenario of the iOS lab makes through `expectCleanFrames`.
+- **A test that sends in another order than the app.** The composer adds the message and asks for the bottom before React
+  has drawn it. A lab that drew it first passed while a message sent at the bottom popped up, and one sent from far up
+  left the picture stuck. `sendEcho` does it in the app's order.
 - **Cutting the render window at any entry.** A window that starts mid-turn shows steps without the message that
   asked for them. Go through `initialRenderFrom` and `revealOlder`; do not slice the entries yourself.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the

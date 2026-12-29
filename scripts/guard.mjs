@@ -224,7 +224,7 @@ const FILE_LINE_BUDGETS = {
   "apps/ios/Gooko/Features/Home/HomeShellView.swift": 1010,
   "src/conversations.ts": 1410,
   "src/store.ts": 1320,
-  "apps/ios/Gooko/Features/Chat/List/ChatHistoryController.swift": 1292,
+  "apps/ios/Gooko/Features/Chat/List/ChatHistoryController.swift": 1230,
   "apps/desktop/src/client.ts": 1150,
   "src/gooko.ts": 1150,
   "apps/desktop/src/components/CommandPalette.tsx": 1040,

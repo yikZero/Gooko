@@ -9,14 +9,13 @@ struct ChatReaderTests {
         switch mode {
         case .following: break
         case .reading: reader.scrolled(nearBottom: false)
-        case .gliding: reader.glideStarted()
         case .jumping(let id): reader.jump(to: id)
         }
         #expect(reader.mode == mode)
         return reader
     }
 
-    private static let modes: [ChatReader.Mode] = [.following, .reading, .gliding, .jumping("e1")]
+    private static let modes: [ChatReader.Mode] = [.following, .reading, .jumping("e1")]
 
     @Test("Opens following the bottom")
     func startsFollowing() {
@@ -51,23 +50,23 @@ struct ChatReaderTests {
         #expect(f.mode == .reading)
     }
 
-    @Test(
-        "The bottom button with Reduce Motion follows from any mode (a pending jump is dropped) and lets a put-off update in"
-    )
-    func snappedToBottom() {
+    @Test("The bottom button and a send follow from any mode (a pending jump is dropped) and let a put-off update in")
+    func toBottom() {
         for mode in Self.modes {
             var r = reader(mode)
-            let flushed = r.snappedToBottom()
+            let flushed = r.toBottom()
             #expect(r.mode == .following, "\(mode)")
+            #expect(r.sticksToBottom)
             #expect(!flushed)
         }
         var r = reader(.reading)
         _ = r.intent(topOnly: false, fingerDown: false, moving: true)
-        let flushed = r.snappedToBottom()
+        let flushed = r.toBottom()
         #expect(flushed)
+        #expect(!r.waiting)
     }
 
-    @Test("A scroll ending settles following or reading, but leaves a glide or a pending jump alone")
+    @Test("A scroll ending settles following or reading, but leaves a pending jump alone")
     func scrollEnded() {
         for mode in Self.modes {
             for nearBottom in [true, false] {
@@ -75,26 +74,10 @@ struct ChatReaderTests {
                 _ = r.scrollEnded(nearBottom: nearBottom)
                 switch mode {
                 case .following, .reading: #expect(r.mode == (nearBottom ? .following : .reading), "\(mode)")
-                case .gliding, .jumping: #expect(r.mode == mode, "\(mode)")
+                case .jumping: #expect(r.mode == mode, "\(mode)")
                 }
             }
         }
-    }
-
-    @Test("The bottom button glides from any mode, and landing follows")
-    func glide() {
-        for mode in Self.modes {
-            var r = reader(mode)
-            r.glideStarted()
-            #expect(r.mode == .gliding)
-            #expect(r.sticksToBottom)
-            _ = r.glideLanded()
-            #expect(r.mode == .following)
-        }
-        // A finger stopped the glide first: landing late changes nothing.
-        var r = reader(.reading)
-        _ = r.glideLanded()
-        #expect(r.mode == .reading)
     }
 
     @Test("A jump waits for its row, then reads there")
@@ -139,26 +122,13 @@ struct ChatReaderTests {
         #expect(!again, "once")
     }
 
-    @Test("Gliding and jumping hold what is on screen (the glide and the jump move it themselves)")
-    func glidingAndJumpingIntent() {
-        for mode in [ChatReader.Mode.gliding, .jumping("e1")] {
-            var r = reader(mode)
-            let got8 = r.intent(topOnly: false, fingerDown: false, moving: false)
-            #expect(got8 == .hold(nil), "\(mode)")
-            let got9 = r.intent(topOnly: false, fingerDown: false, moving: true)
-            #expect(got9 == .hold(nil), "\(mode)")
+    @Test("Jumping holds what is on screen (the jump moves it itself)")
+    func jumpingIntent() {
+        for moving in [false, true] {
+            var r = reader(.jumping("e1"))
+            let got8 = r.intent(topOnly: false, fingerDown: false, moving: moving)
+            #expect(got8 == .hold(nil))
         }
-    }
-
-    @Test("A put-off update goes in when the glide lands")
-    func waitingFlushedByGlide() {
-        var r = reader(.reading)
-        let got10 = r.intent(topOnly: false, fingerDown: false, moving: true)
-        #expect(got10 == .wait)
-        r.glideStarted()
-        let got11 = r.glideLanded()
-        #expect(got11)
-        #expect(!r.waiting)
     }
 
     @Test("A tapped disclosure holds its row through the next update, in every mode, then the reader's intent is back")
@@ -186,7 +156,7 @@ struct ChatReaderTests {
         #expect(got16 == nil)
     }
 
-    @Test("After a held update the reader follows or reads by where it ended up; a glide or a jump is left alone")
+    @Test("After a held update the reader follows or reads by where it ended up; a jump is left alone")
     func heldSettles() {
         for mode in Self.modes {
             for nearBottom in [true, false] {
@@ -194,7 +164,7 @@ struct ChatReaderTests {
                 r.held(nearBottom: nearBottom)
                 switch mode {
                 case .following, .reading: #expect(r.mode == (nearBottom ? .following : .reading), "\(mode)")
-                case .gliding, .jumping: #expect(r.mode == mode, "\(mode)")
+                case .jumping: #expect(r.mode == mode, "\(mode)")
                 }
             }
         }
@@ -241,9 +211,9 @@ struct ChatReaderTests {
         #expect(!upGoes)
         #expect(up.mode == .reading)
         // The bottom button still goes there.
-        var gliding = reader(.following)
-        gliding.holdBegan()
-        gliding.glideStarted()
-        #expect(gliding.sticksToBottom)
+        var down = reader(.following)
+        down.holdBegan()
+        _ = down.toBottom()
+        #expect(down.sticksToBottom)
     }
 }

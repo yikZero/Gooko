@@ -211,7 +211,7 @@ public struct ChatView: View {
                     onSendFailed: fail,
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
-                    onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
+                    onOpenQuote: { goTo(seq: $0) },
                     onDone: { message in
                         doneToastNonce += 1
                         withAnimation(.snappy(duration: 0.2)) { doneToast = message }
@@ -352,6 +352,8 @@ public struct ChatView: View {
                             in: viewModel.displayItems, after: lastSeenBottomItemId)
                     }
                 }
+                // A message still being fetched to go to is given up: it would put an older part in place of what was sent.
+                .onChange(of: scrollToBottomTick) { historyJumpTask?.cancel() }
                 .onChange(of: isGenerating) { _, generating in
                     if generating && !isNearBottom && !viewModel.anchorHasNewer {
                         hasLiveReplyBelow = true
@@ -754,6 +756,10 @@ public struct ChatView: View {
 
     private func goToRecord(_ seq: Int) {
         keepsHistorySearch = true
+        goTo(seq: seq)
+    }
+
+    private func goTo(seq: Int) {
         historyJumpTask?.cancel()
         historyJumpTask = Task { await jumpToSeq(seq) }
     }

@@ -291,12 +291,12 @@ final class ChatLab {
         }
         var tops: [String: CGFloat] = [:]
         for id in tracked { tops[id] = top(of: id) }
-        let movers = (cv.layer.animationKeys() ?? []).filter { $0 != ChatBottomGlide.fadeKey }
+        let movers = (cv.layer.animationKeys() ?? []).filter { $0 != ChatScroll.fadeKey }
         let shown = movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y
         return LabFrame(
-            offset: shown ?? cv.contentOffset.y, dist: dist, gliding: controller.isGliding,
+            offset: shown ?? cv.contentOffset.y, dist: dist, gliding: controller.scroll.isGliding,
             otherMovers: movers,
-            fading: cv.layer.animation(forKey: ChatBottomGlide.fadeKey) != nil, blank: blank, overlaps: overlaps,
+            fading: cv.layer.animation(forKey: ChatScroll.fadeKey) != nil, blank: blank, overlaps: overlaps,
             tops: tops)
     }
 
@@ -976,13 +976,106 @@ struct ChatScrollLabTests {
             fixture.history.compactMap { if case .user(let u) = $0 { u.id } else { nil } }.dropFirst(3).first)
         lab.record()
         lab.controller.jumpToRow(id: target)
-        await lab.waitReal(500)  // the jump is a UIKit animated scroll
+        await lab.pass(1000)
         lab.stopRecording()
         lab.shot("landed")
         let top = try #require(lab.top(of: target))
         let visible = lab.cv.bounds.height - lab.cv.contentInset.top - lab.cv.contentInset.bottom
         #expect(top > lab.cv.contentInset.top && top < lab.cv.contentInset.top + visible, "on screen (top \(top))")
         lab.expectCleanFrames("jump to message")
+        // From far away: it fades there instead of racing past everything in between.
+        lab.expectOneWayDown("jump to message")
+    }
+
+    @Test(
+        "An older page arrives and a picture above learns its size on the way to a message: it lands there all the same"
+    )
+    func jumpWhileMessagesArrive() async throws {
+        let all = fixture.history
+        let lab = try ChatLab("jump-older", history: Array(all.suffix(all.count - 40)), total: all.count)
+        defer { lab.close() }
+        await lab.pass(800)
+        let target = try #require(lab.controller.rows.last { if case .user = $0.kind { true } else { false } }?.id)
+        let frame = try #require(lab.rowFrame(target))
+        await lab.scroll(toTop: frame.minY - 1000)
+        lab.record()
+        lab.controller.jumpToRow(id: target)
+        lab.clock.advance()
+        for _ in 0..<5 { lab.clock.advance() }
+        #expect(lab.controller.scroll.isGliding)
+        await lab.vm.prependHistoryOffMain(Array(all.prefix(40)))
+        await lab.settle()
+        lab.controller.imageLoaded(CGSize(width: 800, height: 1200), for: .fs(path: LabFixture.imagePath(13)))
+        await lab.pass(1000)
+        lab.stopRecording()
+        let landed = try #require(lab.top(of: target))
+        let room = lab.cv.bounds.height - lab.cv.contentInset.top - lab.cv.contentInset.bottom
+        let height = try #require(lab.rowFrame(target)).height
+        let place = lab.cv.contentInset.top + room * 0.45 - height / 2
+        #expect(abs(landed - place) <= 1, "at \(landed), not \(place)")
+        lab.expectCleanFrames("jump while messages arrive")
+    }
+
+    @Test("The reply starts and streams while the message sent still glides in: one way, to the bottom")
+    func replyWhileGliding() async throws {
+        let lab = try ChatLab("reply-gliding", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -500)
+        lab.record()
+        lab.send(fixture.next)
+        try await lab.replay(fixture.next, until: "round1", stepMs: 40)
+        await lab.pass(1000)
+        lab.stopRecording()
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+        lab.expectOneWayDown("reply while gliding")
+        lab.expectCleanFrames("reply while gliding")
+    }
+
+    @Test("The reader's finger stops it on the way down: it stays there while the reply comes in")
+    func takesOverWhileGliding() async throws {
+        let lab = try ChatLab("takes-over", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -700)
+        lab.send(fixture.next)
+        await lab.pass(80)
+        #expect(lab.controller.scroll.isGliding)
+        let shown = lab.cv.contentOffset.y
+        await lab.scroll(by: -10)
+        #expect(abs(lab.cv.contentOffset.y - (shown - 10)) <= 1, "it stops where it shows")
+        let was = try lab.firstVisible()
+        lab.tracked = [was.id]
+        lab.record()
+        try await lab.replay(fixture.next)
+        lab.stopRecording()
+        lab.expectHeld(was.id, at: was.top, "taken over while gliding")
+        lab.expectCleanFrames("taken over while gliding")
+    }
+
+    @Test("Steps opened on the way down: the tapped row stays, and it goes no further")
+    func toggleWhileGliding() async throws {
+        let lab = try ChatLab("toggle-gliding", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -700)
+        lab.controller.scrollToBottom()
+        await lab.pass(60)
+        #expect(lab.controller.scroll.isGliding)
+        let tapped = lab.controller.rows.compactMap { row -> (String, String, CGFloat)? in
+            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("proc:") }), let top = lab.top(of: row.id),
+                top > -200, top < 700
+            else { return nil }
+            return (row.id, key, top)
+        }.first
+        let (rowId, key, top) = try #require(tapped, "a past turn with steps on screen")
+        lab.tracked = [rowId]
+        lab.record()
+        lab.controller.perform(.toggle(key), rowId: rowId)
+        await lab.pass(800)
+        lab.stopRecording()
+        lab.expectHeld(rowId, at: top, "opened while gliding")
+        lab.expectCleanFrames("opened while gliding")
     }
 
     @Test(

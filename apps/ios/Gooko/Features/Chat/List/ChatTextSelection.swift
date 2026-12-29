@@ -363,7 +363,7 @@ final class ChatTextSelection: NSObject {
         let limit = max(-bars.top, collection.contentSize.height + bars.bottom - collection.bounds.height)
         let to = min(max(from + step, -bars.top), limit)
         guard to != from else { return }
-        collection.contentOffset.y = to
+        list.scroll.drag(to: to)
         moveHandle(gesture.location(in: view))
     }
 
