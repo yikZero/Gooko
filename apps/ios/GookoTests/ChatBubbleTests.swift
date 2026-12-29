@@ -5,6 +5,7 @@ import UIKit
 @testable import Gooko
 
 /// The Markdown of a message bubble: nothing typed is lost, one color, and folded after ten lines whatever they are.
+@MainActor
 @Suite("Text of a message bubble")
 struct ChatBubbleTests {
     private struct Case: Decodable {
@@ -52,13 +53,17 @@ struct ChatBubbleTests {
         #expect(links == ["https://github.com/acme/app", "https://github.com/acme/app/pull/12"])
     }
 
+    nonisolated private static func lines(_ count: Int, _ line: (Int) -> String) -> String {
+        (1...count).map(line).joined(separator: "\n")
+    }
+
+    nonisolated private static let inCode: String = "```\n" + lines(20) { "line \($0)" } + "\n```"
+    nonisolated private static let inTable: String = "| a | b |\n| - | - |\n" + lines(20) { "| \($0) | x |" }
+    nonisolated private static let betweenBlocks: String = lines(10) { "line \($0)" } + "\n\n```\nlast\n```"
+
     @Test(
         "A long message folds wherever its ten lines end: in code, in a table, between two paragraphs",
-        arguments: [
-            "```\n" + (1...20).map { "line \($0)" }.joined(separator: "\n") + "\n```",
-            "| a | b |\n| - | - |\n" + (1...20).map { "| \($0) | x |" }.joined(separator: "\n"),
-            (1...10).map { "line \($0)" }.joined(separator: "\n") + "\n\n```\nlast\n```",
-        ])
+        arguments: [inCode, inTable, betweenBlocks])
     func folds(text: String) {
         let folded = layout(text)
         let open = layout(text, expanded: true)
