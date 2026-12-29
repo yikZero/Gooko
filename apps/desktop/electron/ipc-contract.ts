@@ -23,7 +23,6 @@ import type {
   ConnectionInfo,
   ConnectionStatus,
   DesktopUpdateState,
-  LinkPreview,
   LocalCacheSearchResult,
   LocalInstallStep,
   LocalServerStatus,
@@ -167,7 +166,6 @@ export interface DesktopBridge {
   onUploadProgress?(listener: (payload: UploadProgress) => void): () => void;
   /** Stops the upload `uploadBinary` was given this key for; one that is over stays as it is. */
   cancelUpload?(uploadKey: string): void;
-  linkPreview?(url: string): Promise<LinkPreview | null>;
   cacheLoadLatest?(conversation: string, limit?: number): Promise<CachedHistorySlice | undefined>;
   cacheLoadOlder?(conversation: string, epoch: number, beforeSeq: number, limit?: number): Promise<ProjectedEntry[] | undefined>;
   cacheSearch?(query: string, options?: { conversationIds?: readonly string[]; limit?: number }): Promise<LocalCacheSearchResult | undefined>;
@@ -256,7 +254,6 @@ export interface IpcInvokeMap {
   "gooko:readPairingClipboard": Asks<"readPairingClipboard">;
   "gooko:send": Asks<"send">;
   "gooko:uploadBinary": Asks<"uploadBinary">;
-  "gooko:linkPreview": Asks<"linkPreview">;
   "gooko:cacheLoadLatest": Asks<"cacheLoadLatest">;
   "gooko:cacheLoadOlder": Asks<"cacheLoadOlder">;
   "gooko:cacheSearch": Asks<"cacheSearch">;

@@ -51,8 +51,8 @@ import { ChatFileChip } from "./ChatFileChip.tsx";
 import { ChatImage } from "./ChatImage.tsx";
 import { ChatVideo } from "./ChatVideo.tsx";
 import { useDiagramSpace } from "./diagramSpace.ts";
-import { InlineMark, inlineMark, LinkBrandIcon, MarkGap } from "./LinkBrandIcon.tsx";
-import { copyEmailWithToast, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
+import { childText, copyEmailWithToast, ExternalLink, mailtoAddress } from "./ExternalLink.tsx";
+import { InlineMark, inlineMark, MarkGap } from "./LinkBrandIcon.tsx";
 import { MarkdownTable } from "./MarkdownTable.tsx";
 import { MentionChip, useMentions } from "./MentionChip.tsx";
 import { TaskLink } from "./TaskLink.tsx";
@@ -300,7 +300,7 @@ interface MarkdownRenderEnv {
   client: GookoClient;
   /** The server has gone through the links of this text for its reader. */
   checked: boolean;
-  disableLinkPreview?: boolean;
+  disableTaskPreview?: boolean;
   files?: Readonly<Record<string, FileObject>>;
   t: ReturnType<typeof useT>;
   mentionTargets: ReturnType<typeof useMentions>["targets"];
@@ -403,7 +403,7 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
       );
     }
     if (gooko.kind === "task")
-      return <TaskLink client={env.client} id={gooko.id} checked={env.checked} preview={!env.disableLinkPreview} gap={gap} words={linkChildren} />;
+      return <TaskLink client={env.client} id={gooko.id} checked={env.checked} preview={!env.disableTaskPreview} gap={gap} words={linkChildren} />;
     return <span>{linkChildren}</span>;
   }
   // An email address copies on click; writing to it is in the right-click menu.
@@ -441,40 +441,19 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
     return (
       <>
         {gap}
-        {env.disableLinkPreview ? (
-          <a href={href} target="_blank" rel="noopener noreferrer" {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
-            {mark}
-          </a>
-        ) : (
-          <LinkHoverPreview href={href} {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
-            {mark}
-          </LinkHoverPreview>
-        )}
+        <ExternalLink href={href} {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
+          {mark}
+        </ExternalLink>
       </>
     );
   }
   const iconKind = resolveLinkIconKind(href);
-  if (env.disableLinkPreview) {
-    return (
-      <>
-        {iconKind && gap}
-        <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
-          {iconKind && (
-            <InlineMark>
-              <LinkBrandIcon kind={iconKind} />
-            </InlineMark>
-          )}
-          {linkChildren}
-        </a>
-      </>
-    );
-  }
   return (
     <>
       {iconKind && gap}
-      <LinkHoverPreview href={href} iconKind={iconKind} {...rest}>
+      <ExternalLink href={href} iconKind={iconKind} {...rest}>
         {linkChildren}
-      </LinkHoverPreview>
+      </ExternalLink>
     </>
   );
 }
@@ -491,7 +470,7 @@ function MarkdownCheckbox({ node: _node, ...props }: ComponentPropsWithoutRef<"i
   return <input {...props} aria-label={t(props.checked ? "chat.todoDone" : "chat.todoOpen")} />;
 }
 
-// Stable module-level component map so Streamdown never unmounts/remounts ChatImage/ChatVideo/LinkHoverPreview
+// Stable module-level component map so Streamdown never unmounts/remounts ChatImage/ChatVideo/ExternalLink
 // when `files`, `t`, or `mentionTargets` updates across streaming frames or language changes.
 /** Code with the app's own line over it. Streamdown colors it, and draws a diagram itself. */
 function MarkdownPre({ children }: { children?: ReactNode }) {
@@ -553,7 +532,7 @@ export const Markdown = memo(function Markdown({
   children,
   streaming,
   files,
-  disableLinkPreview,
+  disableTaskPreview,
   finalAnswer,
   document,
   unchecked = document,
@@ -563,8 +542,8 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
   /** Files referenced by `gooko://files/<id>` in `children`, keyed by `FileObject.id`. */
   files?: Readonly<Record<string, FileObject>>;
-  /** Disable nested HoverCard link previews (e.g. when Markdown itself is already inside a HoverCard). */
-  disableLinkPreview?: boolean;
+  /** A task named in it shows no card of its own: the text stands in such a card itself. */
+  disableTaskPreview?: boolean;
   /** The answer a turn keeps once it folds: the anchor that keeps the reader's place when it settles (settleAnchor.ts). */
   finalAnswer?: boolean;
   /** A file's text, whose lines may be wrapped by hand: a single newline is a space, not a line break as in a chat. */
@@ -658,8 +637,8 @@ export const Markdown = memo(function Markdown({
   );
 
   const renderEnv = useMemo<MarkdownRenderEnv>(
-    () => ({ client, checked: !unchecked && !streaming, disableLinkPreview, files, t, mentionTargets, onOpenMention }),
-    [client, unchecked, streaming, disableLinkPreview, files, t, mentionTargets, onOpenMention],
+    () => ({ client, checked: !unchecked && !streaming, disableTaskPreview, files, t, mentionTargets, onOpenMention }),
+    [client, unchecked, streaming, disableTaskPreview, files, t, mentionTargets, onOpenMention],
   );
 
   // Latch streaming mode once mounted while streaming so turn completion flips `isAnimating` off in place
@@ -728,12 +707,6 @@ const styles = stylex.create({
     overflowWrap: "break-word",
   },
 });
-
-/** The text of a link's children (a bare URL's text is the URL). */
-function childText(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  return Array.isArray(node) ? node.map(childText).join("") : "";
-}
 
 const PR_ICON_TONE: Partial<Record<PrTone, (typeof styles)[keyof typeof styles]>> = {
   open: styles.prOpen,

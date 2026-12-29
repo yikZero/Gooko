@@ -9,8 +9,8 @@ import { build } from "rolldown";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = join(root, "electron");
 const out = join(root, "dist-electron");
-/** What the main process loads at run time from node_modules (scripts/package.mjs stages the first three). */
-export const ELECTRON_MAIN_DEPS = ["ws", "htmlparser2", "ipaddr.js"];
+/** What the main process loads at run time from node_modules (scripts/package.mjs stages it). */
+export const ELECTRON_MAIN_DEPS = ["ws"];
 
 /** A sandboxed preload can load `electron` and nothing else: anything left as a require would fail in the window. */
 function assertSelfContainedPreload(file) {

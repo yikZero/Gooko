@@ -16,7 +16,7 @@ import {
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { conversationLink } from "../../../../../src/shared/gooko-uri.ts";
 import type { ConversationInfo, ProjectInfo } from "../../client.ts";
-import { copyLinkWithToast } from "../../components/LinkHoverPreview.tsx";
+import { copyLinkWithToast } from "../../components/ExternalLink.tsx";
 import { regionLocale, type useT } from "../../i18n.ts";
 import { workWeekStart } from "../../systemClock.ts";
 import { formatMessageTime } from "../../time.ts";

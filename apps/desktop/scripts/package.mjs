@@ -1,5 +1,5 @@
 // Builds Gooko.app (macOS, this Mac's architecture) into out/: the renderer bundle, Electron's bundled main process,
-// its runtime dependencies (ws, htmlparser2, ipaddr.js and transitive deps), and the embedded `Contents/Helpers/Gooko Server.app`:
+// its runtime dependency (ws), and the embedded `Contents/Helpers/Gooko Server.app`:
 // the native supervisor that gives launchd-managed server processes Gooko's own macOS TCC identity and icon, with the
 // server itself, a Node binary and Pi's search tools inside (scripts/server-bundle.mjs), and the licenses of all of it
 // in Contents/Resources (scripts/third-party-notices.mjs).

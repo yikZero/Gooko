@@ -151,16 +151,6 @@ export interface LocalCacheSearchResult {
   readonly totalMessages?: number;
 }
 
-export interface LinkPreview {
-  readonly url: string;
-  readonly host: string;
-  readonly siteName?: string;
-  readonly title?: string;
-  readonly description?: string;
-  readonly image?: string;
-  readonly favicon?: string;
-}
-
 export interface CachedHistorySlice {
   readonly epoch: number;
   readonly total: number;

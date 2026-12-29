@@ -806,8 +806,6 @@
   "settings.themeLight": "浅色",
   "settings.themeDark": "深色",
   "settings.pointer": "按钮上显示手形光标",
-  "settings.linkPreviews": "悬停时显示链接预览",
-  "settings.linkPreviewsHint": "鼠标悬停在链接上时，自动获取网页标题和预览图",
   "settings.advanced": "高级设置",
   "settings.contextSection": "关于你",
   "settings.contextSectionSub": "Gooko 也会在聊天中自动补充",

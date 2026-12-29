@@ -89,8 +89,6 @@ A server installed from a checkout is removed with `scripts/launchd.sh uninstall
   (`apps/desktop/electron/public-release.ts`).
 - **A packaged server** (on its own, [server.md](server.md), or one the app set up) reads `server.json` of the latest release on GitHub when you check for
   updates or start one, and downloads the package it names.
-- **Link previews**: when you point at a link in a conversation, the desktop app fetches that page's title, image and
-  icon, without cookies and never from a private network address (`apps/desktop/electron/link-preview.ts`).
 - **Test connection** in the proxy setting checks `api.anthropic.com`, `api.openai.com`,
   `generativelanguage.googleapis.com` and `github.com` when you press it (`src/proxy-check.ts`).
 - **Apple's push service** (`api.push.apple.com`), only if you set up push notifications for the iOS app with an APNs

@@ -1,10 +1,9 @@
 // What the desktop settings pages show when (apps/desktop/src/views/settings/settingsRules.ts and its neighbours): solo
 // wording, the server update card, system status, the proxy's scope, phone pushes, "Disconnect", who may connect, the
-// model groups, the integrations editor and list, link previews, a routine's daily notification limit and the reply
+// model groups, the integrations editor and list, a routine's daily notification limit and the reply
 // language picker.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
 import { isDefaultScopes, mcpAdvancedOpen, mcpFix, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
 import { kvRecordOf, kvRowsOf, openForFix } from "../apps/desktop/src/views/mcp/values.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
@@ -216,12 +215,6 @@ test("an integration's form: a saved value stays until another is typed, and is 
   const replaced = rows.map((row) => (row.key === "X-Key" ? { ...row, replacing: true, value: "new" } : { ...row, replacing: true }));
   assert.deepEqual(kvRecordOf(replaced), { Authorization: secret, "X-Key": "new", "X-Region": "eu" });
   assert.equal(kvRecordOf([{ id: 1, key: "", value: "x" }]), undefined);
-});
-
-test("link previews are on unless turned off", () => {
-  assert.equal(linkPreviewsOn(null), true);
-  assert.equal(linkPreviewsOn("1"), true);
-  assert.equal(linkPreviewsOn("0"), false);
 });
 
 test("a routine's daily notification limit: 1 to 20 is kept; empty or out of range clears it (0)", () => {

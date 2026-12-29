@@ -37,7 +37,7 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
         id: "general",
         labelKey: "settings.general",
         icon: IconSettingsSliderHor,
-        keywords: ["appearance", "theme", "language", "link previews", "cursor", "外观", "主题", "语言", "交互"],
+        keywords: ["appearance", "theme", "language", "cursor", "外观", "主题", "语言", "交互"],
       },
       {
         id: "personalization",
