@@ -5,9 +5,14 @@
 //   pnpm demo --lang zh-CN       # the same story in Chinese
 //   pnpm demo --ios              # also the iOS app, in a simulator of its own ("Gooko Demo")
 //   pnpm demo --cdp 9333         # the window can be driven from outside, over Chrome's DevTools protocol
+//   pnpm demo --dev              # for working on the app: a change in apps/desktop shows at once (Vite), it is past the
+//                                # welcome page, and its ports and folder are its own, so several run side by side. Once
+//                                # it can be driven it prints a line of JSON: {"cdp":…,"url":…,"log":…}
+//   pnpm demo --dev --hidden     # the same without a window on the screen
 //   pnpm demo --clean            # deletes the demo's folder and its simulator
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,8 +24,8 @@ import { defaultReaperPorts } from "../../src/reaper.ts";
 import { startModel } from "./model.ts";
 import { demoPlaces, seedDemo } from "./seed.ts";
 import { type DemoLanguage, story } from "./story.ts";
+import { getStarted } from "./window.ts";
 
-const PORT = 4811;
 const SIMULATOR = "Gooko Demo";
 const SIMULATOR_TYPE = "iPhone 17 Pro";
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -33,6 +38,8 @@ const { values: options } = parseArgs({
     lang: { type: "string", default: "en" },
     ios: { type: "boolean", default: false },
     cdp: { type: "string" },
+    dev: { type: "boolean", default: false },
+    hidden: { type: "boolean", default: false },
     clean: { type: "boolean", default: false },
   },
 });
@@ -83,9 +90,24 @@ if (options.clean) {
 if (options.lang !== "en" && options.lang !== "zh-CN") fail(`--lang is en or zh-CN, not ${options.lang}`);
 if (options.ios && process.platform !== "darwin") fail("--ios needs a Mac with Xcode");
 if (options.cdp !== undefined && !/^\d{4,5}$/.test(options.cdp)) fail(`--cdp is a port, such as 9333, not ${options.cdp}`);
+if (options.dev && options.ios) fail("--dev is for the desktop app, without --ios");
+if (options.hidden && !options.dev) fail("--hidden goes with --dev");
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+// The plain demo stays where it was: its paths are in screenshots, and a paired phone looks for its port.
+const PORT = options.dev ? await freePort() : 4811;
+const cdp = options.cdp ? Number(options.cdp) : options.dev ? await freePort() : undefined;
 const language = options.lang as DemoLanguage;
 const told = story(language);
-const root = join(base, language);
+const root = join(base, options.dev ? `${language}-${process.pid}` : language);
 const places = demoPlaces(root);
 const running = told.sessions.find((session) => session.runs);
 
@@ -125,6 +147,8 @@ const stop = async (code = 0): Promise<void> => {
   const instance = instanceId(gookoHome({ GOOKO_HOME: places.home }));
   const left = await defaultReaperPorts().listProcesses();
   killAll(left.filter((process) => process.instance === instance).map((process) => process.pid));
+  // Nobody finds this one again; the plain demo's folder is written anew the next time.
+  if (options.dev) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   process.exit(code);
 };
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop());
@@ -135,7 +159,7 @@ process.on("uncaughtException", (error) => {
 
 console.log("Making up the data…");
 // A demo that still runs holds the port: say so before its folder is taken away from under it.
-const modelUrl = await startModel(told, running?.id, PORT + 1).catch(() => fail(`port ${PORT + 1} is taken; is another demo running?`));
+const modelUrl = await startModel(told, running?.id, options.dev ? 0 : PORT + 1).catch(() => fail(`port ${PORT + 1} is taken; is another demo running?`));
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
 chmodSync(base, 0o700);
@@ -182,8 +206,10 @@ const cli = (...args: string[]) =>
   execFileSync(process.execPath, ["src/cli.ts", ...args], { cwd: repo, env: demoEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const systemLanguage = language === "zh-CN" ? "zh-Hans-CN" : "en-US";
 
-console.log("Building the desktop app…");
-execFileSync("pnpm", ["--silent", "--filter", "@gooko/desktop", "build"], { cwd: repo, env: own, stdio: ["ignore", "ignore", "inherit"] });
+if (!options.dev) {
+  console.log("Building the desktop app…");
+  execFileSync("pnpm", ["--silent", "--filter", "@gooko/desktop", "build"], { cwd: repo, env: own, stdio: ["ignore", "ignore", "inherit"] });
+}
 mkdirSync(places.window, { recursive: true });
 writeFileSync(join(places.window, "window-state.json"), JSON.stringify({ width: 1280, height: 800 }));
 // The app keeps this computer's own HOME (its Keychain is there); GOOKO_HOME points it at the demo's server.
@@ -194,14 +220,29 @@ const appEnv: NodeJS.ProcessEnv = {
   GOOKO_RELEASE_FEED: "",
 };
 delete appEnv.GOOKO_DEV_URL;
-const appArgs = [".", `--user-data-dir=${places.window}`, `--lang=${language}`, "-AppleLanguages", `(${systemLanguage})`];
-if (options.cdp) appArgs.push(`--remote-debugging-port=${options.cdp}`);
+const appArgs = [`--user-data-dir=${places.window}`, `--lang=${language}`, "-AppleLanguages", `(${systemLanguage})`];
+if (cdp) appArgs.push(`--remote-debugging-port=${cdp}`);
 // Chromium's sandbox refuses to start as root, which is who one is in a container.
 if (process.getuid?.() === 0) appArgs.push("--no-sandbox");
-const app = spawn(join(desktop, "node_modules", ".bin", "electron"), appArgs, { cwd: desktop, env: appEnv, detached: true, stdio: "ignore" });
+const vitePort = options.dev ? await freePort() : undefined;
+// Vite says there what the page logs as an error: its output is the terminal's.
+const app = vitePort
+  ? spawn(process.execPath, [join("scripts", "dev.mjs"), ...appArgs], {
+      cwd: desktop,
+      env: { ...appEnv, GOOKO_DEV_PORT: String(vitePort), GOOKO_DEV_PRELOAD: options.hidden ? join(desktop, "scripts", "hidden-window.cjs") : "" },
+      detached: true,
+      stdio: ["ignore", "inherit", "inherit"],
+    })
+  : spawn(join(desktop, "node_modules", ".bin", "electron"), [".", ...appArgs], { cwd: desktop, env: appEnv, detached: true, stdio: "ignore" });
 children.push(app);
-app.on("exit", () => void stop());
-console.log(`The desktop app is open: choose “${language === "zh-CN" ? "开始使用" : "Get started"}” and it connects to the demo.`);
+app.on("exit", (code) => void stop(options.dev ? (code ?? 1) : 0));
+if (vitePort && cdp) {
+  const url = `http://localhost:${vitePort}`;
+  await getStarted(cdp, url, language);
+  console.log(JSON.stringify({ cdp, url, log }));
+} else {
+  console.log(`The desktop app is open: choose “${language === "zh-CN" ? "开始使用" : "Get started"}” and it connects to the demo.`);
+}
 
 if (options.ios) {
   console.log("Building the iOS app (a few minutes the first time)…");

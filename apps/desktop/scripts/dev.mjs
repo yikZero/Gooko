@@ -1,5 +1,7 @@
-// Unified desktop dev runner: starts Vite HMR on :5199, launches Electron pointed at GOOKO_DEV_URL,
-// and rebuilds dist-electron/ then restarts only the Electron process when files under electron/ change.
+// Unified desktop dev runner: starts Vite HMR on :5199 (GOOKO_DEV_PORT for another), launches Electron pointed at
+// GOOKO_DEV_URL, and rebuilds dist-electron/ then restarts only the Electron process when files under electron/ change.
+// Its arguments go to Electron: `pnpm desktop:dev --remote-debugging-port=9333` can be driven from outside.
+// GOOKO_DEV_PRELOAD is a file Electron loads before the app.
 import { spawn } from "node:child_process";
 import { watch } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,7 +53,9 @@ async function waitForServer(url, timeoutMs = 20_000) {
 }
 
 function launchElectron() {
-  const child = spawn(npx, ["electron", "."], {
+  // Electron reads its own options only up to the app's path.
+  const preload = process.env.GOOKO_DEV_PRELOAD ? ["--require", process.env.GOOKO_DEV_PRELOAD] : [];
+  const child = spawn(npx, ["electron", ...preload, ".", ...process.argv.slice(2)], {
     cwd: root,
     stdio: "inherit",
     env: { ...process.env, GOOKO_DEV_URL: devUrl },

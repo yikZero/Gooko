@@ -26,6 +26,7 @@ pnpm verify:changed  # run it before every pull request: pnpm verify, plus what 
 pnpm verify          # type check, lint, guard, tests
 pnpm verify:ios      # iOS formatting and unit tests (swift-format, Xcode, XcodeGen)
 pnpm desktop:dev     # the desktop app against a running server
+pnpm demo --dev      # the same on made-up data, with a server of its own
 ```
 
 [docs/install.md](docs/install.md) explains running a server; [docs/testing.md](docs/testing.md) how the tests are
