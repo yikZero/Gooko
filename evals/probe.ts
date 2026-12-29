@@ -21,8 +21,6 @@ export interface VerifySpec {
   /** Commands run in the workspace that must exit 0, as argv (`node` is this Node). */
   readonly commands?: readonly (readonly string[])[];
   readonly files?: readonly FileCheck[];
-  /** For a probe that asks a question: regular expressions the closing reply must, or must not, match. */
-  readonly reply?: Pick<FileCheck, "contains" | "lacks">;
 }
 
 /** probe.json. */
@@ -123,12 +121,10 @@ export interface VerifyResult {
   readonly ok: boolean;
   /** What failed, one short line each. */
   readonly failures: string[];
-  /** Of the checks on the closing reply, how many held. */
-  readonly reply?: { readonly held: number; readonly of: number };
 }
 
-/** Runs `verify` against the workspace as it is now, and the session's closing `reply`. */
-export function verify(spec: VerifySpec, dir: string, reply = ""): VerifyResult {
+/** Runs `verify` against the workspace as it is now. */
+export function verify(spec: VerifySpec, dir: string): VerifyResult {
   const failures: string[] = [];
   for (const argv of spec.commands ?? []) {
     const [command, ...args] = argv;
@@ -158,14 +154,7 @@ export function verify(spec: VerifySpec, dir: string, reply = ""): VerifyResult 
     for (const pattern of check.contains ?? []) if (!new RegExp(pattern).test(text)) failures.push(`${check.path} lacks /${pattern}/`);
     for (const pattern of check.lacks ?? []) if (new RegExp(pattern).test(text)) failures.push(`${check.path} still has /${pattern}/`);
   }
-  if (!spec.reply) return { ok: failures.length === 0, failures };
-  const { contains = [], lacks = [] } = spec.reply;
-  const wrong = [
-    ...contains.filter((pattern) => !new RegExp(pattern).test(reply)).map((pattern) => `the reply lacks /${pattern}/`),
-    ...lacks.filter((pattern) => new RegExp(pattern).test(reply)).map((pattern) => `the reply has /${pattern}/`),
-  ];
-  const of = contains.length + lacks.length;
-  return { ok: failures.length + wrong.length === 0, failures: [...failures, ...wrong], reply: { held: of - wrong.length, of } };
+  return { ok: failures.length === 0, failures };
 }
 
 /** A fresh git repository holding `repoDir`, one commit: the hash of that commit. */

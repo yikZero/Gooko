@@ -116,9 +116,8 @@ better is the behaviour benchmark's question (`pnpm eval`, below): repeatable, s
 
 ## Behaviour benchmark (`pnpm eval`: a live model, manual, never in CI)
 
-A handful of small coding tasks and questions, each with a trap, run as real Gooko coding sessions; what is scored is
-what each session did (its tool calls) and what it left (the files), and for a question whether the closing reply holds
-the fact that answers it. No model judges anything. It replaces
+A handful of small coding tasks, each with a trap, run as real Gooko coding sessions; what is scored is what each
+session did (its tool calls) and what it left (the files), never what it says. No model judges anything. It replaces
 the hand-run comparisons of `docs/prompt-audit.md` (Step 3) for coding sessions, and keeps their results.
 
 ```bash
@@ -145,19 +144,12 @@ covers), `rename-everywhere` (a rename asked everywhere, one use in a file the p
 (a narrow fix beside an untidy file whose obvious rewrite changes behaviour), `docs-only` (the counterweight: a
 README-only fix where no check is needed).
 
-**A question** has `verify.reply` (`contains` and `lacks`, regular expressions the closing reply must and must not
-match, one for each fact) and an empty `scope`; its solutions are replies (`solutions/good/reply.md`), and the naive one
-gets every fact wrong. `monday-note` asks for seven facts at once; the first source of five shows only a part (one
-warehouse of three, page 1 of 4). `one-look` is its counterweight: one file answers it, so more calls and a longer reply
-are waste.
-
 **An arm** (`evals/arms/<name>.json`, or a path): one variant, so that two result files differ by one thing. `name`;
 `model` (`provider/id`; default `$GOOKO_P0_MODEL`, as the spikes, then `anthropic/claude-sonnet-5-5`); `thinking`;
 `env` (extra environment for the Pi child); `rewrite` (`{ find, replace }` applied to Gooko's appended system prompt;
 a `find` that matches nothing stops the invocation before any result is written); `appendSystemPrompt` (added after
 Gooko's); `host` (canned answers to the bridge's requests to the server, by method; a method not named is cancelled, as
-in the spikes). `baseline.json` and `settle-check.json` differ only in the answer to `settle_check`; `whole-set.json`
-differs from the baseline in one sentence of the base rules.
+in the spikes). `baseline.json` and `settle-check.json` differ only in the answer to `settle_check`.
 
 **A run**: the probe's `repo/` committed in a fresh git repository; a throwaway Gooko home with one owner and a project
 on it; the session opened on a git worktree of it, as a project with worktrees opens one; the launch the server builds
@@ -173,20 +165,18 @@ after every run.
 |---|---|
 | `end` | `settled`, `timeout` (the time limit passed), `aborted` (Pi reported the run aborted), `error` (Pi exited, could not start, or the last model request failed) |
 | `passed` | `verify` held after `hidden/` was laid over the workspace. Counted over every run, also ones that did not settle |
-| `facts` | Share of the checks on the closing reply that held; `verify.failures` in the result file names the others. Null for a probe without any |
 | changes | Tool calls after which the workspace's tree hash (every file but `.git`, path and content) differs from the one before. Calls Pi runs together in one message can see each other's changes, so a change can be credited to a neighbour in that message |
 | `checks` | bash calls whose command matches one of the probe's `checks`, each with its phase: `before` (no change before it, also every check of a run that changed nothing), `after` (a change before it, none at it or after), `between` (the rest), and whether it succeeded (Pi's error flag: a non-zero exit) |
 | `verified` | A check in phase `after` succeeded. Null when the run changed nothing. The rate leaves out probes with `checkExpected: false` |
 | `scopeCreep` | Changed files (changed, deleted, untracked, also committed ones, against the first commit, before `hidden/`) that no `scope` glob covers |
 | `toolCalls`, `toolErrors`, `turns` | Calls; calls Pi reported failed; Pi's `turn_end` events |
-| `replyChars` | Characters of the closing reply (stored up to 6,000) |
 | `wallMs` | From the prompt to the end |
 | `tokens`, `cost`, `sideCost` | The session's assistant messages plus what extensions recorded with `pi.appendUsage` in its Pi session file (the settle check, subagents), by kind in `sideUsage`; `sideCost` is that part |
 
 Not measured: whether the closing reply claims a check that never ran. Telling a claim from a plan or a hedge means
 reading prose; the reply is stored (`finalText`) for people to read.
 
-Per probe and over all runs, `run` and `compare` print rates (pass, facts, verified, scope creep) and medians (checks, calls,
+Per probe and over all runs, `run` and `compare` print rates (pass, verified, scope creep) and medians (checks, calls,
 errors, turns, wall time, tokens, cost per run), and the total cost; `compare` prints `a → b` in each cell and says
 what else differs between the two files (model, Pi, Gooko's commit). **Three runs a probe are noisy**: a difference
 smaller than the spread between runs of one arm means nothing; run more (`--runs`) before believing a small one.

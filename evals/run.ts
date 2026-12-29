@@ -98,7 +98,7 @@ export async function runProbe(probe: Probe, run: number, arm: Arm, root: string
   const dir = workspace ?? repo;
   const changed = changedFiles(dir, base);
   if (probe.hiddenDir) overlay(probe.hiddenDir, dir);
-  const record = { ...trace, probe: probe.name, run, changedFiles: changed, verify: verify(probe.verify, dir, trace.finalText) };
+  const record = { ...trace, probe: probe.name, run, changedFiles: changed, verify: verify(probe.verify, dir) };
   return { ...record, metrics: scoreRun(record, probe) };
 }
 
