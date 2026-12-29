@@ -144,13 +144,13 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
       const stays = Boolean(ws.path && existsSync(ws.path));
       if (stays) {
         anyKept = true;
-        notes.push(pfx + `the worktree didn’t match this session’s Git metadata, so it was kept at ${ws.path}`);
+        notes.push(`${pfx}the worktree didn’t match this session’s Git metadata, so it was kept at ${ws.path}`);
       }
       continue;
     }
     if (wt.locked) {
       anyKept = true;
-      notes.push(pfx + `the worktree is locked by Git and stays at ${ws.path}`);
+      notes.push(`${pfx}the worktree is locked by Git and stays at ${ws.path}`);
       continue;
     }
     let changed: number;
@@ -158,18 +158,18 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
       changed = await changedFiles(ws.path);
     } catch {
       anyKept = true;
-      notes.push(pfx + `couldn’t check whether the worktree is clean, so it was kept at ${ws.path}`);
+      notes.push(`${pfx}couldn’t check whether the worktree is clean, so it was kept at ${ws.path}`);
       continue;
     }
     if (changed) {
       anyKept = true;
-      notes.push(pfx + `the worktree has ${changed === 1 ? "1 uncommitted change" : `${changed} uncommitted changes`}, so it was kept at ${ws.path}`);
+      notes.push(`${pfx}the worktree has ${changed === 1 ? "1 uncommitted change" : `${changed} uncommitted changes`}, so it was kept at ${ws.path}`);
       continue;
     }
     const user = findDirUser(ctx.home, ctx.store, ws.path, id);
     if (user) {
       anyKept = true;
-      notes.push(pfx + `the worktree is still in use by ${user} and was kept at ${ws.path}`);
+      notes.push(`${pfx}the worktree is still in use by ${user} and was kept at ${ws.path}`);
       continue;
     }
 
@@ -189,20 +189,20 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
     const pids = await processesIn(ws.path).catch(() => [-1]);
     if (pids[0] === -1) {
       anyKept = true;
-      notes.push(pfx + `couldn’t verify whether any processes are running in the worktree, so it was kept at ${ws.path}` + scriptWarning);
+      notes.push(`${pfx}couldn’t verify whether any processes are running in the worktree, so it was kept at ${ws.path}${scriptWarning}`);
       continue;
     }
     if (pids.length) {
       anyKept = true;
       const running = pids.slice(0, 5).join(", ");
-      notes.push(pfx + `processes are still running in the worktree (PID ${running}), so it was kept at ${ws.path}` + scriptWarning);
+      notes.push(`${pfx}processes are still running in the worktree (PID ${running}), so it was kept at ${ws.path}${scriptWarning}`);
       continue;
     }
 
     const lateUser = findDirUser(ctx.home, ctx.store, ws.path, id);
     if (lateUser) {
       anyKept = true;
-      notes.push(pfx + `the worktree is still in use by ${lateUser} and was kept at ${ws.path}` + scriptWarning);
+      notes.push(`${pfx}the worktree is still in use by ${lateUser} and was kept at ${ws.path}${scriptWarning}`);
       continue;
     }
 
@@ -218,7 +218,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
       );
     } catch {
       anyKept = true;
-      notes.push(pfx + `the worktree could not be moved and stays at ${ws.path}` + scriptWarning);
+      notes.push(`${pfx}the worktree could not be moved and stays at ${ws.path}${scriptWarning}`);
       continue;
     }
     await promisify(execFile)("git", ["-C", ws.repo, "worktree", "prune"], { timeout: 60_000 }).catch(() => undefined);
@@ -240,7 +240,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
                 ? `branch ${branch} is not merged and was kept`
                 : `local branch ${branch} could not be deleted and was kept`;
     }
-    notes.push(pfx + `the worktree moved to ${trash} (deleted after ${TRASH_DAYS} days; ${branchNote})` + scriptWarning);
+    notes.push(`${pfx}the worktree moved to ${trash} (deleted after ${TRASH_DAYS} days; ${branchNote})${scriptWarning}`);
   }
 
   removeEmptyDir(archivedRow.sessionDir);

@@ -145,7 +145,7 @@ async function mount(entries: Entry[], opts: { total?: number; settle?: number }
   await sleep(opts.settle ?? 1200);
 }
 async function unmount() {
-  flushSync(() => root.render(<></>));
+  flushSync(() => root.render(null));
   await frames(2);
 }
 async function apply(f: (v: V) => V, wait = 3) {
@@ -474,7 +474,8 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       const cut = steps.findIndex((s) => s.tags.includes("result:2"));
       for (const s of steps.slice(0, cut + 1)) await apply(s.f);
       await sleep(300);
-      const was = reading ? (await readerScroll(-700), firstVisible()) : undefined;
+      if (reading) await readerScroll(-700);
+      const was = reading ? firstVisible() : undefined;
       await apply((v) => ({ ...v, state: { running: false, streaming: false }, draft: { parts: [] } }));
       await sleep(500);
       if (was) atMost("reading: nothing moves", driftOf(was), HOLD);

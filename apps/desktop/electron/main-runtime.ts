@@ -31,7 +31,7 @@ import {
 import { createUpdateNet } from "./http-download.ts";
 import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
-import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
+import { handleIpc, type IpcSenderEvent, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
 import { createKeptLists, type Lists, listMessages, NO_LISTS, withListMessage } from "./kept-lists.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";

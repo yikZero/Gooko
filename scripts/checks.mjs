@@ -16,7 +16,7 @@ const VERBOSE = "GOOKO_CHECKS_VERBOSE";
 const CHECK = [
   { name: "types", command: "tsc --noEmit" },
   { name: "desktop types", command: "pnpm --silent --filter @gooko/desktop check" },
-  { name: "biome", command: "biome check ." },
+  { name: "biome", command: "biome check --error-on-warnings ." },
   { name: "guard", command: "node scripts/guard.mjs" },
   { name: "migrations", command: "node scripts/guard-migrations.mjs" },
   { name: "i18n", command: "node scripts/i18n.mjs check" },

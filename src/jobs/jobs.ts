@@ -123,6 +123,7 @@ const KEEP_UNRECORDED_MS = 24 * 60 * 60 * 1000;
 /** The wrapper of `wrapperArgs`, its output through the filter that redacts its secrets (src/jobs/redact-log.ts): node and the filter's path
  * come before the exit file, still the last argument (what a restarted server knows it by). */
 const REDACTED_WRAPPER =
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: bash's own variable
   '/bin/bash -c "$1" 2>&1 | /usr/bin/env -u NODE_OPTIONS -u NODE_PATH "$2" "$3"; code=${PIPESTATUS[0]}; printf "%s\\n" "$code" > "$4.tmp" && mv -f "$4.tmp" "$4"';
 const REDACT_LOG = fileURLToPath(new URL("./redact-log.ts", import.meta.url));
 const STOPPED_BY_REQUEST = "stopped with stop_job";

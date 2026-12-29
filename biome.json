@@ -48,6 +48,7 @@
       "style": {
         "noNonNullAssertion": "off",
         "noDescendingSpecificity": "off",
+        "useTemplate": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -66,6 +67,7 @@
       },
       "complexity": {
         "noImportantStyles": "off",
+        "noUselessFragments": "error",
         "noStaticOnlyClass": "error"
       },
       "nursery": {
@@ -80,6 +82,16 @@
       "linter": {
         "domains": {
           "test": "recommended"
+        }
+      }
+    },
+    {
+      "includes": ["test/**/*.ts", "scripts/demo/story.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
+          }
         }
       }
     },
