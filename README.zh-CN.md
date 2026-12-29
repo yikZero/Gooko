@@ -123,6 +123,7 @@ curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-ser
 | 了解它怎么跟进任务 | [docs/follow-ups.md](docs/follow-ups.md) |
 | 和别人共用一台主机 | [docs/multi-user.md](docs/multi-user.md) |
 | 构建 iOS 应用 | [apps/ios/README.md](apps/ios/README.md) |
+| 看它怎么用 Pi，跑一个例子 | [docs/pi.md](docs/pi.md) |
 | 了解整体结构 | [docs/architecture.md](docs/architecture.md) |
 
 ## 参与贡献
