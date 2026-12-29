@@ -7,19 +7,22 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "streamdown/styles.css";
 import "../index.css";
-import type { DraftToolCall, FileObject, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
+import type { FileObject, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import { GookoClient } from "../client.ts";
 import type { ConversationView } from "../clientTypes.ts";
 import { Conversation, type ConversationHandle } from "../views/Conversation.tsx";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
+import { type FilmRequest, filmed } from "./film.ts";
 import { labConversation } from "./fixture.ts";
 import "./pictures.ts";
+import { glidingScenarios } from "./gliding.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
 import { sendingScenarios } from "./sending.ts";
 import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
+import { turnSteps, WORKING } from "./turnSteps.ts";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -36,6 +39,7 @@ interface LabRequest {
   readonly speed?: number;
   /** From one point to another with the button held, and not let go. */
   readonly drag?: readonly [from: readonly [number, number], to: readonly [number, number]];
+  readonly film?: "start" | FilmRequest;
 }
 declare global {
   interface Window {
@@ -56,7 +60,6 @@ const noop = () => {};
 const client = new GookoClient();
 
 const LAB = labConversation();
-const WORKING = { running: true, streaming: true, turnStartedAt: Date.now() };
 let setView: (f: (v: V) => V) => void = noop;
 let setSending: (s: SendingMessage[]) => void = noop;
 let setSteers: (s: QueuedMessage[]) => void = noop;
@@ -108,6 +111,8 @@ const boxTop = () => box().getBoundingClientRect().top;
 const topOf = (el: Element | null | undefined) => (el ? +(el.getBoundingClientRect().top - boxTop()).toFixed(1) : null);
 const row = (id: string) => box().querySelector(`[data-row-id="${id}"]`);
 const rows = () => [...box().querySelectorAll<HTMLElement>("[data-row-id]")];
+/** The rows' own box: where it is on screen counts what only the picture of it is moved by. */
+const content = () => rows()[0]!.parentElement!.parentElement!;
 const lastRow = () => rows().at(-1)!;
 /** The first row whose content shows below the top of the view, and where its top is. */
 function firstVisible(): { id: string; off: number } {
@@ -160,56 +165,6 @@ async function apply(f: (v: V) => V, wait = 3) {
   await frames(wait);
 }
 
-interface Step {
-  readonly tags: readonly string[];
-  readonly f: (v: V) => V;
-}
-/**
- * A turn as the host streams it: the owner's message lands, each reply streams in and is stored, its tools run until
- * their results are stored, and the run ends (`settle`). Tags name the moments scenarios act at.
- */
-function turnSteps(turn: Entry[]): Step[] {
-  const steps: Step[] = [];
-  const [user, ...rest] = turn;
-  steps.push({
-    tags: ["user"],
-    f: (v) => ({ ...v, entries: [...v.entries, user!], total: v.total + 1, state: WORKING, draft: { parts: [] } }),
-  });
-  const results = rest.filter((e) => e.kind === "tool_result").length;
-  let resultsSeen = 0;
-  let tools: DraftToolCall[] = [];
-  for (const e of rest) {
-    if (e.kind === "assistant") {
-      const texts = e.parts.filter((p) => p.type === "text" || p.type === "thinking") as { type: "text" | "thinking"; text: string }[];
-      texts.forEach((p, pi) => {
-        for (const frac of [0.15, 0.4, 0.7, 1]) {
-          const blocks = texts
-            .slice(0, pi + 1)
-            .map((q, qi) => ({ type: q.type, text: qi < pi ? q.text : q.text.slice(0, Math.ceil(q.text.length * frac)), done: qi < pi }));
-          const t = tools;
-          const tag = p.type === "text" ? `answer:${Math.round(frac * 100)}` : `thinking:${Math.round(frac * 100)}`;
-          steps.push({ tags: [tag], f: (v) => ({ ...v, draft: { parts: [...t, ...blocks] } }) });
-        }
-      });
-      for (const p of e.parts)
-        if (p.type === "tool_call")
-          tools = [...tools, { type: "tool_call", callId: p.callId, name: p.name, args: p.args, step: p.step, startedAt: Date.now() }];
-      const t = tools;
-      steps.push({ tags: ["stored"], f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1, draft: { parts: t } }) });
-    } else if (e.kind === "tool_result") {
-      tools = tools.filter((tool) => tool.callId !== e.callId);
-      const t = tools;
-      resultsSeen += 1;
-      const tags = [`result:${resultsSeen}`, ...(resultsSeen === results ? ["last-result"] : [])];
-      steps.push({ tags, f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1, draft: { parts: t } }) });
-    } else {
-      steps.push({ tags: [e.kind], f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1 }) });
-    }
-  }
-  steps.push({ tags: ["settle"], f: (v) => ({ ...v, state: { running: false, streaming: false }, draft: { parts: [] } }) });
-  return steps;
-}
-
 /** Sends the turn's message the way the composer does when idle: drawn at once, then down to the bottom. */
 async function sendEcho(turn: Entry[]) {
   const user = turn[0] as Extract<Entry, { kind: "user" }>;
@@ -241,6 +196,9 @@ async function replay(turn: Entry[], at: Record<string, () => Promise<void>> = {
 const checks: Check[] = [];
 /** Details a scenario leaves for a failure report. */
 let info: unknown;
+const note = (details: unknown) => {
+  info = details;
+};
 function atMost(name: string, value: number, limit: number) {
   checks.push({ name, ok: value <= limit, detail: `${Number.isFinite(value) ? +value.toFixed(1) : value} (limit ${limit})` });
 }
@@ -759,6 +717,35 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     readerScroll,
     sleep,
     box,
+    content,
+    film: (act) => filmed(content(), (film) => request({ film }), act),
+    note,
+    atMost,
+    atLeast,
+    limits: { bottom: BOTTOM, hold: HOLD },
+  }),
+
+  ...glidingScenarios({
+    open: () => mount(LAB.history),
+    openLatest: () => mount(LAB.history.slice(20), { total: LAB.history.length }),
+    older: () => apply((v) => ({ ...v, entries: LAB.history, total: LAB.history.length })),
+    send: () => sendEcho(LAB.turn),
+    replay: () => replay(LAB.turn),
+    jump() {
+      const at = (e: Entry) => topOf(box().querySelector(`[data-item-id="${e.id}"]`)) ?? Number.NEGATIVE_INFINITY;
+      const target = LAB.history.filter((e) => e.kind === "user" && at(e) > -300 && at(e) < 200).at(-1)!;
+      flushSync(() => setJump({ seq: target.seq, nonce: 1 }));
+      return target.id;
+    },
+    readerScroll,
+    sleep,
+    box,
+    rows,
+    topOf,
+    dist,
+    firstVisible,
+    driftOf,
+    note,
     atMost,
     atLeast,
     limits: { bottom: BOTTOM, hold: HOLD },

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { capturePrependAnchor, restorePrependAnchor } from "../apps/desktop/src/views/conversation/anchorKeeper.ts";
-import { JUMP_HEADER_ROOM, jumpRowOffset } from "../apps/desktop/src/views/conversation/glideToBottom.ts";
+import { capturePrependAnchor, prependShift } from "../apps/desktop/src/views/conversation/anchorKeeper.ts";
+import { JUMP_HEADER_ROOM, jumpRowOffset } from "../apps/desktop/src/views/conversation/chatScroll.ts";
 import {
   captureViewportAnchor,
   clearScrollMemory,
   getRememberedScrollPosition,
   rememberScrollPosition,
-  restoreViewportAnchor,
+  viewportAnchorShift,
 } from "../apps/desktop/src/views/conversation/scrollMemory.ts";
 
 interface FakeRow {
@@ -67,14 +67,13 @@ describe("the reader's place is kept by row, not by pixel offset", () => {
     assert.deepEqual(anchor, { anchorId: "r1", offsetTop: -150 });
     // An older page loaded above meanwhile, and another width re-wrapped r0.
     p.grow(1200);
-    assert.ok(restoreViewportAnchor(p.box, anchor!));
+    p.box.scrollTop += viewportAnchorShift(p.box, anchor!)!;
     assert.equal(p.top("r1"), -150);
   });
 
   it("says when the remembered row is gone, so the conversation goes to the bottom instead", () => {
     const p = page(stack(300, 300), 0);
-    assert.equal(restoreViewportAnchor(p.box, { anchorId: "gone", offsetTop: 0 }), false);
-    assert.equal(p.doc.scrollTop, 0);
+    assert.equal(viewportAnchorShift(p.box, { anchorId: "gone", offsetTop: 0 }), undefined);
   });
 
   it("keeps the 40 most recently used conversations and forgets them all on unpair", () => {
@@ -98,7 +97,7 @@ describe("an older page arriving above keeps the reader's place", () => {
     const anchor = capturePrependAnchor(p.box, "r0");
     assert.deepEqual(anchor, { rowId: "r1", part: "top", pos: -100 });
     p.grow(1400);
-    restorePrependAnchor(p.box, anchor!);
+    p.box.scrollTop += prependShift(p.box, anchor!);
     assert.equal(p.top("r1"), -100);
   });
 
@@ -107,7 +106,7 @@ describe("an older page arriving above keeps the reader's place", () => {
     const anchor = capturePrependAnchor(p.box, "r0");
     assert.equal(anchor?.rowId, "r1");
     p.grow(1400);
-    restorePrependAnchor(p.box, anchor!);
+    p.box.scrollTop += prependShift(p.box, anchor!);
     assert.equal(p.top("r1"), 200);
     assert.equal(p.doc.scrollTop, 1400);
   });
@@ -119,14 +118,14 @@ describe("an older page arriving above keeps the reader's place", () => {
     // Older entries merge into the top of the turn: it grows 300px above its answer.
     withAnswer.doc.rows[0]!.height += 300;
     withAnswer.doc.rows[0]!.answerAt! += 300;
-    restorePrependAnchor(withAnswer.box, a!);
+    withAnswer.box.scrollTop += prependShift(withAnswer.box, a!);
     assert.equal(withAnswer.doc.scrollTop, 1200);
 
     const stepsOnly = page([{ id: "t", y: 0, height: 3000 }], 900);
     const b = capturePrependAnchor(stepsOnly.box, "t");
     assert.deepEqual(b, { rowId: "t", part: "bottom", pos: 2100 });
     stepsOnly.doc.rows[0]!.height += 300;
-    restorePrependAnchor(stepsOnly.box, b!);
+    stepsOnly.box.scrollTop += prependShift(stepsOnly.box, b!);
     assert.equal(stepsOnly.doc.scrollTop, 1200);
   });
 

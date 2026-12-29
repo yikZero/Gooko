@@ -2,6 +2,8 @@
 // of the view, not by a pixel offset: it survives another width, an older page loaded meanwhile, and the conversation
 // being hidden behind another page. Element Web keeps its place the same way.
 import { type RefObject, useLayoutEffect } from "react";
+import type { ChatScroll } from "./chatScroll.ts";
+import type { ReaderPlace } from "./readerPlace.ts";
 
 export type ConversationScrollMemory =
   | { readonly pinned: true }
@@ -13,7 +15,7 @@ export type ConversationScrollMemory =
       readonly seen?: number;
     };
 
-type Box = Pick<HTMLElement, "scrollTop" | "getBoundingClientRect" | "querySelector" | "querySelectorAll">;
+type Box = Pick<HTMLElement, "getBoundingClientRect" | "querySelector" | "querySelectorAll">;
 
 /** Each row of the list carries its item's id. */
 export const ROW_ID_ATTR = "data-row-id";
@@ -34,13 +36,11 @@ export function captureViewportAnchor(box: Box): { anchorId: string; offsetTop: 
   return undefined;
 }
 
-/** Scrolls the remembered row back to where it sat; false when it is not in the list any more. */
-export function restoreViewportAnchor(box: Box, anchor: { readonly anchorId: string; readonly offsetTop: number }): boolean {
+/** How far the remembered row is from where it sat; undefined when it is not in the list any more. */
+export function viewportAnchorShift(box: Box, anchor: { readonly anchorId: string; readonly offsetTop: number }): number | undefined {
   const row = box.querySelector(rowSelector(anchor.anchorId));
-  if (!row) return false;
-  const shift = row.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offsetTop;
-  if (Math.abs(shift) >= 0.5) box.scrollTop += shift;
-  return true;
+  if (!row) return undefined;
+  return row.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offsetTop;
 }
 
 const MAX_SCROLL_MEMORY = 40;
@@ -63,6 +63,11 @@ export function getRememberedScrollPosition(id: string): ConversationScrollMemor
   scrollMemory.delete(id);
   scrollMemory.set(id, hit);
   return hit;
+}
+
+/** Where the reader is as the conversation opens. */
+export function placeOnOpening(id: string): ReaderPlace {
+  return (getRememberedScrollPosition(id)?.pinned ?? true) ? "following" : "reading";
 }
 
 const onScreen = new Map<string, () => void>();
@@ -94,13 +99,13 @@ export function clearScrollMemory(): void {
 export function RememberScrollPosition({
   conversationId,
   scrollEl,
-  pinned,
+  scroll,
   placed,
   seen,
 }: {
   conversationId: string;
   scrollEl: HTMLElement | null;
-  pinned: RefObject<boolean>;
+  scroll: ChatScroll;
   /** Whether the position was placed yet: left before (a jump still on its way), the last one remembered stays. */
   placed: RefObject<boolean>;
   seen: RefObject<number>;
@@ -109,9 +114,10 @@ export function RememberScrollPosition({
     if (!scrollEl) return;
     return () => {
       if (scrollEl.clientHeight <= 0 || !placed.current) return;
-      const anchor = pinned.current ? undefined : captureViewportAnchor(scrollEl);
+      scroll.arrive();
+      const anchor = scroll.following ? undefined : captureViewportAnchor(scrollEl);
       rememberScrollPosition(conversationId, anchor ? { pinned: false, ...anchor, seen: seen.current } : { pinned: true });
     };
-  }, [conversationId, scrollEl, pinned, placed, seen]);
+  }, [conversationId, scrollEl, scroll, placed, seen]);
   return null;
 }

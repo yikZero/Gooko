@@ -82,6 +82,8 @@ export const conversationStyles = stylex.create({
     minHeight: 0,
     // Its size is its column's, never its rows': without this, each letter typed in the composer lays out every row.
     contain: "size",
+    // Lets what is inside measure itself by the room between the paddings (`cqh`).
+    containerType: "size",
     overflowY: "auto",
     // The browser's scroll anchoring keeps the reader's place as rows above change height (anchorKeeper.ts covers
     // the two commits it can't).
@@ -103,11 +105,16 @@ export const conversationStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
+  // The messages are drawn off their place while they glide (chatScroll.ts): that adds nothing to what can be scrolled.
+  messagesClip: {
+    overflowX: "visible",
+    overflowY: "clip",
+  },
   messagesContent: {
     display: "flex",
     flexDirection: "column",
     // No gap: the room between items is decided per pair (rhythm.ts), as <Gap> elements.
-    minHeight: "100%",
+    minHeight: "100cqh",
     // Lives on the inner flex child (not the overflow flex container) so Chromium always preserves scrollable
     // clearance above the composer's 18px top fade gradient when scrolled to the bottom.
     paddingBottom: 48,

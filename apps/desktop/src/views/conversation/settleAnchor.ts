@@ -17,7 +17,7 @@ export interface SettleAnchor {
 /** Marks the turn's last text when it is the last thing in the turn: the answer the folded turn keeps. */
 export const FINAL_ANSWER_ATTR = "data-final-answer";
 
-type Box = Pick<HTMLElement, "scrollTop" | "getBoundingClientRect" | "querySelector">;
+type Box = Pick<HTMLElement, "getBoundingClientRect" | "querySelector">;
 
 /** A turn below the screen moves nothing the reader sees. Any of the answer on screen or above it: keep the answer. */
 export function pickSettlePart(view: { readonly bottom: number }, turnTop: number, answerTop: number | undefined): SettlePart | undefined {
@@ -39,11 +39,10 @@ export function captureSettleAnchor(box: Box, turnId: string): SettleAnchor | un
   return { turnId, part, top: part === "answer" && answerTop !== undefined ? answerTop : turnTop, turnTop };
 }
 
-/** Scrolls so the anchored part is back where it was on screen. */
-export function restoreSettleAnchor(box: Box, anchor: SettleAnchor): void {
+/** How far the commit moved the anchored part on screen. */
+export function settleShift(box: Box, anchor: SettleAnchor): number {
   const turn = findTurn(box, anchor.turnId);
-  if (!turn) return;
+  if (!turn) return 0;
   const answer = anchor.part === "answer" ? turn.querySelector(`[${FINAL_ANSWER_ATTR}]`) : null;
-  const shift = answer ? answer.getBoundingClientRect().top - anchor.top : turn.getBoundingClientRect().top - anchor.turnTop;
-  if (Math.abs(shift) >= 1) box.scrollTop += shift;
+  return answer ? answer.getBoundingClientRect().top - anchor.top : turn.getBoundingClientRect().top - anchor.turnTop;
 }

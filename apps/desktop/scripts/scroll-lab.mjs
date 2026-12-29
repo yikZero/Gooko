@@ -50,7 +50,7 @@ try {
       if (bad.length) failed += 1;
       console.log(`${bad.length ? "✗" : "✓"} ${result.name}`);
       for (const c of result.checks ?? []) if (!c.ok) console.log(`    ✗ ${c.name}: ${c.detail}`);
-      if (bad.length && result.info) console.log(`    info: ${JSON.stringify(result.info)}`);
+      if ((bad.length || process.env.LAB_VERBOSE) && result.info) console.log(`    info: ${JSON.stringify(result.info)}`);
       if (result.error) console.log(`    ${result.error.split("\n").slice(0, 4).join("\n    ")}`);
     }
   });

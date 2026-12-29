@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { captureSettleAnchor, pickSettlePart, restoreSettleAnchor } from "../apps/desktop/src/views/conversation/settleAnchor.ts";
+import { captureSettleAnchor, pickSettlePart, settleShift } from "../apps/desktop/src/views/conversation/settleAnchor.ts";
 
 /** A scroll box 800px tall at the top of the window; elements sit at document offsets and move with `scrollTop`. */
 function page(turnY: number, answerY: number | undefined, scrollTop: number) {
@@ -43,7 +43,7 @@ describe("a live turn settling keeps the reader's place", () => {
     p.doc.answerY = 1100;
     p.doc.scrollTop += 300;
     assert.notEqual(p.answerTop(), 100);
-    restoreSettleAnchor(p.box, anchor!);
+    p.box.scrollTop += settleShift(p.box, anchor!);
     assert.equal(p.answerTop(), 100);
   });
 
@@ -54,7 +54,7 @@ describe("a live turn settling keeps the reader's place", () => {
     assert.equal(anchor?.part, "turn");
     p.doc.answerY = undefined;
     p.doc.scrollTop -= 240;
-    restoreSettleAnchor(p.box, anchor!);
+    p.box.scrollTop += settleShift(p.box, anchor!);
     assert.equal(p.turnTop(), -500);
   });
 

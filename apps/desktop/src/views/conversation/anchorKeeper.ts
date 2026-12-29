@@ -4,10 +4,11 @@
 // here finds nothing to do. It does when Chromium can't: at scrollTop 0 (it never anchors there), or when the node it
 // anchored on was replaced (the settling answer remounting).
 import { Component, type RefObject } from "react";
+import type { ChatScroll } from "./chatScroll.ts";
 import { ROW_ID_ATTR, rowSelector } from "./scrollMemory.ts";
-import { captureSettleAnchor, FINAL_ANSWER_ATTR, restoreSettleAnchor, type SettleAnchor } from "./settleAnchor.ts";
+import { captureSettleAnchor, FINAL_ANSWER_ATTR, type SettleAnchor, settleShift } from "./settleAnchor.ts";
 
-type Box = Pick<HTMLElement, "scrollTop" | "getBoundingClientRect" | "querySelector" | "querySelectorAll">;
+type Box = Pick<HTMLElement, "getBoundingClientRect" | "querySelector" | "querySelectorAll">;
 
 /** A row's top, its answer's top, or its bottom, and where that edge was on screen before the commit. */
 export interface PrependAnchor {
@@ -39,14 +40,13 @@ export function capturePrependAnchor(box: Box, oldFirstRowId: string): PrependAn
   return { rowId: oldFirstRowId, part: "bottom", pos: oldFirst.getBoundingClientRect().bottom };
 }
 
-export function restorePrependAnchor(box: Box, anchor: PrependAnchor): void {
+/** How far the commit moved it on screen. */
+export function prependShift(box: Box, anchor: PrependAnchor): number {
   const row = box.querySelector(rowSelector(anchor.rowId));
-  if (!row) return;
-  const el = anchor.part === "answer" ? row.querySelector(`[${FINAL_ANSWER_ATTR}]`) : row;
-  if (!el) return;
+  const el = anchor.part === "answer" ? row?.querySelector(`[${FINAL_ANSWER_ATTR}]`) : row;
+  if (!el) return 0;
   const rect = el.getBoundingClientRect();
-  const shift = (anchor.part === "bottom" ? rect.bottom : rect.top) - anchor.pos;
-  if (Math.abs(shift) >= 0.5) box.scrollTop += shift;
+  return (anchor.part === "bottom" ? rect.bottom : rect.top) - anchor.pos;
 }
 
 interface KeeperProps {
@@ -57,7 +57,7 @@ interface KeeperProps {
   /** The list's first row. */
   readonly firstRowId: string | undefined;
   readonly box: RefObject<HTMLElement | null>;
-  readonly pinned: RefObject<boolean>;
+  readonly scroll: ChatScroll;
 }
 
 type Snapshot = { readonly kind: "settle"; readonly anchor: SettleAnchor } | { readonly kind: "prepend"; readonly anchor: PrependAnchor } | null;
@@ -68,10 +68,10 @@ type Snapshot = { readonly kind: "settle"; readonly anchor: SettleAnchor } | { r
  */
 export class AnchorKeeper extends Component<KeeperProps> {
   override getSnapshotBeforeUpdate(prev: KeeperProps): Snapshot {
-    const { liveTurnId, firstSeq, box, pinned } = this.props;
+    const { liveTurnId, firstSeq, box, scroll } = this.props;
     const el = box.current;
     // Following the bottom keeps following it; only a reader scrolled up has a place to keep.
-    if (!el || pinned.current) return null;
+    if (!el || scroll.following) return null;
     if (prev.liveTurnId && prev.liveTurnId !== liveTurnId) {
       const anchor = captureSettleAnchor(el, prev.liveTurnId);
       if (anchor) return { kind: "settle", anchor };
@@ -86,8 +86,8 @@ export class AnchorKeeper extends Component<KeeperProps> {
   override componentDidUpdate(_prev: KeeperProps, _state: unknown, snapshot: Snapshot): void {
     const el = this.props.box.current;
     if (!snapshot || !el) return;
-    if (snapshot.kind === "settle") restoreSettleAnchor(el, snapshot.anchor);
-    else restorePrependAnchor(el, snapshot.anchor);
+    const shift = snapshot.kind === "settle" ? settleShift(el, snapshot.anchor) : prependShift(el, snapshot.anchor);
+    this.props.scroll.correct(shift);
   }
 
   override render(): null {

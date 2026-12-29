@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
@@ -10,9 +10,10 @@ function isEditable(target: EventTarget | null): boolean {
  * Tracks the reader scrolling up on the message scroller: wheel up, scroll keys outside text fields, or a drag with the
  * primary button (scrollbar, text selection). Returns whether the current scroll is theirs: rows growing and the
  * browser's scroll anchoring also move the element, and those must not take the conversation off the bottom.
+ * `forget`: they asked for the bottom since.
  */
-export function useReaderScroll(scrollEl: HTMLElement | null): () => boolean {
-  const lastUpAt = useRef(0);
+export function useReaderScroll(scrollEl: HTMLElement | null): { readonly isReaders: () => boolean; readonly forget: () => void } {
+  const lastUpAt = useRef(Number.NEGATIVE_INFINITY);
   const dragging = useRef(false);
   useEffect(() => {
     if (!scrollEl) return;
@@ -53,5 +54,9 @@ export function useReaderScroll(scrollEl: HTMLElement | null): () => boolean {
       window.removeEventListener("blur", up);
     };
   }, [scrollEl]);
-  return useCallback(() => dragging.current || performance.now() - lastUpAt.current < 300, []);
+  const isReaders = useCallback(() => dragging.current || performance.now() - lastUpAt.current < 300, []);
+  const forget = useCallback(() => {
+    lastUpAt.current = Number.NEGATIVE_INFINITY;
+  }, []);
+  return useMemo(() => ({ isReaders, forget }), [isReaders, forget]);
 }

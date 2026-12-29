@@ -8,6 +8,7 @@ import { FoldChevron } from "@/components/ui/Fold";
 import { MentionText } from "../../components/MentionChip.tsx";
 import { useT } from "../../i18n.ts";
 import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
+import { chatScrollOf, JUMP_HEADER_ROOM } from "./chatScroll.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 
@@ -62,11 +63,8 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
         if (!bubble) return;
         const scroller = bubble.closest("[data-chat-scroll]");
         if (!scroller) return;
-        const bRect = bubble.getBoundingClientRect();
-        const sRect = scroller.getBoundingClientRect();
-        if (bRect.top < sRect.top + 16) {
-          bubble.scrollIntoView({ block: "nearest" });
-        }
+        const top = bubble.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        if (top < 16) chatScrollOf(bubble)?.correct(top - JUMP_HEADER_ROOM);
       });
     } else {
       setExpanded(true);

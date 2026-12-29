@@ -46,12 +46,12 @@ import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
 import { CompactionStatus, TurnStatus, UnsentStatus } from "./conversation/ConversationStatuses.tsx";
+import { ChatScroll } from "./conversation/chatScroll.ts";
 import { conversationStyles as styles } from "./conversation/conversation.styles.ts";
 import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
 import { ConversationExpandProvider, useConversationExpandStore } from "./conversation/expandState.tsx";
 import { extractGalleryCatalog } from "./conversation/galleryCatalog.ts";
-import { fadeIn, glideToBottom, glideToRow } from "./conversation/glideToBottom.ts";
 import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
@@ -65,10 +65,11 @@ import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.
 import {
   getRememberedScrollPosition,
   offerLatest,
+  placeOnOpening,
   RememberScrollPosition,
   ROW_ID_ATTR,
-  restoreViewportAnchor,
   rowSelector,
+  viewportAnchorShift,
 } from "./conversation/scrollMemory.ts";
 import { endsAnswer, type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
@@ -520,24 +521,22 @@ export function Conversation({
   // Gooko and long-term assistants compact on their own (docs/memory.md): out of sight unless someone waits on it.
   const longTerm = kind ? kind === "main" || kind === "assistant" : isLongTermId(id);
   const box = useRef<HTMLDivElement>(null);
+  const [scroll] = useState(() => new ChatScroll(jumpSeq && jumpSeq > 0 ? "jumping" : placeOnOpening(id)));
   // The scroll container, as state for what needs it attached; restoration resets when <Activity> detaches it.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-  const setBoxRef = useCallback((node: HTMLDivElement | null) => {
-    box.current = node;
-    if (!node) restoredIdRef.current = undefined;
-    setScrollEl(node);
-  }, []);
+  const setBoxRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      box.current = node;
+      scroll.attach(node);
+      if (!node) restoredIdRef.current = undefined;
+      setScrollEl(node);
+    },
+    [scroll],
+  );
   const contentRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<ScrollChromeHandle>(null);
   const restoredIdRef = useRef<string | undefined>(undefined);
-  const [initiallyPinned] = useState(() => (jumpSeq && jumpSeq > 0 ? false : (getRememberedScrollPosition(id)?.pinned ?? true)));
-  const pinned = useRef(initiallyPinned);
-  const scrollingDown = useRef(false);
   const scrollRafRef = useRef(0);
-  const stopGlide = useRef<(() => void) | null>(null);
-  // A jump on its way to its row. It outlives the effect that started it (an entry arriving mid-way must not start it
-  // over); going to the bottom (the button, a send) gives it up.
-  const jumpGlide = useRef<{ readonly key: string; stop: () => void } | null>(null);
   // The reading position was placed (restored, landed at the bottom or by a jump): only then is it worth remembering.
   const placed = useRef(false);
   const prevId = useRef(id);
@@ -553,14 +552,17 @@ export function Conversation({
   const seenSeq = useRef(lastSeq);
   const lastSeqRef = useRef(lastSeq);
   /** What the way down is told (`awaySince`) `dist` px above the bottom. */
-  const awaySince = useCallback((dist: number) => {
-    if (pinned.current) seenSeq.current = lastSeqRef.current;
-    return !pinned.current && dist > 140 ? seenSeq.current : undefined;
-  }, []);
+  const awaySince = useCallback(
+    (dist: number) => {
+      if (scroll.following) seenSeq.current = lastSeqRef.current;
+      return !scroll.following && dist > 140 ? seenSeq.current : undefined;
+    },
+    [scroll],
+  );
   useLayoutEffect(() => {
     lastSeqRef.current = lastSeq;
-    if (pinned.current) seenSeq.current = lastSeq;
-  }, [lastSeq]);
+    if (scroll.following) seenSeq.current = lastSeq;
+  }, [lastSeq, scroll]);
   const hasMoreHistory = view.loaded && view.entries.length < view.total && firstSeq > 1;
   // What of the loaded history is rendered (renderWindow.ts): decided as it first shows loaded, before anything mounts.
   const [renderFrom, setRenderFrom] = useState<number | undefined>(undefined);
@@ -595,33 +597,24 @@ export function Conversation({
     () => () => {
       if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
       clearTimeout(highlightTimerRef.current);
-      stopGlide.current?.();
-      stopGlide.current = null;
-      // Hidden, the page keeps its refs: left set, nothing would follow the bottom or go to it again.
-      scrollingDown.current = false;
-      jumpGlide.current?.stop();
-      jumpGlide.current = null;
+      scroll.arrive();
     },
-    [],
+    [scroll],
   );
-  const isReaderScroll = useReaderScroll(scrollEl);
+  const reader = useReaderScroll(scrollEl);
   // Keep pinned to bottom when container or live tail resizes, and update jump-to-bottom visibility
   // when streaming grows below the viewport while unpinned in the 80–140px threshold band.
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver !== "function") return;
     const ro = new ResizeObserver(() => {
-      if (pinned.current && !scrollingDown.current) {
-        el.scrollTop = el.scrollHeight;
-      } else if (!pinned.current && !scrollingDown.current) {
-        const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        chromeRef.current?.setAway(awaySince(dist));
-      }
+      scroll.follow();
+      if (!scroll.following) chromeRef.current?.setAway(awaySince(scroll.dist));
     });
     ro.observe(el);
     if (view.loaded && contentRef.current) ro.observe(contentRef.current);
     return () => ro.disconnect();
-  }, [view.loaded, awaySince]);
+  }, [view.loaded, awaySince, scroll]);
   // Opening or closing something in the conversation (a long message, a turn's steps, a tool call) changes it below its
   // own top, as on iOS: the reader goes on from where they clicked instead of being carried to the bottom. Once it has
   // settled, height transitions included, the conversation follows the bottom again only if it still ends there.
@@ -629,16 +622,16 @@ export function Conversation({
   const handleToggleClick = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       const el = box.current;
-      if (!el || !pinned.current || scrollingDown.current || !(e.target instanceof Element)) return;
+      if (!el || !scroll.following || !(e.target instanceof Element)) return;
       const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
       if (!toggle || !el.contains(toggle)) return;
-      pinned.current = false;
+      scroll.tell({ type: "toggled" });
       const seq = ++toggleSeqRef.current;
       const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
       const settle = () => {
         if (seq !== toggleSeqRef.current) return;
-        const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-        if (dist < 80) pinned.current = true;
+        const { dist } = scroll;
+        scroll.tell({ type: "toggleSettled", dist });
         chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
       };
       // A frame later React has committed the toggle and any height transition is running.
@@ -647,36 +640,28 @@ export function Conversation({
         void Promise.allSettled(transitions.map((a) => a.finished)).then(() => requestAnimationFrame(settle));
       });
     },
-    [awaySince],
+    [awaySince, scroll],
   );
-  // Reset transient scroll/glide state on conversation switch before restoring or following bottom.
+  /** The conversation that goes from an older part of it to its latest messages. */
+  const leavingFor = useRef<string>(undefined);
+  // Reset transient scroll state on conversation switch before restoring or following bottom.
   useLayoutEffect(() => {
     if (prevId.current === id) return;
     prevId.current = id;
-    const jumping = Boolean(jumpSeq && jumpSeq > 0);
-    const mem = jumping ? undefined : getRememberedScrollPosition(id);
-    pinned.current = mem ? mem.pinned : !jumping;
     toggleSeqRef.current += 1;
-    scrollingDown.current = false;
-    stopGlide.current?.();
-    stopGlide.current = null;
+    leavingFor.current = undefined;
+    scroll.open(jumpSeq && jumpSeq > 0 ? "jumping" : placeOnOpening(id));
     chromeRef.current?.reset();
-  }, [id, jumpSeq]);
-  /** The conversation that goes from an older part of it to its latest messages. */
-  const leavingFor = useRef<string>(undefined);
+  }, [id, jumpSeq, scroll]);
   // Follow the bottom while pinned (live tail updates, newly settled turns, or exiting anchor mode). A reader scrolled
   // up stays where they are: the browser's scroll anchoring, and AnchorKeeper where it can't, hold their place.
   // biome-ignore lint/correctness/useExhaustiveDependencies: triggers for live tail, new entries, and anchor mode exit
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || !view.loaded) return;
-    const arrives = leavingFor.current === id && !view.anchorHasNewer;
-    if (arrives) {
+    if (!view.loaded) return;
+    if (leavingFor.current === id && !view.anchorHasNewer) {
       leavingFor.current = undefined;
-      pinned.current = true;
-    }
-    if (pinned.current && !scrollingDown.current) el.scrollTop = el.scrollHeight;
-    if (arrives) fadeIn(el);
+      scroll.showLatest();
+    } else scroll.follow();
   }, [draftToolsCount, unsentCount, view.state.turnStartedAt, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
 
   // Show older history before the reader reaches the top: within 1.5 viewports of it, again after each step until
@@ -688,44 +673,24 @@ export function Conversation({
     if (el.scrollTop < prefetchMargin(el)) showOlder();
   }, [showOlder, canShowOlder, view.loadingHistory, isJumpPending]);
 
-  const giveUpJump = useCallback(() => {
-    const jump = jumpGlide.current;
-    if (!jump) return;
-    jumpGlide.current = null;
-    jump.stop();
-    handledJumpRef.current = jump.key;
-  }, []);
-
-  const cancelScrollingDown = useCallback(() => {
-    giveUpJump();
-    stopGlide.current?.();
-    stopGlide.current = null;
-    scrollingDown.current = false;
-  }, [giveUpJump]);
-
   const scrollToBottom = useCallback(() => {
+    // A message still being fetched to jump to is given up.
+    if (scroll.place === "jumping") {
+      if (pendingJumpKey) handledJumpRef.current = pendingJumpKey;
+      scroll.tell({ type: "staysHere" });
+    }
     if (view.anchorHasNewer) {
       // The latest messages are on their way: what is here stays as it is until they take its place.
-      cancelScrollingDown();
+      scroll.arrive();
       leavingFor.current = id;
       chromeRef.current?.setAway(undefined);
       client.exitAnchorMode(id);
       return;
     }
-    const el = box.current;
-    if (!el) return;
-    giveUpJump();
-    pinned.current = true;
+    reader.forget();
+    scroll.toBottom();
     chromeRef.current?.setAway(undefined);
-    // Already on its way down (a send right after the jump button): the glide in flight follows the new tail too.
-    if (scrollingDown.current) return;
-    scrollingDown.current = true;
-    // Landed, or the reader took over with the wheel or a click: the next scroll event says where they are.
-    stopGlide.current = glideToBottom(el, () => {
-      stopGlide.current = null;
-      scrollingDown.current = false;
-    });
-  }, [cancelScrollingDown, giveUpJump, client, id, view.anchorHasNewer]);
+  }, [scroll, reader, client, id, view.anchorHasNewer, pendingJumpKey]);
 
   useImperativeHandle(conversationRef, () => ({ scrollToBottom }), [scrollToBottom]);
   useEffect(() => offerLatest(id, scrollToBottom), [id, scrollToBottom]);
@@ -1079,17 +1044,17 @@ export function Conversation({
     restoredIdRef.current = id;
     placed.current = true;
     const mem = getRememberedScrollPosition(id);
-    if (mem && !mem.pinned && restoreViewportAnchor(el, mem)) {
-      pinned.current = false;
+    const shift = mem && !mem.pinned ? viewportAnchorShift(el, mem) : undefined;
+    if (mem && !mem.pinned && shift !== undefined) {
+      scroll.tell({ type: "staysHere" });
+      scroll.correct(shift);
       seenSeq.current = mem.seen ?? lastSeqRef.current;
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
+      chromeRef.current?.setScrollState(awaySince(scroll.dist), el.scrollTop < 48);
       return;
     }
-    pinned.current = true;
     seenSeq.current = lastSeqRef.current;
-    el.scrollTop = el.scrollHeight;
-  }, [id, view.loaded, scrollEl, isJumpPending, awaySince]);
+    scroll.openAtBottom();
+  }, [id, view.loaded, scrollEl, isJumpPending, awaySince, scroll]);
 
   const galleryCatalog = useMemo(
     () => (client.hasFileProtocol ? extractGalleryCatalog(items, (fileId, opts) => fileResolver.fileUrl(fileId, opts), results) : undefined),
@@ -1102,10 +1067,6 @@ export function Conversation({
     if (!jumpSeq || jumpSeq <= 0) return;
     const jumpKey = `${id}:${jumpSeq}:${jumpNonce ?? 0}`;
     if (handledJumpRef.current === jumpKey) return;
-    // On its way already: it aims at its row again every frame.
-    if (jumpGlide.current?.key === jumpKey) return;
-    jumpGlide.current?.stop();
-    jumpGlide.current = null;
     // Its row may be above the rendered window: render everything loaded, and come back with it mounted.
     if (windowed) {
       setRenderFrom(0);
@@ -1114,27 +1075,32 @@ export function Conversation({
 
     const covered = view.loaded && coversSeq(view.entries, jumpSeq);
     if (!covered) {
-      pinned.current = false;
+      scroll.tell({ type: "jumpAsked" });
       leavingFor.current = undefined;
       if (fetchingJumpRef.current !== jumpKey) {
         fetchingJumpRef.current = jumpKey;
+        const notFound = () => {
+          if (fetchingJumpRef.current !== jumpKey) return;
+          handledJumpRef.current = jumpKey;
+          if (scroll.place === "jumping") scroll.tell({ type: "staysHere" });
+        };
         void client
           .loadHistoryAround(id, jumpSeq, 35, 35)
           .then((res) => {
-            if (fetchingJumpRef.current !== jumpKey) return;
-            if (!res || !coversSeq(res.entries, jumpSeq)) handledJumpRef.current = jumpKey;
+            if (!res || !coversSeq(res.entries, jumpSeq)) notFound();
           })
-          .catch(() => {
-            if (fetchingJumpRef.current === jumpKey) handledJumpRef.current = jumpKey;
-          });
+          .catch(notFound);
       }
       return;
     }
 
     const rawItemId = findItemIdForSeq(items, jumpSeq);
-    if (!rawItemId) return;
+    if (!rawItemId) {
+      scroll.tell({ type: "staysHere" });
+      return;
+    }
     const itemId = absorbedToTurnId.get(rawItemId) ?? absorbedTriggerToTurnId.get(rawItemId) ?? rawItemId;
-    pinned.current = false;
+    scroll.tell({ type: "jumpAsked" });
     setHighlightItemId(undefined);
     const findRow = () =>
       box.current?.querySelector<HTMLElement>(`[data-item-id=${JSON.stringify(itemId)}]`) ??
@@ -1142,65 +1108,48 @@ export function Conversation({
       null;
     const instant = fetchingJumpRef.current === jumpKey;
 
-    // The reader taking over mid-way ends the jump where they are, without the pulse (or the steps it would open).
-    const commitHighlight = (el: HTMLDivElement, interrupted: boolean) => {
+    // A frame later, so the row has laid out with what loaded around it.
+    const raf = requestAnimationFrame(() => {
+      // Sent, or asked for the bottom, meanwhile: the jump is given up.
+      if (scroll.place !== "jumping") return;
+      const row = findRow();
+      if (!row) {
+        scroll.tell({ type: "staysHere" });
+        return;
+      }
       handledJumpRef.current = jumpKey;
       restoredIdRef.current = id; // The jump placed the reading position: the restore waiting on it must not move it.
       placed.current = true;
       seenSeq.current = lastSeqRef.current;
-      chromeRef.current?.setAway(awaySince(el.scrollHeight - el.scrollTop - el.clientHeight));
-      if (interrupted) return;
-      setHighlightItemId(itemId);
-      clearTimeout(highlightTimerRef.current);
-      highlightTimerRef.current = setTimeout(() => setHighlightItemId(undefined), 1850);
-    };
-
-    // A frame later, so the row has laid out with what loaded around it.
-    const raf = requestAnimationFrame(() => {
-      const el = box.current;
-      if (!el || !findRow()) return;
-      stopGlide.current?.();
-      stopGlide.current = null;
-      scrollingDown.current = false;
-      const glide = { key: jumpKey, stop: () => {} };
-      jumpGlide.current = glide;
-      // When it lands at once (`instant`), this has run before `glide.stop` is set: nothing is left to stop.
-      glide.stop = glideToRow(el, findRow, instant, (interrupted) => {
-        if (jumpGlide.current === glide) jumpGlide.current = null;
-        const cur = box.current;
-        if (cur) commitHighlight(cur, interrupted);
+      // The reader taking over mid-way ends the jump where they are, without the pulse (or the steps it would open).
+      scroll.toRow(row, instant, (interrupted) => {
+        chromeRef.current?.setAway(awaySince(scroll.dist));
+        if (interrupted) return;
+        setHighlightItemId(itemId);
+        clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = setTimeout(() => setHighlightItemId(undefined), 1850);
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed, awaySince]);
+  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed, awaySince, scroll]);
 
   const scrollPrefetchRef = useRef({ isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder });
   useLayoutEffect(() => {
     scrollPrefetchRef.current = { isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder };
   }, [isJumpPending, canShowOlder, view.loadingHistory, showOlder]);
 
-  const lastTop = useRef(0);
   const handleScroll = useCallback(() => {
     if (scrollRafRef.current) return;
     scrollRafRef.current = requestAnimationFrame(() => {
       scrollRafRef.current = 0;
       const el = box.current;
       if (!el) return;
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      const moved = el.scrollTop - lastTop.current;
-      lastTop.current = el.scrollTop;
-      // Gliding (to the bottom, or up to a jump's row from near it): where it is going decides, not where it is.
-      if (scrollingDown.current || jumpGlide.current) return;
-      // Only the reader scrolling up leaves the bottom: a row growing (an image arriving, a block highlighted) puts it
-      // far from the end a moment before the resize observer follows. They leave with the first pixel: while steps fold
-      // the observer follows on every frame, and would undo a scroll that has to get some way first.
-      if (isReaderScroll() && (moved < 0 || dist >= 80)) pinned.current = dist <= 1;
-      else if (dist <= 1 || (moved > 0 && dist < 80)) pinned.current = true;
-      chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
+      scroll.scrolled(reader.isReaders());
+      chromeRef.current?.setScrollState(awaySince(scroll.dist), el.scrollTop < 48);
       const s = scrollPrefetchRef.current;
       if (!s.isJumpPending && s.canShowOlder && !s.loadingHistory && el.scrollTop < prefetchMargin(el)) s.showOlder();
     });
-  }, [isReaderScroll, awaySince]);
+  }, [reader, awaySince, scroll]);
 
   return (
     <div {...stylex.props(styles.chatStage)}>
@@ -1225,81 +1174,83 @@ export function Conversation({
             </div>
           </Loading>
         ) : (
-          <div ref={contentRef} {...stylex.props(styles.messagesContent)}>
-            <ConversationExpandProvider key={id} conversationId={id}>
-              <ImageGalleryProvider key={id} client={client} catalog={galleryCatalog}>
-                {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.unsent.length === 0 && empty && (
-                  <div {...stylex.props(styles.chatEmptyState)}>
-                    {typeof empty === "string" ? <EmptyState bare tall icon={IconBubble2} title={empty} /> : empty}
-                  </div>
-                )}
-                {/* Before the rows: leaving, it reads them while they are still in the document. */}
-                <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} seen={seenSeq} />
-                {(historyRows.length > 0 || renderLiveRow) && (
-                  <div {...stylex.props(styles.messageList)}>
-                    {renderLiveRow ? [...historyRows, renderLiveRow(liveParts, liveStartedAt, madeWay)] : historyRows}
-                  </div>
-                )}
-                {/* After the rows, so they have committed when it puts the reader's place back. */}
-                <AnchorKeeper liveTurnId={liveTurnId} firstSeq={shownFirstSeq} firstRowId={visibleItems[0]?.id} box={box} pinned={pinned} />
-                {!view.anchorHasNewer && view.unsent.length > 0 && (
-                  <UnsentStatus
-                    messages={view.unsent}
-                    gap={tailGap("line")}
-                    onRestore={onRestoreUnsent}
-                    onDismiss={() =>
-                      client.dismissUnsent(
-                        id,
-                        view.unsent.map((message) => message.id),
-                      )
-                    }
-                  />
-                )}
-                {!view.anchorHasNewer &&
-                  sending
-                    ?.filter((item) => !absorbedSendingKeys.has(item.key))
-                    .map((item) =>
-                      item.trigger ? (
-                        <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
-                          <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
-                        </EntryBoundary>
-                      ) : (
-                        waitingMessage(`sending-${item.key}`, sendingEntry(item), { note: heldNote })
-                      ),
-                    )}
-                {showStandaloneLiveTurn && (!isCompacting || retry) && (
-                  <EntryBoundary key={`live-${way.count}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
-                    <AssistantTurnItem
-                      speaker={speaker}
-                      entries={EMPTY_ENTRIES}
-                      results={results}
-                      draftParts={liveParts}
-                      triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
-                      liveStartedAt={liveStartedAt}
-                      streaming
-                      madeWay={madeWay}
-                      retry={retry}
-                      isLatest={false}
-                      client={client}
-                      onOpenSettings={onOpenSettings}
+          <div {...stylex.props(styles.messagesClip)}>
+            <div ref={contentRef} {...stylex.props(styles.messagesContent)}>
+              <ConversationExpandProvider key={id} conversationId={id}>
+                <ImageGalleryProvider key={id} client={client} catalog={galleryCatalog}>
+                  {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.unsent.length === 0 && empty && (
+                    <div {...stylex.props(styles.chatEmptyState)}>
+                      {typeof empty === "string" ? <EmptyState bare tall icon={IconBubble2} title={empty} /> : empty}
+                    </div>
+                  )}
+                  {/* Before the rows: leaving, it reads them while they are still in the document. */}
+                  <RememberScrollPosition conversationId={id} scrollEl={scrollEl} scroll={scroll} placed={placed} seen={seenSeq} />
+                  {(historyRows.length > 0 || renderLiveRow) && (
+                    <div {...stylex.props(styles.messageList)}>
+                      {renderLiveRow ? [...historyRows, renderLiveRow(liveParts, liveStartedAt, madeWay)] : historyRows}
+                    </div>
+                  )}
+                  {/* After the rows, so they have committed when it puts the reader's place back. */}
+                  <AnchorKeeper liveTurnId={liveTurnId} firstSeq={shownFirstSeq} firstRowId={visibleItems[0]?.id} box={box} scroll={scroll} />
+                  {!view.anchorHasNewer && view.unsent.length > 0 && (
+                    <UnsentStatus
+                      messages={view.unsent}
+                      gap={tailGap("line")}
+                      onRestore={onRestoreUnsent}
+                      onDismiss={() =>
+                        client.dismissUnsent(
+                          id,
+                          view.unsent.map((message) => message.id),
+                        )
+                      }
                     />
-                  </EntryBoundary>
-                )}
-                {showCompacting && <CompactionStatus gap={tailGap("assistant")} overflow={view.state.compactionReason === "overflow"} />}
-                {!view.anchorHasNewer && pendingSteers && pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage })}
-                {madeWay && (
-                  <EntryBoundary key={`live-${way.count + 1}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
-                    <AssistantTurnItem speaker={speaker} entries={EMPTY_ENTRIES} results={results} streaming isLatest={false} client={client} />
-                  </EntryBoundary>
-                )}
-                {!view.anchorHasNewer && view.draft.dock && view.draft.dock.notes.length > 0 && (
-                  <>
-                    <Gap px={tailGap("line")} />
-                    <PendingNotes client={client} conversationId={id} notes={view.draft.dock.notes} onSelectConversation={onSelectConversation} />
-                  </>
-                )}
-              </ImageGalleryProvider>
-            </ConversationExpandProvider>
+                  )}
+                  {!view.anchorHasNewer &&
+                    sending
+                      ?.filter((item) => !absorbedSendingKeys.has(item.key))
+                      .map((item) =>
+                        item.trigger ? (
+                          <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
+                            <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
+                          </EntryBoundary>
+                        ) : (
+                          waitingMessage(`sending-${item.key}`, sendingEntry(item), { note: heldNote })
+                        ),
+                      )}
+                  {showStandaloneLiveTurn && (!isCompacting || retry) && (
+                    <EntryBoundary key={`live-${way.count}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
+                      <AssistantTurnItem
+                        speaker={speaker}
+                        entries={EMPTY_ENTRIES}
+                        results={results}
+                        draftParts={liveParts}
+                        triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
+                        liveStartedAt={liveStartedAt}
+                        streaming
+                        madeWay={madeWay}
+                        retry={retry}
+                        isLatest={false}
+                        client={client}
+                        onOpenSettings={onOpenSettings}
+                      />
+                    </EntryBoundary>
+                  )}
+                  {showCompacting && <CompactionStatus gap={tailGap("assistant")} overflow={view.state.compactionReason === "overflow"} />}
+                  {!view.anchorHasNewer && pendingSteers && pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage })}
+                  {madeWay && (
+                    <EntryBoundary key={`live-${way.count + 1}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
+                      <AssistantTurnItem speaker={speaker} entries={EMPTY_ENTRIES} results={results} streaming isLatest={false} client={client} />
+                    </EntryBoundary>
+                  )}
+                  {!view.anchorHasNewer && view.draft.dock && view.draft.dock.notes.length > 0 && (
+                    <>
+                      <Gap px={tailGap("line")} />
+                      <PendingNotes client={client} conversationId={id} notes={view.draft.dock.notes} onSelectConversation={onSelectConversation} />
+                    </>
+                  )}
+                </ImageGalleryProvider>
+              </ConversationExpandProvider>
+            </div>
           </div>
         )}
       </div>
