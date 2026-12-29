@@ -210,7 +210,8 @@ export default defineConfig(({ command }) => {
           "@/*": [fileURLToPath(new URL("./src/*", import.meta.url))],
         },
       }),
-      react(),
+      // Not the entries: refreshed, they would draw the app a second time into the same place. The page reloads instead.
+      react({ exclude: [/\/node_modules\//, /\/main\.tsx$/] }),
       shikiSubsetPlugin(),
       pruneKatexFallbackFontsPlugin(),
     ],

@@ -24,7 +24,8 @@ import { ContextMenu } from "@/components/ui/Menu";
 import { Toaster, toast } from "@/components/ui/Toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { IconSidebarSimpleLeftWide } from "@/icons/central";
-import { type ConnectionStatus, GookoClient, isUnpaired, useClient } from "./client.ts";
+import { client } from "./appClient.ts";
+import { type ConnectionStatus, isUnpaired, useClient } from "./client.ts";
 import { modalIsOpen } from "./components/focusTrap.ts";
 import { GookoIdentityContext, gookoIdentityOf } from "./components/GookoIdentity.tsx";
 import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
@@ -76,7 +77,6 @@ const SettingsPage = lazyView(() => import("./views/SettingsPage.tsx").then((m) 
 const NewTaskDialog = lazyView(() => import("./views/tasks/NewTaskDialog.tsx").then((m) => m.NewTaskDialog));
 const TasksPage = lazyView(() => import("./views/tasks/TasksPage.tsx").then((m) => m.TasksPage));
 
-const client = new GookoClient();
 const prefetchConversation = (id: string) => {
   client.prefetch(id);
   askSessionAhead(queryClient, client, id);
