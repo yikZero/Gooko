@@ -148,9 +148,9 @@ struct ChatPalette: @unchecked Sendable, Equatable {
     let secondaryLabel: CGColor
     let tertiaryLabel: CGColor
     let userBubbleText: CGColor
-    let link: CGColor
-    let pillFill: CGColor
-    let pillStroke: CGColor
+    var link: CGColor
+    var pillFill: CGColor
+    var pillStroke: CGColor
     let quoteBar: CGColor
     let separator: CGColor
     let background: CGColor

@@ -83,46 +83,6 @@ enum MentionMatcher {
         return out
     }
 
-    /// Ranges of text shown as written (a user message) that are code or links: fenced code, a code span, a Markdown
-    /// link or image, an autolink, a bare URL. The same rule as the desktop's `opaqueRanges`.
-    static func opaqueRanges(_ source: String) -> [NSRange] {
-        let text = source as NSString
-        var ranges: [NSRange] = []
-        var fences = MarkdownFences()
-        // Where the fenced lines being read began; consecutive blocks make one range.
-        var fenceStart: Int?
-        var prose = 0
-        var offset = 0
-        func flush(_ end: Int) {
-            guard end > prose else { return }
-            for match in opaque.matches(in: source, range: NSRange(location: prose, length: end - prose)) {
-                ranges.append(match.range)
-            }
-        }
-        for line in source.components(separatedBy: "\n") {
-            if fences.isCode(line) {
-                if fenceStart == nil {
-                    flush(offset)
-                    fenceStart = offset
-                }
-            } else if let start = fenceStart {
-                ranges.append(NSRange(location: start, length: offset - 1 - start))
-                fenceStart = nil
-                prose = offset - 1
-            }
-            offset += (line as NSString).length + 1
-        }
-        if let fenceStart {
-            ranges.append(NSRange(location: fenceStart, length: text.length - fenceStart))
-        } else {
-            flush(text.length)
-        }
-        return ranges
-    }
-
-    private static let opaque = try! NSRegularExpression(
-        pattern: #"(`+)[\s\S]*?\1|!?\[[^\]\n]*\]\([^)\n]*\)|<[^<>\s]+>|https?://[^\s<>]+"#)
-
     /// While a reply streams, a mention at the very end may still be growing ("@Star" → "@Starlight"). A word joiner
     /// after its `@` keeps it plain text of the same width until the next character arrives, so nothing jumps.
     static func holdStreamingTail(_ markdown: String, targets: [MentionTarget]) -> String {
@@ -261,14 +221,12 @@ enum ChatMention {
 
     /// Turns each known `@Name` of `attributed` that is not part of a link into a chip: the avatar (an object marker
     /// sized by a run delegate, as the link icons are) and the name, tappable through `.link`.
-    /// `asWritten`: the text is shown as typed (a user message), so its code spans, fences and links stay plain.
-    static func apply(to attributed: NSMutableAttributedString, targets: [MentionTarget], asWritten: Bool = false) {
+    /// `bare`: no avatar, only `@Name` in the weight of a link (a message bubble).
+    static func apply(to attributed: NSMutableAttributedString, targets: [MentionTarget], bare: Bool = false) {
         guard !targets.isEmpty else { return }
         let matches = MentionMatcher.find(attributed.string, targets: targets)
         guard !matches.isEmpty else { return }
-        let opaque = asWritten ? MentionMatcher.opaqueRanges(attributed.string) : []
-        for match in matches.reversed()
-        where !opaque.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) {
+        for match in matches.reversed() {
             var linked = false
             attributed.enumerateAttribute(.link, in: match.range) { value, _, stop in
                 if value != nil { linked = true; stop.pointee = true }
@@ -277,6 +235,12 @@ enum ChatMention {
             var attributes = attributed.attributes(at: match.range.location, effectiveRange: nil)
             let font = (attributes[.font] as? UIFont) ?? ChatMetrics.body
             attributes[.link] = url
+            if bare {
+                attributes[.font] = ChatMarkdown.linkFont(font)
+                let name = NSAttributedString(string: "@\(match.target.name)", attributes: attributes)
+                attributed.replaceCharacters(in: match.range, with: name)
+                continue
+            }
             let chip = NSMutableAttributedString(string: "\u{2060}\(match.target.name)", attributes: attributes)
             let tenths = Int((ChatMentionAvatar.side(for: font) * 10).rounded())
             var callbacks = CTRunDelegateCallbacks(

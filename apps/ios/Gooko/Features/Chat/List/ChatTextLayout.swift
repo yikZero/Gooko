@@ -10,18 +10,16 @@ extension NSAttributedString.Key {
     static let gookoQuote = NSAttributedString.Key("GookoQuote")
     /// Struck-through text (Core Text has no strikethrough; drawn by `ChatTextLayout`).
     static let gookoStrike = NSAttributedString.Key("GookoStrike")
-    /// Underlined text (used for links on inverted user bubbles where blue lacks contrast).
-    static let gookoUnderline = NSAttributedString.Key("GookoUnderline")
+    /// Lines of a code block in a message bubble, on one shade behind them all (value: which block, Int).
+    static let gookoCodeBlock = NSAttributedString.Key("GookoCodeBlock")
     /// Inline brand/file icon drawn before a link via Core Text (`value: ChatLinkIcon`).
     static let gookoLinkIcon = NSAttributedString.Key("GookoLinkIcon")
     /// A list's paragraph (value: nesting depth, Int), and the bullet or number it starts with (value: `true`): what a
     /// selection leaves out and how its text is copied (`ChatPlainText`).
     static let gookoList = NSAttributedString.Key("GookoList")
     static let gookoListMarker = NSAttributedString.Key("GookoListMarker")
-    /// Marks a run sitting on an inverted dark surface (e.g. user bubbles) so brand icons pick dark-surface contrast.
     /// The avatar of a mentioned assistant, drawn in front of its name (`value: ChatMentionAvatar`).
     static let gookoMention = NSAttributedString.Key("GookoMention")
-    static let gookoDarkSurface = NSAttributedString.Key("GookoDarkSurface")
 }
 
 /// Something drawn into a bitmap off the main thread (text, tables).
@@ -67,10 +65,12 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     private let pills: [CGRect]
     private let quoteBars: [CGRect]
     private let strikes: [(CGRect, CGColor)]
-    private let underlines: [(CGRect, CGColor)]
+    private let codeBlocks: [CGRect]
     private let linkIcons: [(CGRect, ChatLinkIcon, CGColor)]
     private let mentionAvatars: [(CGRect, ChatMentionAvatar, Bool)]
     private let links: [Link]
+    /// What a link is lit up in while it is pressed.
+    let linkColor: CGColor?
     private let pillFill: CGColor?
     private let pillStroke: CGColor?
     private let quoteColor: CGColor?
@@ -79,6 +79,8 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     static func pillInset(for font: UIFont) -> CGSize {
         font.pointSize < 13.5 ? CGSize(width: 3, height: 1.5) : CGSize(width: 4, height: 2)
     }
+    /// The room of a code block around its lines.
+    static let codeInset = CGSize(width: 10, height: 8)
     let overflow: CGFloat = 4
     /// Core Text layout objects are not documented as safe to draw from two threads at once; one draw at a time.
     private let drawLock = NSLock()
@@ -109,10 +111,11 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         self.pills = []
         self.quoteBars = []
         self.strikes = []
-        self.underlines = []
+        self.codeBlocks = []
         self.linkIcons = []
         self.mentionAvatars = []
         self.links = []
+        self.linkColor = nil
         self.pillFill = nil
         self.pillStroke = nil
         self.quoteColor = nil
@@ -148,29 +151,57 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
             rawOrigins = Array(rawOrigins.prefix(maxLines))
         }
 
+        /// The code block the line belongs to.
+        func block(_ line: CTLine?) -> Int? {
+            guard let line, CTLineGetStringRange(line).length > 0 else { return nil }
+            return attributed.attribute(.gookoCodeBlock, at: CTLineGetStringRange(line).location, effectiveRange: nil)
+                as? Int
+        }
+        // Core Text gives no room before the first paragraph, nor after the last.
+        let top = block(allLines.first) == nil ? 0 : Self.codeInset.height
+
         var lineOrigins: [CGPoint] = []
         var width: CGFloat = 0
         var bottom: CGFloat = 0
+        var codeBlocks: [(id: Int, rect: CGRect)] = []
         for (line, raw) in zip(allLines, rawOrigins) {
             var ascent: CGFloat = 0
             var descent: CGFloat = 0
             var leading: CGFloat = 0
             let lineWidth = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
-            let origin = CGPoint(x: raw.x, y: pathHeight - raw.y)
+            let origin = CGPoint(x: raw.x, y: pathHeight - raw.y + top)
             lineOrigins.append(origin)
-            width = max(width, raw.x + lineWidth - CGFloat(CTLineGetTrailingWhitespaceWidth(line)))
-            bottom = max(bottom, origin.y + descent)
+            let id = block(line)
+            width = max(
+                width,
+                raw.x + lineWidth - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+                    + (id == nil ? 0 : Self.codeInset.width))
+            bottom = max(bottom, origin.y + descent + (id == nil ? 0 : Self.codeInset.height))
+            guard let id else { continue }
+            let rect = CGRect(x: 0, y: origin.y - ascent, width: 1, height: ascent + descent)
+                .insetBy(dx: 0, dy: -Self.codeInset.height)
+            if let last = codeBlocks.last, last.id == id {
+                codeBlocks[codeBlocks.count - 1].rect = last.rect.union(rect)
+            } else {
+                codeBlocks.append((id, rect))
+            }
         }
-        let height = truncated ? ceil(bottom + 1) : max(ceil(bottom + 1), ceil(suggested.height))
+        let endsInBlock = block(allLines.last) != nil
+        let height =
+            truncated || endsInBlock || top > 0 ? ceil(bottom + 1) : max(ceil(bottom + 1), ceil(suggested.height))
         self.lines = allLines
         self.origins = lineOrigins
         self.size = CGSize(width: ceil(min(width, maxWidth)), height: allLines.isEmpty ? 0 : height)
         self.isTruncated = truncated
+        let blockWidth = ceil(min(width, maxWidth))
+        self.codeBlocks = codeBlocks.map {
+            let y = max(0, $0.rect.minY)
+            return CGRect(x: 0, y: y, width: blockWidth, height: $0.rect.maxY - y)
+        }
 
         // Decorations: walk runs once and record rects in layout coordinates.
         var pills: [CGRect] = []
         var strikes: [(CGRect, CGColor)] = []
-        var underlines: [(CGRect, CGColor)] = []
         var linkIcons: [(CGRect, ChatLinkIcon, CGColor)] = []
         var mentionAvatars: [(CGRect, ChatMentionAvatar, Bool)] = []
         var links: [Link] = []
@@ -243,13 +274,6 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                     strikes.append(
                         (CGRect(x: rect.minX, y: origin.y - ascent * 0.32, width: rect.width, height: 1), color))
                 }
-                if attrs[.gookoUnderline] != nil {
-                    let value = attrs[.ctForegroundColor] as CFTypeRef?
-                    let color =
-                        value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.label
-                        ?? CGColor(gray: 0, alpha: 1)
-                    underlines.append((CGRect(x: rect.minX, y: origin.y + 1.5, width: rect.width, height: 1), color))
-                }
                 if let icon = attrs[.gookoLinkIcon] as? ChatLinkIcon {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
                     // Where the mark's own room starts: the caret position (`x`) is before the gap of the character
@@ -262,8 +286,8 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                     let fallback =
                         value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.link
                         ?? CGColor(gray: 0, alpha: 1)
-                    let onDark = (palette?.isDark ?? false) || (attrs[.gookoDarkSurface] != nil)
-                    linkIcons.append((iconRect, icon, icon.color(isDark: onDark, fallback: fallback)))
+                    linkIcons.append(
+                        (iconRect, icon, icon.color(isDark: palette?.isDark ?? false, fallback: fallback)))
                 }
                 if let avatar = attrs[.gookoMention] as? ChatMentionAvatar {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
@@ -275,11 +299,11 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         }
         self.pills = pills
         self.strikes = strikes
-        self.underlines = underlines
         self.linkIcons = linkIcons
         self.mentionAvatars = mentionAvatars
         self.links = links
         self.quoteBars = Self.quoteBars(quoteLines)
+        self.linkColor = palette?.link
         self.pillFill = palette?.pillFill
         self.pillStroke = palette?.pillStroke
         self.quoteColor = palette?.quoteBar
@@ -349,6 +373,11 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
             ctx.fillPath()
         }
         if let pillFill {
+            ctx.setFillColor(pillFill)
+            for block in codeBlocks where clip?.intersects(block) ?? true {
+                if let path = Self.roundedPath(block, radius: 10) { ctx.addPath(path) }
+            }
+            ctx.fillPath()
             for pill in pills where clip?.intersects(pill) ?? true {
                 guard let path = Self.roundedPath(pill, radius: 5) else { continue }
                 ctx.addPath(path)
@@ -381,10 +410,6 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
             ctx.setFillColor(color)
             ctx.fill(rect)
         }
-        for (rect, color) in underlines {
-            ctx.setFillColor(color)
-            ctx.fill(rect)
-        }
     }
 
     /// `CGPath(roundedRect:)` traps when a corner is more than half the side; clamp, and skip empty rects.
@@ -414,6 +439,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     var linkIconRects: [CGRect] { linkIcons.map(\.0) }
     var mentionAvatarRects: [CGRect] { mentionAvatars.map(\.0) }
     var pillRects: [CGRect] { pills }
+    var codeBlockRects: [CGRect] { codeBlocks }
 }
 
 /// Bitmaps of text and tables, rendered off the main thread (Telegram draws its text nodes asynchronously). Keyed by
@@ -739,8 +765,8 @@ final class ChatTextView: ChatBitmapView {
                 path.addPath(rounded)
             }
         }
-        linkHighlightLayer.fillColor =
-            Palette.link.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
+        let color = textLayout?.linkColor.map(UIColor.init(cgColor:)) ?? Palette.link
+        linkHighlightLayer.fillColor = color.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
         linkHighlightLayer.path = path
         CATransaction.begin()
         CATransaction.setDisableActions(true)

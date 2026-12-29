@@ -351,6 +351,11 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   `src/shared/file-icons.json` too. Resting on it shows where it stands: its state, its pull request unless the line names
   it, when it last moved, and the line its row in the inbox has. Every such link has the card, also when there is
   only a state to show: one that comes at times looks broken.
+- **A message bubble** shows its text as it was typed, line breaks, indents, numbers and `**` included, as the box it was
+  typed in does. Only code in backticks, a closed fenced block, web addresses, `[words](address)` and `@Name` are told
+  apart (`typedText.ts`; `ChatTypedText` on iOS; both run `test/fixtures/typed-text.json`). The bubble has a color of its
+  own, so a link and a name in it are medium in the text's color, without a mark or an avatar, and code stands on a
+  shade of the same ink.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in
   `apps/desktop/src/files/`); a new place that shows files uses them rather than its own menu.
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in

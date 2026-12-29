@@ -218,7 +218,7 @@ export const conversationStyles = stylex.create({
     left: 0,
     right: 0,
     bottom: 0,
-    // Solid at the foot, where the chevron sits, so it never lies on a half-faded line.
+    // Solid at the foot, where "Show all" stands, so it never lies on a half-faded line.
     height: 64,
     backgroundImage: `linear-gradient(to bottom, transparent 0%, ${bubbleColors.bg} 70%)`,
     pointerEvents: "none",
@@ -227,25 +227,12 @@ export const conversationStyles = stylex.create({
     backgroundImage: `linear-gradient(to bottom, transparent 0%, ${colors.tray} 70%)`,
   },
   msgUserToggle: {
-    display: "flex",
-    justifyContent: "center",
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    color: bubbleColors.ink,
+    // In the bubble's ink, whichever it is.
+    color: { default: "color-mix(in srgb, currentColor 70%, transparent)", ":hover:not(:disabled)": "inherit" },
     // The card clips what is outside it: the focus ring goes inside.
     outlineOffset: focusRing.inside,
-    opacity: {
-      default: 0,
-      ":focus-visible": 1,
-      [stylex.when.ancestor(":hover", messageHoverMarker)]: 1,
-      [stylex.when.ancestor(":focus-within", messageHoverMarker)]: 1,
-    },
-    transitionProperty: "opacity",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "ease",
   },
-  // Folded: the whole faded strip, the chevron at its foot.
+  // Folded: the whole faded strip, the words at its foot.
   msgUserToggleOver: {
     position: "absolute",
     left: 0,
@@ -253,25 +240,8 @@ export const conversationStyles = stylex.create({
     bottom: 0,
     height: 64,
     alignItems: "flex-end",
-    paddingBottom: 2,
   },
-  // Open: a short row under the text to fold it again, faint at rest so its room never reads as stray padding.
-  msgUserToggleUnder: {
-    width: "100%",
-    height: 18,
-    marginTop: 2,
-    alignItems: "center",
-    opacity: {
-      default: 0.4,
-      ":focus-visible": 1,
-      [stylex.when.ancestor(":hover", messageHoverMarker)]: 1,
-      [stylex.when.ancestor(":focus-within", messageHoverMarker)]: 1,
-    },
-  },
-  msgUserToggleFromAssistant: {
-    color: colors.muted,
-  },
-  msgUserToggleIcon: { opacity: 0.85 },
+  msgUserToggleUnder: { display: "flex", marginTop: 6 },
   msgAnswerCard: {
     display: "flex",
     flexDirection: "column",

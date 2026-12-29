@@ -189,7 +189,8 @@ enum ChatMarkdown {
         )
         let prepared = cjkFriendlyEmphasis(markdown)
         guard var parsed = try? AttributedString(markdown: prepared, options: options) else {
-            return [.text(plain(markdown, style: style))]
+            let lineSpacing = ChatMetrics.lineSpacing(for: style.baseFont)
+            return [.text(label(markdown, font: style.baseFont, color: style.textColor, lineSpacing: lineSpacing))]
         }
         if prepared != markdown { parsed = removingCJKSentinels(parsed) }
 
@@ -428,11 +429,9 @@ enum ChatMarkdown {
     /// Bare `http://` or `https://` URLs (RFC 3986 ASCII characters only, so adjacent Chinese prose is never swallowed).
     /// A URL runs to a space or a CJK punctuation mark (`https://a.com/x，然后`), keeping a Chinese path
     /// (`https://zh.wikipedia.org/wiki/排队论`); the same boundary as desktop's `@streamdown/cjk`.
-    private static let bareURL = try! NSRegularExpression(
-        pattern:
-            #"https?://[^\s<>"`\x{3002}\x{FF0E}\x{FF0C}\x{3001}\x{FF1F}\x{FF01}\x{FF1A}\x{FF1B}\x{FF08}\x{FF09}\x{3010}\x{3011}\x{300C}\x{300D}\x{300E}\x{300F}\x{3008}\x{3009}\x{300A}\x{300B}]+"#,
-        options: [.caseInsensitive]
-    )
+    static let bareURLPattern =
+        #"https?://[^\s<>"`\x{3002}\x{FF0E}\x{FF0C}\x{3001}\x{FF1F}\x{FF01}\x{FF1A}\x{FF1B}\x{FF08}\x{FF09}\x{3010}\x{3011}\x{300C}\x{300D}\x{300E}\x{300F}\x{3008}\x{3009}\x{300A}\x{300B}]+"#
+    private static let bareURL = try! NSRegularExpression(pattern: bareURLPattern, options: [.caseInsensitive])
     private static let trailingURLPunctuation = CharacterSet(charactersIn: ".,;:!?'\"]")
 
     /// Normalizes a link to an openable browser/mail URL, rejecting local paths (`file://`, relative code paths) so
@@ -479,59 +478,48 @@ enum ChatMarkdown {
     private static func applyBareURLs(
         to attributed: NSMutableAttributedString,
         linkColor: CGColor,
-        font: UIFont,
-        underline: Bool = false,
-        darkSurface: Bool = false
+        font: UIFont
     ) {
         let string = attributed.string
         guard string.contains("://") else { return }
         let full = NSRange(location: 0, length: (string as NSString).length)
         for match in bareURL.matches(in: string, range: full).reversed() {
             var range = match.range
-            guard range.length > 0 else { continue }
-            var candidate = (string as NSString).substring(with: range)
-            // Trim trailing prose punctuation while preserving balanced parentheses (e.g. Wikipedia URLs).
-            while let last = candidate.unicodeScalars.last {
-                if trailingURLPunctuation.contains(last) {
-                    candidate.removeLast()
-                    range.length -= 1
-                } else if last == ")" {
-                    let opens = candidate.filter { $0 == "(" }.count
-                    let closes = candidate.filter { $0 == ")" }.count
-                    if closes > opens {
-                        candidate.removeLast()
-                        range.length -= 1
-                    } else {
-                        break
-                    }
-                } else {
-                    break
-                }
-            }
+            let candidate = withoutProse((string as NSString).substring(with: range))
+            range.length = (candidate as NSString).length
             guard range.length > 0, let url = URL(string: candidate), let valid = openableURL(from: url) else {
                 continue
             }
             attributed.addAttribute(.link, value: valid, range: range)
             attributed.addAttribute(.ctForegroundColor, value: linkColor, range: range)
             attributed.addAttribute(.foregroundColor, value: UIColor(cgColor: linkColor), range: range)
-            if underline {
-                attributed.addAttribute(.gookoUnderline, value: true, range: range)
-            } else {
-                attributed.addAttribute(.font, value: linkFont(font), range: range)
-            }
+            attributed.addAttribute(.font, value: linkFont(font), range: range)
             if let icon = ChatLinkIcon.match(url: valid) {
                 let paragraph =
                     attributed.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
                 let prefix = ChatLinkIcon.attachment(
-                    icon, font: font, url: valid, color: linkColor, paragraphStyle: paragraph, darkSurface: darkSurface)
+                    icon, font: font, url: valid, color: linkColor, paragraphStyle: paragraph)
                 attributed.insert(prefix, at: range.location)
                 addMarkGap(to: attributed, before: range.location)
             }
         }
     }
 
+    /// An address without the sentence's own marks after it; a bracket stays when it was opened in the address (as
+    /// Wikipedia's are).
+    static func withoutProse(_ address: String) -> String {
+        var url = address
+        while let last = url.unicodeScalars.last {
+            let closesNothing =
+                last == ")" && url.filter { $0 == ")" }.count > url.filter { $0 == "(" }.count
+            guard closesNothing || trailingURLPunctuation.contains(last) else { break }
+            url.removeLast()
+        }
+        return url
+    }
+
     /// The font of a link in text of this font: medium, as on the desktop; bold text stays bold.
-    private static func linkFont(_ font: UIFont) -> UIFont {
+    static func linkFont(_ font: UIFont) -> UIFont {
         let traits = font.fontDescriptor.symbolicTraits
         if traits.contains(.traitBold) { return font }
         let medium = UIFont.systemFont(ofSize: font.pointSize, weight: .medium)
@@ -591,7 +579,7 @@ enum ChatMarkdown {
         var color = quoteDepth > 0 ? style.secondaryColor : style.textColor
         var attributes: [NSAttributedString.Key: Any] = [:]
         var text = content
-        var pillPadKern: CGFloat?
+        var isPill = false
 
         // A single newline, which Foundation gives as a space: a line break, as on the desktop (`remarkLineBreaks`).
         // CommonMark joins the lines for text wrapped by hand; in a chat a line ends only where one is meant.
@@ -602,15 +590,8 @@ enum ChatMarkdown {
         }
         if intent.contains(.code) {
             let pillLimit = inTable ? 22 : ChatMetrics.pillMaxCharacters
-            let pill = !content.contains("\n") && content.count <= pillLimit
+            isPill = !content.contains("\n") && content.count <= pillLimit
             font = inTable ? typo.footnoteMono : typo.mono
-            if pill {
-                // Narrow no-break spaces give the pill its side padding (kerned to it below) and keep the padding on
-                // the line of the code beside it. The code itself may wrap, as on the web.
-                text = "\u{202F}\(content)\u{202F}"
-                attributes[.gookoPill] = true
-                pillPadKern = pillPaddingKern(font: font, side: ChatTextLayout.pillInset(for: font).width)
-            }
         }
         // Foundation's GFM autolink greedily absorbs adjacent CJK text after a bare URL (e.g. "https://a.com/x，以及").
         // When the link text itself is a bare URL containing non-ASCII characters, re-parse via `applyBareURLs` so the
@@ -653,11 +634,10 @@ enum ChatMarkdown {
         attributes[.font] = font
         attributes[.ctForegroundColor] = color
         attributes[.foregroundColor] = UIColor(cgColor: color)
-        let result = NSMutableAttributedString(string: text, attributes: attributes)
-        if let pillPadKern, result.length >= 2 {
-            result.addAttribute(.kern, value: pillPadKern, range: NSRange(location: 0, length: 1))
-            result.addAttribute(.kern, value: pillPadKern, range: NSRange(location: result.length - 1, length: 1))
-        }
+        let result =
+            isPill
+            ? pill(text, font: font, attributes: attributes)
+            : NSMutableAttributedString(string: text, attributes: attributes)
         if let linkIconPrefix {
             result.insert(linkIconPrefix, at: 0)
         }
@@ -668,32 +648,27 @@ enum ChatMarkdown {
         return result
     }
 
+    /// Inline code on a pill. Narrow no-break spaces give it its side padding (kerned to it) and keep the padding on the
+    /// line of the code beside it. The code itself may wrap, as on the web.
+    static func pill(
+        _ code: String, font: UIFont, attributes: [NSAttributedString.Key: Any]
+    ) -> NSMutableAttributedString {
+        var attributes = attributes
+        attributes[.font] = font
+        attributes[.gookoPill] = true
+        let out = NSMutableAttributedString(string: "\u{202F}\(code)\u{202F}", attributes: attributes)
+        let kern = pillPaddingKern(font: font, side: ChatTextLayout.pillInset(for: font).width)
+        out.addAttribute(.kern, value: kern, range: NSRange(location: 0, length: 1))
+        out.addAttribute(.kern, value: kern, range: NSRange(location: out.length - 1, length: 1))
+        return out
+    }
+
     /// The kern that narrows a pill's padding space to `side` points: in a monospaced font the space is nearly a whole
     /// cell wide, which left the code floating in its pill.
     private static func pillPaddingKern(font: UIFont, side: CGFloat) -> CGFloat {
         let space = NSAttributedString(string: "\u{202F}", attributes: [.font: font])
         let width = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(space), nil, nil, nil)
         return min(0, side - CGFloat(width))
-    }
-
-    static func plain(_ text: String, style: Style, font: UIFont? = nil) -> NSAttributedString {
-        let resolvedFont = font ?? style.baseFont
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = ChatMetrics.lineSpacing(for: resolvedFont)
-        paragraph.lineBreakMode = .byWordWrapping
-        let attributed = NSMutableAttributedString(
-            string: text,
-            attributes: [
-                .font: resolvedFont,
-                .ctForegroundColor: style.textColor,
-                .foregroundColor: UIColor(cgColor: style.textColor),
-                .paragraphStyle: paragraph,
-            ])
-        // User bubbles sit on an inverted dark fill in both appearances: underline URLs and use bright dark-surface icon tints.
-        applyBareURLs(
-            to: attributed, linkColor: style.textColor, font: resolvedFont, underline: true, darkSurface: true)
-        ChatMention.apply(to: attributed, targets: style.mentions, asWritten: true)
-        return attributed
     }
 
     /// A Markdown image on another server, as a link to tap (its alt text, else its host); nil for anything else.

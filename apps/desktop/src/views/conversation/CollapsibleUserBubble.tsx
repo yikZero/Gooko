@@ -1,11 +1,11 @@
 // Collapsible user message bubble: folds tall pasted logs/prompts past ~10 rendered lines with a soft bubble-matched
-// fade. The fade says there is more; the chevron on it shows while the message is hovered or focused, and the whole
-// faded strip opens it (iOS, with no hover, keeps its visible pill). Zero overhead for short messages.
+// fade. "Show all" stands on it in line with the text, without a box, and the whole faded strip opens it (iOS puts the
+// words in a pill). Zero overhead for short messages.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FoldChevron } from "@/components/ui/Fold";
-import { MentionText } from "../../components/MentionChip.tsx";
+import { TextButton } from "@/components/ui/TextButton";
+import { BubbleText } from "../../components/BubbleText.tsx";
 import { useT } from "../../i18n.ts";
 import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
 import { chatScrollOf, JUMP_HEADER_ROOM } from "./chatScroll.ts";
@@ -72,25 +72,20 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
   };
 
   const toggle = (
-    <button
-      type="button"
+    <TextButton
+      size="md"
       aria-expanded={expanded}
-      aria-label={expanded ? t("tool.showLess") : t("tool.showAll")}
       onClick={handleToggle}
-      {...stylex.props(
-        styles.msgUserToggle,
-        collapsed ? styles.msgUserToggleOver : styles.msgUserToggleUnder,
-        fromAssistant && styles.msgUserToggleFromAssistant,
-      )}
+      xstyle={[styles.msgUserToggle, collapsed ? styles.msgUserToggleOver : styles.msgUserToggleUnder]}
     >
-      <FoldChevron open={expanded} down xstyle={styles.msgUserToggleIcon} />
-    </button>
+      {expanded ? t("tool.showLess") : t("tool.showAll")}
+    </TextButton>
   );
 
   return (
     <div ref={bubbleRef} {...stylex.props(styles.msgUser, fromAssistant && styles.msgUserFromAssistant)}>
       <div ref={textRef} {...stylex.props(styles.msgUserText, collapsed && styles.msgUserTextCollapsed)}>
-        <MentionText text={text} />
+        <BubbleText text={text} />
         {collapsed && <div aria-hidden="true" {...stylex.props(styles.msgUserFade, fromAssistant && styles.msgUserFadeFromAssistant)} />}
         {collapsed && toggle}
       </div>

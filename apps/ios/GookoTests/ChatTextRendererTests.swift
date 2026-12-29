@@ -73,7 +73,7 @@ struct ChatTextRendererTests {
         let style = ChatMarkdown.Style(
             textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
         let long = (1...400).map { "line \($0): a long tool output, scrolled to its end" }.joined(separator: "\n")
-        let longText = ChatTextLayout(ChatMarkdown.plain(long, style: style), maxWidth: 361, palette: palette)
+        let longText = ChatTextLayout(ChatMarkdown.typed(long, style: style), maxWidth: 361, palette: palette)
         let view = ChatScrollTextView(frame: CGRect(x: 0, y: 0, width: 361, height: 300))
         view.configure(longText, sameRow: false, isStreaming: false, visible: nil)
         let text = try #require(view.subviews.compactMap { $0 as? ChatTextView }.first)
@@ -81,7 +81,7 @@ struct ChatTextRendererTests {
         view.contentOffset = CGPoint(x: 0, y: longText.size.height - 300)
         // Reused for another row: a short output, one bitmap.
         let shortText = ChatTextLayout(
-            ChatMarkdown.plain("exit 0\n" + String(repeating: "done ", count: 60), style: style), maxWidth: 361,
+            ChatMarkdown.typed("exit 0\n" + String(repeating: "done ", count: 60), style: style), maxWidth: 361,
             palette: palette)
         view.configure(shortText, sameRow: false, isStreaming: false, visible: nil)
         #expect(!text.isStriped)

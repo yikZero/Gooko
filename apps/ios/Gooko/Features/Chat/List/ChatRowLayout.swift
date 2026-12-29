@@ -755,14 +755,17 @@ enum ChatRowLayoutEngine {
                 let textInk = isFromAssistant ? palette.label : palette.userBubbleText
                 let bubbleFill = isFromAssistant ? ChatPalette.assistantBubbleFill : palette.bubbleTone.fill
                 let bubbleStroke = isFromAssistant ? ChatPalette.assistantBubbleStroke : palette.bubbleTone.stroke
-                let attributed = ChatMarkdown.plain(text, style: style(text: textInk))
+                let inBubble = palette.onBubble(ink: textInk)
+                let attributed = ChatMarkdown.typed(text, style: style(text: textInk))
                 let expanded = isOpen("user:\(rowId)")
                 // Collapsible only when ten lines really cut it (not by character count, which misjudges both ways).
                 let collapsed = ChatTextLayout(
-                    attributed, maxWidth: innerMax, maxLines: ChatMetrics.collapsedUserLines, role: .asWritten)
+                    attributed, maxWidth: innerMax, maxLines: ChatMetrics.collapsedUserLines, palette: inBubble,
+                    role: .asWritten)
                 let long = collapsed.isTruncated
                 let layout =
-                    long && expanded ? ChatTextLayout(attributed, maxWidth: innerMax, role: .asWritten) : collapsed
+                    long && expanded
+                    ? ChatTextLayout(attributed, maxWidth: innerMax, palette: inBubble, role: .asWritten) : collapsed
                 let font = palette.typography.footnoteSemibold
                 let chipHeight = max(26, ceil(font.lineHeight) + 10)
                 let toggleHeight: CGFloat = long ? chipHeight + 10 : 0

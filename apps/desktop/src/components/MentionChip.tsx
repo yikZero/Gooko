@@ -1,13 +1,14 @@
-// `@Name` of a known assistant inside message text: its avatar and name, inline, opening its conversation.
+// `@Name` of a known assistant inside message text: its avatar and name (in a bubble only the name), opening its conversation.
 import * as stylex from "@stylexjs/stylex";
-import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext } from "react";
+import { createContext, type KeyboardEvent, useContext } from "react";
 import { initialsOf } from "@/components/ui/Avatar";
 import { avatarTint } from "@/theme/avatarTint";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../i18n.ts";
-import { findMentionsInSource, type MentionTarget, splitMentions } from "../mentions.ts";
+import type { MentionTarget } from "../mentions.ts";
 import { isGookoId } from "../navigation.ts";
 import { useGookoIdentity } from "./GookoIdentity.tsx";
+import { mediaStyles } from "./media.styles.ts";
 import { assistantAvatarSrc } from "./StatusMark.tsx";
 
 export interface MentionContextValue {
@@ -25,7 +26,8 @@ export function useMentions(): MentionContextValue {
   return useContext(MentionContext);
 }
 
-export function MentionChip({ target, onOpen }: { target: MentionTarget; onOpen?: (conversationId: string) => void }) {
+/** `bare`: `@Name` in the text's own look, for a message bubble (BubbleText.tsx). */
+export function MentionChip({ target, onOpen, bare }: { target: MentionTarget; onOpen?: (conversationId: string) => void; bare?: boolean }) {
   const t = useT();
   const own = useGookoIdentity();
   const src = isGookoId(target.conversationId) ? own.src : assistantAvatarSrc(target);
@@ -39,30 +41,20 @@ export function MentionChip({ target, onOpen }: { target: MentionTarget; onOpen?
   return (
     // A span, not a button: the name stays selectable, and a copy of the message gives `@Name` back.
     <span
-      {...stylex.props(styles.chip, open && styles.chipLink)}
+      {...stylex.props(styles.chip, open && (bare ? mediaStyles.bubbleLink : styles.chipLink))}
       data-mention={target.id}
       {...(open ? { role: "link", tabIndex: 0, title: t("chat.openAssistant", { name: target.name }), onClick: open, onKeyDown } : {})}
     >
-      {src ? (
+      {bare ? null : src ? (
         <img src={src} alt="" {...stylex.props(styles.avatar, styles.picture)} />
       ) : (
         // The avatar's tint for this name; the initial is generated content, so it is never selected or copied.
         <span data-initial={initialsOf(target.name)} aria-hidden="true" {...monogram} style={{ ...monogram.style, ...avatarTint(target.id) }} />
       )}
-      {/* Not shown (the avatar stands for it), but part of the selection and of what is copied. */}
-      <span {...stylex.props(styles.at)}>@</span>
+      {/* Not shown beside the avatar, which stands for it, but part of the selection and of what is copied. */}
+      {bare ? "@" : <span {...stylex.props(styles.at)}>@</span>}
       {target.name}
     </span>
-  );
-}
-
-/** Plain text (a user message) with its mentions as chips; code spans, fenced code and links stay as written. */
-export function MentionText({ text }: { text: string }): ReactNode {
-  const { targets, onOpen } = useMentions();
-  const matches = findMentionsInSource(text, targets);
-  if (matches.length === 0) return text;
-  return splitMentions(text, matches).map((part, i) =>
-    typeof part === "string" ? <Fragment key={i}>{part}</Fragment> : <MentionChip key={i} target={part.target} onOpen={onOpen} />,
   );
 }
 

@@ -1,0 +1,76 @@
+[
+  {
+    "why": "what looks like Markdown stays as it was typed",
+    "text": "1. 好\n3. 不行\n7. 再说\n\n# 标题 **粗** _斜_ `",
+    "parts": [["text", "1. 好\n3. 不行\n7. 再说\n\n# 标题 **粗** _斜_ `"]]
+  },
+  {
+    "why": "patterns, paths, names, tags and entities lose nothing",
+    "text": "\\d+\\.\\d+ C:\\_me\\.git src/**/*.ts 2*3*4 __init__ <Button size=\"sm\"> &lt;b&gt; [1]: x",
+    "parts": [["text", "\\d+\\.\\d+ C:\\_me\\.git src/**/*.ts 2*3*4 __init__ <Button size=\"sm\"> &lt;b&gt; [1]: x"]]
+  },
+  {
+    "why": "pasted code without a fence keeps its indents and empty lines",
+    "text": "def f():\n    if x:\n\n        return 1",
+    "parts": [["text", "def f():\n    if x:\n\n        return 1"]]
+  },
+  {
+    "why": "code on a line, in as many backticks on either side",
+    "text": "跑 `pnpm verify` 和 ``a ` b``，`` ` `` 也行",
+    "parts": [["text", "跑 "], ["code", "pnpm verify"], ["text", " 和 "], ["code", "a ` b"], ["text", "，"], ["code", "`"], ["text", " 也行"]]
+  },
+  {
+    "why": "backticks that are escaped, unclosed or closed on another line are text",
+    "text": "\\`a\\` it`s\nb ``c`",
+    "parts": [["text", "\\`a\\` it`s\nb ``c`"]]
+  },
+  {
+    "why": "a fenced block, without the empty lines around it",
+    "text": "看：\n\n```ts\nif (a) {\n  b();\n}\n```\n\n  然后",
+    "parts": [["text", "看："], ["block", "if (a) {\n  b();\n}"], ["text", "  然后"]]
+  },
+  {
+    "why": "a block holds a shorter fence, an address and backticks as they are",
+    "text": "````\n```\n`x` https://example.com\n```\n````",
+    "parts": [["block", "```\n`x` https://example.com\n```"]]
+  },
+  {
+    "why": "a fence that is open, empty or after a list mark is text",
+    "text": "```\n```\n- ```sh\nls\n```\nls",
+    "parts": [["text", "```\n```\n- ```sh\nls\n```\nls"]]
+  },
+  {
+    "why": "an address ends before the sentence's own marks",
+    "text": "见 https://example.com/a_(b)?c=1#d，或 (https://example.com/x). https://example.com/__a__!",
+    "parts": [
+      ["text", "见 "],
+      ["link", "https://example.com/a_(b)?c=1#d", "https://example.com/a_(b)?c=1#d"],
+      ["text", "，或 ("],
+      ["link", "https://example.com/x", "https://example.com/x"],
+      ["text", "). "],
+      ["link", "https://example.com/__a__", "https://example.com/__a__"],
+      ["text", "!"]
+    ]
+  },
+  {
+    "why": "a link with words opens its address; one to a file or a picture stays as typed",
+    "text": "[设计稿](https://example.com/a_(b)) [b](./b.md) ![图](./a.png) [x](javascript:alert(1))",
+    "parts": [["link", "设计稿", "https://example.com/a_(b)"], ["text", " [b](./b.md) ![图](./a.png) [x](javascript:alert(1))"]]
+  },
+  {
+    "why": "the address of a picture on the web is a link, and its marks stay",
+    "text": "![图](https://example.com/a.png) <https://example.com>",
+    "parts": [
+      ["text", "![图]("],
+      ["link", "https://example.com/a.png", "https://example.com/a.png"],
+      ["text", ") <"],
+      ["link", "https://example.com", "https://example.com"],
+      ["text", ">"]
+    ]
+  },
+  {
+    "why": "an address in code is code",
+    "text": "`curl https://example.com`",
+    "parts": [["code", "curl https://example.com"]]
+  }
+]
