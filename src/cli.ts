@@ -37,9 +37,9 @@ import { vaultCommand } from "./vault/cli.ts";
 
 const home = gookoHome();
 const [command, ...rest] = process.argv.slice(2);
-// These never open the live database through Store. Before one does, a new home gets the setting the server would give it
-// (src/settings.ts `pinListenOnNetwork`).
-const opensStore = !["update", "auth", "vault", "files", "service", "listen", undefined].includes(command);
+// Only these open the live database, not a mistyped command or a question for help. Before one does, a new home gets the
+// setting the server would give it (src/settings.ts `pinListenOnNetwork`).
+const opensStore = ["pair", "doctor", "members", "devices", "push", "github-app", "revoke"].includes(command ?? "");
 if (opensStore) {
   prepareHome(home);
   pinListenOnNetwork(home);
@@ -66,7 +66,7 @@ if (command === "update") {
   process.exitCode = listenCommand(home, rest, serviceEnv());
 } else if (!store) {
   usage();
-  process.exitCode = 1;
+  if (["help", "--help", "-h"].includes(command ?? "")) process.exitCode = 0;
 } else if (command === "pair") {
   const { values } = parseArgs({ args: rest, options: { user: { type: "string" }, url: { type: "string" } } });
   const env = serviceEnv();
