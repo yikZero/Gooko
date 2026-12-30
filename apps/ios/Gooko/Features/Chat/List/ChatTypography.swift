@@ -25,7 +25,7 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     let footnoteMedium: UIFont
     let footnoteItalic: UIFont
     let footnoteSemibold: UIFont
-    /// Inline code inside tables (`.footnote` monospaced, 13pt).
+    /// Inline code in tables and in text smaller than a message (`.footnote` monospaced, 13pt).
     let footnoteMono: UIFont
     /// Compact metadata, tool card headings, code headers (`.caption1`, 12pt).
     let caption: UIFont
@@ -40,6 +40,7 @@ struct ChatTypography: @unchecked Sendable, Equatable {
             traits.preferredContentSizeCategory == .unspecified ? .large : traits.preferredContentSizeCategory
         let title2Metrics = UIFontMetrics(forTextStyle: .title2)
         let title3Metrics = UIFontMetrics(forTextStyle: .title3)
+        let headlineMetrics = UIFontMetrics(forTextStyle: .headline)
         let bodyMetrics = UIFontMetrics(forTextStyle: .body)
         let subheadlineMetrics = UIFontMetrics(forTextStyle: .subheadline)
         let footnoteMetrics = UIFontMetrics(forTextStyle: .footnote)
@@ -56,7 +57,8 @@ struct ChatTypography: @unchecked Sendable, Equatable {
             heading1: scaled(.systemFont(ofSize: 22, weight: .semibold), metrics: title2Metrics, maxPointSize: 32),
             heading2: scaled(.systemFont(ofSize: 20, weight: .semibold), metrics: title3Metrics, maxPointSize: 30),
             body: scaled(.systemFont(ofSize: 17), metrics: bodyMetrics, maxPointSize: 28),
-            bodySemibold: scaled(.systemFont(ofSize: 17, weight: .semibold), metrics: bodyMetrics, maxPointSize: 28),
+            bodySemibold: scaled(
+                .systemFont(ofSize: 17, weight: .semibold), metrics: headlineMetrics, maxPointSize: 28),
             secondary: scaled(.systemFont(ofSize: 15), metrics: subheadlineMetrics, maxPointSize: 24),
             secondaryMedium: scaled(
                 .systemFont(ofSize: 15, weight: .medium), metrics: subheadlineMetrics, maxPointSize: 24),

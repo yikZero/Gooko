@@ -413,10 +413,16 @@ enum ChatMarkdown {
         return style
     }
 
+    /// Smaller than a message.
+    private static func isCompact(_ base: UIFont, _ typography: ChatTypography) -> Bool {
+        base.pointSize < typography.body.pointSize - 0.5
+    }
+
     private static func headingFont(_ level: Int, base: UIFont, typography: ChatTypography) -> UIFont {
-        // Inside secondary/footnote markdown (e.g. expanded notice bodies), step headings down to stay proportional.
-        if base.pointSize < typography.body.pointSize - 0.5 {
-            return level <= 2 ? typography.secondarySemibold : typography.footnoteSemibold
+        // In smaller text (between the steps of a turn, an opened notice) headings step down, never below that text.
+        if isCompact(base, typography) {
+            let small = level > 2 && base.pointSize < typography.secondary.pointSize - 0.5
+            return small ? typography.footnoteSemibold : typography.secondarySemibold
         }
         switch min(max(level, 1), 6) {
         case 1: return typography.heading1
@@ -591,7 +597,7 @@ enum ChatMarkdown {
         if intent.contains(.code) {
             let pillLimit = inTable ? 22 : ChatMetrics.pillMaxCharacters
             isPill = !content.contains("\n") && content.count <= pillLimit
-            font = inTable ? typo.footnoteMono : typo.mono
+            font = inTable || isCompact(base, typo) ? typo.footnoteMono : typo.mono
         }
         // Foundation's GFM autolink greedily absorbs adjacent CJK text after a bare URL (e.g. "https://a.com/x，以及").
         // When the link text itself is a bare URL containing non-ASCII characters, re-parse via `applyBareURLs` so the
