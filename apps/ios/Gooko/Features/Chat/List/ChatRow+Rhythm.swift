@@ -107,9 +107,11 @@ extension ChatRow {
             if case .user = current { return 28 }
             return 6
         }
+        // A reply ends here, whatever follows: one that a background job set off ran into it, a paragraph's room away.
+        if case .assistant = previous { return 28 }
         if currIsLine { return 20 }
         switch (previous, current) {
-        case (.assistant, .user), (.runResultCards, .user): return 28
+        case (.runResultCards, .user): return 28
         case (.runResultCards, _), (_, .runResultCards): return 20
         case (.user, .assistant): return 18
         case (.user, .user): return 10

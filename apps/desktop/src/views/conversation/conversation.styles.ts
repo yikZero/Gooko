@@ -371,6 +371,10 @@ export const conversationStyles = stylex.create({
     fontSize: fontSize.small,
     // As high as the buttons beside it.
     lineHeight: controlHeight.sm,
+    // The footer hangs over the edge by the room in its buttons, so that their icons are in line with the text: the time
+    // has none, and is in line by itself where it is the first or the last there.
+    marginLeft: { default: 0, ":first-child": 4 },
+    marginRight: { default: 0, ":last-child": 4 },
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
     userSelect: "none",
