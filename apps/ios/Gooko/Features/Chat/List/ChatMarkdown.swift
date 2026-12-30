@@ -37,7 +37,9 @@ enum ChatMetrics {
         let usual = (font.pointSize * 1.4).rounded()
         guard digits > 1 else { return usual }
         let marker = NSAttributedString(string: String(repeating: "8", count: digits) + ".", attributes: [.font: font])
-        return max(usual, (listMarkerInset + marker.size().width + font.pointSize * 0.3).rounded(.up))
+        // Core Text: this runs on the layout queue.
+        let width = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(marker), nil, nil, nil)
+        return max(usual, (listMarkerInset + CGFloat(width) + font.pointSize * 0.3).rounded(.up))
     }
     static func headingSpacing(for font: UIFont) -> CGFloat { (font.pointSize * 1.25).rounded() }
 
