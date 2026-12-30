@@ -31,6 +31,9 @@ final class ChatThinkingMarkView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         // Drawn for a box of 16; larger beside larger words.
         let scale = bounds.width / 16
         let originX = (bounds.width - Self.gridSide * scale) / 2

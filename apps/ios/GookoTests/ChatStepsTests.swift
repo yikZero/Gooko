@@ -117,6 +117,16 @@ struct ChatStepsTests {
         #expect(!model.steps.contains { if case .tool(let tool) = $0 { tool.isRunning } else { true } })
     }
 
+    @Test("A lookup opened while it ran is over in its sheet too, though its line is gone")
+    func lookupEnds() throws {
+        let model = try opened(turn([call("look", reads: "tools", running: true, minor: true)], streaming: true))
+        model.follow(
+            turn([call("look", reads: "tools", output: "two", minor: true), call("b", reads: "b.swift")]),
+            names: StepNames())
+        guard case .tool(let look) = model.steps[0] else { return #expect(Bool(false), "a call") }
+        #expect(words(model) == ["tools"] && !look.isRunning && look.output == "two")
+    }
+
     @Test("Steps that are no longer in the list stay in the open sheet")
     func rowGone() throws {
         let rows = turn([call("a", reads: "a.swift")])

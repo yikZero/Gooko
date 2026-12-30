@@ -592,6 +592,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 && prepared.key.expanded == key.expanded
                 && prepared.key.imageVersion == key.imageVersion && prepared.key.mentions == key.mentions
                 && prepared.key.language == key.language
+                && prepared.key.contentSizeCategory == key.contentSizeCategory
             // The live turn's stored row also changes as the draft's steps join its timeline.
             guard row.id == "live-draft" || row.isLiveWorking, sameInputs else { return (false, false) }
         }

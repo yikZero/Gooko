@@ -75,7 +75,11 @@ final class ChatStepsModel: Identifiable {
             for (index, segment) in segments.enumerated() {
                 guard case .process(_, let steps) = segment, holds(ref, steps) else { continue }
                 let isAtWork = streaming && index == segments.count - 1
-                for line in ChatProcessRow.rows(steps, streaming: isAtWork, names: names) {
+                // A lookup that was tapped while it ran is in no line once it worked.
+                let lines = [false, true].lazy.flatMap {
+                    ChatProcessRow.rows(steps, streaming: isAtWork, names: names, lookups: $0)
+                }
+                for line in lines {
                     switch line {
                     case .narration: continue
                     case .thinking(let id, let text):
