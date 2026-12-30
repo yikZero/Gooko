@@ -58,7 +58,7 @@ struct PairingCodeField: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Text(digit)
             .font(GookoFont.code)
-            .foregroundStyle(locked ? .secondary : .primary)
+            .foregroundStyle(locked ? Color.muted : .primary)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .frame(maxWidth: .infinity)

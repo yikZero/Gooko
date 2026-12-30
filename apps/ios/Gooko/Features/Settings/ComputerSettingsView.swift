@@ -136,7 +136,7 @@ private struct CandidateURLsView: View {
                 Section {
                     Text(TLSFingerprint.shortDisplay(pairing.fp))
                         .font(GookoFont.bodyMono)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .textSelection(.enabled)
                 } header: {
                     gookoSectionHeader(L10n.t("settings.fingerprint"))
@@ -160,7 +160,7 @@ private struct DiagnosticsLogView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Text(entry.timestamp.formatted(date: .omitted, time: .standard))
                             .font(GookoFont.metaDigits)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .fixedSize()
                         Text(entry.message)
                             .font(GookoFont.secondary)

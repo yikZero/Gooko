@@ -74,7 +74,7 @@ struct RecentThumbnail: View {
                         .allowsHitTesting(false)
                 } else {
                     Image(icon: .images)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .allowsHitTesting(false)
                 }
             }

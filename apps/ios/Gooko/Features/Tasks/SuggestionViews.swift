@@ -116,7 +116,7 @@ struct SuggestionDetailSheet: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(suggestion.title).font(GookoFont.bodySemibold)
                         if let filed = appState.filedUnder(project: suggestion.project, list: suggestion.list) {
-                            Text(filed).font(GookoFont.secondary).foregroundStyle(.secondary)
+                            Text(filed).font(GookoFont.secondary).foregroundStyle(.muted)
                         }
                     }
                     // Why now leads, under the title, with no heading of its own.
@@ -136,7 +136,7 @@ struct SuggestionDetailSheet: View {
                                     Text(suggestion.sourceLabel ?? link).font(GookoFont.secondary)
                                         .multilineTextAlignment(.leading)
                                     Image(icon: .arrowUpRight).font(GookoFont.badgeSemibold).foregroundStyle(
-                                        .secondary
+                                        .muted
                                     )
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -33,7 +33,7 @@ struct DataExportView: View {
                     note(reason)
                 }
             } footer: {
-                Text("\(L10n.t("export.hint"))\n\n\(L10n.t("export.keepOpen"))").font(GookoFont.meta)
+                HintText("\(L10n.t("export.hint"))\n\n\(L10n.t("export.keepOpen"))")
             }
         }
         .navigationTitle(L10n.t("export.title"))
@@ -48,7 +48,7 @@ struct DataExportView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(GookoFont.body).foregroundStyle(.secondary)
+        Text(text).font(GookoFont.body).foregroundStyle(.muted)
     }
 
     /// What the server offers. An offer already here stays when the connection drops: the download says if it cannot.

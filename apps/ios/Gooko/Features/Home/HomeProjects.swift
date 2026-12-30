@@ -75,7 +75,7 @@ struct HomeProjectRow: View {
             } else if !item.tasks.isEmpty {
                 Text(item.tasks.count, format: .number)
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             }
         }
         .contentShape(Rectangle())

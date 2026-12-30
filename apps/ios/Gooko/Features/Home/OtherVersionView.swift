@@ -19,11 +19,11 @@ struct OtherVersionView: View {
                 L10n.t(isAppOlder ? "compat.appOlder" : "compat.serverOlder"),
                 icon: .arrowRotateRightLeft)
         } description: {
-            Text(detail)
+            Text(detail).foregroundStyle(.muted)
         } actions: {
             Button(L10n.t("settings.repair.confirmAction")) { showDisconnect = true }
                 .font(GookoFont.secondaryMedium)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .frame(minHeight: 44)
                 .confirmationDialog(
                     L10n.t("settings.repair.confirmTitle"), isPresented: $showDisconnect, titleVisibility: .visible

@@ -78,7 +78,7 @@ extension ChatRowLayoutEngine.Builder {
             let font = palette.typography.footnote
             let textMax = max(60, maxW - 36)
             let layout = ChatTextLayout(
-                ChatMarkdown.label(label, font: font, color: palette.secondaryLabel), maxWidth: textMax)
+                ChatMarkdown.label(label, font: font, color: palette.muted), maxWidth: textMax)
             let pillW = min(maxW, ceil(layout.size.width) + 34)
             let pillH = max(30, ceil(layout.size.height) + 12)
             let pillX = alignTrailing ? contentRight - pillW : contentLeft
@@ -92,7 +92,7 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 .symbol(
                     CGRect(x: pill.minX + 10, y: iconY, width: 13, height: 13), name: .questionmarkCircle, size: 12,
-                    weight: .regular, color: .secondaryLabel))
+                    weight: .regular, color: Palette.muted))
             nodes.append(
                 .text(CGRect(x: pill.minX + 27, y: textY, width: layout.size.width, height: layout.size.height), layout)
             )
@@ -112,7 +112,7 @@ extension ChatRowLayoutEngine.Builder {
         if answers.count > 1 {
             let heading = L10n.t("decision.confirmedCount", answers.count)
             headerLayout = ChatTextLayout(
-                ChatMarkdown.label(heading, font: palette.typography.caption, color: palette.secondaryLabel),
+                ChatMarkdown.label(heading, font: palette.typography.caption, color: palette.muted),
                 maxWidth: max(60, innerMax - 18))
         }
 
@@ -130,14 +130,14 @@ extension ChatRowLayoutEngine.Builder {
         for (idx, answer) in answers.enumerated() {
             let topicText = answer.header ?? answer.question
             let valFont = answer.isSkipped ? skippedFont : valueFont
-            let valColor = answer.isSkipped ? palette.secondaryLabel : palette.label
+            let valColor = answer.isSkipped ? palette.muted : palette.label
             let singleLineCandidate = !topicText.contains("\n") && !answer.answer.contains("\n")
             let topicW = singleLineCandidate ? Self.measureWidth(topicText, font: topicFont) : innerMax + 1
             let valW = singleLineCandidate ? Self.measureWidth(answer.answer, font: valFont) : innerMax + 1
             let colGap: CGFloat = 14
             if singleLineCandidate && topicW + colGap + valW <= innerMax {
                 let topic = ChatTextLayout(
-                    ChatMarkdown.label(topicText, font: topicFont, color: palette.secondaryLabel),
+                    ChatMarkdown.label(topicText, font: topicFont, color: palette.muted),
                     maxWidth: ceil(topicW) + 2)
                 let value = ChatTextLayout(
                     ChatMarkdown.label(answer.answer, font: valFont, color: valColor), maxWidth: ceil(valW) + 2)
@@ -154,7 +154,7 @@ extension ChatRowLayoutEngine.Builder {
                 contentHeight += (idx > 0 ? 6 : 0) + h
             } else {
                 let topic = ChatTextLayout(
-                    ChatMarkdown.label(topicText, font: topicFont, color: palette.secondaryLabel), maxWidth: innerMax)
+                    ChatMarkdown.label(topicText, font: topicFont, color: palette.muted), maxWidth: innerMax)
                 let value = ChatTextLayout(
                     ChatMarkdown.label(answer.answer, font: valFont, color: valColor), maxWidth: innerMax)
                 let h = topic.size.height + 2 + value.size.height
@@ -180,7 +180,7 @@ extension ChatRowLayoutEngine.Builder {
                     CGRect(
                         x: card.minX + padH, y: cy + max(0, (palette.typography.caption.lineHeight - 12) / 2),
                         width: 12, height: 12), name: .questionmarkCircle, size: 11, weight: .regular,
-                    color: .secondaryLabel))
+                    color: Palette.muted))
             nodes.append(
                 .text(
                     CGRect(

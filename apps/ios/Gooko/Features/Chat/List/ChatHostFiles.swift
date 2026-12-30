@@ -296,7 +296,7 @@ final class HostFileLoadingController: UIViewController {
         header.spacing = 8
         header.alignment = .center
         status.font = .preferredFont(forTextStyle: .footnote)
-        status.textColor = .secondaryLabel
+        status.textColor = Palette.muted
         status.numberOfLines = 2
         status.text = L10n.t("chat.file.downloading")
         button.configuration?.title = L10n.t("common.cancel")

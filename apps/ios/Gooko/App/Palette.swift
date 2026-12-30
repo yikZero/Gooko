@@ -18,6 +18,12 @@ enum Palette {
     static let dotNew = shared(light: 0x71717A, dark: 0xA1A1AA)
     /// The dot of work that has stopped on the person.
     static let dotWait = shared(light: 0xCF7105, dark: 0xF0A93B, strongLight: 0x946300, strongDark: 0xE6B04A)
+    /// Words that are read second, and their icons, on a page, a card or a block of gray. On glass they are the system's
+    /// `.secondary`, which takes its light from what is behind. While Increase Contrast is on the system's is the darker.
+    static let muted = UIColor { traits in
+        if traits.accessibilityContrast == .high { return .secondaryLabel }
+        return traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.56)
+    }
 
     /// `strong`: while Increase Contrast is on, for a color that is only seen, never read.
     private static func shared(

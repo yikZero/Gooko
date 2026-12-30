@@ -55,7 +55,7 @@ struct LoadRetryRow: View {
     var body: some View {
         Button(action: onRetry) {
             HStack(spacing: 8) {
-                Text(L10n.t("common.loadFailed")).foregroundStyle(.secondary)
+                Text(L10n.t("common.loadFailed")).foregroundStyle(.muted)
                 Text(L10n.t("common.retry"))
             }
             .font(GookoFont.body)
@@ -73,9 +73,24 @@ struct LoadingRow: View {
             ProgressView().controlSize(.small)
             Text(L10n.t("common.loading"))
                 .font(GookoFont.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
         }
         .frame(minHeight: 24)
+    }
+}
+
+/// Under a group: what its rows leave out.
+struct HintText: View {
+    let text: Text
+
+    init(_ words: String) { text = Text(words) }
+    /// With an icon among the words.
+    init(_ text: Text) { self.text = text }
+
+    var body: some View {
+        text
+            .font(GookoFont.metaDigits)
+            .foregroundStyle(.muted)
     }
 }
 
@@ -105,5 +120,16 @@ struct ProblemText: View {
         Text(text)
             .font(GookoFont.meta)
             .foregroundStyle(Color.primary)
+    }
+}
+
+/// In place of a list with nothing in it.
+extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>, Description == Text?, Actions == EmptyView {
+    init(_ title: String, icon: AppIcon, description: Text? = nil) {
+        self.init {
+            Label(title, icon: icon)
+        } description: {
+            description?.foregroundStyle(.muted)
+        }
     }
 }

@@ -72,7 +72,7 @@ extension ChatRowLayoutEngine.Builder {
                 return origin.y + compact.height
             case .task, .assistant, .new, .unknown:
                 let text = ChatMarkdown.label(
-                    alt.isEmpty ? source : alt, font: palette.typography.footnote, color: palette.secondaryLabel)
+                    alt.isEmpty ? source : alt, font: palette.typography.footnote, color: palette.muted)
                 let label = ChatTextLayout(text, maxWidth: width)
                 target.append(.text(CGRect(x: origin.x, y: origin.y, width: width, height: label.size.height), label))
                 return origin.y + label.size.height
@@ -95,7 +95,7 @@ extension ChatRowLayoutEngine.Builder {
                 ChatMarkdown.remoteImageLink(
                     alt: alt, source: source, font: palette.typography.footnote, linkColor: palette.link)
                 ?? ChatMarkdown.label(
-                    alt.isEmpty ? source : alt, font: palette.typography.footnote, color: palette.secondaryLabel)
+                    alt.isEmpty ? source : alt, font: palette.typography.footnote, color: palette.muted)
             let label = ChatTextLayout(text, maxWidth: width)
             target.append(.text(CGRect(x: origin.x, y: origin.y, width: width, height: label.size.height), label))
             return origin.y + label.size.height

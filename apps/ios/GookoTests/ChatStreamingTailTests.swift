@@ -41,7 +41,7 @@ struct ChatStreamingTailTests {
     private var style: ChatMarkdown.Style {
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
         var style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
+            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link, palette: palette)
         style.streaming = true
         return style
     }

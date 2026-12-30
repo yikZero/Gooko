@@ -8,7 +8,7 @@ struct ChatTextLayoutTests {
     private var style: ChatMarkdown.Style {
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
         return ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
+            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link, palette: palette)
     }
 
     private func text(_ block: ChatMarkdownBlock?) -> NSAttributedString? {
@@ -173,7 +173,7 @@ struct ChatTextLayoutTests {
         let palette = ChatPalette.resolve(traits)
         let font = palette.typography.body
         let style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link,
+            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link,
             palette: palette, baseFont: font)
         for list in [
             "2. two\n3. three\n\n   more", "9. nine\n10. ten\n\n    more", "99. a\n100. b\n\n     more",
@@ -475,13 +475,22 @@ struct ChatTextLayoutTests {
         #expect(table.linkHit(at: ptInTable)?.url.absoluteString == "https://example.com/pr/12")
     }
 
+    @Test("A chat that is open is drawn again when Increase Contrast is turned on")
+    func increaseContrastIsAnotherPalette() {
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let normal = ChatPalette.resolve(light)
+        let high = ChatPalette.resolve(light.modifyingTraits { $0.accessibilityContrast = .high })
+        #expect(normal != high)
+        #expect(normal.muted != high.muted)
+    }
+
     @MainActor
     @Test("Tiny labels already rendering on the background queue still receive their bitmap when attached to a view")
     func tinyLabelInFlightRenderDoesNotDropBitmap() async throws {
         let dark = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .dark))
         let attributed = NSAttributedString(
             string: "已思考 · 2 个工具",
-            attributes: [.font: ChatMetrics.footnoteMedium, .ctForegroundColor: dark.secondaryLabel]
+            attributes: [.font: ChatMetrics.footnoteMedium, .ctForegroundColor: dark.muted]
         )
         let layout = ChatTextLayout(singleLine: attributed, maxWidth: 200)
         // Queue a background prefetch first so `renderNow` sees it as `inFlight` and returns nil.

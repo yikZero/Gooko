@@ -14,7 +14,7 @@ struct ChatQuoteBar: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(L10n.t("composer.replyingToA11y", quote.line))
-            IconButton(icon: .crossLarge, label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
+            IconButton(icon: .crossLarge, label: L10n.t("composer.removeQuoteA11y"), onGlass: true, action: onRemove)
                 .padding(.vertical, -6)
         }
         .foregroundStyle(.secondary)

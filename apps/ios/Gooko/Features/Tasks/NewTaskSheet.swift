@@ -102,7 +102,7 @@ struct NewTaskSheet: View {
                     if appState.connectionStatus != .connected {
                         Label(L10n.t("tasks.offlineDraftHint"), icon: .wifiOff)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .padding(.horizontal, PageMetrics.sheetMargin)
                     }
 
@@ -152,7 +152,7 @@ struct NewTaskSheet: View {
                 active ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
                 in: Capsule()
             )
-            .foregroundStyle(active ? .primary : .secondary)
+            .foregroundStyle(active ? Color.primary : .muted)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
     }

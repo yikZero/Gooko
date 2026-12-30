@@ -1247,7 +1247,7 @@ struct ChatListTests {
     func streamingStripedLongTextKeepsRenderedContent() throws {
         let style = ChatMarkdown.Style(
             textColor: palette.label,
-            secondaryColor: palette.secondaryLabel,
+            secondaryColor: palette.muted,
             linkColor: palette.link,
             palette: palette
         )

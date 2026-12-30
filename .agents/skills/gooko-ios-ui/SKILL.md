@@ -74,7 +74,7 @@ read it first. This is how to write them.
   `@State`), not on the page: iOS 26 opens it beside the view it is on.
 - An alert or dialog about one value takes `item:` (Xcode 27, works on iOS 26), not a `Binding(get:set:)` over an
   optional. A `@State` set in `init` has no default as well.
-- Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
+- Section headers go through `gookoSectionHeader(_:)` (a color, as `.muted` is, avoids `List(.plain)`
   double-dimming).
 - Alignment axis: section headings, home avatars, rows, messages and the composer start and end `PageMetrics.margin` (20pt) from the
   screen's edges, the bar's own buttons where the system puts them:
@@ -90,9 +90,9 @@ read it first. This is how to write them.
 ## Contrast, Motion, and Copy
 
 - Never put readable `Text(...)` in `.foregroundStyle(.tertiary)` (`scripts/guard.mjs` rejects it; dark-mode OLED
-  contrast fails WCAG). Use `.secondary` for timestamps, subtitles, metadata, and empty states; reserve `.tertiary` /
+  contrast fails WCAG). Use `.muted` for timestamps, subtitles, metadata, and empty states (`.secondary` only on glass); reserve `.tertiary` /
   `.tertiaryLabel` for decorative chevrons, arrows, and input placeholders.
-- Neutral by default: `.primary`, `.secondary` and the app's ink accent, for buttons, selections and error lines too. Which
+- Neutral by default: `.primary`, `.muted` and the app's ink accent, for buttons, selections and error lines too. Which
   color is allowed for what is the table in `docs/design-system.md` §3, with the desktop's values in `Palette`
   (`apps/ios/Gooko/App/Palette.swift`, generated: `pnpm gen`). Never `.blue`, `.orange`, `.green`, `.red`,
   `.accentColor` or `UIColor.link` by hand. The button that confirms or closes a sheet is `ConfirmButton`.

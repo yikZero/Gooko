@@ -167,13 +167,12 @@ struct NotificationSettingsView: View {
                 let push = settings.push, push.enabled
             {
                 if pm.isActiveOnHost {
-                    Text(
-                        "\(Image(icon: .lockFill)) \(L10n.t(push.alwaysPushToPhone ? "push.footerAlways" : "push.footerSmart"))"
-                    )
-                    .font(GookoFont.meta)
+                    HintText(
+                        Text(
+                            "\(Image(icon: .lockFill)) \(L10n.t(push.alwaysPushToPhone ? "push.footerAlways" : "push.footerSmart"))"
+                        ))
                 } else {
-                    Text(L10n.t("push.statusSyncing"))
-                        .font(GookoFont.meta)
+                    HintText(L10n.t("push.statusSyncing"))
                 }
             }
         }
@@ -184,7 +183,7 @@ struct NotificationSettingsView: View {
             RowIcon(icon: icon)
             Text(text)
                 .font(GookoFont.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
         }
         .frame(minHeight: 24)
     }
@@ -204,6 +203,7 @@ struct NotificationSettingsView: View {
                 } label: {
                     RowText(title: L10n.t("notify.quietStart"))
                 }
+                .tint(.muted)
                 .disabled(!canInteract)
 
                 Picker(selection: control({ $0.quietEnd }, { .quietEnd($0) })) {
@@ -213,6 +213,7 @@ struct NotificationSettingsView: View {
                 } label: {
                     RowText(title: L10n.t("notify.quietEnd"))
                 }
+                .tint(.muted)
                 .disabled(!canInteract)
             }
         }
@@ -225,8 +226,7 @@ struct NotificationSettingsView: View {
             }
             .disabled(!canInteract)
         } footer: {
-            Text(L10n.t("notify.timeSensitiveFooter"))
-                .font(GookoFont.meta)
+            HintText(L10n.t("notify.timeSensitiveFooter"))
         }
     }
 

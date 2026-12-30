@@ -113,7 +113,7 @@ struct HomeSearchResults: View {
                     NavigationLink(value: HomeRoute.search(HomeSearch(query: query, kind: group.kind))) {
                         Text(L10n.t("common.showAll"))
                             .font(GookoFont.secondary)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                     }
                     .gookoListRow()
                 }
@@ -207,7 +207,7 @@ enum SearchHitState {
 
     var color: Color {
         switch self {
-        case .done: .secondary
+        case .done: .muted
         case .pr(let tone): tone.color
         }
     }
@@ -238,14 +238,14 @@ struct SearchHitRow: View {
                 Spacer(minLength: 4)
                 RelativeTimeText(millis: at)
                     .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .fixedSize()
             }
             HStack(spacing: 8) {
                 if let line, !line.isEmpty {
                     Text(line)
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -262,7 +262,7 @@ struct SearchHitRow: View {
                     } label: {
                         Image(icon: .arrowUpRight)
                             .font(GookoFont.metaMedium)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .frame(width: 44, height: 44, alignment: .trailing)
                             .contentShape(Rectangle())
                     }

@@ -91,7 +91,7 @@ struct HomeShellView: View {
                                     .controlSize(.mini)
                                 Text(status)
                                     .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.muted)
                                     .lineLimit(1)
                             }
                             .frame(minHeight: 44)
@@ -156,7 +156,7 @@ struct HomeShellView: View {
                 } label: {
                     Text(L10n.plural("home.moreAssistants", count: split.overflow.count))
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                 }
                 .gookoListRow()
             }
@@ -199,7 +199,7 @@ struct HomeShellView: View {
                 .foregroundStyle(AlertTone.unpaired.ink)
             Text(L10n.t("home.terminalBanner"))
                 .font(GookoFont.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
             PillButton(title: L10n.t("home.repairAction"), look: .ink, action: onOpenSettings)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -275,13 +275,13 @@ struct AssistantRow: View {
                     if conversation.preview != nil, !dynamicTypeSize.isAccessibilitySize {
                         RelativeTimeText(millis: conversation.updatedAt)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .fixedSize()
                     }
                 }
                 preview
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             }
             .lineLimit(1)
             Spacer(minLength: 0)

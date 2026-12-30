@@ -16,7 +16,7 @@ struct ChatJobsPill: View {
                 showJobs = true
             } label: {
                 HStack(spacing: 7) {
-                    if running > 0 { RunningSpinner() }
+                    if running > 0 { RunningSpinner(onGlass: true) }
                     Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)
@@ -145,7 +145,7 @@ private struct ChatJobStatus: View {
         TimelineView(.periodic(from: .now, by: job.isRunning ? 1 : 3600)) { context in
             Text(job.status(now: context.date))
                 .font(font)
-                .foregroundStyle(job.failed ? .primary : .secondary)
+                .foregroundStyle(job.failed ? Color.primary : .muted)
         }
     }
 }
@@ -158,7 +158,7 @@ private struct ChatJobRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(job.description)
                     .font(GookoFont.body)
-                    .foregroundStyle(job.isRunning ? .primary : .secondary)
+                    .foregroundStyle(job.isRunning ? Color.primary : .muted)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 ChatJobStatus(job: job).layoutPriority(1)
@@ -166,7 +166,7 @@ private struct ChatJobRow: View {
             if job.isRunning, let line = job.lastLine {
                 Text(line)
                     .font(GookoFont.metaMono)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .lineLimit(1)
             }
         }
@@ -196,7 +196,7 @@ private struct ChatJobDetail: View {
                 if let tail = job.tail {
                     ChatStepCode(code: tail, font: GookoFont.metaMono).sheetBlockRow()
                 } else {
-                    Text(L10n.t("jobs.noOutput")).font(GookoFont.body).foregroundStyle(.secondary)
+                    Text(L10n.t("jobs.noOutput")).font(GookoFont.body).foregroundStyle(.muted)
                 }
             } header: {
                 gookoSectionHeader(L10n.t("jobs.output"))

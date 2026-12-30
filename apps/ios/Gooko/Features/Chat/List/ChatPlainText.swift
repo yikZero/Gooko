@@ -103,7 +103,7 @@ enum ChatPlainText {
     static func render(_ markdown: String) -> String {
         let palette = ChatPalette.resolve(.current)
         let style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
+            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link, palette: palette)
         var parts: [Part] = []
         for (index, block) in ChatMarkdown.blocks(markdown, style: style).enumerated() {
             switch block {

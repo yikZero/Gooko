@@ -61,7 +61,7 @@ private struct ConversationPeekPreview: View {
                 if let branch = conversation.branch, !branch.isEmpty {
                     Text(branch)
                         .font(GookoFont.badgeMono)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .lineLimit(1)
                 }
             }
@@ -74,7 +74,7 @@ private struct ConversationPeekPreview: View {
                         ? (conversation.preview ?? "") : L10n.t("chat.startConversation")
                 )
                 .font(GookoFont.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -148,12 +148,12 @@ private struct ConversationPeekPreview: View {
         case .notice(_, let title, let preview, _, _, _):
             Text(L10n.t("home.context.notice", title, preview))
                 .font(GookoFont.badge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(2)
         case .trigger(_, let trigger):
             Text(trigger.title)
                 .font(GookoFont.badge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(2)
         case .runResultCards(_, let cards, _, _):
             let summary = cards.map { card in
@@ -161,17 +161,17 @@ private struct ConversationPeekPreview: View {
             }.joined(separator: "\n")
             Text(summary)
                 .font(GookoFont.badge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(2)
         case .routineResult(_, let title, let body):
             Text("\(title)\n\(body)")
                 .font(GookoFont.badge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(2)
         case .compaction(_, let summary, _):
             Text(summary)
                 .font(GookoFont.badge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .lineLimit(2)
         }
     }

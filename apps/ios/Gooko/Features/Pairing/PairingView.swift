@@ -80,7 +80,7 @@ public struct PairingView: View {
 
                     Text(L10n.t("pairing.subtitle"))
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -114,7 +114,7 @@ public struct PairingView: View {
                 } label: {
                     Text(L10n.t("pairing.useCode"))
                         .font(GookoFont.bodyMedium)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
@@ -138,7 +138,7 @@ public struct PairingView: View {
                     .font(GookoFont.secondarySemibold)
                 Text(L10n.t("pairing.stoppedReconnect"))
                     .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             }
         }
         .padding(14)
@@ -203,8 +203,7 @@ private struct PairingConfirmSheet: View {
                 } header: {
                     gookoSectionHeader(L10n.t("pairing.fingerprintSection"))
                 } footer: {
-                    Text(L10n.t("pairing.fingerprintFooter"))
-                        .font(GookoFont.meta)
+                    HintText(L10n.t("pairing.fingerprintFooter"))
                 }
 
                 Section {

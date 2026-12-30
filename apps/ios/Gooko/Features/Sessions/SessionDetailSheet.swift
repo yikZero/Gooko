@@ -84,7 +84,7 @@ public struct SessionDetailSheet: View {
                                 Spacer()
                                 Image(icon: .arrowUpRight)
                                     .font(GookoFont.metaMedium)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.muted)
                             }
                         }
                     }
@@ -177,7 +177,7 @@ public struct SessionDetailSheet: View {
                 if isUnready {
                     Text(localizedSetupStatus(conversation.setup))
                         .font(GookoFont.body)
-                        .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
+                        .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .muted)
                 }
                 if let setupErr, !setupErr.isEmpty {
                     ProblemText(setupErr)
@@ -268,7 +268,7 @@ public struct SessionDetailSheet: View {
                     HStack(spacing: 8) {
                         Text(L10n.plural("changes.files", count: diff.files.count))
                             .font(GookoFont.bodyDigits)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                         DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved)
                     }
                     .lineLimit(1)
@@ -381,7 +381,7 @@ struct SessionHeading: View {
             if let pr {
                 Text(pr.status)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .secondary)
+                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .muted)
             } else if conversation.pr != nil, isLoading {
                 SkeletonBar(width: 200, height: 13).padding(.vertical, 3)
             }
@@ -424,7 +424,7 @@ private struct SessionBranchView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(GookoFont.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
             Text(name)
                 .font(GookoFont.bodyMono)
                 .foregroundStyle(.primary)

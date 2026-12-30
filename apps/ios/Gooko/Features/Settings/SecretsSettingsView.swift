@@ -71,7 +71,7 @@ public struct SecretsSettingsView: View {
             } else if snapshot.temporary.isEmpty {
                 Text(L10n.t("secrets.tempEmpty"))
                     .font(GookoFont.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             } else {
                 ForEach(snapshot.temporary) { item in
                     HStack(spacing: 10) {
@@ -85,7 +85,7 @@ public struct SecretsSettingsView: View {
                             }
                             Text(item.conversationTitle ?? item.conversationId)
                                 .font(GookoFont.secondary)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.muted)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 6)
@@ -131,7 +131,7 @@ public struct SecretsSettingsView: View {
             } else if snapshot.permanent.isEmpty {
                 Text(L10n.t("secrets.savedEmpty"))
                     .font(GookoFont.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             } else {
                 ForEach(snapshot.permanent) { item in
                     PermanentSecretRow(item: item, meta: permanentMetaLine(item), busy: busy) {
@@ -144,8 +144,7 @@ public struct SecretsSettingsView: View {
         } header: {
             gookoSectionHeader(L10n.t("secrets.savedHeader"))
         } footer: {
-            Text(L10n.t("secrets.savedFooter"))
-                .font(GookoFont.meta)
+            HintText(L10n.t("secrets.savedFooter"))
         }
     }
 
@@ -247,12 +246,12 @@ private struct PermanentSecretRow: View {
                 if let label = item.label, !label.isEmpty {
                     Text(label)
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .lineLimit(1)
                 }
                 Text(meta)
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             }
             Spacer(minLength: 6)
             PillButton(title: L10n.t("common.update"), action: onUpdate)

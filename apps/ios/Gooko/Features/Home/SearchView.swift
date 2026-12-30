@@ -38,7 +38,7 @@ struct SearchView: View {
                 if let note {
                     Text(note)
                         .font(GookoFont.metaDigits)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .gookoListRow()
                 }
                 HomeSearchResults(appState: appState, query: query, groups: groups)

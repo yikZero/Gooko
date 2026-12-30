@@ -15,7 +15,7 @@ struct ChatTaskLinkTests {
     /// What a reply shows: its words, and each link with its mark.
     private func shown(_ markdown: String, checked: Bool = true) -> (words: String, marks: [ChatLinkIcon], links: Int) {
         var style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
+            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link, palette: palette)
         style.tasks = tasks
         style.linksChecked = checked
         var words = ""

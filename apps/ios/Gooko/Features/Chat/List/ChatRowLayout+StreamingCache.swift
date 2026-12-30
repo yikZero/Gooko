@@ -178,7 +178,7 @@ extension ChatRowLayoutEngine.Builder {
                 }
                 .joined(separator: ",")
             let stylePrefix =
-                "\(Int(inner.rounded()))|\(palette.isDark ? 1 : 0)|\(palette.typography.contentSizeCategory.rawValue)|\(mentionsKey)"
+                "\(Int(inner.rounded()))|\(palette.isDark ? 1 : 0)\(palette.highContrast ? 1 : 0)|\(palette.typography.contentSizeCategory.rawValue)|\(mentionsKey)"
             let startY = y
             let body = palette.typography.body
             for (idx, chunk) in chunks.enumerated() {

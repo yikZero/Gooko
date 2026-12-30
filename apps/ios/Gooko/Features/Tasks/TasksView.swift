@@ -172,7 +172,7 @@ struct TasksView: View {
                 ListRowIcon(icon: .chevronDownMedium)
                 Text(L10n.plural("tasks.moreReplies", count: count))
                     .font(GookoFont.row)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
@@ -201,7 +201,7 @@ struct TasksView: View {
                 if count > 0 {
                     Text(verbatim: "\(count)")
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                 }
             }
             .frame(minHeight: 28)
@@ -424,7 +424,7 @@ struct TaskRow: View {
             if task.isDone, let at = task.doneAt {
                 RelativeTimeText(millis: at)
                     .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .fixedSize()
             }
         }

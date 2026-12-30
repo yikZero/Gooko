@@ -149,7 +149,7 @@ struct ChatSecretRequestCard: View {
 
     private var valueSlot: some View {
         HStack(spacing: 12) {
-            SecretValueField(placeholder: L10n.t("secrets.card.valuePlaceholder"), text: $value)
+            SecretValueField(placeholder: L10n.t("secrets.card.valuePlaceholder"), text: $value, onGlass: true)
                 .submitLabel(.done)
                 .onSubmit {
                     if canSubmitValue {

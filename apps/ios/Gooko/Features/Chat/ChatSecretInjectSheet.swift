@@ -71,7 +71,7 @@ struct ChatSecretInjectSheet: View {
                                     if let itemLabel = item.label, !itemLabel.isEmpty {
                                         Text(itemLabel)
                                             .font(GookoFont.secondary)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.muted)
                                             .lineLimit(1)
                                     }
                                 }
@@ -79,7 +79,7 @@ struct ChatSecretInjectSheet: View {
                                 if alreadyAuthorized {
                                     Label(L10n.t("secrets.inject.authorized"), icon: .checkCircle2Fill)
                                         .font(GookoFont.secondaryMedium)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.muted)
                                 } else {
                                     PillButton(
                                         title: L10n.t("secrets.inject.authorizeSession"),
@@ -129,8 +129,7 @@ struct ChatSecretInjectSheet: View {
                     if !name.isEmpty && !isValidName {
                         ProblemText(L10n.t("secrets.inject.nameRule"))
                     } else {
-                        Text(L10n.t("secrets.inject.securityNote"))
-                            .font(GookoFont.meta)
+                        HintText(L10n.t("secrets.inject.securityNote"))
                     }
                 }
 

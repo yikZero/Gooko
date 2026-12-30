@@ -197,7 +197,7 @@ struct PairingCodeSheet: View {
     }
 
     @ViewBuilder private var localNetworkDenied: some View {
-        Text(L10n.t("pairing.localNetworkDenied"))
+        HintText(L10n.t("pairing.localNetworkDenied"))
         quietButton(L10n.t("attach.openSettings")) {
             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         }
@@ -210,7 +210,7 @@ struct PairingCodeSheet: View {
                     if nearby.looking { ProgressView() }
                     Text(L10n.t(nearby.looking ? "pairing.looking" : "pairing.none"))
                         .font(GookoFont.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                 }
             }
             ForEach(nearby.found) { server in
@@ -222,7 +222,7 @@ struct PairingCodeSheet: View {
                         Text(server.name).font(GookoFont.body).foregroundStyle(.primary)
                         Spacer()
                         if server == chosen {
-                            Image(icon: .checkmark1).foregroundStyle(.secondary)
+                            Image(icon: .checkmark1).foregroundStyle(.muted)
                         }
                     }
                     .contentShape(Rectangle())
@@ -263,8 +263,8 @@ struct PairingCodeSheet: View {
             }
         }
         .font(GookoFont.body)
-        .foregroundStyle(.secondary)
-        .tint(.secondary)
+        .foregroundStyle(.muted)
+        .tint(.muted)
     }
 
     private var connectButton: some View {

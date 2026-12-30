@@ -57,6 +57,11 @@ Look at a change at the default size and at xxxLarge, the largest before the acc
 The table of what each color is for is `design-system.md` §3. Text a person reads has a contrast of at least 4.5:1 up to
 17 pt (HIG, Accessibility). `tertiaryLabel` (1.7:1 on white) is for chevrons, separators and placeholders.
 
+**Gray.** What is read second is `.muted` (`Palette.muted`), the desktop's gray: black at 56%, white at 60% in the dark. It has
+4.6:1 or more on a page, a sheet and a block of gray, where the system's `secondaryLabel` has 3.1 to 3.4 in the light. On
+glass it stays the system's `.secondary`, which takes its light from what is behind: the composer and what stands on it, the
+title of a chat, the capsules over it. While Increase Contrast is on, the system's gray is the darker, and `muted` is that.
+
 ## 4. Spacing
 
 4, 8, 12, 16, 20 and 24.
@@ -134,7 +139,6 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
 - Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28. "Copy" on code is 12.
-- Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
 - The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
 - Chat: the icons of a question, a quote, a folder, a link to a conversation and an assistant's name stay as small when the
   words beside them grow.
