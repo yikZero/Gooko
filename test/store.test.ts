@@ -481,3 +481,20 @@ test("session PR summaries survive a restart, archived sessions excepted", async
   loadPrSummaries(testStore(file), again);
   assert.equal(again.size, 0);
 });
+
+test("whether the model read a result is known at once in a conversation of years", () => {
+  const store = fresh();
+  const message = (id: string, body: object) => ({ id, type: "message", timestamp: new Date().toISOString(), message: body });
+  const result = (n: number) => message(`r${n}`, { role: "toolResult", toolCallId: `call-${n}`, content: [{ type: "text", text: "x".repeat(500) }] });
+  const reply = (n: number, stopReason = "stop") => message(`a${n}`, { role: "assistant", stopReason, content: [{ type: "text", text: "done" }] });
+  const many = 6_000;
+  store.appendEntries("c", Array.from({ length: many }, (_, n) => [reply(n), result(n)]).flat());
+  const last = `call-${many - 1}`;
+  const started = performance.now();
+  assert.equal(store.toolResultRead("c", last), false);
+  store.appendEntries("c", [reply(many, "error")]);
+  assert.equal(store.toolResultRead("c", last), false);
+  store.appendEntries("c", [reply(many + 1)]);
+  assert.equal(store.toolResultRead("c", last), true);
+  assert.ok(performance.now() - started < 1_000, "nothing else is served meanwhile");
+});
