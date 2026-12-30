@@ -70,17 +70,20 @@ extension ChatRow {
 /// does not fold while the chat is open: nothing they were reading closes because they spoke.
 struct SteeredTurns {
     private(set) var turns: Set<String> = []
+    /// Every turn that was the newest at some time.
+    private(set) var seen: Set<String> = []
     private var running: String?
     /// They wrote while it ran. A message that waited for its end begins the next turn, and it folds as any other.
     private var asked = false
 
     mutating func follow(_ items: [DisplayItem], isGenerating: Bool, steers: [SendingMessage]) {
+        let newest = items.last { if case .assistant = $0 { true } else { false } }?.id
+        if let newest { seen.insert(newest) }
         guard isGenerating else {
             running = nil
             asked = false
             return
         }
-        let newest = items.last { if case .assistant = $0 { true } else { false } }?.id
         if !steers.isEmpty { asked = true }
         if let running, running == newest, items.last?.id != newest {
             if asked { turns.insert(running) }

@@ -471,7 +471,8 @@ export class SecretVault {
       name,
       ...(input.label?.trim() ? { label: safeSlice(input.label.trim(), 0, 80) } : meta?.label ? { label: meta.label } : {}),
       ...(input.reason?.trim() ? { reason: safeSlice(input.reason.trim(), 0, 240) } : {}),
-      suggestedScope: normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
+      // A saved one that is wrong is put right where it is.
+      suggestedScope: input.replace && existsInKeychain ? "permanent" : normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
       existsInKeychain,
       ...(input.replace && existsInKeychain ? { replace: true as const } : {}),
       ...(input.routine ? { routine: { ...input.routine } } : {}),

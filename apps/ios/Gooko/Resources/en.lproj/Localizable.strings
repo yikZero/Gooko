@@ -12,8 +12,6 @@
 "common.retry" = "Retry";
 "common.continue" = "Continue";
 "common.skip" = "Skip";
-"common.back" = "Back";
-"common.submit" = "Submit";
 "common.copy" = "Copy";
 "common.copied" = "Copied";
 "common.share" = "Share";
@@ -599,7 +597,9 @@
 "mcp.signInOnMac" = "Integration “%@” requires sign-in on your computer";
 "mcp.signInOnMacResumes" = "Integration “%@” requires sign-in on your computer to continue";
 "mcp.signInLater" = "Sign in later";
-"secrets.card.savedBadge" = "Saved";
+"secrets.card.saved" = "Saved";
+"secrets.card.useSaved" = "Use saved";
+"secrets.card.updateSaved" = "Update the saved %@";
 "secrets.card.moreWaiting" = "%lld more";
 "secrets.card.cancelA11y" = "Cancel secret request";
 "secrets.card.allowRoutine" = "Also allow scheduled task “%@”";
@@ -608,6 +608,7 @@
 "secrets.card.valuePlaceholder" = "Paste or enter secret";
 "secrets.card.hideA11y" = "Hide secret";
 "secrets.card.showA11y" = "Show secret";
+"secrets.card.keep" = "Save permanently";
 "secrets.card.scope" = "Save for";
 "secrets.inject.title" = "Authorize secret";
 "secrets.inject.updateTitle" = "Update secret";

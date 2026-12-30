@@ -313,6 +313,7 @@ export interface MessageParams {
   "search.createTask": { readonly query: string | number };
   "search.indexing": { readonly done: string | number; readonly total: string | number };
   "secrets.moreWaiting": { readonly count: string | number };
+  "secrets.updateSaved": { readonly name: string | number };
   "secrets.allowRoutine": { readonly name: string | number };
   "secrets.allowProject": { readonly name: string | number };
   "secrets.inProjects": { readonly names: string | number };

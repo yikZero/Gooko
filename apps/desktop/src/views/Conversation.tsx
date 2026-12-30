@@ -52,6 +52,7 @@ import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
 import { ConversationExpandProvider, useConversationExpandStore } from "./conversation/expandState.tsx";
 import { extractGalleryCatalog } from "./conversation/galleryCatalog.ts";
+import { joinWordlessTurns } from "./conversation/joinTurns.ts";
 import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
@@ -96,7 +97,7 @@ type DisplayItem =
   | { kind: "compaction"; id: string; entry: ProjectedCompactionEntry }
   | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
-  | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
+  | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[]; earlierMs?: number };
 
 /** The assistant wrote its reply to what is at `idx`: the turn after it, with no message of the person's between. */
 function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
@@ -109,6 +110,7 @@ function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
 /** Memoized assistant turn: merges consecutive assistant entries (tool rounds + final answer) into one cohesive block. */
 const AssistantTurnItem = memo(function AssistantTurnItem({
   entries,
+  earlierMs = 0,
   results,
   draftParts,
   streaming,
@@ -137,6 +139,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** Who says it, for a screen reader: on screen its place and shape do. */
   speaker: string;
   entries: readonly ProjectedAssistantEntry[];
+  /** What the turns joined to it took (`joinWordlessTurns`). */
+  earlierMs?: number;
   results: ReadonlyMap<string, ProjectedToolResultEntry>;
   /** What is streaming now (`LiveDraft.parts`). */
   draftParts?: DraftParts;
@@ -204,7 +208,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const folded = useMemo(() => foldTurnSegments(filteredSegments, open, stopNote !== undefined), [filteredSegments, open, stopNote]);
   const foldedSteps = useMemo<readonly ProcessStep[]>(() => flattenFoldedTimeline(folded), [folded]);
 
-  const turnDurationMs = streaming ? undefined : base.turnMs;
+  const turnDurationMs = streaming || base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
 
   // Each process bar opens on its own; state persists in ConversationExpandProvider across remounts (the conversation
   // left and opened again) and resyncs cleanly if `itemId` or conversation changes.
@@ -715,6 +719,11 @@ export function Conversation({
     return map;
   }, [entries]);
 
+  /** The newest turns, by their last message: such a one stays as its reader had it (`joinWordlessTurns`). */
+  const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
+  const newest = entries.findLast(({ kind }) => kind === "assistant")?.id;
+  if (newest !== undefined && !watched.has(newest)) setWatched(new Set([...watched, newest]));
+
   // Group consecutive assistant entries into turns with stable per-turn `entries` & `results` references
   // so prepending earlier history or appending a new reply never re-renders unchanged turns.
   const { items, turnResults } = useMemo(() => {
@@ -752,10 +761,11 @@ export function Conversation({
       }
     }
     // Drop assistant turns that have no visible parts, stop, expectingTools, or todo (e.g. a lone `<!--gooko:todo none-->` turn).
-    const filtered = out.filter((item) => {
+    const shown = out.filter((item) => {
       if (item.kind !== "assistant") return true;
       return item.entries.some((e) => e.parts.length > 0 || Boolean(e.stop) || Boolean(e.expectingTools) || Boolean(e.todo));
     });
+    const filtered: DisplayItem[] = joinWordlessTurns(shown, results, watched);
     const cache = turnCacheRef.current;
     if (turnCacheIdRef.current !== id) {
       turnCacheIdRef.current = id;
@@ -774,13 +784,13 @@ export function Conversation({
       if (item.kind !== "assistant") continue;
       liveAssistantIds.add(item.id);
       const stable = stabilizeTurnSlice(item.id, item.entries, results, cache);
-      filtered[i] = { kind: "assistant", id: item.id, entries: stable.entries as ProjectedAssistantEntry[] };
+      filtered[i] = { ...item, entries: stable.entries as ProjectedAssistantEntry[] };
       perTurnResults.set(item.id, stable.results);
     }
     pruneTurnStabilizerCache(cache, liveAssistantIds);
     rememberTurnIds(id, liveAssistantIds);
     return { items: filtered, turnResults: perTurnResults };
-  }, [id, entries, results]);
+  }, [id, entries, results, watched]);
 
   const hasMessages = items.length > 0;
   // Never staple today's live streaming draft onto an old historical anchor window.
@@ -970,6 +980,7 @@ export function Conversation({
           <AssistantTurnItem
             speaker={speaker}
             entries={item.entries}
+            earlierMs={item.earlierMs}
             results={turnResults.get(item.id) ?? results}
             draftParts={live}
             liveStartedAt={live ? liveStartedAt : undefined}

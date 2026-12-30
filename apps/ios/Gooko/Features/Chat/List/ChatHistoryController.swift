@@ -419,7 +419,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
-            steers: steers, steeredTurns: steered.turns, next: next,
+            steers: steers, steeredTurns: steered.turns, seenTurns: steered.seen, next: next,
             replySent: next.map { $0.callId == quickReplySent } ?? false,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
