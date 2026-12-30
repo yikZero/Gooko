@@ -114,7 +114,62 @@ struct ComposerDraftStoreTests {
         #expect(store.text(for: "s-1") == both)
     }
 
-    private func show(_ pages: TwoPages) throws -> UIWindow {
+    struct Page: View {
+        let store: ComposerDraftStore
+        @Bindable var composer: Composer
+        @State private var isFocused = true
+
+        var body: some View {
+            PasteableComposerTextView(
+                text: $composer.text, revision: store.textRevision(for: "s-1"), isFocused: $isFocused, placeholder: "",
+                canPasteImages: false, onPasteImages: { _ in }
+            )
+            .syncComposerDraft(
+                store: store, conversationId: "s-1", text: $composer.text, stagedAttachments: $composer.staged,
+                isInputFocused: true)
+        }
+    }
+
+    enum Typing: CaseIterable { case composing, sameMoment }
+
+    /// The host has let go of the message by then: written over here, it is nowhere.
+    @Test("What is typed goes on beside a message taken back, and not over it", arguments: Typing.allCases)
+    func typedWhileTakenBack(_ typing: Typing) async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil), draftStore: store)
+        let composer = Composer()
+        let window = try show(Page(store: store, composer: composer))
+        defer { window.isHidden = true }
+        func find(_ view: UIView) -> UITextView? {
+            view as? UITextView ?? view.subviews.lazy.compactMap { find($0) }.first
+        }
+        await waitUntil { find(window) != nil }
+        let input = try #require(find(window))
+        input.becomeFirstResponder()
+        input.insertText("draft")
+        await waitUntil { store.text(for: "s-1") == "draft" }
+
+        switch typing {
+        case .composing:
+            input.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0))
+            await waitUntil { store.text(for: "s-1") == "draftzhong" }
+            #expect(input.markedTextRange != nil)
+        case .sameMoment:
+            input.insertText("zhong")
+        }
+        app.takeBack(
+            [QueuedMessage(id: "q1", mode: "follow_up", text: "queued")], conversation: "s-1",
+            shown: Bindable(composer).text)
+        await waitUntil { input.text == "draftzhong\n\nqueued" }
+        input.insertText("!")
+        await waitUntil { store.text(for: "s-1").contains("!") }
+        #expect(store.text(for: "s-1") == "draftzhong\n\nqueued!")
+        #expect(input.text == store.text(for: "s-1"))
+    }
+
+    private func show(_ pages: some View) throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: pages)

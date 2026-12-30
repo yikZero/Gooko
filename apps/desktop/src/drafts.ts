@@ -7,7 +7,7 @@
 //   only when attachments are removed, sent, evicted, or cleared on archive/unpair.
 import { useCallback, useSyncExternalStore } from "react";
 import { safeSlice } from "../../../src/shared/message-format.ts";
-import { parseQuote } from "../../../src/shared/message-quote.ts";
+import { parseQuote, quotedPassage } from "../../../src/shared/message-quote.ts";
 import type { DraftRecord, FileObject, MessageQuote, QueuedMessage } from "./client.ts";
 import { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "./files/resolver.ts";
 
@@ -75,6 +75,10 @@ const sameQuote = (a: MessageQuote | undefined, b: MessageQuote | undefined) => 
 const sameFiles = (a: readonly FileObject[] = [], b: readonly FileObject[] = []) =>
   a.length === b.length && a.every((ref, i) => ref.id === b[i]?.id && ref.name === b[i]?.name);
 
+/** Those of `files` that are not attached yet, each once. */
+const notYetIn = (items: readonly DraftAttachment[], files: readonly FileObject[] = []) =>
+  files.filter(({ id }, at) => !items.some((item) => item.uploaded?.id === id) && files.findIndex((file) => file.id === id) === at);
+
 /** A synced file as the composer shows it: ready, its thumbnail loaded via `gooko-file://files/<id>?variant=thumb`. */
 function fromFile(file: FileObject): DraftAttachment {
   return {
@@ -120,8 +124,11 @@ function release(item: DraftAttachment): void {
 export interface DraftStore {
   getText(key: string): string;
   setText(key: string, text: string): void;
-  /** Messages that were sent and reached no agent go back behind what the draft has: words, files, and the first quote if it has none. Returns the ones that fit. */
-  putBack<M extends Pick<QueuedMessage, "text" | "files" | "quote">>(key: string, messages: readonly M[]): readonly M[];
+  /** Messages that were sent and reached no agent go back behind what the draft has: words, files and quote. A draft
+   * replies to one passage: that of a message which replies to another stands above its words. Returns the ones that fit. */
+  putBack<M extends Pick<QueuedMessage, "text" | "files" | "quote">>(key: string, messages: readonly M[], maxFiles?: number): readonly M[];
+  /** Whether a message can hold what is attached to the draft and these files too. */
+  hasRoomFor(key: string, files: readonly FileObject[] | undefined, maxFiles: number): boolean;
   restoreUnsent(key: string, text: string, files: readonly FileObject[]): (() => void) | undefined;
   getQuote(key: string): MessageQuote | undefined;
   /** What the draft replies to: a new quote takes the place of the last, undefined takes it out. */
@@ -395,25 +402,34 @@ export function createDraftStore(
       return currentDraft(key)?.text ?? "";
     },
 
-    putBack(key, messages) {
+    hasRoomFor(key, files, maxFiles) {
+      const items = attachmentMap.get(key) ?? [];
+      const added = notYetIn(items, files).length;
+      return added === 0 || items.length + added <= maxFiles;
+    },
+
+    putBack(key, messages, maxFiles = Number.POSITIVE_INFINITY) {
       const before = currentDraft(key);
-      let text = before?.text ?? "";
+      let { text = "", quote } = before ?? {};
+      const items = [...(attachmentMap.get(key) ?? [])];
       const taken = [];
       for (const message of messages) {
-        const next = joinDraft(text, message.text.trim());
-        if (next.length > MAX_DRAFT_CHARS) break;
+        const ofAnother = quote && message.quote && !sameQuote(quote, message.quote) ? quotedPassage(message.quote) : "";
+        const next = joinDraft(text, joinDraft(ofAnother, message.text.trim()));
+        const added = notYetIn(items, message.files);
+        if (next.length > MAX_DRAFT_CHARS || (added.length > 0 && items.length + added.length > maxFiles)) break;
         text = next;
+        quote ??= message.quote;
+        items.push(...added.map(fromFile));
         taken.push(message);
       }
       if (taken.length === 0) return taken;
-      const items = [...(attachmentMap.get(key) ?? [])];
-      for (const file of taken.flatMap((message) => message.files ?? [])) if (!items.some((item) => item.uploaded?.id === file.id)) items.push(fromFile(file));
       if (items.length > 0) attachmentMap.set(key, items);
       const refs = items.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
       const next = edit(key, {
         text,
         files: refs.length ? refs : undefined,
-        quote: before?.quote ?? taken.find((message) => message.quote)?.quote,
+        quote,
       });
       enforceLimit();
       // Kept here before the host is told to let go of them.

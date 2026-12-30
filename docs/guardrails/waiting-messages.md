@@ -54,6 +54,9 @@ Read this before changing what happens to a message sent while a turn runs: `src
 - **I7 A waiting message is written anew in the composer, not in the queue.** An app takes it out of the queue
   (`giveBack`, I1) and puts it under the draft; sent again, it is a new message at the end. So no app has a state of
   "being edited": the model cannot get the old words meanwhile, and a Stop, another chat or another device find a draft.
+  The composer shows what came back at once, also while an input method composes (`ComposerEditorHandle.takeOver`,
+  `PasteableComposerTextView.revision`): the server has let go of it, and the next key would write over it. One whose
+  files the draft has no room for stays in the queue.
 
 ## Before you change it
 

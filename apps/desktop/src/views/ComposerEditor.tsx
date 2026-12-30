@@ -22,6 +22,9 @@ export interface ComposerEditorHandle {
   focused(): boolean;
   /** Puts text in where the caret is, as a paste would. */
   insertText(text: string): void;
+  /** Holds this text from now on. Not left for the next render, nor for the end of an input method's composition as a new
+   * `value` is: what is typed until then would be written over it. */
+  takeOver(text: string): void;
 }
 
 export interface ComposerEditorProps {
@@ -216,6 +219,11 @@ export function ComposerEditor({ ref, value, onChange, onEnter, onArrowUp, onPas
         if (!editor?.isInitialized) return;
         insertPlain(editor.view, text);
         editor.view.focus();
+      },
+      takeOver(text) {
+        if (!editor?.isInitialized || held.current === text) return;
+        held.current = text;
+        editor.chain().setMeta("addToHistory", false).setContent(toJSON(text), { emitUpdate: false }).run();
       },
     }),
     [editor],

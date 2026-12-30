@@ -37,9 +37,21 @@ extension ChatView {
     /// A message the model has not read goes back into the input, to be written anew. Taken out of the queue first: the
     /// model could read it in the middle of that.
     func rewrite(_ item: QueuedMessage) async {
+        let maxFiles = appState.uploadLimits.maxFiles
+        guard appState.draftStore.hasRoom(for: item, in: conversationId, maxFiles: maxFiles) else {
+            attachNotice = L10n.t("composer.attachLimit", maxFiles)
+            errorHapticTick += 1
+            return
+        }
         guard let taken = await delete(item, giveBack: true) else { return }
-        appState.takeBack([taken], conversation: conversationId)
+        takeBack([taken])
         if isOnScreen { isInputFocused = true }
+    }
+
+    /// Messages no agent got go back into the input.
+    func takeBack(_ messages: [QueuedMessage]) {
+        // Off screen, what this page shows may be older than the draft.
+        appState.takeBack(messages, conversation: conversationId, shown: isOnScreen ? $draftText : nil)
     }
 
     /// The message, out of the queue; nil when it is not: it was read by then, or the host did not hear.

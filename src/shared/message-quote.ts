@@ -22,12 +22,15 @@ export function parseQuote(raw: unknown): MessageQuote | undefined {
   };
 }
 
-/** The message as the model gets it: the quoted passage first, then what the person wrote about it. */
-export function quoteForModel(quote: MessageQuote | undefined, body: string): string {
-  if (!quote) return body;
-  const passage = quote.text
+/** The passage as text: each of its lines marked as quoted. */
+export const quotedPassage = ({ text }: MessageQuote): string =>
+  text
     .split("\n")
     .map((line) => (line ? `> ${line}` : ">"))
     .join("\n");
-  return `Replying to this part of the conversation:\n${passage}\n\n${body}`;
+
+/** The message as the model gets it: the quoted passage first, then what the person wrote about it. */
+export function quoteForModel(quote: MessageQuote | undefined, body: string): string {
+  if (!quote) return body;
+  return `Replying to this part of the conversation:\n${quotedPassage(quote)}\n\n${body}`;
 }

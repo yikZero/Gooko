@@ -477,6 +477,7 @@ public struct ChatView: View {
                             placeholder: composerPlaceholder,
                             tone: tone,
                             text: $draftText,
+                            textRevision: appState.draftStore.textRevision(for: conversationId),
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
                             maxAttachments: appState.uploadLimits.maxFiles,
@@ -781,10 +782,8 @@ public struct ChatView: View {
                     .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
                 if !isReadOnly {
-                    Button(L10n.t("chat.unsentRestore")) {
-                        appState.takeBack(viewModel.unsent, conversation: conversationId)
-                    }
-                    .font(GookoFont.metaMedium)
+                    Button(L10n.t("chat.unsentRestore")) { takeBack(viewModel.unsent) }
+                        .font(GookoFont.metaMedium)
                 }
                 Button(L10n.t("common.dismiss")) {
                     appState.dismissUnsent(viewModel.unsent.map(\.id), conversation: conversationId)
@@ -1029,7 +1028,7 @@ public struct ChatView: View {
         let result = await appState.sendCommand(conversation: conversationId, command: .abort, key: key)
         viewModel.stopAnswered(failed: result.failure != nil)
         // What was still waiting went with the run: back into the input, not lost.
-        appState.takeBack(appState.takeDropped(byStop: key), conversation: conversationId)
+        takeBack(appState.takeDropped(byStop: key))
         // Ended meanwhile, it needs no Stop any more, whatever became of this one.
         if let reason = result.failure, viewModel.canStop {
             stopError = L10n.t("error.abortFailed", reason)

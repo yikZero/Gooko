@@ -291,12 +291,17 @@ export function ConversationChatColumn({
   // Taken out before it is changed: the model could read it in the middle of that.
   const takeBackQueued = useCallback(
     async (item: QueuedMessage) => {
+      const { maxFiles } = client.uploadLimits;
+      if (!draftStore.hasRoomFor(id, item.files, maxFiles)) {
+        toast.info(t("composer.tooManyFiles", { max: maxFiles }));
+        return;
+      }
       const taken = await withdraw(item, true);
       if (!taken) return;
       takeBack(client, id, [taken]);
       if (activeIdRef.current === id) composerRef.current?.focus();
     },
-    [client, id, withdraw],
+    [client, id, t, withdraw],
   );
   const steerActions = useMemo<QueuedActions>(
     () => ({ edit: (item) => void takeBackQueued(item), withdraw: handleQueueDelete }),

@@ -6,7 +6,7 @@ import { draftStore } from "./drafts.ts";
 
 export function takeBack(client: GookoClient, conversation: string, messages: readonly QueuedMessage[]): void {
   // One the draft has no room for stays with the host, shown as unsent.
-  const taken = draftStore.putBack(conversation, messages);
+  const taken = draftStore.putBack(conversation, messages, client.uploadLimits.maxFiles);
   if (taken.length === 0) return;
   client.dismissUnsent(
     conversation,

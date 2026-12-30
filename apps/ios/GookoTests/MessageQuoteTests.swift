@@ -165,11 +165,20 @@ struct MessageQuoteTests {
         store.updateAttachment(id: uploading.id) { $0.uploadedFile = file("a", "log.txt") }
         #expect(store.attachments(for: "s-1").map(\.uploadedFile?.name) == ["log.txt", "more.txt"])
 
-        // The draft replies to something by now: that stays.
+        // The draft replies to something by now: that stays, and what this one replies to stands above its words.
         let second = QueuedMessage(id: "q2", mode: "follow_up", text: "And now?", quote: MessageQuote(text: "Later."))
         app.takeBack([second], conversation: "s-1")
         #expect(store.quote(for: "s-1") == quote)
-        #expect(store.text(for: "s-1") == "my draft\n\nAnd then?\n\nAnd now?")
+        #expect(store.text(for: "s-1") == "my draft\n\nAnd then?\n\n> Later.\n\nAnd now?")
+
+        // Two are attached. One more file than a message can hold: it is not taken, and the host keeps it.
+        let third = QueuedMessage(
+            id: "q3", mode: "follow_up", text: "These too", files: [file("b", "more.txt"), file("c", "last.txt")])
+        #expect(!store.hasRoom(for: third, in: "s-1", maxFiles: 2))
+        #expect(store.putBack([third], for: "s-1", maxFiles: 2).isEmpty)
+        #expect(store.hasRoom(for: third, in: "s-1", maxFiles: 3))
+        #expect(store.putBack([third], for: "s-1", maxFiles: 3).map(\.id) == ["q3"])
+        #expect(store.attachments(for: "s-1").count == 3)
     }
 
     @MainActor

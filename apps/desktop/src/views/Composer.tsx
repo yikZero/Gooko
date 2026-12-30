@@ -209,6 +209,7 @@ export const Composer = memo(function Composer({
     () =>
       draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
         if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
+        if (putBack) input.current?.takeOver(remoteText);
         textRef.current = remoteText;
         setTextState(remoteText);
       }),
@@ -429,6 +430,7 @@ export const Composer = memo(function Composer({
         const restored = withUnsent(raw, since);
         draftStore.setText(draftKey, restored);
         if (mountedRef.current) {
+          input.current?.takeOver(restored);
           textRef.current = restored;
           setTextState(restored);
         }

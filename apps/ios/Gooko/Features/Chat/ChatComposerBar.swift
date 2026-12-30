@@ -12,6 +12,8 @@ public struct ChatComposerBar: View {
     /// The conversation's colors: its send button is an assistant's own.
     let tone: ChatBubbleTone
     @Binding var text: String
+    /// `PasteableComposerTextView.revision`.
+    let textRevision: Int
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
     /// How many files go with a message, as the server says.
@@ -56,6 +58,7 @@ public struct ChatComposerBar: View {
         placeholder: String,
         tone: ChatBubbleTone,
         text: Binding<String>,
+        textRevision: Int = 0,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
         maxAttachments: Int,
@@ -85,6 +88,7 @@ public struct ChatComposerBar: View {
         self.placeholder = placeholder
         self.tone = tone
         self._text = text
+        self.textRevision = textRevision
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
         self.maxAttachments = maxAttachments
@@ -182,6 +186,7 @@ public struct ChatComposerBar: View {
                 attachMenu
                 PasteableComposerTextView(
                     text: $text,
+                    revision: textRevision,
                     isFocused: $isInputFocused,
                     placeholder: currentPlaceholder,
                     followsEnd: dictation.isOn,
