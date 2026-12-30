@@ -451,7 +451,20 @@ test("a turn that only answered something on the side leaves the task as it stoo
   aside(() => assert.equal(tasks.get("s1")!.parkedAt, null));
   const aparted = tasks.get("s1")!;
   assert.deepEqual([place(aparted), aparted.parkUntil, aparted.parkNote, aparted.needsText], ["parked:parked", at() + DAY, "等周一", "合并 PR"]);
+  // Another message is on its way as the answer ends: the park is not back while that one runs, but after it.
+  tasks.personWrote("s1");
+  tasks.turnStarted("s1");
+  tasks.standingRead("s1", { standing: "same" });
+  assert.equal(tasks.turnEnded("s1", undefined, "session_person", true), false);
+  assert.equal(tasks.get("s1")!.parkedAt, null);
+  aside();
+  assert.equal(place(tasks.get("s1")!), "parked:parked");
+  // Taken back by its person while a turn runs: only its to-do is put back.
+  tasks.turnStarted("s1");
   tasks.unpark("s1");
+  tasks.standingRead("s1", { standing: "same" });
+  tasks.turnEnded("s1", undefined);
+  assert.deepEqual(stands().slice(1, 4), ["todo", "合并 PR", "PR #12 已开"]);
 
   // What the session says in the turn, and what a person or its assistant changes on the task, goes before.
   aside(undefined, "选一个名字");

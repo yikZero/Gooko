@@ -10,7 +10,7 @@
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
-import { STANDS_AS_BEFORE, type TaskReading, type TaskStanding } from "../shared/task-standing.ts";
+import { STANDS_AS_BEFORE, type StoodBefore, type TaskReading, type TaskStanding } from "../shared/task-standing.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
 import { attentionOf, DONE_BY_SERVER, parkDue, parkedOver, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
@@ -98,14 +98,15 @@ const stoodOf = (task: TaskRow): Stood => {
 const marksOf = ({ stands, line }: TaskStanding): TaskMarksInput =>
   stands === "person" ? { needsKind: "review", needsText: line } : stands === "others" ? { waitingOn: line } : { proposedDone: true, doneNote: line };
 
-/** The other way round: what a task's marks say, for the reading of its next closing message; undefined without any. */
-const standingOf = (stood: Stood): (Pick<TaskStanding, "stands"> & Partial<TaskStanding>) | undefined => {
-  if (!saysWhy(stood)) return undefined;
+/** The other way round: how a task stood, for the reading of its next closing message. */
+const standingOf = (stood: Stood): StoodBefore => {
   const [stands, line] = stood.needsKind
     ? (["person", stood.needsText] as const)
     : stood.waitingOn
       ? (["others", stood.waitingOn] as const)
-      : (["done", stood.doneNote] as const);
+      : stood.proposedDone
+        ? (["done", stood.doneNote] as const)
+        : (["aside", stood.parkNote] as const);
   return { stands, ...(line ? { line } : {}) };
 };
 
@@ -240,14 +241,16 @@ export class Tasks {
   }
 
   /** How the task stood before the turn it is in, if anything said so. */
-  stoodBefore(id: string): ReturnType<typeof standingOf> {
+  stoodBefore(id: string): StoodBefore | undefined {
     const before = this.#before.get(id);
     return before && standingOf(before);
   }
 
+  /** Something new is so of the task: what it stood at before is over, and so is its person's knowing of it. */
   #forget(id: string): void {
     this.#before.delete(id);
     this.#carried.delete(id);
+    this.#told.delete(id);
   }
 
   /**
@@ -288,10 +291,10 @@ export class Tasks {
     const standing = todo ? { stands: "person" as const, line: todo } : read?.standing;
     const asBefore = standing === STANDS_AS_BEFORE;
     const says = !asBefore && (todo || unsaid) ? standing : undefined;
-    if (goesOn && unsaid && !standing && before) this.#carried.set(id, before);
+    if (goesOn && unsaid && (!standing || asBefore) && before) this.#carried.set(id, before);
     const { parkedAt, parkUntil, parkNote } = task;
     const saidLater = by === "session_person" && parkHolds(task, now) ? { parkedAt, parkUntil, parkNote } : {};
-    const restored = asBefore && unsaid && before !== undefined;
+    const restored = asBefore && unsaid && !goesOn && before !== undefined;
     const marks = restored ? before : says && !task.doneAt ? { ...this.#marks(task, marksOf(says), by), ...saidLater } : {};
     const fresh = writtenAt !== undefined && now - writtenAt <= OWN_SUMMARY_MS;
     const summary =
@@ -396,9 +399,9 @@ export class Tasks {
   followUpCame(id: string, text: string): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt) return undefined;
-    this.#told.add(id);
     this.#changed();
     const patch = this.#marks(task, { needsKind: "review", needsText: text }, "server");
+    this.#told.add(id);
     return this.view(this.#store.update(id, patch, this.#now())!);
   }
 
@@ -416,8 +419,8 @@ export class Tasks {
   personWrote(id: string): void {
     const task = this.#store.get(id);
     if (!task || !(task.parkedAt || task.wokeAt)) return;
-    this.#carried.set(id, stoodOf(task));
     this.#parkEnds(id);
+    this.#carried.set(id, stoodOf(task));
   }
 
   /** Its session needs its person now (a question, a failure): a park from before does not hide that, and does not come back after. */
@@ -439,6 +442,11 @@ export class Tasks {
   }
 
   #parkEnds(id: string): TaskView | undefined {
+    // It does not come back with what stood before the turn either.
+    for (const stood of [this.#before, this.#carried]) {
+      const kept = stood.get(id);
+      if (kept) stood.set(id, { ...kept, ...PARK_OFF });
+    }
     this.#changed();
     const row = this.#store.update(id, PARK_OFF, this.#now());
     return row ? this.view(row) : undefined;

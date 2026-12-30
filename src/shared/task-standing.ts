@@ -13,6 +13,12 @@ export interface TaskStanding {
 /** The run changed nothing of it: it only answered something on the side. The task goes back to where it stood before. */
 export const STANDS_AS_BEFORE = "same";
 
+/** How a task stood before a run, as its closing message is read against it; `aside`: put off until later. */
+export interface StoodBefore {
+  readonly stands: Stand | "aside";
+  readonly line?: string;
+}
+
 /** What a closing message was read to say. */
 export interface TaskReading {
   readonly standing?: TaskStanding | typeof STANDS_AS_BEFORE;

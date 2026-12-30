@@ -323,7 +323,33 @@ test("a session that ends without a word on its task: its closing message is ask
   assert.deepEqual(taskInfoOf(tasks.get(id)!).row, { line: "Confirm the price of B" });
   assert.equal(sent.length, 1);
 
+  // Stopped just after it was read: what was read is not taken for what the turn came to.
+  running.add(id);
+  watch.turnStarted(id);
+  add(id, person("And the docs?"), said("They are fine."));
+  await call(row, "own_task_standing", { stands: "done", line: "The docs are fine" });
+  running.delete(id);
+  watch.turnEnded(id, "session_person", 0, true);
+  assert.deepEqual(taskInfoOf(tasks.get(id)!).row, { word: "idle" });
+
+  // The next message is stored before this turn is seen to end: what this one ended on is how that one finds the task,
+  // and a line that is new after it is told.
+  running.add(id);
+  watch.turnStarted(id);
+  add(id, person("Go"), said("PR #12 is open.", { todo: "Merge PR #12" }), person("Is it big?"));
+  watch.turnEnded(id);
+  assert.deepEqual(tasks.stoodBefore(id), { stands: "person", line: "Merge PR #12" });
+  add(id, said("40 lines."));
+  await call(row, "own_task_standing", { stands: "same" });
+  running.delete(id);
+  watch.turnEnded(id);
+  assert.equal(tasks.get(id)?.status.line, "Merge PR #12");
+  tasks.update(id, { needsKind: "input", needsText: "Which branch?" });
+  watch.sync();
+  assert.equal(sent.at(-1)?.body, "Needs your answer: Which branch?");
+
   // A question on a card is its own reason.
+  tasks.update(id, { needsKind: null });
   watch.turnStarted(id);
   add(id, asked("B or C?"));
   assert.equal(await asks(), false);

@@ -437,6 +437,8 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const line = text("line");
       const summary = text("summary");
       if (stands === undefined && summary === undefined) {
+        // Asked again: the run went on after what was read of it before.
+        tasks.standingRead(task.id, undefined);
         const before = tasks.stoodBefore(task.id);
         return {
           unsaid: tasks.unsaid(task.id) && !ctx.goesOn(row),

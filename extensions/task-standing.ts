@@ -8,7 +8,7 @@
 // (src/tasks/cleanup.ts).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { cutLine } from "../src/shared/message-format.ts";
-import { STANDS, STANDS_AS_BEFORE, type Stand, type TaskReading, type TaskStanding } from "../src/shared/task-standing.ts";
+import { STANDS, STANDS_AS_BEFORE, type Stand, type StoodBefore, type TaskReading } from "../src/shared/task-standing.ts";
 import { messageTodo, replyWrapUp, wrapUpCallOf } from "../src/shared/wrap-up.ts";
 import type { HostCall } from "./host.ts";
 import { oneRequest } from "./one-request.ts";
@@ -38,7 +38,7 @@ LINE is the one line under the task's title, read on a phone without opening the
 - done: the conclusion, what came out, not that it is finished ("Fine for daily checks; needs a custom configuration").
 Write it in the language of the closing message, at most 80 characters (40 in Chinese, Japanese or Korean), as plain text: no command, code, path or link. Say nothing the message does not say.
 
-The earlier state, if there is one, is what the task waited for before this run.
+The earlier state, if there is one, is how the task stood before this run, in the same words ("aside": put off until later).
 
 SUMMARY is where the whole task stands now, for someone who has read nothing else: what there is by now (found, built, opened, merged, decided) and what is still open. One or two sentences, in the language and the plain text of LINE, at most 160 characters (80 in Chinese, Japanese or Korean). It is about the task, not about this run: neither what was asked nor the steps taken.
 The earlier summary, if there is one, is from before this run. Keep what still holds of it and drop what this run changed. Answer "same" when it still says where the task stands, as after a run that only answered a question on the side.
@@ -98,7 +98,7 @@ interface TaskAsRead {
   readonly unsaid?: boolean;
   readonly title?: string;
   readonly summary?: string;
-  readonly before?: Pick<TaskStanding, "stands"> & Partial<TaskStanding>;
+  readonly before?: StoodBefore;
 }
 
 /** Registers the reading in a session (`extensions/gooko-bridge.ts`), after the settle check: that may send it back to work. */

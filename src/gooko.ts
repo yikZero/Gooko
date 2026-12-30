@@ -1105,7 +1105,7 @@ export class Gooko {
     if (row.kind !== "session") return;
     if (!continuing) {
       // The to-do line it ended on is its task's mark from now on, before anything reads the task below.
-      this.tasks.turnEnded(row.id, run.actors.some((actor) => actor.kind === "owner") ? "session_person" : "session", run.fromSeq);
+      this.tasks.settled(row.id, run);
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);
     }

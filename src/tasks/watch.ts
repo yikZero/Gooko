@@ -6,7 +6,7 @@
 // when it is ready and asked about otherwise, and a finished one's folder is put away.
 
 import { contain } from "../contain.ts";
-import type { ConversationHost } from "../conversations.ts";
+import type { ConversationHost, SettledRun } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
@@ -49,8 +49,9 @@ function lastWord(store: Store, id: string) {
 }
 
 /** The same with its to-do line, which may come with a `wrap_up` of the round before it (`replyWrapUp`). */
-function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
-  const seq = store.lastReplySeq(id);
+function lastWordWithTodo(store: Store, id: string, afterSeq: number, runsAgain: boolean) {
+  // The message that began the next turn may be stored already: this one's last word is before it.
+  const seq = runsAgain ? store.assistantEntriesBefore(id, Number.MAX_SAFE_INTEGER, 1)[0]?.seq : store.lastReplySeq(id);
   return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
 }
 
@@ -300,24 +301,31 @@ export class TaskWatch {
     ).unref();
   }
 
+  /** A run of a session is over, however it ended. */
+  settled(conversationId: string, run: Pick<SettledRun, "actors" | "fromSeq" | "aborted" | "exited">): void {
+    const by = run.actors.some((actor) => actor.kind === "owner") ? "session_person" : "session";
+    this.turnEnded(conversationId, by, run.fromSeq, run.aborted || run.exited);
+  }
+
   /**
    * A turn of a session settled, its reply stored: the to-do line it ended on becomes its task's mark (`by`: whether
    * its person's own message drove the turn; `fromSeq`: where the turn began, so a turn cut before it said anything
-   * does not bring back the line of the one before).
+   * does not bring back the line of the one before; `cut`: it was stopped, or its agent died).
    */
-  turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
+  turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0, cut = false): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
     const runsAgain = this.#host.isRunning(conversationId);
     this.#says.delete(conversationId);
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (!runsAgain && this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
-    const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
+    const last = lastWordWithTodo(this.#store, conversationId, fromSeq, runsAgain);
     // A reply that broke off or failed concluded nothing: not on its to-do line (the apps do not show it either), nor
-    // with what was read of it.
+    // with what was read of it. One cut off after its reply still ended on that line, and on nothing more.
     const concluded = last && !last.error && !last.aborted ? last : undefined;
-    if (!concluded) this.tasks.standingRead(conversationId, undefined);
+    const whole = concluded !== undefined && !cut;
+    if (!whole) this.tasks.standingRead(conversationId, undefined);
     const row = this.#store.conversation(conversationId);
-    const goesOn = concluded !== undefined && (runsAgain || (row !== undefined && this.commands?.awaited(row) === true));
+    const goesOn = whole && (runsAgain || (row !== undefined && this.commands?.awaited(row) === true));
     // Back where it stood: its person was told of that when it came to stand there.
     if (this.tasks.turnEnded(conversationId, concluded?.todo, by, goesOn)) this.#ranSince.delete(conversationId);
     // A queued message began the next turn before this one was seen to stop: it begins from what this one left.
