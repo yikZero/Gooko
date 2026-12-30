@@ -47,20 +47,6 @@ export function endsAnswer(steers: readonly QueuedMessage[]): boolean {
   return (compaction < 0 ? steers : steers.slice(0, compaction)).some((item) => item.ownWords);
 }
 
-/** Whether it still waits for the turn to end, and so can be rewritten: not once it is sent now, from whichever device. */
-export const canBeEdited = (id: string, queue: readonly QueuedMessage[]): boolean => queue.some((item) => item.id === id && item.mode === "follow_up");
-
-/** Whether an edit of a queued message holds something the message did not: other words, or a file put to it (one on its way up has no id yet). */
-export function wasEdited(
-  item: Pick<QueuedMessage, "text" | "files">,
-  text: string,
-  attachments: readonly { readonly uploaded?: { readonly id: string } }[],
-): boolean {
-  const words = text.trim();
-  if (words && words !== item.text.trim()) return true;
-  return attachments.some(({ uploaded }) => !uploaded || !item.files?.some((file) => file.id === uploaded.id));
-}
-
 /** Always the same one, so that what is drawn from it is not drawn again with each entry. */
 const NONE: readonly QueuedMessage[] = [];
 

@@ -26,7 +26,7 @@ export interface EscContext {
   readonly textSelected: boolean;
 }
 
-/** `stop`: stop the run (or end the queue edit); `clearSelection`: only drop the selection; `pass`: leave Esc alone. */
+/** `stop`: stop the run; `clearSelection`: only drop the selection; `pass`: leave Esc alone. */
 export type EscOutcome = "stop" | "clearSelection" | "pass";
 
 export function escapeOutcome({ overlayOpen, focus, textSelected }: EscContext): EscOutcome {

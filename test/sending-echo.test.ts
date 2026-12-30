@@ -1,15 +1,7 @@
 // A message sent from the desktop, drawn before the host shows it back (apps/desktop/src/views/conversation/sendingEcho.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  canBeEdited,
-  endsAnswer,
-  outgoingMessages,
-  queueingMessages,
-  type SendingMessage,
-  sendingEntry,
-  wasEdited,
-} from "../apps/desktop/src/views/conversation/sendingEcho.ts";
+import { endsAnswer, outgoingMessages, queueingMessages, type SendingMessage, sendingEntry } from "../apps/desktop/src/views/conversation/sendingEcho.ts";
 import type { HandoffMessage, ProjectedEntry, QueuedMessage } from "../src/protocol.ts";
 
 const user = (seq: number, key?: string, text = "hi"): ProjectedEntry => ({ seq, id: `u${seq}`, kind: "user", text, ...(key ? { key } : {}) });
@@ -90,18 +82,4 @@ test("an answer is shown as giving way only for what the turn reads next, not fo
   const steer = (id: string, text: string): QueuedMessage => ({ ...queued(id, text), mode: "steer", ownWords: true });
   assert.equal(endsAnswer([steer("k1", "in blue"), steer("k2", "/compact")]), true);
   assert.equal(endsAnswer([steer("k1", "/compact keep the plan"), steer("k2", "in blue")]), false);
-});
-
-test("a queued message that another device sends now can no longer be edited here", () => {
-  assert.equal(canBeEdited("k1", [queued("k0", "first"), queued("k1", "second")]), true);
-  assert.equal(canBeEdited("k1", [{ ...queued("k1", "second"), mode: "steer" }, queued("k0", "first")]), false);
-});
-
-test("a file put to a queued message counts as an edit of it, still uploading or not", () => {
-  const file = (id: string) => ({ id, name: `${id}.png`, mediaType: "image/png", size: 1 }) as NonNullable<QueuedMessage["files"]>[number];
-  const item = { ...queued("k1", "look at this"), files: [file("f1")] };
-  assert.equal(wasEdited(item, " look at this ", [{ uploaded: file("f1") }]), false);
-  assert.equal(wasEdited(item, "look at that", [{ uploaded: file("f1") }]), true);
-  assert.equal(wasEdited(item, "look at this", [{ uploaded: file("f1") }, { uploaded: file("f2") }]), true);
-  assert.equal(wasEdited(item, "look at this", [{ uploaded: file("f1") }, {}]), true);
 });

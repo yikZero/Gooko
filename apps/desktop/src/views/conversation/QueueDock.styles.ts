@@ -49,9 +49,6 @@ export const queueDockStyles = stylex.create({
     color: colors.muted,
     whiteSpace: "nowrap",
   },
-  listHidden: {
-    display: "none",
-  },
   rowDragging: {
     opacity: 0.4,
   },

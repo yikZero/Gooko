@@ -46,7 +46,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { canBeEdited, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
 import type { QueuedActions } from "./UserItem.tsx";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
@@ -127,7 +127,6 @@ export function ConversationChatColumn({
     if (connected) setNotice((prev) => (prev?.unsent ? undefined : prev));
   }, [connected]);
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
-  const [editingQueueItem, setEditingQueueItem] = useState<QueuedMessage | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
   // Optimistic queue state: ids steered locally before the server confirms, and a local order while a reorder is in flight.
   const [steeringIds, setSteeringIds] = useState<readonly string[]>([]);
@@ -164,16 +163,6 @@ export function ConversationChatColumn({
     [queueing, steeringIds],
   );
 
-  useEffect(() => {
-    // While its edit is being stored, the host's answer says what became of it.
-    if (!editingQueueItem || busyQueueId === editingQueueItem.id) return;
-    if (!canBeEdited(editingQueueItem.id, queuedItems)) {
-      // What was changed in it stays, and the composer says that instead.
-      if (!composerRef.current?.hasQueueEdits()) toast.info(t("queue.alreadySent"));
-      setEditingQueueItem(null);
-    }
-  }, [busyQueueId, editingQueueItem, queuedItems, t]);
-
   const pendingSteers = useMemo(
     () =>
       readOnly
@@ -198,7 +187,6 @@ export function ConversationChatColumn({
   const handleQueueSteerNow = useCallback(
     (item: QueuedMessage) => {
       setSteeringIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
-      if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
       conversationRef.current?.scrollToBottom();
       void client
         .request("conversations.queue.sendNow", { id, itemId: item.id })
@@ -213,7 +201,7 @@ export function ConversationChatColumn({
           if (activeIdRef.current === id) setSteeringIds((prev) => prev.filter((other) => other !== item.id));
         });
     },
-    [client, editingQueueItem?.id, id, t],
+    [client, id, t],
   );
 
   const reorderSeq = useRef(0);
@@ -238,7 +226,6 @@ export function ConversationChatColumn({
     async (item: QueuedMessage, giveBack = false) => {
       if (busyQueueId) return undefined;
       setBusyQueueId(item.id);
-      if (editingQueueItem?.id === item.id) setEditingQueueItem(null);
       try {
         const res = await client.request("conversations.queue.delete", { id, itemId: item.id, giveBack });
         if (!res.alreadySent) return res.removed?.[0] ?? item;
@@ -250,14 +237,13 @@ export function ConversationChatColumn({
       }
       return undefined;
     },
-    [busyQueueId, client, editingQueueItem?.id, id, t],
+    [busyQueueId, client, id, t],
   );
   const handleQueueDelete = useCallback((item: QueuedMessage) => void withdraw(item), [withdraw]);
 
   const handleQueueClearAll = useCallback(() => {
     if (busyQueueId) return;
     setBusyQueueId("__all__");
-    setEditingQueueItem(null);
     void client
       // Steers already show in the conversation as sending; clearing the shelf must not drop them.
       .request("conversations.queue.clear", { id, keepSteer: true })
@@ -323,12 +309,9 @@ export function ConversationChatColumn({
     [queuedItems],
   );
   const handleEditLastQueued = useCallback(() => {
-    if (!lastQueued || busyQueueId) return;
-    if (lastQueued.mode === "steer") void takeBackQueued(lastQueued);
-    else setEditingQueueItem(lastQueued);
-  }, [busyQueueId, lastQueued, takeBackQueued]);
+    if (lastQueued) void takeBackQueued(lastQueued);
+  }, [lastQueued, takeBackQueued]);
 
-  const handleCancelQueueEdit = useCallback(() => setEditingQueueItem(null), []);
   const handleOpenModels = useMemo(() => (onOpenSettings ? () => onOpenSettings("models") : undefined), [onOpenSettings]);
   const hasModels = !noModelAvailable(models);
   const serverOff = useLocalPaused(client);
@@ -346,10 +329,9 @@ export function ConversationChatColumn({
           queue={followUps}
           waiting={queueingFollowUps}
           waitingLabel={view.state.compacting ? t("queue.afterCompaction") : t("queue.sending")}
-          editingId={editingQueueItem?.id}
           busyItemId={busyQueueId}
           onSteerNow={handleQueueSteerNow}
-          onEdit={setEditingQueueItem}
+          onEdit={takeBackQueued}
           onDelete={handleQueueDelete}
           onReorder={handleQueueReorder}
           onClearAll={handleQueueClearAll}
@@ -360,7 +342,7 @@ export function ConversationChatColumn({
       queueingFollowUps,
       view.state.compacting,
       t,
-      editingQueueItem?.id,
+      takeBackQueued,
       busyQueueId,
       handleQueueSteerNow,
       handleQueueDelete,
@@ -373,24 +355,6 @@ export function ConversationChatColumn({
   const composerNote = useMemo(
     () => (notice ? <span {...stylex.props(sharedStyles.noteError)}>{notice.error}</span> : hasUnsent ? t("composer.unsent") : undefined),
     [notice, hasUnsent, t],
-  );
-
-  const handleSaveQueueEdit = useCallback(
-    async (itemId: string, nextText: string, nextFiles: FileObject[]): Promise<"saved" | "already_sent" | "failed"> => {
-      setBusyQueueId(itemId);
-      try {
-        const fileIds = nextFiles.map((f) => ({ id: f.id, name: f.name }));
-        const res = await client.request("conversations.queue.edit", { id, itemId, text: nextText, fileIds });
-        setEditingQueueItem(null);
-        return res.alreadySent ? "already_sent" : "saved";
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-        return "failed";
-      } finally {
-        setBusyQueueId(null);
-      }
-    },
-    [client, id],
   );
 
   // At the tail: what was sent from here a moment ago, and what the host holds that starts a turn (from any device).
@@ -498,13 +462,11 @@ export function ConversationChatColumn({
   );
 
   const onStop = useCallback(() => {
-    // A queued message being edited goes with the run, and comes back below as it was queued.
-    if (editingQueueItem) composerRef.current?.cancelQueueEdit();
     void stopConversation(client, id).then((back) => {
       if (back.length === 0) return;
       if (activeIdRef.current === id) composerRef.current?.focus();
     });
-  }, [client, editingQueueItem, id]);
+  }, [client, id]);
 
   const handleSetupAction = async (action: "retry" | "skip" | "cancel") => {
     if (setupBusy) return;
@@ -565,8 +527,7 @@ export function ConversationChatColumn({
   const cardShown = dockedDecisions.length > 0;
   const focusComposer = useCallback(() => composerRef.current?.focus(), []);
 
-  // Not while a queued message is edited: what it replies to stays as it was sent.
-  const canQuote = !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
+  const canQuote = !readOnly && !connectFirst && info?.setup !== "preparing" && info?.setup !== "failed";
   const quoteActions = useMemo<QuoteActions>(
     () => ({ ...(canQuote ? { quote: (quote) => composerRef.current?.quote(quote) } : {}), ...(onJumpTo ? { jumpTo: onJumpTo } : {}) }),
     [canQuote, onJumpTo],
@@ -716,9 +677,6 @@ export function ConversationChatColumn({
               initialText={info?.unsentMessage}
               initialFiles={info?.unsentFiles}
               above={composerAbove}
-              editingQueueItem={editingQueueItem}
-              onSaveQueueEdit={handleSaveQueueEdit}
-              onCancelQueueEdit={handleCancelQueueEdit}
               onEditLastQueued={lastQueued ? handleEditLastQueued : undefined}
               followsDefault={longTerm && info ? !info.ownModel : undefined}
               onModel={onModel}
