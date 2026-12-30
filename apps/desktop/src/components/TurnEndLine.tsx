@@ -109,7 +109,7 @@ export function TurnEndLine({
         {offered.map((label, i) => (
           <Button
             key={label}
-            size="sm"
+            size="md"
             variant={i === 0 ? "primary" : "ghost"}
             xstyle={i === 0 ? undefined : styles.outline}
             disabled={sentFor === replies}
@@ -193,7 +193,7 @@ const styles = stylex.create({
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   // The reply the agent does not recommend: a ghost button with a hairline edge, so it still reads as a button.
   outline: {
