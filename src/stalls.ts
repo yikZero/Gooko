@@ -2,6 +2,7 @@
 // with what, so that a slow moment can be explained afterwards. Computing and synchronous waits (SQLite, a file, a
 // command) both count.
 import { performance } from "node:perf_hooks";
+import { log } from "./log.ts";
 
 const TICK_MS = 100;
 const STALL_MS = 200;
@@ -27,14 +28,23 @@ export function during<T>(what: string, work: () => T): T {
   }
 }
 
+/** The stalls of one line: how many in so many seconds, the longest, and what that one was busy with. */
+type Stalls = {
+  readonly times: number;
+  readonly within: number;
+  readonly ms: number;
+  readonly by: string;
+};
+
+const inLog = (stalls: Stalls) => log.warn("stall", "the main thread was blocked", stalls);
+
 /** Reports stalls until the function it returns is called. */
-export function watchStalls(say: (line: string) => void = console.warn, reportMs = REPORT_MS): () => void {
+export function watchStalls(say: (stalls: Stalls) => void = inLog, reportMs = REPORT_MS): () => void {
   let usage = performance.eventLoopUtilization();
   let stalls: Work[] = [];
   const report = () => {
     const worst = stalls.reduce((a, b) => (b.ms > a.ms ? b : a));
-    const times = stalls.length === 1 ? "once" : `${stalls.length} times`;
-    say(`the main thread was blocked ${times} in ${reportMs / 1000} s, for up to ${Math.round(worst.ms)} ms (${worst.what})`);
+    say({ times: stalls.length, within: reportMs / 1000, ms: Math.round(worst.ms), by: worst.what });
     stalls = [];
   };
   const tick = setInterval(() => {

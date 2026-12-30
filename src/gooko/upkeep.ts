@@ -52,9 +52,9 @@ export class UpkeepCoordinator {
     const timer = setInterval(() => {
       if (draining()) return;
       void runTidies();
-      contain("tidying the memory", () => this.dreams.tick());
-      contain("capturing memory", () => this.capture.tick());
-      contain("removing the push tokens of revoked devices", () => this.#sweepPushOrphans?.());
+      contain("memory", "tidying up", () => this.dreams.tick());
+      contain("memory", "capture", () => this.capture.tick());
+      contain("push", "removing the tokens of revoked devices", () => this.#sweepPushOrphans?.());
     }, 10 * 60_000);
     timer.unref();
     signal.addEventListener("abort", () => clearInterval(timer));

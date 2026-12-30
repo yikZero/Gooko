@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
+import { log } from "../log.ts";
 
 /** Archived worktrees wait here (next to the worktrees, same volume) for a week before they are deleted. */
 export const TRASH_DIR = ".gooko-trash";
@@ -43,7 +44,7 @@ export function moveToTrash(dir: string, ledger: string, options: { readonly par
     writeLedger(ledger, [...readLedger(ledger), { path: target, ino: stat.ino, at: Date.now() }]);
   } catch (error) {
     // Moved but not recorded: it is never deleted automatically (it stays in the trash folder).
-    console.error(`recording ${target} in the trash ledger failed:`, error);
+    log.warn("project", "recording a folder in the trash ledger failed: it stays there", { dir: target, error });
   }
   return target;
 }

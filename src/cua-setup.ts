@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { isDriverRelease } from "./cua-binary.ts";
 import type { DriverPermissions } from "./cua-daemon.ts";
+import { log } from "./log.ts";
 import { fileSha256 } from "./sha256.ts";
 import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState } from "./shared/cua-driver.ts";
 import { safeSlice } from "./shared/message-format.ts";
@@ -202,7 +203,7 @@ export class CuaSetup {
         },
         (error: unknown) => {
           this.#state = { phase: "failed", reason: error instanceof InstallError ? error.reason : "other" };
-          console.error(`cua-driver install: ${error instanceof Error ? error.message : String(error)}`);
+          log.warn("computer", "installing cua-driver failed", { error });
           return false;
         },
       )

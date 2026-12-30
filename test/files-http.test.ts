@@ -11,6 +11,7 @@ import { initFilesTables, insertFileRef } from "../src/files/store.ts";
 import { SVG_SANDBOX_CSP } from "../src/files/types.ts";
 import { mainOf } from "../src/people.ts";
 import type { WireError } from "../src/shared/error-codes.ts";
+import type { Store } from "../src/store.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -330,5 +331,22 @@ test("GET /v1/fs serves live workspace files/dirs and blocks symlinks into ~/.go
     );
   } finally {
     await ctx.cleanup();
+  }
+});
+
+test("a store that cannot be read fails the request with a number for the log, and the server goes on", async () => {
+  const deviceByToken = () => {
+    throw new Error("disk I/O error");
+  };
+  const deps = { store: { deviceByToken } as unknown as Store, db: undefined as never, homeRoot: scratch("http-broken") };
+  const server = createServer((req, res) => handleFilesHttpRequest(deps, req, res));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const answer = await fetch(`http://127.0.0.1:${port}/v1/files/f1?token=x`, { headers: { authorization: "Bearer t" } });
+    assert.equal(answer.status, 500);
+    assert.match(((await answer.json()) as { error: { message: string } }).error.message, /^The request failed \(error [0-9a-f]{6}\)$/);
+  } finally {
+    server.close();
   }
 });

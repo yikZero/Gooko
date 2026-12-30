@@ -77,6 +77,7 @@ import { Jobs } from "./jobs/jobs.ts";
 import { type CommandRoom, roomOnHost } from "./jobs/room.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
+import { log } from "./log.ts";
 import { MacApps } from "./mac-apps/helper.ts";
 import { Machines } from "./machines/machines.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
@@ -1026,7 +1027,7 @@ export class Gooko {
   /** Posts routine results waiting for a conversation (a bridge command, no model turn) once it is not mid-turn. */
   #flushDeliveries(target: string): void {
     if (this.#host.isRunning(target)) return;
-    void this.#host.internal(target, "/gooko-deliver").catch((error) => console.error(`routine results for ${target}:`, error));
+    void this.#host.internal(target, "/gooko-deliver").catch((error) => log.error("routine", "handing over results failed", { conversation: target, error }));
   }
 
   #noteTo(
@@ -1039,9 +1040,7 @@ export class Gooko {
     const priority: NotePriority = opts.priority ?? (opts.wake ? "action" : "info");
     this.#store.addNote(targetConversationId, text, subject, priority, "details" in opts ? opts.details : undefined);
     this.#host.notifyNotesChanged(targetConversationId);
-    if (opts.wake) {
-      this.#scheduleWake(targetConversationId, Boolean(opts.urgent));
-    }
+    if (opts.wake) this.#scheduleWake(targetConversationId, Boolean(opts.urgent));
   }
 
   async #launch(row: ConversationRow): Promise<Launch> {

@@ -6,6 +6,7 @@
 import { clientError } from "../client-errors.ts";
 import { type GookoHome, hostProxy } from "../home.ts";
 import { say } from "../local-text.ts";
+import { type LogFields, log } from "../log.ts";
 import type { ClientPushStatus, HostPushInfo, PushConfigView, RegisterPushParams } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { isInQuietHours, loadPersonSettings, loadSettings, type PersonSettings, saveSettings } from "../settings.ts";
@@ -77,7 +78,7 @@ export class PushService {
   readonly #presence: PushClientPresence;
   readonly #transport: PushTransport;
   readonly #now: () => number;
-  readonly #log: (line: string) => void;
+  readonly #log: (message: string, about: LogFields) => void;
   readonly #disabledByEnv: boolean;
   readonly #ackWaitMs: number | undefined;
   readonly #ledger: PushLedger;
@@ -112,14 +113,14 @@ export class PushService {
     readonly restartGraceMs?: number;
     readonly silentSyncDebounceMs?: number;
     readonly silentSyncMinIntervalMs?: number;
-    readonly log?: (line: string) => void;
+    readonly log?: (message: string, about: LogFields) => void;
   }) {
     this.#home = options.home;
     this.#store = options.store;
     this.#serverVault = options.serverVault;
     this.#presence = options.presence;
     this.#now = options.now ?? Date.now;
-    this.#log = options.log ?? ((line) => console.log(line));
+    this.#log = options.log ?? ((message, about) => log.info("push", message, about));
     this.#disabledByEnv = options.disabled ?? process.env.GOOKO_SMOKE === "1";
     this.#ackWaitMs = options.ackWaitMs === undefined ? undefined : Math.max(0, options.ackWaitMs);
     this.#limits = new PushLimits(Math.max(0, options.silentSyncMinIntervalMs ?? DEFAULT_SILENT_SYNC_MIN_INTERVAL_MS));
@@ -406,7 +407,7 @@ export class PushService {
     const notice = raise(prev, event, this.#now(), this.#seen.get(noticeKey(event.userId, event.conversationId)));
     if (!notice) {
       const what = event.subject ?? event.covers?.join(", ") ?? "";
-      this.#log(`push ${event.conversationId} ${event.kind}: told already (${what})`);
+      this.#log(`told already (${what})`, { conversation: event.conversationId, kind: event.kind });
       return 0;
     }
     this.#ledger.put(this.#inbox.worded(notice));
@@ -551,8 +552,8 @@ export class PushService {
     const mark = `${notice.rev}:${decision}`;
     if (!always && this.#said.get(key) === mark) return;
     this.#said.set(key, mark);
-    const loud = urgent ? ` time-sensitive (${notice.urgentSource ?? "judged"})` : "";
-    this.#log(`push ${notice.conversationId} ${notice.words.kind}${loud}: ${text}`);
+    const urgentBy = urgent ? (notice.urgentSource ?? "judged") : undefined;
+    this.#log(text, { conversation: notice.conversationId, kind: notice.words.kind, urgentBy });
   }
 
   /** One phone is told one revision. Success writes `told`; a failure writes nothing, so the loop tries again (D7). */
@@ -723,7 +724,7 @@ export class PushService {
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      console.error(`push envelope error: ${reason}`);
+      log.error("push", "sealing a notification failed", { device: row.deviceId, error });
       return { ok: false, permanent: "drop", status: 0, reason };
     } finally {
       pushKey.fill(0);
@@ -756,11 +757,11 @@ export class PushService {
         return last;
       }
       if (last.permanent === "config") {
-        console.error(`push config error: ${last.reason}`);
+        log.error("push", "Apple refuses the set-up", { status: last.status, error: last.reason });
         return last;
       }
       if (last.permanent === "drop") {
-        console.error(`push dropped (${last.status}): ${last.reason}`);
+        log.error("push", "Apple refuses a notification", { status: last.status, error: last.reason });
         return last;
       }
       if (attempt < MAX_RETRY_ATTEMPTS) {

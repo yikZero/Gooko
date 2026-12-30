@@ -1,6 +1,6 @@
 // Stop: ends a conversation's turn and gives the person their waiting messages back (docs/guardrails/waiting-messages.md, I1).
 import { type AgentProcess, NoAnswer } from "./agent/process.ts";
-import { type ClientLanguage, errorText, pick } from "./client-errors.ts";
+import { answerError, type ClientLanguage, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS } from "./command-refusals.ts";
 import { fitUnsent } from "./conversation-fit.ts";
 import { arrangeAs, type TrackedQueuedItem } from "./conversation-queue.ts";
@@ -72,6 +72,7 @@ export interface Stop {
 /** Ends the turn: the agent's queue first, then the run. A child that does not answer is ended. Resolves once it is over. */
 export async function stopTurn(stop: Stop): Promise<ServerMessage> {
   const { runtime, store, id, key } = stop;
+  const told = (error: unknown) => answerError(error, { language: stop.language, what: "abort", conversation: id }).message;
   // Before the first await, so nothing that waits at Gooko is handed over any more: its hand-off finds it given back.
   const back = giveBack(store, id, runtime.handoff.takeAnswered(runtime.inFlight?.item.commandKey));
   if (back.length > 0) stop.leftUnsent();
@@ -90,7 +91,7 @@ export async function stopTurn(stop: Stop): Promise<ServerMessage> {
   try {
     agent = await stop.child();
   } catch (error) {
-    const reason = errorText(error, stop.language);
+    const reason = told(error);
     store.setCommandState(key, "failed", reason);
     return failedAck(key, reason);
   }
@@ -117,7 +118,7 @@ export async function stopTurn(stop: Stop): Promise<ServerMessage> {
       agent.kill("SIGKILL");
       await agent.stop(0);
     }
-    const detail = errorText(error, stop.language);
+    const detail = told(error);
     const reason = refused ? detail : pick(REFUSALS.lostAgent(detail), stop.language);
     store.setCommandState(key, refused ? "failed" : "unknown", reason);
     return failedAck(key, reason);

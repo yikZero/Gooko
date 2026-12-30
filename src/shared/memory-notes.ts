@@ -160,7 +160,7 @@ export function noteLine(raw: string, today: string, sources?: ReadonlySet<numbe
  * compaction's `## To remember`), so here is where a line is checked: one shaped like a secret or not shaped like a
  * note (`noteLine`) is dropped, and `log` is told how many, never what they said.
  */
-export function saveRemembered(home: string, lines: readonly string[], today = localDate(), log: (line: string) => void = console.warn): number {
+export function saveRemembered(home: string, lines: readonly string[], today = localDate(), log: (line: string) => void = () => {}): number {
   const notes: string[] = [];
   let secret = 0;
   let unshaped = 0;

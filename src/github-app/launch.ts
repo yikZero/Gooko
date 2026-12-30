@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Launch } from "../conversations.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
+import { log } from "../log.ts";
 import { appEnv, botLogin, readApp, repositoriesOf, type SavedApp } from "./saved.ts";
 
 const NAMED_REPOSITORIES = 8;
@@ -29,7 +30,7 @@ function refreshSoon(home: GookoHome, userId: string, app: SavedApp): void {
   const args = [fileURLToPath(new URL("./helper.ts", import.meta.url)), userId, "refresh"];
   execFile(process.execPath, args, { env: serverEnv(home), timeout: 120_000 }, (error, _out, stderr) => {
     looking.delete(key);
-    if (error) console.error(stderr.trim() || `github-app refresh of ${userId} failed (${error.signal ?? error.code})`);
+    if (error) log.warn("github-app", "looking where it is installed failed", { user: userId, error: stderr.trim() || (error.signal ?? error.code) });
   });
 }
 

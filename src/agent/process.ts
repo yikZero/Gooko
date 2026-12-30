@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { contain } from "../contain.ts";
 import { jsonLines } from "../jsonl.ts";
+import { log } from "../log.ts";
 import { safeTail } from "../shared/message-format.ts";
 import { signalGroup } from "../signals.ts";
 import { during } from "../stalls.ts";
@@ -228,7 +229,7 @@ export class AgentProcess {
       message = JSON.parse(line);
     } catch {
       // Not the line itself: it can be of the conversation.
-      console.error(`the agent ${this.pid} wrote a line of ${line.length} characters that is no message`);
+      log.warn("agent", "wrote a line that is no message", { pid: this.pid, chars: line.length });
       return;
     }
     if (message.type === "response") {
@@ -250,7 +251,7 @@ export class AgentProcess {
     } catch (error) {
       // Thrown on, it would end the server and everybody's turns. What the server knows of this conversation may be
       // behind its agent now, so that ends, and the turn goes on with a new one as after any death of an agent.
-      console.error(`the agent ${this.pid} is ended, its ${message.type} could not be handled:`, error);
+      log.error("agent", "ended: an event of it could not be handled", { pid: this.pid, event: message.type, error });
       this.#isGivenUp = true;
       this.kill("SIGKILL");
     }
@@ -295,6 +296,6 @@ export class AgentProcess {
     for (const call of this.#hostCalls.values()) call.abort();
     for (const waiter of [...this.#exitWaiters]) waiter(error);
     this.#exitWaiters.clear();
-    if (first) contain(`handling the end of the agent ${this.pid}`, () => this.#options.onExit?.(error));
+    if (first) contain("agent", "handling its end", () => this.#options.onExit?.(error), { pid: this.pid });
   }
 }

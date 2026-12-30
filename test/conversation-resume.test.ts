@@ -394,6 +394,47 @@ test("servers that end on purpose do not use up a turn's tries", async (t) => {
   assert.deepEqual([settled.length, store.openTurns.all().length], [0, 1]);
 });
 
+test("a turn that may be why its servers die is given up after a few, not taken up for ever", async (t) => {
+  const { host, store, begins, server, settled, open } = lab(t, "hold");
+  await begins();
+  store.openTurns.keepTries(); // what src/main.ts does on an error that nothing caught
+  let now = host;
+  for (let restart = 1; restart <= MAX_RESUMES + 1; restart++) {
+    now.beginDrain();
+    now.kill("c1");
+    await until(() => !now.isRunning("c1"), "the agent to be gone");
+    now = server();
+    now.resumeOpenTurns();
+    await until(() => now.pgid("c1") !== undefined || settled.length > 0, `the server after restart ${restart} to decide`);
+  }
+  assert.deepEqual([settled.map(({ exited }) => exited), open()], [[true], []]);
+});
+
+test("a turn is reported though its end cannot be stored whole, or what began it cannot be read", async (t) => {
+  const { store, settled, begins, host } = lab(t);
+  const failsOnce = (method: "setUnread" | "commandsForRun") =>
+    t.mock.method(
+      store,
+      method,
+      () => {
+        throw new Error("disk is full");
+      },
+      { times: 1 },
+    );
+  failsOnce("setUnread");
+  await begins("over");
+  await until(() => settled.length === 1, "the first turn to be reported");
+  await begins();
+  failsOnce("commandsForRun");
+  await host.command("stop", "c1", { type: "abort" }, PHONE);
+  await until(() => settled.length === 2, "the second turn to be reported");
+  assert.deepEqual(
+    settled.map(({ exited }) => Boolean(exited)),
+    [false, true],
+  );
+  assert.equal(host.isBusyForBackgroundClaim("c1"), false, "nothing of it holds the conversation");
+});
+
 test("a turn waits for room to go on, however long that takes", async (t) => {
   const made = lab(t, "answer", "session", 1);
   await endsWithTurn(made);
@@ -434,7 +475,7 @@ test("a turn whose end cannot be stored ends its agent alone, goes on with the n
 });
 
 test("an agent's death that cannot be stored leaves the conversation free, and the apps hear that nothing runs", async (t) => {
-  const { host, store, begins, send, said } = lab(t, "answer", "run");
+  const { host, store, settled, begins, send, said } = lab(t, "answer", "run");
   await begins();
   const streaming: boolean[] = [];
   host.watchConversation("c1", (frame) => {
@@ -444,6 +485,11 @@ test("an agent's death that cannot be stored leaves the conversation free, and t
   host.kill("c1");
   await until(() => !host.isRunning("c1"), "the turn to be over");
   await until(() => streaming.at(-1) === false, "the apps to hear of it");
+  assert.deepEqual(
+    settled.map(({ exited }) => exited),
+    [true],
+    "whoever waits for it hears of it, too",
+  );
   assert.equal((await send(host, "again")).t, "ack");
   await until(() => said().includes("echo again"), "the next message to be answered");
 });

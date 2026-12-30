@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type ClientLanguage, clientError, localizer, pick } from "../client-errors.ts";
+import { log } from "../log.ts";
 import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
 import { THINKING_LEVELS } from "../settings.ts";
@@ -320,7 +321,7 @@ function commitCursor(paths: CursorPaths | undefined): void {
     mkdirSync(dirname(paths.cursor), { recursive: true });
     renameSync(paths.next, paths.cursor);
   } catch (error) {
-    console.error(`committing ${paths.next} failed:`, error);
+    log.error("routine", "keeping its cursor failed", { file: paths.next, error });
     discardCursor(paths);
   }
 }
@@ -330,7 +331,7 @@ function discardCursor(paths: CursorPaths | undefined): void {
   try {
     rmSync(paths.next, { force: true, recursive: true });
   } catch (error) {
-    console.error(`discarding ${paths.next} failed:`, error);
+    log.warn("routine", "discarding its cursor failed", { file: paths.next, error });
   }
 }
 

@@ -129,8 +129,10 @@ and teardown code in `src/gooko.ts`.
   runs where nobody awaits it: a throw there (a store that takes no write) would end the server and everybody's turns.
   An event that cannot be handled ends that agent alone (`src/agent/process.ts`), so its turn goes on or is lost by I17;
   for that the end of a turn is stored before its run settles. Elsewhere `contain` (`src/contain.ts`) logs the error,
-  and what is held in memory is let go and told to the apps all the same. What still reaches nobody drains the server
-  and starts it anew (`endInOrder` in `src/shut-down.ts`).
+  and what is held in memory is let go and told to the apps and to whoever waits for the turn all the same: one
+  `contain` for each write, as what follows a refused one in the same is skipped. What still reaches nobody drains the
+  server and starts it anew (`endInOrder` in `src/shut-down.ts`); the turns then keep their count of tries
+  (`OpenTurns.keepTries`), as one of them may be why.
 
 ## Before you change it
 

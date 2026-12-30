@@ -59,7 +59,7 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
     now: () => clock,
     disabled: false,
     ackWaitMs: 20,
-    log: (line) => logged.push(line),
+    log: (message, { conversation, kind, urgentBy }) => logged.push(`${conversation} ${kind} ${urgentBy}: ${message}`),
   });
   try {
     const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -98,7 +98,7 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
     assert.equal(aps(sent[0]!)["interruption-level"], "time-sensitive");
     assert.equal(aps(sent[0]!).sound, "default");
     assert.equal(sent[0]!.priority, undefined, "APNs priority 10");
-    assert.match(logged.at(-1)!, /push main_\S+ reply time-sensitive \(judged\): phone now: sent 1; devices: macos:focused; desktop notified: 1$/);
+    assert.match(logged.at(-1)!, /^main_\S+ reply judged: phone now: sent 1; devices: macos:focused; desktop notified: 1$/);
 
     // A normal reply at the same moment stays quiet and waits for the Mac.
     const { timeSensitive: _, ...normal } = event;

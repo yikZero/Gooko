@@ -3,6 +3,7 @@
 import { clientError, errorText, invalidParams, localizer, pick } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
+import { log } from "../log.ts";
 import type { ClientContext, QueuedSender, SecretOutcomeDetail } from "../protocol.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, routineRev } from "../routines/secrets.ts";
 import { normalizeSecretScope } from "./secrets.ts";
@@ -248,13 +249,10 @@ function wakeAfterSecrets(
       details: { kind: "secret_resume", items: outcome.items },
     })
     .then((ack) => {
-      if (ack.t === "ack" && ack.status === "failed") {
-        console.error(`secret wake failed for ${conversation}: ${ack.error ?? "unknown"}`);
-        ctx.store.attention?.notifyUnblockedIfClear(conversation, resolution);
-      }
+      if (ack.t === "ack" && ack.status === "failed") throw new Error(ack.error);
     })
     .catch((error) => {
-      console.error(`secret wake error for ${conversation}:`, error);
+      log.error("vault", "telling it about a saved secret failed", { conversation, error });
       ctx.store.attention?.notifyUnblockedIfClear(conversation, resolution);
     });
 }

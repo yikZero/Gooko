@@ -4,9 +4,10 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import { clearCompileCache } from "../src/agent/compile-cache.ts";
+import { log } from "../src/log.ts";
 
 test("a cache that cannot be cleared does not keep the server from starting", (t) => {
-  t.mock.method(console, "error", () => {});
+  t.mock.method(log, "warn", () => {});
   t.mock.method(fs, "rmSync", () => {
     throw Object.assign(new Error("directory not empty"), { code: "ENOTEMPTY" });
   });

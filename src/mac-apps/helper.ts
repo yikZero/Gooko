@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import { hostDisplayName } from "../hostname.ts";
+import { log } from "../log.ts";
 import type { MacAppAccess, MacAppId, MacAppStatus, MacAppsStatus } from "../protocol.ts";
 import { loadSettings } from "../settings.ts";
 import { installedHelper } from "../update/system.ts";
@@ -160,7 +161,7 @@ export class MacApps {
     if (this.#asking.has(app)) return;
     this.#asking.add(app);
     void this.call("ask", { app }, ASK_MS)
-      .catch((error: unknown) => console.error(`mac-apps: asking for ${app}: ${String(error)}`))
+      .catch((error: unknown) => log.warn("mac-apps", "asking for access failed", { app, error }))
       .finally(() => this.#asking.delete(app));
   }
 }

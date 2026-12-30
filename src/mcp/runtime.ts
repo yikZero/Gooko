@@ -7,8 +7,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
+import { contain } from "../contain.ts";
 import type { GookoHome } from "../home.ts";
 import { jsonLines } from "../jsonl.ts";
+import { log } from "../log.ts";
 import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
@@ -272,11 +274,7 @@ export class McpLoginManager {
     else if (!output.signedIn) this.#settle(session, "error", { en: "This integration doesn’t require signing in", zh: "这个集成无需登录即可使用" });
     else {
       this.#settle(session, "done", { en: "Signed in", zh: "已登录" });
-      try {
-        this.onSignedIn?.(session.piDir, session.server);
-      } catch (error) {
-        console.error(`after signing in to ${session.server}:`, error);
-      }
+      contain("mcp", "what follows a sign-in", () => this.onSignedIn?.(session.piDir, session.server), { server: session.server });
     }
   }
 
@@ -330,7 +328,7 @@ export class McpLoginManager {
     );
     child.on("close", (code, signal) => {
       if (terminal(session)) return;
-      console.error(`the sign-in to ${server} stopped by itself: ${signal ?? `exit code ${code}`}`);
+      log.error("mcp", "a sign-in stopped by itself", { server, exit: signal ?? code });
       this.#settle(session, "error", {
         en: `Sign-in stopped unexpectedly${code === null ? "" : ` (${code})`}. Sign in again.`,
         zh: `登录意外中断${code === null ? "" : `（${code}）`}，请重新登录`,

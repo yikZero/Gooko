@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { clearCompileCache } from "./agent/compile-cache.ts";
+import { contain } from "./contain.ts";
 import { ConversationHost } from "./conversations.ts";
 import { findCuaDriverBinary } from "./cua-binary.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon, writeDriverPolicy } from "./cua-daemon.ts";
@@ -24,11 +25,12 @@ import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
 import { DEFAULT_MAX_LOAD_PER_CORE } from "./host-load.ts";
 import { acquireLock } from "./lock.ts";
+import { log } from "./log.ts";
 import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
-import { keepLogSmall, stampConsole } from "./server-log.ts";
+import { keepLogSmall, logConsole } from "./server-log.ts";
 import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "./settings.ts";
 import { endInOrder, shutDown } from "./shut-down.ts";
 import { killEnding } from "./signals.ts";
@@ -43,7 +45,7 @@ import { writeSecretGet } from "./vault/helper.ts";
 import { takeVaultKeyFromEnv } from "./vault/master-key.ts";
 import { SecretVaults } from "./vault/vaults.ts";
 
-stampConsole();
+logConsole();
 // A service manager gives the server a fixed PATH: the person's tools are on their login shell's, read before anything
 // else is spawned (src/login-path.ts).
 if (detectService().manager !== "none") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
@@ -54,14 +56,14 @@ acquireLock(join(serverDir, "server.lock"));
 keepLogSmall(join(serverDir, "logs", "gooko.log"));
 // Before the database exists: a home that does not say otherwise listens on this computer alone (src/settings.ts).
 if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
-  console.error(`the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`);
+  log.warn("server", `listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`);
 clearCompileCache(home.root);
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
-for (const report of markInterrupted(updateFiles)) console.error(`update ${report.id} was interrupted: ${report.error}`);
+for (const report of markInterrupted(updateFiles)) log.error("update", "was interrupted", { update: report.id, error: report.error });
 const database = join(serverDir, "app.sqlite");
 const newerKept = putBackupBack(updateFiles, database);
-if (newerKept) console.error(`rolled back: the database is the update's backup again; the newer one is kept at ${newerKept}`);
+if (newerKept) log.warn("update", "rolled back: the database is the update's backup again, the newer one is kept", { kept: newerKept });
 const store = new Store(database);
 // The updater's boot smoke test (src/update/system.ts): this server runs on a copy of the state and must only prove
 // that it starts, so it never starts a Pi child, a routine or a PR check.
@@ -173,14 +175,17 @@ if (!smoke) {
 }
 // How the run that restarted this server ended, for the conversation that asked.
 updates?.deliverNotices();
-console.log(
-  `Gooko v${pkgVersion} server on wss://${bind}:${port} (${listenAddress(home).source === "env" ? "GOOKO_BIND" : "listenOnNetwork"}), certificate SHA-256 ${tls.fingerprint}`,
-);
+log.info("server", "started", {
+  version: pkgVersion,
+  address: `wss://${bind}:${port}`,
+  from: listenAddress(home).source === "env" ? "GOOKO_BIND" : "listenOnNetwork",
+  certificate: tls.fingerprint,
+});
 // A change of listenOnNetwork from anywhere (`node src/cli.ts pair`, an edit by hand; Settings applies its own at once)
 // moves the listener within a few seconds.
 const settingsFile = join(home.root, "settings.json");
 watchFile(settingsFile, { interval: 2000, persistent: false }, () => {
-  server.applyListen().catch((error: unknown) => console.error("listen:", error));
+  server.applyListen().catch((error: unknown) => log.error("server", "following the changed address failed", { error }));
 });
 
 watchStalls();
@@ -189,10 +194,11 @@ watchStalls();
 const END_MS = 175_000;
 /** The running turns' part of it; the rest is for each agent's stop grace. */
 const DRAIN_MS = 150_000;
-endInOrder(async () => {
+endInOrder(async (byError) => {
+  if (byError) store.openTurns.keepTries();
   // Invalidate in-memory local secret first, then delete local.json so no local pairing succeeds while draining.
   localSecret = undefined;
-  removeLocalCredential(serverDir);
+  contain("server", "removing the local credential", () => removeLocalCredential(serverDir));
   updateControl.dispose();
   unwatchFile(settingsFile);
   await shutDown({ host, gooko, server, store }, DRAIN_MS);

@@ -5,9 +5,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { RoomFull } from "./command-refusals.ts";
+import { containIn } from "./contain.ts";
 import { arrangeAs, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { isRunActive, onRunAgentStart, type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
+import { log } from "./log.ts";
 import type { OpenTurn } from "./open-turns.ts";
 import { DAY_MS } from "./shared/step-time.ts";
 import type { Store } from "./store.ts";
@@ -80,7 +82,7 @@ export function turnBegan(runtime: Runtime, store: Store): void {
   run.fromSeqReady = runtime.sync.then(() => {
     const seq = store.lastSeq(id);
     run.fromSeq = seq;
-    if (isRunActive(runs, run.id)) saveOpenTurn(store, id, run);
+    if (isRunActive(runs, run.id)) containIn(id, "storing where a turn began", () => saveOpenTurn(store, id, run));
     return seq;
   });
 }
@@ -133,7 +135,7 @@ export async function resumeTurn({ runtime, run, store, draining, agent, over }:
         await delay(PAUSE_MS);
         continue;
       }
-      console.error(`${runtime.id} could not go on with its turn (${time} of ${MAX_RESUMES}):`, error);
+      log.error("conversation", "could not go on with its turn", { conversation: runtime.id, time, of: MAX_RESUMES, error });
     }
   }
 }

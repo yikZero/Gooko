@@ -37,6 +37,7 @@ Before changing one of these, read its page: the invariants no compiler or lint 
 | What happens to a message sent while a turn runs: `src/agent/message-queue.ts`, `src/conversation-queue.ts`, `src/conversation-stop.ts` | `docs/guardrails/waiting-messages.md` |
 | `src/push/`, desktop presence, the iOS notification service extension | `docs/guardrails/push-and-presence.md` |
 | `apps/desktop/src/views/Conversation.tsx`, the iOS chat list | `docs/guardrails/scroll-and-chat-list.md` |
+| What the server logs; also how to find a cause in its log | `docs/log.md` |
 | `apps/desktop/electron/`, `src/update/`, `scripts/launchd.sh` | `docs/guardrails/electron-and-updater.md` |
 
 ## Boundaries

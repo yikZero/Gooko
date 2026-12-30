@@ -9,6 +9,7 @@ import { ComputerController } from "../src/computer-control.ts";
 import { CuaDaemonKeeper, type DriverPermissions, ensureCuaDaemon } from "../src/cua-daemon.ts";
 import { CuaSetup, hasProtectionOverride, installCuaDriver } from "../src/cua-setup.ts";
 import { LeaseManager } from "../src/lease.ts";
+import { log } from "../src/log.ts";
 import type { AutomationStatusResponse } from "../src/protocol.ts";
 import { CUA_DRIVER_INSTALL, CUA_DRIVER_VERSION } from "../src/shared/cua-driver.ts";
 import { scratch, until } from "./helpers.ts";
@@ -134,7 +135,7 @@ test("a driver of another release gets its daemon once the right one is in its p
   mkdirSync(dirname(bin), { recursive: true });
   writeFileSync(bin, "#!/bin/sh\necho cua-driver 0.78.0\n");
   chmodSync(bin, 0o755);
-  const errors = t.mock.method(console, "error", () => undefined);
+  const errors = t.mock.method(log, "warn", () => undefined);
   let right = false;
   const outcomes: string[] = [];
   const keeper = new CuaDaemonKeeper(async (path) => {

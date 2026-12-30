@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import type { ConversationHost } from "../conversations.ts";
 import type { WakeGate } from "../gooko/wake-gate.ts";
+import { log } from "../log.ts";
 import type { Store } from "../store.ts";
 import {
   type BackgroundClaim,
@@ -379,7 +380,7 @@ export class BackgroundPump {
       .catch((error) => {
         this.#waking.delete(conversationId);
         this.#repoke.delete(conversationId);
-        console.error(`background wake for ${conversationId} failed:`, error);
+        log.error("job", "telling it what ended in the background failed", { conversation: conversationId, error });
         if (this.#disposed || this.#deps.isStopped()) return;
         this.releaseUnpersisted(conversationId, "wake_failed");
         if (this.#hasReadySource(conversationId)) {

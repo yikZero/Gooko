@@ -823,7 +823,7 @@ test("an unread event waits while a person is at a desktop, goes once presence s
       now: () => now,
       disabled: false,
       ackWaitMs: 20,
-      log: (line) => logged.push(line),
+      log: (message, { conversation, kind }) => logged.push(`push ${conversation} ${kind}: ${message}`),
     });
     try {
       service.configureDirectApns({

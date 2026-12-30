@@ -23,6 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import { clientError } from "../client-errors.ts";
+import { contain, containIn } from "../contain.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
@@ -136,6 +137,9 @@ const REDACTED_WRAPPER =
 const REDACT_LOG = fileURLToPath(new URL("./redact-log.ts", import.meta.url));
 const STOPPED_BY_REQUEST = "stopped with stop_job";
 const STOPPED_BY_ARCHIVE = "its conversation was archived";
+
+const containJob = (job: JobRecord, work: () => void) =>
+  contain("job", "looking at a background command", work, { job: job.id, conversation: job.conversationId });
 
 export class Jobs implements BackgroundSource {
   readonly intent = "job" as const;
@@ -431,11 +435,7 @@ export class Jobs implements BackgroundSource {
   /** Refreshes a single job on-demand so `list_jobs` sees an exit immediately without waiting for the 2 s poll. */
   refresh(job: JobRecord): JobRecord {
     if (!this.#stopped && job.state === "running") {
-      try {
-        this.#look(job, this.#now());
-      } catch (error) {
-        console.error(`background command ${job.id}: ${error instanceof Error ? error.message : error}`);
-      }
+      containJob(job, () => this.#look(job, this.#now()));
     }
     return job;
   }
@@ -665,17 +665,13 @@ export class Jobs implements BackgroundSource {
         if (!job.told && !job.claimed) pendingConvs.add(job.conversationId);
         continue;
       }
-      try {
-        this.#look(job, now);
-      } catch (error) {
-        // A full disk or a folder gone: the next look tries again; the server goes on.
-        console.error(`background command ${job.id}: ${error instanceof Error ? error.message : error}`);
-      }
+      // A full disk or a folder gone: the next look tries again; the server goes on.
+      containJob(job, () => this.#look(job, now));
     }
     for (const convId of pendingConvs) {
       const ended = this.#unclaimedEnded(convId);
       if (ended.length === 0) continue;
-      this.#voidIfArchived(convId, ended);
+      containIn(convId, "dropping the jobs of an archived one", () => this.#voidIfArchived(convId, ended));
     }
   }
 
@@ -740,7 +736,7 @@ export class Jobs implements BackgroundSource {
     }
     this.reconcileOnBoot();
     for (const job of this.#jobs.values()) {
-      try {
+      containJob(job, () => {
         // A pid of another process now (reused after a restart) is not this job; one that just ended is checked below.
         const other =
           job.state === "running" &&
@@ -751,9 +747,7 @@ export class Jobs implements BackgroundSource {
           readExit(job.logPath) === undefined;
         if (other) this.#end(job, "lost", undefined, "ended while Gooko restarted, without leaving its exit code");
         else if (!deferInitialPoke && job.state !== "running" && !job.told && !job.claimed) this.#deps.onPoke?.(job.conversationId);
-      } catch (error) {
-        console.error(`background command ${job.id}: ${error instanceof Error ? error.message : error}`);
-      }
+      });
     }
   }
 

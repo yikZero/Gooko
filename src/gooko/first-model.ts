@@ -6,6 +6,7 @@
 import { type ClientLanguage, clientError, errorText } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import type { ModelAuthManager } from "../model-auth/manager.ts";
 import { readModelTest, testModel } from "../model-auth/test.ts";
 import type { ModelProvider, ModelTest } from "../model-auth/types.ts";
@@ -85,7 +86,7 @@ export class FirstModel {
         if (this.#due()) await this.#settle(resolve);
       } catch (error) {
         this.#error = error;
-        console.error("first model:", error instanceof Error ? error.message : error);
+        log.warn("models", "choosing the first model failed", { error });
       }
       if (!this.#again && this.#due()) this.#asked = undefined;
       resolve();

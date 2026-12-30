@@ -1,22 +1,57 @@
-// The server's log (src/server-log.ts, src/stalls.ts): when each line was, how long the file gets, what a slow moment leaves.
+// The server's log (src/log.ts, src/server-log.ts, src/stalls.ts): what a line looks like, how long the file gets, what a slow moment leaves.
 import assert from "node:assert/strict";
 import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { stampConsole, trimLog } from "../src/server-log.ts";
+import { logLine, problemLines } from "../src/log.ts";
+import { trimLog } from "../src/server-log.ts";
 import { during, watchStalls } from "../src/stalls.ts";
 import { scratch, until } from "./helpers.ts";
 
-test("what is printed says when, and keeps an error whole", () => {
-  const printed: unknown[][] = [];
-  const print = (...args: unknown[]) => void printed.push(args);
-  const target = { log: print, info: print, warn: print, error: print };
-  stampConsole(target);
-  const error = new Error("no");
-  target.error("failed:", error);
-  const [at, ...rest] = printed[0]!;
-  assert.ok(Math.abs(Date.parse(String(at)) - Date.now()) < 60_000);
-  assert.deepEqual(rest, ["failed:", error]);
+const AT = new Date("2026-12-30T03:01:52.000Z");
+
+test("a line can be searched by its level, its part and its values, whatever they hold", () => {
+  assert.equal(
+    logLine(
+      "WARN",
+      "pr-follow",
+      "could not read a PR",
+      { conversation: "c_1", pr: "https://github.com/acme/app/pull/12", error: "timed out\nafter 5 s", at: undefined },
+      AT,
+    ),
+    '2026-12-30T03:01:52.000Z WARN pr-follow: could not read a PR conversation=c_1 pr=https://github.com/acme/app/pull/12 error="timed out\\nafter 5 s"',
+  );
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  assert.match(logLine("ERROR", "server", "odd", { error: circular, none: null, empty: "" }, AT), / error="[^"]+" none=null empty=""$/);
+});
+
+test("an error keeps its stack, in lines that nobody takes for events of their own", () => {
+  const [first, ...more] = logLine("ERROR", "agent", "said\ntwo lines", { error: new Error("no store", { cause: new Error("disk is full") }) }, AT).split("\n");
+  assert.equal(first, '2026-12-30T03:01:52.000Z ERROR agent: said error="no store"');
+  assert.ok(more.length > 3 && more.every((line) => line.startsWith("    ")));
+  assert.match(more.join("\n"), /two lines[\s\S]*server-log\.test[\s\S]*disk is full/);
+});
+
+test("what a failed command printed is not in the log: it can hold a secret", () => {
+  const failed = Object.assign(new Error("Command failed: git merge"), { code: 3, cmd: "git -c token=s3cret", stdout: "s3cret", stderr: "s3cret" });
+  const line = logLine("ERROR", "request", "failed", { error: new Error("Syncing failed", { cause: failed }) }, AT);
+  assert.match(line, /Syncing failed[\s\S]*caused by Error: Command failed: git merge[\s\S]*with code=3/);
+  assert.doesNotMatch(line, /s3cret/);
+});
+
+test("the problems of a log are its warnings and errors whole, the server's start and end, and what Node printed as it died", () => {
+  const at = AT.toISOString();
+  const kept = [
+    `${at} INFO server: started version=1.0.0`,
+    `${at} WARN stall: the main thread was blocked times=1`,
+    `${at} ERROR agent: ended error="no"`,
+    "    Error: no",
+    "        at x (file.ts:1:1)",
+    "FATAL ERROR: Reached heap limit",
+  ];
+  const left = [`${at} INFO session: a turn settled reason=error`, "    failed is only a word here", `${at} listening`, ""];
+  assert.deepEqual(problemLines([...kept.slice(0, 2), ...left, ...kept.slice(2)]), kept);
 });
 
 test("a log that grew too long keeps its newest whole lines, and its writer goes on after them", () => {
@@ -34,15 +69,16 @@ test("a log that grew too long keeps its newest whole lines, and its writer goes
 });
 
 test("a blocked main thread is reported with what blocked it, and an idle one is not", async (t) => {
-  const said: string[] = [];
-  t.after(watchStalls((line) => said.push(line), 300));
+  const said: { readonly ms: number; readonly by: string }[] = [];
+  t.after(watchStalls((stalls) => said.push(stalls), 300));
   const block = (ms: number) => {
     const until = performance.now() + ms;
     while (performance.now() < until);
   };
   await new Promise((done) => setTimeout(done, 500));
-  assert.deepEqual(said, []);
+  assert.deepEqual([...said], []);
   during("request conversations.search", () => block(600));
   await until(() => said.length > 0, "the report");
-  assert.match(said[0]!, /blocked .* for up to \d{3,} ms \(request conversations\.search\)/);
+  assert.equal(said[0]!.by, "request conversations.search");
+  assert.ok(said[0]!.ms >= 500);
 });

@@ -7,6 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
+import { log } from "./log.ts";
 import { type SavedMachines, savedMachines } from "./machines/saved.ts";
 import { reachedProviders } from "./model-auth/reach.ts";
 import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress, isPrivateAddress } from "./pairing.ts";
@@ -228,6 +229,7 @@ function parseMcpScopes(raw: unknown): Record<string, McpRoleScope> {
 export const expandPath = (path: string) => (path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
 const absolute = (path: string | undefined) => (path && isAbsolute(expandPath(path)) ? expandPath(path) : undefined);
 
+let unreadable: string | undefined;
 const rawSettingsCache = new Map<string, { mtimeMs: number; size: number; raw: Record<string, unknown> }>();
 
 function readRawSettings(file: string): Record<string, unknown> {
@@ -243,9 +245,12 @@ function readRawSettings(file: string): Record<string, unknown> {
     const raw = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
     if (rawSettingsCache.size >= 32) rawSettingsCache.clear();
     rawSettingsCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, raw });
+    unreadable = undefined;
     return raw;
   } catch (error) {
-    console.error(`settings.json: ${String(error)}`);
+    // Read many times a minute, and said once.
+    if (unreadable !== String(error)) log.error("settings", "settings.json cannot be read: the defaults hold", { error: String(error) });
+    unreadable = String(error);
     return {};
   }
 }
@@ -477,7 +482,7 @@ function settingsToChange(file: string): Record<string, unknown> {
   } catch {}
   const kept = `${file}.broken-${Date.now()}`;
   writeFileAtomic(kept, text, 0o600);
-  console.error(`settings.json does not parse and is written anew; what was in it is kept in ${kept}`);
+  log.warn("settings", "settings.json does not parse and is written anew: what was in it is kept", { kept });
   return {};
 }
 

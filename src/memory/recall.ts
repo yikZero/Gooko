@@ -7,6 +7,7 @@ import { projectUserText } from "../files/user-entry.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { parseCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { settingsFor } from "../settings.ts";
 import { cut, cutLine, isFailedToolResultEntry, safeTail } from "../shared/message-format.ts";
 import { summarizeToolCall } from "../shared/tool-step.ts";
@@ -131,7 +132,7 @@ export function createTidyRunner(
   store: Store,
   isRunning: (id: string) => boolean,
   runTidy: (id: string) => Promise<boolean>,
-  onError: (id: string, error: unknown) => void = (id, error) => console.error(`tidying ${id} failed:`, error),
+  onError: (id: string, error: unknown) => void = (id, error) => log.error("memory", "tidying up failed", { conversation: id, error }),
 ) {
   const tidied = new Map<string, number>();
   const inFlight = new Set<string>();
@@ -315,7 +316,7 @@ export function autoRecall(
   const hits = store.memory.related(cleanText, [{ conversationId: row.id, home: row.cwd }], { exclude });
   const formatted = formatAutoRecall(hits);
   if (!formatted.text) return { keys: [] };
-  console.log(`auto-recall ${row.id} got ${formatted.count} passage(s), ${formatted.text.length} chars`);
+  log.info("memory", "recalled", { conversation: row.id, passages: formatted.count, chars: formatted.text.length });
   return { text: formatted.text, keys: formatted.keys };
 }
 

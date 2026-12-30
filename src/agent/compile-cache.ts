@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { log } from "../log.ts";
 
 /**
  * Where the agents keep their compiled code, once for all conversations: they start in two thirds of the time. In
@@ -12,6 +13,6 @@ export function clearCompileCache(home: string): void {
   try {
     rmSync(compileCache(home), { recursive: true, force: true, maxRetries: 3 });
   } catch (error) {
-    console.error("the agents' compile cache stays as it is:", error);
+    log.warn("agent", "the compile cache stays as it is", { error });
   }
 }

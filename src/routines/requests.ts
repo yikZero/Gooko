@@ -3,6 +3,7 @@
 import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
+import { log } from "../log.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { plainPreview } from "../shared/plain-preview.ts";
@@ -88,7 +89,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
       if (bool("precheckOnly")) return await ctx.scheduler.runPrecheckOnly(id, client.language);
       const job = ctx.scheduler.runNow(id);
       if (bool("wait")) return await job;
-      void job.catch((error) => console.error(`routine ${id} failed:`, error));
+      void job.catch((error) => log.error("routine", "a run failed", { routine: id, error }));
       return { started: true, id };
     },
     "schedules.runs.list": ({ typed, need }) => {

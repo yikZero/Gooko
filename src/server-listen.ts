@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer, type Server as HttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
+import { log } from "./log.ts";
 import { isAnyBind, isLoopbackBind } from "./pairing.ts";
 import { LOOPBACK_BIND } from "./settings.ts";
 import { during } from "./stalls.ts";
@@ -61,7 +62,7 @@ export async function startListeners(options: {
       server.listen(port, options.bindTo?.(address) ?? address, () => {
         server.off("error", reject);
         port = (server.address() as AddressInfo).port;
-        server.on("error", (error) => console.error(`listener ${address}:`, error));
+        server.on("error", (error) => log.error("server", "a listener failed", { address, error }));
         resolve(server);
       });
     });
@@ -96,12 +97,12 @@ export async function startListeners(options: {
       await listenAt(socketsFor(address));
     } catch (error) {
       await listenAt(before).catch((restore: unknown) =>
-        console.error(`not listening: ${address} failed and ${before.join(", ")} could not be taken back:`, restore),
+        log.error("server", "not listening: neither the new address nor the ones before", { address, before: before.join(","), error: restore }),
       );
       throw error;
     }
     current = address;
-    console.log(`now listening on ${address}:${port}`);
+    log.info("server", "now listening", { address, port });
   };
 
   let retry: NodeJS.Timeout | undefined;
@@ -125,7 +126,7 @@ export async function startListeners(options: {
         throw error;
       }
       current = LOOPBACK_BIND;
-      console.error(`${at} is not an address of this machine yet: listening on ${LOOPBACK_BIND} until it is`);
+      log.warn("server", "not an address of this machine yet: listening on this computer alone until it is", { address: at });
       retry = setInterval(() => void switchTo(at).catch(() => undefined), options.retryMs ?? 10_000);
       retry.unref();
     }

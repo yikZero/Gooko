@@ -5,11 +5,13 @@
 // what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished
 // when it is ready and asked about otherwise, and a finished one's folder is put away.
 
+import { contain } from "../contain.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { type JobWait, waitedFor } from "../jobs/wait.ts";
 import { say } from "../local-text.ts";
+import { log } from "../log.ts";
 import { mainOf } from "../people.ts";
 import { inboxEvent } from "../push/inbox.ts";
 import { pushEvent } from "../push/notice.ts";
@@ -213,13 +215,7 @@ export class TaskWatch {
       facts: (id) => this.#factsOf(id),
       changed: () => this.later(),
       // What the person did is done: that their apps were not told of it now must not fail it. The next look tells them.
-      show: (userId) => {
-        try {
-          this.show(userId);
-        } catch (error) {
-          console.error("sending tasks to the apps failed:", error);
-        }
-      },
+      show: (userId) => contain("task", "sending tasks to the apps", () => this.show(userId), { user: userId }),
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
         store.disableTaskSchedules(id);
@@ -315,12 +311,12 @@ export class TaskWatch {
         // Taken up again, or being written in, while its pull requests were asked about or its process was let go: it stays.
         const still = () => Boolean(this.#store.tasks.get(sessionId)?.doneAt) && !hasDraft(this.#store, sessionId);
         const done = still() ? await this.#archive?.(sessionId, { still, ...(merged && !open ? { deleteBranch: true } : {}) }) : undefined;
-        if (done) console.log(`${sessionId}: ${done.note}`);
+        if (done) log.info("session", "put away", { conversation: sessionId, note: done.note });
         this.#puttingAway.delete(sessionId);
       })
       // Said once and left for a while: the look every hour tries again.
       .catch((error) => {
-        console.error(`putting away a session (${sessionId}) failed:`, error);
+        log.error("session", "putting it away failed", { conversation: sessionId, error });
         setTimeout(() => this.#puttingAway.delete(sessionId), 3_000_000).unref();
       });
   }
@@ -370,11 +366,7 @@ export class TaskWatch {
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       if (this.#stopped) return;
-      try {
-        this.sync();
-      } catch (error) {
-        console.error("keeping tasks in step failed:", error);
-      }
+      contain("task", "keeping tasks in step", () => this.sync());
     }, 200);
     this.#timer.unref();
   }
@@ -414,11 +406,7 @@ export class TaskWatch {
   /** One listener that throws does not keep the others, or the notifications after them, from happening. */
   #tell(userId: string, tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]): void {
     for (const listener of [...this.#listeners]) {
-      try {
-        listener(userId, tasks, suggestions);
-      } catch (error) {
-        console.error("sending tasks to the apps failed:", error);
-      }
+      contain("task", "sending tasks to the apps", () => listener(userId, tasks, suggestions), { user: userId });
     }
   }
 

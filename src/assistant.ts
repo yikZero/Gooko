@@ -11,6 +11,7 @@ import { parseAvatarSpec, storedAvatar } from "./avatar-spec.ts";
 import { clientError } from "./client-errors.ts";
 import { readIdentity, renamedSoul } from "./gooko/identity.ts";
 import type { GookoHome } from "./home.ts";
+import { log } from "./log.ts";
 import { initOwnRepo, ownGit } from "./own-git.ts";
 import { personAssistantsDir, personUserFile } from "./people.ts";
 import type { AssistantInfo, AvatarSpec } from "./protocol.ts";
@@ -319,7 +320,7 @@ async function commitNow(dir: string, fullMessage: string): Promise<void> {
     await ownGit(dir, "add", "-A");
     await ownGit(dir, "commit", "-q", "-m", fullMessage);
   } catch (error) {
-    console.error(`committing ${dir} failed:`, error);
+    log.warn("memory", "committing failed", { dir, error });
   }
 }
 

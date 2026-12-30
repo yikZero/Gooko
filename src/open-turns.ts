@@ -13,6 +13,7 @@ export interface OpenTurn {
 
 export class OpenTurns {
   readonly #db: DatabaseSync;
+  #keepsTries = false;
 
   constructor(db: DatabaseSync) {
     this.#db = db;
@@ -38,9 +39,14 @@ export class OpenTurns {
     this.#db.prepare("DELETE FROM open_turns WHERE conversation_id = ? AND run_id = ?").run(conversationId, runId);
   }
 
-  /** A server that is about to end takes no turn's tries with it: they are for agents that died. */
+  /** A server that ends on purpose takes no turn's tries with it: they are for agents that died. */
   forgetTries(): void {
-    this.#db.exec("UPDATE open_turns SET resumes = 0");
+    if (!this.#keepsTries) this.#db.exec("UPDATE open_turns SET resumes = 0");
+  }
+
+  /** This server ends by an error, which one of the turns may have caused: the next one is not to try it for ever. */
+  keepTries(): void {
+    this.#keepsTries = true;
   }
 
   /** When something of the conversation was stored last. */

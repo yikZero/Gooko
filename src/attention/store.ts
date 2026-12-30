@@ -550,7 +550,7 @@ export class AttentionStore {
       this.#expiryTimer = undefined;
       if (this.#disposed) return;
       let isDone = false;
-      contain("expiring cards", () => {
+      contain("inbox", "expiring cards", () => {
         this.expireDue();
         isDone = true;
       });

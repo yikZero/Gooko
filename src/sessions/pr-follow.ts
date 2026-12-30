@@ -22,6 +22,7 @@ import type { ConversationHost } from "../conversations.ts";
 import { botLogin, readApp } from "../github-app/saved.ts";
 import { prSummaryFromInfo } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
+import { log } from "../log.ts";
 import { fetchPrSnapshot, fetchPrSnapshotsBatch, type PrSnapshot } from "../projects/pr-snapshot.ts";
 import {
   assessPr,
@@ -56,6 +57,8 @@ import {
   type PrFollowState,
   writeFollowState,
 } from "./pr-follow-state.ts";
+
+const lookFailed = (conversation: string) => (error: unknown) => log.warn("pr-follow", "looking at its PRs failed", { conversation, error: why(error) });
 
 /** Why a check failed, for the log: what `gh` said, not its command line (the GraphQL query fills the first lines). */
 const why = (error: unknown) => {
@@ -139,8 +142,8 @@ export class PrFollower implements BackgroundSource {
   start(): void {
     this.reconcileOnBoot();
     const tick = () => {
-      void this.checkAll().catch((error) => console.error(`PR follow-up failed: ${why(error)}`));
-      void this.refreshBadges().catch((error) => console.error(`PR badge refresh failed: ${why(error)}`));
+      void this.checkAll().catch((error) => log.warn("pr-follow", "looking at the followed PRs failed", { error: why(error) }));
+      void this.refreshBadges().catch((error) => log.warn("pr-follow", "looking at the PRs' badges failed", { error: why(error) }));
     };
     const interval = setInterval(tick, TICK_MS);
     const first = setTimeout(tick, 60_000);
@@ -310,7 +313,7 @@ export class PrFollower implements BackgroundSource {
       this.#known.set(folderKey(id, folder), { lookedAt: now, ...(url ? { url } : {}) });
     }
     const fresh = this.#deps.store.conversation(id);
-    if (fresh) await this.checkSession(fresh, projects).catch((error) => console.error(`PR follow-up of ${id} failed: ${why(error)}`));
+    if (fresh) await this.checkSession(fresh, projects).catch(lookFailed(id));
     return {
       following: true,
       prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 ? { folder: one.folder.name } : {}) })),
@@ -411,7 +414,7 @@ export class PrFollower implements BackgroundSource {
       ...(matchedClaimed ? { claimedRound: undefined } : {}),
       ...(matchedPending ? { pendingRound: undefined } : {}),
     });
-    console.log(`pr-follow woke ${conversationId} ${round.summary}`);
+    log.info("pr-follow", "told it what is new", { conversation: conversationId, summary: round.summary });
   }
 
   /** `BackgroundSource.release`: restores an unpersisted claimed round back to `pendingRound` without losing keys. */
@@ -453,7 +456,7 @@ export class PrFollower implements BackgroundSource {
       ...(on ? {} : { adopted: undefined, pendingRound: undefined }),
     });
     this.#lookAgain(id);
-    console.log(`pr-follow follows ${pr.url} of ${id} (chosen for every PR)`);
+    log.info("pr-follow", "follows a new PR, as chosen for every PR", { conversation: id, pr: pr.url });
   }
 
   #projectOf(row: ConversationRow): Project | undefined {
@@ -490,7 +493,7 @@ export class PrFollower implements BackgroundSource {
       // A PR may have been opened in that turn: look again; known open ones stay known.
       for (const [key, known] of this.#known) if (key.startsWith(`${id}\0`) && !known.url) this.#known.delete(key);
       const row = this.#deps.store.conversation(id);
-      if (row) void this.checkAfterTurn(row).catch((error) => console.error(`PR follow-up of ${id} failed: ${why(error)}`));
+      if (row) void this.checkAfterTurn(row).catch(lookFailed(id));
     });
   }
 
@@ -546,7 +549,7 @@ export class PrFollower implements BackgroundSource {
       for (const row of rows) {
         if (this.#stopped) return;
         // One session's failure (gh down, a folder gone) holds up no other.
-        await this.checkSession(row, projects, prefetched).catch((error) => console.error(`PR follow-up of ${row.id} failed: ${why(error)}`));
+        await this.checkSession(row, projects, prefetched).catch(lookFailed(row.id));
       }
     } finally {
       this.#scanning = false;
@@ -625,7 +628,7 @@ export class PrFollower implements BackgroundSource {
         const pr =
           prefetched?.get(url) ??
           (await (this.#deps.snapshot ?? fetchPrSnapshot)(url, env).catch((error: unknown) => {
-            console.error(`PR follow-up of ${row.id} could not read ${url}: ${why(error)}`);
+            log.warn("pr-follow", "could not read a PR", { conversation: row.id, pr: url, error: why(error) });
             this.#known.delete(key);
             unread.push(url);
             return undefined;
@@ -645,7 +648,7 @@ export class PrFollower implements BackgroundSource {
       for (const url of chosenPrs(loadFollowState(store, row.id)) ?? []) {
         if ([...fetched.map((one) => one.url), ...endedUrls, ...unread].some((one) => samePr(one, url))) continue;
         const pr = await (this.#deps.snapshot ?? fetchPrSnapshot)(url, env).catch((error: unknown) => {
-          console.error(`PR follow-up of ${row.id} could not read ${url}: ${why(error)}`);
+          log.warn("pr-follow", "could not read a PR", { conversation: row.id, pr: url, error: why(error) });
           return undefined;
         });
         if (store.conversation(row.id)?.status !== "ready") return;
@@ -701,7 +704,7 @@ export class PrFollower implements BackgroundSource {
       if (endedChosen && !remaining.length && (chosenNow || !unread.length)) {
         writeFollowState(store, row.id, { ...fresh, prs, on: false, approved: undefined, adopted: undefined, pendingRound: undefined });
         for (const key of this.#known.keys()) if (key.startsWith(`${row.id}\0`)) this.#known.delete(key);
-        console.log(`pr-follow stopped following ${row.id}: its PR was merged or closed`);
+        log.info("pr-follow", "stopped following: its PR was merged or closed", { conversation: row.id });
         return;
       }
       if (!rounds.length) {

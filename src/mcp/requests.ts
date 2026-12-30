@@ -5,6 +5,7 @@ import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
+import { log } from "../log.ts";
 import {
   deleteMcpServer,
   discoverExternalMcpServers,
@@ -58,7 +59,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
         try {
           await ctx.mcpLogin.logout(personHome(ctx.home, id), name);
         } catch (error) {
-          console.error(`signing ${id} out of the MCP server ${name}:`, error);
+          log.error("mcp", "signing out failed", { user: id, server: name, error });
         }
       }),
     );
