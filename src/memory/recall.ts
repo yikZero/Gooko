@@ -38,6 +38,7 @@ interface EntryLike {
     readonly content?: unknown;
     readonly usage?: UsageLike;
     readonly toolName?: string;
+    readonly toolCallId?: string;
     readonly isError?: boolean;
     readonly stopReason?: string;
     readonly errorMessage?: string;
@@ -81,13 +82,14 @@ function callText(name: string, args: unknown): string {
   return about ? `[${name}: ${about}]` : `[${name}]`;
 }
 
-const textOf = (content: unknown): string =>
+/** The text of a message; the calls among it as `[tool: about]`, unless they are told apart from it. */
+const textOf = (content: unknown, withCalls = true): string =>
   typeof content === "string"
     ? content
     : Array.isArray(content)
       ? content
           .map((block: { type?: string; text?: string; name?: string; arguments?: unknown }) =>
-            block?.type === "text" ? (block.text ?? "") : block?.type === "toolCall" ? callText(block.name ?? "tool", block.arguments) : "",
+            block?.type === "text" ? (block.text ?? "") : withCalls && block?.type === "toolCall" ? callText(block.name ?? "tool", block.arguments) : "",
           )
           .filter(Boolean)
           .join("\n")
@@ -156,23 +158,30 @@ export function createTidyRunner(
   };
 }
 
-/** One stored entry as a line of plain text, or undefined for what is not part of the conversation. */
-function entryLine(entry: EntryRow, who: (role: "user" | "assistant") => string, commandMessage?: string): string | undefined {
+/** Where the steps are folded, what is said between two of them, and Gooko's own notices, are cut to this. */
+const ASIDE_CHARS = 300;
+
+/**
+ * One stored entry as a line of plain text, or undefined for what is not part of the conversation. `folded`: without
+ * the calls a message makes, which its reader sees in another line (`stepsLine`).
+ */
+function entryLine(entry: EntryRow, who: (role: "user" | "assistant") => string, commandMessage?: string, folded = false): string | undefined {
   const e = entry.entry as EntryLike;
   const formatted = formatLocalTimestamp(e?.timestamp);
   const at = `#${entry.seq} ${formatted ? `${formatted} ` : ""}`;
   if (e?.type === "compaction") return `${at}(compacted here)`;
-  if (e?.type === "custom_message" && e.display) return `${at}note: ${cut(textOf(e.content), 1500)}`;
+  if (e?.type === "custom_message" && e.display) return `${at}note: ${cut(textOf(e.content), folded ? ASIDE_CHARS : 1500)}`;
   const m = e?.type === "message" ? e.message : undefined;
   if (!m) return undefined;
   if (m.role === "user") {
     const clean = projectUserText(textOf(m.content), commandMessage, { stripCommandKey: Boolean(entry.commandKey) });
-    return `${at}${who("user")}: ${cut(clean, 4000)}`;
+    return `${at}${who("user")}: ${cut(clean, folded && entry.origin === "system" ? ASIDE_CHARS : 4000)}`;
   }
   if (m.role === "assistant") {
     // A reply that was stopped or whose request failed often has no words at all.
     const ended = m.stopReason === "aborted" ? "(stopped)" : m.stopReason === "error" ? `(FAILED: ${cutLine(m.errorMessage ?? "error", 300)})` : "";
-    const text = [cut(textOf(m.content), 4000), ended].filter(Boolean).join("\n");
+    const words = textOf(m.content, !folded);
+    const text = [cut(folded ? words.trim() : words, folded && callsOf(entry).length > 0 ? ASIDE_CHARS : 4000), ended].filter(Boolean).join("\n");
     return text ? `${at}${who("assistant")}: ${text}` : undefined;
   }
   if (m.role === "toolResult") {
@@ -180,6 +189,91 @@ function entryLine(entry: EntryRow, who: (role: "user" | "assistant") => string,
     return `${at}${m.toolName ?? "tool"} ${failed ? "FAILED" : "result"}: ${resultText(textOf(m.content), failed)}`;
   }
   return undefined;
+}
+
+/** A line of what is read, and the entries it stands for. */
+interface ReadLine {
+  readonly seq: number;
+  readonly to: number;
+  readonly line: string;
+}
+
+/** A failure as one line: how the output begins, and its end, where a command says why. */
+function whyFailed(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 300 ? `${cut(line, 100)} ${safeTail(line, 200)}` : line;
+}
+
+interface ToolCall {
+  readonly id?: string;
+  readonly name: string;
+  readonly args: unknown;
+}
+const callsOf = ({ entry }: EntryRow): ToolCall[] => {
+  const content = (entry as EntryLike).message?.content;
+  if ((entry as EntryLike).message?.role !== "assistant" || !Array.isArray(content)) return [];
+  return content.flatMap((block: { type?: string; id?: string; name?: string; arguments?: unknown }) =>
+    block?.type === "toolCall" ? [{ id: block.id, name: block.name ?? "tool", args: block.arguments }] : [],
+  );
+};
+
+/** How many failures of one run of steps are told with their reason: the newest; of the others, the position. */
+const FAILURES_TOLD = 3;
+
+/**
+ * The tool calls between two messages as one line: how often each tool ran, and which failed. `byId`: every call read,
+ * as a message can come between a call and its result. `atEnd`: nothing came after these yet.
+ */
+function stepsLine(steps: readonly EntryRow[], byId: ReadonlyMap<string | undefined, ToolCall>, atEnd: boolean): ReadLine | undefined {
+  const messageOf = (step: EntryRow) => (step.entry as EntryLike).message;
+  const calls = steps.flatMap(callsOf);
+  const results = steps.filter((step) => messageOf(step)?.role === "toolResult");
+  const ran = steps.filter((step) => messageOf(step)?.role === "toolResult" || callsOf(step).length > 0);
+  const [first, last] = [ran[0], ran.at(-1)];
+  if (!first || !last) return undefined;
+  const counts = new Map<string, number>();
+  for (const name of calls.length > 0 ? calls.map((call) => call.name) : results.map((step) => messageOf(step)?.toolName ?? "tool"))
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  const failed = results.filter((step) => isFailedToolResultEntry(step.entry as EntryLike));
+  const told = failed.slice(-FAILURES_TOLD).map((step) => {
+    const m = messageOf(step)!;
+    return `  #${step.seq} FAILED ${callText(m.toolName ?? "tool", byId.get(m.toolCallId)?.args)} ${whyFailed(textOf(m.content))}`;
+  });
+  const untold = failed.slice(0, -FAILURES_TOLD).map((step) => `#${step.seq}`);
+  const latest = atEnd ? calls.at(-1) : undefined;
+  const answered = results.some((step) => messageOf(step)?.toolCallId === latest?.id);
+  return {
+    seq: first.seq,
+    to: last.seq,
+    line: [
+      `#${first.seq}-${last.seq} ${formatLocalTimestamp((last.entry as EntryLike).timestamp)} steps: ${[...counts].map(([name, n]) => `${name} ${n}`).join(", ")}`,
+      ...(untold.length > 0 ? [`  FAILED too: ${untold.join(" ")}`] : []),
+      ...told,
+      ...(latest ? [`  latest: ${callText(latest.name, latest.args)}${answered ? "" : " (no result yet)"}`] : []),
+    ].join("\n"),
+  };
+}
+
+/** Entries as lines, each run of tool calls between two messages folded into one (`stepsLine`). */
+function foldedLines(entries: readonly EntryRow[], lineOf: (entry: EntryRow) => string | undefined, atEnd: boolean): ReadLine[] {
+  const byId = new Map(entries.flatMap(callsOf).map((call) => [call.id, call]));
+  const lines: ReadLine[] = [];
+  let steps: EntryRow[] = [];
+  const fold = (isLast: boolean) => {
+    const line = stepsLine(steps, byId, isLast);
+    if (line) lines.push(line);
+    steps = [];
+  };
+  for (const entry of entries) {
+    const line = (entry.entry as EntryLike).message?.role === "toolResult" ? undefined : lineOf(entry);
+    if (line) {
+      fold(false);
+      lines.push({ seq: entry.seq, to: entry.seq, line });
+    }
+    steps.push(entry);
+  }
+  fold(atEnd);
+  return lines;
 }
 
 /** Whose memory a recall looks in: this conversation's home, or with `everywhere` all of its person's Gooko and assistants. */
@@ -240,7 +334,7 @@ export function recallHistory(store: Store, row: ConversationRow, input: { query
 export function readHistory(
   store: Store,
   row: ConversationRow,
-  input: { seq?: unknown; conversation?: unknown; before?: unknown; after?: unknown },
+  input: { seq?: unknown; conversation?: unknown; before?: unknown; after?: unknown; steps?: unknown },
   maxChars = MAX_READ_HISTORY_CHARS,
 ) {
   const id = typeof input.conversation === "string" && input.conversation.trim() ? input.conversation.trim() : row.id;
@@ -251,17 +345,25 @@ export function readHistory(
   const latest = input.seq === undefined;
   const seq = latest ? Number.MAX_SAFE_INTEGER : Number(input.seq);
   if (!Number.isFinite(seq)) throw new Error("seq is a number: recall_history finds messages with theirs");
-  const span = (raw: unknown, unsaid = 6) => Math.max(0, Math.min(30, Number.isFinite(Number(raw)) ? Number(raw) : unsaid));
-  const around = store.entriesAround(id, seq, span(input.before, latest ? 30 : 6), span(input.after));
-  const cmdMeta = store.commandMetaBatch(around.entries.map((e) => e.commandKey ?? ""));
-  const rendered = around.entries.flatMap((e) => {
+  const span = (raw: unknown, unsaid = 6) => Math.max(0, Math.min(30, Number.isFinite(Number(raw)) ? Math.floor(Number(raw)) : unsaid));
+  const [before, after] = [span(input.before, latest ? 10 : 6), span(input.after)];
+  // Folded, `before` and `after` count what was said, however many steps lie between.
+  const folded = input.steps !== true;
+  const { entries, hasNewer } = folded ? store.talkAround(id, seq, before, after) : store.entriesAround(id, seq, before, after);
+  const cmdMeta = store.commandMetaBatch(entries.flatMap((e) => e.commandKey ?? []));
+  const lineOf = (e: EntryRow) => {
     const cmdMessage = e.commandKey ? cmdMeta.get(e.commandKey)?.commandMessage : undefined;
-    const line = entryLine(e, (role) => speaker(store, row.id, where, role, e.origin), cmdMessage);
-    return line ? [{ seq: e.seq, line }] : [];
-  });
+    return entryLine(e, (role) => speaker(store, row.id, where, role, e.origin), cmdMessage, folded);
+  };
+  const rendered = folded
+    ? foldedLines(entries, lineOf, !hasNewer)
+    : entries.flatMap((e): ReadLine[] => {
+        const line = lineOf(e);
+        return line ? [{ seq: e.seq, to: e.seq, line }] : [];
+      });
   if (rendered.length === 0) return { conversation: id, messages: [] };
   // Anchor on the requested `seq` (or closest entry) and expand outward within the char budget so the match is never dropped.
-  let anchor = rendered.findIndex((item) => item.seq >= seq);
+  let anchor = rendered.findIndex((item) => item.to >= seq);
   if (anchor < 0) anchor = rendered.length - 1;
   let start = anchor;
   let end = anchor;
@@ -286,14 +388,19 @@ export function readHistory(
     }
   }
   // What was read and has nothing to show is not left out.
-  const from = start === 0 ? around.entries[0]! : rendered[start]!;
-  const to = end === rendered.length - 1 ? around.entries.at(-1)! : rendered[end]!;
-  const outside = store.messagesOutside(id, from.seq, to.seq);
+  // (A message left out may share its position with the steps it began, which are not.)
+  const from = start === 0 ? entries[0]!.seq : Math.max(rendered[start]!.seq, rendered[start - 1]!.to + 1);
+  const to = end === rendered.length - 1 ? entries.at(-1)!.seq : rendered[end]!.to;
+  const outside = store.messagesOutside(id, from, to, folded);
+  // Lines the budget clipped are left out also when they are only steps, which `outside` does not count.
+  const older = outside.older || start;
+  const newer = outside.newer || rendered.length - 1 - end;
+  const newestAt = outside.newer > 0 ? (outside.newestAt ?? undefined) : (entries.at(-1)!.entry as EntryLike).timestamp;
   return {
     conversation: id,
     messages: rendered.slice(start, end + 1).map((item) => item.line),
-    ...(outside.older > 0 ? { older: outside.older } : {}),
-    ...(outside.newer > 0 ? { newer: outside.newer, newest: formatLocalTimestamp(outside.newestAt ?? undefined) } : {}),
+    ...(older > 0 ? { older } : {}),
+    ...(newer > 0 ? { newer, newest: formatLocalTimestamp(newestAt) } : {}),
   };
 }
 

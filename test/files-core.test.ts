@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { blobPath, framesDir, materializeAttachmentForPi, storedBlobPath, thumbPath, writeBlobBufferSync } from "../src/files/blobs.ts";
@@ -56,7 +56,8 @@ test("CAS blob storage writes extensionless 0400 read-only files and Pi clone ge
   assert.equal(written.id, expectedId);
   assert.equal(written.created, true);
   assert.equal(written.path, blobPath(home, expectedId));
-  assert.ok(!written.path.includes("."), "CAS blob path must be extensionless");
+  // From the store's own root: the folder the tests run in may have a dot in its name.
+  assert.ok(!relative(home.root, written.path).includes("."), "CAS blob path must be extensionless");
   assert.equal(statSync(written.path).mode & 0o777, 0o400, "CAS blob must be read-only 0400");
 
   // Dedup write returns created=false and preserves 0400 mode

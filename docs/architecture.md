@@ -157,7 +157,9 @@ of asking a model.
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
   running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which
-  waits for no other work (an @ in a reply only shows a name); `BackgroundPump` wakes the assistant when ready. Notes
+  waits for no other work (an @ in a reply only shows a name); `BackgroundPump` wakes the assistant when ready. The note
+  has the run's last reply whole up to 6,000 characters, else its beginning and end with how much is left out between
+  (`src/shared/reported-reply.ts`); `get_task` and `get_assistant` have all of it. Notes
   that do not wake (a session failed to start, a stop it was waiting on) wait for the person's next message. A note on
   how a run ended also carries a card for the person, a line that opens on the run's reply with the pictures the reply
   shows under it, so the assistant says only what they need without opening it (`src/sessions/result-cards.ts`). Notes are brought up to date

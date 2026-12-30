@@ -403,3 +403,30 @@ said session and task, routine and schedule, owner and person for the same thing
   `close_task` the names alone could be mixed up.
 
 No model run.
+
+### 2026-12-31: a handed-back reply keeps its end
+
+An assistant was given the first 1,500 characters of the last reply of work it had handed out, ending in an ellipsis. In
+one person's data 101 of 169 replies of tasks were longer (median 1,753, 95th percentile 3,907, longest 5,664), and what
+is not checked or to be decided often comes last. `get_task` and `get_assistant` cut at 3,000, also without a word, and
+a delegated assistant was not told of any limit.
+
+What others do with a subagent's last message:
+
+- [Claude Code](https://code.claude.com/docs/en/sub-agents) gives the parent the final report. Its documentation names no
+  limit; users measured 100,000 characters for a background agent
+  ([#91580](https://github.com/anthropics/claude-code/issues/91580)) and 4,000 for a teammate, where asking for the rest ran
+  the agent again and was cut again ([#90544](https://github.com/anthropics/claude-code/issues/90544)).
+- [Codex](https://github.com/openai/codex/blob/main/codex-rs/core/src/session_prefix.rs) passes it on whole and cuts only
+  errors, in the middle, with the number left out. An open issue asks for a limit
+  ([#40526](https://github.com/openai/codex/issues/40526)).
+- [OpenHands](https://docs.openhands.dev/sdk/guides/task-tool-set) passes it on whole; long command output keeps its
+  beginning and end and names the file with all of it.
+
+So the reply is whole up to 6,000 characters (`REPORTED_CHARS`), and a longer one keeps both ends with the number left out
+and the tool that has it all, which now does. In the same data none would be cut, and a reply is 1,877 characters on
+average instead of 1,267. Results handed over together have no limit of their own: 8 of 165 hand-overs had more than one,
+the longest 6,954 characters in all. A session is still told to aim for 1,500, and both it and a delegated assistant are
+told what arrives of more.
+
+No model run.

@@ -379,24 +379,25 @@ test("the optional tools are looked for on the server's PATH, and gh is asked fo
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  const env = (extra: NodeJS.ProcessEnv = {}) => ({ PATH: bin, ...extra });
+  // Nowhere but on that PATH: this machine may have a cua-driver where its installer puts it.
+  const tools = (extra: NodeJS.ProcessEnv = {}) => optionalTools({ PATH: bin, ...extra }, []);
   assert.deepEqual(
-    { ...(await optionalTools({ PATH: bin })), chrome: false },
+    { ...(await tools()), chrome: false },
     { gh: "missing", agentBrowser: false, agentDevice: false, cuaDriver: false, chrome: false, ffmpeg: false },
   );
   tool("gh", '[ "$1 $2" = "auth token" ] && [ -n "$SIGNED_IN" ] && echo t && exit 0; exit 1');
   tool("agent-browser");
   tool("agent-device");
   tool("ffmpeg");
-  assert.equal((await optionalTools(env())).gh, "signed-out");
-  assert.equal((await optionalTools(env())).ffmpeg, false);
+  assert.equal((await tools()).gh, "signed-out");
+  assert.equal((await tools()).ffmpeg, false);
   tool("ffprobe");
   tool("cua-driver", '[ "$1" = "--version" ] && echo "cua-driver 0.73.0"');
-  const found = await optionalTools(env({ SIGNED_IN: "1" }));
+  const found = await tools({ SIGNED_IN: "1" });
   assert.equal(found.cuaDriverVersion, "0.73.0");
   // A driver that does not say its version is found all the same, without one.
   tool("cua-driver", "exit 1");
-  const silent = await optionalTools(env());
+  const silent = await tools();
   assert.equal(silent.cuaDriver, true);
   assert.equal(silent.cuaDriverVersion, undefined);
   assert.equal(found.gh, "signed-in");

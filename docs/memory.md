@@ -173,10 +173,13 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations, or only in the tasks of a `project` or `since` a time) and
    `read_history` (the latest messages, or those around a position, of this conversation or another, a task's too; with
-   who wrote each, what a tool call ran and whether it failed, and how many messages are left out). It can search only
-   its own person's conversations. The last line of the summary points to these two tools. A coding
-   session has neither: after a compaction it is told once, in a hidden line, of its history file, which bash can
-   search (`extensions/history-hint.ts`): with the next turn, or at once when it was compacted in the middle of one.
+   who wrote each and how many messages are left out). `read_history` gives what was said, and folds the tool calls
+   between two messages into one line with their positions, how often each tool ran, and which failed and why; `steps`
+   gives each call and result. Its page is counted in the person's messages and the replies that end a turn, so that it
+   does not get shorter in time the more a task runs. It can search only its own person's conversations. The last line
+   of the summary points to these two tools. A coding session has neither: after a compaction it is told once, in a
+   hidden line, of its history file, which bash can search (`extensions/history-hint.ts`): with the next turn, or at once
+   when it was compacted in the middle of one.
 6. **Notes get tidied** (`src/memory/dream.ts`): the notes in `conversation-notes.md` are filed into topic files in
    `memory/` from time to time; see below.
 

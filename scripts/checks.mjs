@@ -28,7 +28,7 @@ const TEST = [
   {
     name: "unit tests",
     command:
-      "node scripts/turn.mjs node --import ./test/write-results.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit test/*.test.ts",
+      "node scripts/turn.mjs node --import ./test/write-results.mjs --import ./test/clean-env.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit test/*.test.ts",
   },
 ];
 const COMMANDS = { check: CHECK, test: TEST, verify: [...CHECK, ...TEST] };

@@ -57,15 +57,63 @@ export function entriesAround(
   return { entries: [...keptOlder, ...keptNewer].map(toEntryRow), hasOlder, hasNewer };
 }
 
-/** How many messages (a person's, the model's, a tool's result) lie before `fromSeq` and after `toSeq`, and when the newest was stored (ms). */
+// A message with words of its own, or a reply that was stopped or failed: not one that only calls tools, nor a result.
+const BLANKS_SQL = "char(9, 10, 13, 32)";
+const HAS_WORDS_SQL = `entry_type = 'message' AND (role = 'user' OR (role = 'assistant' AND (
+  json_extract(entry, '$.message.stopReason') IN ('aborted', 'error')
+  OR EXISTS (SELECT 1 FROM json_each(entry, '$.message.content') AS block WHERE CASE block.type
+    WHEN 'text' THEN trim(block.value, ${BLANKS_SQL}) <> ''
+    WHEN 'object' THEN json_extract(block.value, '$.type') = 'text' AND trim(json_extract(block.value, '$.text'), ${BLANKS_SQL}) <> ''
+    ELSE 0 END)
+)))`;
+
+// Of those, what a reader follows a conversation by: not what the model said on its way to its next tool call.
+const IS_TALK_SQL = `${HAS_WORDS_SQL} AND (role = 'user' OR NOT EXISTS (
+  SELECT 1 FROM json_each(entry, '$.message.content') AS block WHERE CASE block.type WHEN 'object' THEN json_extract(block.value, '$.type') = 'toolCall' ELSE 0 END
+))`;
+
+/**
+ * What was said up to `anchorSeq` (`before` messages and the one at or before it) and after it (`after`): a person's
+ * messages and the replies that end a turn, each with everything stored between it and the next one, oldest first. So a
+ * page ends where the next one begins, or with the conversation (no `hasNewer`).
+ */
+export function talkAround(
+  prepare: Prepare,
+  conversationId: string,
+  anchorSeq: number,
+  before: number,
+  after: number,
+): { readonly entries: EntryRow[]; readonly hasNewer: boolean } {
+  const seqs = (where: string, limit: number) =>
+    (
+      prepare(`SELECT seq FROM entries WHERE conversation_id = ? AND ${IS_TALK_SQL} AND ${where} LIMIT ?`).all(conversationId, anchorSeq, limit) as {
+        seq: number;
+      }[]
+    ).map((row) => row.seq);
+  // One more each way: whether there is an older one, and where the last one's steps end.
+  const older = seqs("seq <= ? ORDER BY seq DESC", before + 2);
+  const newer = seqs("seq > ? ORDER BY seq", after + 1);
+  const from = older.length > before + 1 ? older[before]! : 0;
+  const hasNewer = newer.length > after;
+  const to = hasNewer ? newer[after]! : Number.MAX_SAFE_INTEGER;
+  const rows = asRows<EntrySql>(prepare(`${ENTRY_SELECT} WHERE conversation_id = ? AND seq >= ? AND seq < ? ORDER BY seq`).all(conversationId, from, to));
+  return { entries: rows.map(toEntryRow), hasNewer };
+}
+
+/**
+ * How many messages lie before `fromSeq` and after `toSeq`, and when the newest was stored (ms): a person's, the
+ * model's and the tools' results, or with `wordsOnly` those with words of their own.
+ */
 export function messagesOutside(
   prepare: Prepare,
   conversationId: string,
   fromSeq: number,
   toSeq: number,
+  wordsOnly = false,
 ): { readonly older: number; readonly newer: number; readonly newestAt: number | null } {
+  const counted = wordsOnly ? HAS_WORDS_SQL : "entry_type = 'message' AND role IN ('user', 'assistant', 'toolResult')";
   return prepare(
     `SELECT COUNT(CASE WHEN seq < ? THEN 1 END) AS older, COUNT(CASE WHEN seq > ? THEN 1 END) AS newer, MAX(timestamp_ms) AS newestAt
-     FROM entries WHERE conversation_id = ? AND entry_type = 'message' AND role IN ('user', 'assistant', 'toolResult')`,
+     FROM entries WHERE conversation_id = ? AND ${counted}`,
   ).get(fromSeq, toSeq, conversationId) as { older: number; newer: number; newestAt: number | null };
 }

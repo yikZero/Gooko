@@ -10,7 +10,6 @@ import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
-import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { noSuchTask, taskForModel, WAITING_SUGGESTIONS_HINT } from "../tasks/dialog.ts";
 import { takenFrom } from "../tasks/requests.ts";
@@ -203,11 +202,12 @@ export async function handleSessionDialog(
                 "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_task carries it on with its folder set up again.",
             }
           : {}),
-        last_reply: last ? cut(last.text, 3000) : undefined,
         last_error: last?.error,
         // An archived one waits for no answer.
         ...(pendingQuestions.length > 0 && found.status !== "archived" ? { pending_questions: pendingQuestions } : {}),
         ...(pendingSecret ? { pending_secret: { name: pendingSecret.name, ...(pendingSecret.label ? { label: pendingSecret.label } : {}) } } : {}),
+        // Whole, and last: an answer too long for a tool is cut at its end.
+        last_reply: last?.text,
       };
     }
     case "send_to_task": {
