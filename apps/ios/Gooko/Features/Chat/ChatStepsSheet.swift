@@ -9,9 +9,7 @@ struct ChatStepsSheet: View {
         NavigationStack {
             root
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        ConfirmButton(title: L10n.t("common.done")) { dismiss() }
-                    }
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 }
                 .navigationDestination(for: String.self) { id in
                     if let step = model.steps.first(where: { $0.id == id }) { ChatStepDetail(step: step) }
