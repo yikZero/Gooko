@@ -7,8 +7,8 @@ struct ChatSecretRequestCard: View {
     let request: PendingSecretRequest
 
     @State private var value = ""
-    @State private var scope: SecretScope
-    @State private var overwriteMode = false
+    @State private var keep: Bool
+    @State private var overwriteMode: Bool
     @State private var busy = false
     @State private var errorMessage: String?
     /// The owner's own tick: also allow the routine the assistant named to use this secret (Keychain storage only).
@@ -17,7 +17,8 @@ struct ChatSecretRequestCard: View {
     init(appState: AppState, request: PendingSecretRequest) {
         self.appState = appState
         self.request = request
-        _scope = State(initialValue: request.suggestedScope)
+        _keep = State(initialValue: request.suggestedScope == .permanent)
+        _overwriteMode = State(initialValue: request.replace == true)
     }
 
     private var showExistingAuth: Bool {
@@ -30,25 +31,30 @@ struct ChatSecretRequestCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            headerRow
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                headerRow
 
-            if let reason = request.reason, !reason.isEmpty {
-                Text(reason)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let reason = request.reason, !reason.isEmpty {
+                    Text(reason)
+                        .font(GookoFont.meta)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if showExistingAuth {
-                existingKeychainSection
+                savedSlot
             } else {
-                inputSection
+                valueSlot
             }
 
             if let errorMessage {
                 ProblemText(errorMessage)
             }
+
+            footRow
         }
         .padding(14)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -60,36 +66,11 @@ struct ChatSecretRequestCard: View {
     }
 
     private var headerRow: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    if let label = request.label, !label.isEmpty {
-                        Text(label)
-                            .font(GookoFont.secondarySemibold)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(request.name)
-                            .font(GookoFont.badgeMono)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(
-                                Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            )
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    } else {
-                        Text(request.name)
-                            .font(GookoFont.secondaryMonoMedium)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    if request.existsInKeychain {
-                        TagLabel(text: L10n.t("secrets.card.savedBadge"))
-                    }
-                }
-            }
+        HStack(spacing: 8) {
+            Text(request.label.flatMap { $0.isEmpty ? nil : $0 } ?? request.name)
+                .font(GookoFont.secondarySemibold)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
 
             Spacer(minLength: 4)
 
@@ -98,7 +79,6 @@ struct ChatSecretRequestCard: View {
                     .font(GookoFont.badgeDigits)
                     .foregroundStyle(.secondary)
                     .fixedSize()
-                    .frame(height: 24)
             }
 
             Button {
@@ -122,106 +102,107 @@ struct ChatSecretRequestCard: View {
     @ViewBuilder
     private var routineToggle: some View {
         if let routine = request.routine {
-            Button {
-                allowRoutine.toggle()
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(icon: allowRoutine ? .squareCheckFill : .formSquare)
-                        .font(GookoFont.bodyMedium)
-                        .foregroundStyle(allowRoutine ? .primary : .secondary)
-                    Text(L10n.t("secrets.card.allowRoutine", routine.name))
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
+            tick(L10n.t("secrets.card.allowRoutine", routine.name), $allowRoutine)
+        }
+    }
+
+    private func tick(_ label: String, _ on: Binding<Bool>) -> some View {
+        Button {
+            on.wrappedValue.toggle()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(icon: on.wrappedValue ? .squareCheckFill : .formSquare)
+                    .font(GookoFont.bodyMedium)
+                    .foregroundStyle(on.wrappedValue ? .primary : .secondary)
+                Text(label)
+                    .font(GookoFont.meta)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+    }
+
+    /// The saved secret, where the field for another would be. Its name is whole, however long: the title is the
+    /// assistant's own words, and this is what is allowed.
+    private var savedSlot: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(L10n.t("secrets.card.saved"))
+                .font(GookoFont.meta)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Text(request.name)
+                .font(GookoFont.metaMono)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            swapButton(L10n.t("secrets.card.enterNew"), overwrites: true)
+        }
+        .padding(.vertical, 8)
+        .cardSlot()
+    }
+
+    private var valueSlot: some View {
+        HStack(spacing: 12) {
+            SecretValueField(placeholder: L10n.t("secrets.card.valuePlaceholder"), text: $value)
+                .submitLabel(.done)
+                .onSubmit {
+                    if canSubmitValue {
+                        Task { await submitNewValue() }
+                    }
                 }
+            if request.existsInKeychain, request.replace != true {
+                swapButton(L10n.t("secrets.card.useSaved"), overwrites: false)
+            }
+        }
+        .cardSlot()
+    }
+
+    /// From the saved secret to another value, or back.
+    private func swapButton(_ title: String, overwrites: Bool) -> some View {
+        Button {
+            value = ""
+            errorMessage = nil
+            overwriteMode = overwrites
+        } label: {
+            Text(title)
+                .font(GookoFont.metaMedium)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .padding(.vertical, 14)
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(busy)
-            .accessibilityAddTraits(allowRoutine ? .isSelected : [])
         }
+        .buttonStyle(.plain)
+        .padding(.vertical, -14)
+        .disabled(busy)
     }
 
-    private var existingKeychainSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            routineToggle
-
-            HStack(spacing: 8) {
-                PillButton(title: L10n.t("secrets.card.enterNew")) {
-                    errorMessage = nil
-                    overwriteMode = true
+    /// What it is allowed for, and beside it the button.
+    private var footRow: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !showExistingAuth {
+                    tick(
+                        request.existsInKeychain
+                            ? L10n.t("secrets.card.updateSaved", request.name) : L10n.t("secrets.card.keep"), $keep)
                 }
-                .disabled(busy)
-
-                Spacer(minLength: 4)
-
-                PillButton(
-                    title: L10n.t("secrets.card.authorize"), icon: .shieldCheckFill, look: .ink,
-                    busy: busy
-                ) {
-                    Task { await authorizeExisting() }
-                }
-                .disabled(appState.connectionStatus != .connected)
-            }
-        }
-    }
-
-    private var inputSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(icon: .lockFill)
-                    .font(GookoFont.badgeMedium)
-                    .foregroundStyle(.secondary)
-
-                SecretValueField(placeholder: L10n.t("secrets.card.valuePlaceholder"), text: $value)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        if canSubmitValue {
-                            Task { await submitNewValue() }
-                        }
-                    }
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            .background(
-                Color(.secondarySystemBackground).opacity(0.9),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-            )
-
-            Picker(L10n.t("secrets.card.scope"), selection: $scope) {
-                ForEach(SecretScope.allCases) { option in
-                    Text(option.displayLabel).tag(option)
+                if showExistingAuth || keep {
+                    routineToggle
                 }
             }
-            .pickerStyle(.segmented)
-            .disabled(busy)
+            .padding(.bottom, 5)
 
-            if scope == .permanent {
-                routineToggle
+            Spacer(minLength: 0)
+
+            PillButton(title: L10n.t("secrets.card.authorize"), look: .ink, busy: busy) {
+                Task { await showExistingAuth ? authorizeExisting() : submitNewValue() }
             }
-
-            HStack(spacing: 8) {
-                if request.existsInKeychain {
-                    PillButton(title: L10n.t("common.back")) {
-                        value = ""
-                        errorMessage = nil
-                        overwriteMode = false
-                    }
-                    .disabled(busy)
-                }
-
-                Spacer(minLength: 4)
-
-                PillButton(title: L10n.t("common.submit"), look: .ink, busy: busy) {
-                    Task { await submitNewValue() }
-                }
-                .disabled(!busy && !canSubmitValue)
-            }
+            .disabled(!busy && !(showExistingAuth ? appState.connectionStatus == .connected : canSubmitValue))
         }
     }
 
@@ -258,10 +239,10 @@ struct ChatSecretRequestCard: View {
                 requestId: request.id,
                 name: request.name,
                 value: secret,
-                scope: scope,
+                scope: keep ? .permanent : request.suggestedScope == .hour ? .hour : .session,
                 label: request.label,
                 notifyAgent: true,
-                routine: allowRoutine && scope == .permanent ? request.routine?.id : nil
+                routine: allowRoutine && keep ? request.routine?.id : nil
             )
             value = ""
         } catch {
@@ -283,5 +264,14 @@ struct ChatSecretRequestCard: View {
         } catch {
             errorMessage = error.textUnlessCancelled
         }
+    }
+}
+
+extension View {
+    /// The one box of the card, of the same height with a saved secret in it or a field.
+    fileprivate func cardSlot() -> some View {
+        padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

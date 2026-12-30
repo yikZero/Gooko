@@ -54,10 +54,27 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "text", key: "x0", text: "Waiting for CI..." },
       { kind: "process", key: "p1", steps: ["tool1-fail"] },
     ];
-    const res = foldTurnSegments(segs, false);
+    const res = foldTurnSegments(segs, false, true);
     assert.equal(res.folded, true);
     assert.equal(res.finalText, undefined);
     assert.equal(res.processTimeline.length, 3);
+  });
+
+  it("keeps the last words out when a turn gave way to a message or ended on a card, so it is not a bare bar", () => {
+    const segs: RawTurnSegment<string, undefined>[] = [
+      { kind: "process", key: "p0", steps: ["read"] },
+      { kind: "text", key: "x0", text: "The report is here." },
+      { kind: "process", key: "p1", steps: ["bash"] },
+      { kind: "text", key: "x1", text: "Setting up the browser." },
+      { kind: "process", key: "p2", steps: ["start_job"] },
+    ];
+    const res = foldTurnSegments(segs, false);
+    assert.equal(res.finalText?.text, "Setting up the browser.");
+    assert.equal(res.answered, false);
+    assert.deepEqual(
+      res.processTimeline.map((item) => (item.kind === "step" ? item.step : item.text)),
+      ["read", "The report is here.", "bash", "start_job"],
+    );
   });
 
   it("ignores trailing whitespace-only text segments when determining finalText", () => {

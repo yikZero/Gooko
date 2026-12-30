@@ -50,6 +50,8 @@ public struct PendingSecretRequest: Codable, Sendable, Equatable, Identifiable {
     public let reason: String?
     public let suggestedScope: SecretScope
     public let existsInKeychain: Bool
+    /// The saved one is wrong or no longer works: the card opens on the field for a new value.
+    public let replace: Bool?
     public let routine: SecretRequestRoutine?
     public let createdAt: Double
     /// How many more prompts wait behind this one (shown one after another).
@@ -64,6 +66,7 @@ public struct PendingSecretRequest: Codable, Sendable, Equatable, Identifiable {
         reason: String? = nil,
         suggestedScope: SecretScope = .session,
         existsInKeychain: Bool = false,
+        replace: Bool? = nil,
         routine: SecretRequestRoutine? = nil,
         createdAt: Double = 0,
         more: Int? = nil
@@ -76,6 +79,7 @@ public struct PendingSecretRequest: Codable, Sendable, Equatable, Identifiable {
         self.reason = reason
         self.suggestedScope = suggestedScope
         self.existsInKeychain = existsInKeychain
+        self.replace = replace
         self.routine = routine
         self.createdAt = createdAt
         self.more = more

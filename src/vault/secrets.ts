@@ -290,6 +290,8 @@ export class SecretVault {
       this.#authorizedPermanent.set(conversationId, set);
     }
     const key = this.#tempKey(conversationId, name);
+    // A value of this conversation's alone would go on being used in place of the one allowed now.
+    this.#temp.delete(key);
     const persist = options?.persist !== false;
     const had = set.has(name);
     const wasEphemeral = this.#ephemeralPermanent.has(key);
@@ -456,6 +458,7 @@ export class SecretVault {
     readonly reason?: string;
     readonly suggestedScope?: SecretScope;
     readonly callId?: string;
+    readonly replace?: boolean;
     readonly routine?: { readonly id: string; readonly name: string; readonly rev?: string };
     readonly project?: { readonly id: string; readonly title: string };
   }): PendingSecretRequest {
@@ -470,8 +473,10 @@ export class SecretVault {
       name,
       ...(input.label?.trim() ? { label: safeSlice(input.label.trim(), 0, 80) } : meta?.label ? { label: meta.label } : {}),
       ...(input.reason?.trim() ? { reason: safeSlice(input.reason.trim(), 0, 240) } : {}),
-      suggestedScope: normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
+      // A saved one that is wrong is put right where it is.
+      suggestedScope: input.replace && existsInKeychain ? "permanent" : normalizeSecretScope(input.suggestedScope, existsInKeychain ? "permanent" : "session"),
       existsInKeychain,
+      ...(input.replace && existsInKeychain ? { replace: true as const } : {}),
       ...(input.routine ? { routine: { ...input.routine } } : {}),
       ...(input.project ? { project: { ...input.project } } : {}),
       createdAt: now,

@@ -645,6 +645,24 @@ test("a person's message is answered at once while the model thinks or prepares 
   }
 });
 
+test("an answer given up before it began is written down when it was given up, not later by the time it was waited for", async () => {
+  const lab = await agentLab({ replies: [{ hangs: true }, { text: "Blue it is." }] });
+  const { over } = lab.send("paint it");
+  await until(() => lab.requests.length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await lab.send("in blue", now("in blue")).became;
+  await over;
+  const times = lab.session.transcript
+    .getEntries()
+    .flatMap((entry) => (entry.type === "message" && entry.message.role !== "system" ? [Date.parse(entry.timestamp)] : []));
+  assert.equal(times.length, 4);
+  assert.deepEqual(
+    times,
+    times.toSorted((a, b) => a - b),
+    "each message after the one before it",
+  );
+});
+
 test("an answer ends its sentence before it gives way, and keeps all that was shown of it", async () => {
   const cases: [string, readonly string[], string][] = [
     ["The search is slow because it sor", ["ts 0", ".", "5 million rows.", " Next I", " will"], "The search is slow because it sorts 0.5 million rows."],

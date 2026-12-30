@@ -15,8 +15,10 @@ export interface FoldedTurnView<TStep, TFiles> {
   readonly folded: boolean;
   /** Unified chronological timeline shown inside the single collapsed TurnProcess bar when `folded` is true. */
   readonly processTimeline: readonly FoldedStep<TStep, TFiles>[];
-  /** Concluding final text segment (when the turn ended with an assistant answer) or all live segments when unfolded. */
+  /** What stays under the bar: the answer the turn closed with, else the last thing it said. */
   readonly finalText?: Extract<RawTurnSegment<TStep, TFiles>, { kind: "text" }>;
+  /** `finalText` is the answer: no steps came after it. */
+  readonly answered?: boolean;
 }
 
 /**
@@ -25,9 +27,17 @@ export interface FoldedTurnView<TStep, TFiles> {
  * narrator update, and screenshot inside the expandable timeline. The answer shows only the pictures it embeds itself:
  * the tools' pictures are the work's, and stay with the steps that made them.
  *
+ * A turn can be over without an answer: it gave way to its person's next message, or ended on a card for them. The last
+ * thing it said then stays out, as nothing else tells what it was doing. Not one that was `stopped`: that is said on the
+ * bar. iOS: `MessageParser.foldFinishedSegments`.
+ *
  * Live streaming turns are never folded so the user can follow progress in real time.
  */
-export function foldTurnSegments<TStep, TFiles>(segments: readonly RawTurnSegment<TStep, TFiles>[], streaming: boolean): FoldedTurnView<TStep, TFiles> {
+export function foldTurnSegments<TStep, TFiles>(
+  segments: readonly RawTurnSegment<TStep, TFiles>[],
+  streaming: boolean,
+  stopped = false,
+): FoldedTurnView<TStep, TFiles> {
   if (streaming || segments.length === 0) {
     return { folded: false, processTimeline: [] };
   }
@@ -42,12 +52,12 @@ export function foldTurnSegments<TStep, TFiles>(segments: readonly RawTurnSegmen
     return { folded: false, processTimeline: [] };
   }
 
-  const last = normalized[normalized.length - 1]!;
-  const hasFinalText = last.kind === "text";
-  const preFinal = hasFinalText ? normalized.slice(0, -1) : normalized;
+  const answered = normalized.at(-1)!.kind === "text";
+  const finalText = answered || !stopped ? normalized.findLast((seg) => seg.kind === "text") : undefined;
 
   const timeline: FoldedStep<TStep, TFiles>[] = [];
-  for (const seg of preFinal) {
+  for (const seg of normalized) {
+    if (seg === finalText) continue;
     if (seg.kind === "process") {
       for (const step of seg.steps) {
         timeline.push({ kind: "step", step });
@@ -60,7 +70,8 @@ export function foldTurnSegments<TStep, TFiles>(segments: readonly RawTurnSegmen
   return {
     folded: true,
     processTimeline: timeline,
-    finalText: hasFinalText ? last : undefined,
+    finalText,
+    answered,
   };
 }
 

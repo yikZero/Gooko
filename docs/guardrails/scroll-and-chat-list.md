@@ -80,7 +80,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
   conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
-  anew, it is folded as any other (`sendWhileThinking` in the scroll lab).
+  anew, it is folded as any other, the last thing it said under its bar (`sendWhileThinking` in the scroll lab).
 - **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
   and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the

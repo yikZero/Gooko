@@ -126,6 +126,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private typealias LayoutKey = ChatLayoutKey
     private var steered = SteeredTurns()
+    private var places: [String: String] = [:]
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
     let clock: ChatFrameClock
@@ -384,7 +385,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             // Only rows a picture has loaded for have a version; skip scanning every other row's text for one.
             imageVersion: rowImageVersions[row.id].map { row.showsImages ? $0 : 0 } ?? 0,
             ownerTodo: row.ownerTodo, quickReplies: row.quickReplies, decisionAnswers: row.decisionAnswers,
-            isLatestTurn: row.isLatestTurn, settled: row.settled,
+            isLatestTurn: row.isLatestTurn, settled: row.settled, endsInSteps: row.endsInSteps,
             answered: row.answered, pendingNote: row.pendingNote, handedOn: row.handedOn,
             indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
             lead: ProcessLive.leadThought(row.stored, expanded: expanded),
@@ -419,9 +420,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
-            steers: steers, steeredTurns: steered.turns, next: next,
+            steers: steers, steeredTurns: steered.turns, places: places, next: next,
             replySent: next.map { $0.callId == quickReplySent } ?? false,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
+        for row in rows { for id in [row.id] + row.absorbedIds { places[id] = row.id } }
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
         if viewModel.state.isCompacting {
             for index in rows.indices where rows[index].id.hasPrefix("sending-") {

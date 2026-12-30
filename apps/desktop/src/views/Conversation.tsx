@@ -52,6 +52,7 @@ import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
 import { ConversationExpandProvider, useConversationExpandStore } from "./conversation/expandState.tsx";
 import { extractGalleryCatalog } from "./conversation/galleryCatalog.ts";
+import { joinWordlessTurns, type TurnPlaces } from "./conversation/joinTurns.ts";
 import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
@@ -96,7 +97,7 @@ type DisplayItem =
   | { kind: "compaction"; id: string; entry: ProjectedCompactionEntry }
   | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
-  | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
+  | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[]; earlierMs?: number };
 
 /** The assistant wrote its reply to what is at `idx`: the turn after it, with no message of the person's between. */
 function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
@@ -109,6 +110,7 @@ function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
 /** Memoized assistant turn: merges consecutive assistant entries (tool rounds + final answer) into one cohesive block. */
 const AssistantTurnItem = memo(function AssistantTurnItem({
   entries,
+  earlierMs = 0,
   results,
   draftParts,
   streaming,
@@ -137,6 +139,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** Who says it, for a screen reader: on screen its place and shape do. */
   speaker: string;
   entries: readonly ProjectedAssistantEntry[];
+  /** What the turns joined to it took (`joinWordlessTurns`). */
+  earlierMs?: number;
   results: ReadonlyMap<string, ProjectedToolResultEntry>;
   /** What is streaming now (`LiveDraft.parts`). */
   draftParts?: DraftParts;
@@ -201,10 +205,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const [settled, setSettled] = useState({ streaming, staysOpen: false });
   if (settled.streaming !== streaming) setSettled({ streaming, staysOpen: !streaming && goesOn });
   const open = streaming || settled.staysOpen;
-  const folded = useMemo(() => foldTurnSegments(filteredSegments, open), [filteredSegments, open]);
+  const folded = useMemo(() => foldTurnSegments(filteredSegments, open, stopNote !== undefined), [filteredSegments, open, stopNote]);
   const foldedSteps = useMemo<readonly ProcessStep[]>(() => flattenFoldedTimeline(folded), [folded]);
 
-  const turnDurationMs = streaming ? undefined : base.turnMs;
+  const turnDurationMs = streaming || base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
 
   // Each process bar opens on its own; state persists in ConversationExpandProvider across remounts (the conversation
   // left and opened again) and resyncs cleanly if `itemId` or conversation changes.
@@ -250,6 +254,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     if (cards.length === 0) return null;
     return <DecisionReceipt key={cards[0]!.callId} questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />;
   };
+  /** Where the words under the bar stood: a card answered after them comes below them. */
+  const finalAt = folded.finalText ? filteredSegments.findIndex((seg) => seg.key === folded.finalText?.key) : segments.length - 1;
   const showLiveLoader = streaming && !madeWay && (segments.length === 0 || answeredLast);
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
@@ -314,7 +320,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               steps={foldedSteps}
               durationMs={turnDurationMs}
               stopped={stoppedInfo}
-              unanswered={!folded.finalText || stopNote !== undefined}
+              unanswered={!folded.answered || stopNote !== undefined}
               client={client}
               scopeKey={itemId}
               segmentKey="__turn"
@@ -322,13 +328,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               onManualOpenChange={handleTurnProcessToggle}
             />
           )}
-          {receiptBetween(0, segments.length - 1)}
+          {receiptBetween(0, finalAt)}
           {folded.finalText && (
             <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} finalAnswer>
               {folded.finalText.text}
             </Markdown>
           )}
-          {receiptBetween(segments.length, segments.length)}
+          {receiptBetween(finalAt + 1, segments.length)}
         </>
       ) : (
         <>
@@ -542,6 +548,7 @@ export function Conversation({
   const placed = useRef(false);
   const prevId = useRef(id);
   const turnCacheIdRef = useRef(id);
+  const placesRef = useRef<TurnPlaces>(new Map());
   const turnCacheRef = useRef(createTurnStabilizerCache<ProjectedAssistantEntry, ProjectedToolResultEntry>());
   const [highlightItemId, setHighlightItemId] = useState<string | undefined>(undefined);
   const handledJumpRef = useRef<string>("");
@@ -750,7 +757,7 @@ export function Conversation({
       }
     }
     // Drop assistant turns that have no visible parts, stop, expectingTools, or todo (e.g. a lone `<!--gooko:todo none-->` turn).
-    const filtered = out.filter((item) => {
+    const shown = out.filter((item) => {
       if (item.kind !== "assistant") return true;
       return item.entries.some((e) => e.parts.length > 0 || Boolean(e.stop) || Boolean(e.expectingTools) || Boolean(e.todo));
     });
@@ -758,13 +765,15 @@ export function Conversation({
     if (turnCacheIdRef.current !== id) {
       turnCacheIdRef.current = id;
       cache.turns.clear();
+      placesRef.current.clear();
     }
     const previousTurnIds = rememberedTurnIds(id);
-    for (const item of filtered) {
+    for (const item of shown) {
       if (item.kind !== "assistant" || previousTurnIds.has(item.id)) continue;
       const kept = item.entries.find((entry) => previousTurnIds.has(entry.id));
       if (kept) item.id = kept.id;
     }
+    const filtered: DisplayItem[] = joinWordlessTurns(shown, results, placesRef.current);
     const perTurnResults = new Map<string, ReadonlyMap<string, ProjectedToolResultEntry>>();
     const liveAssistantIds = new Set<string>();
     for (let i = 0; i < filtered.length; i++) {
@@ -772,7 +781,7 @@ export function Conversation({
       if (item.kind !== "assistant") continue;
       liveAssistantIds.add(item.id);
       const stable = stabilizeTurnSlice(item.id, item.entries, results, cache);
-      filtered[i] = { kind: "assistant", id: item.id, entries: stable.entries as ProjectedAssistantEntry[] };
+      filtered[i] = { ...item, entries: stable.entries as ProjectedAssistantEntry[] };
       perTurnResults.set(item.id, stable.results);
     }
     pruneTurnStabilizerCache(cache, liveAssistantIds);
@@ -968,6 +977,7 @@ export function Conversation({
           <AssistantTurnItem
             speaker={speaker}
             entries={item.entries}
+            earlierMs={item.earlierMs}
             results={turnResults.get(item.id) ?? results}
             draftParts={live}
             liveStartedAt={live ? liveStartedAt : undefined}
@@ -1049,7 +1059,7 @@ export function Conversation({
     restoredIdRef.current = id;
     placed.current = true;
     const mem = getRememberedScrollPosition(id);
-    const shift = mem && !mem.pinned ? viewportAnchorShift(el, mem) : undefined;
+    const shift = mem && !mem.pinned ? viewportAnchorShift(el, { ...mem, anchorId: placesRef.current.get(mem.anchorId) ?? mem.anchorId }) : undefined;
     if (mem && !mem.pinned && shift !== undefined) {
       scroll.tell({ type: "staysHere" });
       scroll.correct(shift);

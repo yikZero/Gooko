@@ -20,6 +20,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let decisionAnswers: [AnsweredItem]
     let isLatestTurn: Bool
     let settled: Bool
+    let endsInSteps: Bool
     let answered: Bool
     let pendingNote: String?
     let handedOn: ChatRow.HandedOn?
@@ -82,6 +83,41 @@ extension ChatRow {
             return id == "live-thinking"
         default:
             return false
+        }
+    }
+
+    /// Keys of the parts of this row that can be expanded (see `ChatHistoryController.expanded`).
+    var expansionKeys: [String] {
+        switch kind {
+        case .user: return ["user:\(id)"]
+        case .notice: return ["notice:\(id)"]
+        case .trigger: return ["notice:\(id)"]
+        case .runResultCards(let cards, let rest, _):
+            var keys = cards.indices.map { "card:\(id):\($0)" }
+            if rest != nil { keys.append("notice:\(id):rest") }
+            return keys
+        case .compaction: return ["compaction:\(id)"]
+        case .routineResult: return []
+        case .thinking: return []
+        case .assistant(let segments, _, let stop, _, _, _, _, let triggers):
+            let hasError: Bool = if case .error = stop { true } else { false }
+            var keys: [String] = hasError ? ["err:\(id)"] : []
+            if !triggers.isEmpty, !segments.contains(where: { if case .process = $0 { true } else { false } }) {
+                keys.append("proc:triggers:\(id)")
+            }
+            for segment in segments {
+                if case .process(let segmentId, let steps) = segment {
+                    keys.append("proc:\(segmentId)")
+                    for step in steps {
+                        switch step {
+                        case .tool(let toolId, _, _, _, _, _, _): keys += ["tool:\(toolId)", "tool:in:\(toolId)"]
+                        case .thinking(let thinkId, _): keys.append("thought:\(thinkId)")
+                        case .narration: break
+                        }
+                    }
+                }
+            }
+            return keys
         }
     }
 

@@ -276,6 +276,12 @@ describe("project secret grants", () => {
     const asked = (await handleGookoDialog(ctx, mine, "request_secret", { name: "JIRA_TOKEN" })) as { status: string };
     assert.equal(asked.status, "already_authorized");
     assert.deepEqual(shown, []);
+    // What is saved is wrong: the card comes all the same, and opens on the field for a new value.
+    const again = (await handleGookoDialog(ctx, mine, "request_secret", { name: "JIRA_TOKEN", replace: true })) as { status: string };
+    assert.equal(again.status, "awaiting_owner_secret");
+    assert.equal(vault.getPendingRequest("sess-acme")?.replace, true);
+    vault.clearPendingRequest("sess-acme");
+    shown.length = 0;
     // Asked for a routine as well: the card comes (for the routine), without offering the project it already has.
     const withRoutine = (await handleGookoDialog(ctx, mine, "request_secret", { name: "JIRA_TOKEN", schedule: "nightly" })) as { status: string };
     assert.equal(withRoutine.status, "awaiting_owner_secret");

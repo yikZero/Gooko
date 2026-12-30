@@ -142,15 +142,15 @@ struct QueueAndSenderTests {
         steered.follow([turnWithSteps, message], isGenerating: true, steers: [])
         steered.follow([turnWithSteps, message, answer], isGenerating: false, steers: [])
         #expect(steered.turns == ["a1"])
-        func segments(_ turns: Set<String>) -> Int {
+        func folds(_ turns: Set<String>) -> Bool {
             let rows = ChatRow.rows(
                 items: [turnWithSteps, message, answer], draft: [], isGenerating: false, steeredTurns: turns)
-            guard case .assistant(let segments, _, _, _, _, _, _, _) = rows[0].kind else { return 0 }
+            guard case .assistant(_, _, _, _, _, _, let folded, _) = rows[0].kind else { return false }
             #expect(rows[0].staysOpen == turns.contains("a1"))
-            return segments.count
+            return folded
         }
-        #expect(segments(steered.turns) == 2)
-        #expect(segments([]) == 1)
+        #expect(!folds(steered.turns))
+        #expect(folds([]))
 
         // One that waited for the end, or came after it, begins another turn: that one folds as ever.
         var over = SteeredTurns()

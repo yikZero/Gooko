@@ -82,6 +82,8 @@ struct ChatRow: Sendable, Equatable {
     /// False while this row's turn still runs (what it writes now may be the row below): what the turn kept for good is
     /// said once, under its answer, when it has settled.
     var settled = true
+    /// The words under its bar are the last it said, not an answer: steps came after them.
+    var endsInSteps = false
     /// A result the assistant has replied to: a closed card leaves out its preview.
     var answered = false
     /// A compaction label follows this live turn: its process block leaves out the line under its steps.
@@ -120,41 +122,6 @@ struct ChatRow: Sendable, Equatable {
         }
     }
 
-    /// Keys of the parts of this row that can be expanded (see `ChatHistoryController.expanded`).
-    var expansionKeys: [String] {
-        switch kind {
-        case .user: return ["user:\(id)"]
-        case .notice: return ["notice:\(id)"]
-        case .trigger: return ["notice:\(id)"]
-        case .runResultCards(let cards, let rest, _):
-            var keys = cards.indices.map { "card:\(id):\($0)" }
-            if rest != nil { keys.append("notice:\(id):rest") }
-            return keys
-        case .compaction: return ["compaction:\(id)"]
-        case .routineResult: return []
-        case .thinking: return []
-        case .assistant(let segments, _, let stop, _, _, _, _, let triggers):
-            let hasError: Bool = if case .error = stop { true } else { false }
-            var keys: [String] = hasError ? ["err:\(id)"] : []
-            if !triggers.isEmpty, !segments.contains(where: { if case .process = $0 { true } else { false } }) {
-                keys.append("proc:triggers:\(id)")
-            }
-            for segment in segments {
-                if case .process(let segmentId, let steps) = segment {
-                    keys.append("proc:\(segmentId)")
-                    for step in steps {
-                        switch step {
-                        case .tool(let toolId, _, _, _, _, _, _): keys += ["tool:\(toolId)", "tool:in:\(toolId)"]
-                        case .thinking(let thinkId, _): keys.append("thought:\(thinkId)")
-                        case .narration: break
-                        }
-                    }
-                }
-            }
-            return keys
-        }
-    }
-
     static func rows(
         items: [DisplayItem],
         draft: [TurnSegment],
@@ -168,6 +135,8 @@ struct ChatRow: Sendable, Equatable {
         sending: [SendingMessage] = [],
         /// Messages the turn going on has not read, and the turns that were written into, which do not fold.
         steers: [SendingMessage] = [], steeredTurns: Set<String> = [],
+        /// The row each turn was drawn in (`joinWordlessTurns`).
+        places: [String: String] = [:],
         next: DockNext? = nil,
         /// A reply of `next` was tapped: its buttons go, and the to-do line does not come back in their place.
         replySent: Bool = false,
@@ -179,7 +148,8 @@ struct ChatRow: Sendable, Equatable {
             !sending.isEmpty && atLatest
             && (draft.isEmpty
                 || Self.hasInFlightDecisionAnswer(sending, atLatest: atLatest, isCompacting: isCompacting))
-        let items = includeSending ? items + sending.map(\.item) : items
+        let (items, joined) = joinWordlessTurns(
+            includeSending ? items + sending.map(\.item) : items, places: places)
         // The draft continues the turn the list ends on: its steps join that turn's timeline, which stays open while
         // it runs (Desktop draws the stored turn and its draft as one). What follows those steps stays the draft's row.
         var liveStored: [TurnSegment]?
@@ -229,11 +199,10 @@ struct ChatRow: Sendable, Equatable {
                 let timestampMs, _):
                 let isLiveTrailingTurn = isGenerating && sending.isEmpty && index == items.count - 1
                 let staysOpen = !isLiveTrailingTurn && steeredTurns.contains(id)
-                let shown =
-                    isLiveTrailingTurn
-                    ? (segments: liveStored ?? segments, folded: false)
-                    : staysOpen ? (segments: segments, folded: false) : MessageParser.foldFinishedSegments(segments)
-                let absorbed = (linked.absorbedIdsByAssistantIndex[index] ?? []) + mergedTriggers.map(\.id)
+                let shown = Self.shown(
+                    segments, stop: stop, live: isLiveTrailingTurn ? liveStored ?? segments : nil, open: staysOpen)
+                let absorbed =
+                    (linked.absorbedIdsByAssistantIndex[index] ?? []) + mergedTriggers.map(\.id) + (joined[id] ?? [])
                 rows.append(
                     ChatRow(
                         id: id,
@@ -257,6 +226,7 @@ struct ChatRow: Sendable, Equatable {
                         absorbedIds: absorbed,
                         isLatestTurn: index == todoIndex,
                         settled: !isLiveTrailingTurn,
+                        endsInSteps: shown.endsInSteps,
                         staysOpen: staysOpen || (isLiveTrailingTurn && givesWay && draft.isEmpty)
                     ))
             case .notice(let id, let title, let preview, let body, let time, let count):
@@ -581,7 +551,8 @@ enum ChatRowLayoutEngine {
             let triggers):
             let endedIncomplete = builder.assistant(
                 rowId: row.id, segments: segments, toolImages: toolImages, stop: stop,
-                files: files, streaming: streaming, settled: row.settled, durationMs: durationMs, folded: folded,
+                files: files, streaming: streaming, settled: row.settled, endsInSteps: row.endsInSteps,
+                durationMs: durationMs, folded: folded,
                 decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, staysOpen: row.staysOpen,
                 indicator: row.indicatorBelow,
                 lead: ProcessLive.leadThought(row.stored, expanded: context.expanded), triggers: triggers)
@@ -837,6 +808,7 @@ enum ChatRowLayoutEngine {
             files: [String: FileObject],
             streaming: Bool,
             settled: Bool,
+            endsInSteps: Bool,
             durationMs: Int?,
             folded: Bool,
             decisionAnswers: [AnsweredItem] = [],
@@ -860,7 +832,7 @@ enum ChatRowLayoutEngine {
                     hasProcess: processCount > 0 || !triggers.isEmpty)
                 : (headerSuffix: nil, endLine: nil)
             // Nothing says how what woke it went but its head.
-            let answered: Bool = if case .text = segments.last { stop == nil && !isCut } else { false }
+            let answered: Bool = if case .text = segments.last { stop == nil && !isCut && !endsInSteps } else { false }
             let unanswered = settled && !streaming && !answered
             let imagesBySegment = Self.placeToolImages(toolImages, in: segments)
             let unplaced = toolImages.filter { image in !imagesBySegment.values.contains { $0.contains(image) } }

@@ -84,10 +84,12 @@ export class Answers {
     if (!signal) return failedAnswer(model, "The agent is starting", true);
     this.waitAsked = undefined;
     let message: AssistantMessage | undefined;
+    // An answer carries the time it was asked for, and how long it took is counted from there (`writtenAt`).
+    const asked = Date.now();
     const way = new GivingWay();
     this.#way = way;
     let whole = false;
-    const cutShort = () => (!whole && way.signal.aborted && !signal.aborted ? way.kept(failedAnswer(model, "", false)) : undefined);
+    const cutShort = () => (!whole && way.signal.aborted && !signal.aborted ? way.kept(failedAnswer(model, "", false, asked)) : undefined);
     try {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
       // It came after the last look at what waits: the model is asked once, with it.
@@ -124,7 +126,7 @@ export class Answers {
       // Nothing is stored that would take the place of the thought the apps show: they start anew.
       else if (gaveWay(message) && message.content.length === 0) emit({ type: "message_start", message: { ...message } });
     } catch (error) {
-      message = cutShort() ?? failedAnswer(model, messageOf(error), signal.aborted);
+      message = cutShort() ?? failedAnswer(model, messageOf(error), signal.aborted, asked);
       await this.announce(message);
     } finally {
       way.close();
@@ -152,7 +154,7 @@ export class Answers {
   }
 }
 
-export function failedAnswer(model: Model<string>, errorMessage: string, aborted: boolean): AssistantMessage {
+export function failedAnswer(model: Model<string>, errorMessage: string, aborted: boolean, asked = Date.now()): AssistantMessage {
   return {
     role: "assistant",
     content: [],
@@ -162,7 +164,7 @@ export function failedAnswer(model: Model<string>, errorMessage: string, aborted
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
     stopReason: aborted ? "aborted" : "error",
     errorMessage,
-    timestamp: Date.now(),
+    timestamp: asked,
   };
 }
 

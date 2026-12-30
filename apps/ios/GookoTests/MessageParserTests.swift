@@ -584,6 +584,12 @@ struct MessageParserTests {
         } else {
             Issue.record("Expected final answer text segment")
         }
+        // It gave way to a message, or ended on a card: what it said last stays out. A stop is said on the bar instead.
+        let open = MessageParser.foldFinishedSegments(Array(segments.dropLast()))
+        #expect(open.endsInSteps && !folded.endsInSteps)
+        #expect(open.segments.last == segments[1])
+        if case .process(_, let steps) = open.segments[0] { #expect(steps.count == 2) }
+        #expect(MessageParser.foldFinishedSegments(Array(segments.dropLast()), stopped: true).segments.count == 1)
         L10n.withLanguage(.zhHans) {
             #expect(MessageParser.formatTurnDuration(15_000) == "15 秒")
             #expect(MessageParser.formatTurnDuration(348_000) == "5 分 48 秒")

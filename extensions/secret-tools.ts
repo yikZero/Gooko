@@ -11,20 +11,32 @@ export function createSecretTools(host: HostCall, json: JsonWrap) {
       exposure: "model-only",
       description:
         "Show a masked credential card above your person's composer, where they supply an API key, token or password out of band (it never enters the chat, the logs or your context). " +
-        "Use it when your person wants to give a secret, or a task needs one not yet authorized in this conversation; one saved already gets a one-tap allow. " +
+        "Use it when your person wants to give a secret, or a task needs one not yet authorized in this conversation; one saved already gets a one-tap allow, unless you pass `replace`. " +
         "For several secrets, call it once each in the same turn: the cards come one after another, and you get one message once all are handled. " +
         "Pass `schedule` (its id) when the secret is for a routine, or `project` (its id) when the coding sessions you open there will need it: the card then offers a checkbox to also allow that routine, or every session of that project (a session's own card offers its project anyway). You can only ask; your person decides. " +
-        "Put why it is needed and where to get it in `reason`: text you write before the call may reach them only as a short summary. " +
+        "The card is small: `label` names the thing, `reason` is one short sentence. Anything longer goes in the text you write before the call. " +
         "After the calls, end your turn at once.",
       parameters: Type.Object({
         name: Type.String({
           description: "Env-var name of the secret (2–64 letters, digits, underscores; e.g. OPENAI_API_KEY)",
         }),
-        label: Type.Optional(Type.String({ description: "Display title (<= 80 chars)" })),
-        reason: Type.Optional(Type.String({ description: "Why it is needed (<= 240 chars)" })),
+        label: Type.Optional(
+          Type.String({ description: "What it is: a few words, at most 16 Chinese characters or 36 Latin ones, or it is cut (e.g. 'Stripe API key')" }),
+        ),
+        reason: Type.Optional(
+          Type.String({
+            description:
+              "What it is for, or where to find it: one short sentence, at most 28 Chinese characters or 60 Latin ones. Not that it is kept safe, nor how to fill the card in",
+          }),
+        ),
         suggested_scope: Type.Optional(
-          Type.Union([Type.Literal("session"), Type.Literal("hour"), Type.Literal("permanent")], {
-            description: "session (default: in memory for this conversation), hour (in memory for an hour) or permanent (saved, encrypted on the host)",
+          Type.Union([Type.Literal("session"), Type.Literal("permanent")], {
+            description: "session (default: in memory for this conversation) or permanent (saved, encrypted on the host)",
+          }),
+        ),
+        replace: Type.Optional(
+          Type.Boolean({
+            description: "The saved one is wrong or no longer works: the card asks for a new value. Keep its name (a second name leaves the old one behind)",
           }),
         ),
         schedule: Type.Optional(Type.String({ description: "Routine that needs it: adds the checkbox to allow it (permanent secrets only)" })),

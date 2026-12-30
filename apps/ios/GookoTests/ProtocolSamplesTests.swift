@@ -146,6 +146,7 @@ struct ProtocolSamplesTests {
         #expect(upd.draft.dock?.pendingSecretRequest?.name == "API_TOKEN")
         #expect(upd.draft.dock?.pendingSecretRequest?.reason == "Needed for deploy check")
         #expect(upd.draft.dock?.pendingSecretRequest?.more == 1)
+        #expect(upd.draft.dock?.pendingSecretRequest?.replace == true)
         #expect(upd.draft.dock?.pendingSecretRequest?.routine?.id == "r-1")
         #expect(payload.conversations.first?.runningJobs == 1)
         #expect(payload.conversations.first?.pendingJobs == 2)
