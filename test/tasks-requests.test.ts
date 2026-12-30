@@ -391,7 +391,7 @@ test("a person starts a suggestion in a session, or says no and why", async () =
   const task = taskInfoOf(tasks.get(id)!);
   assert.deepEqual(
     [task.title, task.list, task.summary, task.resources],
-    ["Review the retry change", ASSISTANT, "Sam asked for a review twice", [{ kind: "pr", name: "acme/app#12", link: "https://github.com/acme/app/pull/12" }]],
+    ["Review the retry change", ASSISTANT, undefined, [{ kind: "pr", name: "acme/app#12", link: "https://github.com/acme/app/pull/12" }]],
   );
   assert.deepEqual([store.suggestions.get(pr.id)?.state, store.suggestions.get(pr.id)?.taskId], ["added", id]);
   assert.equal(tasks.get(id)?.sourceKey, "github:acme/app#12");

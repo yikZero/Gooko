@@ -961,7 +961,8 @@ export interface TaskInfo {
   /**
    * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
-   * or what the work waits on, if it was said. `running` with `jobs`: the command it waits for, as its assistant named it.
+   * or what the work waits on, if it was said. `running`: what it last said in this turn; with `jobs`, the command it
+   * waits for, as its assistant named it.
    */
   readonly line?: string;
   /**
