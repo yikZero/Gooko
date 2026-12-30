@@ -1002,8 +1002,10 @@ export class Store {
   entriesAround(conversationId: string, anchorSeq: number, before = 25, after = 25): ReturnType<typeof windows.entriesAround> {
     return windows.entriesAround((sql) => this.#stmt(sql), conversationId, anchorSeq, before, after);
   }
-  messagesOutside(conversationId: string, fromSeq: number, toSeq: number): ReturnType<typeof windows.messagesOutside> {
-    return windows.messagesOutside((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq);
+  /** What was said around a position, each message with the steps that followed it (src/store-windows.ts). */
+  talkAround = (id: string, at: number, before: number, after: number) => windows.talkAround((sql) => this.#stmt(sql), id, at, before, after);
+  messagesOutside(conversationId: string, fromSeq: number, toSeq: number, wordsOnly = false): ReturnType<typeof windows.messagesOutside> {
+    return windows.messagesOutside((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq, wordsOnly);
   }
 
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
