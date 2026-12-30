@@ -987,7 +987,7 @@ export class Gooko {
     this.#store.setStatus(convId, "archived");
     this.#store.files.replaceAvatarRef(convId, undefined);
     this.#store.clearScheduleAssistant(userId, id);
-    deleteAssistant(this.#home, userId, id);
+    await deleteAssistant(this.#home, userId, id);
     this.#assistantsChanged();
     this.#host.listChanged();
     await this.#teardown.retire(convId, { row: deletingRow, userId, kind: "assistant" });

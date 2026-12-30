@@ -68,7 +68,6 @@ async function instance(t: TestContext) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     store.close();
-    rmSync(dir, { recursive: true, force: true });
   });
   const get = (token: string, query = "", method = "GET") => fetch(url + query, { method, headers: { authorization: `Bearer ${token}` } });
   const exported = async (token: string, query = "") => {
