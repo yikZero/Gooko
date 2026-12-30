@@ -220,7 +220,7 @@ test("a task's latest messages are read without a position: who wrote each, what
     wordless("empty", 38, { stopReason: "stop" }),
   ]);
   const row = store.conversation(TEST_MAIN)!;
-  const read = readHistory(store, row, { conversation: "s1" });
+  const read = readHistory(store, row, { conversation: "s1", before: 30, steps: true });
   const lines = read.messages.map((line) => line.replace(/^#\d+ \S+ \S+ /, ""));
   const from = lines.findIndex((line) => line.includes("And the docs"));
   assert.equal(lines[from - 1], "you: Run the tests");
@@ -235,10 +235,148 @@ test("a task's latest messages are read without a position: who wrote each, what
   assert.equal(read.older, 49 - read.messages.length);
 
   // Read further back from the first line: what came after it is said.
-  const earlier = readHistory(store, row, { conversation: "s1", seq: 10, before: 0, after: 0 });
+  const earlier = readHistory(store, row, { conversation: "s1", seq: 10, before: 0, after: 0, steps: true });
   assert.equal(earlier.messages.length, 1);
   assert.deepEqual([earlier.older, earlier.newer, earlier.newest], [9, 40, formatLocalTimestamp(at(38))]);
   store.close();
+});
+
+/** A task's conversation as Pi stores it: a reply that calls tools has its words and its calls in one message. */
+function taskLog() {
+  const store = testStore(join(scratch("read-folded"), "app.sqlite"));
+  store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: "/tmp", title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  store.upsertConversation({ id: "s1", kind: "session", cwd: "/tmp", title: "Fix it", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  let n = 0;
+  const add = (message: object) => {
+    n += 1;
+    const entry = { id: `e${n}`, type: "message", timestamp: at(1000 - n), message };
+    store.appendEntries("s1", [entry]);
+    return n;
+  };
+  const text = (words: string) => (words ? [{ type: "text", text: words }] : []);
+  return {
+    store,
+    person: (words: string) => add({ role: "user", content: text(words) }),
+    reply: (words: string, end: object = {}) => add({ role: "assistant", content: text(words), ...end }),
+    call: (command: string, words = "") =>
+      add({ role: "assistant", content: [...text(words), { type: "toolCall", id: `call${n + 1}`, name: "bash", arguments: { command } }] }),
+    /** The result of the call just before. */
+    result: (output: string, isError = false) => add({ role: "toolResult", toolCallId: `call${n}`, toolName: "bash", content: text(output), isError }),
+    read: (input: object = {}, maxChars?: number) => readHistory(store, store.conversation(TEST_MAIN)!, { conversation: "s1", ...input }, maxChars),
+  };
+}
+const withoutTime = (line: string) => line.replace(/^(#\S+) \S+ \S+ /, "$1 ");
+
+test("a task is read by what was said: the steps between are one line that keeps every failure, and open up with `steps`", () => {
+  const task = taskLog();
+  task.person("Fix the login");
+  task.call("git status", `Looking first. ${"x".repeat(1000)}`);
+  task.result("clean ".repeat(500));
+  for (let i = 1; i <= 5; i++) {
+    task.call(`pnpm test ${i}`);
+    task.result(`running ${"y".repeat(2000)} reason ${i}`, true);
+  }
+  task.reply("Fixed");
+  task.reply("", { stopReason: "error", errorMessage: "429 rate limit" });
+  task.person("And the logout");
+  task.call("pnpm build");
+
+  const read = task.read();
+  const lines = read.messages.map(withoutTime);
+  assert.equal(lines.length, 7);
+  assert.equal(lines[0], "#1 person: Fix the login");
+  assert.match(lines[1]!, /^#2 task: Looking first\. x+…$/);
+  assert.ok(lines[1]!.length < 400, "said on the way to a call: cut short");
+  const [counts, ...failures] = lines[2]!.split("\n");
+  assert.equal(counts, "#2-13 steps: bash 6");
+  assert.equal(failures[0], "  FAILED too: #5 #7");
+  assert.deepEqual(
+    failures.slice(1).map((line) => line.replace(/ running .* /, " … ")),
+    [3, 4, 5].map((i) => `  #${3 + 2 * i} FAILED [bash: pnpm test ${i}] … ${i}`),
+  );
+  assert.deepEqual(lines.slice(3, 6), ["#14 task: Fixed", "#15 task: (FAILED: 429 rate limit)", "#16 person: And the logout"]);
+  assert.equal(lines[6], "#17-17 steps: bash 1\n  latest: [bash: pnpm build] (no result yet)");
+  assert.deepEqual([read.older, read.newer], [undefined, undefined]);
+
+  // A failure told only by its position is read there, with its call.
+  const opened = task.read({ seq: 5, before: 1, after: 0, steps: true });
+  assert.equal(withoutTime(opened.messages[0]!), "#4 task: [bash: pnpm test 1]");
+  assert.match(opened.messages[1]!, /bash FAILED: running [\s\S]*reason 1$/);
+  assert.deepEqual([opened.older, opened.newer], [3, 12]);
+  // Read around without `steps`, a position among the steps gives them and the message they followed.
+  assert.deepEqual(
+    task.read({ seq: 9, before: 0, after: 0 }).messages.map((line) => line.match(/^#\S+/)![0]),
+    ["#1", "#2", "#2-13"],
+  );
+  // Steps that did not fit are left out too, even with nothing said after them.
+  const clipped = task.read({ seq: 16, before: 0, after: 0 }, 60);
+  assert.deepEqual([clipped.messages.length, clipped.newer, clipped.newest], [1, 1, formatLocalTimestamp(at(1000 - 17))]);
+  task.store.close();
+});
+
+test("steps that a message came between keep their positions, their call and why they failed", () => {
+  const task = taskLog();
+  task.person("Fix the login");
+  const call = task.call("pnpm test");
+  task.person("Only the unit tests");
+  const after = [
+    {
+      id: "late",
+      type: "message",
+      timestamp: at(900),
+      message: { role: "toolResult", toolCallId: `call${call}`, toolName: "bash", content: [{ type: "text", text: "exit code 1" }], isError: true },
+    },
+    // What Pi notes beside the messages is neither a step nor a message, nor is a reply of blank lines.
+    { id: "used", type: "usage", usage: { totalTokens: 1 } },
+    { id: "blank", type: "message", timestamp: at(899), message: { role: "assistant", content: [{ type: "text", text: "\n\n" }], stopReason: "stop" } },
+  ];
+  task.store.appendEntries("s1", after);
+  const read = task.read({ before: 1.5 });
+  assert.deepEqual(read.messages.map(withoutTime), [
+    "#1 person: Fix the login",
+    "#2-2 steps: bash 1",
+    "#3 person: Only the unit tests",
+    "#4-4 steps: bash 1\n  #4 FAILED [bash: pnpm test] exit code 1",
+  ]);
+  assert.deepEqual([read.older, read.newer], [undefined, undefined]);
+  task.store.close();
+});
+
+test("a long task is paged back from its end without missing a message, whatever ran between and however short the page", () => {
+  const task = taskLog();
+  const said: number[] = [];
+  for (let turn = 0; turn < 25; turn++) {
+    said.push(task.person(`ask ${turn}`));
+    for (let i = 0; i < 40; i++) {
+      const words = i % 20 === 0 ? `on it ${turn} ${"w".repeat(200)}` : "";
+      const seq = task.call("ls", words);
+      if (words) said.push(seq);
+      task.result("z".repeat(500));
+    }
+    said.push(task.reply(`done ${turn}`));
+  }
+  const latest = task.read();
+  assert.equal(latest.messages.filter((line) => line.includes("person: ")).length, 5, "the default page reaches back over hundreds of steps");
+
+  for (const maxChars of [undefined, 300, 700]) {
+    const seen = new Set<number>();
+    let seq: number | undefined;
+    for (let page = 0; page < 200; page++) {
+      const read = task.read({ ...(seq ? { seq } : {}), after: 0 }, maxChars);
+      const spoken = read.messages.filter((line) => !line.includes(" steps: ")).map((line) => Number(line.match(/^#(\d+)/)![1]));
+      const first = Number(read.messages[0]!.match(/^#(\d+)/)![1]);
+      assert.equal((read.older ?? 0) + spoken.length + (read.newer ?? 0), said.length, "each message is shown or counted");
+      for (const at of spoken) seen.add(at);
+      if (!read.older) break;
+      assert.notEqual(first, seq, "each page goes further back");
+      seq = first;
+    }
+    assert.deepEqual(
+      [...seen].sort((a, b) => a - b),
+      said,
+    );
+  }
+  task.store.close();
 });
 
 test("recall_history looks only in a project's tasks, or only from a time on", () => {

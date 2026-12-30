@@ -288,12 +288,19 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
     defineTool({
       name: "read_history",
       description:
-        "Read the messages of this conversation or another of your person's, a task's too: the latest, or those around a position (`seq`). Shows who wrote each, what every tool call ran and which ones FAILED. `older` and `newer` count the messages left out, `newest` is when the last of them was written: when `newer` is there, what you read may have been changed since.",
+        "Read the messages of this conversation or another of your person's, a task's too: the latest, or those around a position (`seq`). Shows who wrote each. The tool calls between two messages are one line, `#from-to … steps`: how often each tool ran, which FAILED and why; read around a position in it with `steps` for the calls and results. `older` and `newer` count the messages left out, `newest` is when the last of them was written: when `newer` is there, what you read may have been changed since.",
       parameters: Type.Object({
-        seq: Type.Optional(Type.Number({ description: "Position to read around, from recall_history or a line read before (default: the latest messages)" })),
+        seq: Type.Optional(
+          Type.Number({
+            description: "Position to read around, from recall_history or a line read before (default: the latest messages)",
+          }),
+        ),
         conversation: Type.Optional(Type.String({ description: "Conversation id from recall_history, or a task's id (default: this one)" })),
-        before: Type.Optional(Type.Number({ description: "Messages before (default 6, or 30 without `seq`; at most 30)" })),
+        before: Type.Optional(
+          Type.Number({ description: "Messages before, not counting what was said between two tool calls (default 6, or 10 without `seq`; at most 30)" }),
+        ),
         after: Type.Optional(Type.Number({ description: "Messages after (default 6, at most 30)" })),
+        steps: Type.Optional(Type.Boolean({ description: "Every tool call and result, each counted as a message (default false: folded into one line)" })),
       }),
       async execute(_id, params) {
         return json(await host("read_history", params));
