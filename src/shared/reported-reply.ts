@@ -26,7 +26,7 @@ function cutAt(text: string, from: number, to: number, keep: "start" | "end"): n
   const edge = keep === "start" ? to : from;
   const link = linkAt(edge);
   const beside = keep === "start" ? link?.from : link?.to;
-  return beside !== undefined && beside >= from && beside <= to ? beside : edge;
+  return beside !== undefined && beside > 0 && beside < text.length ? beside : edge;
 }
 
 /**

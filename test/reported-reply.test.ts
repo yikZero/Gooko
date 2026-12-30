@@ -51,18 +51,20 @@ test("a code block cut through is closed and opened again; what follows it is no
 test("wherever the cut falls, links, table rows and emoji stay whole", () => {
   const link = "[the report](/tmp/a%20folder/report.pdf)";
   const url = "https://example.com/acme/app/pull/7";
+  const signed = `https://example.com/report?signature=${"s".repeat(1200)}`;
   const row = `| 😀 check | ${link} | ${url} | passed |`;
   // One line without a break, and lines that only a line break parts.
   const run = `😀${link}，见 ${url}，`;
   for (let shift = 0; shift < 120; shift += 1) {
     for (const [text, whole] of [
       ["x".repeat(shift) + run.repeat(200), [link, url]],
+      ["x".repeat(shift * 10) + `😀${signed} `.repeat(12), [signed]],
       [`${"x".repeat(shift)}\n${`${row}\n`.repeat(200)}`, [row]],
     ] as const) {
       const { start, end } = parts(reportedReply(text, "get_task"));
       assert.ok(start.isWellFormed() && end.isWellFormed(), "no half of an emoji");
       const rest = whole.reduce<string>((left, piece) => left.replaceAll(piece, ""), `${start}\n${end}`);
-      assert.doesNotMatch(rest, /report|example|acme|passed|\]\(/, `half of something at shift ${shift}`);
+      assert.doesNotMatch(rest, /report|example|acme|passed|ss|\]\(/, `half of something at shift ${shift}`);
     }
   }
 });
