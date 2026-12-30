@@ -414,6 +414,46 @@ test("a result waits for its batch at most the longest wait, and not once the as
   assert.deepEqual(woken, ["g"]);
 });
 
+test("long results handed back together each keep their end, say what is missing, and can be read whole", async (t) => {
+  const root = scratch("session-news-long");
+  const h = harness(root);
+  t.after(async () => {
+    await shutDown(h, 20_000);
+    rmSync(root, { recursive: true, force: true });
+  });
+  const scout = await newAssistant(h, { name: "Scout", description: "Looks things up" });
+  const report = (name: string, steps: number) =>
+    `${name} is done.\n\n${Array.from({ length: steps }, (_, i) => `Step ${i + 1}: ${"word ".repeat(30)}`).join("\n\n")}\n\nNot checked: iOS.\n\nFor you to decide: ship ${name}?`;
+  const replies = { a: report("a", 100), b: report("b", 20), scout: report("Scout", 100) };
+  for (const id of ["a", "b"] as const) {
+    session(h.store, id);
+    await h.dialog(TEST_MAIN, "send_to_task", { id, message: `do ${id}` });
+    h.running.add(id);
+  }
+  await h.dialog(TEST_MAIN, "send_to_assistant", { id: "Scout", message: "look it up" });
+  h.running.add(scout.conversationId);
+  h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
+  for (const [id, text] of [
+    ["a", replies.a],
+    ["b", replies.b],
+    [scout.conversationId, replies.scout],
+  ] as const) {
+    h.running.delete(id);
+    h.store.appendEntries(id, [reply(text)]);
+    h.settle(id, { actors: [GOOKO] });
+  }
+
+  const handed = (await h.dialog(TEST_MAIN, "notes", {})) as { text: string; cards?: { reply: string }[] };
+  for (const name of ["a", "b", "Scout"])
+    assert.match(handed.text, new RegExp(`${name} is done\\.[^]*Not checked: iOS\\.\\n\\nFor you to decide: ship ${name}\\?`), name);
+  assert.ok(handed.text.includes(replies.b), "a report within the limit comes as written");
+  assert.deepEqual(handed.text.match(/get_\w+ has the whole reply/g), ["get_task has the whole reply", "get_assistant has the whole reply"]);
+  assert.ok(!handed.cards?.some((card) => card.reply.includes("Gooko left out")), "the person's card is not cut this way");
+
+  assert.equal(((await h.dialog(TEST_MAIN, "get_task", { id: "a" })) as { last_reply?: string }).last_reply, replies.a);
+  assert.equal(((await h.dialog(TEST_MAIN, "get_assistant", { id: scout.id })) as { last_reply?: string }).last_reply, replies.scout);
+});
+
 test("a wake-up the person overtook starts no turn; the notes wait, brought up to date", async (t) => {
   const root = scratch("session-news-wake");
   const h = harness(root);

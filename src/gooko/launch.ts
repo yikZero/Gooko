@@ -25,10 +25,11 @@ import { autoFollows } from "../sessions/pr-follow-state.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
 import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
 import { THIS_MACHINE } from "../shared/machine.ts";
+import { REPORTED_CHARS } from "../shared/reported-reply.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillDirs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
-import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, REPORTED_CHARS, readTrimmed } from "./helpers.ts";
+import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, readTrimmed } from "./helpers.ts";
 import { readIdentity, soulForPrompt } from "./identity.ts";
 
 /** The person's other assistants for `<gooko-assistants>`; `mainName` lists their Gooko too (left out in Gooko itself). */
@@ -526,7 +527,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       ? undefined
       : "While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR.",
     opener
-      ? `When you stop, end with a report for ${opener}. It may see only the first ${REPORTED_CHARS} characters of that message and nothing before it; your person can read it here too. Start with the result, in a sentence that makes sense on its own. Then say what is not done, what you checked and what you could not, where the work is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here, answer them.`
+      ? `When you stop, end with a report for ${opener}. It sees that message and nothing before it; your person can read it here too. Aim for 1500 characters: of one over ${REPORTED_CHARS}, it gets only the beginning and the end. Start with the result, in a sentence that makes sense on its own. Then say what is not done, what you checked and what you could not, where the work is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here, answer them.`
       : taskSession
         ? "When you stop, lead with the result in a sentence that reads without this conversation, then what is left or needs your person."
         : "When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.",

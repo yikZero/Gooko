@@ -18,6 +18,7 @@ import type {
 import { leakedToolCallName, stripLeakedToolCalls } from "../shared/leaked-tool-call.ts";
 import { cut } from "../shared/message-format.ts";
 import { prBadgeOf } from "../shared/pr-tone.ts";
+import { reportedReply } from "../shared/reported-reply.ts";
 import { terminalText } from "../shared/terminal-text.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
 import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
@@ -582,9 +583,6 @@ export function coalesceNotes<T extends NoteRow>(notes: readonly T[]): T[] {
   return kept.sort((a, b) => a.id - b.id);
 }
 
-/** How much of a run's last reply the assistant that handed the work out is given; a session is told (./launch.ts). */
-export const REPORTED_CHARS = 1500;
-
 /** Formats the concise completion/error/ask_user note summary when a session or delegated assistant settles. */
 export function formatSettledOutcome(input: {
   readonly exited?: boolean;
@@ -594,6 +592,8 @@ export function formatSettledOutcome(input: {
   readonly pendingQuestions: readonly string[];
   readonly pendingSecret?: { readonly name: string; readonly label?: string };
   readonly normalLabel: string;
+  /** The tool that gives the assistant this run's reply whole. */
+  readonly whole?: "get_task" | "get_assistant";
 }): {
   readonly outcome: string;
   readonly questionNote: string;
@@ -602,7 +602,7 @@ export function formatSettledOutcome(input: {
   /** The outcome as the person's card shows it. */
   readonly state: RunNoteDetails["state"];
 } {
-  const { exited, aborted, manualAbort, last, pendingQuestions, pendingSecret, normalLabel } = input;
+  const { exited, aborted, manualAbort, last, pendingQuestions, pendingSecret, normalLabel, whole = "get_task" } = input;
   const hasQuestion = pendingQuestions.length > 0;
   const hasSecret = Boolean(pendingSecret);
   const awaitingOwner = hasQuestion || hasSecret;
@@ -625,7 +625,7 @@ export function formatSettledOutcome(input: {
     ? `Waiting for secret "${pendingSecret.name}"${pendingSecret.label && pendingSecret.label !== pendingSecret.name ? ` (${pendingSecret.label})` : ""}.`
     : "";
   const questionNote = hasQuestion ? `Open questions: ${pendingQuestions.join("; ")}.${secretNote ? ` ${secretNote}` : ""}` : secretNote;
-  const reply = last?.text ? `Last reply:\n${cut(last.text, REPORTED_CHARS)}` : awaitingOwner ? "" : "This turn left no text reply.";
+  const reply = last?.text ? `Last reply:\n${reportedReply(last.text, whole)}` : awaitingOwner ? "" : "This turn left no text reply.";
   const urgent = Boolean(exited || (!manualAbort && (aborted || last?.aborted || last?.leakedToolCall)) || last?.error || awaitingOwner);
   const state: RunNoteDetails["state"] =
     exited || last?.leakedToolCall || last?.error ? "error" : manualAbort || aborted || last?.aborted ? "stopped" : awaitingOwner ? "asking" : "done";

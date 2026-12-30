@@ -2,6 +2,8 @@
 // answered in. Both arrive as hidden messages appended to the conversation, so the cached prefix stays. Also the
 // host's clock as the notes Gooko is handed state it.
 
+import { REPORTED_CHARS } from "../src/shared/reported-reply.ts";
+
 export interface ClientContextSnapshot {
   /** The language the person is answered in (src/reply-language.ts), when known. */
   readonly replyLanguage?: string;
@@ -68,7 +70,7 @@ export function replyLanguageLine(language: string | undefined): string {
 /** Tells a delegated assistant that its final reply automatically returns to the delegator, avoiding a redundant `send_to_assistant` call. */
 export function delegatedFollowUpLine(delegator: string | undefined): string | undefined {
   if (!delegator) return undefined;
-  return `Delegation receipt: this turn's final reply is sent back to @${delegator} automatically when you finish; put your conclusion in your final reply and do not call send_to_assistant to report back to @${delegator}.`;
+  return `Delegation receipt: this turn's final reply is sent back to @${delegator} automatically when you finish (over ${REPORTED_CHARS} characters, only its beginning and its end); put your conclusion in your final reply and do not call send_to_assistant to report back to @${delegator}.`;
 }
 
 /** What the client context says, minus the clock: it is sent again only when this changes (device, host LAN or date). */
