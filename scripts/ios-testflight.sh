@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Archives Gooko for iOS and uploads it directly to TestFlight via App Store Connect API key.
+# Archives Gooko for iOS and uploads it to TestFlight, with the account Xcode is signed in to or an App Store Connect
+# API key. When to use it: apps/ios/README.md, TestFlight.
 # Works on both local Macs and GitHub Actions (macOS runner) with no hardcoded credentials.
 #
 # Required env (or apps/ios/Local.xcconfig for team/bundle ID):
 #   DEVELOPMENT_TEAM (or APPLE_TEAM_ID)   10-character Apple Team ID
+# Where Xcode is not signed in (GitHub Actions), both:
 #   ASC_API_KEY_ID                        App Store Connect API Key ID
 #   ASC_API_ISSUER_ID                     App Store Connect API Issuer UUID
 # Optional env:

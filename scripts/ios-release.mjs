@@ -94,13 +94,13 @@ if (!buildNumber) {
   if (activeUpload && !values["dry-run"]) {
     fail(`release-ios.yml run ${activeUpload.databaseId} is already ${activeUpload.status}; wait for it or pass --build explicitly`);
   }
+  // Every number a run was started with, one that did not succeed too: a run that got no Mac is cancelled and its number
+  // uploaded from a Mac (apps/ios/README.md), and Apple takes a number once.
+  const named = runs.flatMap((item) => (item.displayTitle?.includes("verify-secrets") ? [] : [Number(item.displayTitle?.match(/#(\d+)\b/)?.[1] ?? 0)]));
+  highest = Math.max(highest, ...named);
   for (const item of runs) {
     if (item.conclusion !== "success" || item.displayTitle?.includes("verify-secrets")) continue;
-    const titleMatch = item.displayTitle?.match(/#(\d+)\b/);
-    if (titleMatch) {
-      highest = Math.max(highest, Number(titleMatch[1]));
-      break;
-    }
+    if (/#\d+\b/.test(item.displayTitle ?? "")) break;
     try {
       const log = run("gh", ["run", "view", String(item.databaseId), "--log"], { maxBuffer: 32 << 20 });
       const match = log.match(/CURRENT_PROJECT_VERSION=(\d+)/);
