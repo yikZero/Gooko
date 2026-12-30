@@ -153,7 +153,8 @@ extension ChatRowLayoutEngine.Builder {
     ) {
         target.append(
             .fill(
-                chip, color: ChatPalette.assistantBubbleFill, radius: 14, stroke: ChatPalette.assistantBubbleStroke))
+                chip, color: ChatPalette.assistantBubbleFill, radius: chip.height / 2,
+                stroke: ChatPalette.assistantBubbleStroke))
         let iconFrame = CGRect(x: chip.minX + 10, y: chip.minY + 6, width: 16, height: 16)
         if let mark {
             target.append(.fileMark(iconFrame, mark))

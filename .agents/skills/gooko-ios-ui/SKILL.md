@@ -26,15 +26,15 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 - **Online Apple Developer docs**: replace `developer.apple.com` with `sosumi.ai` when fetching docs for older UIKit /
   CoreText / PhotoKit / UserNotifications APIs (plain Markdown instead of JS-rendered HTML).
 
+The rules and their numbers (sizes of text, spacing, corners, what a finger can hit) are in `docs/design-system-ios.md`:
+read it first. This is how to write them.
+
 ## Typography (Apple HIG Dynamic Type)
 
-- SwiftUI views use `GookoFont` (`apps/ios/Gooko/App/AppTypography.swift`): `hero` (`.largeTitle`), `body` (`.body`,
-  17pt), `row` (`.callout`, 16pt, what a task or a project is called in a list), `secondary` (`.subheadline`, 15pt), `meta` (`.footnote`, 13pt), `badge` (`.caption`, 12pt). Which text takes
-  which size and weight is the table at the top of that file: the same kind of text is set the same on every page. Use `*Digits` /
-  `.monospacedDigit()` on timestamps, latencies, and counters so ticking numbers never jitter layout.
-- Chat UIKit/CoreText uses `ChatTypography` (`apps/ios/Gooko/Features/Chat/List/ChatTypography.swift`): `.callout`
-  (16pt, capped at 26pt) for prose, bubbles, and blockquotes; 15pt for tables; 14pt scaled mono for inline code and code
-  blocks; 13pt for process steps; 12pt for badges and code headers.
+- SwiftUI views use `GookoFont` (`apps/ios/Gooko/App/AppTypography.swift`): which text takes which size and weight is the
+  table at the top of that file. Use `*Digits` / `.monospacedDigit()` on timestamps, latencies, and counters so ticking
+  numbers never jitter layout.
+- Chat UIKit/CoreText uses `ChatTypography` (`apps/ios/Gooko/Features/Chat/List/ChatTypography.swift`).
 - Never write raw unscaled `.font(.system(size:))` or `UIFont.systemFont(ofSize:)` in feature views (`scripts/guard.mjs`
   rejects them). In UIKit, scale through `UIFontMetrics(...).scaledFont(for:maximumPointSize:)` and compute control
   heights from `font.lineHeight` (never hardcode heights that clip at Accessibility text sizes).
@@ -60,6 +60,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 - Every interactive control meets the 44×44pt accessibility floor: `.glass` / `.glassProminent` buttons add system
   padding, while `.plain` / `.borderless` inline pills and icon buttons must wrap their visual shape in a `44pt` frame
   with `.contentShape(Rectangle())` (negative vertical padding is fine when keeping row height compact).
+- Corners come from `Radius` (`App/Interaction.swift`); the guard counts numbers given by hand and refuses new ones.
 - Icons are Central Icons, from `AppIcon`: `Image(icon:)`, `Label(_, icon:)`, `UIImage(icon:)`, never `systemName` (the guard
   rejects it). VoiceOver does not read them. How to add one is in `App/AppIcon.swift`, their sizes and which are solid in
   `docs/design-system.md` §4.

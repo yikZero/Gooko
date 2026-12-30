@@ -1,0 +1,90 @@
+# Design system of the iPhone app
+
+What the iPhone app decides for itself: sizes of text, spacing, corners and what a finger can hit. Colors, states, icons
+and the tone are the same in both apps: [`design-system.md`](design-system.md) §1, §3 and §4. How to write the code is
+`.agents/skills/gooko-ios-ui/SKILL.md`. HIG below is Apple's
+[Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/).
+
+Some screens don't follow every rule yet: §8 lists what is known. Bring a screen in line when you work on it, take its
+line out of the list, and don't copy what doesn't.
+
+> *Rules are good servants, but poor masters — question them boldly, change them with care.*
+
+## 1. Less than the desktop
+
+A phone shows what a person needs now and keeps the rest one tap away. What the desktop shows on hover, on a second
+line or in a nested row goes into a sheet, or is left out. A row that cannot be 44 pt high to the finger is merged with
+its neighbors or moved into a sheet, never squeezed.
+
+## 2. Type
+
+Every size is one of Apple's text styles and grows with Dynamic Type. Pages use `GookoFont`, the chat's Core Text
+`ChatTypography`; no view sets a size of its own.
+
+| Size | Style | For |
+|---|---|---|
+| 17 | `body` | messages, bubbles, prose, a row of one line, a field, what a task or a project is called |
+| 15 | `subheadline` | the line under a name, the steps of a turn and what is said between them, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint, the heading of a section |
+| 12 | `caption` | a count, a tag; never prose |
+| 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
+
+17 is the default of iOS, and the sizes are HIG's (Typography). `largeTitle` and `title2` elsewhere are for pairing
+only. Nothing is smaller than 12.
+
+**Line height.** One line keeps the system's: 22 for `body`, 20 for `subheadline`, 18 for `footnote`, 16 for `caption`.
+Prose in a chat has 1.5 × its size (17 gives 25, 15 gives 23), from `ChatMetrics.lineSpacing`. Chinese is commonly set
+with a gap of 50 to 100% of the size between lines, less where lines are short
+([clreq](https://www.w3.org/TR/clreq/)); a phone's line holds about 21 characters, hence the lower end.
+
+**Weights.** 400, 500 for a name or a button, 600 for a heading. A name differs from its description by color before size.
+
+Look at a change at the default size and at xxxLarge, the largest before the accessibility sizes.
+
+## 3. Color
+
+The table of what each color is for is `design-system.md` §3. Text a person reads has a contrast of at least 4.5:1 up to
+17 pt (HIG, Accessibility). `tertiaryLabel` (1.7:1 on white) is for chevrons, separators and placeholders.
+
+## 4. Spacing
+
+4, 8, 12, 16, 20 and 24.
+
+| Step | For |
+|---|---|
+| 4 | an icon and its label; the two lines of a row |
+| 8 | controls in a row |
+| 12 | inside a card; around a control with an edge (HIG, Accessibility) |
+| 16 | between cards |
+| 20 | from the sides of the screen (`PageMetrics.margin`): lists, messages, the composer |
+| 24 | between groups; around a control without an edge (HIG, Accessibility) |
+
+12 and 24 come from HIG; the others are our choice, shared with the desktop's steps. The rhythm of prose follows its font
+size instead (`ChatMetrics`).
+
+## 5. Corners
+
+`Radius`: `small` 8 for a small picture or a mark, `card` 14 for a card, code and a picture in a chat, `large` 20 for a
+bubble and what is as large. A capsule is `Capsule()`, or half of its height. An inner corner is no rounder than its
+container's; next to the edge of a sheet or the screen use the system's concentric shape. Lines and dots of 3 pt or less
+need no name.
+
+## 6. What a finger can hit
+
+- At least 44 pt high, however small it is drawn (HIG, Buttons). An icon button is 44 × 44.
+- Two of them never overlap.
+- A link in prose is as high as its line. Where it meets the area of a row beside it, the link wins.
+
+## 7. Icons
+
+The icons and the formula for one beside text are the desktop's (`design-system.md` §4). A chevron is 10 in a box of 12.
+An icon alone in a button is 20.
+
+## 8. Not there yet
+
+- Chat: messages are 16, the steps of a turn 13, code 14, headings 20, 17 and 16.
+- Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
+- Chat: steps of a turn are 24 pt high to the finger; copying code and quick replies 30, a file's chip 28.
+- Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
+- The words under a chat's title are 11 (`caption2`).
+- Corners with a number of their own: the guard counts them for each file.

@@ -204,7 +204,8 @@ struct HomeShellView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(AlertTone.unpaired.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            AlertTone.unpaired.color.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private var statusLine: String? {

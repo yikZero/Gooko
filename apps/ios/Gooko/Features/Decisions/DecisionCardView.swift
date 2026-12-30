@@ -111,7 +111,7 @@ public struct DecisionSheetView: View {
                         .padding(.vertical, 12)
                         .background(
                             Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                     }
 
                     if currentQuestion.kind == .approval {
@@ -134,7 +134,7 @@ public struct DecisionSheetView: View {
                         .padding(.vertical, 11)
                         .background(
                             Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                         )
                         .disabled(isSubmitting)
                     }
@@ -249,10 +249,10 @@ public struct DecisionSheetView: View {
                 .frame(minHeight: 44)
                 .background(
                     isChosen ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                         .strokeBorder(isChosen ? Color.primary.opacity(0.45) : .clear, lineWidth: 1.5)
                 )
         }
@@ -315,10 +315,10 @@ public struct DecisionSheetView: View {
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     .background(
                         isSelected ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .strokeBorder(isSelected ? Color.primary.opacity(0.35) : .clear, lineWidth: 1.5)
                     )
                 }

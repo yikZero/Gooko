@@ -49,7 +49,8 @@ struct ChatHistoryItemRow<Mark: View>: View {
         HStack(spacing: 12) {
             mark
                 .frame(width: 36, height: 36)
-                .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(
+                    Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(GookoFont.secondary)
