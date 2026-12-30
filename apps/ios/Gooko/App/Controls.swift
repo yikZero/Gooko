@@ -234,7 +234,7 @@ struct ComposerNotice<Actions: View>: View {
         .frame(minHeight: 44)
         .padding(.leading, 14)
         .padding(.trailing, onClose == nil ? 8 : 0)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .padding(.horizontal, PageMetrics.margin)
     }
 }

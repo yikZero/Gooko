@@ -2,7 +2,8 @@
 
 How the desktop app looks and moves, for anyone changing its interface. `scripts/guard.mjs` and
 `pnpm i18n check` check what can be checked; the rest is for review. Some older screens don't follow every rule
-yet: bring a screen in line when you work on it, and don't copy what doesn't.
+yet: bring a screen in line when you work on it, and don't copy what doesn't. The iPhone app shares the colors, the
+states and the icons; its own sizes, spacing and corners are in [`design-system-ios.md`](design-system-ios.md).
 
 All tokens and shared controls on one page, in light and in dark (`apps/desktop/src/designSystem/`): `pnpm desktop:dev`,
 then <http://localhost:5199/design-system.html> in any browser. A new token or shared control goes there too, and a part

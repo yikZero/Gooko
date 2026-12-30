@@ -537,6 +537,34 @@ for (const path of activeFiles) {
 const IOS_FIXED_ICON_FONT_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": 6,
 };
+// Corners are named (`Radius`, docs/design-system-ios.md §5). What predates that is counted per file, and only goes down.
+const IOS_RADIUS_BUDGETS = {
+  "apps/ios/Gooko/Features/Chat/Attach/RecentPhotos.swift": 1,
+  "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": 4,
+  "apps/ios/Gooko/Features/Chat/ChatLoadingSkeletonView.swift": 7,
+  "apps/ios/Gooko/Features/Chat/ChatQueueDockView.swift": 3,
+  "apps/ios/Gooko/Features/Chat/ChatQuoteBar.swift": 1,
+  "apps/ios/Gooko/Features/Chat/ChatSecretRequestCard.swift": 3,
+  "apps/ios/Gooko/Features/Chat/ChatVideoPlayer.swift": 2,
+  "apps/ios/Gooko/Features/Chat/List/ChatHistoryController+TextActions.swift": 1,
+  "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
+  "apps/ios/Gooko/Features/Chat/List/ChatRowCell.swift": 4,
+  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Decision.swift": 2,
+  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Process.swift": 1,
+  "apps/ios/Gooko/Features/Chat/List/ChatTextLayout.swift": 4,
+  "apps/ios/Gooko/Features/Home/HomeConversationContextMenu.swift": 2,
+  "apps/ios/Gooko/Features/Pairing/PairingCodeField.swift": 1,
+  "apps/ios/Gooko/Features/Pairing/PairingView.swift": 3,
+  "apps/ios/Gooko/Features/Sessions/SessionDetailSheet.swift": 1,
+  "apps/ios/Gooko/Features/Settings/DevicesSettingsView.swift": 1,
+  "apps/ios/Gooko/Features/Tasks/NewTaskSheet.swift": 1,
+};
+const IOS_CAPTION2_BUDGETS = {
+  "apps/ios/Gooko/Features/Chat/ChatHeaderTitlePill.swift": 3,
+  "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
+};
+/** A corner of 4 pt or more given as a number. Under that it is the end of a line or a dot. */
+const IOS_RAW_RADIUS = /(?:\b\w*[Rr]adius(?:: CGFloat)?(?::| =) |\.cornerRadius\()(?:[4-9]|\d{2,})(?:\.\d+)?\b/;
 const IOS_RAW_UIFONT_ALLOWLIST = new Set([
   "apps/ios/Gooko/Features/Chat/List/ChatTypography.swift",
   "apps/ios/Gooko/Features/Chat/List/ChatMarkdown.swift",
@@ -546,11 +574,16 @@ if (isFullRepo) {
   for (const path of Object.keys(IOS_FIXED_ICON_FONT_BUDGETS)) {
     if (!trackedSet.has(path)) fail(`ios font ratchet: remove deleted/renamed path from IOS_FIXED_ICON_FONT_BUDGETS in scripts/guard.mjs: ${path}`);
   }
+  for (const path of Object.keys({ ...IOS_RADIUS_BUDGETS, ...IOS_CAPTION2_BUDGETS })) {
+    if (!trackedSet.has(path)) fail(`ios design ratchet: remove deleted/renamed path from the iOS budgets in scripts/guard.mjs: ${path}`);
+  }
 }
 for (const path of activeFiles) {
   if (!/^apps\/ios\/Gooko\/.*\.swift$/.test(path)) continue;
   const lines = readFileSync(path, "utf8").split("\n");
   let fixedFontCount = 0;
+  let rawRadiusCount = 0;
+  let caption2Count = 0;
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];
     const trimmed = line.trim();
@@ -558,6 +591,8 @@ for (const path of activeFiles) {
     if (/\.font\(\.system\(size:/.test(line) && !/guard:\s*fixed-icon/.test(line)) {
       fixedFontCount += 1;
     }
+    if (IOS_RAW_RADIUS.test(line) && !/\.(?:shadow|blur)\(|enum Radius|nonisolated static let (?:small|card|large)\b/.test(line)) rawRadiusCount += 1;
+    if (/\.caption2\b/.test(line)) caption2Count += 1;
     if (!IOS_RAW_UIFONT_ALLOWLIST.has(path) && /\.systemFont\(ofSize:/.test(line)) {
       const windowText = `${lines[Math.max(0, idx - 1)]}\n${line}`;
       if (!/scaledFont\s*\(\s*for:|scaled\s*\(/.test(windowText)) {
@@ -594,6 +629,20 @@ for (const path of activeFiles) {
         );
       }
     }
+  }
+  // Exact, not a ceiling: a number taken away here cannot come back later.
+  for (const [count, budgets, name, use] of [
+    [
+      rawRadiusCount,
+      IOS_RADIUS_BUDGETS,
+      "IOS_RADIUS_BUDGETS",
+      "corners given as a number; use Radius (App/Interaction.swift), or half the height for a capsule",
+    ],
+    [caption2Count, IOS_CAPTION2_BUDGETS, "IOS_CAPTION2_BUDGETS", "uses of caption2 (11 pt); use GookoFont.badge (12)"],
+  ]) {
+    const allowed = budgets[path] ?? 0;
+    if (count > allowed) fail(`${path}: ${count} ${use} (allowed ${allowed}, docs/design-system-ios.md)`);
+    else if (count < allowed) fail(`${path}: ${count} left; lower ${name} in scripts/guard.mjs from ${allowed}`);
   }
   const allowedFixedFonts = IOS_FIXED_ICON_FONT_BUDGETS[path] ?? 0;
   if (fixedFontCount > allowedFixedFonts) {

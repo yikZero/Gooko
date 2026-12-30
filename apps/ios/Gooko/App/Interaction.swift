@@ -98,6 +98,16 @@ enum PageMetrics {
     }
 }
 
+/// The corners of the app (`docs/design-system-ios.md`). A capsule is `Capsule()`, or half of its height.
+enum Radius {
+    /// A small picture, a mark.
+    nonisolated static let small: CGFloat = 8
+    /// A card, a block of code, a picture in a chat.
+    nonisolated static let card: CGFloat = 14
+    /// A bubble, and what is as large.
+    nonisolated static let large: CGFloat = 20
+}
+
 /// Gooko's plain lists (Home, the inbox, a project, search, a chat's history) share one rhythm: rows padded alike, and
 /// groups set apart by the space over their header. Tasks and projects stand behind a mark or an icon, all in one column,
 /// with a hairline under each from where its words begin (`gookoLinedRow`).

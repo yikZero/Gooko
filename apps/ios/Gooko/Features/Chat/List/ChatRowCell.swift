@@ -19,7 +19,7 @@ final class ChatRowCell: UICollectionViewCell {
         let view = UIView()
         view.isUserInteractionEnabled = false
         view.backgroundColor = UIColor.tintColor.withAlphaComponent(0.16)
-        view.layer.cornerRadius = 14
+        view.layer.cornerRadius = Radius.card
         view.alpha = 0
         view.isHidden = true
         return view
@@ -898,7 +898,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
             view.refreshForTraits()
         }
         backgroundColor = UIColor.tertiarySystemFill.fading(0.45)
-        layer.cornerRadius = 8
+        layer.cornerRadius = Radius.small
         layer.cornerCurve = .continuous
         clipsToBounds = true
         layer.borderWidth = 0.5
