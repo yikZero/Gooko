@@ -510,8 +510,6 @@
 "receipt.profile" = "Updated profile";
 "receipt.memory" = "Remembered %@";
 "receipt.project" = "Updated project %@";
-"receipt.action" = "Saved action %@";
-"receipt.actionDelete" = "Deleted action %@";
 "receipt.skill" = "Saved skill %@";
 "receipt.skillDelete" = "Deleted skill %@";
 "receipt.schedule" = "Saved scheduled task %@";
@@ -689,10 +687,6 @@
 "tool.verb.messageSession.running" = "Messaging task %@";
 "tool.verb.stopSession.done" = "Stop task %@";
 "tool.verb.stopSession.running" = "Stopping task %@";
-"tool.verb.archiveSession.done" = "Finish task %@";
-"tool.verb.archiveSession.running" = "Finishing task %@";
-"tool.verb.listAssistants.done" = "List assistants";
-"tool.verb.listAssistants.running" = "Listing assistants";
 "tool.verb.checkAssistant.done" = "Check assistant %@";
 "tool.verb.checkAssistant.running" = "Checking assistant %@";
 "tool.verb.messageAssistant.done" = "Message assistant %@";
@@ -701,8 +695,6 @@
 "tool.verb.messageMember.running" = "Messaging %@’s assistant";
 "tool.verb.recall.done" = "Recall past chats %@";
 "tool.verb.recall.running" = "Recalling past chats %@";
-"tool.verb.research.done" = "Research %@";
-"tool.verb.research.running" = "Researching %@";
 "tool.verb.designAvatars.done" = "Design avatars";
 "tool.verb.designAvatars.running" = "Designing avatars";
 "tool.verb.setIdentity.done" = "Update name and personality %@";
@@ -711,8 +703,6 @@
 "tool.verb.setAvatar.running" = "Changing avatar %@";
 "tool.verb.saveAssistant.done" = "Save assistant %@";
 "tool.verb.saveAssistant.running" = "Saving assistant %@";
-"tool.verb.deleteAssistant.done" = "Delete assistant %@";
-"tool.verb.deleteAssistant.running" = "Deleting assistant %@";
 "tool.verb.listRoutines.done" = "List scheduled tasks";
 "tool.verb.listRoutines.running" = "Listing scheduled tasks";
 "tool.verb.saveRoutine.done" = "Save scheduled task %@";
@@ -751,14 +741,6 @@
 "tool.verb.updateProject.running" = "Updating project %@";
 "tool.verb.saveProject.done" = "Save project %@";
 "tool.verb.saveProject.running" = "Saving project %@";
-"tool.verb.removeProject.done" = "Remove project %@";
-"tool.verb.removeProject.running" = "Removing project %@";
-"tool.verb.browseFolder.done" = "Browse folder %@";
-"tool.verb.browseFolder.running" = "Browsing folder %@";
-"tool.verb.saveAction.done" = "Save action %@";
-"tool.verb.saveAction.running" = "Saving action %@";
-"tool.verb.deleteAction.done" = "Delete action %@";
-"tool.verb.deleteAction.running" = "Deleting action %@";
 "tool.verb.saveSkill.done" = "Save skill %@";
 "tool.verb.saveSkill.running" = "Saving skill %@";
 "tool.verb.deleteSkill.done" = "Delete skill %@";
@@ -773,8 +755,6 @@
 "tool.verb.listMcp.running" = "Checking MCP connections";
 "tool.verb.saveMcp.done" = "Save MCP connection %@";
 "tool.verb.saveMcp.running" = "Saving MCP connection %@";
-"tool.verb.removeMcp.done" = "Remove MCP connection %@";
-"tool.verb.removeMcp.running" = "Removing MCP connection %@";
 "tool.verb.listReminders.done" = "Check reminders";
 "tool.verb.listReminders.running" = "Checking reminders";
 "tool.verb.saveReminder.done" = "Save reminder %@";
@@ -807,8 +787,6 @@
 "tool.verb.saveTask.running" = "Saving task %@";
 "tool.verb.closeTask.done" = "Mark task done";
 "tool.verb.closeTask.running" = "Marking task done";
-"tool.verb.archiveTask.done" = "Remove task";
-"tool.verb.archiveTask.running" = "Removing task";
 "tool.verb.suggestTask.done" = "Suggest task %@";
 "tool.verb.suggestTask.running" = "Suggesting task %@";
 "tool.verb.dismissSuggestion.done" = "Take back a suggestion";

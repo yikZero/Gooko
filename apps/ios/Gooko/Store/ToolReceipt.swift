@@ -1,11 +1,10 @@
 import Foundation
 
-/// What a maintenance tool call changed for good (the profile, a memory file, a project, an action, a skill, a
+/// What a maintenance tool call changed for good (the profile, a memory file, a project, a skill, a
 /// scheduled task), as the server sends it with the call's result (`tool_result.receipt`, src/shared/receipts.ts).
 public struct ToolReceipt: Sendable, Equatable, Codable {
     public enum Kind: String, Sendable, Codable {
-        case profile, memory, project, action, skill, schedule
-        case actionDelete = "action-delete"
+        case profile, memory, project, skill, schedule
         case skillDelete = "skill-delete"
         case scheduleDelete = "schedule-delete"
     }
@@ -36,9 +35,9 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
     /// The same for two calls that changed the same thing: a turn shows them as one.
     public let key: String
     public let kind: Kind
-    /// What was changed: `USER.md`, a memory file's path, a project's id, an action as `/name`, a skill's or a task's name.
+    /// What was changed: `USER.md`, a memory file's path, a project's id, a skill's or a task's name.
     public let target: String
-    /// The id of the project changed, or of the one an action belongs to.
+    /// The id of the project changed.
     public let project: String?
     public let detail: String?
     public let preview: Preview?
@@ -58,8 +57,8 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
     /// noise), nor what it deleted (its steps say so). The desktop's `isShownInTurn`.
     public var isShownInTurn: Bool {
         switch kind {
-        case .memory, .actionDelete, .skillDelete, .scheduleDelete: false
-        case .profile, .project, .action, .skill, .schedule: true
+        case .memory, .skillDelete, .scheduleDelete: false
+        case .profile, .project, .skill, .schedule: true
         }
     }
 
@@ -70,8 +69,6 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
         case .profile: L10n.t("receipt.profile")
         case .memory: L10n.t("receipt.memory", target)
         case .project: L10n.t("receipt.project", shownProject(names) ?? target)
-        case .action: L10n.t("receipt.action", target)
-        case .actionDelete: L10n.t("receipt.actionDelete", target)
         case .skill: L10n.t("receipt.skill", target)
         case .skillDelete: L10n.t("receipt.skillDelete", target)
         case .schedule: L10n.t("receipt.schedule", target)

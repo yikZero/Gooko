@@ -41,8 +41,7 @@ export async function doctorCommand(home: GookoHome, store: Store, args: readonl
   const live = await liveStatus(join(home.root, "server")).then(
     (s) => {
       if (!s) return { running: false, detail: nobodySignedIn() ? `not running: ${NOBODY_SIGNED_IN}` : "not running" };
-      const release = s.release ?? s.commit;
-      if (!release) return { running: true, detail: `pid ${s.pid}` };
+      const { release } = s;
       // Compared with this install's release only when the service runs this install (not another worktree's).
       return ownInstall(join(home.root, "server"))
         ? { running: true, detail: `pid ${s.pid}`, release }

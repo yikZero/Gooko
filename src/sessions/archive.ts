@@ -122,7 +122,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
   removeScratch(ctx.home, id);
 
   const project = archivedRow.project ? loadProjects(ctx.home).find((p) => p.id === archivedRow.project) : undefined;
-  const worktrees = sessionWorktreeList(archivedRow, project);
+  const worktrees = sessionWorktreeList(archivedRow);
   if (worktrees.length === 0) {
     const stays = Boolean(archivedRow.branch && archivedRow.cwd && existsSync(archivedRow.cwd));
     return {

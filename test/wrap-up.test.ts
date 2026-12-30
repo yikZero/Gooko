@@ -158,11 +158,8 @@ describe("the reply written after its wrap_up", () => {
 });
 
 describe("the to-do a reply ends on", () => {
-  it("comes from the call, else an older reply's hidden line; the call wins; a refused call gives none", () => {
+  it("comes from the call; a refused call gives none", () => {
     assert.equal(messageTodo(OFFER), "看看 PR");
-    assert.equal(messageTodo([said("Done.\n<!--gooko:todo 合并 PR-->")]), "合并 PR");
-    assert.equal(messageTodo([said("Done.\n<!--gooko:todo 合并 PR-->"), call({ todo: "看看 PR" })]), "看看 PR");
-    assert.equal(messageTodo([said("Done.\n<!--gooko:todo 合并 PR-->"), call({ replies: [{ label: "继续" }] })]), "合并 PR");
     assert.equal(messageTodo([call({ todo: "看看" })]), undefined);
     assert.equal(lastAssistantFromEntries(rows({ type: "message", message: { role: "user", content: "go" } }, assistant(OFFER), result()))?.todo, "看看 PR");
   });

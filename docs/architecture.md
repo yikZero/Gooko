@@ -112,8 +112,7 @@ of asking a model.
 - **The agent** (`src/agent/`): `session.ts` drives a conversation. `pi-durable` stores it, makes the requests, asks
   again after a failed one and runs the tools, also the calls that tools and scripts make; compaction, when a waiting
   message is sent and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`, which the
-  extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store the first
-  time it goes on, and the file is kept (`src/agent/import.ts`).
+  extensions were written against.
 - **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`; a
   session's leaves out what is said of a memory it does not have), the person's `USER.md`, the assistant's
   `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system prompt; it rides on the first

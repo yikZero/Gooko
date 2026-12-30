@@ -66,10 +66,10 @@ it acted on. The verb has words for running and done in both apps and both langu
 
 ## Renaming one
 
-- Its old name goes into `src/shared/renamed-tools.ts`. Conversations from before keep their words, and a model that calls
-  the old name is told the new one, also from a prompt somebody wrote. The old name is never used for something else.
-- A field that is renamed keeps its old key in the tool's row of `tool-steps.json`, after the new one, and in what else
-  reads stored calls (`src/shared/receipts.ts`, `src/shared/ask-questions.ts`).
+- A migration writes the stored calls under the new name, and a renamed field under its new key, so that conversations from
+  before keep their words (`entries`: the model's calls, their results and the calls of scripts; `history_generation`, so
+  that the apps ask for them anew; `src/migrations/021-one-shape.ts` did it for all there were). No table of old names and
+  no second key stays behind. The old name is never used for something else.
 - The prompts, skills and docs change with it. When a built-in schedule's prompt does, its old hash goes into `supersedes`
   (`src/routines/builtins.ts`).
 

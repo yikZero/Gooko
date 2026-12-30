@@ -1,6 +1,7 @@
 // The process of one conversation's agent. Gooko's server (src/agent/process.ts) starts it and talks to it over stdin and
 // stdout; what the two say is in channel.ts.
 import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
@@ -12,7 +13,6 @@ import { clearCatalogLock } from "./catalog-lock.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
 import { durableTools } from "./durable-tools.ts";
-import { dropStore, storeOf } from "./import.ts";
 import { holdAlone } from "./lock.ts";
 import { Session } from "./session.ts";
 import { chooseStartModel } from "./start-model.ts";
@@ -111,10 +111,10 @@ async function main(): Promise<void> {
   await clearCatalogLock(getAgentDir());
   const parts = await services(options, cwd);
   const id = randomUUID();
-  const file = options.sessionFile ? await storeOf(options.sessionFile) : join(options.sessionDir, `${id}.sqlite`);
+  const file = options.sessionFile ?? join(options.sessionDir, `${id}.sqlite`);
   // The server hears of the file once this has started: one of a start that failed would be made again at each try.
   const discard = (error: unknown) => {
-    if (file !== options.sessionFile) dropStore(file);
+    if (file !== options.sessionFile) for (const suffix of ["", "-wal", "-shm"]) rmSync(`${file}${suffix}`, { force: true });
     throw error;
   };
   const session = await Session.open({

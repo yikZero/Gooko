@@ -17,43 +17,6 @@ import { SCHEMA_VERSION } from "../src/store-migrations.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 describe("v11 entry projection guardrails", () => {
-  it("an older conversation's `subagent` result still shows the calls it made", () => {
-    const projected = projectEntry(
-      {
-        seq: 1,
-        entryId: "tr-9",
-        entry: {
-          id: "tr-9",
-          type: "message",
-          message: {
-            role: "toolResult",
-            toolCallId: "call-9",
-            toolName: "subagent",
-            content: [{ type: "text", text: "done" }],
-            details: {
-              toolCalls: [
-                { name: "grep", summary: "auth", status: "ok", durationMs: 12 },
-                { name: "bash", summary: "git log -n 5", status: "ok", durationMs: 35 },
-                { name: "mcp__slack__search_messages", summary: "release", status: "error", durationMs: 90, error: "\u001b[31mrate limited\u001b[0m" },
-              ],
-            },
-            nestedCalls: {
-              complete: true,
-              calls: [{ id: "call-9/1", name: "mcp__slack__search_messages", status: "error" }],
-            },
-          },
-        },
-      },
-      { longTerm: false },
-    );
-    assert.equal(projected.kind, "tool_result");
-    const nested = projected.nestedCalls;
-    assert.equal(nested?.calls.length, 3);
-    assert.equal(nested?.calls[0]?.name, "grep");
-    assert.equal(nested?.calls[0]?.summary, "auth");
-    assert.equal(nested?.calls[2]?.error, "rate limited");
-  });
-
   it("projects hidden plumbing as lightweight hidden placeholders preserving seq/id", () => {
     for (const raw of [
       { id: "m1", type: "model_change" },
@@ -70,7 +33,7 @@ describe("v11 entry projection guardrails", () => {
     assert.equal(sessionCompaction.summary, "Summary");
   });
 
-  it("cleans multi-block user entries: prefers commandMessage, strips [Image: original ...], <routine-run>, and projects bound FileObjects", () => {
+  it("cleans multi-block user entries: prefers commandMessage, strips [Image note: ...], <routine-run>, and projects bound FileObjects", () => {
     const fileId = "a".repeat(64);
     const raw = {
       id: "u-multi",
@@ -79,7 +42,7 @@ describe("v11 entry projection guardrails", () => {
       message: {
         role: "user",
         content: [
-          { type: "text", text: "请看这个截图\n[Image: original 2400x1600 resized to 1200x800]" },
+          { type: "text", text: "请看这个截图\n[Image note: original 2400x1600 resized to 1200x800]" },
           { type: "text", text: '<routine-run>\n{"id":"r1"}\n</routine-run>\nAttached images saved on host:\n- a.png: /tmp/a.png' },
           { type: "image", mimeType: "image/png", fileId, width: 1200, height: 800 },
         ],
@@ -163,62 +126,7 @@ describe("v11 entry projection guardrails", () => {
     assert.deepEqual(noticeOnly, { seq: rows[1]!.seq, id: "m2", kind: "hidden" });
   });
 
-  it("handles todo-only assistant replies, todo none, multi-block todo, leakedToolCall with stopReason=stop, and 9 modelError kinds", () => {
-    const todoOnly = projectEntry(
-      {
-        seq: 2,
-        entryId: "a-todo",
-        entry: {
-          id: "a-todo",
-          type: "message",
-          message: { role: "assistant", content: [{ type: "text", text: "<!--gooko:todo 确认上线窗口-->" }], stopReason: "stop" },
-        },
-      },
-      { longTerm: false },
-    );
-    assert.equal(todoOnly.kind, "assistant");
-    assert.deepEqual(todoOnly.parts, []);
-    assert.equal(todoOnly.todo, "确认上线窗口");
-
-    const todoNone = projectEntry(
-      {
-        seq: 3,
-        entryId: "a-none",
-        entry: {
-          id: "a-none",
-          type: "message",
-          message: { role: "assistant", content: [{ type: "text", text: "全部完成。\n<!--gooko:todo none-->" }], stopReason: "stop" },
-        },
-      },
-      { longTerm: false },
-    );
-    assert.equal(todoNone.kind, "assistant");
-    assert.equal(todoNone.todo, undefined);
-    assert.deepEqual(todoNone.parts, [{ type: "text", text: "全部完成。" }]);
-
-    // Multi-block assistant where block 0 ends with todo and block 1 has more text must keep todo.
-    const multiBlockTodo = projectEntry(
-      {
-        seq: 4,
-        entryId: "a-multi-todo",
-        entry: {
-          id: "a-multi-todo",
-          type: "message",
-          message: {
-            role: "assistant",
-            content: [
-              { type: "text", text: "第一步完成了。\n<!--gooko:todo 审批发布-->" },
-              { type: "text", text: "附带日志链接" },
-            ],
-            stopReason: "stop",
-          },
-        },
-      },
-      { longTerm: false },
-    );
-    assert.equal(multiBlockTodo.kind, "assistant");
-    assert.equal(multiBlockTodo.todo, "审批发布");
-
+  it("handles leakedToolCall with stopReason=stop, and 9 modelError kinds", () => {
     const leaked = projectEntry(
       {
         seq: 5,

@@ -30,7 +30,6 @@ import { humanizeGookoUris } from "./shared/gooko-uri.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
 import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
-import { stripOwnerTodo } from "./shared/owner-todo.ts";
 import { handedWith } from "./shared/person-words.ts";
 import { firstSentence, imagesAsWords, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
@@ -189,31 +188,14 @@ function buildNotesBody(
     }
   }
   time = time ?? formatClockFromMs(timestampMs);
-  const meaningfulLine =
-    rawLines.find((line) => {
-      const bare = line.replace(STAMP_LINE_RE, "").trim().toLowerCase();
-      return bare.length > 0 && !bare.startsWith("while you were idle") && !bare.startsWith("background notice");
-    }) ??
-    rawLines[0] ??
-    "";
-  const first = stripSessionSlugs(meaningfulLine.replace(STAMP_LINE_RE, "").trim()).replace(/\s+/g, " ").trim();
+  const first = stripSessionSlugs((rawLines[0] ?? "").replace(STAMP_LINE_RE, "").trim())
+    .replace(/\s+/g, " ")
+    .trim();
   const preview = firstSentence(first);
   const cleaned = stripSessionSlugs(strippedRaw)
     .replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\n` : ""))
     .replace(MEMBER_CLOSE_RE, "");
-  const noPreambleLines: string[] = [];
-  let started = false;
-  for (const line of cleaned.split("\n")) {
-    if (!started) {
-      const lower = line.trim().toLowerCase();
-      if (!lower || lower.startsWith("while you were idle") || lower.startsWith("background notice")) continue;
-      started = true;
-    }
-    noPreambleLines.push(line);
-  }
-  const noPreamble = noPreambleLines.join("\n");
-  const baseBody = noPreamble.trim() ? noPreamble : cleaned;
-  const body = count === 1 ? baseBody.replace(SINGLE_STAMP_STRIP_RE, "$1").trim() : baseBody.replace(MULTI_STAMP_BOLD_RE, "$1**$2** ").trim();
+  const body = count === 1 ? cleaned.replace(SINGLE_STAMP_STRIP_RE, "$1").trim() : cleaned.replace(MULTI_STAMP_BOLD_RE, "$1**$2** ").trim();
   return {
     ...headline,
     count,
@@ -307,30 +289,6 @@ function summarizeNestedArgs(args: unknown): string | undefined {
 }
 
 function extractNestedCalls(callId: string, message: Record<string, unknown>): ProjectedNestedCalls | undefined {
-  const toolName = strField(message, "toolName");
-  const details = asRecord(message.details);
-  // The `subagent` tool is gone; conversations from when there was one still show what it did.
-  const subagentCalls =
-    (toolName === "subagent" || (!toolName && Array.isArray(details?.toolCalls))) && Array.isArray(details?.toolCalls) && details.toolCalls.length > 0
-      ? details.toolCalls
-      : undefined;
-  if (subagentCalls) {
-    const calls: ProjectedNestedCall[] = subagentCalls.map((raw, idx) => {
-      const c = asRecord(raw);
-      const summary = strField(c, "summary")?.trim();
-      const err = strField(c, "error")?.trim();
-      const durationMs = numField(c, "durationMs");
-      return {
-        id: `${callId}/sub-${idx + 1}`,
-        name: strField(c, "name") ?? "tool",
-        ...(summary ? { summary: cut(summary, 160) } : {}),
-        status: c?.status === "error" ? "error" : "ok",
-        ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-        ...(err ? { error: cut(terminalText(err), 512) } : {}),
-      };
-    });
-    return { complete: true, calls };
-  }
   const nested = asRecord(message.nestedCalls);
   const rawCalls = Array.isArray(nested?.calls) ? nested.calls : undefined;
   if (!rawCalls || rawCalls.length === 0) return undefined;
@@ -450,7 +408,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (isHiddenCustomMessage({ type, customType, display: true, content: raw?.content, details }, ctx.longTerm)) {
       return hidden();
     }
-    const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
+    const intent = row.intent;
     if (intent && isTriggerIntent(intent)) {
       const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
       return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(text), linked) };
@@ -593,11 +551,10 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     let written = 0;
     const calledWith: unknown[] = [];
 
-    const pushTextPart = (rawText: string) => {
-      const stripped = stripOwnerTodo(rawText);
-      if (!stripped.trim()) return;
+    const pushTextPart = (text: string) => {
+      if (!text.trim()) return;
       if (ctx.home && ctx.store && ctx.conversationId) {
-        const rewritten = rewriteAssistantMarkdown(ctx.home, ctx.store, ctx.store.files.db, ctx.conversationId, stripped, ctx.fileRefs);
+        const rewritten = rewriteAssistantMarkdown(ctx.home, ctx.store, ctx.store.files.db, ctx.conversationId, text, ctx.fileRefs);
         for (const [fid, fobj] of Object.entries(rewritten.files)) filesMap[fid] = fobj;
         for (const fid of rewritten.embeddedFileIds) {
           if (!embeddedSet.has(fid)) {
@@ -607,7 +564,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
         }
         parts.push({ type: "text", text: rewritten.text });
       } else {
-        parts.push({ type: "text", text: stripped });
+        parts.push({ type: "text", text });
       }
     };
 

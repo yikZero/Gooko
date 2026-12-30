@@ -39,17 +39,17 @@ public struct StepNames: Sendable, Equatable {
 public struct ToolStepLabel: Sendable, Equatable, Codable {
     public enum Verb: String, Sendable, CaseIterable {
         case say, read, search, list, edit, write, run, script, findTool
-        case checkSession, createSession, addWorktree, messageSession, stopSession, archiveSession
-        case listAssistants, checkAssistant, messageAssistant, messageMember, recall, research, designAvatars,
-            setIdentity, setAvatar, saveAssistant, deleteAssistant
+        case checkSession, createSession, addWorktree, messageSession, stopSession
+        case checkAssistant, messageAssistant, messageMember, recall, designAvatars, setIdentity,
+            setAvatar, saveAssistant
         case listRoutines, saveRoutine, deleteRoutine, runRoutine, checkRuns, checkRun, notify, markTimeSensitive, ask
-        case listTasks, saveTask, closeTask, archiveTask, suggestTask, dismissSuggestion
+        case listTasks, saveTask, closeTask, suggestTask, dismissSuggestion
         case startJob, checkJobs, waitJobs, stopJob
-        case checkProject, updateProject, saveProject, removeProject, browseFolder, saveAction, deleteAction
+        case checkProject, updateProject, saveProject
         case listReminders, saveReminder, deleteReminder, listEvents, saveEvent, deleteEvent
         case listShortcuts, runShortcut
-        case saveSkill, deleteSkill, updateUserContext, requestSecret, listSecrets, listMcp, saveMcp, removeMcp,
-            browser, computer, listActions, requestUpdate, followPr, unfollowPr, mcp, tool
+        case saveSkill, deleteSkill, updateUserContext, requestSecret, listSecrets, listMcp, saveMcp, browser,
+            computer, listActions, requestUpdate, followPr, unfollowPr, mcp, tool
     }
     /// What a target's id names: the app shows the name it knows (a session's title…) and falls back to the id.
     public enum Ref: String, Sendable { case session, assistant, project, routine }

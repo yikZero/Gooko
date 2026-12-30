@@ -110,7 +110,7 @@ export type EntryStop =
   | { readonly kind: "length" }
   | { readonly kind: "error"; readonly errorKind?: ModelErrorKind; readonly message: string; readonly raw: string };
 
-/** One nested tool call trace inside a tool result (codemode `nestedCalls`, or `details.toolCalls` of the `subagent` tool that older conversations used). */
+/** One nested tool call trace inside a tool result (codemode `nestedCalls`). */
 export interface ProjectedNestedCall {
   readonly id: string;
   readonly name: string;
@@ -224,7 +224,7 @@ export type ProjectedEntry =
       readonly files?: Readonly<Record<string, FileObject>>;
       /** Ordered `fileId` list embedded via Markdown images (`![](...)`), used for tool-image dedup and lightbox galleries. */
       readonly embeddedFileIds?: readonly string[];
-      /** What the turn says the owner has to do next (`<!--gooko:todo …-->`), already cleaned and capped. */
+      /** What the turn says the owner has to do next (its `wrap_up`'s todo), already cleaned and capped. */
       readonly todo?: string;
       /**
        * How long this message's thinking took, for its first thought: the time from the entry stored before it, by the
@@ -660,7 +660,7 @@ export interface ClientSelfInfo {
   readonly push?: ClientPushStatus;
   /**
    * Where this person's `prompt` waits while a turn runs, for an app to draw it there at once and to know what the other
-   * way is. Missing: a server from before it was theirs to choose, where it is `follow_up`.
+   * way is.
    */
   readonly midTurn?: QueueMode;
 }
@@ -681,11 +681,11 @@ export interface HostInfo {
    * The port the server listens on, which `lanAddresses` are reached at.
    * A device connected through a public name on another port must not take that port for them.
    */
-  readonly port?: number;
+  readonly port: number;
   readonly publicUrls: readonly string[];
   readonly push?: HostPushInfo;
-  /** What a person may attach (missing: a server from before the field, which still refuses what is over its own). */
-  readonly uploads?: UploadLimits;
+  /** What a person may attach. */
+  readonly uploads: UploadLimits;
 }
 
 /** What the server takes as attachments, so an app can refuse a file before sending it. No app has numbers of its own. */
@@ -1561,8 +1561,6 @@ export interface QueuedSender {
   readonly id: string;
   readonly conversationId: string;
   readonly name: string;
-  /** Only in messages from before avatars were looked up by conversation (a preset written by name). */
-  readonly avatar?: AvatarSpec;
 }
 
 /** Where a message sent while a turn runs waits: for its next step, or for its end. */

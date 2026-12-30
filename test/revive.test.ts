@@ -117,7 +117,7 @@ test("a session whose pull request was merged comes back on a new branch from th
   const s = await finished("merged");
   try {
     const tip = git(s.worktree, "rev-parse", "HEAD");
-    writeFollowState(s.ctx.store, "s1", { on: true, approved: ["https://github.com/acme/app/pull/7"], prs: {}, wakes: [1] });
+    writeFollowState(s.ctx.store, "s1", { on: true, approved: ["https://github.com/acme/app/pull/7"], declined: [], prs: {}, wakes: [1] });
     await archiveSession(s.ctx, "s1"); // its branch stays in the repository
     // Merged on GitHub, and the base moved on.
     writeFileSync(join(s.repo, "later.txt"), "later\n");

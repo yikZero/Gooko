@@ -203,7 +203,7 @@ export interface RpcContracts {
   // Tasks and suggestions
   "tasks.complete": { params: ById; result: { readonly task: TaskInfo } };
   "tasks.reopen": { params: ById; result: { readonly task: TaskInfo } };
-  "tasks.park": { params: ById & { readonly until?: number; readonly note?: string }; result: { readonly task: TaskInfo } };
+  "tasks.park": { params: ById & { readonly until: number; readonly note?: string }; result: { readonly task: TaskInfo } };
   "tasks.unpark": { params: ById; result: { readonly task: TaskInfo } };
   "tasks.history.list": {
     params: { readonly limit?: number; readonly after?: { readonly doneAt: number; readonly id: string } };

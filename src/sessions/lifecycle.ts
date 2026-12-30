@@ -568,25 +568,8 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
   );
 }
 
-export function sessionWorktreeList(row: ConversationRow, project?: Project): SessionWorkspace[] {
-  const tracked = row.workspaces.filter((w) => w.worktree && Boolean(w.branch) && Boolean(w.path));
-  if (tracked.length > 0) return tracked;
-  if (project && row.branch && row.cwd) {
-    return [
-      {
-        repo: project.repo,
-        name: basename(project.repo) || project.id,
-        path: row.cwd,
-        git: true,
-        worktree: true,
-        branch: row.branch,
-        base: row.base ?? project.base,
-        primary: true,
-      },
-    ];
-  }
-  return [];
-}
+/** The worktrees a session has of its own. */
+export const sessionWorktreeList = (row: ConversationRow): SessionWorkspace[] => row.workspaces.filter((w) => w.worktree && w.branch && w.path);
 
 export interface AddSessionWorktreeOptions {
   readonly repo: string;

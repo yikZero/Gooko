@@ -884,7 +884,7 @@
           "timestamp": 1765440008000,
           "kind": "tool_result",
           "callId": "ask-1",
-          "toolName": "subagent",
+          "toolName": "codemode",
           "isError": false,
           "aborted": true,
           "durationMs": 1250,
@@ -893,7 +893,7 @@
             "complete": true,
             "calls": [
               {
-                "id": "ask-1/sub-1",
+                "id": "ask-1/1",
                 "name": "grep",
                 "summary": "auth",
                 "argumentsBytes": 42,
@@ -2244,7 +2244,7 @@
     }
   },
   {
-    "name": "entry, a result with its receipt (action-delete)",
+    "name": "entry, a result with its receipt (skill-delete)",
     "message": {
       "t": "entry",
       "conversation": "main_u1",
@@ -2256,15 +2256,14 @@
         "timestamp": 1765440030003,
         "kind": "tool_result",
         "callId": "keep-3",
-        "toolName": "delete_action",
+        "toolName": "delete_skill",
         "isError": false,
         "durationMs": 20,
         "turnMs": 30003,
         "receipt": {
-          "key": "action-delete:acme-app:review",
-          "kind": "action-delete",
-          "target": "/review",
-          "project": "acme-app"
+          "key": "skill-delete:assistant:review",
+          "kind": "skill-delete",
+          "target": "review"
         },
         "output": "{\"deleted\":true}"
       }

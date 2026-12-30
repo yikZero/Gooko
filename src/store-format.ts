@@ -1,4 +1,6 @@
 // Pure SQL row mappers and preview extraction helpers for Store.
+
+import { stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type {
   FileObject,
   InputDetails,
@@ -142,7 +144,7 @@ export function extractPreview(entry: unknown, commandMessage?: string): { role:
   } else {
     return undefined;
   }
-  const text = plainPreview(raw);
+  const text = plainPreview(role === "user" ? stripCommandKeyMarker(raw) : raw);
   return text ? { role, text: safeSlice(text, 0, 160) } : undefined;
 }
 

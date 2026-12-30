@@ -8,7 +8,6 @@ import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { INBOX_ID } from "../shared/conversation-ids.ts";
-import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { imagesAsWords, plainPreview, withoutCode, withoutImages } from "../shared/plain-preview.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { SecretVaults } from "../vault/vaults.ts";
@@ -131,9 +130,8 @@ const LEAD_IN_CHARS = 40;
  * first paragraph, with the next one when the first only leads into it; the rest is one tap away. Pictures and code
  * give way to the words around them; with no words at all it is the pictures' descriptions (`unnamed` for one without).
  */
-export function replyOpening(raw: string | undefined, unnamed = ""): string {
-  if (!raw) return "";
-  const text = stripGookoComments(raw, { unclosed: true });
+export function replyOpening(text: string | undefined, unnamed = ""): string {
+  if (!text) return "";
   const [first, second] = withoutCode(text)
     .split(/\r?\n\s*\r?\n/)
     .values()

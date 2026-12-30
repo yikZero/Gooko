@@ -54,21 +54,6 @@ async function rested(lab: Stage, id: string) {
   await lab.quiet();
 }
 
-scenario("delegation/a-tool-by-its-old-name", { mcp: true }, async (lab) => {
-  working(lab);
-  const task = await opens(lab, "Rename the field");
-  lab.plan(lab.main, [
-    does("send_to_session", { session: task, message: "Also the docs." }),
-    does("codemode", { code: `return await tools.stop_session({ session: "${task}" })` }),
-    does("send_to_task", { id: task, message: "Also the docs." }),
-    says("Told it."),
-  ]);
-  await ask(lab, lab.main, "the docs too");
-  assert.match(newResults(lab.requests(lab.main).at(-3)).at(-1)!, /send_to_session is now called send_to_task/);
-  assert.match(newResults(lab.requests(lab.main).at(-2)).at(-1)!, /stop_session is now called stop_task/);
-  assert.equal(result(lab, lab.main).sent, true);
-});
-
 scenario("delegation/opened-with-a-brief", {}, async (lab) => {
   working(lab, { "Fix the login": [says("The login works again.")] });
   await ask(lab, lab.main, "the login fails on the phone");

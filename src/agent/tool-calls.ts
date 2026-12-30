@@ -18,7 +18,6 @@ import {
   type ToolPark,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { renameNote } from "../shared/renamed-tools.ts";
 import { ctx, messageOf } from "./core.ts";
 import { CUT_OFF, type LeftRun } from "./cut-off.ts";
 import { durableTool, isWithinScripts } from "./durable-tools.ts";
@@ -410,7 +409,7 @@ export class ToolCalls {
       if (isParked(given)) return given;
       const result = "content" in given ? given : fromDurable(given);
       // A script that names tools that are not there reads only that they do not exist.
-      const why = own && result.isError ? this.#whyMissing(JSON.stringify(args)) : undefined;
+      const why = own && result.isError ? this.#host.whyMissing(JSON.stringify(args)) : undefined;
       if (why) result.content.push({ type: "text", text: why });
       outcome = { result, isError: result.isError === true };
     } catch (error) {
@@ -493,7 +492,7 @@ export class ToolCalls {
     if (known) return { ...known, diagnostics: [] };
     if (!parent) await round.turnOf(call.id);
     const begun = this.#begun.get(call.id) ?? (await this.#begin(call, parent?.callId));
-    const why = problem.code === "tool_unavailable" ? this.#whyMissing(call.name) : undefined;
+    const why = problem.code === "tool_unavailable" ? this.#host.whyMissing(call.name) : undefined;
     const text =
       problem.code === "aborted"
         ? STOPPED
@@ -507,11 +506,6 @@ export class ToolCalls {
     const stored = await this.#finish(begun, outcome);
     // A script reads why its call failed there.
     return { ...stored, diagnostics: parent ? [{ ...problem, message: textOf(outcome) }] : [] };
-  }
-
-  /** Why the tools named in `text` (a tool's name, a script) are not there: their server did not connect, or they are called something else now. */
-  #whyMissing(text: string): string | undefined {
-    return this.#host.whyMissing(text) ?? renameNote(text);
   }
 
   /** The result of a call in an answer that ran into the output limit: its arguments may lack some, so it does not run. */

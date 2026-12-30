@@ -12,13 +12,11 @@ type BareVerb =
   | "requestUpdate"
   | "followPr"
   | "unfollowPr"
-  | "listAssistants"
   | "designAvatars"
   | "listRoutines"
   | "listTasks"
   | "waitJobs"
   | "closeTask"
-  | "archiveTask"
   | "dismissSuggestion"
   | "updateUserContext"
   | "listSecrets"
@@ -35,13 +33,11 @@ const BARE_VERBS = new Set<string>([
   "requestUpdate",
   "followPr",
   "unfollowPr",
-  "listAssistants",
   "designAvatars",
   "listRoutines",
   "listTasks",
   "waitJobs",
   "closeTask",
-  "archiveTask",
   "dismissSuggestion",
   "updateUserContext",
   "listSecrets",
@@ -66,7 +62,10 @@ export function stepKey(verb: Verb, running: boolean): `chat.step.${"running" | 
 /** A verb with a plain target, as the merged rows say it ("Read a.ts, b.ts"). */
 export function stepText(t: T, verb: StepVerb, target: string | undefined, running = false): string {
   if (verb === "say") return target ?? "";
-  const raw = isBareVerb(verb) ? t(stepKey(verb, running)) : t(stepKey(verb, running), { target: target ?? "" });
+  const key = stepKey(verb, running);
+  const own = isBareVerb(verb) ? t(stepKey(verb, running)) : t(stepKey(verb, running), { target: target ?? "" });
+  // A verb this app has no words for, from a server of another version, is said as any other tool's.
+  const raw = own === key ? t(stepKey("tool", running), { target: target ?? "" }) : own;
   return raw.trim().replace(/[:：]$/, "");
 }
 

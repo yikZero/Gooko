@@ -148,7 +148,14 @@ function ports(w: World, patch: (parts: GitSourceParts) => GitSourceParts = (par
     },
     live: {
       status: async (): Promise<LiveStatus | undefined> =>
-        w.server && { pid: w.server.pid, commit: w.server.commit, startedAt: 0, waiting: w.inFlight, ...(w.heldBy ? { heldBy: w.heldBy } : {}) },
+        w.server && {
+          pid: w.server.pid,
+          commit: w.server.commit,
+          release: w.server.commit,
+          startedAt: 0,
+          waiting: w.inFlight,
+          ...(w.heldBy ? { heldBy: w.heldBy } : {}),
+        },
       hold: async (id, force) => {
         if (w.inFlight.length === 0 || force) {
           w.heldBy = id;

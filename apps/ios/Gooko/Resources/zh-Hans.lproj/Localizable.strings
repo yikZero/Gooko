@@ -510,8 +510,6 @@
 "receipt.profile" = "已更新个人资料";
 "receipt.memory" = "已记住 %@";
 "receipt.project" = "已更新项目 %@";
-"receipt.action" = "已保存快捷指令 %@";
-"receipt.actionDelete" = "已删除快捷指令 %@";
 "receipt.skill" = "已保存技能 %@";
 "receipt.skillDelete" = "已删除技能 %@";
 "receipt.schedule" = "已保存定时任务 %@";
@@ -689,10 +687,6 @@
 "tool.verb.messageSession.running" = "正在发消息给任务%@";
 "tool.verb.stopSession.done" = "停止任务%@";
 "tool.verb.stopSession.running" = "正在停止任务%@";
-"tool.verb.archiveSession.done" = "完成任务%@";
-"tool.verb.archiveSession.running" = "正在完成任务%@";
-"tool.verb.listAssistants.done" = "查看助手列表";
-"tool.verb.listAssistants.running" = "正在查看助手列表";
 "tool.verb.checkAssistant.done" = "查看助手%@";
 "tool.verb.checkAssistant.running" = "正在查看助手%@";
 "tool.verb.messageAssistant.done" = "发消息给助手%@";
@@ -701,8 +695,6 @@
 "tool.verb.messageMember.running" = "正在给%@的助手传话";
 "tool.verb.recall.done" = "翻看之前的对话%@";
 "tool.verb.recall.running" = "正在翻看之前的对话%@";
-"tool.verb.research.done" = "调研%@";
-"tool.verb.research.running" = "正在调研%@";
 "tool.verb.designAvatars.done" = "画头像";
 "tool.verb.designAvatars.running" = "正在画头像";
 "tool.verb.setIdentity.done" = "更新名字和性格%@";
@@ -711,8 +703,6 @@
 "tool.verb.setAvatar.running" = "正在换头像%@";
 "tool.verb.saveAssistant.done" = "保存助手%@";
 "tool.verb.saveAssistant.running" = "正在保存助手%@";
-"tool.verb.deleteAssistant.done" = "删除助手%@";
-"tool.verb.deleteAssistant.running" = "正在删除助手%@";
 "tool.verb.listRoutines.done" = "查看定时任务";
 "tool.verb.listRoutines.running" = "正在查看定时任务";
 "tool.verb.saveRoutine.done" = "保存定时任务%@";
@@ -751,14 +741,6 @@
 "tool.verb.updateProject.running" = "正在更新项目设置 %@";
 "tool.verb.saveProject.done" = "保存项目%@";
 "tool.verb.saveProject.running" = "正在保存项目%@";
-"tool.verb.removeProject.done" = "移除项目%@";
-"tool.verb.removeProject.running" = "正在移除项目%@";
-"tool.verb.browseFolder.done" = "浏览文件夹 %@";
-"tool.verb.browseFolder.running" = "正在浏览文件夹 %@";
-"tool.verb.saveAction.done" = "保存项目动作 %@";
-"tool.verb.saveAction.running" = "正在保存项目动作 %@";
-"tool.verb.deleteAction.done" = "删除项目动作 %@";
-"tool.verb.deleteAction.running" = "正在删除项目动作 %@";
 "tool.verb.saveSkill.done" = "保存技能 %@";
 "tool.verb.saveSkill.running" = "正在保存技能 %@";
 "tool.verb.deleteSkill.done" = "删除技能 %@";
@@ -773,8 +755,6 @@
 "tool.verb.listMcp.running" = "正在查看 MCP 连接";
 "tool.verb.saveMcp.done" = "保存 MCP 连接 %@";
 "tool.verb.saveMcp.running" = "正在保存 MCP 连接 %@";
-"tool.verb.removeMcp.done" = "移除 MCP 连接 %@";
-"tool.verb.removeMcp.running" = "正在移除 MCP 连接 %@";
 "tool.verb.listReminders.done" = "查看提醒事项";
 "tool.verb.listReminders.running" = "正在查看提醒事项";
 "tool.verb.saveReminder.done" = "保存提醒%@";
@@ -807,8 +787,6 @@
 "tool.verb.saveTask.running" = "正在保存任务%@";
 "tool.verb.closeTask.done" = "标记任务完成";
 "tool.verb.closeTask.running" = "正在标记任务完成";
-"tool.verb.archiveTask.done" = "移除任务";
-"tool.verb.archiveTask.running" = "正在移除任务";
 "tool.verb.suggestTask.done" = "建议任务%@";
 "tool.verb.suggestTask.running" = "正在建议任务%@";
 "tool.verb.dismissSuggestion.done" = "撤回建议";

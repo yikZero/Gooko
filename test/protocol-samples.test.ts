@@ -280,7 +280,7 @@ const receiptCalls: readonly [string, unknown, string, unknown?][] = [
   ],
   ["save_user_context", { content: "# Owner\n- Prefers short answers" }, JSON.stringify({ chars: 31 })],
   ["save_project", { id: "acme-app" }, JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })],
-  ["delete_action", { project: "acme-app", name: "review" }, JSON.stringify({ deleted: true })],
+  ["delete_skill", { name: "review" }, JSON.stringify({ deleted: true })],
   [
     "save_schedule",
     { id: "daily" },
@@ -326,14 +326,14 @@ const toolResultEntry = {
   timestamp: 1_765_440_008_000,
   kind: "tool_result",
   callId: "ask-1",
-  toolName: "subagent",
+  toolName: "codemode",
   isError: false,
   aborted: true,
   durationMs: 1250,
   output: "All checks green",
   nestedCalls: {
     complete: true,
-    calls: [{ id: "ask-1/sub-1", name: "grep", summary: "auth", argumentsBytes: 42, status: "ok", durationMs: 12 }],
+    calls: [{ id: "ask-1/1", name: "grep", summary: "auth", argumentsBytes: 42, status: "ok", durationMs: 12 }],
   },
   files: [
     {

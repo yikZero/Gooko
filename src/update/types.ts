@@ -119,9 +119,8 @@ export type PlanResult = { readonly ok: true; readonly plan: UpdatePlan } | { re
 export interface LiveStatus {
   readonly pid: number;
   readonly commit?: string;
-  /** The release id (src/release.ts): the commit for a checkout, `version+build` for the app's copy. Servers from
-   * before it report only `commit`, which for a checkout is the same. */
-  readonly release?: string;
+  /** The release id (src/release.ts): the commit for a checkout, `version+build` for the app's copy. */
+  readonly release: string;
   readonly startedAt: number;
   /** What is in flight right now (turns, setups, routine runs), in the owner's words. */
   readonly waiting: readonly string[];

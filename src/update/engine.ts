@@ -26,8 +26,6 @@ const FORCED_DRAIN_MS = 180_000;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** The release a live server reports: servers from before release ids report only their commit (a checkout's id). */
-const releaseOf = (status: LiveStatus) => status.release ?? status.commit;
 /** How long a server that runs but does not answer (starting, or draining before a restart) is asked again. */
 const STATUS_WAIT_MS = 30_000;
 
@@ -51,7 +49,7 @@ export async function planFromRunning(
       await ports.clock.sleep(pollMs);
     }
   }
-  return ports.source.plan(options, live && releaseOf(live));
+  return ports.source.plan(options, live?.release);
 }
 
 /** Nothing to do: the server runs the target, and the install holds it (one moved elsewhere is brought back to it). */
@@ -238,8 +236,8 @@ export async function runUpdate(ports: UpdatePorts, options: UpdateOptions): Pro
             return undefined;
           });
           if (status) {
-            if (status.pid !== oldPid && releaseOf(status) === release) return `pid ${status.pid}`;
-            seen = status.pid === oldPid ? "the old process is still running" : `it reports ${named(releaseOf(status))}`;
+            if (status.pid !== oldPid && status.release === release) return `pid ${status.pid}`;
+            seen = status.pid === oldPid ? "the old process is still running" : `it reports ${named(status.release)}`;
           }
           if (clock.now() >= deadline) throw new Error(`the server did not come up as ${named(release)} in time (${seen})`);
           await clock.sleep(options.pollMs ?? DEFAULT_POLL_MS);

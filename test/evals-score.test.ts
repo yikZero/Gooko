@@ -4,12 +4,16 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createModels } from "@earendil-works/pi-ai";
+import { createRegistry } from "@earendil-works/pi-durable";
 import { ARMS_DIR, type Arm, ArmError, armModel, armPrompt, loadArm } from "../evals/arm.ts";
 import { compare, report, rescore } from "../evals/cli.ts";
 import type { ResultFile } from "../evals/run.ts";
 import { median, type RunRecord, scoreRun, summarize } from "../evals/score.ts";
 import { type CallRecord, readSideUsage } from "../evals/session.ts";
-import { storeOf } from "../src/agent/import.ts";
+import { ctx } from "../src/agent/core.ts";
+import { openStore } from "../src/agent/opened-store.ts";
+import { entryDraft, messageDraft } from "../src/agent/transcript.ts";
 import { tmpRoot } from "./helpers.ts";
 
 const CHECKS = ["\\bnode\\s+(?:--\\S+\\s+)*--test\\b"];
@@ -96,15 +100,20 @@ test("side requests an extension recorded count in tokens and cost, and apart as
       model: "m",
       usage: { input, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total } },
     });
-    const timestamp = "2026-12-24T08:00:00.000Z";
     const answer = { role: "assistant", content: [], api: "anthropic-messages", provider: "anthropic", model: "m", usage: { input: 99 }, timestamp: 0 };
-    const entries = [{ type: "message", message: answer }, usage("settle-check", 10, 0.5), usage("settle-check", 5, 0.25), usage("subagent", 7, 1)];
-    const lines = [
-      { type: "session", version: 3, id: "s1", timestamp, cwd: dir },
-      ...entries.map((entry, n) => ({ ...entry, id: `e${n}`, parentId: n ? `e${n - 1}` : null, timestamp })),
-    ];
-    writeFileSync(join(dir, "session.jsonl"), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
-    await storeOf(join(dir, "session.jsonl"));
+    const { harness, root, transcript } = await openStore({
+      file: join(dir, "session.sqlite"),
+      cwd: dir,
+      id: "s1",
+      models: createModels(),
+      registry: createRegistry(),
+    });
+    await root.commit(async (tx) => {
+      await tx.appendEntry(root.id, messageDraft(answer as never));
+      for (const entry of [usage("settle-check", 10, 0.5), usage("settle-check", 5, 0.25), usage("subagent", 7, 1)])
+        await tx.appendEntry(root.id, entryDraft(entry as never, transcript));
+    }, ctx);
+    await harness.close(ctx);
     writeFileSync(join(dir, "append-system-prompt.md"), "usage\n");
     assert.deepEqual(readSideUsage(dir), {
       "settle-check": { input: 15, output: 2, cacheRead: 0, cacheWrite: 0, cost: 0.75 },

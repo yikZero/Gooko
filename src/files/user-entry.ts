@@ -1,7 +1,7 @@
 // Single shared projection & one-way Pi prompt-rendering layer for user messages and attached files.
 // ALL internal readers (`entry-projection`, `store-format`, `search`, `memory/{related,capture,dream,recall}`,
 // `sessions/news`) read clean user text from `commands.command` (when `command_key` is present) instead of regex-parsing
-// Pi's prompt text or `<!--gooko:files-->` trailers.
+// Pi's prompt text.
 import { stripAssistantPrefix, stripCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
 import type { FileObject, MessageQuote } from "../protocol.ts";
@@ -11,8 +11,8 @@ import { briefAndWords, parseSaid } from "../shared/person-words.ts";
 import { materializeAttachmentForPi } from "./blobs.ts";
 
 const ROUTINE_RUN_RE = /\n*<routine-run>\n[\s\S]*?\n<\/routine-run>/g;
-/** What the model is told of a picture made to fit (src/agent/images.ts), and as Pi said it in older messages. */
-const IMAGE_NOTE_RE = /\[Image(?: note:|: original) [^\]\n]*\]/g;
+/** What the model is told of a picture made to fit (src/agent/images.ts). */
+const IMAGE_NOTE_RE = /\[Image note: [^\]\n]*\]/g;
 
 export const ATTACHMENT_ONLY_TEXT = {
   images: "See the attached images.",
@@ -73,7 +73,7 @@ export function projectUserText(rawJoined: string, commandMessage: string | unde
 
 /**
  * One-way Pi prompt renderer for uploaded files: materializes writable `0600` APFS CoW clones under
- * `~/.gooko/sessions/<convId>/attachments/` and appends human/model-readable paths WITHOUT any `<!--gooko:files-->` footer.
+ * `~/.gooko/sessions/<convId>/attachments/` and appends human/model-readable paths.
  */
 export function formatFilesForPiPrompt(
   home: Pick<GookoHome, "root" | "sessionsDir">,

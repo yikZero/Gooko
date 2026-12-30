@@ -5,7 +5,6 @@
 
 import { describeGookoTool, describeMcp, isGookoTool, mcpTitle, readableTarget } from "./gooko-steps.ts";
 import { cut, cutLine } from "./message-format.ts";
-import { renamedTool } from "./renamed-tools.ts";
 import { commandOf, describeShell, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
@@ -129,32 +128,12 @@ export function summarizeToolCall(name: string, args: unknown): string | undefin
   return undefined;
 }
 
-const SESSION_TOOLS = new Set([
-  "create_task",
-  "add_worktree",
-  "send_to_task",
-  "stop_task",
-  "archive_session",
-  "list_assistants",
-  "get_assistant",
-  "send_to_assistant",
-  "send_to_member",
-]);
+const SESSION_TOOLS = new Set(["create_task", "add_worktree", "send_to_task", "stop_task", "get_assistant", "send_to_assistant", "send_to_member"]);
 
 const SCHEDULE_TOOLS = new Set(["list_schedules", "save_schedule", "delete_schedule", "run_schedule"]);
-const TASK_TOOLS = new Set(["list_tasks", "get_task", "save_task", "update_task", "close_task", "archive_task", "suggest_task", "dismiss_suggestion"]);
+const TASK_TOOLS = new Set(["list_tasks", "get_task", "update_task", "close_task", "suggest_task", "dismiss_suggestion"]);
 const SKILL_TOOLS = new Set(["save_skill", "delete_skill"]);
-const CONFIG_TOOLS = new Set([
-  "save_user_context",
-  "save_assistant",
-  "delete_assistant",
-  "get_project",
-  "note_project",
-  "save_project",
-  "remove_project",
-  "save_action",
-  "delete_action",
-]);
+const CONFIG_TOOLS = new Set(["save_user_context", "save_assistant", "get_project", "note_project", "save_project"]);
 
 /** Scripts and tools a package manager runs: `pnpm test:unit`, `yarn jest`. */
 const TEST_SCRIPTS = new Set(["test", "verify", "check", "lint", "jest", "vitest", "playwright", "eslint"]);
@@ -234,7 +213,7 @@ const localTool = (name: string) =>
 
 /** Maps a running tool call (name + args) to a human-friendly live activity instead of raw technical names like "bash". */
 export function classifyRunningToolActivity(name: string, args: unknown): RunningToolActivity {
-  const lower = wordedAs(localTool(name));
+  const lower = localTool(name);
   const extractCmd = () => {
     const record = asRecord(args);
     if (record) return stringField(record, ["command", "cmd", "script"]) ?? "";
@@ -253,9 +232,9 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
     return classifyShellActivity(extractCmd());
   }
   if (lower === "read") return "read";
-  if (lower === "ls" || lower === "browse_folders") return "browse";
+  if (lower === "ls") return "browse";
   if (lower === "edit" || lower === "write" || lower === "copy") return "edit";
-  if (lower === "subagent" || lower === "start_subagent") return "research";
+  if (lower === "start_subagent") return "research";
   if (lower === "grep" || lower === "find" || lower === "glob") return "search";
   if (lower === "ask_user" || lower === "request_secret") return "ask";
   if (lower === "notify_user" || lower === "report_problem" || lower === "mark_time_sensitive") return "notify";
@@ -292,8 +271,6 @@ export type StepVerb =
   | "addWorktree"
   | "messageSession"
   | "stopSession"
-  | "archiveSession"
-  | "listAssistants"
   | "requestUpdate"
   | "followPr"
   | "unfollowPr"
@@ -301,16 +278,13 @@ export type StepVerb =
   | "messageAssistant"
   | "messageMember"
   | "recall"
-  | "research"
   | "designAvatars"
   | "setIdentity"
   | "setAvatar"
   | "saveAssistant"
-  | "deleteAssistant"
   | "listTasks"
   | "saveTask"
   | "closeTask"
-  | "archiveTask"
   | "suggestTask"
   | "dismissSuggestion"
   | "listRoutines"
@@ -329,10 +303,6 @@ export type StepVerb =
   | "checkProject"
   | "updateProject"
   | "saveProject"
-  | "removeProject"
-  | "browseFolder"
-  | "saveAction"
-  | "deleteAction"
   | "saveSkill"
   | "deleteSkill"
   | "updateUserContext"
@@ -340,7 +310,6 @@ export type StepVerb =
   | "listSecrets"
   | "listMcp"
   | "saveMcp"
-  | "removeMcp"
   | "listReminders"
   | "saveReminder"
   | "deleteReminder"
@@ -377,14 +346,11 @@ export interface ToolStepLabel {
   readonly risks?: readonly ShellRisk[];
 }
 
-/** The tool a call is worded as: one Gooko renamed goes by its new name. */
-const wordedAs = (lower: string): string => renamedTool(lower) ?? lower;
-
 const SHELL_NAMES = new Set(["bash", "shell", "exec", "powershell", "run_with_secrets"]);
 
 /** One quiet line for a tool call: a verb and what it acted on, with the raw command left for the expanded view. */
 export function describeToolStep(name: string, args: unknown): ToolStepLabel {
-  const lower = wordedAs(name.trim().toLowerCase());
+  const lower = name.trim().toLowerCase();
   const record = asRecord(args);
   const path = record ? stringField(record, ["path", "file_path", "filePath", "file", "dir", "directory"]) : undefined;
 

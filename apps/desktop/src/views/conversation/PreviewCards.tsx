@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef } from "react";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { withClass } from "@/components/ui/sx";
-import { IconCheckmark2, IconClock, IconCmd, IconFolder1, IconPencil, IconQuestionmark, IconSettingsSliderHor } from "@/icons/central";
+import { IconCheckmark2, IconClock, IconFolder1, IconPencil, IconQuestionmark, IconSettingsSliderHor } from "@/icons/central";
 import { mergeStylexClass, sharedStyles } from "@/theme/shared.styles";
 import type { GookoClient } from "../../client.ts";
 import { Markdown } from "../../components/Markdown.tsx";
@@ -20,9 +20,6 @@ export function receiptIcon(kind: MaintenanceReceipt["kind"]) {
       return IconSettingsSliderHor;
     case "project":
       return IconFolder1;
-    case "action":
-    case "action-delete":
-      return IconCmd;
     case "schedule":
     case "schedule-delete":
       return IconClock;

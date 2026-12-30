@@ -1,10 +1,9 @@
 // The wrap-up line under a turn's last reply: what the person has to do next
 // (`todo`) and one or two quick replies, given by the `wrap_up` tool right before the turn's closing message. The bridge
 // checks a call with `wrapUpCheck`; the server reads the same arguments back from the stored messages for the to-do line
-// and the dock's buttons (`Dock.next`). An older reply's hidden to-do comment still counts where no call gives one.
+// and the dock's buttons (`Dock.next`).
 
 import { humanizeGookoUris } from "./gooko-uri.ts";
-import { ownerTodo } from "./owner-todo.ts";
 
 export const WRAP_UP_TOOL = "wrap_up";
 /**
@@ -162,17 +161,9 @@ export function onlyWrapUpCalls(content: unknown): boolean {
 
 /**
  * What an assistant message says its person has to do next: the `todo` of the wrap-up it carries (`carried`, from
- * `replyWrapUp`; else its own closing call), else the hidden comment its text ends on.
+ * `replyWrapUp`; else its own closing call).
  */
 export function messageTodo(content: unknown, carried?: WrapUp): string | undefined {
   const own = wrapUpCallOf(content);
-  const called = carried ?? (own?.closes ? own.value : undefined);
-  if (called?.todo) return called.todo;
-  const texts =
-    typeof content === "string"
-      ? [content]
-      : blocksOf(content).flatMap((block) => (block?.type === "text" && typeof block.text === "string" ? [block.text] : []));
-  let todo: string | undefined;
-  for (const text of texts) todo = ownerTodo(text) ?? todo;
-  return todo ?? (texts.length > 1 ? ownerTodo(texts.join("\n")) : undefined);
+  return (carried ?? (own?.closes ? own.value : undefined))?.todo;
 }

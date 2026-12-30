@@ -327,11 +327,8 @@ private struct RoutineResultView: View {
     }
 
     private func styled(_ markdown: String) -> AttributedString {
-        // Without the hidden notes a result may carry for the app.
-        let markdown = markdown.replacing(/<!--gooko:[\s\S]*?-->/, with: "")
-        return
-            (try? AttributedString(
-                markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+        (try? AttributedString(
+            markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(markdown)
     }
 }

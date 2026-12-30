@@ -10,8 +10,6 @@ public enum MarkdownPlainText {
         try! NSRegularExpression(pattern: pattern, options: options)
     }
 
-    /// One of Gooko's comments; one cut short is on the last line, and one that text only writes about hides nothing below it.
-    private static let comment = regex(#"<!--gooko:(?:[\s\S]*?-->|[^\n]*\z)"#)
     /// A line across, or the row under a table's head.
     private static let rule = regex(
         #"^(?:\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?|(?:[-*_][ \t]*){3,})$"#)
@@ -51,8 +49,7 @@ public enum MarkdownPlainText {
 
     /// Its words, with the line breaks kept and fenced code without its fences.
     public static func lines(_ raw: String) -> String {
-        var text = raw.prefix(16_384).replacingOccurrences(of: "\r\n", with: "\n")
-        if text.contains("<!--gooko:") { text = replacing(comment, in: text) { _, _ in "" } }
+        let text = raw.prefix(16_384).replacingOccurrences(of: "\r\n", with: "\n")
         var open: String?
         var out: [String] = []
         for line in text.components(separatedBy: "\n") {

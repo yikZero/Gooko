@@ -25,24 +25,7 @@ test("a new database is created at the newest schema version", () => {
   assert.equal(columns(db, "schedules").includes("precheck_mcp"), false);
   assert.ok(columns(db, "drafts").includes("attachments"));
   assert.ok(columns(db, "push_notices").includes("notice_json"));
-  assert.deepEqual(columns(db, "deferred_pushes"), []);
   db.close();
-});
-
-test("a database with the old queue of waiting pushes loses it and gains the notices, at the same version", () => {
-  const path = join(scratch("drop-deferred"), "app.sqlite");
-  new Store(path).close();
-  const db = new DatabaseSync(path);
-  db.exec("DROP TABLE push_notices");
-  db.exec("CREATE TABLE deferred_pushes (user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, event_json TEXT NOT NULL, due_at INTEGER NOT NULL)");
-  db.close();
-  new Store(path).close();
-  const reopened = new DatabaseSync(path);
-  // No new version: the release before runs on this database, so an update that rolls back still starts.
-  assert.equal(version(reopened), SCHEMA_VERSION);
-  assert.deepEqual(columns(reopened, "deferred_pushes"), []);
-  assert.ok(columns(reopened, "push_notices").includes("notice_json"));
-  reopened.close();
 });
 
 test("a failed change leaves the database at the last version that finished; a newer database is refused", () => {

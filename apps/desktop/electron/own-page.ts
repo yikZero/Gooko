@@ -2,7 +2,6 @@
 // The built page has a scheme of its own, `gooko-app://`, whose addresses reach the files of `dist/` and nothing else.
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import type { CustomScheme, Protocol, WebRequest } from "electron";
 
 const SCHEME = "gooko-app";
@@ -18,11 +17,9 @@ const distOf = (dirname: string) => path.join(dirname, "..", "dist");
  * The Vite dev server is honored
  * only in a development run, never in the packaged app.
  */
-export function createOwnPage(app: { readonly isPackaged: boolean }, dirname: string) {
+export function createOwnPage(app: { readonly isPackaged: boolean }) {
   const devUrl = app.isPackaged ? undefined : process.env.GOOKO_DEV_URL || undefined;
   const pageUrl = devUrl ?? `${SCHEME}://${HOST}/index.html`;
-  /** Where the built page was loaded from up to 0.5.1: what it kept in the browser is there (page-storage.ts). */
-  const oldPageUrl = devUrl ? undefined : pathToFileURL(path.join(distOf(dirname), "index.html")).href;
 
   /** Gooko's own page: the dev server's exact origin, or the built page itself (any #hash). */
   function isOwnPage(url: string): boolean {
@@ -36,7 +33,7 @@ export function createOwnPage(app: { readonly isPackaged: boolean }, dirname: st
     }
   }
 
-  return { pageUrl, oldPageUrl, isOwnPage };
+  return { pageUrl, isOwnPage };
 }
 
 /** Of what a build puts into `dist/`. A module script without its type is refused. */

@@ -107,7 +107,6 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
       </>
     );
   }
-  // A server from before it.
   if (!status) return null;
 
   const { isLocal } = place;

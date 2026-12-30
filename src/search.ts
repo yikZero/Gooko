@@ -23,7 +23,6 @@ import {
   NON_TICKET_PREFIXES,
   rebuildEntityFts,
 } from "./search-fts.ts";
-import { stripGookoComments } from "./shared/gooko-comments.ts";
 import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { markdownText } from "./shared/markdown-text.ts";
@@ -390,8 +389,8 @@ function collectEntitiesFromText(text: string, out: Map<string, ExtractedSearchE
     }
   }
 
-  // Standalone JIRA/Linear-style ticket keys in prose (skip code fences, inline code, internal trailers, and URLs).
-  const proseNoCode = stripGookoComments(withoutFencedBlocks(text), { unclosed: true, replacement: " " })
+  // Standalone JIRA/Linear-style ticket keys in prose (skip code fences, inline code and URLs).
+  const proseNoCode = withoutFencedBlocks(text)
     .replace(/``[^`\n]+?``/g, " ")
     .replace(/`[^`\n]+`/g, " ")
     .replace(BARE_URL_RE, " ");

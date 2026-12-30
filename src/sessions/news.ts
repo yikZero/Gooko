@@ -10,7 +10,6 @@ import { type FileRefRow, toFileObject } from "../files/types.ts";
 import { projectUserText } from "../files/user-entry.ts";
 import { coalesceNotes, formatNotes } from "../gooko/helpers.ts";
 import type { FileObject, ProjectedNotesHeadline, RunResultCard } from "../protocol.ts";
-import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { ATTACHMENT_ONLY_LINES, cut } from "../shared/message-format.ts";
 import { MESSAGE_BREAK } from "../shared/person-words.ts";
 import type { ConversationRow, EntryRow, NoteDetails, NotePriority, NoteRow, Store } from "../store.ts";
@@ -46,11 +45,7 @@ export function ownerMessages(rows: readonly EntryRow[], maxChars = 400, command
     if ((row.origin && row.origin !== "owner") || row.intent === "handover") continue;
     const raw = textOf(entry.message.content);
     const cmdMsg = row.commandKey ? commandMessages?.get(row.commandKey) : undefined;
-    const text = stripGookoComments(
-      projectUserText(raw, cmdMsg, {
-        stripCommandKey: Boolean(row.commandKey),
-      }),
-    ).trim();
+    const text = projectUserText(raw, cmdMsg, { stripCommandKey: Boolean(row.commandKey) });
     out.push({ seq: row.seq, at: Date.parse(entry.timestamp ?? "") || 0, text: cut(text || "(attachments only)", maxChars) });
   }
   return out;

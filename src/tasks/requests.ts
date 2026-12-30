@@ -14,7 +14,7 @@ import { safeSlice } from "../shared/message-format.ts";
 import { byPlace, taskCountsOf, taskView } from "../shared/task-view.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
-import { PARK_DEFAULT_MS, type TaskFieldsInput, type TaskView } from "./tasks.ts";
+import type { TaskFieldsInput, TaskView } from "./tasks.ts";
 
 /** A task as the apps get it. */
 export function taskInfoOf(task: TaskView): TaskInfo {
@@ -195,7 +195,8 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
     },
     "tasks.park": ({ typed, str, need }) => {
       const task = own(need("id"));
-      const until = typed("until", "number") ?? Date.now() + PARK_DEFAULT_MS;
+      const until = typed("until", "number");
+      if (until === undefined) throw clientError("Say until when the task is set aside", "请选择到什么时候再看", "invalid_params");
       checkSetAside(task, until);
       // The apps do not offer it on one that is stopped on them: it stopped while they were choosing, and they have not seen why.
       if (task.status.attention === "blocked")

@@ -6,7 +6,6 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { stripAssistantPrefix, stripCommandKeyMarker } from "../gooko/input-format.ts";
 import { foldWidth } from "../search.ts";
-import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { safeSlice } from "../shared/message-format.ts";
 
 export interface RelatedMemoryScope {
@@ -261,14 +260,13 @@ function isStopCjkBigram(bigram: string): boolean {
   return false;
 }
 
-/** Strips hidden Gooko tags and sender headers, preferring the clean `commandMessage` from `commands` when bound. */
+/** Strips sender headers and what is written for the model, preferring the clean `commandMessage` from `commands` when bound. */
 export function cleanMessageForRecall(raw: string, commandMessage?: string): string {
   if (commandMessage !== undefined) {
-    return stripGookoComments(stripAssistantPrefix(stripCommandKeyMarker(commandMessage)), { replacement: " " }).trim();
+    return stripAssistantPrefix(stripCommandKeyMarker(commandMessage)).trim();
   }
   const withoutMarker = stripAssistantPrefix(stripCommandKeyMarker(raw));
-  const withoutRoutine = withoutMarker.replace(ROUTINE_RUN_RE, " ");
-  return stripGookoComments(withoutRoutine, { replacement: " " }).trim();
+  return withoutMarker.replace(ROUTINE_RUN_RE, " ").trim();
 }
 
 /** Stable key for a memory passage, independent of line numbers that shift on edits. */

@@ -15,7 +15,7 @@ import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { sessionClosing, sessionFoldersBusy, withSessionFolders } from "./folders.ts";
 import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree } from "./layout.ts";
-import { handleSetupAction, runSessionSetup, type SessionLifecycleContext, sessionWorktreeList } from "./lifecycle.ts";
+import { handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "./lifecycle.ts";
 import { loadFollowState, writeFollowState } from "./pr-follow-state.ts";
 import { safeRealPath } from "./workspace.ts";
 
@@ -158,9 +158,6 @@ export function reviveSession(ctx: SessionLifecycleContext, id: string, setupDon
 async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: Project | undefined, setupDone?: ReadonlySet<string>): Promise<void> {
   const before = ctx.store.conversation(id)!;
   if (before.status !== "preparing") return; // cancelled while it waited
-  // One from before a session kept a list of its worktrees: the one it has goes on that list.
-  const derived = before.workspaces.some((w) => w.worktree && w.branch) ? [] : sessionWorktreeList(before, project);
-  if (derived.length) ctx.store.setWorkspaces(id, [...derived, ...before.workspaces.filter((w) => !w.primary)]);
   letGoOfTakenFolders(ctx.store, ctx.store.conversation(id)!);
   const row = ctx.store.conversation(id)!;
   const worktrees = row.workspaces.filter((w) => w.worktree && w.branch);
@@ -202,7 +199,7 @@ async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: P
     // The pull request of the branch before is not this one's: neither its badge nor whether it was followed.
     ctx.updatePrCache(id, undefined);
     const { declined, declinedAll } = loadFollowState(ctx.store, id);
-    writeFollowState(ctx.store, id, { on: false, ...(declined ? { declined } : {}), ...(declinedAll ? { declinedAll } : {}), prs: {}, wakes: [] });
+    writeFollowState(ctx.store, id, { on: false, declined, ...(declinedAll ? { declinedAll } : {}), prs: {}, wakes: [] });
   }
   if (row.sessionDir) mkdirSync(row.sessionDir, { recursive: true });
   const untold = revived.filter((one) => !tried.told.includes(real(one)));

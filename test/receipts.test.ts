@@ -44,7 +44,6 @@ test("receipts project completed maintenance & memory writes and skips errors or
   const calls = [
     { id: "c1", name: "save_user_context", arguments: { content: "# Owner" } },
     { id: "c2", name: "save_project", arguments: { id: "demo" } },
-    { id: "c3", name: "save_action", arguments: { project: "demo", name: "review" } },
     { id: "c4", name: "save_skill", arguments: { name: "weekly-digest", description: "Weekly rollup" } },
     { id: "c4b", name: "save_schedule", arguments: { name: "Daily PR check" } },
     { id: "c5", name: "write", arguments: { path: "/Users/me/.gooko/assistants/gooko/memory/preferences.md" } },
@@ -56,7 +55,6 @@ test("receipts project completed maintenance & memory writes and skips errors or
   const results = new Map([
     ["c1", { isError: false, text: JSON.stringify({ chars: 42 }) }],
     ["c2", { isError: false, text: JSON.stringify({ changed: ["env"], summary: "env: +FOO" }) }],
-    ["c3", { isError: false, text: JSON.stringify({ action: { name: "review" } }) }],
     ["c4", { isError: false, text: JSON.stringify({ name: "weekly-digest", existed: false }) }],
     ["c4b", { isError: false, text: JSON.stringify({ schedule: { id: "daily-pr-check", name: "Daily PR check" } }) }],
     ["c5", { isError: false, text: "ok" }],
@@ -75,7 +73,6 @@ test("receipts project completed maintenance & memory writes and skips errors or
     [
       "profile:USER.md",
       "project:demo",
-      "action:demo:review",
       "skill:assistant:weekly-digest",
       "schedule:daily-pr-check",
       "memory:memory/preferences.md",
@@ -83,7 +80,6 @@ test("receipts project completed maintenance & memory writes and skips errors or
     ],
   );
   assert.deepEqual(wire[1], { key: "project:demo", kind: "project", target: "demo", project: "demo", detail: "env: +FOO" });
-  assert.deepEqual(wire[2], { key: "action:demo:review", kind: "action", target: "/review", project: "demo" });
 
   assert.deepEqual(receipts, [
     {
@@ -95,7 +91,6 @@ test("receipts project completed maintenance & memory writes and skips errors or
       preview: { mode: "write", content: "# Owner" },
     },
     { key: "project:demo", kind: "project", target: "Demo App", detail: "env: +FOO", section: "project:demo" },
-    { key: "action:demo:review", kind: "action", target: "/review", detail: "Demo App", section: "project:demo" },
     { key: "skill:assistant:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup", section: "skills" },
     { key: "schedule:daily-pr-check", kind: "schedule", target: "Daily PR check", section: "routines" },
     { key: "memory:memory/preferences.md", kind: "memory", target: "memory/preferences.md" },
@@ -189,9 +184,9 @@ test("a receipt's names and detail are a line each, however long the call's argu
   assert.ok(skill);
   assert.ok(skill.target.length <= 200 && skill.target.endsWith("…"));
   assert.ok((skill.detail?.length ?? 0) <= 400 && skill.detail?.startsWith("What it is for."));
-  const action = receiptOf("save_action", { project: `p-${long}`, name: `deploy-${long}` }, { text: "{}" });
-  assert.ok(action && action.key.length <= 600 && action.target.length <= 200 && (action.project?.length ?? 0) <= 200);
-  assert.ok(JSON.stringify([skill, action]).length < 4000);
+  const project = receiptOf("save_project", { id: `p-${long}` }, { text: "{}" });
+  assert.ok(project && project.key.length <= 600 && project.target.length <= 200 && (project.project?.length ?? 0) <= 200);
+  assert.ok(JSON.stringify([skill, project]).length < 4000);
   // One that fits is as it was.
   assert.deepEqual(receiptOf("save_skill", { name: "release-notes", description: "Writes the notes" }, { text: "{}" }), {
     key: "skill:assistant:release-notes",
@@ -206,6 +201,8 @@ test("a turn's strip leaves out the memory notes the assistant keeps as it goes,
   const skill: ToolReceipt = { key: "skill:review", kind: "skill", target: "review" };
   const profile: ToolReceipt = { key: "profile", kind: "profile", target: "USER.md" };
   assert.deepEqual([memory, skill, profile].filter(isShownInTurn), [skill, profile]);
+  // One of another version's server, which this app has neither an icon nor words for, would take the window down.
+  assert.equal(isShownInTurn({ ...skill, kind: "action" as never }), false);
 });
 
 test("something saved and deleted in one turn is not said to be saved; saved again after it, it is", () => {

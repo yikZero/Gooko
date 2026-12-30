@@ -2,7 +2,6 @@
 // (`ConversationInfo.preview`), a run's reply on its card (`RunResultCard.preview`), a task's question, a notification
 // (src/push/notice.ts). The server sends the line; the apps only cut it to the room they have.
 
-import { stripGookoComments } from "./gooko-comments.ts";
 import { humanizeGookoUris } from "./gooko-uri.ts";
 import { cut, safeSlice } from "./message-format.ts";
 
@@ -40,7 +39,7 @@ const withoutEmphasis = (markdown: string): string =>
     .replace(/(?<![\w`/.\\-])_(?=[^\s_])([^_\n`]+?)(?<=[^\s\\])_(?![\w`/.])/g, "$1");
 
 const strip = (text: string): string =>
-  imagesAsWords(cellsInline(withoutCode(stripGookoComments(text, { unclosed: true }))).replace(/<br\s*\/?>/gi, " "))
+  imagesAsWords(cellsInline(withoutCode(text)).replace(/<br\s*\/?>/gi, " "))
     .replace(LINK, "$1")
     .replace(SPACED_LINK, "$1")
     .replace(/!\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$/g, "$1")
@@ -54,7 +53,7 @@ const strip = (text: string): string =>
     .trim();
 
 /**
- * A Markdown text on one line, without its syntax or Gooko's comments. Its code is left out, unless there is nothing
+ * A Markdown text on one line, without its syntax. Its code is left out, unless there is nothing
  * else to show.
  */
 export const plainPreview = (text: string): string => {

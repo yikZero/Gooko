@@ -180,7 +180,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
         if (layer === "shared") {
           for (const server of imported) {
             turnSharedOn(server.name, server.enabled);
-            // Off for the caller alone: left in the file, it would be off for everyone from the next start (`settleSharedOff`).
+            // Off for the caller alone: what is off for a person is in their settings, never in the shared file.
             if (!server.enabled) toggleMcpServer(source, server.name, true);
           }
         }

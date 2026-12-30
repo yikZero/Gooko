@@ -74,10 +74,10 @@ interface WarmManifest {
   readonly path: string;
   readonly commit: string;
   readonly base: string;
-  readonly fingerprint?: string;
+  readonly fingerprint: string;
   readonly createdAt: number;
-  /** False when the setup was left for the session (it reads the session's own variables). Older manifests: true. */
-  readonly setupRan?: boolean;
+  /** False when the setup was left for the session (it reads the session's own variables). */
+  readonly setupRan: boolean;
 }
 
 /**
@@ -131,14 +131,14 @@ function parseWarmManifest(project: Project, text: string): WarmManifest | undef
     if (typeof raw.path !== "string" || typeof raw.commit !== "string" || typeof raw.base !== "string") return undefined;
     const expectedBase = project.base || "HEAD";
     if (raw.base !== expectedBase) return undefined;
-    if (raw.fingerprint && raw.fingerprint !== warmFingerprint(project)) return undefined;
+    if (raw.fingerprint !== warmFingerprint(project)) return undefined;
     return {
       path: raw.path,
       commit: raw.commit,
       base: raw.base,
       fingerprint: raw.fingerprint,
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : 0,
-      setupRan: raw.setupRan !== false,
+      setupRan: raw.setupRan === true,
     };
   } catch {
     return undefined;
@@ -469,7 +469,7 @@ async function addWorktree(
         moved = true;
         await run("git", ["-C", project.repo, "worktree", "repair", path], { timeout: 60_000, env });
         await run("git", ["-C", path, "checkout", "--quiet", "-b", branch, commit], { timeout: 60_000, env });
-        const deferred = warm.setupRan === false || setupUsesSession(project.folders[0]?.setupFile);
+        const deferred = !warm.setupRan || setupUsesSession(project.folders[0]?.setupFile);
         const needsSetup = deferred || (await setupInputsChanged(project.repo, warm.commit, commit));
         return { path, branch, warmed: true, needsSetup };
       } catch {

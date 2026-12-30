@@ -86,13 +86,11 @@ export function writeRawMcpFile(home: McpPlace, data: RawMcpFile): void {
 
 /**
  * Whether Pi has a sign-in stored for the server of this name at this URL, by the key Pi's credential store gives it:
- * `<namespace>|<parsed URL>`, or the bare URL an older Pi wrote (Pi takes that over on first use). Pi keeps one per name
- * and URL, so a sign-in to an earlier URL under the same name does not count. Only an HTTP server signs in.
+ * `<namespace>|<parsed URL>`. Pi keeps one per name and URL, so a sign-in to an earlier URL under the same name does not count. Only an HTTP server signs in.
  */
 export function hasTokenFor(signedIn: ReadonlySet<string>, name: string, url: string | undefined): boolean {
   if (!url || !URL.canParse(url)) return false;
-  const at = String(new URL(url));
-  return signedIn.has(`${mcpNamespace(name)}|${at}`) || signedIn.has(at);
+  return signedIn.has(`${mcpNamespace(name)}|${new URL(url)}`);
 }
 
 /** The keys of Pi's `mcp-auth.json` that hold tokens (never the tokens): entries without are a sign-in under way. */

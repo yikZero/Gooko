@@ -133,20 +133,6 @@ test("the apps are told whether an assistant has a model of its own or follows, 
   assert.equal(store.conversation(task)?.model, "a/one");
 });
 
-test("a model named for everyone's Gooko in old settings becomes the owner's own choice, and nobody else's", (t) => {
-  const { home, bob } = install(t, { mainModel: "b/two", mainThinkingLevel: "high" });
-  assert.deepEqual(mainUses(home, TEST_USER), { model: "b/two", thinking: "high" });
-  assert.deepEqual(mainUses(home, bob), { model: "a/one", thinking: "medium" });
-  assert.equal("mainModel" in JSON.parse(readFileSync(join(home.root, "settings.json"), "utf8")), false);
-});
-
-test("the model of old settings stays the owner's where they had chosen only a level, or where the list does not name it", (t) => {
-  const { home } = install(t, { mainModel: "c/off", mainThinkingLevel: "high" }, { mainThinkingLevel: "low" });
-  assert.deepEqual(mainUses(home, TEST_USER), { model: "c/off", thinking: "low" });
-  const chosen = install(t, { mainModel: "b/two", mainThinkingLevel: "high" }, { mainModel: "a/two" });
-  assert.equal(mainUses(chosen.home, TEST_USER).model, "a/two", "what they chose themselves goes first");
-});
-
 test("a provider signed out while an update holds the server back is passed over once it lets go", async (t) => {
   const { home, bob, gooko, asBob, runsOn } = install(t);
   await asBob("settings.update", { assistantModel: "b/two" });
@@ -155,12 +141,4 @@ test("a provider signed out while an update holds the server back is passed over
   signInTo(home, "a");
   gooko.setHold(false);
   await until(() => runsOn(mainOf(bob)) === "a/one", "Bob's Gooko on the admin's model");
-});
-
-test("an app from before this rule can still take a member back to the defaults", async (t) => {
-  const { home, bob, asBob } = install(t);
-  await asBob("settings.update", { model: "b/two", assistantModel: "a/two" });
-  // As its "Reset to defaults" sends it: six keys at once.
-  await asBob("settings.update", { model: "", mainModel: "", mainThinkingLevel: "", thinkingLevel: "", assistantModel: "", assistantThinkingLevel: "" });
-  assert.deepEqual(loadPersonSettings(home, bob).defaults, {});
 });

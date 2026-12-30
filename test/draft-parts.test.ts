@@ -12,7 +12,6 @@ import { toPublicQueue } from "../src/conversation-queue.ts";
 import type { DraftPart, DraftToolCall, LiveDraft, ProjectedEntry } from "../src/protocol.ts";
 import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
 import { runningParts, streamedParts } from "../src/shared/draft-parts.ts";
-import { ownerTodo } from "../src/shared/owner-todo.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
 const raw = (event: unknown) => event as AgentEvent;
@@ -222,7 +221,6 @@ test("what is cut for the wire never ends or starts on half of an emoji: a lone 
     whole(reduceRetryStatus(undefined, { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1, errorMessage: long(2000) } as never));
     whole(extensionErrorEntry({ type: "extension_error", extensionPath: long(1024), event: long(128), error: long(2000) }));
     whole(toPublicQueue([{ id: "q1", mode: "followUp", text: long(8000) } as never]));
-    whole(ownerTodo(`Done.\n<!--gooko:todo ${long(40)}-->`));
     whole(normalizeAskQuestions("c1", [{ question: long(400), header: long(40), options: [{ label: long(80), description: long(200) }, { label: "b" }] }]));
   }
 });

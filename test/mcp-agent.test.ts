@@ -347,15 +347,12 @@ test("a sign-in is read by the keys Pi's credential store writes, for HTTP serve
     join(home.piDir, "mcp-auth.json"),
     JSON.stringify({
       "mcp__docs|https://docs.example.com/mcp": { tokens: { access_token: "a" } },
-      "https://legacy.example.com/mcp": { tokens: { access_token: "b" } },
       // Registered, never signed in: no tokens.
       "mcp__half|https://half.example.com/mcp": { clientInformation: { client_id: "c" } },
     }),
   );
   const signedIn = readOAuthPresence(home);
   assert.equal(hasTokenFor(signedIn, "docs", "https://docs.example.com/mcp"), true);
-  // An older Pi keyed by the URL alone; Pi takes that over on first use.
-  assert.equal(hasTokenFor(signedIn, "legacy", "https://legacy.example.com/mcp"), true);
   assert.equal(hasTokenFor(signedIn, "half", "https://half.example.com/mcp"), false);
   // A local server of the same name never signs in.
   assert.equal(hasTokenFor(signedIn, "docs", undefined), false);

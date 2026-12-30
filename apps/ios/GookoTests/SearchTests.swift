@@ -282,7 +282,7 @@ struct SearchTests {
     }
 
     @Test(
-        "Offline local search strips Markdown and legacy trailers, indexes v12 filenames, skips toolResult, and keeps exact UTF-16 offsets"
+        "Offline local search strips Markdown, indexes v12 filenames, skips toolResult, and keeps exact UTF-16 offsets"
     )
     func offlineSearchMarkdownAndUtf16Safety() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -316,7 +316,6 @@ struct SearchTests {
         #expect(res.messages.count == 1)
         let hit = res.messages[0]
         #expect(!hit.snippet.contains("**"))
-        #expect(!hit.snippet.contains("gooko:files"))
         let span = try #require(hit.highlights.first)
         let ns = hit.snippet as NSString
         #expect(ns.substring(with: NSRange(location: span[0], length: span[1] - span[0])) == "hello")
