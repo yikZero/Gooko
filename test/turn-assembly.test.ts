@@ -874,6 +874,27 @@ test("a tool's picture is with the call that made it, the same while the turn ru
   assert.deepEqual(made(true), made(false));
 });
 
+test("an older page that begins the turn earlier leaves every segment on screen its key", () => {
+  let cuts = 0;
+  for (const { name, input } of cases) {
+    const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
+    const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
+    const keys = (from: number, turnId: string) => {
+      const base = assembleTurnBase({ turnId, entries: entries.slice(from), results, streaming: false });
+      return mergeTurnDraft(base, { streaming: false }).segments.map((segment) => segment.key);
+    };
+    for (let from = 1; from < entries.length; from++) {
+      const shown = keys(from, entries[from]!.id);
+      const whole = keys(0, entries[from]!.id);
+      if (shown.length < whole.length) cuts += 1;
+      // The first one may have been a step and be a text now, with what came before it.
+      assert.deepEqual(whole.slice(whole.length - shown.length).slice(1), shown.slice(1), `${name}, from its entry ${from}`);
+      assert.equal(new Set(whole).size, whole.length, name);
+    }
+  }
+  assert.ok(cuts > 0);
+});
+
 test("a tool's time: measured within a day, else the stored times when they say something", () => {
   assert.equal(toolDurationMs(4200, T, T + 9000), 4200);
   assert.equal(toolDurationMs(0, T, T + 9000), 0);

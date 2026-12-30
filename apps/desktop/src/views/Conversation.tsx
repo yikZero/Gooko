@@ -182,7 +182,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     return toolsRef.current;
   }, [draftParts]);
   // Completed segments and tool-image candidates, independently of 60fps draft deltas (turnAssembly.ts).
-  const base = useMemo(() => assembleTurnBase({ entries, results, runningTools, streaming, triggers }), [entries, results, runningTools, streaming, triggers]);
+  const base = useMemo(
+    () => assembleTurnBase({ turnId: itemId, entries, results, runningTools, streaming, triggers }),
+    [itemId, entries, results, runningTools, streaming, triggers],
+  );
   // The server sends receipts only in a person's own Gooko.
   const receipts = useMemo(
     () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
@@ -1059,11 +1062,11 @@ export function Conversation({
     restoredIdRef.current = id;
     placed.current = true;
     const mem = getRememberedScrollPosition(id);
-    const shift = mem && !mem.pinned ? viewportAnchorShift(el, { ...mem, anchorId: placesRef.current.get(mem.anchorId) ?? mem.anchorId }) : undefined;
-    if (mem && !mem.pinned && shift !== undefined) {
+    const place = mem && !mem.pinned ? { ...mem, anchorId: placesRef.current.get(mem.anchorId) ?? mem.anchorId } : undefined;
+    if (place && viewportAnchorShift(el, place) !== undefined) {
       scroll.tell({ type: "staysHere" });
-      scroll.correct(shift);
-      seenSeq.current = mem.seen ?? lastSeqRef.current;
+      scroll.hold(() => viewportAnchorShift(el, place) ?? 0);
+      seenSeq.current = place.seen ?? lastSeqRef.current;
       chromeRef.current?.setScrollState(awaySince(scroll.dist), el.scrollTop < 48);
       return;
     }
