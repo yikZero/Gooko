@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 extension ChatView {
     func handlePickedPhotos(_ selection: PhotoSelection) {
         let store = appState.draftStore
-        for id in selection.removedIds { store.removeAttachment(id: id, for: composerKey) }
-        let current = store.attachments(for: composerKey)
+        for id in selection.removedIds { store.removeAttachment(id: id, for: conversationId) }
+        let current = store.attachments(for: conversationId)
         var items: [StagedAttachment] = []
         var additions: [(id: UUID, source: PhotoSelection.Source)] = []
         var room = roomFor(selection.entries.count { $0.stagedId == nil })
@@ -30,7 +30,7 @@ extension ChatView {
         // Keep attachments received from another device while the sheet was open.
         let retained = Set(items.map(\.id))
         items += current.filter { !retained.contains($0.id) }
-        if items != current { store.setAttachments(items, for: composerKey) }
+        if items != current { store.setAttachments(items, for: conversationId) }
         refreshStaged()
         guard !additions.isEmpty else { return }
         Task {
@@ -138,7 +138,7 @@ extension ChatView {
     /// How many more fit; when fewer than `wanted`, the person is told the rest were left out.
     private func roomFor(_ wanted: Int) -> Int {
         let limits = appState.uploadLimits
-        let room = limits.room(beside: appState.draftStore.attachments(for: composerKey))
+        let room = limits.room(beside: appState.draftStore.attachments(for: conversationId))
         if wanted > room {
             attachNotice = L10n.t("composer.attachLimit", limits.maxFiles)
             errorHapticTick += 1
@@ -147,13 +147,13 @@ extension ChatView {
     }
 
     private func stagePlaceholder(_ staged: StagedAttachment) -> UUID {
-        appState.draftStore.appendAttachment(staged, for: composerKey)
+        appState.draftStore.appendAttachment(staged, for: conversationId)
         refreshStaged()
         return staged.id
     }
 
     private func refreshStaged() {
-        stagedAttachments = appState.draftStore.attachments(for: composerKey)
+        stagedAttachments = appState.draftStore.attachments(for: conversationId)
     }
 
     /// Still in a draft: one taken out while it was read is not uploaded.
@@ -208,7 +208,7 @@ extension ChatView {
 
     /// Retries a failed upload when the user taps its error chip.
     func retryStagedAttachment(id: UUID) {
-        guard let existing = appState.draftStore.attachments(for: composerKey).first(where: { $0.id == id }),
+        guard let existing = appState.draftStore.attachments(for: conversationId).first(where: { $0.id == id }),
             existing.canRetry, let mimeType = existing.retryMimeType
         else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()

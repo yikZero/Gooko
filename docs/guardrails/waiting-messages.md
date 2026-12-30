@@ -51,6 +51,9 @@ Read this before changing what happens to a message sent while a turn runs: `src
   `arrange_queue` and `clear_queue` name ids (`src/agent/message-queue.ts`); a `/skill:name` waits expanded there
   while the item keeps the person's text. A message the model got meanwhile is in neither list of the answer: it is
   not withdrawn, and putting it back would send it twice.
+- **I7 A waiting message is written anew in the composer, not in the queue.** An app takes it out of the queue
+  (`giveBack`, I1) and puts it under the draft; sent again, it is a new message at the end. So no app has a state of
+  "being edited": the model cannot get the old words meanwhile, and a Stop, another chat or another device find a draft.
 
 ## Before you change it
 

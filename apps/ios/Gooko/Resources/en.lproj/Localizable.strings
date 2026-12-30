@@ -363,14 +363,9 @@
 "chat.history.offlineResults" = "Messages kept offline";
 
 /* Chat Composer & Queue */
-"composer.editingQueue" = "Editing queued item";
-"composer.clearToDelete" = "Clear to delete";
-"composer.editPlaceholder" = "Edit message…";
 "composer.queuePlaceholder" = "Queue a message…";
 "composer.camera" = "Camera";
 "composer.addAttachmentA11y" = "Add attachment";
-"composer.saveEditA11y" = "Save changes";
-"composer.clearDeleteA11y" = "Clear and delete";
 "composer.stopA11y" = "Stop";
 "composer.stoppingA11y" = "Stopping";
 "composer.uploadingA11y" = "Uploading attachments";
@@ -423,14 +418,11 @@
 "queue.edit" = "Edit";
 "queue.fromSender" = "From %@";
 "chat.ownWords" = "Your words";
-"queue.editing" = "Editing";
 "queue.emptyMessage" = "(Empty)";
 "queue.steerNowA11y" = "Send now";
-"queue.cancelEditA11y" = "Cancel editing";
 "queue.editItemA11y" = "Edit queued message";
 "queue.previewImageA11y" = "Preview %@";
 "queue.notice.alreadySent" = "That message was already sent";
-"queue.notice.sentKeptDraft" = "That message is no longer queued. Your edits were kept.";
 
 /* Chat Media Viewer */
 "media.copyImage" = "Copy image";

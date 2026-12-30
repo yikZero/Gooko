@@ -10,8 +10,6 @@ import SwiftUI
 @Observable
 public final class ComposerDraftStore {
     public static let newSessionMessageKey = "__new_session_message__"
-    /// Where a queued message of `conversation` is edited: its draft stays as it is meanwhile. Not synced.
-    static func queueEditKey(_ conversation: String) -> String { "__queue_edit__\(conversation)" }
     public static let draftTTLMs: Double = 14 * 24 * 60 * 60 * 1000
 
     private static let storageKey = "gooko.composerDrafts.v2"
@@ -261,13 +259,7 @@ public final class ComposerDraftStore {
         return taken
     }
 
-    /// The attachments of one draft join another's, after what it has. Their uploads go on.
-    func moveAttachments(from: String, to key: String) {
-        guard let items = stagedAttachments.removeValue(forKey: from) else { return }
-        setAttachments(attachments(for: key) + items, for: key)
-    }
-
-    /// The draft an attachment is in now: a queued message's edit can end while its files are still being uploaded.
+    /// The draft an attachment is in, if it is still in one.
     private func draftKey(ofAttachment id: UUID) -> String? {
         stagedAttachments.first { $0.value.contains { $0.id == id } }?.key
     }
@@ -746,11 +738,6 @@ private struct ComposerDraftSyncModifier: ViewModifier {
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
-            }
-            // Another draft takes this one's place, as when the edit of a queued message ends, also from the other tab.
-            .onChange(of: conversationId) { _, now in
-                text = store.current(text, for: now)
-                stagedAttachments = store.attachments(for: now)
             }
             .onChange(of: store.textRevision(for: conversationId)) { _, _ in
                 text = store.current(text, for: conversationId)
