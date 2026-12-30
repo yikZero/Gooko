@@ -787,7 +787,8 @@ public struct ChatView: View {
             }
         }
         .padding(12)
-        .background(AlertTone.waiting.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            AlertTone.waiting.color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     // MARK: - Actions

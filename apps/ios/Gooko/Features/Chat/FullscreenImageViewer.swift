@@ -324,7 +324,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         hero.contentMode = .scaleAspectFill
         hero.clipsToBounds = true
         hero.frame = sourceInfo.frame
-        hero.layer.cornerRadius = 8
+        hero.layer.cornerRadius = Radius.small
         hero.layer.cornerCurve = .continuous
         view.insertSubview(hero, belowSubview: topScrim)
 
@@ -405,7 +405,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         let animator = UIViewPropertyAnimator(duration: 0.32, timingParameters: timing)
         animator.addAnimations {
             hero.frame = destination
-            hero.layer.cornerRadius = 8
+            hero.layer.cornerRadius = Radius.small
             self.backdropView.alpha = 0
             self.topBar.alpha = 0
             self.topScrim.alpha = 0

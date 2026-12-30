@@ -7,7 +7,7 @@ enum ChatMetrics {
     static let headingLineSpacing: CGFloat = 3
     static let quoteIndent: CGFloat = 14
     static let listIndent: CGFloat = 20
-    static let bubbleRadius: CGFloat = 20
+    static let bubbleRadius = Radius.large
     static let userLeadingInset: CGFloat = 56
     static let userBubblePadding = UIEdgeInsets(top: 10, left: 15, bottom: 10, right: 15)
     static let collapsedUserLines = 10

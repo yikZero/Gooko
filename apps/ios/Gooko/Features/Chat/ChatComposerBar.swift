@@ -559,7 +559,7 @@ public struct ChatComposerBar: View {
         ZStack(alignment: .topTrailing) {
             HStack(spacing: 8) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                         .fill(item.error != nil ? Color(Palette.dotWait).opacity(0.12) : Color(.tertiarySystemFill))
                         .frame(width: 34, height: 34)
                     if isUploading {
