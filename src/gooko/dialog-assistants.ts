@@ -9,7 +9,6 @@ import { saveReplyLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { requestNote } from "../sessions/news.ts";
 import { loadPersonSettings } from "../settings.ts";
-import { cut } from "../shared/message-format.ts";
 import { FOR_PERSON } from "../shared/receipts.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
@@ -66,11 +65,12 @@ export async function handleAssistantDialog(
         ...(fullConfig?.thinking ? { thinking: fullConfig.thinking } : {}),
         ...(fullConfig ? { dir: assistantDir(ctx.home, row.userId, peer.id), soul: fullConfig.soul } : {}),
         running: ctx.host.isRunning(peer.conversationId),
-        last_reply: last ? cut(last.text, 3000) : undefined,
         last_error: last?.error,
         ...(pendingQuestions.length > 0 ? { pending_questions: pendingQuestions } : {}),
         ...(openUpdate ? { pending_update: { request: openUpdate.request, behind: openUpdate.behind } } : {}),
         ...(pendingSecret ? { pending_secret: { name: pendingSecret.name, ...(pendingSecret.label ? { label: pendingSecret.label } : {}) } } : {}),
+        // Whole, and last: an answer too long for a tool is cut at its end.
+        last_reply: last?.text,
       };
     }
     case "save_assistant": {

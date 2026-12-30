@@ -37,6 +37,7 @@ export function settledReport(
     pendingQuestions,
     pendingSecret: openSecret,
     normalLabel: kind === "assistant" ? "finished the delegated task" : "stopped",
+    whole: kind === "assistant" ? "get_assistant" : "get_task",
   });
   const secretLabel = openSecret?.label || openSecret?.name;
   const lang = clientUiLanguage(store, row.userId);
