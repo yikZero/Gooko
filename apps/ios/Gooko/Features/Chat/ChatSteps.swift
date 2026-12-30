@@ -49,7 +49,13 @@ final class ChatStepsModel: Identifiable {
     }
 
     func follow(_ rows: [ChatRow], names: StepNames) {
-        guard let found = Self.find(ref, in: rows, names: names), found != steps else { return }
+        // A thought is done once it has a line to tap.
+        guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names), found != steps else {
+            return
+        }
+        // A call that left the line may be the page that is open: the list only grows.
+        let ids = Set(found.map(\.id))
+        guard steps.allSatisfy({ ids.contains($0.id) }) else { return }
         steps = found
     }
 
@@ -57,7 +63,7 @@ final class ChatStepsModel: Identifiable {
         // From the newest: what is tapped is mostly the turn going on.
         for row in rows.reversed() {
             guard case .assistant(let segments, _, _, _, _, _, _, _) = row.kind else { continue }
-            for case .process(_, let steps) in segments {
+            for case .process(_, let steps) in segments where holds(ref, steps) {
                 for line in ChatProcessRow.rows(steps, names: names) {
                     switch line {
                     case .narration: continue
@@ -74,5 +80,14 @@ final class ChatStepsModel: Identifiable {
             }
         }
         return nil
+    }
+
+    /// Asked of every turn at each word that streams in, so before their lines are made. A thought is looked for once,
+    /// and its line may join several of them.
+    private static func holds(_ ref: ChatStepsRef, _ steps: [ProcessStep]) -> Bool {
+        if ref.key.hasPrefix("t:") { return true }
+        return steps.contains { step in
+            if case .tool(let id, _, _, _, _, _, _) = step { ChatStepsRef.key(callId: id) == ref.key } else { false }
+        }
     }
 }

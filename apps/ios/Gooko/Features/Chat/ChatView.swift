@@ -213,7 +213,10 @@ public struct ChatView: View {
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
                     onOpenQuote: { goTo(seq: $0) },
-                    onOpenSteps: { steps = $0 },
+                    onOpenSteps: {
+                        isInputFocused = false
+                        steps = $0
+                    },
                     onDone: { message in
                         doneToastNonce += 1
                         withAnimation(.snappy(duration: 0.2)) { doneToast = message }
@@ -701,7 +704,11 @@ public struct ChatView: View {
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(item: item, onQuote: item.isQuotable ? replyToQuote : nil)
             }
-            .sheet(item: $steps) { ChatStepsSheet(model: $0) }
+            .sheet(
+                item: $steps,
+                onDismiss: { if let batch = activePendingDecisions { presentDecisions(batch) } },
+                content: { ChatStepsSheet(model: $0) }
+            )
             .onChange(of: viewModel.queuedMessages) {
                 if isOnScreen { reconcileQueueEdit() }
             }
@@ -745,7 +752,9 @@ public struct ChatView: View {
     private func presentDecisions(_ batch: PendingDecisionBatch) {
         // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
         if batch.keepsWorking && (isInputFocused || dictation.isOn) { return }
-        guard isOnScreen, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId else { return }
+        // A step that is being read is not taken away either: the card comes once its sheet is closed.
+        guard isOnScreen, steps == nil, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId
+        else { return }
         viewModel.presentedDecisionCallId = batch.callId
         isInputFocused = false
         dictation.stop()

@@ -522,7 +522,7 @@
 "process.stepDetail" = "Step details";
 "process.stepTook" = "Took %@";
 "process.stepRunning" = "Running";
-"process.unfinished" = "Not finished";
+"process.unfinished" = "Didn’t finish";
 "process.outputLines.one" = "Output (%lld line)";
 "process.outputLines.other" = "Output (%lld lines)";
 "process.nestedCalls.one" = "Called %lld tool";

@@ -97,3 +97,7 @@ An icon alone in a button is 20.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
 - The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
 - Corners with a number of their own: the guard counts them for each file.
+- A chat has two ways back to its newest message, a round button and a pill: they become the round button.
+- Search in a task's details is the last thing on the sheet; it moves under the title.
+- A task marked done by a swipe is gone at once: a pill takes it back for a moment.
+- Stopping a turn oneself buzzes as a warning; it becomes a light tap.

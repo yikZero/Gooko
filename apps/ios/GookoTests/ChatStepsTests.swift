@@ -49,7 +49,8 @@ struct ChatStepsTests {
     func tapsFindTheirSteps() throws {
         let rows = turn([
             call("a", reads: "a.swift"), call("b", reads: "b.swift"), .narration(id: "n", text: "Both are fine."),
-            call("c", reads: "c.swift"), .thinking(id: "t", text: "That is all."), .narration(id: "m", text: "Done."),
+            call("c", reads: "c.swift"), .thinking(id: "t", text: "That is all."),
+            .thinking(id: "u", text: "Or is it?"), .narration(id: "m", text: "Done."),
         ])
         let models = try taps(rows).map { try #require(ChatStepsModel($0, rows: rows, names: StepNames())) }
         #expect(models.map(words) == [["a.swift", "b.swift"], ["c.swift"], ["thought"]])
@@ -80,6 +81,14 @@ struct ChatStepsTests {
         list.follow(three, names: StepNames())
         #expect(words(single) == ["a.swift"])
         #expect(words(list) == ["a.swift", "b.swift", "c.swift"])
+    }
+
+    @Test("A call that leaves the line it was opened from keeps its page")
+    func callLeavesLine() throws {
+        let model = try opened(turn([call("a", reads: "a.swift"), call("b", reads: "b.swift")]))
+        model.follow(
+            turn([call("a", reads: "a.swift"), call("b", reads: "b.swift", unanswered: true)]), names: StepNames())
+        #expect(words(model) == ["a.swift", "b.swift"])
     }
 
     @Test("Steps that are no longer in the list stay in the open sheet")

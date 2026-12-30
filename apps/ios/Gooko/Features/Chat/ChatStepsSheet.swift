@@ -210,14 +210,19 @@ private struct ThoughtText: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Text(
-            AttributedString(
-                ChatMarkdown.thought(
-                    text, font: .preferredFont(forTextStyle: .subheadline), color: UIColor.label.cgColor))
-        )
-        .foregroundStyle(.primary)
-        .textSelection(.enabled)
-        .id(typeSize)
+        Text(words)
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .id(typeSize)
+    }
+
+    private var words: AttributedString {
+        let made = NSMutableAttributedString(
+            attributedString: ChatMarkdown.thought(
+                text, font: .preferredFont(forTextStyle: .subheadline), color: UIColor.label.cgColor))
+        // The color it is given for the chat is fixed; here it follows light and dark.
+        made.removeAttribute(.foregroundColor, range: NSRange(location: 0, length: made.length))
+        return AttributedString(made)
     }
 }
 
@@ -258,6 +263,7 @@ extension ChatToolRow {
     /// Whether a tap has more to show than the line itself.
     var hasDetail: Bool {
         !thought.isEmpty || detail?.input.isEmpty == false || detail?.nestedCalls.isEmpty == false || output != nil
+            || (isRunning && detail?.tail?.isEmpty == false)
     }
 
     /// At the end of its row.

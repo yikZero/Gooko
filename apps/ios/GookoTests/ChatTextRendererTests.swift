@@ -87,7 +87,7 @@ struct ChatTextRendererTests {
         #expect(text.isStriped)
         view.updateVisibleRect(screen.offsetBy(dx: 0, dy: long.text.size.height - 300), from: view)
         // Reused for another row: a short block, one bitmap.
-        view.configure(node("exit 0\ndone"), sameRow: false, isStreaming: false, visible: screen) { _ in }
+        view.configure(node("exit 0\ndone"), sameRow: false, isStreaming: false, visible: nil) { _ in }
         #expect(!text.isStriped)
         await waitUntil { text.hasRenderedContent }
         #expect(text.hasRenderedContent, "drawn, not left blank")
