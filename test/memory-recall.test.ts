@@ -34,14 +34,14 @@ function setupRecall(name: string) {
   return { root, home, store, gooko, scope: { conversationId: TEST_MAIN, home: gooko } };
 }
 
-test("cleanMessageForRecall strips command markers, assistant prefixes, hidden Gooko comments, and prefers commandMessage over Pi path blocks", () => {
+test("cleanMessageForRecall strips command markers, assistant prefixes and prefers commandMessage over Pi path blocks", () => {
   const raw =
     "<!--gooko:cmd k-recall-1-->\n" +
     "[From assistant Ops]\n" +
-    "请排查部署流水线报错<!--gooko:meta x-->\n\n" +
+    "请排查部署流水线报错\n\n" +
     "Attached files saved on host:\n- a.log (text/plain, 10 bytes): /tmp/a.log";
-  assert.equal(cleanMessageForRecall(raw, "[From assistant Ops]\n请排查部署流水线报错<!--gooko:meta x-->"), "请排查部署流水线报错");
-  assert.equal(cleanMessageForRecall("<!--gooko:cmd k-recall-2-->\n[From assistant Ops]\n请排查部署流水线报错<!--gooko:meta x-->"), "请排查部署流水线报错");
+  assert.equal(cleanMessageForRecall(raw, "[From assistant Ops]\n请排查部署流水线报错"), "请排查部署流水线报错");
+  assert.equal(cleanMessageForRecall("<!--gooko:cmd k-recall-2-->\n[From assistant Ops]\n请排查部署流水线报错"), "请排查部署流水线报错");
   assert.equal(cleanMessageForRecall("<!--gooko:cmd k-recall-3-->\n[From assistant Ops]\n请排查部署流水线报错"), "请排查部署流水线报错");
   assert.equal(cleanMessageForRecall("x", "[From assistant Ops]\n请排查部署流水线报错"), "请排查部署流水线报错");
 });

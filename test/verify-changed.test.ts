@@ -84,7 +84,7 @@ test("a change to the engine runs the behaviour scenarios it is about, another P
 
   assert.deepEqual(scenarioAreas(["src/agent/session.ts"]), ["turns", "queue", "stop"]);
   assert.deepEqual(scenarioAreas(["src/agent/images.ts", "src/server.ts"]), ["turns", "queue", "stop", "files"]);
-  assert.deepEqual(scenarioAreas(["test/scenarios/again.ts", "test/scenarios/old/worked.jsonl"]), ["old-session", "recovery"]);
+  assert.deepEqual(scenarioAreas(["test/scenarios/again.ts"]), ["recovery"]);
   assert.deepEqual(scenarioAreas(["test/scenarios/ask.test.ts"]), ["ask"]);
   for (const all of ["@earendil-works/", "src/agent/a-new-part.ts", "test/scenarios/stage.ts", "test/scenarios/control.ts"])
     assert.deepEqual(scenarioAreas([all]), Object.keys(SCENARIOS), all);

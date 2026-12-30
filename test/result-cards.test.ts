@@ -17,11 +17,15 @@ const user = (text: string, ms = Date.now()) => ({
   timestamp: at(ms),
   message: { role: "user", content: [{ type: "text", text }] },
 });
-const reply = (text: string) => ({
+const reply = (text: string, todo?: string) => ({
   id: `a${++n}`,
   type: "message",
   timestamp: at(Date.now()),
-  message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" },
+  message: {
+    role: "assistant",
+    content: [{ type: "text", text }, ...(todo ? [{ type: "toolCall", id: "w", name: "wrap_up", arguments: { todo } }] : [])],
+    stopReason: "stop",
+  },
 });
 const shot = (fileId: string) => ({
   id: `t${++n}`,
@@ -74,7 +78,7 @@ test("a run's card: its last reply without hidden markers, the pictures it shows
   const sOld = shot(idOld);
   const sAfter = shot(idAfter);
   const sNew = shot(idNew);
-  const answer = reply("Fixed it. ![after](/tmp/after.png)\n<!--gooko:todo 看看截图-->");
+  const answer = reply("Fixed it. ![after](/tmp/after.png)", "看看截图");
   store.appendEntries("s1", [user("Fix the header"), sOld, sAfter, sNew, answer]);
   store.files.insertRef({
     fileId: idOld,

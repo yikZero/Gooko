@@ -1241,9 +1241,8 @@ test("a reply's notification says its opening, not the whole reply flattened int
     "Three things changed 1. Search is faster. 2. Links work.",
   );
   // Markers and code never show beside words; nothing left means nothing to say.
-  assert.equal(told("```sh\nrm -rf x\n\ny\n```\n\nDone: [the PR](https://example.com/pr/1) is merged.<!--gooko:todo look-->"), "Done: the PR is merged.");
+  assert.equal(told("```sh\nrm -rf x\n\ny\n```\n\nDone: [the PR](https://example.com/pr/1) is merged."), "Done: the PR is merged.");
   assert.equal(told("```sh\nmake -j\n```"), "make -j");
-  assert.equal(told("<!--gooko:todo only-->"), "");
   assert.equal(told(undefined), "");
   // Pictures give way to the words about them; a reply of pictures alone still says something.
   assert.equal(told("![Home: Beside, Cursor](/tmp/a.png)\n\nOnly these are left: [Beside](https://a.com)."), "Only these are left: Beside.");

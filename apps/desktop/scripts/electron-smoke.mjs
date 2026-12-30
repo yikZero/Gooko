@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Starts the built main process (dist-electron/main.cjs, from `pnpm build`) in Electron on an empty home and requires
 // its window to load Gooko's page with the preload's bridge answering: `window.gooko.state()` goes through the
-// sandboxed preload, the IPC handler and its sender check. What the page of an older version kept under its file://
-// address must have come along, and on a Mac the apps Settings lists must each have an icon of their own. Run
-// unpackaged, so the app's server and updater stay idle.
+// sandboxed preload, the IPC handler and its sender check. On a Mac the apps Settings lists must each have an icon of
+// their own. Run unpackaged, so the app's server and updater stay idle.
 //   node scripts/electron-smoke.mjs
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 for (const built of ["dist/index.html", "dist-electron/main.cjs", "dist-electron/preload.cjs"]) {
@@ -33,22 +32,6 @@ const env = { ...process.env, HOME: home };
 delete env.GOOKO_DEV_URL;
 // Chromium's sandbox refuses to start as root, which is who one is in a container.
 const appArgs = [`--user-data-dir=${join(home, "user-data")}`, ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])];
-
-// The version before: a page at its file:// address, with a collapsed sidebar and a zoom.
-const before = join(home, "before.cjs");
-writeFileSync(
-  before,
-  `const { app, BrowserWindow, session } = require("electron");
-app.whenReady().then(async () => {
-  const { webContents } = new BrowserWindow({ show: false });
-  await webContents.loadURL(${JSON.stringify(pathToFileURL(join(root, "dist", "index.html")).href)});
-  await webContents.executeJavaScript('localStorage.setItem("gooko.sidebar", "collapsed")');
-  webContents.setZoomLevel(1);
-  session.defaultSession.flushStorageData();
-  setTimeout(() => app.quit(), 500);
-});`,
-);
-spawnSync(electron, [...appArgs, before], { env, stdio: ["ignore", "inherit", "inherit"], timeout: 30_000, killSignal: "SIGKILL" });
 
 const child = spawn(electron, [`--remote-debugging-port=${port}`, "--remote-allow-origins=*", ...appArgs, root], {
   cwd: root,
@@ -86,8 +69,6 @@ const PROBE = `(async () => {
   if (typeof window.gooko?.state !== "function") return "no bridge";
   const outside = await fetch("..%2fpackage.json").then((res) => res.ok, () => false);
   if (outside) return "the page can read files outside dist/";
-  if (localStorage.getItem("gooko.sidebar") !== "collapsed") return "what the page kept at its file:// address did not come along";
-  if (outerWidth / innerWidth < 1.1) return "the zoom did not come along";
   if (${process.platform === "darwin"}) {
     const icons = Object.values(await window.gooko.macAppIcons());
     if (new Set(icons).size !== 3) return "the Mac apps' icons are missing or all the same placeholder";

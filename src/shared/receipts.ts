@@ -1,4 +1,4 @@
-// What a maintenance tool call changed (the profile, a memory file, a project, an action, a skill, a scheduled task),
+// What a maintenance tool call changed (the profile, a memory file, a project, a skill, a scheduled task),
 // read once from the call's whole arguments and its result. The server hangs it on the call's result
 // (`tool_result.receipt`), joined with what the same turn changed of the same thing before (`joinReceipts`); a client
 // words the last one of each thing.
@@ -6,7 +6,7 @@
 import type { ScheduleInfo } from "../protocol.ts";
 import { safeSlice } from "./message-format.ts";
 
-export type ReceiptKind = "profile" | "memory" | "project" | "action" | "action-delete" | "skill" | "skill-delete" | "schedule" | "schedule-delete";
+export type ReceiptKind = "profile" | "memory" | "project" | "skill" | "skill-delete" | "schedule" | "schedule-delete";
 
 export interface ReceiptDiffChunk {
   readonly removed?: string;
@@ -83,9 +83,9 @@ export interface ToolReceipt {
   /** The same for two calls that changed the same thing: a turn shows them as one. */
   readonly key: string;
   readonly kind: ReceiptKind;
-  /** What was changed: `USER.md`, a memory file's path, a project's id, an action as `/name`, a skill's or a task's name. */
+  /** What was changed: `USER.md`, a memory file's path, a project's id, a skill's or a task's name. */
   readonly target: string;
-  /** The id of the project changed, or of the one an action belongs to. A client shows its name. */
+  /** The id of the project changed. A client shows its name. */
   readonly project?: string;
   readonly detail?: string;
   readonly preview?: ReceiptPreview;
@@ -183,18 +183,7 @@ function extractWritePreview(args: Record<string, unknown>): ReceiptPreview | un
   return { mode: "write", content: clipText(raw, MAX_PREVIEW_CHARS) };
 }
 
-const RECEIPT_TOOLS = new Set([
-  "save_user_context",
-  "save_project",
-  "save_action",
-  "delete_action",
-  "save_skill",
-  "delete_skill",
-  "save_schedule",
-  "delete_schedule",
-  "write",
-  "edit",
-]);
+const RECEIPT_TOOLS = new Set(["save_user_context", "save_project", "save_skill", "delete_skill", "save_schedule", "delete_schedule", "write", "edit"]);
 
 /** Whether a call to this tool can leave a receipt (so its arguments are worth looking up). */
 export const leavesReceipt = (toolName: string): boolean => RECEIPT_TOOLS.has(toolName);
@@ -244,8 +233,8 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
       };
     }
     case "save_project": {
-      // `project`: a call from before the tools' own thing was always `id`. A new one's id is only in the answer.
-      const project = str(args.id) || str(args.project) || str(parsed?.id);
+      // A new one's id is only in the answer.
+      const project = str(args.id) || str(parsed?.id);
       if (!project) return undefined;
       if (Array.isArray(parsed?.changed) && parsed.changed.length === 0) return undefined;
       return {
@@ -255,14 +244,6 @@ function wholeReceiptOf(toolName: string, rawArgs: unknown, result: { readonly i
         project,
         ...(typeof parsed?.summary === "string" ? { detail: parsed.summary } : {}),
       };
-    }
-    case "save_action":
-    case "delete_action": {
-      const project = str(args.project);
-      const name = str(args.name);
-      if (!project || !name) return undefined;
-      const kind = toolName === "save_action" ? "action" : "action-delete";
-      return { key: `${kind}:${project}:${name}`, kind, target: `/${name}`, project };
     }
     case "save_skill":
     case "delete_skill": {

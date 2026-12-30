@@ -11,8 +11,6 @@ struct ToolReceiptTests {
         ToolReceipt(key: "profile:USER.md", kind: .profile, target: "USER.md"),
         ToolReceipt(key: "memory:memory/notes.md", kind: .memory, target: "memory/notes.md"),
         ToolReceipt(key: "project:acme-app", kind: .project, target: "acme-app", project: "acme-app"),
-        ToolReceipt(key: "action:acme-app:review", kind: .action, target: "/review", project: "acme-app"),
-        ToolReceipt(key: "action-delete:acme-app:review", kind: .actionDelete, target: "/review", project: "acme-app"),
         ToolReceipt(key: "skill:weekly-digest", kind: .skill, target: "weekly-digest"),
         ToolReceipt(key: "skill-delete:weekly-digest", kind: .skillDelete, target: "weekly-digest"),
         ToolReceipt(key: "schedule:daily", kind: .schedule, target: "Daily PR check"),
@@ -25,8 +23,8 @@ struct ToolReceiptTests {
         L10n.withLanguage(.en) {
             #expect(
                 Self.all.map { $0.words(names) } == [
-                    "Updated profile", "Remembered memory/notes.md", "Updated project Acme App", "Saved action /review",
-                    "Deleted action /review", "Saved skill weekly-digest", "Deleted skill weekly-digest",
+                    "Updated profile", "Remembered memory/notes.md", "Updated project Acme App",
+                    "Saved skill weekly-digest", "Deleted skill weekly-digest",
                     "Saved scheduled task Daily PR check", "Deleted scheduled task daily",
                 ])
             // Until the app knows the project's name, its id stands in.
@@ -35,7 +33,7 @@ struct ToolReceiptTests {
         L10n.withLanguage(.zhHans) {
             #expect(
                 Self.all.map { $0.words(names) } == [
-                    "已更新个人资料", "已记住 memory/notes.md", "已更新项目 Acme App", "已保存快捷指令 /review", "已删除快捷指令 /review",
+                    "已更新个人资料", "已记住 memory/notes.md", "已更新项目 Acme App",
                     "已保存技能 weekly-digest", "已删除技能 weekly-digest", "已保存定时任务 Daily PR check", "已删除定时任务 daily",
                 ])
         }
@@ -52,7 +50,7 @@ struct ToolReceiptTests {
         let kinds = try JSONDecoder().decode(
             [ToolReceipt.Kind].self,
             from: Data(
-                #"["profile","memory","project","action","action-delete","skill","skill-delete","schedule","schedule-delete"]"#
+                #"["profile","memory","project","skill","skill-delete","schedule","schedule-delete"]"#
                     .utf8))
         #expect(kinds == Self.all.map(\.kind))
 
@@ -71,7 +69,7 @@ struct ToolReceiptTests {
         // The second save of the project stands for both, at the first one's place: the server joined them.
         #expect(TurnReceipts.of(segments) == [Self.all[1], detailed])
         // Saved and then deleted: not said to be saved. Deleted and then saved again: it is.
-        let (saved, gone) = (Self.all[5], Self.all[6])
+        let (saved, gone) = (Self.all[3], Self.all[4])
         let shown = { (receipts: [ToolReceipt]) in
             TurnReceipts.of([.process(id: "p", steps: receipts.map { step($0.key, $0) })]).filter(\.isShownInTurn)
         }

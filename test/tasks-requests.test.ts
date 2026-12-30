@@ -557,9 +557,7 @@ test("a person sets a task aside, until a time and with a line on why, and takes
     [parked.attention, parked.reason, parked.parkUntil, parked.parkNote, typeof parked.parkedAt],
     ["parked", "parked", until, "等财务", "number"],
   );
-  // An app that gives no time (up to 0.3.5): a week.
-  const open = await request("tasks.park", { id });
-  assert.deepEqual([open.attention, Math.round((open.parkUntil! - Date.now()) / 86_400_000), open.parkNote], ["parked", 7, undefined]);
+  await assert.rejects(request("tasks.park", { id }), zhError(/^请选择到什么时候再看$/));
   await assert.rejects(request("tasks.park", { id, until: "tomorrow" }), /until must be a number/);
   await assert.rejects(request("tasks.park", { id, until: -5 }), zhError(/^请选择一个还没到的时间$/));
   // 「现在看」: back where it stands without the park.
@@ -568,9 +566,9 @@ test("a person sets a task aside, until a time and with a line on why, and takes
   assert.equal(tasks.get(id)?.parkedAt, null);
   // A task that needs its person now is not hidden; a finished one is not set aside.
   const asks = make({ needsKind: "input", needsText: "哪个日期？" });
-  await assert.rejects(request("tasks.park", { id: asks.id }), zhError(/^这个任务卡住了，请先回答或处理出错$/));
+  await assert.rejects(request("tasks.park", { id: asks.id, until }), zhError(/^这个任务卡住了，请先回答或处理出错$/));
   await request("tasks.complete", { id });
-  await assert.rejects(request("tasks.park", { id }), zhError(/^这个任务已完成，请先重新打开$/));
+  await assert.rejects(request("tasks.park", { id, until }), zhError(/^这个任务已完成，请先重新打开$/));
   await assert.rejects(request("tasks.unpark", { id: "nope" }), zhError(/^这个任务已不存在$/));
 });
 

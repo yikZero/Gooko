@@ -35,11 +35,15 @@ const user = (text: string, at: number) => ({
   timestamp: new Date(at).toISOString(),
   message: { role: "user", content: [{ type: "text", text }] },
 });
-const reply = (text: string, at = Date.now()) => ({
+const reply = (text: string, at = Date.now(), todo?: string) => ({
   id: `a${++n}`,
   type: "message",
   timestamp: new Date(at).toISOString(),
-  message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" },
+  message: {
+    role: "assistant",
+    content: [{ type: "text", text }, ...(todo ? [{ type: "toolCall", id: "w", name: "wrap_up", arguments: { todo } }] : [])],
+    stopReason: "stop",
+  },
 });
 
 function session(store: Store, id: string, options: { followUp?: boolean; origin?: "owner" | "gooko"; owner?: string } = {}) {
@@ -323,13 +327,13 @@ test("a session's settled turn writes the to-do line it ended on as its task's m
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "fix");
-  h.store.appendEntries("fix", [reply("修好了，PR 开了。\n<!--gooko:todo 合并 PR-->")]);
+  h.store.appendEntries("fix", [reply("修好了，PR 开了。", Date.now(), "合并 PR")]);
   h.settle("fix", { actors: [GOOKO] });
   let now = h.gooko.tasks.tasks.get("fix")!;
   assert.deepEqual([now.status.reason, now.status.line, now.markedBy], ["todo", "合并 PR", "session"]);
   // Its person talks to it directly; the reply ends on another line.
   h.gooko.tasks.tasks.turnStarted("fix");
-  h.store.appendEntries("fix", [user("再改一下", Date.now()), reply("改了。\n<!--gooko:todo 看看截图-->")]);
+  h.store.appendEntries("fix", [user("再改一下", Date.now()), reply("改了。", Date.now(), "看看截图")]);
   h.settle("fix", { actors: [{ kind: "owner" }] });
   now = h.gooko.tasks.tasks.get("fix")!;
   assert.deepEqual([now.status.line, now.markedBy], ["看看截图", "session_person"]);

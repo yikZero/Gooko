@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { answer } from "../src/gooko/answers.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
-import { effectiveMcp, personalMcp, settleSharedOff, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
+import { effectiveMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { mcpAnswers } from "../src/mcp/requests.ts";
 import { personPiDir } from "../src/people.ts";
 import { type ClientContext, MCP_VALUE_KEPT, type McpServerConfig } from "../src/protocol.ts";
@@ -124,23 +124,11 @@ test("the owner turning a shared server off, then editing it, leaves it on for e
   assert.equal(readRawMcpFile(effectiveMcp(s.home, s.bob)).mcpServers?.wiki?.enabled, true);
   // One imported while off in its old place can be turned on.
   await s.owner("mcp.import", { layer: "shared", text: JSON.stringify({ mcpServers: { old: { url: "https://old.example/mcp", enabled: false } } }) });
-  // Off for the caller alone, also after a restart.
-  settleSharedOff(s.home, [TEST_USER, s.bob]);
+  // Off for the caller alone.
   assert.equal((await s.list(s.member)).find((x) => x.name === "old")?.enabled, true);
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, false);
   await s.owner("mcp.setEnabled", { name: "old", layer: "shared", enabled: true });
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, true);
-});
-
-test("a shared server that was off for everyone in its own file stays off after an update, and each person can turn it on", async () => {
-  const s = setup();
-  saveMcpServer(sharedMcp(s.home), { name: "wiki", transport: "http", url: "https://wiki.example/mcp", enabled: false });
-  settleSharedOff(s.home, [TEST_USER, s.bob]);
-  const enabled = async (who: typeof s.owner) => (await s.list(who))[0]?.enabled;
-  assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, false]);
-  await s.member("mcp.setEnabled", { name: "wiki", layer: "shared", enabled: true });
-  settleSharedOff(s.home, [TEST_USER, s.bob]);
-  assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, true]);
 });
 
 test("an edit in the app keeps what its form has no field for", async () => {

@@ -9,7 +9,6 @@ import { formatSettledOutcome, lastAssistantFromEntries } from "../gooko/helpers
 import { say } from "../local-text.ts";
 import type { FileObject, RunResultCard } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
-import { stripGookoComments } from "../shared/gooko-comments.ts";
 import { isRenderableInlineImageMime } from "../shared/media-type.ts";
 import type { ConversationRow, RunNoteDetails, Store } from "../store.ts";
 
@@ -78,7 +77,7 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
   const rows = store.entries(details.conversationId, MAX_ENTRIES, details.toSeq + 1).filter((row) => row.seq > details.fromSeq);
   const last = lastAssistantFromEntries(rows, details.fromSeq);
   const replyEntry = last?.text ? rows.findLast((row) => roleOf(row.entry) === "assistant")?.entryId : undefined;
-  const rawReply = stripGookoComments(last?.text ?? "", { unclosed: true }).trim();
+  const rawReply = last?.text ?? "";
   if (!rawReply && !details.questions?.length) return undefined;
 
   const refsByEntry = store.files.entryRefs(

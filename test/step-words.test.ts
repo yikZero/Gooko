@@ -30,6 +30,10 @@ describe("a tool step's wording", () => {
     assert.equal(stepText(say(en), "run", "./build-a.sh"), "Ran ./build-a.sh");
   });
 
+  it("says a verb of another version's server as any other tool's, not as a bare key", () => {
+    assert.equal(stepText(say(en), "archiveSession" as StepVerb, "Fix login"), stepText(say(en), "tool", "Fix login"));
+  });
+
   it("has both forms of every verb in both languages, the Chinese ones as the iOS app has them", () => {
     for (const [verb, { running, done }] of Object.entries(words)) {
       const keys = [stepKey(verb as Exclude<StepVerb, "say">, true), stepKey(verb as Exclude<StepVerb, "say">, false)] as const;

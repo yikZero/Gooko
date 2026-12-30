@@ -503,20 +503,11 @@ export class Connection extends EventEmitter<{ message: [message: ServerMessage]
 
   /**
    * Merges fresh LAN/public candidate URLs announced in `welcome.host` so future failovers can race them. The LAN
-   * addresses are reached at the port the host says it listens on; a host from before that field gives none, and
-   * the port of the working address stands in.
+   * addresses are reached at the port the host says it listens on.
    */
   mergeHostUrls(host: Partial<HostInfo> | undefined): void {
     if (!host || typeof host !== "object") return;
-    let port = "4801";
-    if (typeof host.port === "number" && Number.isInteger(host.port) && host.port > 0 && host.port <= 65535) {
-      port = String(host.port);
-    } else {
-      try {
-        const ref = new URL(this.url || this.#urls[0] || "wss://127.0.0.1:4801");
-        if (ref.port) port = ref.port;
-      } catch {}
-    }
+    const port = typeof host.port === "number" && Number.isInteger(host.port) && host.port > 0 && host.port <= 65535 ? String(host.port) : "4801";
     const extras: string[] = [];
     for (const raw of Array.isArray(host.publicUrls) ? host.publicUrls : []) {
       if (isServerUrl(raw)) extras.push(raw);

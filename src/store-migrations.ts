@@ -4,12 +4,7 @@
 // in that table's CREATE statement; `PRAGMA user_version` says how far a database has come. Nothing else probes for
 // columns. Once a release has a migration it is never changed (scripts/guard-migrations.mjs): a fix is a new one.
 import type { DatabaseSync } from "node:sqlite";
-import { migration as tasksAreSessions } from "./migrations/015-tasks-are-sessions.ts";
-import { migration as laterIsThePersons } from "./migrations/016-later-is-the-persons.ts";
-import { migration as draftQuote } from "./migrations/017-draft-quote.ts";
-import { migration as conversationStores } from "./migrations/018-conversation-stores.ts";
-import { migration as parkOver } from "./migrations/019-park-over.ts";
-import { migration as personWordsApart } from "./migrations/020-person-words-apart.ts";
+import { migration as oneShape } from "./migrations/021-one-shape.ts";
 
 export interface Migration {
   /** One more than the entry before it; never reused or reordered. */
@@ -22,9 +17,9 @@ export interface Migration {
  * The version of the schema the stores' CREATE statements had when MIGRATIONS was last emptied. Keep the line as it is,
  * `const BASELINE = <n>;`: scripts/guard-migrations.mjs reads it from every release tag.
  */
-const BASELINE = 14;
+const BASELINE = 20;
 
-export const MIGRATIONS: readonly Migration[] = [tasksAreSessions, laterIsThePersons, draftQuote, conversationStores, parkOver, personWordsApart];
+export const MIGRATIONS: readonly Migration[] = [oneShape];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? BASELINE;
 

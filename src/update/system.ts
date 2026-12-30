@@ -271,8 +271,7 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
         if (exitCode !== undefined) throw new Error(`the candidate server exited (${exitCode}) before it was ready:\n${safeTail(output.trim(), 2000)}`);
         const status = await liveStatus(join(temp, "server")).catch(() => undefined);
         if (status && status.pid === child.pid) {
-          const reported = status.release ?? status.commit;
-          if (reported !== release) throw new Error(`the candidate server reports ${reported ?? "no release"}, expected ${release}`);
+          if (status.release !== release) throw new Error(`the candidate server reports ${status.release}, expected ${release}`);
           return;
         }
         if (Date.now() >= deadline) throw new Error(`the candidate server was not ready in ${SMOKE_TIMEOUT_MS / 1000}s:\n${safeTail(output.trim(), 2000)}`);

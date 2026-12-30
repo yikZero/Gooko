@@ -760,7 +760,7 @@ export function Conversation({
         }
       }
     }
-    // Drop assistant turns that have no visible parts, stop, expectingTools, or todo (e.g. a lone `<!--gooko:todo none-->` turn).
+    // Drop assistant turns that have no visible parts, stop, expectingTools, or todo.
     const shown = out.filter((item) => {
       if (item.kind !== "assistant") return true;
       return item.entries.some((e) => e.parts.length > 0 || Boolean(e.stop) || Boolean(e.expectingTools) || Boolean(e.todo));

@@ -24,9 +24,14 @@ import { prBadgeOf } from "../src/shared/pr-tone.ts";
 import { sessionFactsOf, TaskWatch } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
-const said = (text: string, extra: Record<string, unknown> = {}) => ({
+/** A reply, and the to-do it wraps up with. */
+const said = (text: string, { todo, ...extra }: { todo?: string; [key: string]: unknown } = {}) => ({
   type: "message",
-  message: { role: "assistant", content: [{ type: "text", text }], ...extra },
+  message: {
+    role: "assistant",
+    content: [{ type: "text", text }, ...(todo ? [{ type: "toolCall", id: "w", name: "wrap_up", arguments: { todo } }] : [])],
+    ...extra,
+  },
 });
 const person = (text: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text }] } });
 const asked = (question: string) => ({
@@ -188,7 +193,7 @@ test("the facts of a session: running hides the last reply's question; the to-do
   const id = session(TEST_MAIN);
   const task = tasks.update(id, { title: "做一下" });
   assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle" });
-  add(id, person("做一下"), said("做好了，开了 PR。\n<!--gooko:todo 看看 PR-->"));
+  add(id, person("做一下"), said("做好了，开了 PR。", { todo: "看看 PR" }));
   // Settled while a queued message already runs the next turn: that turn says where things stand, not this line.
   running.add(id);
   watch.turnEnded(id);
@@ -226,11 +231,11 @@ test("the facts of a session: running hides the last reply's question; the to-do
   assert.equal(sessionFactsOf(store, host, id).handingBack, true);
   // A reply that failed is no stop on its to-do line; while the server drains, a turn it lets finish still says one.
   watch.turnStarted(id);
-  add(id, person("再改"), said("改了一半。\n<!--gooko:todo 看看-->", { stopReason: "error", errorMessage: "overloaded" }));
+  add(id, person("再改"), said("改了一半。", { todo: "看看", stopReason: "error", errorMessage: "overloaded" }));
   watch.turnEnded(id);
   assert.equal(tasks.get(task.id)?.needsKind, null);
   watch.stop();
-  add(id, person("继续"), said("改好了。\n<!--gooko:todo 看看改动-->"));
+  add(id, person("继续"), said("改好了。", { todo: "看看改动" }));
   watch.turnEnded(id);
   assert.equal(tasks.get(task.id)?.needsText, "看看改动");
   // A command whose end starts its next turn keeps it at work; one it only left open (a dev server) does not.
@@ -531,7 +536,7 @@ test("a task that newly needs its person is notified once; a session about to wa
 
   // It stops on its to-do line: something to look at.
   running.delete(id);
-  add(id, person("修一下"), said("修好了。\n<!--gooko:todo 看看 PR-->"));
+  add(id, person("修一下"), said("修好了。", { todo: "看看 PR" }));
   watch.turnEnded(id);
   watch.sync();
   watch.sync();
@@ -582,7 +587,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.listChanged([{ id: back, kind: "session", running: true }]);
   watch.sync();
   running.delete(back);
-  add(back, person("查"), said("查完了。\n<!--gooko:todo 看结论-->"));
+  add(back, person("查"), said("查完了。", { todo: "看结论" }));
   watch.turnEnded(back);
   store.setFollowUp(back, false);
   store.addNote(biscuit.id, "session finished", back, "action");
@@ -595,7 +600,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.sync();
   running.delete(back);
   store.markNotesDelivered(store.claimNotes(biscuit.id).map((note) => note.id));
-  add(back, person("再查一下昨天的"), said("也查了。\n<!--gooko:todo 看新结论-->"));
+  add(back, person("再查一下昨天的"), said("也查了。", { todo: "看新结论" }));
   watch.turnEnded(back);
   watch.listChanged([{ id: back, kind: "session", running: false }]);
   watch.sync();
@@ -607,7 +612,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.listChanged([{ id: back, kind: "session", running: true }]);
   watch.sync();
   running.delete(back);
-  add(back, person("还有吗"), said("没有了。\n<!--gooko:todo 确认一下-->"));
+  add(back, person("还有吗"), said("没有了。", { todo: "确认一下" }));
   watch.turnEnded(back);
   watch.listChanged([{ id: back, kind: "session", running: false }]);
   watch.sync();
@@ -892,7 +897,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   watch.listChanged([{ id: late, kind: "session", running: true }]);
   watch.sync();
   running.delete(late);
-  add(late, person("查"), said("查完了。\n<!--gooko:todo 看结论-->"));
+  add(late, person("查"), said("查完了。", { todo: "看结论" }));
   watch.turnEnded(late);
   watch.listChanged([{ id: late, kind: "session", running: false }]);
   store.addNote(biscuit.id, "session finished", late, "action");
@@ -1175,7 +1180,7 @@ test("a park's time comes: back on its person's list and told once, not while it
 
   // The watch looks by itself when a park's time comes (not at the next hourly look); a to-do on it is what comes back,
   // told once, as itself.
-  add(id, said("草稿好了。\n<!--gooko:todo 看看草稿-->"));
+  add(id, said("草稿好了。", { todo: "看看草稿" }));
   watch.turnEnded(id);
   watch.sync();
   const told = sent.length;

@@ -22,7 +22,7 @@ import { terminalText } from "../shared/terminal-text.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
 import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
 
-/** What agents call their own Gooko in tool arguments (`send_to_assistant`, `list_assistants`); not a conversation id. */
+/** What agents call their own Gooko in tool arguments (`send_to_assistant`); not a conversation id. */
 export const MAIN = "main";
 
 /** An answer with its fields in snake_case, as tools take them. Not for a record whose keys are data (a project's `env`). */
@@ -501,7 +501,7 @@ export function lastAssistantFromEntries(
     return {
       // Not the call it wrote as text: whoever reads this could take it up and write it out again.
       text: leakedToolCall ? stripLeakedToolCalls(text) : text,
-      // What it says its person has to do next (its `wrap_up`, else an older reply's hidden line).
+      // What it says its person has to do next (its `wrap_up`).
       ...(todo ? { todo } : {}),
       error: message.stopReason === "error" ? (message.errorMessage ?? "unknown error") : undefined,
       aborted: message.stopReason === "aborted",

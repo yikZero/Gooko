@@ -75,21 +75,6 @@
     "text": "a b   More x  H 2 O a < b > c"
   },
   {
-    "why": "Gooko's own comments are not text",
-    "markdown": "Done.\n<!--gooko:todo Review the PR-->",
-    "text": "Done."
-  },
-  {
-    "why": "a comment cut short",
-    "markdown": "Done.\n<!--gooko:todo Rev",
-    "text": "Done."
-  },
-  {
-    "why": "a comment only written about hides nothing below it",
-    "markdown": "It ends on `<!--gooko:todo`.\nThen **this**.",
-    "text": "It ends on <!--gooko:todo.\nThen this."
-  },
-  {
     "why": "a text with a mark like those that hold code while the others go",
     "markdown": "`a` \udb80\udc009\udb80\udc00 **b**",
     "text": "a  b"

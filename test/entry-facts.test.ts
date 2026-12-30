@@ -45,7 +45,7 @@ const turn = [
   // 84 characters of thought and 16 of arguments: 84% of the 4 s since the message before it.
   assistant("a1", 4000, [{ type: "thinking", thinking: "t".repeat(84) }, toolCall("c1", "bash", { command: "ls" })]),
   result("r1", 4300, "c1", "bash"),
-  assistant("a2", 5300, [toolCall("c2", "edit", MEMORY_EDIT), toolCall("c3", "save_project", { project: "acme-app" })]), // `project`: what its id was called once
+  assistant("a2", 5300, [toolCall("c2", "edit", MEMORY_EDIT), toolCall("c3", "save_project", { id: "acme-app" })]),
   result("r2", 5500, "c2", "edit"),
   result("r3", 5600, "c3", "save_project", JSON.stringify({ changed: ["env"], summary: "env: +API_URL" })),
   assistant(

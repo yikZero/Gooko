@@ -21,8 +21,6 @@ const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 const NOTE_MAX = 280;
 export const RESOURCES_MAX = 5;
-/** Set aside with no time given (apps up to 0.3.5 offer that): this long. */
-export const PARK_DEFAULT_MS = 7 * 24 * 3600_000;
 
 /** A task as it is read: its row and where it stands. */
 export interface TaskView extends TaskRow {

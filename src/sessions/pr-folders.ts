@@ -33,7 +33,7 @@ export const samePr = (a: string, b: string) => prKey(a) === prKey(b);
 
 /** The session's worktrees with a branch: each may have a PR of its own. */
 export function sessionPrFolders(row: ConversationRow, project?: Project): PrFolder[] {
-  return sessionWorktreeList(row, project).flatMap((ws) => {
+  return sessionWorktreeList(row).flatMap((ws) => {
     if (!ws.branch) return [];
     const primary = Boolean(ws.primary) || ws.path === row.cwd;
     const base = ws.base ?? (primary ? (row.base ?? project?.base) : undefined);

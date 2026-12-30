@@ -91,9 +91,7 @@ type States = Record<string, McpOAuthState | undefined>;
 
 /** The sign-in to the server of this name at this URL. `remove` says whether there was one. */
 export function signInStore(place: McpPlace, name: string, url: string): McpOAuthServerStore & { remove(): Promise<boolean> } {
-  // By name and URL; by the URL alone in files of an older Pi, which the first server at that URL takes over.
-  const oldKey = String(new URL(url));
-  const key = `${mcpNamespace(name)}|${oldKey}`;
+  const key = `${mcpNamespace(name)}|${new URL(url)}`;
 
   /** `change` returns whether it changed anything. */
   const edit = async (change: (states: States) => boolean): Promise<States> => {
@@ -114,15 +112,7 @@ export function signInStore(place: McpPlace, name: string, url: string): McpOAut
   };
 
   return {
-    load: async () => {
-      const states = await edit((all) => {
-        if (all[key] || !all[oldKey]) return false;
-        all[key] = all[oldKey];
-        delete all[oldKey];
-        return true;
-      });
-      return states[key];
-    },
+    load: async () => (await edit(() => false))[key],
     save: async (state) => {
       await edit((states) => {
         states[key] = state;
@@ -132,8 +122,8 @@ export function signInStore(place: McpPlace, name: string, url: string): McpOAut
     remove: async () => {
       let had = false;
       await edit((states) => {
-        had = Boolean(states[key] ?? states[oldKey]);
-        delete states[states[key] ? key : oldKey];
+        had = Boolean(states[key]);
+        delete states[key];
         return had;
       });
       return had;

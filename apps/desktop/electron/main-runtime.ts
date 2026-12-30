@@ -44,7 +44,6 @@ import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
 import { createOwnPage, PAGE_SCHEME, refuseFileAddresses, servePage } from "./own-page.ts";
-import { movePageStorage } from "./page-storage.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
@@ -78,7 +77,6 @@ export type MainElectron = Pick<
   | "session"
   | "shell"
   | "systemPreferences"
-  | "WebContentsView"
 >;
 type MainTransport = Pick<typeof realTransport, "Connection" | "pair" | "pairLocal" | "parseSafePairingLink">;
 type MainConnection = InstanceType<MainTransport["Connection"]>;
@@ -109,12 +107,11 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     session,
     shell,
     systemPreferences,
-    WebContentsView,
   } = deps.electron;
   const { dirname } = deps;
   const { Connection, pair, pairLocal, parseSafePairingLink } = deps.transport ?? realTransport;
 
-  const { pageUrl, oldPageUrl, isOwnPage } = createOwnPage(app, dirname);
+  const { pageUrl, isOwnPage } = createOwnPage(app);
   protocol?.registerSchemesAsPrivileged?.([PAGE_SCHEME, FILE_SCHEME]);
 
   const pairingStore = createPairingStore(safeStorage, () => path.join(app.getPath("userData"), "pairing.bin"));
@@ -511,7 +508,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       let outcome: RevokeOutcome = { kind: "offline" };
       try {
         if (wasConnected && activeConn && deviceId) outcome = await revokeDeviceOnServer(activeConn, deviceId);
-        // One from before protocol 20 does not know the request: this device stays in its list, and the window says so.
+        // One of another version may not know the request: this device stays in its list, and the window says so.
         if (outcome.kind === "refused" && hostInfo?.protocol === PROTOCOL_VERSION) throw new Error(outcome.error);
         // Detach before closing so late events from the old socket can never revive or surface "revoked".
         connection = undefined;
@@ -711,10 +708,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       appMenu.apply();
       // Decrypt pairing.bin in parallel with BrowserWindow + renderer startup so TLS handshake overlaps first paint.
       const pairingPromise = pairingStore.load();
-      if (oldPageUrl && !kept.pageStorageMoved) {
-        const moved = await movePageStorage({ WebContentsView, session: session.defaultSession, from: oldPageUrl, to: pageUrl });
-        if (moved) windowState.remember({ pageStorageMoved: true });
-      }
       refuseFileAddresses(session.defaultSession);
       windowsMayOpen = true;
       createWindow();

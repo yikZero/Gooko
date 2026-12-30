@@ -1,4 +1,4 @@
-// A turn's "learning & maintenance receipts" (profile, memory, project, action, skill and scheduled-task writes) as the
+// A turn's "learning & maintenance receipts" (profile, memory, project, skill and scheduled-task writes) as the
 // desktop shows them. What each call changed comes from the server with the call's result (`tool_result.receipt`,
 // src/shared/receipts.ts); here a project's id becomes its name, each receipt gets the settings page it opens, and its words.
 import type { ReceiptChange, ReceiptField, ReceiptKind, ReceiptPreview, ToolReceipt } from "../../../src/shared/receipts.ts";
@@ -22,8 +22,6 @@ function sectionOf(receipt: ToolReceipt): SettingsSection | undefined {
     case "memory":
       return undefined;
     case "project":
-    case "action":
-    case "action-delete":
       return receipt.project ? `project:${receipt.project}` : undefined;
     case "skill":
     case "skill-delete":
@@ -34,14 +32,16 @@ function sectionOf(receipt: ToolReceipt): SettingsSection | undefined {
   }
 }
 
+const SHOWN_IN_TURN: ReadonlySet<ReceiptKind> = new Set(["profile", "project", "skill", "schedule"]);
+
 /** Whether a turn's strip shows a receipt: not the memory notes the assistant keeps as it goes (a line under nearly every
  * turn is noise), nor what it deleted (nothing is left to open, and its steps say so). iOS leaves them out too
- * (`ToolReceipt.isShownInTurn`). */
+ * (`ToolReceipt.isShownInTurn`). Nor a kind this app has no words for, from a server of another version. */
 export function isShownInTurn(receipt: ToolReceipt): boolean {
-  return receipt.kind !== "memory" && !receipt.kind.endsWith("-delete");
+  return SHOWN_IN_TURN.has(receipt.kind);
 }
 
-/** A turn's receipts (one for each thing, `latestReceipts`) as shown: a changed project by its name, an action with its project's name. */
+/** A turn's receipts (one for each thing, `latestReceipts`) as shown: a changed project by its name. */
 export function shownReceipts(receipts: readonly ToolReceipt[], projectTitle: (id: string) => string): MaintenanceReceipt[] {
   return receipts.map((receipt) => {
     const section = sectionOf(receipt);
@@ -94,10 +94,6 @@ export function receiptLabel(t: ReturnType<typeof useT>, r: MaintenanceReceipt):
       return t("receipt.memory");
     case "project":
       return t("receipt.project", { project: r.target });
-    case "action":
-      return t("receipt.action", { name: r.target });
-    case "action-delete":
-      return t("receipt.actionDelete", { name: r.target });
     case "skill":
       return t(made ? "receipt.skillNew" : changed ? "receipt.skillChanged" : "receipt.skill", { name: r.target });
     case "skill-delete":

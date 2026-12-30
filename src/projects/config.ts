@@ -94,8 +94,7 @@ function parseStoredFolders(raw: Record<string, unknown>): StoredFolderEntry[] {
   const seen = new Set<string>();
   const out: StoredFolderEntry[] = [];
   for (const item of list) {
-    const obj: Record<string, unknown> =
-      typeof item === "string" ? { path: item } : item && typeof item === "object" && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+    const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     const rawPath = textOf(obj.path);
     if (!rawPath) continue;
     const expanded = expandPath(rawPath);

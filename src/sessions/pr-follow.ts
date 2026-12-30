@@ -47,12 +47,10 @@ import type { ConversationRow, Store } from "../store.ts";
 import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders, samePr, sessionPrFolders } from "./pr-folders.ts";
 import {
   autoFollows,
-  chosenPrs,
   declinedPr,
   followsPr,
   loadFollowState,
   markDeclined,
-  migrateLegacyStates,
   type PendingPrRound,
   type PrFollowState,
   writeFollowState,
@@ -194,11 +192,11 @@ export class PrFollower implements BackgroundSource {
   setEnabled(id: string, enabled: boolean, pr?: string): void {
     const before = loadFollowState(this.#deps.store, id);
     const own = this.#deps.prSummary?.(id)?.url;
-    const about = pr ? [pr] : [...(enabled ? [] : (chosenPrs(before) ?? [])), ...(own ? [own] : [])];
+    const about = pr ? [pr] : [...(enabled ? [] : (before.approved ?? [])), ...(own ? [own] : [])];
     const marked = markDeclined(before, about, !enabled);
     const state = enabled || pr ? marked : { ...marked, declinedAll: true };
     if (JSON.stringify(state) !== JSON.stringify(before)) writeFollowState(this.#deps.store, id, state);
-    const chosen = chosenPrs(state);
+    const chosen = state.approved;
     if (state.on === true && pr && chosen) {
       const others = chosen.filter((one) => !samePr(one, pr));
       // What it had seen of this PR is forgotten either way: turned on (again), its next look is a first look.
@@ -290,7 +288,7 @@ export class PrFollower implements BackgroundSource {
     if (!picked.length) return { following: false, reason: "no_open_pr", ...(closed ? { closed } : {}) };
     // Its person said yes to these, with those chosen before; one added starts from a first look.
     const state = loadFollowState(this.#deps.store, id);
-    const before = state.on === true ? (chosenPrs(state) ?? []) : [];
+    const before = state.on === true ? (state.approved ?? []) : [];
     const added = picked.map((one) => one.url).filter((url) => !before.some((one) => samePr(one, url)));
     const prs = state.on === true ? Object.fromEntries(Object.entries(state.prs).filter(([url]) => !added.some((one) => samePr(one, url)))) : {};
     const kept = state.on === true ? (state.adopted ?? []).filter((one) => !adopted || !samePr(one.url, adopted.url)) : [];
@@ -333,13 +331,9 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
-  /** Boot reconciliation: upgrades states from before opt-in, commits already-persisted claimed rounds and releases unpersisted ones. */
+  /** Boot reconciliation: commits already-persisted claimed rounds and releases unpersisted ones. */
   reconcileOnBoot(): void {
     const sessions = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session");
-    migrateLegacyStates(
-      this.#deps.store,
-      sessions.map((row) => row.id),
-    );
     for (const row of sessions) {
       const state = loadFollowState(this.#deps.store, row.id);
       if (!state.claimedRound) continue;
@@ -451,7 +445,7 @@ export class PrFollower implements BackgroundSource {
     writeFollowState(this.#deps.store, id, {
       ...state,
       on: true,
-      approved: [...(on ? (chosenPrs(state) ?? []) : []), pr.url],
+      approved: [...(on ? (state.approved ?? []) : []), pr.url],
       prs: { ...(on ? state.prs : {}), [pr.url]: seen },
       ...(on ? {} : { adopted: undefined, pendingRound: undefined }),
     });
@@ -612,7 +606,7 @@ export class PrFollower implements BackgroundSource {
       /** Open PRs that could not be read this time: a chosen one still counts as open. */
       const unread: string[] = [];
       /** None chosen yet: the open PRs this look finds are (`approved`). */
-      const choosing = chosenPrs(loadFollowState(store, row.id)) === undefined;
+      const choosing = loadFollowState(store, row.id).approved === undefined;
       for (const folder of folders) {
         const key = folderKey(row.id, folder);
         const found = await this.#openPr(key, folder, env, row.id);
@@ -645,7 +639,7 @@ export class PrFollower implements BackgroundSource {
       }
       // Chosen, but on none of the folders' branches any more (the folder switched branch, a new PR took its place there):
       // read by address, so that its feedback still comes and its end is seen.
-      for (const url of chosenPrs(loadFollowState(store, row.id)) ?? []) {
+      for (const url of loadFollowState(store, row.id).approved ?? []) {
         if ([...fetched.map((one) => one.url), ...endedUrls, ...unread].some((one) => samePr(one, url))) continue;
         const pr = await (this.#deps.snapshot ?? fetchPrSnapshot)(url, env).catch((error: unknown) => {
           log.warn("pr-follow", "could not read a PR", { conversation: row.id, pr: url, error: why(error) });
@@ -657,7 +651,7 @@ export class PrFollower implements BackgroundSource {
       const latest = loadFollowState(store, row.id);
       if (latest.on !== true) return;
       // Chosen meanwhile (`follow_pr`, the switch): only those; otherwise the PRs this look found open are the choice.
-      const chosenNow = chosenPrs(latest);
+      const chosenNow = latest.approved;
       const found = chosenNow ? fetched.filter((one) => chosenNow.some((url) => samePr(url, one.url))) : fetched;
       const choice = chosenNow ?? found.filter((one) => one.pr.state !== "MERGED" && one.pr.state !== "CLOSED").map((one) => one.url);
       const prs: Record<string, PrSeen> = { ...latest.prs };

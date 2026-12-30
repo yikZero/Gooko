@@ -95,7 +95,6 @@ export const SCENARIOS = {
   mcp: ["src/agent/coming-tools.ts", "src/agent/durable-tools.ts", "src/agent/loadout.ts", "src/agent/output-schema.ts", "src/agent/toolbox.ts"],
   memory: ["src/agent/compaction.ts", "src/agent/notes.ts"],
   model: ["src/agent/model-choice.ts", "src/agent/start-model.ts"],
-  "old-session": ["src/agent/import.ts", "src/agent/opened-store.ts", "src/agent/transcript.ts", "test/scenarios/old/"],
   prompt: ["src/agent/instructions.ts", "src/agent/prompt.ts", "src/agent/requests.ts"],
   proxy: ["src/agent/process.ts", "src/agent/start.ts"],
   recovery: ["cut-off", "lock", "process", "rests", "worker"].map((part) => `src/agent/${part}.ts`).concat("test/scenarios/again.ts"),

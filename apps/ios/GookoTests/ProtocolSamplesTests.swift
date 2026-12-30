@@ -445,9 +445,8 @@ extension ProtocolSamplesTests {
                     key: "project:acme-app", kind: .project, target: "acme-app", project: "acme-app",
                     detail: "env: +API_URL"))
         #expect(
-            try receipt("action-delete")
-                == ToolReceipt(
-                    key: "action-delete:acme-app:review", kind: .actionDelete, target: "/review", project: "acme-app"))
+            try receipt("skill-delete")
+                == ToolReceipt(key: "skill-delete:assistant:review", kind: .skillDelete, target: "review"))
 
         let sample = try #require(samples.first { $0.name == "snapshot, running" })
         guard

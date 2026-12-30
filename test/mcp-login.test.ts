@@ -332,10 +332,8 @@ test("a sign-in is saved beside the others: it waits for Pi's lock, takes one le
   assert.ok(read()[`mcp__late|${url}`]);
   assert.equal(existsSync(`${file}.lock`), false);
 
-  // An entry of an older Pi, by URL alone, goes to the first server that reads it, and signing out leaves the rest.
-  writeFileSync(file, JSON.stringify({ [url]: state, other: state }));
-  assert.deepEqual(await signInStore(home, "one", url).load(), state);
-  assert.deepEqual(Object.keys(read()).sort(), [`mcp__one|${url}`, "other"]);
+  // Signing out leaves the rest.
+  writeFileSync(file, JSON.stringify({ [`mcp__one|${url}`]: state, other: state }));
   assert.equal(await signInStore(home, "one", url).remove(), true);
   assert.deepEqual(Object.keys(read()), ["other"]);
 });

@@ -7,7 +7,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { renamedTool } from "../src/shared/renamed-tools.ts";
 import { isVersion } from "../src/shared/version.ts";
 
 import { COLOR_FILES, colorProblems } from "./colors.mjs";
@@ -647,13 +646,10 @@ if (touchesAny((p) => TOLD_TO_MODELS.test(p) || /^(?:src|extensions)\/.*\.ts$/.t
   const names = new Map();
   for (const path of tracked.filter((p) => TOLD_TO_MODELS.test(p)))
     for (const [, name] of readFileSync(path, "utf8").matchAll(/\\?`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\?`/g)) if (!names.has(name)) names.set(name, path);
-  for (const [name, path] of names) {
-    const now = renamedTool(name);
-    if (now) fail(`${path}: names \`${name}\`, which is now called \`${now}\``);
-  }
   for (const path of tracked) {
     if (names.size === 0) break;
-    if (!/^(?:src|extensions)\/.*\.ts$/.test(path) || TOLD_TO_MODELS.test(path)) continue;
+    // A migration names what is gone.
+    if (!/^(?:src(?!\/migrations)|extensions)\/.*\.ts$/.test(path) || TOLD_TO_MODELS.test(path)) continue;
     const code = codeLines(readFileSync(path, "utf8"))
       .map(([, line]) => line)
       .join("\n");

@@ -40,7 +40,7 @@ export async function bootServer({ command, args, cwd, env, home, release }, whi
       if (ended !== undefined) throw new Error(`the server exited (${ended}) before it was ready:\n${output}`);
       const status = await liveStatus(join(home, "server")).catch(() => undefined);
       if (status) {
-        if (status.release !== release) throw new Error(`the server reports ${status.release ?? status.commit}, expected ${release}`);
+        if (status.release !== release) throw new Error(`the server reports ${status.release}, expected ${release}`);
         break;
       }
       if (Date.now() > deadline) throw new Error(`the server was not ready in ${READY_MS / 1000} s:\n${output}`);

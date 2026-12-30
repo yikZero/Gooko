@@ -22,8 +22,8 @@ public struct PushPlaintextPayload: Codable, Sendable, Equatable {
     /// Nothing can be sent from it, it only opens the conversation (`opensOnly` in src/push/crypto.ts).
     public let opensOnly: Bool?
 
-    /// Whether it gets a reply field. A server from before `opensOnly` sends the inbox's without it.
-    var takesReply: Bool { opensOnly != true && conversationId != InboxNotice.id }
+    /// Whether it gets a reply field.
+    var takesReply: Bool { opensOnly != true }
 
     public init(
         v: Int = 1,

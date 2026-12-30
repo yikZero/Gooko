@@ -5,7 +5,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
 import { RendererErrorBoundary } from "../apps/desktop/src/components/RendererErrorBoundary.ts";
 import { buildPairingLink } from "../src/pairing.ts";
 import { PROTOCOL_VERSION } from "../src/protocol.ts";
@@ -30,7 +29,6 @@ const { HistoryCache } = require("../apps/desktop/electron/history-cache.ts");
 const { createMessageBatcher } = require("../apps/desktop/electron/ipc-batch.ts");
 const { createMainRuntime } = require("../apps/desktop/electron/main-runtime.ts");
 const { createOwnPage, refuseFileAddresses, servePage } = require("../apps/desktop/electron/own-page.ts");
-const { movePageStorage } = require("../apps/desktop/electron/page-storage.ts");
 
 /** A BrowserWindow for `createMainRuntime`: `event` comes from its own page, `opened()` is the window made last. */
 function testWindow() {
@@ -528,10 +526,6 @@ test("window-state persists valid geometry and theme while discarding invalid fi
 
     assert.deepEqual(parseWindowState({ width: Number.NaN, theme: "neon", maximized: "yes" }), {});
 
-    // Lost, the page's storage would be moved again at the next start.
-    saveWindowState(file, { pageStorageMoved: true });
-    assert.deepEqual(loadWindowState(file), { pageStorageMoved: true });
-
     // This Mac's notification choice comes back after a restart; anything malformed is dropped.
     saveWindowState(file, { theme: "light", notifications: false });
     assert.deepEqual(loadWindowState(file), { theme: "light", notifications: false });
@@ -653,7 +647,7 @@ test("createOwnPage ignores an empty GOOKO_DEV_URL and falls back to the built p
   const prev = process.env.GOOKO_DEV_URL;
   try {
     process.env.GOOKO_DEV_URL = "";
-    const { pageUrl, isOwnPage } = createOwnPage({ isPackaged: false }, "/app/dist-electron");
+    const { pageUrl, isOwnPage } = createOwnPage({ isPackaged: false });
     assert.equal(isOwnPage(pageUrl), true);
     assert.equal(isOwnPage("gooko-app://app/index.html#chat"), true);
     assert.equal(isOwnPage("gooko-app://app/assets/logo.svg"), false);
@@ -705,56 +699,4 @@ test("the window reads no file:// address", () => {
   let cancel: boolean | undefined;
   ask!({ url: "file:///Users/me/.ssh/id_ed25519" }, (response) => (cancel = response.cancel));
   assert.equal(cancel, true);
-});
-
-/** Electron as `movePageStorage` uses it: contents that keep localStorage and the zoom by address, and run scripts on them. */
-function browserWith(sites: Record<string, { storage: Map<string, string>; zoom: number }>, load: () => Promise<void> = async () => {}) {
-  let closed = 0;
-  class WebContentsView {
-    site = { storage: new Map<string, string>(), zoom: 0 };
-    webContents = {
-      loadURL: async (url: string) => {
-        await load();
-        this.site = sites[url] ?? assert.fail(`no page at ${url}`);
-      },
-      executeJavaScript: async (code: string) => {
-        const { storage } = this.site;
-        const localStorage = Object.defineProperties(Object.fromEntries(storage), {
-          getItem: { value: (key: string) => storage.get(key) ?? null },
-          setItem: { value: (key: string, value: string) => void storage.set(key, value) },
-        });
-        return runInNewContext(code, { localStorage });
-      },
-      getZoomLevel: () => this.site.zoom,
-      setZoomLevel: (zoom: number) => {
-        this.site.zoom = zoom;
-      },
-      close: () => {
-        closed += 1;
-      },
-    };
-  }
-  return { electron: { WebContentsView, session: { webRequest: { onBeforeRequest() {} } } }, closed: () => closed };
-}
-
-test("the page's storage and zoom come along to its new address, and what is there already stays", async () => {
-  const draft = JSON.stringify({ c1: { text: 'say "hi"\u2028</script> 🙂' } });
-  const old = { "gooko.sidebar": "collapsed", "gooko.theme": "dark", "gooko.composerDrafts.v2": draft };
-  const from = { storage: new Map(Object.entries(old)), zoom: 1 };
-  const to = { storage: new Map([["gooko.theme", "light"]]), zoom: 0 };
-  const { electron, closed } = browserWith({ "file:///page": from, "gooko-app://app/page": to });
-  assert.equal(await movePageStorage({ ...electron, from: "file:///page", to: "gooko-app://app/page" }), true);
-  assert.deepEqual(Object.fromEntries(to.storage), { ...old, "gooko.theme": "light" });
-  assert.equal(to.zoom, 1);
-  assert.deepEqual(Object.fromEntries(from.storage), old, "the version before still finds everything");
-  assert.equal(closed(), 1);
-});
-
-test("a storage that cannot be moved is left for the next start, and does not hold the app up", async () => {
-  const pages = { from: "file:///page", to: "gooko-app://app/page", giveUpAfterMs: 20 };
-  for (const load of [() => Promise.reject(new Error("ERR_FILE_NOT_FOUND")), () => new Promise<void>(() => {})]) {
-    const { electron, closed } = browserWith({}, load);
-    assert.equal(await movePageStorage({ ...electron, ...pages }), false);
-    assert.equal(closed(), 1);
-  }
 });

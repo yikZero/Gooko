@@ -2,7 +2,6 @@
 // every way it reaches them (src/shared/person-words.ts).
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import { extractSearchIndexFields } from "../apps/desktop/electron/history-search.ts";
 import { sendingEntry } from "../apps/desktop/src/views/conversation/sendingEcho.ts";
@@ -12,7 +11,7 @@ import { projectEntries } from "../src/entry-projection-batch.ts";
 import { fitProjectedEntry } from "../src/entry-projection-fit.ts";
 import { Transcript } from "../src/export/markdown.ts";
 import type { FileObject } from "../src/protocol.ts";
-import { Store } from "../src/store.ts";
+import type { Store } from "../src/store.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const BRIEF = "Fix the save button.\n\n- Safari only";
@@ -125,36 +124,4 @@ test("a first message that could not be sent keeps the words for the next try", 
     [BRIEF, ...SAID].join("\n\n"),
     "a person sends it again in their own name: without the line for the model",
   );
-});
-
-test("messages stored with the words in them are taken apart once, when the database is updated", (t) => {
-  const { path, store, hand, shown } = opened(t);
-  const old = forModel(BRIEF, "> The save button does nothing,\n> only in Safari.\n> \n> ---\n> \n> Leave the styles alone");
-  hand("k1", prepare("k1", undefined));
-  hand("k2", prepare("k2", undefined));
-  store.upsertConversation({
-    id: "s2",
-    kind: "session",
-    cwd: "/tmp",
-    title: "Save",
-    userId: TEST_USER,
-    ownerConversation: TEST_MAIN,
-    origin: "gooko",
-    firstMessage: old,
-  });
-  store.recordCommand("k3", "s1", { type: "prompt", message: old }, { origin: "owner", intent: "chat" });
-  const db = new DatabaseSync(path);
-  t.after(() => db.close());
-  db.prepare("UPDATE commands SET command = ? WHERE key = 'k1'").run(JSON.stringify({ type: "prompt", message: old, files: [shot] }));
-  db.exec("ALTER TABLE conversations DROP COLUMN first_said; PRAGMA user_version = 19");
-
-  const updated = new Store(path);
-  t.after(() => updated.close());
-  const said = ["The save button does nothing,\nonly in Safari.", "Leave the styles alone"];
-  const [apart, plain] = shown(updated);
-  assert.ok(apart?.kind === "user" && plain?.kind === "user");
-  assert.deepEqual([apart.text, apart.said], [BRIEF, said]);
-  assert.deepEqual([plain.text, plain.said], [BRIEF, undefined]);
-  assert.deepEqual(updated.rawFirstPrompt("s2"), { message: BRIEF, said, files: undefined });
-  assert.equal(updated.commandMetaBatch(["k3"]).get("k3")?.commandMessage, old, "a person's own message that quotes one stays as they wrote it");
 });

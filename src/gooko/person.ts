@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { ensureAssistantHome, prefersChinese } from "../assistant.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
-import { settleSharedOff, writeEffectiveMcp } from "../mcp/layers.ts";
+import { writeEffectiveMcp } from "../mcp/layers.ts";
 import { mainOf, personDataDir, personGookoDir, personPiDir } from "../people.ts";
-import { mainUses, moveMainModel } from "../settings.ts";
+import { mainUses } from "../settings.ts";
 import type { Store } from "../store.ts";
 
 export function ensurePersonGooko(home: GookoHome, store: Store, host: ConversationHost, userId: string): void {
@@ -32,12 +32,7 @@ export function ensurePersonGooko(home: GookoHome, store: Store, host: Conversat
 
 /** At start: everyone who is not disabled has theirs, on the model it is to run on. Returns their ids. */
 export function ensureEveryonesGooko(home: GookoHome, store: Store, host: ConversationHost): string[] {
-  moveMainModel(home, store.accounts.owner().id);
   const users = store.accounts.listUsers();
-  settleSharedOff(
-    home,
-    users.map((user) => user.id),
-  );
   const ids = users.flatMap((user) => (user.status === "disabled" ? [] : [user.id]));
   for (const id of ids) {
     ensurePersonGooko(home, store, host, id);

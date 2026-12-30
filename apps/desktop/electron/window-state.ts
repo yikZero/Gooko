@@ -25,8 +25,6 @@ export interface WindowState {
   notifications?: boolean;
   /** The desktop release ("version-build") the person skipped: not offered again until a newer one. */
   dismissedUpdate?: string;
-  /** What the page kept under its old `file://` address is copied to the new one (page-storage.ts). */
-  pageStorageMoved?: boolean;
   /** Whether the person's agents may work on this computer, for the pairing it was chosen for; `on: false` until the server knows. */
   machine?: { readonly deviceId: string; readonly on: boolean };
   /** Written on a notification and not taken by the server yet (notification-replies.ts). */
@@ -89,7 +87,6 @@ export function parseWindowState(input: unknown): WindowState {
     ...(language !== undefined ? { language } : {}),
     ...(notifications !== undefined ? { notifications } : {}),
     ...(dismissedUpdate !== undefined ? { dismissedUpdate } : {}),
-    ...(raw.pageStorageMoved === true ? { pageStorageMoved: true } : {}),
     ...(typeof machine.deviceId === "string" && typeof machine.on === "boolean" ? { machine: { deviceId: machine.deviceId, on: machine.on } } : {}),
     ...(unsentReplies.length > 0 ? { unsentReplies } : {}),
   };

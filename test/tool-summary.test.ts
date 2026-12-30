@@ -69,7 +69,7 @@ describe("classifyRunningToolActivity", () => {
     assert.equal(classifyRunningToolActivity("ls", { path: "src" }), "browse");
     assert.equal(classifyRunningToolActivity("edit", { path: "src/main.ts" }), "edit");
     assert.equal(classifyRunningToolActivity("grep", { pattern: "foo" }), "search");
-    assert.equal(classifyRunningToolActivity("subagent", { label: "Check auth" }), "research");
+    assert.equal(classifyRunningToolActivity("start_subagent", { description: "Check auth" }), "research");
     assert.equal(classifyRunningToolActivity("browser_call", {}), "browser");
     assert.equal(classifyRunningToolActivity("computer_call", {}), "computer");
     assert.equal(classifyRunningToolActivity("create_task", {}), "session");

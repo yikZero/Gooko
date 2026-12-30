@@ -45,8 +45,6 @@ export interface MessageParams {
   "chat.step.done.messageSession": { readonly target: string | number };
   "chat.step.running.stopSession": { readonly target: string | number };
   "chat.step.done.stopSession": { readonly target: string | number };
-  "chat.step.running.archiveSession": { readonly target: string | number };
-  "chat.step.done.archiveSession": { readonly target: string | number };
   "chat.step.running.checkAssistant": { readonly target: string | number };
   "chat.step.done.checkAssistant": { readonly target: string | number };
   "chat.step.running.messageAssistant": { readonly target: string | number };
@@ -55,16 +53,12 @@ export interface MessageParams {
   "chat.step.done.messageMember": { readonly target: string | number };
   "chat.step.running.recall": { readonly target: string | number };
   "chat.step.done.recall": { readonly target: string | number };
-  "chat.step.running.research": { readonly target: string | number };
-  "chat.step.done.research": { readonly target: string | number };
   "chat.step.running.setIdentity": { readonly target: string | number };
   "chat.step.done.setIdentity": { readonly target: string | number };
   "chat.step.running.setAvatar": { readonly target: string | number };
   "chat.step.done.setAvatar": { readonly target: string | number };
   "chat.step.running.saveAssistant": { readonly target: string | number };
   "chat.step.done.saveAssistant": { readonly target: string | number };
-  "chat.step.running.deleteAssistant": { readonly target: string | number };
-  "chat.step.done.deleteAssistant": { readonly target: string | number };
   "chat.step.running.saveRoutine": { readonly target: string | number };
   "chat.step.done.saveRoutine": { readonly target: string | number };
   "chat.step.running.deleteRoutine": { readonly target: string | number };
@@ -93,14 +87,6 @@ export interface MessageParams {
   "chat.step.done.updateProject": { readonly target: string | number };
   "chat.step.running.saveProject": { readonly target: string | number };
   "chat.step.done.saveProject": { readonly target: string | number };
-  "chat.step.running.removeProject": { readonly target: string | number };
-  "chat.step.done.removeProject": { readonly target: string | number };
-  "chat.step.running.browseFolder": { readonly target: string | number };
-  "chat.step.done.browseFolder": { readonly target: string | number };
-  "chat.step.running.saveAction": { readonly target: string | number };
-  "chat.step.done.saveAction": { readonly target: string | number };
-  "chat.step.running.deleteAction": { readonly target: string | number };
-  "chat.step.done.deleteAction": { readonly target: string | number };
   "chat.step.running.saveSkill": { readonly target: string | number };
   "chat.step.done.saveSkill": { readonly target: string | number };
   "chat.step.running.deleteSkill": { readonly target: string | number };
@@ -109,8 +95,6 @@ export interface MessageParams {
   "chat.step.done.requestSecret": { readonly target: string | number };
   "chat.step.running.saveMcp": { readonly target: string | number };
   "chat.step.done.saveMcp": { readonly target: string | number };
-  "chat.step.running.removeMcp": { readonly target: string | number };
-  "chat.step.done.removeMcp": { readonly target: string | number };
   "chat.step.running.saveReminder": { readonly target: string | number };
   "chat.step.done.saveReminder": { readonly target: string | number };
   "chat.step.running.saveEvent": { readonly target: string | number };
@@ -165,8 +149,6 @@ export interface MessageParams {
   "chat.triggerSecretsUpdated": { readonly count: string | number };
   "chat.triggerTaskHandover": { readonly title: string | number };
   "receipt.project": { readonly project: string | number };
-  "receipt.action": { readonly name: string | number };
-  "receipt.actionDelete": { readonly name: string | number };
   "receipt.skill": { readonly name: string | number };
   "receipt.skillNew": { readonly name: string | number };
   "receipt.skillChanged": { readonly name: string | number };

@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BROWSER_TOOLS } from "../src/browser-tools.ts";
-import { OLD_TOOL_NAMES, renamedTool } from "../src/shared/renamed-tools.ts";
 import { describeToolStep } from "../src/shared/tool-step.ts";
 import STEP_RULES from "../src/shared/tool-steps.json" with { type: "json" };
 import { AUDIENCES, inspectBridge, LAUNCH } from "./bridge-tools.ts";
@@ -63,7 +62,6 @@ function fieldsOf(schema: Schema, path = ""): Field[] {
 }
 
 const tools = AUDIENCES.flatMap((audience) => [...inspectBridge(LAUNCH[audience]).tools.values()]);
-const names = new Set(tools.map((tool) => tool.name));
 /** A word in `name` that has another one in tools (`sessions` for `tasks`), said as a problem. */
 const wrongWord = (name: string) => {
   const word = name
@@ -142,12 +140,4 @@ test("both apps have words in both languages, running and done, for what every t
     [...desktop, ...ios].flatMap(({ where, has }) => ["running", "done"].flatMap((tense) => (has(verb, tense) ? [] : [`${verb}, ${tense}: ${where}`]))),
   );
   assert.deepEqual(missing, []);
-});
-
-test("a tool that was renamed leads to one there is, and its old name is not used again", () => {
-  for (const old of OLD_TOOL_NAMES) {
-    assert.ok(names.has(renamedTool(old)!), `${old} leads to ${renamedTool(old)}, which is no tool`);
-    assert.ok(!names.has(old), `${old} is the old name of ${renamedTool(old)}: a call in an old conversation would be read as the new tool's`);
-    assert.notEqual(describeToolStep(old, {}).verb, "tool", `${old}: an old conversation shows its bare name`);
-  }
 });

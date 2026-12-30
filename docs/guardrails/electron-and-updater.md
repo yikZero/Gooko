@@ -124,11 +124,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   out of its own bundle, only on the pinned connection, and ends it with the connection. What the server sends before the
   daemon runs is kept for it: the server speaks first.
 - **I20 The page's address is where its data is.** The browser keeps localStorage (theme, language, sidebar, unsent
-  drafts) and the zoom by address. `movePageStorage` (`apps/desktop/electron/page-storage.ts`) copies them once from the
-  `file://` address of 0.5.1 and before, ahead of the first window: `revealWindow` opens none until it is done (`windowsMayOpen`). It
-  overwrites nothing and leaves the old copy, and `pageStorageMoved` in `window-state.json` is set only when it worked.
-  Another change of `pageUrl` needs the same. It reads the old page out of the `.asar`, which the fuse
-  `GrantFileProtocolExtraPrivileges` allows: turned off, every setting is lost without an error.
+  drafts) and the zoom by address: a change of `pageUrl` (`apps/desktop/electron/own-page.ts`) loses all of it without an
+  error, unless it is copied over ahead of the first window.
 
 - **I21 Nothing writes inside an installed `Gooko Server.app`**: once it has run, macOS (App Management) refuses that to
   other signers' programs, Terminal among them. Renaming or deleting the whole bundle is allowed.

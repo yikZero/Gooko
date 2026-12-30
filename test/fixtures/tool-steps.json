@@ -159,16 +159,6 @@
     "quote": true
   },
   {
-    "name": "notify_owner",
-    "args": {
-      "title": "done",
-      "body": "all green"
-    },
-    "verb": "notify",
-    "target": "done",
-    "quote": true
-  },
-  {
     "name": "mark_time_sensitive",
     "args": {
       "reason": "Checkout fails for everyone"
@@ -575,7 +565,7 @@
   {
     "name": "note_project",
     "args": {
-      "project": "gooko",
+      "id": "gooko",
       "note": "Local postgres listens on port 5433."
     },
     "verb": "write",
@@ -589,16 +579,6 @@
     },
     "verb": "write",
     "target": "Local postgres listens on port 5433.",
-    "quote": true
-  },
-  {
-    "name": "subagent",
-    "args": {
-      "label": "Check release channel",
-      "task": "Look up the latest release status in Slack"
-    },
-    "verb": "research",
-    "target": "Check release channel",
     "quote": true
   },
   {
@@ -661,5 +641,24 @@
     },
     "verb": "say",
     "target": "Laptop: Desktop/photo.png → in/photo.png"
+  },
+  {
+    "name": "notify_user",
+    "args": {
+      "title": "done",
+      "body": "all green"
+    },
+    "verb": "notify",
+    "target": "done",
+    "quote": true
+  },
+  {
+    "name": "start_subagent",
+    "args": {
+      "description": "Check release channel",
+      "task": "Look up the latest release status"
+    },
+    "verb": "startJob",
+    "target": "Check release channel"
   }
 ]

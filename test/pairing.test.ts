@@ -346,13 +346,6 @@ test("the addresses kept of a host: at most 16, and what goes first is what it h
   }
 });
 
-test("a host that does not say its port is reached at the port of the working address", () => {
-  const conn = new transport.Connection({ urls: ["wss://gooko.example.com:8443"], fp: "AA", token: "t" });
-  conn.close();
-  conn.mergeHostUrls({ lanAddresses: ["192.168.1.3"], publicUrls: [] });
-  assert.deepEqual(conn.candidateUrls, ["wss://gooko.example.com:8443", "wss://192.168.1.3:8443"]);
-});
-
 test("the pairing store keeps the last call: a save overtaken by a newer save or by clear writes nothing", async () => {
   const file = join(scratch("pairing-store"), "pairing.bin");
   const pending: (() => void)[] = [];

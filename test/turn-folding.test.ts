@@ -15,7 +15,6 @@ import {
   USER_MESSAGE_COLLAPSE_THRESHOLD,
   USER_MESSAGE_COLLAPSED_HEIGHT,
 } from "../apps/desktop/src/turnFolding.ts";
-import { ownerTodo, stripOwnerTodo } from "../src/shared/owner-todo.ts";
 
 describe("Codex-style turn folding and duration helpers", () => {
   it("never folds while streaming or when a turn has no process steps", () => {
@@ -200,18 +199,6 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(previewText(wide, 10, 25, "tail").hiddenLines, 9);
     assert.equal(previewText("ab😀cd", 4, 3, "head").text, "ab…");
     assert.equal(previewText("ab😀cd", 4, 3, "tail").text, "…cd");
-  });
-
-  it("reads the owner's to-do a message ends with and hides it from the text", () => {
-    const text = "改好了，截图在上面。\n<!--gooko:todo 看看截图对不对-->";
-    assert.equal(ownerTodo(text), "看看截图对不对");
-    assert.equal(stripOwnerTodo(text), "改好了，截图在上面。");
-    assert.equal(ownerTodo("<!--gooko:todo None-->"), undefined);
-    assert.equal(ownerTodo("plain answer"), undefined);
-    // An example in the middle of a message is text, not a to-do.
-    const example = "写成 `<!--gooko:todo 看看-->` 这样。\n然后继续。";
-    assert.equal(ownerTodo(example), undefined);
-    assert.equal(stripOwnerTodo(example), example);
   });
 
   it("tells how a turn ended: stopped, failed, or cut off with tools that never answered", () => {

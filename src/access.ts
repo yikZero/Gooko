@@ -152,9 +152,6 @@ const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "push",
   ...PERSONAL_SWITCHES,
   ...DEFAULT_MODEL_KEYS,
-  // What an app from before protocol 21's model rule also sends to go back to the defaults: let through, and not read.
-  "mainModel",
-  "mainThinkingLevel",
 ]);
 
 /** The ids of a request's row; a `?` after a name says that it may be left out. */

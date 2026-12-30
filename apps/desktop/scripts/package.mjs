@@ -262,6 +262,8 @@ await flipFuses(appBundle, {
   [FuseV1Options.EnableNodeCliInspectArguments]: false,
   [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
+  // The page has a scheme of its own (electron/own-page.ts): `file://` needs no more than it has in any browser.
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
 });
 
 // Sign inside-out without overriding --identifier so Gooko.app (identity.appId) and Gooko Server.app
