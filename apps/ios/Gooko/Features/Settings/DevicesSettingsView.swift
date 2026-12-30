@@ -30,7 +30,6 @@ struct DevicesSettingsView: View {
     @State private var errorText: String?
     @State private var renaming: PairedDevice?
     @State private var renameDraft = ""
-    @State private var removing: PairedDevice?
     @State private var busy = false
     @State private var showPair = false
 
@@ -49,12 +48,12 @@ struct DevicesSettingsView: View {
                     LoadingRow()
                 }
                 ForEach(devices) { device in
-                    row(device)
-                        .swipeActions {
-                            if device.id != selfId && canAct {
-                                Button(L10n.t("devices.remove"), role: .destructive) { removing = device }
-                            }
-                        }
+                    PairedDeviceRow(device: device, isSelf: device.id == selfId, canAct: canAct) {
+                        renameDraft = ConnectionSettingsView.friendlyDeviceName(device.name)
+                        renaming = device
+                    } onRemove: {
+                        Task { await act(.devicesRevoke, ["id": .string(device.id)]) }
+                    }
                 }
             }
             Section {
@@ -74,94 +73,19 @@ struct DevicesSettingsView: View {
         .onChange(of: appState.onlineDevices.map(\.deviceId).sorted()) { _, _ in
             if appState.connectionStatus == .connected { Task { await load() } }
         }
-        .alert(
-            L10n.t("settings.renameDevice.title"),
-            isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
-        ) {
+        .alert(L10n.t("settings.renameDevice.title"), item: $renaming) { device in
             TextField(L10n.t("settings.renameDevice.placeholder"), text: $renameDraft)
-            Button(L10n.t("common.cancel"), role: .cancel) { renaming = nil }
+            Button(L10n.t("common.cancel"), role: .cancel) {}
             Button(L10n.t("common.save")) {
                 let name = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let target = renaming, !name.isEmpty {
-                    Task { await act(.devicesRename, ["id": .string(target.id), "name": .string(name)]) }
-                }
-                renaming = nil
+                guard !name.isEmpty else { return }
+                Task { await act(.devicesRename, ["id": .string(device.id), "name": .string(name)]) }
             }
             .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .confirmationDialog(
-            removing.map { L10n.t("devices.removeTitle", ConnectionSettingsView.friendlyDeviceName($0.name)) } ?? "",
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button(L10n.t("devices.remove"), role: .destructive) {
-                if let target = removing {
-                    Task { await act(.devicesRevoke, ["id": .string(target.id)]) }
-                }
-                removing = nil
-            }
-            Button(L10n.t("common.cancel"), role: .cancel) { removing = nil }
-        } message: {
-            Text(L10n.t("devices.removeMessage"))
         }
         .sheet(isPresented: $showPair, onDismiss: { Task { await load() } }) {
             PairNewDeviceSheet(appState: appState)
         }
-    }
-
-    private func row(_ device: PairedDevice) -> some View {
-        HStack(spacing: 12) {
-            RowIcon(icon: ConnectionSettingsView.platformSymbol(device.platform))
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(ConnectionSettingsView.friendlyDeviceName(device.name))
-                        .font(GookoFont.bodyMedium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if device.id == selfId {
-                        Text(L10n.t("settings.thisDevice"))
-                            .font(GookoFont.secondary)
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                    }
-                }
-                HStack(spacing: 5) {
-                    if device.online {
-                        StatusDot(color: Color(uiColor: Palette.ok))
-                    }
-                    Text(status(device))
-                }
-                .font(GookoFont.secondary)
-                .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            IconButton(
-                icon: .pencil, label: L10n.t("settings.renameDevice.title"), font: GookoFont.secondary
-            ) {
-                renameDraft = ConnectionSettingsView.friendlyDeviceName(device.name)
-                renaming = device
-            }
-            .disabled(!canAct)
-            .accessibilityInputLabels([
-                L10n.t("settings.renameDevice.title"), ConnectionSettingsView.friendlyDeviceName(device.name),
-            ])
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func status(_ device: PairedDevice) -> String {
-        if device.online {
-            // isLocal: connected from the host itself (the Mac's own desktop app), not "on the same Wi-Fi".
-            return L10n.t(device.isLocal ? "devices.onlineHost" : "devices.online")
-        }
-        guard let ms = device.lastSeenAt else { return L10n.t("devices.neverSeen") }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = L10n.currentLocale
-        formatter.unitsStyle = .full
-        // The host's clock may run ahead of this phone's: never "in 2 minutes".
-        let seen = min(Date(timeIntervalSince1970: ms / 1000), Date())
-        return L10n.t("devices.lastSeen", formatter.localizedString(for: seen, relativeTo: Date()))
     }
 
     private func apply(_ res: JSONValue?) {
@@ -192,6 +116,83 @@ struct DevicesSettingsView: View {
         } catch {
             errorText = error.textUnlessCancelled
         }
+    }
+}
+
+/// A paired device. The question before it is removed is the row's own, so that it opens beside the row.
+private struct PairedDeviceRow: View {
+    let device: PairedDevice
+    let isSelf: Bool
+    let canAct: Bool
+    let onRename: () -> Void
+    let onRemove: () -> Void
+    @State private var asksToRemove = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RowIcon(icon: ConnectionSettingsView.platformSymbol(device.platform))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(ConnectionSettingsView.friendlyDeviceName(device.name))
+                        .font(GookoFont.bodyMedium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if isSelf {
+                        Text(L10n.t("settings.thisDevice"))
+                            .font(GookoFont.secondary)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                }
+                HStack(spacing: 5) {
+                    if device.online {
+                        StatusDot(color: Color(uiColor: Palette.ok))
+                    }
+                    Text(status(device))
+                }
+                .font(GookoFont.secondary)
+                .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            IconButton(
+                icon: .pencil, label: L10n.t("settings.renameDevice.title"), font: GookoFont.secondary,
+                action: onRename
+            )
+            .disabled(!canAct)
+            .accessibilityInputLabels([
+                L10n.t("settings.renameDevice.title"), ConnectionSettingsView.friendlyDeviceName(device.name),
+            ])
+        }
+        .accessibilityElement(children: .contain)
+        .swipeActions {
+            if !isSelf && canAct {
+                AskFirstSwipeButton(title: L10n.t("devices.remove")) { asksToRemove = true }
+            }
+        }
+        .confirmationDialog(
+            L10n.t("devices.removeTitle", ConnectionSettingsView.friendlyDeviceName(device.name)),
+            isPresented: $asksToRemove, titleVisibility: .visible
+        ) {
+            Button(L10n.t("devices.remove"), role: .destructive, action: onRemove)
+            Button(L10n.t("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("devices.removeMessage"))
+        }
+    }
+
+    private func status(_ device: PairedDevice) -> String {
+        if device.online {
+            // isLocal: connected from the host itself (the Mac's own desktop app), not "on the same Wi-Fi".
+            return L10n.t(device.isLocal ? "devices.onlineHost" : "devices.online")
+        }
+        guard let ms = device.lastSeenAt else { return L10n.t("devices.neverSeen") }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = L10n.currentLocale
+        formatter.unitsStyle = .full
+        // The host's clock may run ahead of this phone's: never "in 2 minutes".
+        let seen = min(Date(timeIntervalSince1970: ms / 1000), Date())
+        return L10n.t("devices.lastSeen", formatter.localizedString(for: seen, relativeTo: Date()))
     }
 }
 

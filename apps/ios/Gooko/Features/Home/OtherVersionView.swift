@@ -25,16 +25,16 @@ struct OtherVersionView: View {
                 .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.secondary)
                 .frame(minHeight: 44)
-        }
-        .confirmationDialog(
-            L10n.t("settings.repair.confirmTitle"), isPresented: $showDisconnect, titleVisibility: .visible
-        ) {
-            Button(L10n.t("settings.repair.confirmAction"), role: .destructive) {
-                Task { await appState.forceRepair() }
-            }
-            Button(L10n.t("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L10n.t("settings.repair.footer"))
+                .confirmationDialog(
+                    L10n.t("settings.repair.confirmTitle"), isPresented: $showDisconnect, titleVisibility: .visible
+                ) {
+                    Button(L10n.t("settings.repair.confirmAction"), role: .destructive) {
+                        Task { await appState.forceRepair() }
+                    }
+                    Button(L10n.t("common.cancel"), role: .cancel) {}
+                } message: {
+                    Text(L10n.t("settings.repair.footer"))
+                }
         }
     }
 }

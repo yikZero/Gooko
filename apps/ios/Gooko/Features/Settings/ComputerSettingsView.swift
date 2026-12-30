@@ -55,20 +55,20 @@ struct ComputerSettingsView: View {
                     showRepairConfirm = true
                 }
                 .font(GookoFont.body)
+                .confirmationDialog(
+                    L10n.t("settings.repair.confirmTitle"), isPresented: $showRepairConfirm, titleVisibility: .visible
+                ) {
+                    Button(L10n.t("settings.repair.confirmAction"), role: .destructive) {
+                        Task { await appState.forceRepair() }
+                    }
+                    Button(L10n.t("common.cancel"), role: .cancel) {}
+                } message: {
+                    Text(L10n.t("settings.repair.footer"))
+                }
             }
         }
         .navigationTitle(ConnectionSettingsView.computerName(appState))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            L10n.t("settings.repair.confirmTitle"), isPresented: $showRepairConfirm, titleVisibility: .visible
-        ) {
-            Button(L10n.t("settings.repair.confirmAction"), role: .destructive) {
-                Task { await appState.forceRepair() }
-            }
-            Button(L10n.t("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L10n.t("settings.repair.footer"))
-        }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: reconnectHapticTick)
         .loads(appState, isLoaded: proxyLoaded) {
             guard let snapshot = try? await appState.request(method: .settingsGet) else { return }

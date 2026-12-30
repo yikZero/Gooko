@@ -559,8 +559,10 @@ public struct ChatComposerBar: View {
                         preview(item)
                     }
                 }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(L10n.t("attach.photo"))
+                .accessibilityLabel(L10n.t(item.isVideo ? "attach.video" : "attach.photo"))
+                .accessibilityValue(item.uploadState ?? "")
+                .accessibilityHint(item.canRetry ? L10n.t("common.retry") : "")
+                .accessibilityAddTraits(item.canRetry || (item.error == nil && !item.isVideo) ? .isButton : [])
 
             // Inset close pill inside top-right corner (matching affectUI desktop `.composer-file-rm`), with generous hit target.
             Button {
@@ -602,8 +604,7 @@ public struct ChatComposerBar: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         let isUploading = item.uploadedFile == nil && item.error == nil
         let subtitle: String = {
-            if let err = item.error { return err }
-            if isUploading { return L10n.t("composer.uploading") }
+            if let state = item.uploadState { return state }
             if let size = item.byteSize {
                 return FileSize.text(size)
             }
@@ -650,6 +651,9 @@ public struct ChatComposerBar: View {
             .onTapGesture {
                 if item.canRetry { onRetryAttachment(item.id) }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(item.canRetry ? L10n.t("common.retry") : "")
+            .accessibilityAddTraits(item.canRetry ? .isButton : [])
             .overlay {
                 shape.strokeBorder(
                     item.error != nil ? Color(Palette.dotWait).opacity(0.6) : Color.primary.opacity(0.1),

@@ -122,4 +122,12 @@ struct ChatEdgeBlurTests {
         item.error = nil
         #expect(!item.canRetry)
     }
+
+    @Test("A failed picture says why, not only that it is a photo")
+    func stagedAttachmentSaysHowItsUploadStands() {
+        var item = StagedAttachment(name: "photo.jpg", isPicture: true)
+        #expect(item.uploadState == L10n.t("composer.uploading"))
+        item.error = "HTTP 500"
+        #expect(item.uploadState == "HTTP 500")
+    }
 }
