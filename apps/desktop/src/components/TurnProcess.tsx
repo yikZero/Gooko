@@ -284,7 +284,11 @@ export const TurnProcess = memo(function TurnProcess({
               if (inStatusLine(step, index)) return null;
               if (step.kind === "trigger") {
                 if (!active && client && step.trigger.cards)
-                  return <RunReports key={step.key} client={client} cards={step.trigger.cards} stateKey={step.key} />;
+                  return (
+                    <div key={step.key} {...stylex.props(styles.reports)}>
+                      <RunReports client={client} cards={step.trigger.cards} stateKey={step.key} />
+                    </div>
+                  );
                 // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
                 if (!active && !hasOtherSteps && triggerSteps.length === 1) {
                   return <TriggerDetailContent key={step.key} body={step.trigger.body} details={step.trigger.details} client={client} />;
@@ -622,7 +626,9 @@ const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: 
   return (
     <Row text={triggerWords([step.trigger.line], t)} open={open} onToggle={() => setOpen(!open)}>
       {open && client && step.trigger.cards ? (
-        <RunReports client={client} cards={step.trigger.cards} stateKey={step.key} />
+        <div {...stylex.props(styles.reports)}>
+          <RunReports client={client} cards={step.trigger.cards} stateKey={step.key} />
+        </div>
       ) : open ? (
         <TriggerDetailContent body={step.trigger.body} details={step.trigger.details} client={client} />
       ) : null}

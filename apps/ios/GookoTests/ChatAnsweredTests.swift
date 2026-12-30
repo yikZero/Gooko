@@ -86,6 +86,17 @@ struct ChatAnsweredTests {
         }
     }
 
+    @Test("Results stay said while the turn they began has nothing to show yet, and on one line with it")
+    func resultsBeforeTheFirstWord() {
+        L10n.withLanguage(.en) {
+            let live = ChatRow.rows(
+                items: [results("n", ["Offline maps", "Fix login"])], draft: [], isGenerating: true,
+                isCompacting: false)
+            #expect(live.count == 1)
+            #expect(words(live[0]).contains { $0.contains("2 tasks reported back") })
+        }
+    }
+
     @Test("A result with a long title keeps its chevron on the line")
     func longResultTitle() throws {
         let title = String(repeating: "Offline maps for the hiking trip ", count: 4)

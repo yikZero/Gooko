@@ -34,10 +34,11 @@ extension ChatRowLayoutEngine.Builder {
     /// What each run said last, under its task's name: what a line that says they came back opens on. Along the rule of a
     /// turn's steps.
     mutating func runReports(_ cards: [RunResultCardItem]) {
-        y += 8
+        // As far under the line, and from each other, as a finger needs.
+        y += 15
         let top = y
         for (index, card) in cards.enumerated() {
-            if index > 0 { y += 16 }
+            if index > 0 { y += 20 }
             runReport(card, from: contentLeft + 15)
         }
         nodes.append(
@@ -113,7 +114,7 @@ extension ChatRowLayoutEngine.Builder {
             // It ends where `card.reply` begins, whose first line may hold a link.
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 4),
+                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 8),
                     .openConversation(card.conversationId)))
         }
         y += headH + 8

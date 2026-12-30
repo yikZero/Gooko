@@ -11,7 +11,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { RunResultCard } from "../../../../../src/protocol.ts";
-import type { TriggerLine } from "../../../../../src/shared/system-trigger.ts";
+import { lineFailed, type TriggerLine } from "../../../../../src/shared/system-trigger.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
@@ -72,7 +72,7 @@ function ResultsLine({ client, cards, line, itemId }: { client: GookoClient; car
   const label = line ? triggerWords([line], t) : cards.map((card) => card.title).join(t("common.listJoin"));
   return (
     <div>
-      <NotesLine label={label} itemId={itemId}>
+      <NotesLine label={label} dot={line && lineFailed(line) ? "idle" : undefined} itemId={itemId}>
         <RunReports client={client} cards={cards} stateKey={itemId} />
       </NotesLine>
       <ReportPictures client={client} cards={cards} hidden={open} onShowAll={() => setOpen(true)} />
@@ -128,13 +128,18 @@ function Report({ client, card, stateKey }: { client: GookoClient; card: RunResu
       <div {...stylex.props(styles.head)}>
         {target && onOpen ? (
           <Tooltip content={t("chat.notesOpen")}>
-            <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target, title)}>
+            <button
+              type="button"
+              data-selectable=""
+              {...stylex.props(styles.title, styles.titleLink, !card.expanded && styles.reportTitle)}
+              onClick={() => onOpen(target, title)}
+            >
               <span {...stylex.props(styles.titleText)}>{title}</span>
               <Icon icon={IconArrowUpRight} size={12} />
             </button>
           </Tooltip>
         ) : (
-          <span {...stylex.props(styles.title)}>
+          <span {...stylex.props(styles.title, !card.expanded && styles.reportTitle)}>
             <span {...stylex.props(styles.titleText)}>{title}</span>
           </span>
         )}
@@ -237,6 +242,8 @@ const styles = stylex.create({
       ":hover": colors.ink,
     },
   },
+  // What the reports under one line are told apart by.
+  reportTitle: { color: colors.ink },
   titleText: {
     overflow: "hidden",
     textOverflow: "ellipsis",

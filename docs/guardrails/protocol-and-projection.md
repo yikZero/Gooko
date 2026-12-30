@@ -112,7 +112,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
-  wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
+  wake-up says (`line`, `lines`; results handed back too) or how a result card stands (`expanded`, `preview`): it only words and draws them.
 - **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`) and
   its one mark (`mark`: `rowMark`; a session's is on its task, an assistant's on its conversation; an app only says which of the marks of rows out of sight shows), the
   numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
