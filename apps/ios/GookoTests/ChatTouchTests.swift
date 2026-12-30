@@ -43,9 +43,11 @@ struct ChatTouchTests {
         }
     }
 
-    private func card(_ id: String, _ state: RunResultCardItem.State = .done) -> RunResultCardItem {
+    private func card(
+        _ id: String, _ state: RunResultCardItem.State = .done, reply: String = "Four pictures.", open: Bool = false
+    ) -> RunResultCardItem {
         RunResultCardItem(
-            conversationId: id, title: "Offline maps", state: state, reply: "Four pictures.", at: 1,
+            conversationId: id, title: "Offline maps", state: state, reply: reply, at: 1, isExpanded: open,
             preview: "Four pictures.")
     }
 
@@ -64,6 +66,16 @@ struct ChatTouchTests {
         check(layout(results, size), count: 2, size)
         // Open, each has the link to its conversation as well.
         check(layout(results, size, expanded: ["card:r:0", "card:r:1"]), count: 4, size)
+
+        // One that is always open, whose report is two files, and what came besides the cards.
+        let files =
+            "![a](gooko://fs?kind=file&path=%2FUsers%2Fme%2Fplan.pdf)\n\n![b](gooko://fs?kind=file&path=%2FUsers%2Fme%2Fbudget.pdf)"
+        let mixed = ChatRow(
+            id: "m",
+            kind: .runResultCards(
+                cards: [card("a", reply: files), card("b", .asking, reply: files, open: true), card("c")],
+                rest: RunResultCardsRest(label: "Two more", body: "Nothing new."), time: "10:00"), gapAbove: 0)
+        check(layout(mixed, size, expanded: ["card:m:0"]), count: 9, size)
 
         var turn = ChatRow(
             id: "t",

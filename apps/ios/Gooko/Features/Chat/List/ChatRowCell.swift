@@ -402,7 +402,7 @@ final class ChatRowView: UIView {
 
         let visibleImages = images.filter { !$0.isHidden && !$0.frame.isEmpty }
         let bubbles = fills.filter {
-            !$0.isHidden && $0.layer.cornerRadius >= ChatMetrics.bubbleRadius && !$0.frame.isEmpty
+            !$0.isHidden && $0.layer.cornerRadius == ChatMetrics.bubbleRadius && !$0.frame.isEmpty
         }
         let hasOtherMediaOrParts =
             !visibleImages.isEmpty

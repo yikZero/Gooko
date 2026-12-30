@@ -57,7 +57,8 @@ final class CodeCopyButton: UIControl {
 
     func setCopied(_ copied: Bool, animated: Bool) {
         accessibilityLabel = copied ? L10n.t("common.copied") : L10n.t("chat.a11y.copyCode")
-        guard copied != self.copied else { return }
+        // Not animated, it also ends a change under way: the block is about to show other code.
+        guard copied != self.copied || !animated else { return }
         self.copied = copied
         let outgoing = copied ? idle : done
         let incoming = copied ? done : idle

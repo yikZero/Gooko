@@ -141,9 +141,12 @@ extension ChatRowLayoutEngine.Builder {
         width: CGFloat,
         into target: inout [ChatNode]
     ) -> CGFloat {
-        let chip = CGRect(origin: origin, size: fileChipSize(name, maxWidth: width))
+        // A little room of its own: a finger reaches 6 beyond it, and what stands next to it can be 8 away.
+        let room: CGFloat = 3
+        let chip = CGRect(
+            origin: CGPoint(x: origin.x, y: origin.y + room), size: fileChipSize(name, maxWidth: width))
         appendFileChip(chip, name: name, mark: mark, action: action, into: &target)
-        return chip.maxY
+        return chip.maxY + room
     }
 
     private func fileChipSize(_ name: String, maxWidth: CGFloat) -> CGSize {
@@ -151,7 +154,7 @@ extension ChatRowLayoutEngine.Builder {
         let room = 28 + fileMarkSide
         return CGSize(
             width: min(maxWidth, ceil(Self.measureWidth(name, font: font)) + room),
-            height: max(32, ceil(font.lineHeight) + 14))
+            height: max(32, ceil(font.lineHeight) + 12))
     }
 
     private var fileMarkSide: CGFloat { ceil(18 * palette.typography.scale(\.secondary)) }
@@ -232,7 +235,7 @@ extension ChatRowLayoutEngine.Builder {
         for file in files where !file.isRenderableInlineImage && !file.isVideo {
             let size = fileChipSize(file.name, maxWidth: maxBubble)
             // Two chips are as far apart as a finger needs.
-            if !first { cy += max(8, 44 - size.height) }
+            if !first { cy += max(12, 44 - size.height) }
             first = false
             let chip = CGRect(origin: CGPoint(x: contentRight - size.width, y: cy), size: size)
             appendFileChip(

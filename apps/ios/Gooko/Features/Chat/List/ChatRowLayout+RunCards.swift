@@ -79,7 +79,8 @@ extension ChatRowLayoutEngine.Builder {
             x += chevronW
             nodes.append(
                 .tap(
-                    CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height).reach(),
+                    // Up, as the head of a turn: its pictures or its report begin right under it.
+                    CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height).reach(below: 3),
                     .toggle(key)))
         }
         if showSnippet, contentRight - x > 30 {
@@ -111,7 +112,7 @@ extension ChatRowLayoutEngine.Builder {
         }
         let bodyX = contentLeft + 14
         let bodyWidth = contentRight - bodyX
-        let top = y + 6
+        let top = y + 8
         var mdStyle = style(text: palette.label)
         mdStyle.files = card.files
         let bottom = appendMarkdownBlocks(
@@ -132,7 +133,7 @@ extension ChatRowLayoutEngine.Builder {
             endY += cutH
         }
         if opens {
-            endY += 10
+            endY += 14
             let openTitle = L10n.t("chat.result.openSession")
             let openW = Self.measureWidth(openTitle, font: palette.typography.secondaryMedium)
             let linkH = max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
@@ -212,7 +213,7 @@ extension ChatRowLayoutEngine.Builder {
             // It ends where `card.reply` begins, whose first line may hold a link.
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 8),
+                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 4),
                     .openConversation(card.conversationId)))
         }
         y += headH + 8

@@ -20,7 +20,7 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     /// Inline code & code blocks (15pt monospaced, optically matched to 17pt prose, scaled with `.subheadline`).
     let mono: UIFont
     let codeBlock: UIFont
-    /// Details under a notice, cards of results (`.footnote`, 13pt).
+    /// Details under a notice, the heading over what was answered (`.footnote`, 13pt).
     let footnote: UIFont
     let footnoteMedium: UIFont
     let footnoteSemibold: UIFont
