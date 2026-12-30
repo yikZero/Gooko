@@ -60,7 +60,7 @@ struct DevicesSettingsView: View {
                 Button {
                     showPair = true
                 } label: {
-                    Label(L10n.t("devices.pairNew"), icon: .qrCode)
+                    SettingsRowLabel(title: L10n.t("devices.pairNew"), icon: .qrCode)
                 }
                 .disabled(appState.connectionStatus != .connected)
             }
@@ -139,7 +139,7 @@ private struct PairedDeviceRow: View {
                         .truncationMode(.middle)
                     if isSelf {
                         Text(L10n.t("settings.thisDevice"))
-                            .font(GookoFont.secondary)
+                            .font(GookoFont.body)
                             .foregroundStyle(.secondary)
                             .fixedSize()
                     }
@@ -261,6 +261,7 @@ private struct PairNewDeviceSheet: View {
                 }
                 .padding(.horizontal, PageMetrics.sheetMargin)
                 .padding(.top, 12)
+                .frame(maxWidth: .infinity)
                 .sheetGround()
             }
             .navigationTitle(L10n.t("devices.pairNew"))
@@ -290,7 +291,7 @@ private struct PairNewDeviceSheet: View {
             }
             .padding(.top, 10)
         }
-        .font(GookoFont.metaDigits)
+        .font(GookoFont.secondaryDigits)
         .foregroundStyle(.secondary)
         .tint(.secondary)
     }

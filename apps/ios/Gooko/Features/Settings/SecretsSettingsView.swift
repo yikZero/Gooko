@@ -70,7 +70,7 @@ public struct SecretsSettingsView: View {
                 LoadingRow()
             } else if snapshot.temporary.isEmpty {
                 Text(L10n.t("secrets.tempEmpty"))
-                    .font(GookoFont.secondary)
+                    .font(GookoFont.body)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.temporary) { item in
@@ -78,7 +78,7 @@ public struct SecretsSettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(item.name)
-                                    .font(GookoFont.secondaryMonoMedium)
+                                    .font(GookoFont.bodyMonoMedium)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 TagLabel(text: temporaryScopeLabel(item))
@@ -105,7 +105,7 @@ public struct SecretsSettingsView: View {
                     Button(L10n.t("common.clearAll")) {
                         confirmClearTemporary = true
                     }
-                    .font(GookoFont.metaMedium)
+                    .font(GookoFont.secondaryMedium)
                     .foregroundStyle(Color(uiColor: Palette.danger))
                     .textCase(nil)
                     .disabled(busy)
@@ -130,7 +130,7 @@ public struct SecretsSettingsView: View {
                 LoadingRow()
             } else if snapshot.permanent.isEmpty {
                 Text(L10n.t("secrets.savedEmpty"))
-                    .font(GookoFont.secondary)
+                    .font(GookoFont.body)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.permanent) { item in
@@ -241,7 +241,7 @@ private struct PermanentSecretRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
-                    .font(GookoFont.secondaryMonoMedium)
+                    .font(GookoFont.bodyMonoMedium)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let label = item.label, !label.isEmpty {
@@ -251,7 +251,7 @@ private struct PermanentSecretRow: View {
                         .lineLimit(1)
                 }
                 Text(meta)
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)

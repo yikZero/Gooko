@@ -97,13 +97,13 @@ public struct DecisionSheetView: View {
                             ForEach(Array(currentQuestion.facts.enumerated()), id: \.offset) { _, fact in
                                 GridRow {
                                     Text(fact.label)
-                                        .font(GookoFont.meta)
+                                        .font(GookoFont.secondary)
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: 110, alignment: .leading)
                                         .gridColumnAlignment(.leading)
                                     Text(fact.value)
-                                        .font(GookoFont.meta)
+                                        .font(GookoFont.secondary)
                                         .foregroundStyle(.primary)
                                         .multilineTextAlignment(.leading)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -244,7 +244,7 @@ public struct DecisionSheetView: View {
             selectionTick += 1
         } label: {
             Label(title, icon: isChosen ? chosen : icon)
-                .font(GookoFont.secondaryMedium)
+                .font(GookoFont.bodyMedium)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
@@ -282,14 +282,14 @@ public struct DecisionSheetView: View {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                                         Text(option.title)
-                                            .font(GookoFont.secondaryMedium)
+                                            .font(GookoFont.bodyMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: true, vertical: false)
                                         TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
                                     }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(option.title)
-                                            .font(GookoFont.secondaryMedium)
+                                            .font(GookoFont.bodyMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: false, vertical: true)
                                         TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
@@ -298,13 +298,13 @@ public struct DecisionSheetView: View {
                             } else {
                                 Text(option.title)
                                     // One weight either way: the mark and the fill say it's chosen, and the text doesn't shift.
-                                    .font(GookoFont.secondaryMedium)
+                                    .font(GookoFont.bodyMedium)
                                     .foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             if let summary = option.summary {
                                 Text(summary)
-                                    .font(GookoFont.meta)
+                                    .font(GookoFont.secondary)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

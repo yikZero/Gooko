@@ -267,7 +267,7 @@ public struct SessionDetailSheet: View {
                 infoRow(title) {
                     HStack(spacing: 8) {
                         Text(L10n.plural("changes.files", count: diff.files.count))
-                            .font(GookoFont.secondaryDigits)
+                            .font(GookoFont.bodyDigits)
                             .foregroundStyle(.secondary)
                         DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved)
                     }
@@ -426,7 +426,7 @@ private struct SessionBranchView: View {
                 .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
             Text(name)
-                .font(GookoFont.secondaryMono)
+                .font(GookoFont.bodyMono)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
         }

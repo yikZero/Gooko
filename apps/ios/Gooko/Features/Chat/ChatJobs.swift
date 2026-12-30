@@ -18,7 +18,7 @@ struct ChatJobsPill: View {
                 HStack(spacing: 7) {
                     if running > 0 { RunningSpinner() }
                     Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
-                        .font(GookoFont.metaMedium)
+                        .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
                 }
@@ -194,7 +194,7 @@ private struct ChatJobDetail: View {
                 if let tail = job.tail {
                     ChatStepCode(code: tail, font: GookoFont.metaMono).sheetBlockRow()
                 } else {
-                    Text(L10n.t("jobs.noOutput")).font(GookoFont.secondary).foregroundStyle(.secondary)
+                    Text(L10n.t("jobs.noOutput")).font(GookoFont.body).foregroundStyle(.secondary)
                 }
             } header: {
                 gookoSectionHeader(L10n.t("jobs.output"))

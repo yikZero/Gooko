@@ -26,6 +26,8 @@ public enum GookoFont {
     public static let bodyMedium = Font.body.weight(.medium)
     public static let bodySemibold = Font.body.weight(.semibold)
     public static let bodyDigits = Font.body.monospacedDigit()
+    public static let bodyMono = Font.body.monospaced()
+    public static let bodyMonoMedium = Font.body.monospaced().weight(.medium)
 
     // A list of tasks or projects (16pt — `.callout`)
     public static let row = Font.callout
@@ -35,14 +37,12 @@ public enum GookoFont {
     public static let secondaryMedium = Font.subheadline.weight(.medium)
     public static let secondarySemibold = Font.subheadline.weight(.semibold)
     public static let secondaryMono = Font.subheadline.monospaced()
-    public static let secondaryMonoMedium = Font.subheadline.monospaced().weight(.medium)
     public static let secondaryDigits = Font.subheadline.monospacedDigit()
 
     // 4. Meta (13pt — `.footnote`)
     public static let meta = Font.footnote
     public static let metaMedium = Font.footnote.weight(.medium)
     public static let metaMono = Font.footnote.monospaced()
-    public static let metaMonoSemibold = Font.footnote.monospaced().weight(.semibold)
     public static let metaDigits = Font.footnote.monospacedDigit()
     public static let metaDigitsMedium = Font.footnote.monospacedDigit().weight(.medium)
 

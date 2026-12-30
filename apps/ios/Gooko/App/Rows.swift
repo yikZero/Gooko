@@ -40,7 +40,7 @@ struct RowText: View {
                 .foregroundStyle(.primary)
             if let hint {
                 Text(hint)
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -125,12 +125,30 @@ struct ValueRow: View {
     var body: some View {
         LabeledContent {
             Text(value)
-                .font(GookoFont.secondaryDigits)
+                .font(GookoFont.bodyDigits)
                 .foregroundStyle(color ?? .secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         } label: {
             RowText(title: title)
+        }
+    }
+}
+
+/// An address of the computer, over the kind of way it is.
+struct AddressText: View {
+    let url: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(url)
+                .font(GookoFont.bodyMono)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(PairingLinkParser.routeKind(for: url).displayName)
+                .font(GookoFont.secondary)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -10,7 +10,7 @@ struct DiffCounts: View {
             if added > 0 { Text("+\(added)").foregroundStyle(Color(uiColor: Palette.ok)) }
             if removed > 0 { Text("−\(removed)").foregroundStyle(Color(uiColor: Palette.danger)) }
         }
-        .font(GookoFont.metaDigits)
+        .font(GookoFont.bodyDigits)
         .fixedSize()
     }
 }
@@ -31,9 +31,9 @@ struct SessionChangesView: View {
             } label: {
                 HStack(spacing: 10) {
                     Text(file.mark)
-                        .font(GookoFont.metaMonoSemibold)
+                        .font(GookoFont.bodyMonoMedium)
                         .foregroundStyle(markColor(file.mark))
-                        .frame(width: 14)
+                        .frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(file.name)
                             .font(GookoFont.body)
@@ -41,7 +41,7 @@ struct SessionChangesView: View {
                             .truncationMode(.middle)
                         if !file.folder.isEmpty {
                             Text(file.folder)
-                                .font(GookoFont.meta)
+                                .font(GookoFont.secondary)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.head)
@@ -49,7 +49,7 @@ struct SessionChangesView: View {
                     }
                     Spacer(minLength: 6)
                     if file.binary == true {
-                        Text("BIN").font(GookoFont.metaMono).foregroundStyle(.secondary)
+                        Text("BIN").font(GookoFont.body).foregroundStyle(.secondary)
                     } else {
                         DiffCounts(added: file.added, removed: file.removed)
                     }

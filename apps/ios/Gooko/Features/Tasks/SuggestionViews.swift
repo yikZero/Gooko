@@ -102,8 +102,10 @@ struct SuggestionDetailSheet: View {
     let onOpen: (HomeRoute) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var busy = false
+    /// What is under way: its button turns.
+    @State private var sending: RpcMethod?
     @State private var errorText: String?
+    private var busy: Bool { sending != nil }
 
     var body: some View {
         let suggestion = appState.suggestions.first { $0.id == opened.id } ?? opened
@@ -151,14 +153,15 @@ struct SuggestionDetailSheet: View {
                             Button {
                                 send(.suggestionsDismiss, ["id": .string(opened.id)])
                             } label: {
-                                SheetButtonLabel(title: L10n.t("tasks.remove"))
+                                SheetButtonLabel(title: L10n.t("tasks.remove"), busy: sending == .suggestionsDismiss)
                             }
                             .buttonStyle(.glass)
                         } else {
                             Menu {
                                 SuggestionAnswers(suggestion: suggestion) { send(.suggestionsDismiss, $0) }
                             } label: {
-                                SheetButtonLabel(title: L10n.t("tasks.suggestion.dismiss"))
+                                SheetButtonLabel(
+                                    title: L10n.t("tasks.suggestion.dismiss"), busy: sending == .suggestionsDismiss)
                             }
                             .buttonStyle(.glass)
                         }
@@ -179,10 +182,10 @@ struct SuggestionDetailSheet: View {
             .sheetClose(busy: busy) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    ConfirmButton(title: L10n.t("tasks.startAction"), busy: busy) {
+                    ConfirmButton(title: L10n.t("tasks.startAction"), busy: sending == .suggestionsAccept) {
                         send(.suggestionsAccept, ["id": .string(opened.id)])
                     }
-                    .disabled(!isConnected)
+                    .disabled(!isConnected || busy)
                 }
             }
         }
@@ -204,10 +207,10 @@ struct SuggestionDetailSheet: View {
     }
 
     private func send(_ method: RpcMethod, _ params: [String: JSONValue]) {
-        busy = true
+        sending = method
         errorText = nil
         Task {
-            defer { busy = false }
+            defer { sending = nil }
             do {
                 let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 dismiss()

@@ -139,13 +139,13 @@ extension ChatRowLayoutEngine.Builder {
         if opens {
             endY += 10
             let openTitle = L10n.t("chat.result.openSession")
-            let openW = Self.measureWidth(openTitle, font: palette.typography.footnoteMedium)
-            let linkH = max(24, ceil(palette.typography.footnoteMedium.lineHeight) + 4)
+            let openW = Self.measureWidth(openTitle, font: palette.typography.secondaryMedium)
+            let linkH = max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
             let labelW = min(bodyWidth - 16, openW)
             nodes.append(
                 labelNode(
                     CGRect(x: bodyX, y: endY, width: labelW, height: linkH),
-                    openTitle, .footnoteMediumSecondary))
+                    openTitle, .secondaryMediumSecondary))
             nodes.append(
                 .symbol(
                     CGRect(x: bodyX + labelW + 4, y: endY + (linkH - 11) / 2, width: 11, height: 11),

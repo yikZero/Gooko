@@ -50,7 +50,7 @@ private struct ChatStepRow: View {
             Spacer(minLength: 0)
             if let status = tool.status {
                 Text(status)
-                    .font(GookoFont.secondaryDigits)
+                    .font(GookoFont.bodyDigits)
                     .foregroundStyle(.secondary)
                     .layoutPriority(1)
             }

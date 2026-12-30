@@ -37,7 +37,7 @@ struct ChatSecretRequestCard: View {
 
                 if let reason = request.reason, !reason.isEmpty {
                     Text(reason)
-                        .font(GookoFont.meta)
+                        .font(GookoFont.secondary)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -68,7 +68,7 @@ struct ChatSecretRequestCard: View {
     private var headerRow: some View {
         HStack(spacing: 8) {
             Text(request.label.flatMap { $0.isEmpty ? nil : $0 } ?? request.name)
-                .font(GookoFont.secondarySemibold)
+                .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
@@ -115,7 +115,7 @@ struct ChatSecretRequestCard: View {
                     .font(GookoFont.bodyMedium)
                     .foregroundStyle(on.wrappedValue ? .primary : .secondary)
                 Text(label)
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -133,11 +133,11 @@ struct ChatSecretRequestCard: View {
     private var savedSlot: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(L10n.t("secrets.card.saved"))
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
                 .fixedSize()
             Text(request.name)
-                .font(GookoFont.metaMono)
+                .font(GookoFont.secondaryMono)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +171,7 @@ struct ChatSecretRequestCard: View {
             overwriteMode = overwrites
         } label: {
             Text(title)
-                .font(GookoFont.metaMedium)
+                .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.secondary)
                 .fixedSize()
                 .padding(.vertical, 14)

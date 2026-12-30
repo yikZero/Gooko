@@ -169,7 +169,7 @@ public struct ChatComposerBar: View {
                         .font(GookoFont.badgeSemibold)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.editingQueue"))
-                        .font(GookoFont.metaMedium)
+                        .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.primary)
                     Text(L10n.t("composer.clearToDelete"))
                         .font(GookoFont.badge)
@@ -179,7 +179,7 @@ public struct ChatComposerBar: View {
                     Button(L10n.t("common.cancel")) {
                         onCancelQueueEdit()
                     }
-                    .font(GookoFont.metaMedium)
+                    .font(GookoFont.secondaryMedium)
                     .foregroundStyle(.secondary)
                     // Being stored, it cannot be taken back.
                     .disabled(isSending)
@@ -346,7 +346,7 @@ public struct ChatComposerBar: View {
             Image(icon: .arrowUp)
                 .font(GookoFont.badgeSemibold)
             Text(L10n.t("composer.queueButton"))
-                .font(GookoFont.metaMedium)
+                .font(GookoFont.secondaryMedium)
         }
         .foregroundStyle(Color(uiColor: tone.onSend))
         .padding(.horizontal, 12)

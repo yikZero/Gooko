@@ -113,7 +113,7 @@ public struct PairingView: View {
                     showCodeSheet = true
                 } label: {
                     Text(L10n.t("pairing.useCode"))
-                        .font(GookoFont.secondaryMedium)
+                        .font(GookoFont.bodyMedium)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -198,7 +198,7 @@ private struct PairingConfirmSheet: View {
                 }
                 Section {
                     Text(TLSFingerprint.shortDisplay(link.fp))
-                        .font(GookoFont.secondaryMono)
+                        .font(GookoFont.bodyMono)
                         .textSelection(.enabled)
                 } header: {
                     gookoSectionHeader(L10n.t("pairing.fingerprintSection"))
@@ -210,17 +210,8 @@ private struct PairingConfirmSheet: View {
                 Section {
                     DisclosureGroup(isExpanded: $showAddresses) {
                         ForEach(link.urls, id: \.self) { url in
-                            HStack {
-                                Text(url)
-                                    .font(GookoFont.metaMono)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer()
-                                Text(PairingLinkParser.routeKind(for: url).displayName)
-                                    .font(GookoFont.meta)
-                                    .foregroundStyle(.secondary)
-                            }
+                            AddressText(url: url)
+                                .accessibilityElement(children: .combine)
                         }
                     } label: {
                         ValueRow(title: L10n.t("pairing.urlsSection"), value: "\(link.urls.count)")

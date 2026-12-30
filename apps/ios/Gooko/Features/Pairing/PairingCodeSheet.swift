@@ -256,12 +256,13 @@ struct PairingCodeSheet: View {
                     }
                     GridRow {
                         Text(verbatim: "Linux")
-                        Text(verbatim: "gooko-server pair").font(GookoFont.metaMono).foregroundStyle(Color.primary)
+                        Text(verbatim: "gooko-server pair").font(GookoFont.secondaryMono).foregroundStyle(Color.primary)
                     }
                 }
+                .font(GookoFont.secondary)
             }
         }
-        .font(GookoFont.meta)
+        .font(GookoFont.body)
         .foregroundStyle(.secondary)
         .tint(.secondary)
     }
@@ -276,12 +277,12 @@ struct PairingCodeSheet: View {
     private func quietButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(GookoFont.metaMedium)
+                .font(GookoFont.secondaryMedium)
                 .foregroundStyle(Color.primary)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.pressable)
+        .buttonStyle(.pressableFading)
         .padding(.vertical, -8)
     }
 

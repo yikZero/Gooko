@@ -65,12 +65,12 @@ struct ChatSecretInjectSheet: View {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name)
-                                        .font(GookoFont.secondaryMonoMedium)
+                                        .font(GookoFont.bodyMonoMedium)
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
                                     if let itemLabel = item.label, !itemLabel.isEmpty {
                                         Text(itemLabel)
-                                            .font(GookoFont.meta)
+                                            .font(GookoFont.secondary)
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     }
@@ -78,7 +78,7 @@ struct ChatSecretInjectSheet: View {
                                 Spacer(minLength: 8)
                                 if alreadyAuthorized {
                                     Label(L10n.t("secrets.inject.authorized"), icon: .checkCircle2Fill)
-                                        .font(GookoFont.metaMedium)
+                                        .font(GookoFont.secondaryMedium)
                                         .foregroundStyle(.secondary)
                                 } else {
                                     PillButton(
@@ -106,7 +106,7 @@ struct ChatSecretInjectSheet: View {
 
                 Section {
                     TextField(L10n.t("secrets.inject.namePlaceholder"), text: $name)
-                        .font(GookoFont.secondaryMono)
+                        .font(GookoFont.bodyMono)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(lockName || busy)

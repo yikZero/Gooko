@@ -29,11 +29,16 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 
 | Size | Style | For |
 |---|---|---|
-| 17 | `body` | messages, bubbles, prose, a row of one line, a field, what a task or a project is called |
-| 15 | `subheadline` | the line under a name, the steps of a turn and what is said between them, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint, the heading of a section; what a command printed, in monospace |
+| 17 | `body` | messages, bubbles, prose, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
+| 15 | `subheadline` | the line under a name, a small button and the words beside it, the steps of a turn and what is said between them, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
+
+**One line has one size.** A row's name and its value differ by color, not size; so do a line and the button at its end.
+What is tapped is 15 or more: iOS itself has 17 in a medium or large button and 15 in a small one, 17 for both ends of a row
+and 15 for the line under a name (`UIButton.Configuration`, `UIListContentConfiguration`). A page of rows has two sizes, 17
+and 13 for headings and hints, and 15 where a row has a second line.
 
 17 is the default of iOS, and the sizes are HIG's (Typography). `largeTitle` and `title2` elsewhere are for pairing
 only. Nothing is smaller than 12.
@@ -128,7 +133,7 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 ## 9. Not there yet
 
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
-- Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28.
+- Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28. "Copy" on code is 12.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
 - The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
 - Chat: the icons of a question, a quote, a folder, a link to a conversation and an assistant's name stay as small when the

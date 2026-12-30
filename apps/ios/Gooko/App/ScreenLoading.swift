@@ -58,7 +58,7 @@ struct LoadRetryRow: View {
                 Text(L10n.t("common.loadFailed")).foregroundStyle(.secondary)
                 Text(L10n.t("common.retry"))
             }
-            .font(GookoFont.secondary)
+            .font(GookoFont.body)
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -72,7 +72,7 @@ struct LoadingRow: View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text(L10n.t("common.loading"))
-                .font(GookoFont.secondary)
+                .font(GookoFont.body)
                 .foregroundStyle(.secondary)
         }
         .frame(minHeight: 24)
