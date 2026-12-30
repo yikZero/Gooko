@@ -319,7 +319,8 @@ public struct ChatView: View {
                                     .font(GookoFont.secondaryMedium)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: 34)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 34)
                         }
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
@@ -411,8 +412,10 @@ public struct ChatView: View {
                         appState: appState, conversationId: conversationId,
                         running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
                     if !viewModel.unsent.isEmpty {
-                        unsentBanner
-                            .padding(.horizontal, PageMetrics.margin)
+                        ChatUnsentBanner(
+                            messages: viewModel.unsent, onRestore: isReadOnly ? nil : { takeBack(viewModel.unsent) }
+                        ) { appState.dismissUnsent(viewModel.unsent.map(\.id), conversation: conversationId) }
+                        .padding(.horizontal, PageMetrics.margin)
                     }
                     if let failure = stopError ?? sendError {
                         ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
@@ -448,7 +451,8 @@ public struct ChatView: View {
                                     .foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: 36)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 36)
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -804,34 +808,6 @@ public struct ChatView: View {
     private func loadOlderHistoryIfNeeded() {
         guard viewModel.hasMoreHistory, !viewModel.loadingHistory else { return }
         appState.loadOlderHistory(for: conversationId)
-    }
-
-    private var unsentBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label(L10n.t("chat.undeliveredSteer"), icon: .exclamationCircle)
-                    .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(AlertTone.waiting.ink)
-                Spacer()
-                if !isReadOnly {
-                    Button(L10n.t("chat.unsentRestore")) { takeBack(viewModel.unsent) }
-                        .font(GookoFont.secondaryMedium)
-                }
-                Button(L10n.t("common.dismiss")) {
-                    appState.dismissUnsent(viewModel.unsent.map(\.id), conversation: conversationId)
-                }
-                .font(GookoFont.secondaryMedium)
-            }
-            ForEach(viewModel.unsent) { message in
-                Text(message.text.isEmpty ? (message.files ?? []).map(\.name).joined(separator: ", ") : message.text)
-                    .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            }
-        }
-        .padding(12)
-        .background(
-            AlertTone.waiting.color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     // MARK: - Actions

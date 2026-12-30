@@ -207,6 +207,7 @@ struct SuggestionDetailSheet: View {
     }
 
     private func send(_ method: RpcMethod, _ params: [String: JSONValue]) {
+        guard !busy else { return }
         sending = method
         errorText = nil
         Task {

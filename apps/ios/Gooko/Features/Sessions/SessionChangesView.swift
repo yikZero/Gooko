@@ -33,7 +33,7 @@ struct SessionChangesView: View {
                     Text(file.mark)
                         .font(GookoFont.bodyMonoMedium)
                         .foregroundStyle(markColor(file.mark))
-                        .frame(width: 16)
+                        .frame(minWidth: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(file.name)
                             .font(GookoFont.body)

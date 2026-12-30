@@ -138,11 +138,13 @@ private struct ChatJobsSheet: View {
 
 private struct ChatJobStatus: View {
     let job: BackgroundJob
+    /// That of the words on its line.
+    var font = GookoFont.bodyDigits
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: job.isRunning ? 1 : 3600)) { context in
             Text(job.status(now: context.date))
-                .font(GookoFont.metaDigits)
+                .font(font)
                 .foregroundStyle(job.failed ? .primary : .secondary)
         }
     }
@@ -187,7 +189,7 @@ private struct ChatJobDetail: View {
                 HStack {
                     gookoSectionHeader(L10n.t("jobs.command"))
                     Spacer()
-                    ChatJobStatus(job: job).textCase(nil)
+                    ChatJobStatus(job: job, font: GookoFont.metaDigits).textCase(nil)
                 }
             }
             Section {

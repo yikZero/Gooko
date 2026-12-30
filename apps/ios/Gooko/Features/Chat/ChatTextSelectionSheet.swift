@@ -30,8 +30,7 @@ struct ChatTextSelectionSheet: View {
                         dismiss()
                     }
             )
-            // Under the bar and down to the edge, on its own ground.
-            .ignoresSafeArea(.container)
+            .sheetGround()
             .navigationTitle(L10n.t("chat.selectText"))
             .navigationBarTitleDisplayMode(.inline)
             .sheetClose { dismiss() }

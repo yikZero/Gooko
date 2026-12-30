@@ -161,6 +161,15 @@ public struct ChatComposerBar: View {
         .onChange(of: isEditingQueue) { dictation.cancel() }
     }
 
+    @ViewBuilder private var editingWords: some View {
+        Text(L10n.t("composer.editingQueue"))
+            .font(GookoFont.secondaryMedium)
+            .foregroundStyle(.primary)
+        Text(L10n.t("composer.clearToDelete"))
+            .font(GookoFont.secondary)
+            .foregroundStyle(.secondary)
+    }
+
     private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
             if isEditingQueue {
@@ -168,13 +177,11 @@ public struct ChatComposerBar: View {
                     Image(icon: .pencil)
                         .font(GookoFont.badgeSemibold)
                         .foregroundStyle(.primary)
-                    Text(L10n.t("composer.editingQueue"))
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.primary)
-                    Text(L10n.t("composer.clearToDelete"))
-                        .font(GookoFont.badge)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    // Side by side where both fit whole, else one under the other.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { editingWords.lineLimit(1) }
+                        VStack(alignment: .leading, spacing: 2) { editingWords }
+                    }
                     Spacer(minLength: 4)
                     Button(L10n.t("common.cancel")) {
                         onCancelQueueEdit()
