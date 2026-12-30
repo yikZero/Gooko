@@ -112,7 +112,7 @@ const besidesSent = (text: string, sent: string) => {
 export const withUnsent = (sent: string, since: string) => (besidesSent(since, sent) === undefined ? joinDraft(sent, since) : since);
 
 /** An attachment leaves the composer: its picture is let go of, and an upload still going stops. */
-export function release(item: DraftAttachment): void {
+function release(item: DraftAttachment): void {
   item.cancel?.();
   revokeBlobUrl(item.previewUrl);
 }

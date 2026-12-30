@@ -35,7 +35,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// The `Dock.next` call a quick reply was just sent for: its buttons stay away unless the send fails.
     var quickReplySent: String?
     var onSelectText: (ChatPresentedText) -> Void = { _ in }
-    /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
+    /// Nil while there is nothing to reply with (a read-only conversation).
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void = { _ in }
     /// Says in a word that something was done (copied, saved).

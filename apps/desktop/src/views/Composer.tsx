@@ -444,7 +444,6 @@ export const Composer = memo(function Composer({
     }
   };
 
-  // ArrowUp in an empty composer pops the latest queued message into edit mode.
   const onArrowUp = () => {
     if (text || items.length > 0 || !onEditLastQueued) return false;
     onEditLastQueued();

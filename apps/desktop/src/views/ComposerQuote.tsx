@@ -19,16 +19,16 @@ export function useDraftQuote(draftKey: string | undefined) {
   return { draftQuote: stored === sending ? undefined : stored, setQuote, setSendingQuote };
 }
 
-export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote /** None: it stays, as in a queued message. */; onRemove?: () => void }) {
+export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote; onRemove: () => void }) {
   const t = useT();
   if (!quote) return null;
   return (
-    <div role="note" aria-label={t("composer.quote")} {...stylex.props(styles.bar, !onRemove && styles.fixed)}>
+    <div role="note" aria-label={t("composer.quote")} {...stylex.props(styles.bar)}>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
         <Icon icon={IconTextQuote} />
       </span>
       <span {...stylex.props(styles.text)}>{quote.text}</span>
-      {onRemove && <IconButton icon={IconCrossMedium} label={t("composer.removeQuote")} size="sm" iconSize={12} xstyle={styles.remove} onClick={onRemove} />}
+      <IconButton icon={IconCrossMedium} label={t("composer.removeQuote")} size="sm" iconSize={12} xstyle={styles.remove} onClick={onRemove} />
     </div>
   );
 }
@@ -54,7 +54,6 @@ const styles = stylex.create({
     animationDuration: motion.base,
     animationTimingFunction: layout.ease,
   },
-  fixed: { paddingRight: 10 },
   icon: { display: "grid", flex: "none" },
   text: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   // Its corner follows the bar's, 4 px in.

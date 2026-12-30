@@ -14,7 +14,9 @@ extension ChatView {
             busyItemId: queueEditor.busyItemId,
             onSteerNow: { item in
                 Task {
-                    await orFail { try await $0.steerNow(item, appState: appState, conversationId: conversationId) }
+                    await orFail {
+                        try await queueEditor.steerNow(item, appState: appState, conversationId: conversationId)
+                    }
                 }
                 // It goes on in the conversation.
                 scrollToBottomTick += 1
@@ -22,7 +24,9 @@ extension ChatView {
             onEdit: { item in Task { await rewrite(item) } },
             onDelete: { item in Task { await delete(item) } },
             onClearAll: {
-                Task { await orFail { try await $0.clearAll(appState: appState, conversationId: conversationId) } }
+                Task {
+                    await orFail { try await queueEditor.clearAll(appState: appState, conversationId: conversationId) }
+                }
             },
             onPreviewImages: {
                 ChatImageViewerController.present($0, at: $1, appState: appState)
@@ -42,17 +46,18 @@ extension ChatView {
     @discardableResult
     func delete(_ item: QueuedMessage, giveBack: Bool = false) async -> QueuedMessage? {
         await orFail {
-            try await $0.deleteItem(item, giveBack: giveBack, appState: appState, conversationId: conversationId)
+            try await queueEditor.deleteItem(
+                item, giveBack: giveBack, appState: appState, conversationId: conversationId)
         } ?? nil
     }
 
     /// A change of the queue; why it could not be made is said.
     @discardableResult
-    private func orFail<T>(_ change: @MainActor (ChatQueueEditor) async throws -> T) async -> T? {
+    private func orFail<T>(_ change: @MainActor () async throws -> T) async -> T? {
         do {
-            return try await change(queueEditor)
+            return try await change()
         } catch {
-            fail(error.localizedDescription)
+            if let text = error.textUnlessCancelled { fail(text) }
             return nil
         }
     }

@@ -480,7 +480,7 @@ public struct ChatView: View {
                             canStop: viewModel.canStop,
                             isStopping: viewModel.isStopping,
                             isConnected: appState.connectionStatus == .connected,
-                            isSending: isSending || queueEditor.busyItemId != nil,
+                            isSending: isSending,
                             quote: draftQuote,
                             onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
                             onSend: { Task { await performSend(mode: .prompt) } },
