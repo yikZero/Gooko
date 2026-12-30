@@ -141,11 +141,23 @@ extension ChatRowLayoutEngine.Builder {
         width: CGFloat,
         into target: inout [ChatNode]
     ) -> CGFloat {
-        let textWidth = min(width - 40, Self.measureWidth(name, font: palette.typography.caption))
-        let chip = CGRect(x: origin.x, y: origin.y, width: textWidth + 40, height: 28)
+        // A little room of its own: a finger reaches 6 beyond it, and what stands next to it can be 8 away.
+        let room: CGFloat = 3
+        let chip = CGRect(
+            origin: CGPoint(x: origin.x, y: origin.y + room), size: fileChipSize(name, maxWidth: width))
         appendFileChip(chip, name: name, mark: mark, action: action, into: &target)
-        return chip.maxY
+        return chip.maxY + room
     }
+
+    private func fileChipSize(_ name: String, maxWidth: CGFloat) -> CGSize {
+        let font = palette.typography.secondary
+        let room = 28 + fileMarkSide
+        return CGSize(
+            width: min(maxWidth, ceil(Self.measureWidth(name, font: font)) + room),
+            height: max(32, ceil(font.lineHeight) + 12))
+    }
+
+    private var fileMarkSide: CGFloat { ceil(18 * palette.typography.scale(\.secondary)) }
 
     /// A chip at `chip`: the file's mark (a folder without one), its name, and the whole of it a button.
     private func appendFileChip(
@@ -155,17 +167,20 @@ extension ChatRowLayoutEngine.Builder {
             .fill(
                 chip, color: ChatPalette.assistantBubbleFill, radius: chip.height / 2,
                 stroke: ChatPalette.assistantBubbleStroke))
-        let iconFrame = CGRect(x: chip.minX + 10, y: chip.minY + 6, width: 16, height: 16)
+        let side = fileMarkSide
+        let iconFrame = CGRect(x: chip.minX + 10, y: chip.midY - side / 2, width: side, height: side)
         if let mark {
             target.append(.fileMark(iconFrame, mark))
         } else {
-            target.append(.symbol(iconFrame, name: .folder1, size: 12, weight: .regular, color: .label))
+            target.append(.symbol(iconFrame, name: .folder1, size: side * 0.78, weight: .regular, color: .label))
         }
         target.append(
             labelNode(
-                CGRect(x: chip.minX + 30, y: chip.minY + 5, width: chip.width - 40, height: 18), name,
-                .captionSecondary, truncation: .byTruncatingMiddle))
-        target.append(.tap(chip, action))
+                CGRect(
+                    x: iconFrame.maxX + 5, y: chip.minY, width: chip.maxX - 13 - iconFrame.maxX - 5, height: chip.height
+                ),
+                name, .secondaryGray, truncation: .byTruncatingMiddle))
+        target.append(.tap(chip.reach(), action))
     }
 
     func makeMarkdownImageNode(
@@ -217,17 +232,17 @@ extension ChatRowLayoutEngine.Builder {
         into target: inout [ChatNode]
     ) -> CGFloat {
         var cy = startY
-        let font = palette.typography.caption
         for file in files where !file.isRenderableInlineImage && !file.isVideo {
-            if !first { cy += 6 }
+            let size = fileChipSize(file.name, maxWidth: maxBubble)
+            // Two chips are as far apart as a finger needs.
+            if !first { cy += max(12, 44 - size.height) }
             first = false
-            let textWidth = min(maxBubble - 40, Self.measureWidth(file.name, font: font))
-            let chip = CGRect(x: contentRight - (textWidth + 40), y: cy, width: textWidth + 40, height: 28)
+            let chip = CGRect(origin: CGPoint(x: contentRight - size.width, y: cy), size: size)
             appendFileChip(
                 chip, name: file.name, mark: ChatLinkIcon.forFile(file.name),
                 action: .openFile(HostFile(file)),
                 into: &target)
-            cy += 28
+            cy = chip.maxY
         }
         return cy
     }

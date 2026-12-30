@@ -226,7 +226,7 @@ private struct PairNewDeviceSheet: View {
                             .textSelection(.enabled)
                     }
                     ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .fill(Color.white)
                         if link != nil, let image = qr {
                             Image(uiImage: image)

@@ -66,6 +66,22 @@ public struct SessionDetailSheet: View {
                 }
                 setupSection
                 Section {
+                    if let onSearch {
+                        Button {
+                            onSearch()
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(L10n.t("chat.history.placeholder"))
+                                    .font(GookoFont.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(icon: .magnifyingGlass)
+                                    .font(GookoFont.metaMedium)
+                                    .foregroundStyle(.muted)
+                            }
+                        }
+                    }
                     if action != nil, canMerge {
                         NavigationLink {
                             mergePage(pr)
@@ -89,16 +105,6 @@ public struct SessionDetailSheet: View {
                         }
                     }
                     if pr?.isOpen == true { followToggle }
-                }
-                if let onSearch {
-                    Section {
-                        Button(L10n.t("chat.history.placeholder")) {
-                            onSearch()
-                            dismiss()
-                        }
-                        .font(GookoFont.body)
-                        .foregroundStyle(.primary)
-                    }
                 }
             }
             .refreshable {

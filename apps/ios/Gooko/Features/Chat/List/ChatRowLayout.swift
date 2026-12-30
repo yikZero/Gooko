@@ -324,10 +324,18 @@ struct ChatCodeNode: @unchecked Sendable {
     let code: String
     let text: ChatTextLayout
     let headerHeight: CGFloat
+    let languageFont: UIFont
+    /// The side of the icon that copies it.
+    let markSize: CGFloat
     static let padding: CGFloat = 12
 
-    static func headerHeight(for palette: ChatPalette) -> CGFloat {
-        max(30, ceil(palette.typography.captionMedium.lineHeight) + 14)
+    init(language: String, code: String, text: ChatTextLayout, typography: ChatTypography) {
+        self.language = language
+        self.code = code
+        self.text = text
+        languageFont = typography.footnoteMono
+        headerHeight = max(36, ceil(languageFont.lineHeight) + 16)
+        markSize = 16 * typography.scale(\.footnoteMono)
     }
 }
 
@@ -697,7 +705,8 @@ enum ChatRowLayoutEngine {
                 decisionReceipt(answers, hasContentAbove: !first, alignTrailing: true)
                 first = false
             } else if !text.isEmpty {
-                y += gap(6, &first)
+                // Under a file's chip as far as two chips are apart.
+                y += gap(files.count > visualFiles.count ? 12 : 6, &first)
                 let isFromAssistant = sender != nil
                 let textInk = isFromAssistant ? palette.label : palette.userBubbleText
                 let bubbleFill = isFromAssistant ? ChatPalette.assistantBubbleFill : palette.bubbleTone.fill
@@ -909,7 +918,8 @@ enum ChatRowLayoutEngine {
                         .tap(
                             CGRect(
                                 x: contentLeft, y: y, width: contentRight - contentLeft - buttonWidth - 8,
-                                height: rowHeight), .toggle(errKey)))
+                                height: rowHeight
+                            ).reach(), .toggle(errKey)))
                 }
                 nodes.append(
                     .button(
@@ -994,11 +1004,10 @@ enum ChatRowLayoutEngine {
                             .paragraphStyle: paragraph,
                         ])
                     let text = ChatTextLayout(attributed, maxWidth: .greatestFiniteMagnitude, role: .asWritten)
-                    let headerH = ChatCodeNode.headerHeight(for: palette)
                     let node = ChatCodeNode(
                         language: (language?.isEmpty == false ? language! : "code"), code: code, text: text,
-                        headerHeight: headerH)
-                    let height = headerH + 0.5 + ChatCodeNode.padding * 2 + text.size.height
+                        typography: palette.typography)
+                    let height = node.headerHeight + 0.5 + ChatCodeNode.padding * 2 + text.size.height
                     target.append(.code(CGRect(x: origin.x, y: cy, width: width, height: height), node))
                     cy += height
                 case .table(let rows):

@@ -55,7 +55,7 @@ struct PairingCodeField: View {
     private func tile(_ place: Int) -> some View {
         let digit = Array(digits).indices.contains(place) ? String(Array(digits)[place]) : ""
         let next = focused && !locked && place == digits.count
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         return Text(digit)
             .font(GookoFont.code)
             .foregroundStyle(locked ? Color.muted : .primary)

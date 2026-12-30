@@ -3,7 +3,8 @@ import UIKit
 extension ChatRowLayoutEngine.Builder {
     /// Above a message: the passage it replies to, in one line right-aligned with the bubble; a tap goes back to it.
     mutating func quoteLine(_ quote: MessageQuote) {
-        let iconSide: CGFloat = 12
+        let scale = palette.typography.scale(\.footnote)
+        let iconSide = 12 * scale
         let lead = iconSide + 5
         let height = ceil(palette.typography.footnote.lineHeight)
         let width = contentRight - contentLeft - ChatMetrics.userLeadingInset - lead
@@ -15,11 +16,12 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(
             .symbol(
                 CGRect(x: left - lead, y: y + (height - iconSide) / 2, width: iconSide, height: iconSide),
-                name: .textQuote, size: 10, weight: .medium, color: Palette.muted))
+                name: .textQuote, size: 10 * scale, weight: .medium, color: Palette.muted))
         nodes.append(.text(CGRect(x: left, y: frame.minY, width: frame.width, height: frame.height), layout))
         if let seq = quote.seq {
             let line = CGRect(x: left - lead, y: y, width: lead + frame.width, height: height)
-            nodes.append(.tap(line.insetBy(dx: -8, dy: -8), .openQuote(seq: seq)))
+            // The bubble begins 6 below it.
+            nodes.append(.tap(line.insetBy(dx: -8, dy: 0).reach(below: 6), .openQuote(seq: seq)))
         }
         y += height
     }

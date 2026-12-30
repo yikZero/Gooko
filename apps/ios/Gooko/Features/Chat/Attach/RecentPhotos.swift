@@ -37,8 +37,6 @@ enum RecentPhotos {
 }
 
 struct RecentThumbnail: View {
-    static let cornerRadius: CGFloat = 10
-
     let asset: PHAsset?
     let manager: PHCachingImageManager?
     let size: CGFloat
@@ -64,7 +62,7 @@ struct RecentThumbnail: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         Color(.tertiarySystemFill)
             .overlay {
                 if let image {
