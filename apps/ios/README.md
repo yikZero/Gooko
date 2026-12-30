@@ -100,9 +100,17 @@ is not available yet. You need:
 
 ## TestFlight
 
-- Local archive & upload: `scripts/ios-testflight.sh`
-- Guarded GitHub Actions upload (checks clean `apps/ios`, sync with `origin/main`, runs `pnpm verify:ios`, and
-  auto-increments the build number): `pnpm ios:release` (`--dry-run` to preview).
+- On GitHub Actions, as a rule: `pnpm ios:release` (`--dry-run` to preview). It checks that `apps/ios` is clean and in
+  sync with `origin/main`, runs `pnpm verify:ios` and takes the next build number.
+- From a Mac, when Actions gets none: `scripts/ios-testflight.sh`. It needs Xcode signed in to the team's account
+  (Settings → Accounts) and `DEVELOPMENT_TEAM` in `Local.xcconfig`; an App Store Connect API key only where Xcode is not
+  signed in.
+  1. Cancel the run that waits for a Mac: Apple takes a build number once, and two uploads would race for it.
+  2. From a clean checkout of the released commit, with the number of that run:
+     `GOOKO_TESTFLIGHT_BUILD_NUMBER=<build> scripts/ios-testflight.sh`
+
+The next number is one above every number a run was started with, a cancelled one too. An upload from a Mac with a number
+no run had is not known there: pass the next one with `--build`.
 
 ## Pair with a host
 
