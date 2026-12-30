@@ -99,14 +99,14 @@ struct ChatListTests {
         ]
         let rows = ChatRow.rows(items: items, draft: [], isGenerating: true)
         #expect(rows.map(\.id) == ["u1", "a1", "u2", "live-thinking"])
-        #expect(rows.map(\.gapAbove) == [0, 18, 28, 18])
+        #expect(rows.map(\.gapAbove) == [0, ChatRow.replyGap, ChatRow.turnGap, ChatRow.replyGap])
         let streaming = ChatRow.rows(
             items: items, draft: [.text(id: "draft-text-0", markdown: "par")], isGenerating: true)
         #expect(streaming.last?.id == "live-draft")
         #expect(streaming.last?.copyableText == "par")
 
         // The draft's steps continue the stored turn's timeline (one block, as on Desktop); text after them is the draft's
-        // row, with tight intra-turn spacing instead of inter-turn 18pt.
+        // row, with tight intra-turn spacing instead of the room between turns.
         let trailingProcessTurn: [DisplayItem] = [
             .user(id: "u1", text: "check", files: [], answers: []),
             .assistant(

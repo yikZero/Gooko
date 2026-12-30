@@ -162,6 +162,43 @@ struct ChatTextLayoutTests {
         #expect(s.contains("2.\tsecond"))
     }
 
+    @Test(
+        "At every text size a list's numbers stay clear of its words, and all its words start on one edge",
+        arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    @MainActor func listEdges(size: UIContentSizeCategory) throws {
+        let traits = UITraitCollection {
+            $0.userInterfaceStyle = .light
+            $0.preferredContentSizeCategory = size
+        }
+        let palette = ChatPalette.resolve(traits)
+        let font = palette.typography.body
+        let style = ChatMarkdown.Style(
+            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link,
+            palette: palette, baseFont: font)
+        for list in [
+            "2. two\n3. three\n\n   more", "9. nine\n10. ten\n\n    more", "99. a\n100. b\n\n     more",
+            "- a\n- b\n\n  more",
+        ] {
+            let text = try #require(text(ChatMarkdown.blocks(list, style: style).first))
+            var edges = Set<CGFloat>()
+            for line in text.string.components(separatedBy: "\n") {
+                let start = (text.string as NSString).range(of: line).location
+                let paragraph = try #require(
+                    text.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle)
+                edges.insert(paragraph.headIndent)
+                let parts = line.components(separatedBy: "\t")
+                guard parts.count == 2 else {
+                    #expect(paragraph.firstLineHeadIndent == paragraph.headIndent, "\(line)")
+                    continue
+                }
+                let marker = NSAttributedString(string: parts[0], attributes: [.font: font]).size().width
+                #expect(
+                    paragraph.firstLineHeadIndent + marker + font.pointSize * 0.25 <= paragraph.headIndent, "\(line)")
+            }
+            #expect(edges.count == 1, "\(list)")
+        }
+    }
+
     @Test("A numbered list that starts past 1 right under a line of text is still a list, with its own numbers")
     func numberedListAfterText() {
         let md = """

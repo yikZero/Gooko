@@ -60,7 +60,7 @@ extension ChatRow {
                 }
             return intraTurnSegmentGap(previousWasProcess: previousWasProcess, nextIsProcess: nextIsProcess)
         case .user:
-            return 18
+            return replyGap
         case .notice, .compaction, .trigger:
             return 6
         case .runResultCards(_, let cards, _, _):
@@ -69,6 +69,11 @@ extension ChatRow {
             return 20
         }
     }
+
+    /// Between a turn and the message that opens the next.
+    static let turnGap: CGFloat = 32
+    /// From a person's message to its reply, less than between turns: the two belong together.
+    static let replyGap: CGFloat = 24
 
     /// Vertical gap between consecutive segments inside a single assistant turn. Prose after a process header gets the
     /// room the desktop gives it (8 pt plus its line's half-leading there; iOS text starts at its first glyph).
@@ -98,22 +103,22 @@ extension ChatRow {
             }
         }()
         if case .routineResult = previous {
-            if case .user = current { return 28 }
+            if case .user = current { return turnGap }
             return 20
         }
         if case .routineResult = current { return 20 }
         if prevIsLine && currIsLine { return 4 }
         if prevIsLine {
-            if case .user = current { return 28 }
+            if case .user = current { return turnGap }
             return 6
         }
         // A reply ends here, whatever follows: one that a background job set off ran into it, a paragraph's room away.
-        if case .assistant = previous { return 28 }
+        if case .assistant = previous { return turnGap }
         if currIsLine { return 20 }
         switch (previous, current) {
-        case (.runResultCards, .user): return 28
+        case (.runResultCards, .user): return turnGap
         case (.runResultCards, _), (_, .runResultCards): return 20
-        case (.user, .assistant): return 18
+        case (.user, .assistant): return replyGap
         case (.user, .user): return 10
         default: return 10
         }

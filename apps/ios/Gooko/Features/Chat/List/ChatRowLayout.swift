@@ -342,7 +342,7 @@ final class ChatTableNode: ChatDrawable, @unchecked Sendable {
     let palette: ChatPalette
     let size: CGSize
     let overflow: CGFloat = 0
-    static let cellPadding = CGSize(width: 10, height: 8)
+    static let cellPadding = CGSize(width: 12, height: 8)
 
     init(cells: [[ChatTextLayout]], columnWidths: [CGFloat], rowHeights: [CGFloat], palette: ChatPalette) {
         self.cells = cells

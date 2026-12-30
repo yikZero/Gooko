@@ -6,10 +6,11 @@ enum ChatMetrics {
     static let sideInset = PageMetrics.margin
     static let headingLineSpacing: CGFloat = 3
     static let quoteIndent: CGFloat = 14
-    static let listIndent: CGFloat = 20
+    /// Where the marker of a list begins, from the words around the list.
+    static let listMarkerInset: CGFloat = 4
     static let bubbleRadius = Radius.large
     static let userLeadingInset: CGFloat = 56
-    static let userBubblePadding = UIEdgeInsets(top: 10, left: 15, bottom: 10, right: 15)
+    static let userBubblePadding = UIEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
     static let collapsedUserLines = 10
     static let pillMaxCharacters = 32
 
@@ -30,6 +31,14 @@ enum ChatMetrics {
 
     static func paragraphSpacing(for font: UIFont) -> CGFloat { (font.pointSize * 0.5).rounded() }
     static func listItemSpacing(for font: UIFont) -> CGFloat { (font.pointSize * 0.4).rounded() }
+    /// From a list's edge to its words: 1.4× the type size, as on the desktop, and more for a list whose numbers are wider.
+    /// `digits`: of its largest number, 0 for bullets.
+    static func listIndent(for font: UIFont, digits: Int = 0) -> CGFloat {
+        let usual = (font.pointSize * 1.4).rounded()
+        guard digits > 1 else { return usual }
+        let marker = NSAttributedString(string: String(repeating: "8", count: digits) + ".", attributes: [.font: font])
+        return max(usual, (listMarkerInset + marker.size().width + font.pointSize * 0.3).rounded(.up))
+    }
     static func headingSpacing(for font: UIFont) -> CGFloat { (font.pointSize * 1.25).rounded() }
 
     /// Between two blocks laid out on their own (top-level chunks, code, tables): what two paragraphs in one text
@@ -207,7 +216,7 @@ enum ChatMarkdown {
         var lastTableImage: (row: Int, col: Int, source: String)?
         var code: (identity: Int, language: String?, text: String)?
         var current: (style: NSParagraphStyle, quoteDepth: Int, heading: Int, listDepth: Int) = (
-            paragraphStyle(base: style.baseFont, heading: 0, quoteDepth: 0, listDepth: 0, isFirst: true), 0, 0, 0
+            paragraphStyle(base: style.baseFont, heading: 0, quoteDepth: 0, isFirst: true), 0, 0, 0
         )
 
         func flushText() {
@@ -238,6 +247,14 @@ enum ChatMarkdown {
             while body.hasSuffix("\n") { body.removeLast() }
             blocks.append(.code(language: current.language, code: body))
             code = nil
+        }
+
+        // One edge for all the words of a list, so its largest number decides.
+        var digits: [Int: Int] = [:]
+        for run in parsed.runs {
+            for (_, ordinal, list, ordered) in listItems(run.presentationIntent?.components ?? []) where ordered {
+                digits[list] = max(digits[list] ?? 0, String(ordinal).count)
+            }
         }
 
         for run in parsed.runs {
@@ -327,30 +344,23 @@ enum ChatMarkdown {
                 lastLink = nil
                 var quoteDepth = 0
                 var heading = 0
-                var listDepth = 0
-                var innermostItem: (identity: Int, ordinal: Int, ordered: Bool)?
-                for (index, component) in components.enumerated() {
+                for component in components {
                     switch component.kind {
                     case .header(let level): heading = level
                     case .blockQuote: quoteDepth += 1
-                    case .listItem(let ordinal):
-                        listDepth += 1
-                        if innermostItem == nil {
-                            let list = components[(index + 1)...].first { c in
-                                if case .orderedList = c.kind { return true }
-                                if case .unorderedList = c.kind { return true }
-                                return false
-                            }
-                            let ordered = list.map { if case .orderedList = $0.kind { true } else { false } } ?? false
-                            innermostItem = (component.identity, ordinal, ordered)
-                        }
                     default: break
                     }
                 }
+                let items = listItems(components)
+                let listDepth = items.count
+                let opensItem = items.first.map { !listItemsSeen.contains($0.identity) } ?? false
                 let paragraph = paragraphStyle(
-                    base: style.baseFont, heading: heading, quoteDepth: quoteDepth, listDepth: listDepth,
-                    isFirst: text.length == 0)
-                if let item = innermostItem, !listItemsSeen.contains(item.identity) {
+                    base: style.baseFont, heading: heading, quoteDepth: quoteDepth,
+                    listIndents: items.map {
+                        ChatMetrics.listIndent(for: style.baseFont, digits: $0.ordered ? digits[$0.list] ?? 0 : 0)
+                    },
+                    marked: opensItem, isFirst: text.length == 0)
+                if opensItem, let item = items.first {
                     listItemsSeen.insert(item.identity)
                     let bullet = item.ordered ? "\(item.ordinal)." : ["•", "◦", "▪︎"][min(listDepth - 1, 2)]
                     var bulletAttrs: [NSAttributedString.Key: Any] = [
@@ -391,8 +401,22 @@ enum ChatMarkdown {
         return style
     }
 
+    /// The list items a run is in, the innermost first, each with the list it is of.
+    private static func listItems(_ components: [PresentationIntent.IntentType])
+        -> [(identity: Int, ordinal: Int, list: Int, ordered: Bool)]
+    {
+        components.enumerated().compactMap { index, component in
+            guard case .listItem(let ordinal) = component.kind else { return nil }
+            for outer in components[(index + 1)...] {
+                if case .orderedList = outer.kind { return (component.identity, ordinal, outer.identity, true) }
+                if case .unorderedList = outer.kind { return (component.identity, ordinal, outer.identity, false) }
+            }
+            return (component.identity, ordinal, -1, false)
+        }
+    }
+
     private static func paragraphStyle(
-        base: UIFont, heading: Int, quoteDepth: Int, listDepth: Int, isFirst: Bool
+        base: UIFont, heading: Int, quoteDepth: Int, listIndents: [CGFloat] = [], marked: Bool = false, isFirst: Bool
     ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = heading > 0 ? ChatMetrics.headingLineSpacing : ChatMetrics.lineSpacing(for: base)
@@ -401,13 +425,15 @@ enum ChatMarkdown {
             ? 0
             : heading > 0
                 ? ChatMetrics.headingSpacing(for: base)
-                : listDepth > 0 ? ChatMetrics.listItemSpacing(for: base) : ChatMetrics.paragraphSpacing(for: base)
-        let indent = CGFloat(quoteDepth) * ChatMetrics.quoteIndent + CGFloat(listDepth) * ChatMetrics.listIndent
+                : !listIndents.isEmpty
+                    ? ChatMetrics.listItemSpacing(for: base) : ChatMetrics.paragraphSpacing(for: base)
+        let indent = CGFloat(quoteDepth) * ChatMetrics.quoteIndent + listIndents.reduce(0, +)
         style.headIndent = indent
-        style.firstLineHeadIndent = listDepth > 0 ? indent - ChatMetrics.listIndent + 4 : indent
-        if listDepth > 0 {
+        style.firstLineHeadIndent = indent
+        if marked, let own = listIndents.first {
+            style.firstLineHeadIndent = indent - own + ChatMetrics.listMarkerInset
             style.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
-            style.defaultTabInterval = ChatMetrics.listIndent
+            style.defaultTabInterval = own
         }
         style.lineBreakMode = .byWordWrapping
         return style
