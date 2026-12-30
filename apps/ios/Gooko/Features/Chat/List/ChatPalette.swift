@@ -140,12 +140,13 @@ struct ChatPalette: @unchecked Sendable, Equatable {
     }
 
     let isDark: Bool
+    let highContrast: Bool
     let bubbleTone: ChatBubbleTone
     let typography: ChatTypography
     let userBubbleFillColor: UIColor
     let userBubbleStrokeColor: UIColor
     let label: CGColor
-    let secondaryLabel: CGColor
+    let muted: CGColor
     let tertiaryLabel: CGColor
     let userBubbleText: CGColor
     var link: CGColor
@@ -161,12 +162,13 @@ struct ChatPalette: @unchecked Sendable, Equatable {
         func c(_ color: UIColor) -> CGColor { color.resolvedColor(with: traits).cgColor }
         return ChatPalette(
             isDark: traits.userInterfaceStyle == .dark,
+            highContrast: traits.accessibilityContrast == .high,
             bubbleTone: bubbleTone,
             typography: ChatTypography.resolve(traits),
             userBubbleFillColor: bubbleTone.fill.resolvedColor(with: traits),
             userBubbleStrokeColor: bubbleTone.stroke.resolvedColor(with: traits),
             label: c(.label),
-            secondaryLabel: c(.secondaryLabel),
+            muted: c(Palette.muted),
             tertiaryLabel: c(.tertiaryLabel),
             userBubbleText: c(Self.userBubbleTextColor),
             link: c(Palette.link),
@@ -181,6 +183,7 @@ struct ChatPalette: @unchecked Sendable, Equatable {
     }
 
     static func == (lhs: ChatPalette, rhs: ChatPalette) -> Bool {
-        lhs.isDark == rhs.isDark && lhs.bubbleTone == rhs.bubbleTone && lhs.typography == rhs.typography
+        lhs.isDark == rhs.isDark && lhs.highContrast == rhs.highContrast && lhs.bubbleTone == rhs.bubbleTone
+            && lhs.typography == rhs.typography
     }
 }

@@ -42,7 +42,7 @@ struct ProjectSessionsView: View {
                             ListRowIcon(icon: .clock)
                             Text(L10n.plural("home.project.parked", count: item.parked.count))
                                 .font(GookoFont.row)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.muted)
                             Spacer(minLength: 4)
                             Image(icon: showParked ? .chevronDownMedium : .chevronRightMedium)
                                 .font(GookoFont.badgeSemibold)

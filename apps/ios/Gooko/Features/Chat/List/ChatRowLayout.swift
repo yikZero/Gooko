@@ -611,14 +611,14 @@ enum ChatRowLayoutEngine {
             let (font, color): (UIFont, CGColor) =
                 switch style {
                 case .secondary: (typo.secondary, palette.label)
-                case .secondaryGray: (typo.secondary, palette.secondaryLabel)
-                case .secondaryMediumGray: (typo.secondaryMedium, palette.secondaryLabel)
-                case .secondaryMediumSecondary: (typo.secondaryMedium, palette.secondaryLabel)
-                case .footnoteSecondary: (typo.footnote, palette.secondaryLabel)
+                case .secondaryGray: (typo.secondary, palette.muted)
+                case .secondaryMediumGray: (typo.secondaryMedium, palette.muted)
+                case .secondaryMediumSecondary: (typo.secondaryMedium, palette.muted)
+                case .footnoteSecondary: (typo.footnote, palette.muted)
                 case .footnotePrimary: (typo.footnote, palette.label)
-                case .captionSecondary: (typo.caption, palette.secondaryLabel)
+                case .captionSecondary: (typo.caption, palette.muted)
                 case .captionTertiary: (typo.caption, palette.tertiaryLabel)
-                case .thinkingPlaceholder: (typo.secondary, palette.secondaryLabel)
+                case .thinkingPlaceholder: (typo.secondary, palette.muted)
                 case .expandToggle:
                     (typo.secondaryMedium, palette.userBubbleText.copy(alpha: 0.85) ?? palette.userBubbleText)
                 case .expandToggleOnAssistant: (typo.secondaryMedium, palette.label.copy(alpha: 0.85) ?? palette.label)
@@ -633,7 +633,7 @@ enum ChatRowLayoutEngine {
 
         func style(text: CGColor, streaming: Bool = false) -> ChatMarkdown.Style {
             ChatMarkdown.Style(
-                textColor: text, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette,
+                textColor: text, secondaryColor: palette.muted, linkColor: palette.link, palette: palette,
                 baseFont: palette.typography.body, mentions: context.mentions, tasks: context.tasks,
                 linksChecked: !streaming, streaming: streaming)
         }
@@ -923,7 +923,7 @@ enum ChatRowLayoutEngine {
                     let detailWidth = contentRight - (contentLeft + 15)
                     let rawLayout = ChatTextLayout(
                         ChatMarkdown.label(
-                            rawTrimmed, font: palette.typography.captionMono, color: palette.secondaryLabel),
+                            rawTrimmed, font: palette.typography.captionMono, color: palette.muted),
                         maxWidth: detailWidth, role: .asWritten)
                     let rawFrame = CGRect(x: contentLeft + 15, y: y, width: detailWidth, height: rawLayout.size.height)
                     nodes.append(.text(rawFrame, rawLayout))
@@ -943,7 +943,7 @@ enum ChatRowLayoutEngine {
             let textWidth = contentRight - textX
             let layout = ChatTextLayout(
                 ChatMarkdown.label(
-                    message, font: palette.typography.footnote, color: quiet ? palette.secondaryLabel : palette.label),
+                    message, font: palette.typography.footnote, color: quiet ? palette.muted : palette.label),
                 maxWidth: textWidth)
             let lineHeight = ceil(palette.typography.footnote.lineHeight)
             nodes.append(
@@ -1096,7 +1096,7 @@ enum ChatRowLayoutEngine {
             let textX = contentLeft + 14
             let width = contentRight - textX
             let top = y + 6
-            var markdown = style(text: palette.secondaryLabel)
+            var markdown = style(text: palette.muted)
             markdown.baseFont = palette.typography.footnote
             let bottom = appendMarkdownBlocks(
                 ChatMarkdown.blocks(body, style: markdown), at: CGPoint(x: textX, y: top), width: width, spacing: 8,

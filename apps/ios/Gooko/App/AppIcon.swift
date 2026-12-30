@@ -125,16 +125,6 @@ extension Label where Title == Text, Icon == Image {
     }
 }
 
-extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>, Description == Text?, Actions == EmptyView {
-    init(_ title: String, icon: AppIcon, description: Text? = nil) {
-        self.init {
-            Label(title, icon: icon)
-        } description: {
-            description
-        }
-    }
-}
-
 extension UIImage {
     convenience init?(icon: AppIcon, with configuration: UIImage.Configuration? = nil) {
         self.init(named: icon.rawValue, in: nil, with: configuration)

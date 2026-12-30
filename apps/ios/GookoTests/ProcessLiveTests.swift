@@ -495,7 +495,7 @@ struct ProcessLiveTests {
         }.first
         #expect(line?.string == words)
         if let line, let color = line.attribute(.ctForegroundColor, at: 0, effectiveRange: nil) {
-            #expect((color as! CGColor) == palette.secondaryLabel)
+            #expect((color as! CGColor) == palette.muted)
         }
     }
 
@@ -503,7 +503,7 @@ struct ProcessLiveTests {
     func thoughtRowsRenderInlineMarkdown() {
         let font = ChatMetrics.footnote
         let attr = ChatMarkdown.thought(
-            "**Inspect disclosure**\nCheck *each* row and `open` it.", font: font, color: palette.secondaryLabel)
+            "**Inspect disclosure**\nCheck *each* row and `open` it.", font: font, color: palette.muted)
         #expect(attr.string == "Inspect disclosure\nCheck each row and open it.")
         func fontAt(_ word: String) -> UIFont? {
             attr.attribute(.font, at: (attr.string as NSString).range(of: word).location, effectiveRange: nil)
@@ -514,16 +514,16 @@ struct ProcessLiveTests {
         #expect(fontAt("each")?.fontDescriptor.symbolicTraits.contains(.traitItalic) == true)
         #expect(fontAt("open")?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true)
         // Half-written while it streams: the marker waiting for its other half is not shown.
-        #expect(ChatMarkdown.thought("**Insp", font: font, color: palette.secondaryLabel).string == "Insp")
+        #expect(ChatMarkdown.thought("**Insp", font: font, color: palette.muted).string == "Insp")
         #expect(
-            ChatMarkdown.thought("**Plan**\nRun `pnpm ver", font: font, color: palette.secondaryLabel).string
+            ChatMarkdown.thought("**Plan**\nRun `pnpm ver", font: font, color: palette.muted).string
                 == "Plan\nRun pnpm ver")
         #expect(
-            ChatMarkdown.thought("Compute x ** 2 here", font: font, color: palette.secondaryLabel).string
+            ChatMarkdown.thought("Compute x ** 2 here", font: font, color: palette.muted).string
                 == "Compute x ** 2 here")
         // A live row's tail is cut from what is drawn, so no half marker is left at the cut.
         let long = "**Plan**\n" + String(repeating: "Read the **build** log. ", count: 8)
-        let tail = ChatMarkdown.thought(long, font: font, color: palette.secondaryLabel, tail: 90)
+        let tail = ChatMarkdown.thought(long, font: font, color: palette.muted, tail: 90)
         #expect(
             tail.string.hasPrefix("…") && tail.length == 91 && !tail.string.contains("*") && !tail.string.contains("\n")
         )

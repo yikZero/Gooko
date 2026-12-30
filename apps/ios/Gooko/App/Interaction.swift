@@ -120,7 +120,7 @@ extension View {
 func gookoSectionHeader(_ title: String) -> some View {
     Text(title)
         .font(GookoFont.metaMedium)
-        .foregroundStyle(Color(uiColor: .secondaryLabel))
+        .foregroundStyle(.muted)
         .textCase(nil)
 }
 
@@ -137,6 +137,11 @@ enum PageMetrics {
             ? UIColor(red: 0.086, green: 0.086, blue: 0.094, alpha: 1)  // #161618
             : .secondarySystemGroupedBackground
     }
+}
+
+extension ShapeStyle where Self == Color {
+    /// `Palette.muted`, for what is read second. On glass: `.secondary`.
+    static var muted: Color { Color(uiColor: Palette.muted) }
 }
 
 /// The corners of the app (`docs/design-system-ios.md`). A capsule is `Capsule()`, or half of its height.

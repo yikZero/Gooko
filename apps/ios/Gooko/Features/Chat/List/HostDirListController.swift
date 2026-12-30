@@ -74,7 +74,7 @@ final class HostDirListController: UITableViewController {
             return
         }
         if listing?.entries.isEmpty == true {
-            tableView.backgroundView = centeredMessage(L10n.t("chat.dir.empty"), color: .secondaryLabel, retry: false)
+            tableView.backgroundView = centeredMessage(L10n.t("chat.dir.empty"), color: Palette.muted, retry: false)
             return
         }
         tableView.backgroundView = nil
@@ -131,7 +131,7 @@ final class HostDirListController: UITableViewController {
         } else {
             config.image = ChatFileMarks.image(.forFile(entry.name), side: 24, traits: traitCollection)
             config.secondaryText = FileSize.text(entry.size)
-            config.secondaryTextProperties.color = .secondaryLabel
+            config.secondaryTextProperties.color = Palette.muted
             cell.accessoryType = .none
         }
         cell.contentConfiguration = config

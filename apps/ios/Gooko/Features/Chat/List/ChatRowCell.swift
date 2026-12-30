@@ -633,7 +633,7 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
         languageLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
             for: .monospacedSystemFont(ofSize: 12, weight: .medium), maximumPointSize: 19)
         languageLabel.adjustsFontForContentSizeCategory = true
-        languageLabel.textColor = .secondaryLabel
+        languageLabel.textColor = Palette.muted
         copyControl.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
         divider.backgroundColor = UIColor.separator.fading(0.5)
         scroll.showsHorizontalScrollIndicator = false
@@ -889,7 +889,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         accessibilityTraits = [.image, .button]
         refreshForTraits()
         imageView.clipsToBounds = true
-        failedIcon.tintColor = .secondaryLabel
+        failedIcon.tintColor = Palette.muted
         failedIcon.contentMode = .center
         [imageView, placeholder, failedIcon, videoBadge, longBadge].forEach(addSubview)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))

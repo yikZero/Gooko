@@ -140,7 +140,7 @@ private struct PairedDeviceRow: View {
                     if isSelf {
                         Text(L10n.t("settings.thisDevice"))
                             .font(GookoFont.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .fixedSize()
                     }
                 }
@@ -151,7 +151,7 @@ private struct PairedDeviceRow: View {
                     Text(status(device))
                 }
                 .font(GookoFont.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
@@ -217,7 +217,7 @@ private struct PairNewDeviceSheet: View {
                 VStack(spacing: 18) {
                     Text(L10n.t("devices.pairHint"))
                         .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .multilineTextAlignment(.center)
                     if link != nil {
                         Text(PairingCodeText.spaced(code))
@@ -250,7 +250,7 @@ private struct PairNewDeviceSheet: View {
                                 : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
                         )
                         .font(GookoFont.metaDigits)
-                        .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
+                        .foregroundStyle(expired ? AlertTone.waiting.ink : .muted)
                     }
                     if expired || errorText != nil {
                         PillButton(title: L10n.t("devices.pairRefresh"), busy: loading) { Task { await generate() } }
@@ -286,14 +286,14 @@ private struct PairNewDeviceSheet: View {
                 }
                 LabeledContent(L10n.t("devices.securityCode"), value: TLSFingerprint.shortDisplay(fingerprint))
                 LabeledContent(L10n.t("devices.pairLink")) {
-                    ShareLink(item: link) { Text(L10n.t("common.share")) }.foregroundStyle(.primary)
+                    ShareLink(item: link) { Text(L10n.t("common.share")) }.foregroundStyle(Color.primary)
                 }
             }
             .padding(.top, 10)
         }
         .font(GookoFont.secondaryDigits)
-        .foregroundStyle(.secondary)
-        .tint(.secondary)
+        .foregroundStyle(.muted)
+        .tint(.muted)
     }
 
     private func generate() async {

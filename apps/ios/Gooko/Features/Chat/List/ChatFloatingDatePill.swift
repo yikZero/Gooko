@@ -23,7 +23,7 @@ final class ChatFloatingDatePill: UIView {
 
         label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
             for: .systemFont(ofSize: 12), maximumPointSize: 19)
-        label.textColor = .secondaryLabel
+        label.textColor = Palette.muted
         label.textAlignment = .center
         label.adjustsFontForContentSizeCategory = true
         addSubview(label)

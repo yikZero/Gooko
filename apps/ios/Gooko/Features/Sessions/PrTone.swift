@@ -17,7 +17,7 @@ extension PrTone {
     var color: Color {
         switch self {
         case .open: Color(uiColor: Palette.ok)
-        case .draft, .closed, .pending: .secondary
+        case .draft, .closed, .pending: .muted
         case .merged: Color(uiColor: Palette.merged)
         case .failed: AlertTone.waiting.ink
         }

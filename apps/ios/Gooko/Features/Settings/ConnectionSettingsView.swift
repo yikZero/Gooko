@@ -44,7 +44,7 @@ public struct ConnectionSettingsView: View {
                         HStack(spacing: 6) {
                             StatusDot(color: statusColor)
                             Text(appState.connectionStatus.displayLabel)
-                                .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
+                                .foregroundStyle(appState.connectionStatus.alert?.ink ?? .muted)
                         }
                         .font(GookoFont.secondary)
                         .lineLimit(1)
@@ -60,7 +60,7 @@ public struct ConnectionSettingsView: View {
                     if !appState.onlineDevices.isEmpty {
                         Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
                             .font(GookoFont.bodyDigits)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                     }
                 } label: {
                     SettingsRowLabel(title: L10n.t("devices.title"), icon: .devices)
@@ -107,6 +107,7 @@ public struct ConnectionSettingsView: View {
                     SettingsRowLabel(
                         title: L10n.t("settings.midTurn"), icon: .bubbleText)
                 }
+                .tint(.muted)
                 if let midTurnError {
                     ProblemText(midTurnError)
                 }
@@ -151,6 +152,7 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("settings.appearance"), icon: .sun)
             }
+            .tint(.muted)
 
             Picker(selection: $language.setting) {
                 ForEach(AppLanguageSetting.allCases) { option in
@@ -159,6 +161,7 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("settings.language"), icon: .globe2)
             }
+            .tint(.muted)
         }
     }
 
@@ -180,7 +183,7 @@ public struct ConnectionSettingsView: View {
 
     private var statusColor: Color {
         appState.connectionStatus == .connected
-            ? Color(uiColor: Palette.ok) : appState.connectionStatus.alert?.color ?? .secondary
+            ? Color(uiColor: Palette.ok) : appState.connectionStatus.alert?.color ?? .muted
     }
 
     static func platformSymbol(_ platform: DevicePlatform) -> AppIcon {

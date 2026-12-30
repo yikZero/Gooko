@@ -21,7 +21,8 @@ final class ChatThinkingMarkView: UIView {
             pixels.append(dot)
         }
         updateColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: ChatThinkingMarkView, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            (self: ChatThinkingMarkView, _) in
             self.updateColors()
         }
     }
@@ -53,7 +54,7 @@ final class ChatThinkingMarkView: UIView {
     }
 
     private func updateColors() {
-        let color = UIColor.secondaryLabel.resolvedColor(with: traitCollection).cgColor
+        let color = Palette.muted.resolvedColor(with: traitCollection).cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for dot in pixels {

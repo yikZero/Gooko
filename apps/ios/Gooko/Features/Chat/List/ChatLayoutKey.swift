@@ -8,6 +8,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let expanded: [String]
     let width: CGFloat
     let isDark: Bool
+    let highContrast: Bool
     let bubbleTone: ChatBubbleTone
     let contentSizeCategory: UIContentSizeCategory
     /// `ChatImageSizes.version` for rows showing images (a newly learned size can change their box).

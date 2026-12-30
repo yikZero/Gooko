@@ -23,7 +23,7 @@ final class CodeCopyButton: UIControl {
         addSubview(container)
 
         Self.configureRow(
-            idleView, label: idleLabel, icon: .squareBehindSquare1, text: L10n.t("common.copy"), color: .secondaryLabel)
+            idleView, label: idleLabel, icon: .squareBehindSquare1, text: L10n.t("common.copy"), color: Palette.muted)
         Self.configureRow(
             copiedView, label: copiedLabel, icon: .checkmark1, text: L10n.t("common.copied"), color: .label)
         copiedView.alpha = 0

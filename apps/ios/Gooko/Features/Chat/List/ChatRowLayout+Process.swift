@@ -166,7 +166,7 @@ extension ChatRowLayoutEngine.Builder {
                 if tIndex > 0 { cy += 6 }
                 let detail = trigger.body.isEmpty ? trigger.title : trigger.body
                 let startY = cy
-                var trigStyle = style(text: palette.secondaryLabel)
+                var trigStyle = style(text: palette.muted)
                 trigStyle.baseFont = palette.typography.footnote
                 cy = appendMarkdownBlocks(
                     ChatMarkdown.blocks(detail, style: trigStyle), at: CGPoint(x: textX, y: cy), width: textWidth,
@@ -450,7 +450,7 @@ extension ChatRowLayoutEngine.Builder {
         if let detail, !detail.isEmpty {
             let x = textX
             let text = ChatTextLayout(
-                ChatMarkdown.label(detail, font: palette.typography.footnote, color: palette.secondaryLabel),
+                ChatMarkdown.label(detail, font: palette.typography.footnote, color: palette.muted),
                 maxWidth: contentRight - x)
             nodes.append(.text(CGRect(x: x, y: y, width: text.size.width, height: text.size.height), text))
             y += text.size.height

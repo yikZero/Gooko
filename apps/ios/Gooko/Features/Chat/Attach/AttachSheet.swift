@@ -206,7 +206,7 @@ struct AttachSheet: View {
             actionBar(confirmationTitle: confirmationTitle)
             if selection.full {
                 Text(L10n.t("composer.attachLimit", selection.limit))
-                    .font(GookoFont.meta).foregroundStyle(.secondary)
+                    .font(GookoFont.meta).foregroundStyle(.muted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, horizontalInset)
                     .padding(.top, 8)
@@ -236,7 +236,7 @@ struct AttachSheet: View {
             VStack(spacing: 8) {
                 Text(L10n.t(refused ? "attach.accessOff" : "attach.recentHere"))
                     .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                 Text(L10n.t(refused ? "attach.openSettings" : "attach.allowAccess"))
                     .pill(.ink)
             }

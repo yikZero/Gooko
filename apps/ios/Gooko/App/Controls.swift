@@ -129,6 +129,7 @@ struct IconButton: View {
     /// Read by VoiceOver.
     let label: String
     var font = GookoFont.badgeMedium
+    var onGlass = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -136,7 +137,7 @@ struct IconButton: View {
         Button(action: action) {
             Image(icon: icon)
                 .font(font)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(onGlass ? AnyShapeStyle(.secondary) : AnyShapeStyle(.muted))
                 .opacity(isEnabled ? 1 : 0.45)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -168,7 +169,7 @@ struct TagLabel: View {
     var body: some View {
         Text(text)
             .font(GookoFont.badgeMedium)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(onGray ? Color(.secondarySystemBackground) : Color(.tertiarySystemFill), in: Capsule())
@@ -180,6 +181,7 @@ struct TagLabel: View {
 struct SecretValueField: View {
     let placeholder: String
     @Binding var text: String
+    var onGlass = false
     @State private var revealed = false
 
     var body: some View {
@@ -198,7 +200,8 @@ struct SecretValueField: View {
             IconButton(
                 icon: revealed ? .eyeSlash : .eyeOpen,
                 label: L10n.t(revealed ? "secrets.card.hideA11y" : "secrets.card.showA11y"),
-                font: GookoFont.secondaryMedium
+                font: GookoFont.secondaryMedium,
+                onGlass: onGlass
             ) { revealed.toggle() }
             .padding(-8)
         }
@@ -231,7 +234,7 @@ struct ComposerNotice<Actions: View>: View {
                 if isClosing {
                     ProgressView().controlSize(.mini).frame(width: 44, height: 44)
                 } else {
-                    IconButton(icon: .crossLarge, label: closeLabel, action: onClose)
+                    IconButton(icon: .crossLarge, label: closeLabel, onGlass: true, action: onClose)
                 }
             }
         }

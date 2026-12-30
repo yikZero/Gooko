@@ -7,7 +7,7 @@ struct RowIcon: View {
     var body: some View {
         Image(icon: icon)
             .font(GookoFont.body)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             .frame(width: 22, alignment: .center)
     }
 }
@@ -41,7 +41,7 @@ struct RowText: View {
             if let hint {
                 Text(hint)
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -56,7 +56,7 @@ struct ListRowIcon: View {
     var body: some View {
         Image(icon: icon)
             .font(GookoFont.row)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             // The column stays as wide as it is.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(width: GookoList.markWidth)
@@ -98,7 +98,7 @@ struct ListRowText: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(GookoFont.row)
-                .foregroundStyle(isDone ? .secondary : .primary)
+                .foregroundStyle(isDone ? Color.muted : .primary)
             if !line.isEmpty || pr != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     if let pr {
@@ -107,7 +107,7 @@ struct ListRowText: View {
                             .accessibilityHidden(true)
                     }
                     Text(line.isEmpty ? pr?.label ?? "" : line)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                 }
                 .font(GookoFont.secondary)
             }
@@ -126,7 +126,7 @@ struct ValueRow: View {
         LabeledContent {
             Text(value)
                 .font(GookoFont.bodyDigits)
-                .foregroundStyle(color ?? .secondary)
+                .foregroundStyle(color ?? .muted)
                 .lineLimit(1)
                 .truncationMode(.middle)
         } label: {
@@ -148,7 +148,7 @@ struct AddressText: View {
                 .truncationMode(.middle)
             Text(PairingLinkParser.routeKind(for: url).displayName)
                 .font(GookoFont.secondary)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
         }
     }
 }

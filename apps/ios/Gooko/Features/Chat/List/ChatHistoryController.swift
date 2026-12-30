@@ -167,8 +167,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         view.addSubview(bottomBlur)
         view.addSubview(floatingDatePill)
         palette = ChatPalette.resolve(traitCollection, bubbleTone: bubbleTone)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) {
-            (self: ChatHistoryController, _) in
+        registerForTraitChanges([
+            UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitPreferredContentSizeCategory.self,
+        ]) { (self: ChatHistoryController, _) in
             self.syncPaletteIfNeeded()
         }
         NotificationCenter.default.addObserver(
@@ -380,7 +381,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         return LayoutKey(
             id: row.id, kind: row.kind,
             expanded: row.expansionKeys.filter(expanded.contains),
-            width: width, isDark: palette.isDark, bubbleTone: palette.bubbleTone,
+            width: width, isDark: palette.isDark, highContrast: palette.highContrast, bubbleTone: palette.bubbleTone,
             contentSizeCategory: palette.typography.contentSizeCategory,
             // Only rows a picture has loaded for have a version; skip scanning every other row's text for one.
             imageVersion: rowImageVersions[row.id].map { row.showsImages ? $0 : 0 } ?? 0,
@@ -591,7 +592,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             exact = false
             let sameInputs =
                 prepared.key.width == key.width && prepared.key.isDark == key.isDark
-                && prepared.key.bubbleTone == key.bubbleTone
+                && prepared.key.highContrast == key.highContrast && prepared.key.bubbleTone == key.bubbleTone
                 && prepared.key.expanded == key.expanded
                 && prepared.key.imageVersion == key.imageVersion && prepared.key.mentions == key.mentions
                 && prepared.key.language == key.language

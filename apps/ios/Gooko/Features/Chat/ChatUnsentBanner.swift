@@ -25,7 +25,7 @@ struct ChatUnsentBanner: View {
             ForEach(messages) { message in
                 Text(message.text.isEmpty ? (message.files ?? []).map(\.name).joined(separator: ", ") : message.text)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .lineLimit(3)
             }
         }

@@ -51,7 +51,7 @@ private struct ChatStepRow: View {
             if let status = tool.status {
                 Text(status)
                     .font(GookoFont.bodyDigits)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .layoutPriority(1)
             }
         }
@@ -97,7 +97,7 @@ private struct ChatStepDetail: View {
             if let status = tool.statusLine {
                 Text(status)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
             }
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
@@ -242,13 +242,13 @@ private struct ChatNestedCallRow: View {
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 if call.status == .unfinished {
-                    Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.secondary)
+                    Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.muted)
                 } else if let ms = call.durationMs {
-                    Text(ProcessLive.formatStepDuration(ms)).font(GookoFont.metaDigits).foregroundStyle(.secondary)
+                    Text(ProcessLive.formatStepDuration(ms)).font(GookoFont.metaDigits).foregroundStyle(.muted)
                 }
             }
             if let summary = call.summary {
-                Text(summary).font(GookoFont.secondary).foregroundStyle(.secondary).lineLimit(3)
+                Text(summary).font(GookoFont.secondary).foregroundStyle(.muted).lineLimit(3)
             }
             if let error = call.error {
                 Text(error).font(GookoFont.metaMono).foregroundStyle(.primary)

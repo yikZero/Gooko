@@ -97,7 +97,7 @@ struct ChatHistorySheet: View {
                         Text(day.formatted(.dateTime.year().month().day().locale(L10n.currentLocale)))
                         Image(icon: .crossLarge)
                             .font(GookoFont.badgeMedium)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                     }
                 }
                 .buttonStyle(PillButtonStyle())
@@ -118,7 +118,7 @@ struct ChatHistorySheet: View {
     private func note(_ text: String) -> some View {
         Text(text)
             .font(GookoFont.metaDigits)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             .padding(.horizontal, PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin)
     }
 
@@ -254,7 +254,7 @@ struct ChatHistorySheet: View {
                 ContentUnavailableView {
                     Label(L10n.t("chat.history.failed"), icon: .exclamationTriangle)
                 } description: {
-                    Text(errorMessage)
+                    Text(errorMessage).foregroundStyle(.muted)
                 } actions: {
                     Button(L10n.t("common.retry")) { retries += 1 }
                 }

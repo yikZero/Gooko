@@ -35,8 +35,7 @@ struct DictationSettingsView: View {
             } header: {
                 gookoSectionHeader(L10n.t("dictation.corrections"))
             } footer: {
-                Text(L10n.t("dictation.correctionsFooter"))
-                    .font(GookoFont.meta)
+                HintText(L10n.t("dictation.correctionsFooter"))
             }
         }
         .navigationTitle(L10n.t("dictation.title"))

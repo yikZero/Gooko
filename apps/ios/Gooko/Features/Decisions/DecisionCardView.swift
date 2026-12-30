@@ -63,12 +63,12 @@ public struct DecisionSheetView: View {
                             if batch.questions.count > 1 {
                                 Text(L10n.t("decision.progress", currentIndex + 1, batch.questions.count))
                                     .font(GookoFont.metaDigitsMedium)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.muted)
                             }
                             if currentQuestion.multiSelect {
                                 Text(L10n.t("decision.multiSelect"))
                                     .font(GookoFont.meta)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.muted)
                             }
                             Spacer(minLength: 0)
                         }
@@ -85,7 +85,7 @@ public struct DecisionSheetView: View {
                         if let context = currentQuestion.context {
                             Text(context)
                                 .font(GookoFont.secondary)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.muted)
                                 .lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -98,7 +98,7 @@ public struct DecisionSheetView: View {
                                 GridRow {
                                     Text(fact.label)
                                         .font(GookoFont.secondary)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.muted)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: 110, alignment: .leading)
                                         .gridColumnAlignment(.leading)
@@ -274,7 +274,7 @@ public struct DecisionSheetView: View {
                     HStack(alignment: .top, spacing: 11) {
                         Image(icon: selectionIcon(selected: isSelected, multi: question.multiSelect))
                             .font(GookoFont.body)
-                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .foregroundStyle(isSelected ? Color.primary : .muted)
                             .padding(.top, 2)
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -305,7 +305,7 @@ public struct DecisionSheetView: View {
                             if let summary = option.summary {
                                 Text(summary)
                                     .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }

@@ -24,6 +24,7 @@ struct RowMarkView: View {
 /// the words beside it say the same.
 struct RunningSpinner: View {
     nonisolated static let size: CGFloat = 11
+    var onGlass = false
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +33,10 @@ struct RunningSpinner: View {
     var body: some View {
         Circle()
             .trim(from: 0, to: 0.7)
-            .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            .stroke(
+                onGlass ? AnyShapeStyle(.secondary) : AnyShapeStyle(.muted),
+                style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
+            )
             .padding(0.75)
             .frame(width: Self.size, height: Self.size)
             .rotationEffect(.degrees(turning ? 360 : 0))

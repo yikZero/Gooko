@@ -42,14 +42,14 @@ struct SessionChangesView: View {
                         if !file.folder.isEmpty {
                             Text(file.folder)
                                 .font(GookoFont.secondary)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.muted)
                                 .lineLimit(1)
                                 .truncationMode(.head)
                         }
                     }
                     Spacer(minLength: 6)
                     if file.binary == true {
-                        Text("BIN").font(GookoFont.body).foregroundStyle(.secondary)
+                        Text("BIN").font(GookoFont.body).foregroundStyle(.muted)
                     } else {
                         DiffCounts(added: file.added, removed: file.removed)
                     }
@@ -65,7 +65,7 @@ struct SessionChangesView: View {
         switch mark {
         case "A": Color(uiColor: Palette.ok)
         case "D": Color(uiColor: Palette.danger)
-        default: .secondary
+        default: .muted
         }
     }
 }
@@ -98,7 +98,7 @@ private struct FileChangesView: View {
                 if let note {
                     Text(note)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .padding(16)
                 }
             }
@@ -183,25 +183,25 @@ private struct DiffLineRow: View {
                 Text(line.text).lineLimit(1)
             }
             .font(GookoFont.badgeMono)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             .padding(.leading, 10)
             .padding(.trailing, 14)
             .padding(.vertical, 8)
         case .note:
             Text(line.text)
                 .font(GookoFont.badgeMono)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 3)
         case .added, .removed, .context:
             let code = line.wrapping
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(line.number.map(String.init) ?? "")
-                    .foregroundStyle(tint ?? .secondary)
+                    .foregroundStyle(tint ?? .muted)
                     .frame(width: gutter, alignment: .trailing)
                     .accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(sign).foregroundStyle(tint ?? .secondary)
+                    Text(sign).foregroundStyle(tint ?? .muted)
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         Text(code.indent)
                         Text(code.text)

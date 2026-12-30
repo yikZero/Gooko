@@ -97,7 +97,7 @@ struct RoutinesView: View {
             } header: {
                 if let header { gookoSectionHeader(header) }
             } footer: {
-                if let footer { Text(footer).font(GookoFont.meta) }
+                if let footer { HintText(footer) }
             }
         }
     }
@@ -106,13 +106,13 @@ struct RoutinesView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(routine.name)
                 .font(GookoFont.body)
-                .foregroundStyle(routine.enabled ? .primary : .secondary)
+                .foregroundStyle(routine.enabled ? Color.primary : .muted)
                 .lineLimit(1)
             Spacer(minLength: 0)
             if let state = routine.state(allPaused: allPaused) {
                 Text(state)
                     .font(GookoFont.bodyDigits)
-                    .foregroundStyle(routine.lastAmiss != nil ? AlertTone.waiting.ink : .secondary)
+                    .foregroundStyle(routine.lastAmiss != nil ? AlertTone.waiting.ink : .muted)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
@@ -172,12 +172,11 @@ private struct RoutineDetailView: View {
                 if let errorMessage {
                     ProblemText(errorMessage)
                 } else if routine.enabled && allPaused {
-                    Text(L10n.t("routines.allPaused")).font(GookoFont.meta)
+                    HintText(L10n.t("routines.allPaused"))
                 } else if routine.enabled, let upcoming = routine.upcoming, !upcoming.isEmpty {
                     // Two in a row say how often, too.
                     let times = upcoming.prefix(2).map { RoutineText.when($0) }
-                    Text(L10n.t("routines.upcoming", times.joined(separator: L10n.t("tool.listSeparator"))))
-                        .font(GookoFont.metaDigits)
+                    HintText(L10n.t("routines.upcoming", times.joined(separator: L10n.t("tool.listSeparator"))))
                 }
             }
             Section {
@@ -185,7 +184,7 @@ private struct RoutineDetailView: View {
                     if runs.isEmpty {
                         Text(L10n.t("routines.noRuns"))
                             .font(GookoFont.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                     }
                     ForEach(RoutineRun.grouped(runs), id: \.run.id) { run, count in
                         if run.status == "running" || run.status == "skipped" {
@@ -233,12 +232,12 @@ private struct RoutineDetailView: View {
                 Text(count > 1 ? L10n.t("routines.skippedTimes", count) : RoutineText.outcome(run.status))
                     .font(GookoFont.body)
                     .foregroundStyle(
-                        run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
+                        run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .muted)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
                 Text(summary)
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .lineLimit(2)
             }
         }

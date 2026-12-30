@@ -17,7 +17,7 @@ struct ChatHistoryMessageRow: View {
                 Text(TaskText.time(timestampMs))
                     .font(GookoFont.metaDigits)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             Text(HighlightedSnippet.text(message.snippet, highlights: message.highlights))
                 .font(GookoFont.secondary)
                 .foregroundStyle(.primary)
@@ -59,7 +59,7 @@ struct ChatHistoryItemRow<Mark: View>: View {
                     .truncationMode(.middle)
                 Text("\(detail) · \(TaskText.time(timestampMs))")
                     .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -85,7 +85,7 @@ struct ChatHistoryLinkRow: View {
                 } else {
                     Image(icon: .globe2)
                         .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                 }
             }
         }
@@ -119,7 +119,7 @@ struct ChatHistoryMediaGrid: View {
                 } header: {
                     Text(group.month.formatted(.dateTime.year().month(.wide).locale(L10n.currentLocale)))
                         .font(GookoFont.metaMedium)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, PageMetrics.sheetMargin)
                         .padding(.top, 14)

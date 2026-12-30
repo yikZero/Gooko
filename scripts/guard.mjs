@@ -561,6 +561,22 @@ const IOS_CAPTION2_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/ChatHeaderTitlePill.swift": 3,
   "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
 };
+/** Where the system's gray stays: what these draw it for is on glass, which gives it its light. */
+const IOS_GLASS_GRAY_ALLOWLIST = new Set([
+  "apps/ios/Gooko/App/Interaction.swift",
+  "apps/ios/Gooko/App/Palette.swift",
+  "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift",
+  "apps/ios/Gooko/Features/Chat/ChatHeaderTitlePill.swift",
+  "apps/ios/Gooko/Features/Chat/ChatJobs.swift",
+  "apps/ios/Gooko/Features/Chat/ChatQueueDockView.swift",
+  "apps/ios/Gooko/Features/Chat/ChatQuoteBar.swift",
+  "apps/ios/Gooko/Features/Chat/ChatSecretRequestCard.swift",
+  "apps/ios/Gooko/Features/Chat/ChatVideoPlayer.swift",
+  "apps/ios/Gooko/Features/Chat/ChatView.swift",
+  "apps/ios/Gooko/Features/Chat/Dictation/DictationNotice.swift",
+  "apps/ios/Gooko/Features/Decisions/DecisionCardView.swift",
+  "apps/ios/Gooko/Features/Home/HomeBarLens.swift",
+]);
 /** A corner of 4 pt or more given as a number. Under that it is the end of a line or a dot. */
 const IOS_RAW_RADIUS = /(?:\b\w*[Rr]adius(?:: CGFloat)?(?::| =) |\.cornerRadius\()(?:[4-9]|\d{2,})(?:\.\d+)?\b/;
 const IOS_RAW_UIFONT_ALLOWLIST = new Set([
@@ -591,6 +607,14 @@ for (const path of activeFiles) {
     }
     if (IOS_RAW_RADIUS.test(line) && !/\.(?:shadow|blur)\(|enum Radius|nonisolated static let (?:small|card|large)\b/.test(line)) rawRadiusCount += 1;
     if (/\.caption2\b/.test(line)) caption2Count += 1;
+    // A modifier broken over lines has its gray on the one after its paren.
+    const styled = `${/\(\s*$/.test(lines[idx - 1] ?? "") ? lines[idx - 1].trim() : ""}${line.replace(/\s\/\/.*$/, "")}`;
+    if (
+      !IOS_GLASS_GRAY_ALLOWLIST.has(path) &&
+      /\.secondaryLabel\b|\bColor\.secondary\b|(?:foregroundStyle|foregroundColor|tint)\((?:[^()]|\([^()]*\))*(?<![\w\\])\.secondary\b/.test(styled)
+    ) {
+      fail(`${path}:${idx + 1}: the system's gray is too faint on white (3.4:1); use .muted, or Palette.muted in UIKit (docs/design-system-ios.md §3)`);
+    }
     if (!IOS_RAW_UIFONT_ALLOWLIST.has(path) && /\.systemFont\(ofSize:/.test(line)) {
       const windowText = `${lines[Math.max(0, idx - 1)]}\n${line}`;
       if (!/scaledFont\s*\(\s*for:|scaled\s*\(/.test(windowText)) {
@@ -602,7 +626,7 @@ for (const path of activeFiles) {
         const prev = lines[back].trim();
         if (/^(?:Image|Divider|Label)\s*\(/.test(prev)) break;
         if (/^Text\s*\(/.test(prev)) {
-          fail(`${path}:${idx + 1}: readable Text fails dark-mode contrast in .tertiary; use .secondary (reserve .tertiary for decorative icons/chevrons)`);
+          fail(`${path}:${idx + 1}: readable Text fails dark-mode contrast in .tertiary; use .muted (reserve .tertiary for decorative icons/chevrons)`);
           break;
         }
       }
