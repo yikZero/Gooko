@@ -7,13 +7,12 @@ import UIKit
 @MainActor
 struct ChatStepsTests {
     private func call(
-        _ id: String, reads file: String, running: Bool = false, output: String? = nil, unanswered: Bool = false
+        _ id: String, reads file: String, running: Bool = false, output: String? = nil
     ) -> ProcessStep {
         .tool(
             id: id, name: "read", summary: file, isError: false, output: output, isRunning: running,
             detail: ToolStepDetail(
-                label: ToolStepLabel(verb: .read, target: file, group: .read), input: "{\"path\": \"\(file)\"}",
-                unanswered: unanswered))
+                label: ToolStepLabel(verb: .read, target: file, group: .read), input: "{\"path\": \"\(file)\"}"))
     }
 
     private func turn(_ steps: [ProcessStep], streaming: Bool = false) -> [ChatRow] {
@@ -93,8 +92,14 @@ struct ChatStepsTests {
     func callLeavesLine() throws {
         let model = try opened(turn([call("a", reads: "a.swift"), call("b", reads: "b.swift")]))
         model.follow(
-            turn([call("a", reads: "a.swift"), call("b", reads: "b.swift", unanswered: true)]), names: StepNames())
+            turn([
+                call("a", reads: "a.swift", output: "import UIKit"), .narration(id: "n", text: "Fine."),
+                call("b", reads: "b.swift"),
+            ]), names: StepNames())
         #expect(words(model) == ["a.swift", "b.swift"])
+        // The one that stayed goes on.
+        guard case .tool(let first) = model.steps[0] else { return #expect(Bool(false), "a call") }
+        #expect(first.output == "import UIKit")
     }
 
     @Test("Steps that are no longer in the list stay in the open sheet")

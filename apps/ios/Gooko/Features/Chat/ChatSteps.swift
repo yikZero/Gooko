@@ -22,7 +22,9 @@ struct ChatStepsRef: Sendable, Hashable {
     let isGroup: Bool
 
     static func calls(_ tools: [ChatToolRow]) -> ChatStepsRef? {
-        tools.first.map { ChatStepsRef(key: key(callId: $0.id), isGroup: tools.count > 1) }
+        // Not by a lookup: it is left out once it worked.
+        (tools.first { $0.detail?.label.minor != true } ?? tools.first)
+            .map { ChatStepsRef(key: key(callId: $0.id), isGroup: tools.count > 1) }
     }
 
     static func thought(_ text: String) -> ChatStepsRef { ChatStepsRef(key: "t:\(text)", isGroup: false) }
@@ -50,21 +52,22 @@ final class ChatStepsModel: Identifiable {
 
     func follow(_ rows: [ChatRow], names: StepNames) {
         // A thought is done once it has a line to tap.
-        guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names), found != steps else {
-            return
-        }
+        guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names) else { return }
         // A call that left the line may be the page that is open: the list only grows.
-        let ids = Set(found.map(\.id))
-        guard steps.allSatisfy({ ids.contains($0.id) }) else { return }
-        steps = found
+        let shown = Set(steps.map(\.id))
+        let next =
+            steps.map { step in found.first { $0.id == step.id } ?? step } + found.filter { !shown.contains($0.id) }
+        if next != steps { steps = next }
     }
 
     private static func find(_ ref: ChatStepsRef, in rows: [ChatRow], names: StepNames) -> [ChatStep]? {
         // From the newest: what is tapped is mostly the turn going on.
         for row in rows.reversed() {
-            guard case .assistant(let segments, _, _, _, _, _, _, _) = row.kind else { continue }
-            for case .process(_, let steps) in segments where holds(ref, steps) {
-                for line in ChatProcessRow.rows(steps, names: names) {
+            guard case .assistant(let segments, _, _, _, let streaming, _, _, _) = row.kind else { continue }
+            for (index, segment) in segments.enumerated() {
+                guard case .process(_, let steps) = segment, holds(ref, steps) else { continue }
+                let isAtWork = streaming && index == segments.count - 1
+                for line in ChatProcessRow.rows(steps, streaming: isAtWork, names: names) {
                     switch line {
                     case .narration: continue
                     case .thinking(let id, let text):

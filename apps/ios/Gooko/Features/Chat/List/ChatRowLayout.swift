@@ -576,8 +576,6 @@ enum ChatRowLayoutEngine {
         var nodes: [ChatNode] = []
         var regions: [ChatRowLayout.Region] = []
         var y: CGFloat = 0
-        /// Where the last `disclosureHeader` stops taking a finger.
-        var headerTouchEnd: CGFloat = 0
 
         static func measureWidth(_ text: String, font: UIFont) -> CGFloat {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))

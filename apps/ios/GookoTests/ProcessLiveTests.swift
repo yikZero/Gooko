@@ -59,10 +59,11 @@ struct ProcessLiveTests {
                 ([.thinking(id: "th", text: "Half typed")], ["思考中…"]),
                 ([thought], ["Plan the run"]),
                 ([thought, next], ["正在运行 ./b.sh"]),
-                ([ran, next], ["正在运行 ./b.sh", "等 2 步"]),
-                ([ran, tool("b", words: "运行 b.sh", running: false)], ["运行 ./b.sh", "等 2 步"]),
+                ([ran, next], ["正在运行 ./b.sh", "第 2 步"]),
+                ([ran, tool("b", words: "运行 b.sh", running: false)], ["运行 ./b.sh", "第 2 步"]),
                 ([ran, next, thought], ["Plan the run"]),
                 ([ran, said], ["运行 ./a.sh"]),
+                ([.narration(id: "n", text: "先看看。\n再说。")], ["先看看。"]),
                 ([ran, said, next], ["正在运行 ./b.sh"]),
             ]
             let heights = states.map { state in
@@ -93,6 +94,104 @@ struct ProcessLiveTests {
         #expect(texts(ChatRowLayoutEngine.layout(working[0], context: context)).contains("Plan the run"))
         let compacting = ChatRow.rows(items: [item], draft: [], isGenerating: true, isCompacting: true)
         #expect(!texts(ChatRowLayoutEngine.layout(compacting[0], context: context)).contains("Plan the run"))
+        // Nothing else to say: the line stays, or the list would move.
+        let thinking = DisplayItem.assistant(
+            id: "t", segments: [.process(id: "p", steps: [.thinking(id: "th", text: "**Plan the run**\nStart.")])],
+            toolImages: [], stop: nil, files: [:], durationMs: nil)
+        let heights = [false, true].map { isCompacting in
+            let rows = ChatRow.rows(items: [thinking], draft: [], isGenerating: true, isCompacting: isCompacting)
+            return ChatRowLayoutEngine.layout(rows[0], context: context).height
+        }
+        #expect(heights[0] == heights[1])
+    }
+
+    @Test("A turn that stopped says the call that was broken off, else the last")
+    func stoppedTurnSaysWhere() {
+        func stopped(_ steps: [ProcessStep]) -> [String] {
+            var row = ChatRow(
+                id: "turn",
+                kind: .assistant(
+                    segments: [.process(id: "p", steps: steps)], toolImages: [], stop: .aborted(), files: [:],
+                    streaming: false), gapAbove: 0)
+            row.isLatestTurn = true
+            return texts(
+                ChatRowLayoutEngine.layout(row, context: ChatLayoutContext(width: 393, palette: palette, expanded: [])))
+        }
+        let label = ToolStepLabel(verb: .run, target: "./b.sh")
+        let broken = ProcessStep.tool(
+            id: "b", name: "bash", summary: "", isError: false, output: nil, isRunning: false,
+            detail: ToolStepDetail(label: label, input: "b", interrupted: true))
+        let first = tool("a", words: "运行 a.sh", running: false)
+        let last = tool("c", words: "运行 c.sh", running: false)
+        #expect(stopped([first, broken, last]).contains { $0.contains("b.sh") })
+        #expect(stopped([first, last]).contains { $0.contains("c.sh") })
+    }
+
+    @Test("A stopped turn of several rounds keeps its pictures for when it is opened")
+    func stoppedTurnHoldsPictures() {
+        let shot = AssistantToolImage(
+            id: "i", name: "a.png",
+            file: FileObject(id: "f", name: "a.png", mediaType: "image/png", size: 1, sourcePath: "/tmp/a.png"),
+            source: "path", callId: "a")
+        var row = ChatRow(
+            id: "turn",
+            kind: .assistant(
+                segments: [.process(id: "p", steps: [tool("a", running: false), tool("b", running: false)])],
+                toolImages: [shot], stop: .aborted(), files: [:], streaming: false, folded: true), gapAbove: 0)
+        row.isLatestTurn = true
+        func pictures(_ expanded: Set<String>) -> Int {
+            ChatRowLayoutEngine.layout(
+                row, context: ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
+            ).nodes.count { if case .image = $0 { true } else { false } }
+        }
+        #expect(pictures([]) == 0)
+        #expect(pictures(["proc:p"]) == 1)
+    }
+
+    @Test("Between two rows a head still takes a finger, and a link over its reach is the link's")
+    @MainActor
+    func reachOutsideRow() throws {
+        @MainActor
+        final class Host: ChatRowHost {
+            func perform(_ action: ChatAction, rowId: String) {}
+            func openImage(_ source: ChatImageSource, from sourceView: ChatImageNodeView) {}
+            func openLink(_ url: URL, rowId: String?) {}
+            func imageLoaded(_ size: CGSize, for source: ChatImageSource) {}
+            func scrolledSideways(_ row: ChatRowView) {}
+            let appState = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        }
+        let host = Host()
+        let row = ChatRow(
+            id: "turn",
+            kind: .assistant(
+                segments: [
+                    .process(
+                        id: "p",
+                        steps: [
+                            tool("a", running: false),
+                            .narration(id: "n", text: "[a long enough link](https://example.com)"),
+                        ])
+                ], toolImages: [], stop: nil, files: [:], streaming: false), gapAbove: 0)
+        let drawn = ChatRowLayoutEngine.layout(
+            row, context: ChatLayoutContext(width: 393, palette: palette, expanded: ["proc:p"]))
+        let cell = ChatRowCell(frame: CGRect(x: 0, y: 0, width: 393, height: drawn.height))
+        cell.apply(drawn, rowId: "turn", host: host)
+        cell.layoutIfNeeded()
+        #expect(cell.hitTest(CGPoint(x: 100, y: -6), with: nil) is ChatTapView)
+        #expect(cell.hitTest(CGPoint(x: 100, y: -16), with: nil) == nil)
+        let link = try #require(
+            drawn.nodes.compactMap { node -> CGRect? in
+                if case .text(let frame, let text) = node, text.attributed.string.contains("link") {
+                    frame
+                } else {
+                    nil
+                }
+            }.first)
+        let steps = try #require(
+            drawn.nodes.compactMap { if case .tap(let frame, .openSteps) = $0 { frame } else { nil } }.first)
+        let both = CGPoint(x: link.minX + 40, y: steps.maxY - 1)
+        #expect(both.y > link.minY)
+        #expect(cell.hitTest(both, with: nil) is ChatTextView)
     }
 
     @Test("A finger has 44 for the head and for each line of steps, and none of them takes another's touch")
@@ -119,7 +218,7 @@ struct ProcessLiveTests {
                     row, context: ChatLayoutContext(width: 393, palette: .resolve(traits), expanded: ["proc:p"]))
                 let taps = drawn.nodes.compactMap { if case .tap(let frame, _) = $0 { frame } else { nil } }
                 #expect(taps.count == 4)
-                #expect(taps.allSatisfy { $0.height >= 44 && $0.maxY <= drawn.height })
+                #expect(taps.allSatisfy { $0.height >= 44 && $0.minY >= -10 && $0.maxY <= drawn.height + 10 })
                 for (above, below) in zip(taps, taps.dropFirst()) { #expect(above.maxY <= below.minY) }
             }
         }
@@ -138,7 +237,7 @@ struct ProcessLiveTests {
             let line = drawn.nodes.compactMap { node -> (CGRect, String)? in
                 if case .text(let frame, let text) = node { (frame, text.attributed.string) } else { nil }
             }.dropFirst()
-            #expect(line.map(\.1).last == "已中断  等 2 步")
+            #expect(line.map(\.1).last == "等 2 步  已中断")
             #expect(line.first?.1.hasPrefix("运行 ./stopped") == true)
             #expect((line.first?.0.maxX ?? .infinity) <= (line.last?.0.minX ?? 0))
             #expect((line.last?.0.maxX ?? .infinity) <= 393 - ChatMetrics.sideInset - 16)

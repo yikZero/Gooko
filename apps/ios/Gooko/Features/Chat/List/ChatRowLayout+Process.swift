@@ -34,15 +34,16 @@ enum ChatProcessRow {
         // Thoughts no call came before, for the first that does.
         var early: (id: String, text: String, at: Int)?
         for (index, step) in folded.enumerated() {
-            // Preparation that worked (a tool lookup) is left out unless nothing follows it or it carries a folded thought.
-            if index < folded.count - 1, case .tool(_, _, _, false, _, false, let detail) = step,
-                detail?.label.minor == true, detail?.thought == nil
+            // Preparation that worked (a tool lookup) is left out unless nothing but thoughts follows it or it carries one.
+            if case .tool(_, _, _, false, _, false, let detail) = step, detail?.label.minor == true,
+                detail?.thought == nil,
+                folded[(index + 1)...].contains(where: { if case .thinking = $0 { false } else { true } })
             {
                 continue
             }
             switch step {
             case .thinking(let id, let text):
-                if streaming && index == folded.count - 1 { continue }
+                if streaming && index == folded.count - 1 || joined("", text).isEmpty { continue }
                 if let lastTools, case .tools(var tools) = rows[lastTools] {
                     tools[tools.count - 1].after = joined(tools[tools.count - 1].after, text)
                     rows[lastTools] = .tools(tools)
@@ -130,8 +131,6 @@ extension ChatRowLayoutEngine.Builder {
                 label = L10n.t("process.usingTools")
             } else if let running = runningTools.first {
                 label = running.label.runningHeadline(name: running.name)
-            } else if streaming && hasThinking && toolCount == 0 {
-                label = L10n.t("process.working")
             } else if !streaming, let durationMs, durationMs >= 1_000 {
                 label = L10n.t("process.processed", MessageParser.formatTurnDuration(durationMs))
             } else if hasThinking && toolCount > 0 {
@@ -159,7 +158,7 @@ extension ChatRowLayoutEngine.Builder {
         let textX = bodyX + 1 + 10
         let textWidth = contentRight - textX
         // The first line is as near to the head as the room for a finger on both allows.
-        let top = headerTouchEnd + Self.stepLineReach
+        let top = y + Self.headerReach + Self.stepLineReach
         var cy = top
         var stepNodes: [ChatNode] = []
         if open, !triggers.isEmpty {
@@ -229,8 +228,8 @@ extension ChatRowLayoutEngine.Builder {
                     }
                 case .tools(let tools):
                     cy += toolsLine(
-                        tools, live: streaming && index == rows.count - 1, at: CGPoint(x: textX, y: cy),
-                        width: textWidth, into: &stepNodes)
+                        tools, live: streaming && index == rows.count - 1, latest: false,
+                        at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes)
                     appendImages(of: tools)
                 }
             }
@@ -238,20 +237,18 @@ extension ChatRowLayoutEngine.Builder {
             cy += currentLine(
                 rows, steps: steps, streaming: streaming, indicator: indicator, at: CGPoint(x: textX, y: cy),
                 width: textWidth, into: &stepNodes)
-            // The same whether what it says can be tapped or not.
-            if !stepNodes.isEmpty { cy += Self.stepLineReach }
         }
-        // Below the last line too: a row takes no touch outside itself.
-        if case .tap(let frame, _) = stepNodes.last { cy = max(cy, frame.maxY) }
         // A call without a line of its own still shows its pictures, at the end.
-        if !imagesLeft.isEmpty {
+        if open, !imagesLeft.isEmpty {
             cy += 4
             cy += toolImageNodes(imagesLeft, at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes) + 6
         }
         guard !stepNodes.isEmpty else { return }
+        // From the top of the first words to the foot of the last.
+        let ruleTop: CGFloat = if case .text(let frame, _) = stepNodes.first { frame.minY } else { y + 8 }
         nodes.append(
             .fill(
-                CGRect(x: bodyX, y: y + 8, width: 1, height: max(0, cy - y - 14)), color: .separator, radius: 0))
+                CGRect(x: bodyX, y: ruleTop, width: 1, height: max(0, cy - 8 - ruleTop)), color: .separator, radius: 0))
         nodes.append(contentsOf: stepNodes)
         y = cy
     }
@@ -315,10 +312,19 @@ extension ChatRowLayoutEngine.Builder {
             switch row {
             case .narration: continue
             case .thinking(_, let text): return thoughtLine(text, at: origin, width: width, into: &out)
-            case .tools(let tools): return toolsLine(tools, live: true, at: origin, width: width, into: &out)
+            case .tools(let tools):
+                return toolsLine(tools, live: streaming, latest: true, at: origin, width: width, into: &out)
             }
         }
-        return 0
+        // Nothing but words so far, or a thought that has stopped.
+        guard let first = steps.first else { return 0 }
+        let words: String =
+            if case .narration(_, let text) = first {
+                GookoURI.humanize(text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text)
+            } else {
+                L10n.t("process.thought")
+            }
+        return stepLine(words, at: origin, width: width, opens: nil, into: &out)
     }
 
     private func thoughtLine(_ text: String, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]) -> CGFloat
@@ -330,18 +336,19 @@ extension ChatRowLayoutEngine.Builder {
     }
 
     /// Calls as one line: the first by its words, and how many they are. While they go on (`live`) it says the one it is
-    /// on instead, and of calls broken off by a stop, that one. A call that failed is not said: the agent deals with it.
+    /// on and which that is; of calls broken off by a stop, that one; under the head of a turn that stopped, the
+    /// `latest`. A call that failed is not said: the agent deals with it.
     private func toolsLine(
-        _ tools: [ChatToolRow], live: Bool, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]
+        _ tools: [ChatToolRow], live: Bool, latest: Bool, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]
     ) -> CGFloat {
-        guard
-            let said = tools.last(where: \.isRunning) ?? (live ? tools.last : tools.first(where: \.isInterrupted))
-                ?? tools.first
-        else { return 0 }
-        let rest = [
-            said.isInterrupted ? L10n.t("process.stepInterrupted") : nil,
-            tools.count > 1 ? L10n.plural("process.ofSteps", count: tools.count) : nil,
-        ].compactMap { $0 }
+        let going = live || tools.contains(where: \.isRunning)
+        let at =
+            tools.lastIndex(where: \.isRunning) ?? (live ? nil : tools.firstIndex(where: \.isInterrupted))
+            ?? (live || latest ? tools.count - 1 : 0)
+        let said = tools[at]
+        let count = going ? L10n.t("process.atStep", at + 1) : L10n.plural("process.ofSteps", count: tools.count)
+        let rest = [tools.count > 1 ? count : nil, said.isInterrupted ? L10n.t("process.stepInterrupted") : nil]
+            .compactMap { $0 }
         return stepLine(
             said.words.isEmpty ? said.name : said.words, rest: rest.joined(separator: "  "), isRunning: said.isRunning,
             at: origin, width: width, opens: tools.contains(where: \.hasDetail) ? .calls(tools) : nil, into: &out)
@@ -379,6 +386,9 @@ extension ChatRowLayoutEngine.Builder {
         return height
     }
 
+    /// How far a finger may be above or below a head: 44 in all. It gives way to the links and pictures there, and
+    /// reaches out of its row where nothing else is (`ChatRowCell`).
+    static let headerReach: CGFloat = 10
     static func headerHeight(for palette: ChatPalette) -> CGFloat {
         max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
     }
@@ -405,12 +415,10 @@ extension ChatRowLayoutEngine.Builder {
                 CGRect(x: x, y: y + (height - 12) / 2, width: 12, height: 12),
                 name: open ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
                 color: .tertiaryLabel))
-        // 44 for a finger, without more room between the segments. A row takes no touch above itself.
-        let top = max(0, y - 10)
-        headerTouchEnd = max(top + 44, y + height)
         nodes.append(
             .tap(
-                CGRect(x: contentLeft, y: top, width: contentRight - contentLeft, height: headerTouchEnd - top),
+                CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
+                    .insetBy(dx: 0, dy: -Self.headerReach),
                 .toggle(key)))
         y += height
     }

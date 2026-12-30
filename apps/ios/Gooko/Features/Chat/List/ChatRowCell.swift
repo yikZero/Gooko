@@ -54,6 +54,16 @@ final class ChatRowCell: UICollectionViewCell {
         rowView.apply(layout, rowId: rowId, host: host)
     }
 
+    /// Also between the rows, for a head that has less than 44 in its own.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let hit = super.hitTest(point, with: event) { return hit }
+        guard !isHidden, !bounds.contains(point) else { return nil }
+        if let list = superview as? UICollectionView, list.indexPathForItem(at: convert(point, to: list)) != nil {
+            return nil
+        }
+        return rowView.reach(at: convert(point, to: rowView))
+    }
+
     /// Pulses a subtle highlight overlay on top of the row (visible on both user bubbles and assistant prose) and clears cleanly on reuse.
     func pulseHighlight() {
         highlightToken &+= 1
@@ -100,11 +110,15 @@ final class ChatRowView: UIView {
     private var strips: [ChatImageStripView] = []
     private var buttons: [ChatActionButton] = []
     private var taps: [ChatTapView] = []
+    /// Of what opens more of the row or the steps in it.
+    private var reaches: [ChatTapView] = []
     private var fades: [ChatFadeView] = []
     /// Visible image views in exact `layout.nodes` order (for 1-to-1 gallery hero matching).
     private var orderedImageNodes: [ChatImageNodeView] = []
 
     var currentRowId: String { rowId }
+    /// What a finger there opens more of, also outside the row.
+    func reach(at point: CGPoint) -> UIView? { reaches.first { !$0.isHidden && $0.frame.contains(point) } }
     var visibleTextViews: [ChatTextView] { texts.filter { !$0.isHidden } }
     /// Where the screen is (row coordinates), set by the list before `apply`: text far from it is drawn once it comes
     /// near (`updateVisibleRect`). Nil: everything is drawn.
@@ -118,9 +132,11 @@ final class ChatRowView: UIView {
         orderedImageNodes.firstIndex { $0 === nodeView }
     }
 
-    // Fixed layers by node kind, so reused subviews never need reordering: backgrounds, then media blocks, then text,
-    // then tap targets. Within a layer, pool order follows node order (a card before the chip on it).
+    // Fixed layers by node kind, so reused subviews never need reordering: backgrounds, then what is tapped to open more
+    // (it reaches beyond its words, and gives way to links and pictures there), then media blocks, then text, then the
+    // other tap targets. Within a layer, pool order follows node order (a card before the chip on it).
     private let backgroundLayer = UIView()
+    private let reachLayer = ChatPassthroughView()
     private let mediaLayer = ChatPassthroughView()
     private let textLayer = ChatPassthroughView()
     private let controlLayer = ChatPassthroughView()
@@ -128,7 +144,7 @@ final class ChatRowView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        for layer in [backgroundLayer, mediaLayer, textLayer, controlLayer] {
+        for layer in [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer] {
             layer.backgroundColor = .clear
             layer.frame = bounds
             addSubview(layer)
@@ -141,7 +157,7 @@ final class ChatRowView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        for layer in [backgroundLayer, mediaLayer, textLayer, controlLayer] {
+        for layer in [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer] {
             if layer.frame != bounds { layer.frame = bounds }
         }
     }
@@ -161,10 +177,10 @@ final class ChatRowView: UIView {
         self.rowId = rowId
         self.host = host
         orderedImageNodes.removeAll(keepingCapacity: true)
-        var counts = [Int](repeating: 0, count: 12)
+        var counts = [Int](repeating: 0, count: 13)
         let containers: [UIView] = [
             backgroundLayer, textLayer, textLayer, textLayer, textLayer, mediaLayer, mediaLayer, mediaLayer, mediaLayer,
-            controlLayer, controlLayer, controlLayer,
+            controlLayer, controlLayer, controlLayer, reachLayer,
         ]
         func next<V: UIView>(_ pool: inout [V], _ slot: Int, make: () -> V) -> V {
             let index = counts[slot]
@@ -261,7 +277,12 @@ final class ChatRowView: UIView {
                 view.frame = frame
                 view.color = color
             case .tap(let frame, let action):
-                let view = next(&taps, 10) { ChatTapView() }
+                let opens =
+                    switch action {
+                    case .toggle, .openSteps: true;
+                    default: false
+                    }
+                let view = opens ? next(&reaches, 12) { ChatTapView() } : next(&taps, 10) { ChatTapView() }
                 view.frame = frame
                 view.accessibilityLabel = Self.accessibilityLabel(for: action)
                 view.action = { [weak self] in
@@ -274,6 +295,7 @@ final class ChatRowView: UIView {
         hideUnused(codes, counts[5]); hideUnused(tables, counts[6]); hideUnused(images, counts[7]);
         hideUnused(strips, counts[8])
         hideUnused(buttons, counts[9]); hideUnused(taps, counts[10]); hideUnused(fades, counts[11])
+        hideUnused(reaches, counts[12])
         for (index, spinner) in spinners.enumerated() where index >= counts[4] && !spinner.isHidden {
             spinner.stopAnimating()
             spinner.isHidden = true

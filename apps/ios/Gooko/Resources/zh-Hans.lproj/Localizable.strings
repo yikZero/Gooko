@@ -519,6 +519,7 @@
 "process.stepInterrupted" = "已中断";
 "process.steps.one" = "%lld 个步骤";
 "process.steps.other" = "%lld 个步骤";
+"process.atStep" = "第 %lld 步";
 "process.ofSteps.one" = "等 %lld 步";
 "process.ofSteps.other" = "等 %lld 步";
 "process.stepDetail" = "步骤详情";

@@ -79,7 +79,7 @@ extension ChatRow {
     /// room the desktop gives it (8 pt plus its line's half-leading there; iOS text starts at its first glyph).
     static func intraTurnSegmentGap(previousWasProcess: Bool, nextIsProcess: Bool) -> CGFloat {
         switch (previousWasProcess, nextIsProcess) {
-        case (true, true): 4
+        case (true, true): 2 * ChatRowLayoutEngine.Builder.headerReach  // room for a finger on both heads
         case (true, false): 10
         case (false, true): 8
         case (false, false): 10
