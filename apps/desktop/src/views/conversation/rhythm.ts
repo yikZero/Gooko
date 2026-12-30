@@ -9,6 +9,8 @@ export type Rhythm = "user" | "assistant" | "decision" | "line";
 
 /** Between turns: room for the 26px hover footer (2px top padding + 24px controls/time) plus 2px breathing room. */
 const TURN = 28;
+/** Below a reply: its footer, and clear room under that. */
+const AFTER_REPLY = 48;
 
 export function gapAbove(prev: Rhythm | undefined, current: Rhythm): number {
   if (!prev) return 0;
@@ -21,8 +23,8 @@ export function gapAbove(prev: Rhythm | undefined, current: Rhythm): number {
     if (current === "line") return 14;
     return 16;
   }
-  // The owner speaking again after a reply: a new exchange starts.
-  if (prev === "assistant" && current === "user") return TURN + 14;
+  // A reply ends here, whatever follows: with only the footer's room, one that a background job set off ran into it.
+  if (prev === "assistant") return AFTER_REPLY;
   // Two messages of the owner's in a row read as one go (exact clearance for the 26px hover footer).
   if (prev === "user" && current === "user") return TURN - 2;
   return TURN;

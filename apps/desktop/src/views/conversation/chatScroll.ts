@@ -152,6 +152,16 @@ export class ChatScroll {
     if (this.#box) this.#moveTo(this.#box.scrollTop + by, false);
   }
 
+  /**
+   * Keeps something still through a commit: `shift` is how far it has moved. Looked at twice, before anything is drawn:
+   * a row that measures itself as it is laid out (a long message, which then folds) has its height only once React has
+   * gone over it again, which it does right after this commit.
+   */
+  hold(shift: () => number): void {
+    this.correct(shift());
+    queueMicrotask(() => this.correct(shift()));
+  }
+
   /** The picture is where the list is, at once, and what comes next is there at once too. */
   arrive(): void {
     this.#asked = undefined;

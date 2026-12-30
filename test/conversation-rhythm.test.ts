@@ -9,12 +9,12 @@ test("a quiet line sits close to the reply it led to and to the lines beside it"
   assert.ok(gapAbove("assistant", "line") > gapAbove("line", "assistant"));
 });
 
-test("turns keep their room; the owner speaking again starts a new exchange", () => {
+test("turns keep their room; a reply keeps the same below it whatever follows, clear of its 26px footer", () => {
   assert.equal(gapAbove(undefined, "user"), 0);
   assert.equal(gapAbove("user", "assistant"), 28);
-  assert.equal(gapAbove("assistant", "user"), 42);
+  assert.equal(gapAbove("assistant", "user"), 48);
   assert.equal(gapAbove("user", "user"), 26);
-  assert.equal(gapAbove("assistant", "assistant"), 28);
+  assert.equal(gapAbove("assistant", "assistant"), 48);
 });
 
 test("pure decision receipts bridge tightly into their continuation turn without crowding user hover footers", () => {
@@ -28,5 +28,5 @@ test("pure decision receipts bridge tightly into their continuation turn without
 
 test("a chain goes on from whatever was last", () => {
   const next = rhythmChain("line");
-  assert.deepEqual([next("assistant"), next("user"), next("user"), next("decision"), next("assistant")], [4, 42, 26, 28, 16]);
+  assert.deepEqual([next("assistant"), next("user"), next("user"), next("decision"), next("assistant")], [4, 48, 26, 28, 16]);
 });

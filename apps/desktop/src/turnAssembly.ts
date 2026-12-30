@@ -109,8 +109,13 @@ class TurnSegments {
   #stepsShared: boolean;
   /** An answered card stands before the segment of this number: what comes after it does not join what came before. */
   #card: number | undefined;
+  /** The segment that keys count from. */
+  #origin: number;
+  /** What comes next is what they count from. */
+  #originNext = false;
 
-  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps" | "answeredInTurn">) {
+  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps" | "answeredInTurn" | "origin">) {
+    this.#origin = after?.origin ?? 0;
     this.#closed = after?.baseSegments ?? [];
     this.#steps = after?.trailingSteps ?? [];
     this.#closedShared = this.#stepsShared = after !== undefined;
@@ -127,7 +132,20 @@ class TurnSegments {
     return this.#steps;
   }
 
+  get origin(): number {
+    return this.#origin;
+  }
+
+  /**
+   * Keys count from the segment that what comes next goes into: an older page puts more before it, and every segment
+   * that is on screen keeps its key, and with it its elements and whether it is open.
+   */
+  countFromNext(): void {
+    this.#originNext = true;
+  }
+
   step(step: ProcessStep): void {
+    this.#found(this.#closed.length);
     if (this.#stepsShared) {
       this.#steps = [...this.#steps];
       this.#stepsShared = false;
@@ -141,8 +159,10 @@ class TurnSegments {
     // Keys in `files` are content-addressed SHA-256 IDs so consecutive text segments never clash. A blank line between
     // the pieces: each is a paragraph of its own, and a single line break would run the next into the last one's.
     if (prev && prev.kind === "text" && this.#card !== this.#closed.length) {
+      this.#found(this.#closed.length - 1);
       this.#own()[this.#closed.length - 1] = { ...prev, text: `${prev.text}\n\n${text}`, ...(files ? { files: { ...prev.files, ...files } } : {}) };
     } else {
+      this.#found(this.#closed.length);
       this.#own().push({ kind: "text", key: `txt-${this.#closed.length}`, text, files });
     }
   }
@@ -157,7 +177,13 @@ class TurnSegments {
   /** Every segment, the steps still open as the last one. */
   all(): TurnSegment[] {
     this.#close();
-    return this.#closed;
+    if (this.#origin === 0) return this.#closed;
+    return this.#closed.map((seg, at) => ({ ...seg, key: `${seg.kind === "text" ? "txt" : "proc"}-${at - this.#origin}` }));
+  }
+
+  #found(at: number): void {
+    if (this.#originNext) this.#origin = at;
+    this.#originNext = false;
   }
 
   #own(): TurnSegment[] {
@@ -177,6 +203,8 @@ class TurnSegments {
 }
 
 export interface TurnBaseInput {
+  /** The id the turn goes by: that of the entry it began with when it was first shown. */
+  readonly turnId?: string;
   readonly entries: readonly ProjectedAssistantEntry[];
   readonly results: ReadonlyMap<string, ProjectedToolResultEntry>;
   /** The tools running now: a stored call among them shows its start and its last output line. */
@@ -201,6 +229,8 @@ export interface TurnBase {
   readonly embeddedFileIds: ReadonlySet<string>;
   readonly embeddedSourcePaths: ReadonlySet<string>;
   readonly turnFiles: Readonly<Record<string, FileObject>>;
+  /** The segment keys count from. */
+  readonly origin: number;
   /** Steps after the last text: the draft's steps join them. */
   readonly trailingSteps: ProcessStep[];
   readonly seenToolIds: ReadonlySet<string>;
@@ -223,7 +253,7 @@ export interface TurnBase {
   readonly lastAt: number | undefined;
 }
 
-export function assembleTurnBase({ entries, results, runningTools, streaming, triggers }: TurnBaseInput): TurnBase {
+export function assembleTurnBase({ turnId, entries, results, runningTools, streaming, triggers }: TurnBaseInput): TurnBase {
   const run = new TurnSegments();
   // Files embedded via `![](gooko://files/<id>)` in this turn's Markdown: tool images already shown there are hidden.
   const embeddedFileIds = new Set<string>();
@@ -247,6 +277,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   let lastAt: number | undefined;
 
   for (const entry of entries) {
+    if (entry.id === turnId && entry !== entries[0]) run.countFromNext();
     const storedAt = entry.timestamp;
     if (!last || entry.seq > last.seq) last = entry;
     // The message's thinking time is its first thought's.
@@ -335,6 +366,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
     embeddedFileIds,
     embeddedSourcePaths,
     turnFiles,
+    origin: run.origin,
     trailingSteps: run.steps,
     seenToolIds: callIds,
     baseText: textParts.join("\n"),

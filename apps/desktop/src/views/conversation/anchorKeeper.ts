@@ -86,8 +86,7 @@ export class AnchorKeeper extends Component<KeeperProps> {
   override componentDidUpdate(_prev: KeeperProps, _state: unknown, snapshot: Snapshot): void {
     const el = this.props.box.current;
     if (!snapshot || !el) return;
-    const shift = snapshot.kind === "settle" ? settleShift(el, snapshot.anchor) : prependShift(el, snapshot.anchor);
-    this.props.scroll.correct(shift);
+    this.props.scroll.hold(() => (snapshot.kind === "settle" ? settleShift(el, snapshot.anchor) : prependShift(el, snapshot.anchor)));
   }
 
   override render(): null {

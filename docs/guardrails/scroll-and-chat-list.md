@@ -25,6 +25,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `getSnapshotBeforeUpdate` and corrects `scrollTop` in `componentDidUpdate`, for the two cases Chromium's scroll
   anchoring does not cover: older rows prepended at `scrollTop` 0 (`capturePrependAnchor`), and the live turn settling
   (`captureSettleAnchor` and `settleShift` in `settleAnchor.ts`).
+- **`ChatScroll.hold`.** A correction made as rows commit, looked at again before the frame is drawn. A long message is
+  laid out whole, measures itself and folds right after that commit: a place kept by its first height ends up at the
+  bottom.
 - **Render window (`renderWindow.ts`).** A conversation opened at the bottom with more than `WINDOW_OPEN_OVER` (192)
   entries in memory renders its last `WINDOW_KEEP` (128), then `WINDOW_STEP` (64) more per step as the reader goes up.
 - **`prepared` and `displayed` (iOS).** `prepared` holds row layouts computed ahead of the screen, partly off the main
@@ -109,6 +112,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
 
 - **Chromium does not anchor at `scrollTop` 0.** An older page prepended while the reader is at the very top moves
   everything down unless `AnchorKeeper` restores the place.
+- **A key that counts from the start of a turn.** An older page can begin the turn earlier: its segments would all get
+  new keys, and what is on screen would be built again and lose what was opened. They count from the entry the turn goes
+  by (`countFromNext` in `turnAssembly.ts`).
 - **Unpinning on any `scroll` event.** A handler that looks only at `dist >= 80` and skips `isReaderScroll()` takes
   the reader off the bottom whenever a picture decodes or a code block grows during streaming.
 - **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,

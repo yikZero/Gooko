@@ -16,6 +16,7 @@ import { controlScenarios } from "./controls.tsx";
 import { type FilmRequest, filmed } from "./film.ts";
 import { labConversation } from "./fixture.ts";
 import "./pictures.ts";
+import { foldingScenarios } from "./folding.ts";
 import { glidingScenarios } from "./gliding.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
@@ -151,8 +152,8 @@ const viewOf = (entries: Entry[], total = entries.length): V => ({
   unsent: [],
   loadingHistory: false,
 });
-async function mount(entries: Entry[], opts: { total?: number; settle?: number } = {}) {
-  flushSync(() => root.render(<Harness initial={viewOf(entries, opts.total)} />));
+async function mount(entries: Entry[], opts: { total?: number; settle?: number; loaded?: boolean } = {}) {
+  flushSync(() => root.render(<Harness initial={{ ...viewOf(entries, opts.total), loaded: opts.loaded ?? true }} />));
   await frames(2);
   await sleep(opts.settle ?? 1200);
 }
@@ -707,6 +708,14 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     atLeast,
     atMost,
     limits: { bottom: BOTTOM, hold: HOLD },
+  }),
+
+  ...foldingScenarios({
+    history: LAB.history,
+    mount,
+    unmount,
+    arrive: (entries) => apply((v) => ({ ...v, entries, total: entries.length, loaded: true }), 4),
+    ...{ readerScroll, sleep, box, dist, firstVisible, driftOf, atLeast, atMost, hold: HOLD },
   }),
 
   ...sendingScenarios({
