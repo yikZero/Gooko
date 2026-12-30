@@ -283,10 +283,10 @@ test("a session that ends without a word on its task: its closing message is ask
   watch.sync();
   const asks = async () => (await call<{ unsaid: boolean }>(row, "own_task_standing")).unsaid;
   running.add(id);
-  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, summarized: false, title: "Pick a tool" });
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, title: "Pick a tool" });
   // It is not over: a command will start its next turn; or it said so itself.
   awaited.add(id);
-  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: false, summarized: true, title: "Pick a tool" });
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: false, title: "Pick a tool" });
   awaited.delete(id);
   tasks.update(id, { waitingOn: "Dana" }, "session");
   assert.equal(await asks(), false);
@@ -304,14 +304,27 @@ test("a session that ends without a word on its task: its closing message is ask
     sent.map((event) => event.body),
     ["Ready to review: Confirm the price of B"],
   );
-  // The next turn asks, with the summary it may keep; a question on a card is its own reason.
+  // The next turn only answers a question on the side. It is asked for with how the task stood, goes back to that, and
+  // its person, who was told of it once, is not told again.
+  running.add(id);
   watch.turnStarted(id);
   assert.deepEqual(await call(row, "own_task_standing"), {
     unsaid: true,
-    summarized: false,
     title: "Pick a tool",
     summary: "B is the pick; its price is open.",
+    before: { stands: "person", line: "Confirm the price of B" },
   });
+  watch.sync();
+  add(id, person("Is B open source?"), said("Yes, MIT."));
+  await call(row, "own_task_standing", { stands: "same" });
+  running.delete(id);
+  watch.turnEnded(id);
+  watch.sync();
+  assert.deepEqual(taskInfoOf(tasks.get(id)!).row, { line: "Confirm the price of B" });
+  assert.equal(sent.length, 1);
+
+  // A question on a card is its own reason.
+  watch.turnStarted(id);
   add(id, asked("B or C?"));
   assert.equal(await asks(), false);
   await assert.rejects(() => call(row, "own_task_standing", { stands: "someone", line: "x" }), /stands is one of/);
@@ -354,7 +367,7 @@ test("the row of a task at work says what its session last said in this turn, an
   // Stopped, its row is not its last words any more; at work again, they are those of the new turn.
   add(id, person("Go"), said("Done."));
   running.delete(id);
-  tasks.standingRead(id, undefined, "PR #12 is open; the docs are still to do.");
+  tasks.standingRead(id, { summary: "PR #12 is open; the docs are still to do." });
   watch.turnEnded(id);
   assert.deepEqual(row(), { line: "PR #12 is open; the docs are still to do." });
   running.add(id);
@@ -365,7 +378,7 @@ test("the row of a task at work says what its session last said in this turn, an
   says("The docs are done.");
   tasks.update(id, { summary: "All done", waitingOn: "Dana" }, "session");
   watch.turnEnded(id);
-  assert.deepEqual([row(), tasks.summarized(id), tasks.unsaid(id)], [{ line: "All done" }, false, true]);
+  assert.deepEqual([row(), tasks.unsaid(id), tasks.stoodBefore(id)], [{ line: "All done" }, true, { stands: "others", line: "Dana" }]);
   watch.stop();
   store.close();
 });
@@ -996,11 +1009,16 @@ test("a task that waits for a command says which and since when; a server it kee
   add(id, person("发版"), said("开发服务器开着，页面可以看了。"));
   watch.turnEnded(id);
   store.setUnread(id, true);
-  watch.commands = { waits: new Map(), list: () => [{ id: "job_1", state: "running", notify: "none", description: "开发服务器", startedAt: 1 } as JobRecord] };
+  watch.commands = {
+    waits: new Map(),
+    list: () => [{ id: "job_1", state: "running", notify: "none", description: "开发服务器", startedAt: 1 } as JobRecord],
+    awaited: () => false,
+  };
   assert.equal(tasks.get(id)?.status.attention, "news");
   watch.commands = {
     waits: new Map(),
     list: () => [{ id: "job_2", state: "running", notify: "on_complete", description: "编译 iOS", startedAt: 5 } as JobRecord],
+    awaited: () => true,
   };
   const { attention, activity, line, since } = tasks.get(id)!.status;
   assert.deepEqual({ attention, activity, line, since }, { attention: "running", activity: "jobs", line: "编译 iOS", since: 5 });

@@ -62,6 +62,7 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("blocked", "failed", { line: "Setup failed" }), { line: "Setup failed" });
   assert.deepEqual(row("yours", "todo", { line: "Look at the draft" }), { line: "Look at the draft" });
   assert.deepEqual(row("yours", "ready", { line: "PR #12 merged" }), { line: "PR #12 merged" });
+  assert.deepEqual(row("yours", "ready", { summary: "Fix the export" }), { line: "Fix the export" });
   assert.deepEqual(row("yours", "woke"), { word: "woke" });
   assert.deepEqual(row("news", "reply", { line: "The comparison is done", summary: "Compare" }), { line: "The comparison is done" });
   assert.deepEqual(row("news", "reply", { summary: "Compare" }), { line: "Compare" });
@@ -78,7 +79,6 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("running", "running", { activity: "handing_back", summary: "Fix the export" }), { word: "handing_back" });
   assert.deepEqual(row("quiet", "idle", { activity: "checks", summary: "Fix the export" }), { word: "checks" });
   assert.deepEqual(row("quiet", "idle", { line: "Waiting for Dana", summary: "Fix the export" }), { line: "Waiting for Dana" });
-  assert.deepEqual(row("quiet", "idle"), {});
   // A follow-up looks for it: when next, beside what it waits on or alone.
   assert.deepEqual(row("quiet", "idle", { activity: "watching", nextCheck: 9, line: "Waiting for Dana" }), { line: "Waiting for Dana", next: 9 });
   assert.deepEqual(row("quiet", "idle", { activity: "watching", nextCheck: 9, summary: "Fix the export" }), { word: "watching", next: 9 });
@@ -88,7 +88,9 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("parked", "parked", { parkUntil: 9 }), { until: 9 });
   assert.deepEqual(row("parked", "parked"), { word: "parked" });
   assert.deepEqual(row("done", "done", { doneNote: "Shipped", summary: "Fix the export" }), { line: "Shipped" });
-  assert.deepEqual(row("done", "done"), {});
+  // Its last stop may have left neither a line nor a summary: no row is empty then.
+  for (const reason of ["reply", "idle", "done", "ready"] as const) assert.deepEqual(row("quiet", reason), { word: reason });
+  assert.deepEqual(row("quiet", "idle", { activity: "pr" }), { word: "pr" });
 });
 
 test("a task's few words say what it is busy with or waits for, not only that it runs", () => {

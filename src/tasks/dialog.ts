@@ -7,7 +7,7 @@ import type { ConversationInfo } from "../protocol.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../shared/gooko-uri.ts";
 import { cutLine, safeSlice } from "../shared/message-format.ts";
-import { STANDS, type Stand } from "../shared/task-standing.ts";
+import { STANDS, STANDS_AS_BEFORE, type Stand } from "../shared/task-standing.ts";
 import { ATTENTIONS } from "../shared/task-view.ts";
 import type { ConversationRow } from "../store.ts";
 import { lastMoved } from "./cleanup.ts";
@@ -437,16 +437,18 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const line = text("line");
       const summary = text("summary");
       if (stands === undefined && summary === undefined) {
-        const goesOn = ctx.goesOn(row);
+        const before = tasks.stoodBefore(task.id);
         return {
-          unsaid: tasks.unsaid(task.id) && !goesOn,
-          summarized: tasks.summarized(task.id) || goesOn,
+          unsaid: tasks.unsaid(task.id) && !ctx.goesOn(row),
           title: task.title,
           ...(task.summary ? { summary: task.summary } : {}),
+          ...(before ? { before } : {}),
         };
       }
-      if (stands !== undefined && (!STANDS.includes(stands as Stand) || !line)) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line`);
-      tasks.standingRead(task.id, stands && line ? { stands: stands as Stand, line } : undefined, summary);
+      const said = STANDS.includes(stands as Stand) && line ? { stands: stands as Stand, line } : undefined;
+      const standing = stands === STANDS_AS_BEFORE ? stands : said;
+      if (stands !== undefined && !standing) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line, or ${STANDS_AS_BEFORE}`);
+      tasks.standingRead(task.id, { ...(standing ? { standing } : {}), ...(summary ? { summary } : {}) });
       return { ok: true };
     }
     default:

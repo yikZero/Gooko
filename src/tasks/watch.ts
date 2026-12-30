@@ -9,6 +9,7 @@ import { contain } from "../contain.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
+import type { Jobs } from "../jobs/jobs.ts";
 import { type JobWait, waitedFor } from "../jobs/wait.ts";
 import { say } from "../local-text.ts";
 import { log } from "../log.ts";
@@ -175,7 +176,7 @@ export class TaskWatch {
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
   /** The background commands, for the one a session waits for (`waitedFor`). */
-  commands?: Parameters<typeof waitedFor>[0];
+  commands?: Pick<Jobs, "waits" | "list" | "awaited">;
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
   readonly #running = new Set<string>();
   /** Finished sessions whose folder is being put away, and the ones where that just failed. */
@@ -302,25 +303,25 @@ export class TaskWatch {
   /**
    * A turn of a session settled, its reply stored: the to-do line it ended on becomes its task's mark (`by`: whether
    * its person's own message drove the turn; `fromSeq`: where the turn began, so a turn cut before it said anything
-   * does not bring back the line of the one before). Not when the session already runs again (a queued message
-   * started the next turn, which will say where things stand).
+   * does not bring back the line of the one before).
    */
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
-    // The next one began before this one was seen to stop (no change in the list told of it): what this one left goes now.
-    if (this.#host.isRunning(conversationId)) {
-      this.turnStarted(conversationId);
-      return;
-    }
+    const runsAgain = this.#host.isRunning(conversationId);
     this.#says.delete(conversationId);
     // Closed in this very turn: what the turn went on to start is stopped with it.
-    if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
+    if (!runsAgain && this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
     const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
     // A reply that broke off or failed concluded nothing: not on its to-do line (the apps do not show it either), nor
     // with what was read of it.
     const concluded = last && !last.error && !last.aborted ? last : undefined;
     if (!concluded) this.tasks.standingRead(conversationId, undefined);
-    this.tasks.turnEnded(conversationId, concluded?.todo, by);
+    const row = this.#store.conversation(conversationId);
+    const goesOn = concluded !== undefined && (runsAgain || (row !== undefined && this.commands?.awaited(row) === true));
+    // Back where it stood: its person was told of that when it came to stand there.
+    if (this.tasks.turnEnded(conversationId, concluded?.todo, by, goesOn)) this.#ranSince.delete(conversationId);
+    // A queued message began the next turn before this one was seen to stop: it begins from what this one left.
+    if (runsAgain) this.turnStarted(conversationId);
   }
 
   #factsOf(sessionId: string): SessionFacts {
@@ -359,7 +360,7 @@ export class TaskWatch {
    */
   personWrote(row: { readonly id: string; readonly kind: Kind; readonly userId: string }, message: string): void {
     if (row.kind === "session") {
-      if (this.tasks.finishedOf(row.id)) this.tasks.reopen(row.id);
+      if (this.tasks.finishedOf(row.id)) this.tasks.takenUp(row.id);
       this.tasks.personWrote(row.id);
     }
     noteOwnMessage(this.#store, row.userId, row.kind, message);

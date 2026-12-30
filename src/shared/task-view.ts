@@ -52,7 +52,7 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
   switch (task.reason) {
     // That it is finished is the heading it is listed under: the line says what came out.
     case "ready":
-      return either(task.line);
+      return either(task.line || task.summary);
     case "woke":
       return { word, ...said(task.line) };
     case "parked": {
@@ -69,9 +69,9 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
     case "idle":
       if (word === "watching") return { ...either(task.line), ...(task.nextCheck ? { next: task.nextCheck } : {}) };
       if (word === "pr") return task.line ? { line: task.line } : { word, ...said(task.summary) };
-      return word === "idle" ? said(task.line || task.summary) : { word };
+      return word === "idle" ? either(task.line || task.summary) : { word };
     case "done":
-      return said(task.doneNote || task.summary);
+      return either(task.doneNote || task.summary);
     case "reply":
       return either(task.line || task.summary);
     default:

@@ -621,7 +621,7 @@ export class Gooko {
       nextSetupAttemptId: () => ++this.#setupAttemptSeq,
       trackJob: (job) => this.#trackJob(job),
       trashLedger: () => this.#trashLedger(),
-      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.reopen(id, false)),
+      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.takenUp(id, false)),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
       updatePrCache: (id, pr) => this.#updatePrCache(id, pr),

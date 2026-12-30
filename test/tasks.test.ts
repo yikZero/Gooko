@@ -335,19 +335,19 @@ test("a session that did not say why it stops: what its closing message was read
     return [place(task), task.status.line];
   };
   const next = () => tasks.turnStarted("s1");
-  tasks.standingRead("s1", { stands: "person", line: "确认标签顺序" });
+  tasks.standingRead("s1", { standing: { stands: "person", line: "确认标签顺序" } });
   assert.equal(place(tasks.get("s1")), "quiet:idle", "not before the turn is over: it would be told twice");
   assert.deepEqual(ends(undefined), ["yours:todo", "确认标签顺序"]);
   next();
-  tasks.standingRead("s1", { stands: "others", line: "Dana：批准改动" });
+  tasks.standingRead("s1", { standing: { stands: "others", line: "Dana：批准改动" } });
   assert.deepEqual(ends(undefined), ["quiet:idle", "Dana：批准改动"]);
   next();
-  tasks.standingRead("s1", { stands: "done", line: "日常验收可以换用" });
+  tasks.standingRead("s1", { standing: { stands: "done", line: "日常验收可以换用" } });
   assert.deepEqual(ends(undefined), ["yours:ready", "日常验收可以换用"]);
 
   // What the session said itself comes first: its line, and a mark it wrote.
   next();
-  tasks.standingRead("s1", { stands: "done", line: "都好了" });
+  tasks.standingRead("s1", { standing: { stands: "done", line: "都好了" } });
   assert.deepEqual(ends("合并 PR"), ["yours:todo", "合并 PR"]);
   next();
   tasks.update("s1", { waitingOn: "Dana" }, "session");
@@ -355,62 +355,141 @@ test("a session that did not say why it stops: what its closing message was read
 
   // A turn cut off after it was read concluded nothing, and leaves nothing for the next one.
   next();
-  tasks.standingRead("s1", { stands: "done", line: "都好了" });
+  tasks.standingRead("s1", { standing: { stands: "done", line: "都好了" } });
   tasks.standingRead("s1", undefined);
   assert.deepEqual(ends(undefined), ["quiet:idle", undefined]);
   // Its person set it aside during the turn: that holds.
   tasks.park("s1", tasks.get("s1")!.updatedAt + 3 * DAY);
-  tasks.standingRead("s1", { stands: "person", line: "看看" });
+  tasks.standingRead("s1", { standing: { stands: "person", line: "看看" } });
   assert.equal(ends(undefined)[0], "parked:parked");
 });
 
-test("a task's summary says where the work stands: none before it has stopped, then as its last stop left it, its session's own word first", () => {
+test("a task's summary says where the work stood at its last stop, and goes when that stop said nothing of it", () => {
   const { tasks, create, phase, tick } = setup();
   phase.set("s1", { phase: "idle" });
   create({ list: "main_u1", title: "修导出", id: "s1" });
   const summary = () => tasks.get("s1")!.summary;
   assert.equal(summary(), "");
-
+  /** One turn: what is written on the task in it, what its closing message was read to say, the to-do it ends on. */
+  const turn = ({ writes, reads, todo, goesOn }: { writes?: () => void; reads?: string; todo?: string; goesOn?: boolean }) => {
+    tasks.turnStarted("s1");
+    writes?.();
+    if (reads) tasks.standingRead("s1", { summary: reads });
+    tasks.turnEnded("s1", todo, "session", goesOn);
+    return summary();
+  };
+  assert.equal(turn({ reads: "原因已查清，还没改" }), "原因已查清，还没改");
+  // Its own to-do says whose move it is, so nothing was read: the older summary may be wrong by now, the to-do is not.
+  assert.equal(turn({ todo: "合并 PR" }), "");
+  assert.equal(tasks.get("s1")!.status.line, "合并 PR");
+  // Its own word as it stops goes before what was read; one from long before the end does not, but is better than none.
+  const own = () => void tasks.update("s1", { summary: "PR #12 已开" }, "session");
+  const early = () => {
+    own();
+    tick(6 * 60_000);
+  };
+  assert.equal(turn({ writes: own, reads: "原因已查清" }), "PR #12 已开");
+  assert.equal(turn({ writes: early, reads: "PR #12 已合并" }), "PR #12 已合并");
+  assert.equal(turn({ writes: early, todo: "看看" }), "PR #12 已开");
+  assert.equal(turn({ writes: () => void tasks.update("s1", { summary: "Dana 接着做" }) }), "Dana 接着做", "its assistant wrote it");
+  // The work has not stopped: a command, or a message that waits, starts the next turn. That one ends without a word.
+  assert.equal(turn({ goesOn: true }), "Dana 接着做");
+  assert.equal(turn({}), "");
+  // Cut off after it was read: nobody can say what the half of a turn left.
+  turn({ reads: "已发版" });
   tasks.turnStarted("s1");
-  tasks.standingRead("s1", undefined, "原因已查清，还没改");
-  assert.equal(summary(), "", "not before the turn is over");
-  tasks.turnEnded("s1", "看看原因");
-  assert.deepEqual([summary(), tasks.get("s1")!.status.line], ["原因已查清，还没改", "看看原因"], "beside its to-do line");
-
-  // Written by the session as it stops: nothing is read over it. Its assistant's word is not the session's.
-  tasks.turnStarted("s1");
-  assert.equal(summary(), "原因已查清，还没改", "a new turn has not changed it yet");
-  tasks.update("s1", { summary: "催一下" });
-  assert.equal(tasks.summarized("s1"), false);
-  tasks.update("s1", { summary: "PR #12 已开，等 CI" }, "session");
-  assert.equal(tasks.summarized("s1"), true);
-  tasks.standingRead("s1", undefined, "原因已查清");
-  tasks.turnEnded("s1", undefined);
-  assert.equal(summary(), "PR #12 已开，等 CI");
-
-  // The next turn is read again; so is one that went on for long after writing it.
-  tasks.turnStarted("s1");
-  assert.equal(tasks.summarized("s1"), false);
-  tasks.update("s1", { summary: "CI 在跑" }, "session");
-  tick(6 * 60_000);
-  assert.equal(tasks.summarized("s1"), false);
-  tasks.standingRead("s1", undefined, "PR #12 已合并");
-  tasks.turnEnded("s1", undefined);
-  assert.equal(summary(), "PR #12 已合并");
-
-  // A turn cut off after it was read leaves what was there.
-  tasks.turnStarted("s1");
-  tasks.standingRead("s1", undefined, "都好了");
+  tasks.standingRead("s1", { summary: "都好了" });
   tasks.standingRead("s1", undefined);
   tasks.turnEnded("s1", undefined);
-  assert.equal(summary(), "PR #12 已合并");
+  assert.equal(summary(), "");
+  // Closed on its person's word in the turn itself: it still ends on where the work stood, and takes no mark.
+  assert.equal(turn({ writes: () => void tasks.close("s1", "s1"), reads: "已发版", todo: "看看" }), "已发版");
+  assert.deepEqual([tasks.get("s1")!.status.reason, tasks.get("s1")!.needsKind], ["done", null]);
+});
 
-  // Closed on its person's word in the turn itself: it still ends on where the work stood.
+test("a turn that only answered something on the side leaves the task as it stood", () => {
+  const { tasks, create, phase, tick, at } = setup();
+  phase.set("s1", { phase: "idle" });
+  create({ list: "main_u1", title: "修导出", id: "s1" });
+  const stands = () => {
+    const { status, summary, markedBy } = tasks.get("s1")!;
+    return [status.attention, status.reason, status.line, summary, markedBy];
+  };
+  /** Its person writes and the session answers; `during`: what else happens before the turn is over. */
+  const aside = (during?: () => void, todo?: string) => {
+    if (tasks.finishedOf("s1")) tasks.takenUp("s1");
+    tasks.personWrote("s1");
+    tasks.turnStarted("s1");
+    during?.();
+    if (!todo) tasks.standingRead("s1", { standing: "same", summary: "只是那句回答" });
+    return tasks.turnEnded("s1", todo, "session_person");
+  };
+  const marked = (input: Parameters<typeof tasks.update>[1]) => tasks.update("s1", { summary: "PR #12 已开", waitingOn: null, ...input }, "session");
+
+  for (const mark of [
+    { needsKind: "review", needsText: "合并 PR" },
+    { needsKind: "input", needsText: "用哪个域名？" },
+    { waitingOn: "Dana 报价" },
+    { proposedDone: true, doneNote: "导出从 71 秒降到 11 秒" },
+  ] as const) {
+    marked(mark);
+    const before = stands();
+    assert.equal(aside(), true, "no news to its person");
+    assert.deepEqual(stands(), before);
+    // Again and again, also when a turn is seen to begin twice.
+    aside(() => tasks.turnStarted("s1"));
+    assert.deepEqual(stands(), before);
+  }
+  // Nothing was said of it before: nothing is now, and where the work stood stays.
+  tasks.update("s1", { proposedDone: false });
+  assert.equal(aside(), false);
+  assert.deepEqual(stands(), ["quiet", "idle", undefined, "PR #12 已开", null]);
+
+  // Set aside: so it is again, until the same time, and with its to-do under it.
+  marked({ needsKind: "review", needsText: "合并 PR" });
+  tasks.park("s1", at() + DAY, "等周一");
+  aside(() => assert.equal(tasks.get("s1")!.parkedAt, null));
+  const aparted = tasks.get("s1")!;
+  assert.deepEqual([place(aparted), aparted.parkUntil, aparted.parkNote, aparted.needsText], ["parked:parked", at() + DAY, "等周一", "合并 PR"]);
+  tasks.unpark("s1");
+
+  // What the session says in the turn, and what a person or its assistant changes on the task, goes before.
+  aside(undefined, "选一个名字");
+  assert.deepEqual(stands().slice(1, 4), ["todo", "选一个名字", ""]);
+  aside(() => void tasks.update("s1", { waitingOn: "CI" }, "session"));
+  assert.equal(tasks.get("s1")!.waitingOn, "CI");
+  aside(() => void tasks.update("s1", { waitingOn: null }));
+  assert.equal(tasks.get("s1")!.waitingOn, null, "taken off in the turn: not put back");
+  marked({ needsKind: "review", needsText: "合并 PR" });
+  aside(() => void tasks.park("s1", at() + DAY));
+  assert.equal(place(tasks.get("s1")!), "parked:parked");
+  tasks.unpark("s1");
+
+  // The answer took a command, whose end starts the turn that gives it.
+  marked({ needsKind: "review", needsText: "合并 PR" });
   tasks.turnStarted("s1");
-  tasks.close("s1", "s1");
-  tasks.standingRead("s1", undefined, "已发版");
-  tasks.turnEnded("s1", "看看");
-  assert.deepEqual([summary(), tasks.get("s1")!.status.reason, tasks.get("s1")!.needsKind], ["已发版", "done", null]);
+  tasks.turnEnded("s1", undefined, "session_person", true);
+  assert.deepEqual([tasks.get("s1")!.needsKind, tasks.get("s1")!.summary], [null, "PR #12 已开"]);
+  tick(60_000);
+  aside();
+  assert.deepEqual(stands().slice(1, 4), ["todo", "合并 PR", "PR #12 已开"]);
+  // Cut off, or not read: nobody can say that it still holds. The next turn does not bring it back either.
+  tasks.turnStarted("s1");
+  tasks.turnEnded("s1", undefined);
+  assert.deepEqual(stands().slice(1, 4), ["idle", undefined, ""]);
+  aside();
+  assert.equal(tasks.get("s1")!.needsKind, null);
+
+  // Finished: finishing it again is its person's, with what came out of it still there.
+  marked({ proposedDone: true, doneNote: "已发版" });
+  tasks.close("s1", "person");
+  aside();
+  assert.deepEqual(stands().slice(0, 4), ["yours", "ready", "已发版", "PR #12 已开"]);
+  // Work that moved on is read as such.
+  tasks.turnStarted("s1");
+  tasks.standingRead("s1", { standing: { stands: "others", line: "Dana：审查" }, summary: "PR #13 已开" });
+  tasks.turnEnded("s1", undefined);
+  assert.deepEqual(stands().slice(1, 4), ["idle", "Dana：审查", "PR #13 已开"]);
 });
 
 test("a merged pull request finishes a task, unless it is stopped on its person or at work", () => {
