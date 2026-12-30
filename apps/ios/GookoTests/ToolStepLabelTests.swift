@@ -199,7 +199,7 @@ struct ToolStepLabelTests {
         #expect(tool.step == .unlabeled("bash"))
     }
 
-    @Test("Folds adjacent finished reads into one row and keeps commands and failures apart")
+    @Test("Calls with nothing said between them share a row, and no thought gets lost for not having one")
     func rows() {
         // Each call with the label the server sends for it.
         func tool(_ id: String, _ name: String, _ label: ToolStepLabel, error: Bool = false, running: Bool = false)
@@ -209,16 +209,38 @@ struct ToolStepLabelTests {
                 id: id, name: name, summary: label.text, isError: error, output: nil, isRunning: running,
                 detail: ToolStepDetail(label: label, input: ""))
         }
-        let rows = ChatProcessRow.rows([
-            tool("1", "read", ToolStepLabel(verb: .read, target: "a.ts", group: .read, activity: .read)),
-            tool("2", "bash", ToolStepLabel(verb: .read, target: "b.ts", group: .read, activity: .read)),
-            tool("3", "read", ToolStepLabel(verb: .read, target: "c.ts", group: .read, activity: .read), error: true),
-            tool("4", "bash", ToolStepLabel(verb: .run, target: "pnpm test", activity: .test)),
-            tool("5", "grep", ToolStepLabel(verb: .search, target: "x", group: .search, activity: .search)),
-            tool("6", "tool_search", ToolStepLabel(verb: .findTool, target: "jira", minor: true, activity: .search)),
-            tool("7", "read", ToolStepLabel(verb: .read, target: "d.ts", group: .read, activity: .read), running: true),
-        ])
-        let sizes = rows.map { row -> Int in if case .tools(let tools) = row { tools.count } else { 0 } }
-        #expect(sizes == [2, 1, 1, 1, 1])
+        func shown(_ steps: [ProcessStep], streaming: Bool = false) -> [String] {
+            ChatProcessRow.rows(steps, streaming: streaming).map { row in
+                switch row {
+                case .narration(_, let text): "\"\(text)\""
+                case .thinking(_, let text): "(\(text))"
+                case .tools(let tools):
+                    tools.map { tool in
+                        let before = tool.thought.isEmpty ? "" : "(\(tool.thought))"
+                        return before + tool.id + (tool.after.isEmpty ? "" : "(\(tool.after))")
+                    }.joined(separator: " ")
+                }
+            }
+        }
+        func thought(_ text: String) -> ProcessStep { .thinking(id: text, text: text) }
+        func said(_ text: String) -> ProcessStep { .narration(id: text, text: text) }
+        let read = tool("1", "read", ToolStepLabel(verb: .read, target: "a.ts", group: .read, activity: .read))
+        let failed = tool(
+            "2", "read", ToolStepLabel(verb: .read, target: "c.ts", group: .read, activity: .read), error: true)
+        let run = tool("3", "bash", ToolStepLabel(verb: .run, target: "pnpm test", activity: .test))
+        let lookup = tool(
+            "4", "tool_search", ToolStepLabel(verb: .findTool, target: "jira", minor: true, activity: .search))
+        let running = tool(
+            "5", "read", ToolStepLabel(verb: .read, target: "d.ts", group: .read, activity: .read), running: true)
+        #expect(shown([read, failed, run, lookup, running]) == ["1 2 3 5"])
+        #expect(shown([read, said("Fine."), run]) == ["1", "\"Fine.\"", "3"])
+        // Before the call it led to; before words, with the call it came after; before any call, with the first.
+        #expect(shown([thought("a"), read, thought("b"), run]) == ["(a)1 (b)3"])
+        #expect(shown([read, thought("a"), said("Fine."), run]) == ["1(a)", "\"Fine.\"", "3"])
+        #expect(shown([thought("a"), said("Fine."), thought("b"), read]) == ["\"Fine.\"", "(a\n\nb)1"])
+        #expect(shown([read, thought("a")]) == ["1(a)"])
+        #expect(shown([read, thought("a")], streaming: true) == ["1"])
+        // No call at all: it stands where it was.
+        #expect(shown([thought("a"), said("Fine.")]) == ["(a)", "\"Fine.\""])
     }
 }

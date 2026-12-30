@@ -15,7 +15,6 @@ extension ChatNode {
         case .table(let r, let node): return .table(r.offsetBy(dx: dx, dy: dy), node)
         case .image(let r, let node): return .image(r.offsetBy(dx: dx, dy: dy), node)
         case .imageStrip(let r, let items, let side): return .imageStrip(r.offsetBy(dx: dx, dy: dy), items, side: side)
-        case .scrollText(let r, let layout): return .scrollText(r.offsetBy(dx: dx, dy: dy), layout)
         case .button(let r, let title, let action, let style):
             return .button(r.offsetBy(dx: dx, dy: dy), title: title, action: action, style: style)
         case .tap(let r, let action): return .tap(r.offsetBy(dx: dx, dy: dy), action)

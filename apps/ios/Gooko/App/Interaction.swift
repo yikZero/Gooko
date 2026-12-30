@@ -90,6 +90,10 @@ func gookoSectionHeader(_ title: String) -> some View {
 enum PageMetrics {
     /// From the sides of the screen to what is on a page: lists, a chat's messages, its composer.
     nonisolated static let margin: CGFloat = 20
+    /// From the sides of a sheet to its words: in line with the mark in the round button of its bar.
+    static let sheetMargin: CGFloat = 28
+    /// To what has a ground of its own, in line with the edge of that button. With 12 inside, its words are at 28 too.
+    static let sheetBlockMargin: CGFloat = 16
     /// Of the sheets with settings and details. In the dark the system's own is a step lighter, and a whole page of it gray.
     static let sheetGround = UIColor { traits in
         traits.userInterfaceStyle == .dark

@@ -86,7 +86,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     public let quote: Bool
     /// Said before the target: an MCP server and its tool ("Slack · search channels"), or an unknown tool's name.
     public let subject: String?
-    /// Adjacent finished steps of the same group are shown as one row.
+    /// Adjacent finished steps of the same group are shown as one row on the desktop.
     public let group: Group?
     /// Preparation the owner need not see once it worked: looking up a tool.
     public let minor: Bool

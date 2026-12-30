@@ -25,7 +25,7 @@ extension ChatHistoryController {
     nonisolated static func texts(in layout: ChatRowLayout) -> [ChatTextLayout] {
         layout.nodes.compactMap { node in
             switch node {
-            case .text(_, let text), .scrollText(_, let text): text
+            case .text(_, let text): text
             case .code(_, let code): code.text
             default: nil
             }
@@ -39,7 +39,7 @@ extension ChatHistoryController {
         layout.nodes.compactMap { node -> (CGRect, ChatDrawable)? in
             let item: (CGRect, ChatDrawable)? =
                 switch node {
-                case .text(let frame, let text), .scrollText(let frame, let text): (frame, text)
+                case .text(let frame, let text): (frame, text)
                 case .code(let frame, let code): (frame, code.text)
                 case .table(let frame, let table): (frame, table)
                 default: nil

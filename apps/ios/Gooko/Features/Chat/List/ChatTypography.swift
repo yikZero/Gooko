@@ -12,7 +12,7 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     let body: UIFont
     /// Markdown H3 & emphasized prose (`.headline`, 17pt semibold).
     let bodySemibold: UIFont
-    /// Table cells, what is said between the steps of a turn & secondary chat text (`.subheadline`, 15pt).
+    /// Table cells, the steps of a turn and what is said between them, notices & secondary chat text (`.subheadline`, 15pt).
     let secondary: UIFont
     let secondaryMedium: UIFont
     /// Markdown H4–H6 (`.subheadline` semibold, 15pt).
@@ -20,10 +20,9 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     /// Inline code & code blocks (15pt monospaced, optically matched to 17pt prose, scaled with `.subheadline`).
     let mono: UIFont
     let codeBlock: UIFont
-    /// Process timeline, tool rows, notices (`.footnote`, 13pt).
+    /// Details under a notice, cards of results (`.footnote`, 13pt).
     let footnote: UIFont
     let footnoteMedium: UIFont
-    let footnoteItalic: UIFont
     let footnoteSemibold: UIFont
     /// Inline code in tables and in text smaller than a message (`.footnote` monospaced, 13pt).
     let footnoteMono: UIFont
@@ -69,7 +68,6 @@ struct ChatTypography: @unchecked Sendable, Equatable {
             footnote: scaled(.systemFont(ofSize: 13), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteMedium: scaled(
                 .systemFont(ofSize: 13, weight: .medium), metrics: footnoteMetrics, maxPointSize: 21),
-            footnoteItalic: scaled(.italicSystemFont(ofSize: 13), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteSemibold: scaled(
                 .systemFont(ofSize: 13, weight: .semibold), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteMono: scaled(
@@ -85,6 +83,32 @@ struct ChatTypography: @unchecked Sendable, Equatable {
 
     static func == (lhs: ChatTypography, rhs: ChatTypography) -> Bool {
         lhs.contentSizeCategory == rhs.contentSizeCategory
+    }
+}
+
+extension ChatTypography {
+    /// How much larger than usual the person has a font: a mark beside its words grows by as much.
+    func scale(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        self[keyPath: font].pointSize / Self.default[keyPath: font].pointSize
+    }
+}
+
+extension ChatRowLayoutEngine.Builder {
+    /// A chevron and the room before it, beside words of a font.
+    func chevronSpace(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        ceil(16 * palette.typography.scale(font))
+    }
+
+    /// A chevron after words that end at `x`, in the middle of their line.
+    func chevron(
+        _ icon: AppIcon, after x: CGFloat, midY: CGFloat, beside font: KeyPath<ChatTypography, UIFont>,
+        color: UIColor = .tertiaryLabel, size: CGFloat = 9.5, weight: UIImage.SymbolWeight = .medium
+    ) -> ChatNode {
+        let scale = palette.typography.scale(font)
+        let side = 12 * scale
+        return .symbol(
+            CGRect(x: x + 4 * scale, y: midY - side / 2, width: side, height: side), name: icon, size: size * scale,
+            weight: weight, color: color)
     }
 }
 

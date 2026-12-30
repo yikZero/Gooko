@@ -26,6 +26,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onSelectText: (ChatPresentedText) -> Void
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void
+    var onOpenSteps: (ChatStepsModel) -> Void = { _ in }
     var onDone: (String) -> Void = { _ in }
     var onEditSteer: (QueuedMessage) -> Void = { _ in }
     var onDeleteSteer: (QueuedMessage) -> Void = { _ in }
@@ -127,6 +128,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onSelectText = onSelectText
         controller.onQuote = onQuote
         controller.onOpenQuote = onOpenQuote
+        controller.onOpenSteps = onOpenSteps
         controller.onDone = onDone
         controller.onEditSteer = onEditSteer
         controller.onDeleteSteer = onDeleteSteer
