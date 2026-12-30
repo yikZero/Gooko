@@ -20,7 +20,7 @@ import { isAutomationAllowed, shouldAutoGreetConversation } from "../src/gooko.t
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { mcpSetup, saveMcpServer } from "../src/mcp.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
-import { TEST_MAIN, TEST_USER, testStore, zhError } from "./helpers.ts";
+import { TEST_MAIN, TEST_USER, testStore, until, zhError } from "./helpers.ts";
 
 const tempDirs: string[] = [];
 function makeHome() {
@@ -83,19 +83,32 @@ describe("specialist assistants", () => {
     // Another person may use the same names.
     assert.equal(saveAssistant(home, { userId: "u-bob", name: "Writer" }).created, true);
 
-    await commitsSettled();
-    assert.equal(deleteAssistant(home, TEST_USER, id), true);
+    assert.equal(await deleteAssistant(home, TEST_USER, id), true);
     assert.equal(readAssistant(home, TEST_USER, id), undefined);
     assert.equal(existsSync(assistantDir(home, TEST_USER, id)), false);
-    assert.equal(deleteAssistant(home, TEST_USER, id), false);
+    assert.equal(await deleteAssistant(home, TEST_USER, id), false);
   });
 
-  it("an id names an existing assistant only: nobody chooses one for a new assistant", () => {
+  it("an assistant deleted while its last change is being committed is gone whole", async () => {
+    const home = makeHome();
+    const { assistant, dir } = saveAssistant(home, { userId: TEST_USER, name: "Scout" });
+    await commitsSettled();
+    const [writing, written] = [join(home.root, "writing"), join(home.root, "written")];
+    writeFileSync(join(dir, ".git", "hooks", "pre-commit"), `#!/bin/sh\ntouch '${writing}'\nsleep 0.3\ntouch '${written}'\n`, { mode: 0o755 });
+    saveAssistant(home, { userId: TEST_USER, id: assistant.id, name: "Scout", description: "Looks around" });
+    await until(() => existsSync(writing), "the commit to be under way");
+
+    assert.equal(await deleteAssistant(home, TEST_USER, assistant.id), true);
+    assert.ok(existsSync(written), "deleted under the commit");
+    assert.equal(existsSync(dir), false);
+  });
+
+  it("an id names an existing assistant only: nobody chooses one for a new assistant", async () => {
     const home = makeHome();
     for (const unknown of ["research", "biscuit", "main", "a1b2c3d4", "../evil", "Bad_Name"]) {
       assert.throws(() => saveAssistant(home, { userId: TEST_USER, id: unknown, name: "Test" }), zhError(/找不到这个助手/));
       assert.equal(readAssistant(home, TEST_USER, unknown), undefined);
-      assert.equal(deleteAssistant(home, TEST_USER, unknown), false);
+      assert.equal(await deleteAssistant(home, TEST_USER, unknown), false);
     }
     assert.deepEqual(listAssistants(home), []);
   });

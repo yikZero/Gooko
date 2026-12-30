@@ -215,12 +215,17 @@ export function saveAssistant(
   return { assistant: readAssistant(home, input.userId, id)!, created, dir };
 }
 
-/** Deletes one of a person's assistants from disk. */
-export function deleteAssistant(home: GookoHome, userId: string, id: string): boolean {
+/**
+ * Deletes one of a person's assistants from disk, in line with the commits: under one still being written its home would
+ * be left half deleted. A commit asked for later finds no repository.
+ */
+export async function deleteAssistant(home: GookoHome, userId: string, id: string): Promise<boolean> {
   if (!VALID_ASSISTANT_ID.test(id)) return false;
   const dir = assistantDir(home, userId, id);
   if (!existsSync(join(dir, "assistant.json"))) return false;
-  rmSync(dir, { recursive: true, force: true });
+  const done = commits.then(() => rmSync(dir, { recursive: true, force: true }));
+  commits = done.catch(() => undefined);
+  await done;
   return true;
 }
 
