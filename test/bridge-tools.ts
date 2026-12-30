@@ -3,6 +3,7 @@
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import gookoBridge from "../extensions/gooko-bridge.ts";
 import type { BridgeAudience } from "../src/shared/bridge-methods.ts";
+import "./clean-env.mjs";
 
 export const AUDIENCES: readonly BridgeAudience[] = ["main", "assistant", "session", "run"];
 

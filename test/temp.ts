@@ -6,6 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "./clean-env.mjs";
 
 // A Gooko session's TMPDIR has its id in it (`main_u…`), and a `:` there splits a PATH entry built from it, so a stub put
 // first on PATH would be missed and the real command run.

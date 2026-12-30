@@ -36,6 +36,11 @@ A test file's throwaway folders come from `scratch()` (`test/temp.ts`, also from
 which is the file's `TMPDIR` too, so what the code under test puts there is in it. It goes when the file passes; a file that
 fails keeps it and prints where it is.
 
+Tests started in a Gooko conversation run as in a plain terminal: `test/clean-env.mjs` drops the conversation's `GOOKO_*`
+and `PI_*` variables, and keeps those meant for the tests. A new variable that tests or their scripts read goes on its
+list, or is named `GOOKO_TEST_…`. It is loaded before the unit tests; the other suites, and a file run by itself, get it
+through `test/helpers.ts` or `test/temp.ts`. A file that has neither and reads such a variable imports it itself.
+
 Every unit test runs with a person's git settings (`test/person-git.mjs`, `test/fixtures/person.gitconfig`: colours, columns,
 another diff, untracked files hidden), so code that reads git's output has to ask for the form it reads. Gooko's own
 repositories are read and written through `src/own-git.ts`, which takes no settings of the person's.

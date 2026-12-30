@@ -110,7 +110,7 @@ jobs:
       - env:
           SHARD: ${{ matrix.shard }}
         # `pnpm test`, in halves.
-        run: node --import ./test/write-results.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit --test-shard="$SHARD/2" test/*.test.ts
+        run: node --import ./test/write-results.mjs --import ./test/clean-env.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit --test-shard="$SHARD/2" test/*.test.ts
 
   e2e-models:
     name: E2E and model tests
