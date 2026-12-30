@@ -4,6 +4,9 @@
 
 - While working: the one test file, `node --test test/<name>.test.ts`.
 - Before finishing: `pnpm verify:changed`, once. It picks from the table below; nothing else has to be remembered.
+- On a Mac, the unit tests, `test:e2e`, `test:scenarios`, `test:tear`, `test:scroll`, `test:pages`, the iOS tests and
+  the build of `pnpm ios:sim` run one at a time across all checkouts and tasks (`scripts/turn.mjs`): the others
+  wait, so give a run in the background a long time limit. One test file by hand (`node --test test/<name>.test.ts`) does not wait.
 - `pnpm check`, `pnpm test`, `pnpm verify` and `pnpm verify:changed` say one line for a check that passes, and of one that
   fails what failed and the file with all of its output (`scripts/checks.mjs`). So there is no need to cut their output;
   `--verbose` prints everything, as GitHub Actions does.
