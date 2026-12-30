@@ -8,8 +8,15 @@ import type { CustomScheme, Protocol, WebRequest } from "electron";
 const SCHEME = "gooko-app";
 const HOST = "app";
 
-/** To be registered before the app is ready. Other pages cannot load the scheme (`corsEnabled` stays off). */
-export const PAGE_SCHEME: CustomScheme = { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } };
+/**
+ * To be registered before the app is ready. Other pages cannot load the scheme (`corsEnabled` stays off). `codeCache`
+ * keeps the page's compiled scripts for the next start, in the app's user data, where the ASAR integrity fuse does not
+ * reach. None runs old code: a changed script has another name, as every script of `dist/` holds its content's hash.
+ */
+export const PAGE_SCHEME: CustomScheme = {
+  scheme: SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
+};
 
 /** The built page's folder; `dirname` is where the built main process sits. */
 const distOf = (dirname: string) => path.join(dirname, "..", "dist");
