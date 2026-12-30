@@ -24,13 +24,11 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     let footnote: UIFont
     let footnoteMedium: UIFont
     let footnoteSemibold: UIFont
-    /// Inline code in tables and in text smaller than a message (`.footnote` monospaced, 13pt).
+    /// Inline code in tables and in text smaller than a message, the language of a block of code (`.footnote` monospaced, 13pt).
     let footnoteMono: UIFont
-    /// Compact metadata, tool card headings, code headers (`.caption1`, 12pt).
+    /// Compact metadata, tool card headings (`.caption1`, 12pt).
     let caption: UIFont
-    let captionMedium: UIFont
     let captionMono: UIFont
-    let captionMonoMedium: UIFont
 
     static let `default` = resolve(UITraitCollection(preferredContentSizeCategory: .large))
 
@@ -73,11 +71,8 @@ struct ChatTypography: @unchecked Sendable, Equatable {
             footnoteMono: scaled(
                 .monospacedSystemFont(ofSize: 13, weight: .regular), metrics: footnoteMetrics, maxPointSize: 21),
             caption: scaled(.systemFont(ofSize: 12), metrics: captionMetrics, maxPointSize: 19),
-            captionMedium: scaled(.systemFont(ofSize: 12, weight: .medium), metrics: captionMetrics, maxPointSize: 19),
             captionMono: scaled(
-                .monospacedSystemFont(ofSize: 12, weight: .regular), metrics: captionMetrics, maxPointSize: 19),
-            captionMonoMedium: scaled(
-                .monospacedSystemFont(ofSize: 12, weight: .medium), metrics: captionMetrics, maxPointSize: 19)
+                .monospacedSystemFont(ofSize: 12, weight: .regular), metrics: captionMetrics, maxPointSize: 19)
         )
     }
 
@@ -90,6 +85,16 @@ extension ChatTypography {
     /// How much larger than usual the person has a font: a mark beside its words grows by as much.
     func scale(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
         self[keyPath: font].pointSize / Self.default[keyPath: font].pointSize
+    }
+}
+
+extension CGRect {
+    /// Where a finger hits what is drawn lower than 44: `below` of what it lacks goes under it (half when not said), the
+    /// rest above.
+    func reach(below: CGFloat? = nil) -> CGRect {
+        let lacks = max(0, 44 - height)
+        let under = min(lacks, below ?? lacks / 2)
+        return CGRect(x: minX, y: minY - (lacks - under), width: width, height: height + lacks)
     }
 }
 

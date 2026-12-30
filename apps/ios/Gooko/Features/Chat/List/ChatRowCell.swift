@@ -54,7 +54,7 @@ final class ChatRowCell: UICollectionViewCell {
         rowView.apply(layout, rowId: rowId, host: host)
     }
 
-    /// Also between the rows, for a head that has less than 44 in its own.
+    /// Also between the rows, for what is lower than 44 at the edge of its own.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let hit = super.hitTest(point, with: event) { return hit }
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, !bounds.contains(point) else { return nil }
@@ -125,8 +125,11 @@ final class ChatRowView: UIView {
     private var orderedImageNodes: [ChatImageNodeView] = []
 
     var currentRowId: String { rowId }
-    /// What a finger there opens more of, also outside the row.
-    func reach(at point: CGPoint) -> UIView? { reaches.first { !$0.isHidden && $0.frame.contains(point) } }
+    /// What a finger there hits, also outside the row.
+    func reach(at point: CGPoint) -> UIView? {
+        buttons.first { !$0.isHidden && $0.frame.reach().contains(point) }
+            ?? (taps + reaches).first { !$0.isHidden && $0.frame.contains(point) }
+    }
     var visibleTextViews: [ChatTextView] { texts.filter { !$0.isHidden } }
     /// Where the screen is (row coordinates), set by the list before `apply`: text far from it is drawn once it comes
     /// near (`updateVisibleRect`). Nil: everything is drawn.
@@ -398,7 +401,9 @@ final class ChatRowView: UIView {
         }
 
         let visibleImages = images.filter { !$0.isHidden && !$0.frame.isEmpty }
-        let bubbles = fills.filter { !$0.isHidden && $0.layer.cornerRadius >= 14 && !$0.frame.isEmpty }
+        let bubbles = fills.filter {
+            !$0.isHidden && $0.layer.cornerRadius >= ChatMetrics.bubbleRadius && !$0.frame.isEmpty
+        }
         let hasOtherMediaOrParts =
             !visibleImages.isEmpty
             || strips.contains { !$0.isHidden && !$0.frame.isEmpty }
@@ -424,7 +429,7 @@ final class ChatRowView: UIView {
     /// The whole row as a card on the conversation's background.
     private func card(_ parameters: UIPreviewParameters) {
         parameters.backgroundColor = ChatPalette.canvasBackground
-        parameters.visiblePath = UIBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: -6), cornerRadius: 18)
+        parameters.visiblePath = UIBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: -6), cornerRadius: Radius.large)
     }
 
     private static func accessibilityLabel(for action: ChatAction) -> String {
@@ -572,6 +577,8 @@ enum ChatButtonStyle: Equatable {
 final class ChatActionButton: UIButton {
     private var handler: (() -> Void)?
 
+    override func point(inside point: CGPoint, with _: UIEvent?) -> Bool { bounds.reach().contains(point) }
+
     func configure(title: String, style: ChatButtonStyle, handler: @escaping () -> Void) {
         self.handler = handler
         var config: UIButton.Configuration
@@ -615,7 +622,7 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
     private let scroll = UIScrollView()
     private let textView = ChatTextView()
     private var code = ""
-    private var headerHeight: CGFloat = 30
+    private var headerHeight: CGFloat = 36
     private var onCopy: ((String) -> Void)?
     var onSideways: (() -> Void)?
     var scrolledX: CGFloat { scroll.contentOffset.x }
@@ -625,14 +632,11 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
         super.init(frame: frame)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ChatCodeView, _) in view.refreshForTraits() }
         backgroundColor = ChatPalette.assistantBubbleFill
-        layer.cornerRadius = 12
+        layer.cornerRadius = Radius.card
         layer.cornerCurve = .continuous
         layer.borderWidth = 0.5
         clipsToBounds = true
         header.backgroundColor = UIColor.tertiarySystemFill.fading(0.65)
-        languageLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
-            for: .monospacedSystemFont(ofSize: 12, weight: .medium), maximumPointSize: 19)
-        languageLabel.adjustsFontForContentSizeCategory = true
         languageLabel.textColor = Palette.muted
         copyControl.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
         divider.backgroundColor = UIColor.separator.fading(0.5)
@@ -640,7 +644,8 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
         scroll.alwaysBounceHorizontal = false
         scroll.delegate = self
         scroll.addSubview(textView)
-        [header, languageLabel, copyControl, divider, scroll].forEach(addSubview)
+        // The button last: it reaches below the head, over the room around the code.
+        [header, languageLabel, divider, scroll, copyControl].forEach(addSubview)
         refreshForTraits()
     }
 
@@ -682,6 +687,8 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
         let growing = sameRow && isStreaming && !code.isEmpty && node.code.hasPrefix(code)
         code = node.code
         headerHeight = node.headerHeight
+        languageLabel.font = node.languageFont
+        copyControl.markSize = node.markSize
         self.onCopy = onCopy
         if languageLabel.text != node.language { languageLabel.text = node.language }
         textView.frame = CGRect(origin: CGPoint(x: ChatCodeNode.padding, y: ChatCodeNode.padding), size: node.text.size)
@@ -705,10 +712,10 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
         super.layoutSubviews()
         let h = headerHeight
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: h)
-        let copyWidth = min(
-            max(64, copyControl.sizeThatFits(CGSize(width: bounds.width * 0.5, height: h)).width), bounds.width * 0.55)
-        copyControl.frame = CGRect(x: bounds.width - copyWidth - 8, y: 0, width: copyWidth, height: h)
-        languageLabel.frame = CGRect(x: 12, y: 0, width: max(0, copyControl.frame.minX - 20), height: h)
+        copyControl.headHeight = h
+        copyControl.frame = CGRect(x: bounds.width - 44, y: 0, width: 44, height: max(44, h))
+        languageLabel.frame = CGRect(
+            x: ChatCodeNode.padding, y: 0, width: max(0, copyControl.frame.minX - ChatCodeNode.padding), height: h)
         divider.frame = CGRect(x: 0, y: h, width: bounds.width, height: 0.5)
         scroll.frame = CGRect(x: 0, y: h + 0.5, width: bounds.width, height: bounds.height - h - 0.5)
     }
@@ -745,7 +752,7 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
         linkHighlightLayer.actions = ["path": NSNull()]
         grid.layer.addSublayer(linkHighlightLayer)
         showsHorizontalScrollIndicator = false
-        layer.cornerRadius = 10
+        layer.cornerRadius = Radius.card
         layer.cornerCurve = .continuous
         layer.borderWidth = 0.5
         clipsToBounds = true

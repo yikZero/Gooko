@@ -338,7 +338,6 @@
 "chat.messagePlaceholder" = "Message…";
 "chat.startConversation" = "Start a conversation";
 "chat.compactionError" = "Failed to organize conversation memory: %@";
-"chat.jumpLatest" = "Latest";
 "chat.scrollBottomA11y" = "Scroll to bottom";
 "chat.decisionPending" = "Input needed";
 "chat.decisionCount" = "%lld to answer";

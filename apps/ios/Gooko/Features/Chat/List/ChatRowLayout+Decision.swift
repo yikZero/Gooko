@@ -76,25 +76,31 @@ extension ChatRowLayoutEngine.Builder {
                 ? L10n.t("decision.skippedOne", first.header ?? first.question)
                 : L10n.t("decision.skippedCount", answers.count)
             let font = palette.typography.footnote
-            let textMax = max(60, maxW - 36)
+            let side = 13 * palette.typography.scale(\.footnote)
+            let textX = 10 + side + 4
+            let textMax = max(60, maxW - textX - 9)
             let layout = ChatTextLayout(
                 ChatMarkdown.label(label, font: font, color: palette.muted), maxWidth: textMax)
-            let pillW = min(maxW, ceil(layout.size.width) + 34)
+            let pillW = min(maxW, ceil(layout.size.width) + textX + 7)
             let pillH = max(30, ceil(layout.size.height) + 12)
             let pillX = alignTrailing ? contentRight - pillW : contentLeft
             let pill = CGRect(x: pillX, y: y, width: pillW, height: pillH)
             let textY = pill.minY + (pillH - layout.size.height) / 2
-            let iconY = pill.minY + 6 + max(0, (font.lineHeight - 13) / 2)
+            let iconY = pill.minY + 6 + max(0, (font.lineHeight - side) / 2)
             nodes.append(
                 .fill(
-                    pill, color: ChatPalette.assistantBubbleFill, radius: 10, stroke: ChatPalette.assistantBubbleStroke)
+                    pill, color: ChatPalette.assistantBubbleFill, radius: Radius.card,
+                    stroke: ChatPalette.assistantBubbleStroke)
             )
             nodes.append(
                 .symbol(
-                    CGRect(x: pill.minX + 10, y: iconY, width: 13, height: 13), name: .questionmarkCircle, size: 12,
+                    CGRect(x: pill.minX + 10, y: iconY, width: side, height: side), name: .questionmarkCircle,
+                    size: side - 1,
                     weight: .regular, color: Palette.muted))
             nodes.append(
-                .text(CGRect(x: pill.minX + 27, y: textY, width: layout.size.width, height: layout.size.height), layout)
+                .text(
+                    CGRect(x: pill.minX + textX, y: textY, width: layout.size.width, height: layout.size.height), layout
+                )
             )
             regions.append(.init(rect: pill, title: label, text: copyText))
             y = pill.maxY
@@ -104,16 +110,17 @@ extension ChatRowLayoutEngine.Builder {
         let padH: CGFloat = 11
         let padV: CGFloat = 8
         let innerMax = max(120, maxW - padH * 2)
-        let topicFont = palette.typography.footnote
+        let topicFont = palette.typography.secondary
         let valueFont = palette.typography.secondaryMedium
-        let skippedFont = palette.typography.footnote
+        let skippedFont = palette.typography.secondary
 
+        let mark = 13 * palette.typography.scale(\.footnote)
         var headerLayout: ChatTextLayout?
         if answers.count > 1 {
             let heading = L10n.t("decision.confirmedCount", answers.count)
             headerLayout = ChatTextLayout(
-                ChatMarkdown.label(heading, font: palette.typography.caption, color: palette.muted),
-                maxWidth: max(60, innerMax - 18))
+                ChatMarkdown.label(heading, font: palette.typography.footnote, color: palette.muted),
+                maxWidth: max(60, innerMax - mark - 6))
         }
 
         enum RowLayout {
@@ -124,7 +131,7 @@ extension ChatRowLayoutEngine.Builder {
         }
 
         var rowLayouts: [RowLayout] = []
-        var contentWidth: CGFloat = headerLayout.map { $0.size.width + 18 } ?? 0
+        var contentWidth: CGFloat = headerLayout.map { $0.size.width + mark + 6 } ?? 0
         var contentHeight: CGFloat = headerLayout.map { $0.size.height + 7 } ?? 0
 
         for (idx, answer) in answers.enumerated() {
@@ -171,20 +178,22 @@ extension ChatRowLayoutEngine.Builder {
         let cardX = alignTrailing ? contentRight - cardW : contentLeft
         let card = CGRect(x: cardX, y: y, width: cardW, height: cardH)
         nodes.append(
-            .fill(card, color: ChatPalette.assistantBubbleFill, radius: 12, stroke: ChatPalette.assistantBubbleStroke))
+            .fill(
+                card, color: ChatPalette.assistantBubbleFill, radius: Radius.card,
+                stroke: ChatPalette.assistantBubbleStroke))
 
         var cy = card.minY + padV
         if let headerLayout {
             nodes.append(
                 .symbol(
                     CGRect(
-                        x: card.minX + padH, y: cy + max(0, (palette.typography.caption.lineHeight - 12) / 2),
-                        width: 12, height: 12), name: .questionmarkCircle, size: 11, weight: .regular,
+                        x: card.minX + padH, y: cy + max(0, (palette.typography.footnote.lineHeight - mark) / 2),
+                        width: mark, height: mark), name: .questionmarkCircle, size: mark - 1, weight: .regular,
                     color: Palette.muted))
             nodes.append(
                 .text(
                     CGRect(
-                        x: card.minX + padH + 17, y: cy, width: headerLayout.size.width,
+                        x: card.minX + padH + mark + 5, y: cy, width: headerLayout.size.width,
                         height: headerLayout.size.height), headerLayout))
             cy += headerLayout.size.height + 7
         }

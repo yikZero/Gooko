@@ -179,7 +179,6 @@ final class ChatVideoBadge: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         disc.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        disc.layer.cornerRadius = 18
         play.tintColor = .white
         play.contentMode = .center
         play.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)

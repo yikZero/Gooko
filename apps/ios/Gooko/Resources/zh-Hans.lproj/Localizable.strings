@@ -338,7 +338,6 @@
 "chat.messagePlaceholder" = "发消息…";
 "chat.startConversation" = "开始对话";
 "chat.compactionError" = "整理对话记忆失败：%@";
-"chat.jumpLatest" = "回到最新";
 "chat.scrollBottomA11y" = "回到底部";
 "chat.decisionPending" = "待确认问题";
 "chat.decisionCount" = "%lld 项待回复";

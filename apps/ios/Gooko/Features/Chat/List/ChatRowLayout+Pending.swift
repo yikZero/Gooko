@@ -5,14 +5,15 @@ extension ChatRowLayoutEngine.Builder {
     mutating func pendingNote(_ text: String) {
         y += 4
         let width = contentRight - contentLeft - ChatMetrics.userLeadingInset
+        let height = ceil(palette.typography.caption.lineHeight)
         guard
             case .text(let frame, let layout) = labelNode(
-                CGRect(x: 0, y: y, width: width, height: 16), text, .captionSecondary)
+                CGRect(x: 0, y: y, width: width, height: height), text, .captionSecondary)
         else { return }
         nodes.append(
             .text(
                 CGRect(x: contentRight - frame.width, y: frame.minY, width: frame.width, height: frame.height), layout))
-        y += 16
+        y += height
     }
 
     /// The quick replies the latest turn offers (`Dock.next`): small capsules under its reply, in place of its to-do
@@ -27,7 +28,8 @@ extension ChatRowLayoutEngine.Builder {
             let width = min(contentRight - left, max(56, ceil(Self.measureWidth(label, font: font)) + 24))
             if x > left, x + width > contentRight {
                 x = left
-                y += height + 8
+                // As far apart as a finger needs.
+                y += max(height + 8, 44)
             }
             let frame = CGRect(x: x, y: y, width: width, height: height)
             nodes.append(

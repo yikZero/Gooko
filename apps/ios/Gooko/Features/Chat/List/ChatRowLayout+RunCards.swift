@@ -11,7 +11,8 @@ extension ChatRowLayoutEngine.Builder {
         rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?, answered: Bool = false
     ) {
         for (index, card) in cards.enumerated() {
-            if index > 0 { y += 8 }
+            // The lines of two are as far apart as a finger needs.
+            if index > 0 { y += 20 }
             let key = "card:\(rowId):\(index)"
             if card.isExpanded {
                 expandedRunCard(card: card)
@@ -20,7 +21,7 @@ extension ChatRowLayoutEngine.Builder {
             }
         }
         if let rest, !rest.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            y += 10
+            y += 20
             quietLine(key: "notice:\(rowId):rest", label: rest.label, body: rest.body, copyTitle: rest.label)
         }
     }
@@ -31,9 +32,7 @@ extension ChatRowLayoutEngine.Builder {
         let open = hasDetail && isOpen(key)
         let liveTitle = context.names.session[card.conversationId] ?? card.title
         let opens = !card.conversationId.isEmpty
-        let font = palette.typography.footnoteMedium
-        let lineH = ceil(font.lineHeight)
-        let height = max(24, lineH + 4)
+        let height = Self.headerHeight(for: palette)
 
         var x = contentLeft
         if card.state != .done {
@@ -43,11 +42,11 @@ extension ChatRowLayoutEngine.Builder {
         }
 
         // The state and the chevron are measured before the title, so that a long one never clips them.
-        let chevronW: CGFloat = hasDetail ? chevronSpace(\.footnote) : 0
+        let chevronW: CGFloat = hasDetail ? chevronSpace(\.secondary) : 0
         let rightBound = contentRight - chevronW
 
         let stateWord = Self.stateLabel(card.state)
-        let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) } ?? 0
+        let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.secondary) } ?? 0
         let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
 
         let snippet = card.preview
@@ -55,12 +54,12 @@ extension ChatRowLayoutEngine.Builder {
         let availForTitle = max(1, rightBound - x - stateReserve)
         let titleMaxW = showSnippet ? min(availForTitle, max(44, availForTitle * 0.42)) : availForTitle
         let titleNode = labelNode(
-            CGRect(x: x, y: y, width: titleMaxW, height: height), liveTitle, .footnotePrimary)
+            CGRect(x: x, y: y, width: titleMaxW, height: height), liveTitle, .secondary)
         nodes.append(titleNode)
         if case .text(let frame, _) = titleNode {
             x = frame.maxX
         } else {
-            x += min(titleMaxW, Self.measureWidth(liveTitle, font: palette.typography.footnote))
+            x += min(titleMaxW, Self.measureWidth(liveTitle, font: palette.typography.secondary))
         }
 
         if let stateWord, stateW > 0 {
@@ -69,28 +68,24 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 labelNode(
                     CGRect(x: x, y: y, width: stateBoxW, height: height), stateWord,
-                    card.state == .error ? .footnotePrimary : .footnoteSecondary))
+                    card.state == .error ? .secondary : .secondaryGray))
             x += stateBoxW
         }
 
         if hasDetail {
             let chevronName: AppIcon = open ? .chevronDownMedium : .chevronRightMedium
             nodes.append(
-                chevron(chevronName, after: x, midY: y + height / 2, beside: \.footnote))
+                chevron(chevronName, after: x, midY: y + height / 2, beside: \.secondary))
             x += chevronW
-            // Keep tap rects strictly inside this card's vertical band so stacked cards never steal each other's taps.
-            let padV: CGFloat = open ? 2 : 3
-            let tapTop = max(0, y - padV)
-            let tapHeight = y + height + padV - tapTop
             nodes.append(
                 .tap(
-                    CGRect(x: contentLeft, y: tapTop, width: contentRight - contentLeft, height: tapHeight),
+                    CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height).reach(),
                     .toggle(key)))
         }
         if showSnippet, contentRight - x > 30 {
             nodes.append(
                 labelNode(
-                    CGRect(x: x + 6, y: y, width: contentRight - x - 6, height: height), snippet, .footnoteSecondary))
+                    CGRect(x: x + 6, y: y, width: contentRight - x - 6, height: height), snippet, .secondaryGray))
         }
         y += height
 
@@ -141,18 +136,19 @@ extension ChatRowLayoutEngine.Builder {
             let openTitle = L10n.t("chat.result.openSession")
             let openW = Self.measureWidth(openTitle, font: palette.typography.secondaryMedium)
             let linkH = max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
-            let labelW = min(bodyWidth - 16, openW)
+            let arrow = 12 * palette.typography.scale(\.secondaryMedium)
+            let labelW = min(bodyWidth - arrow - 4, openW)
             nodes.append(
                 labelNode(
                     CGRect(x: bodyX, y: endY, width: labelW, height: linkH),
                     openTitle, .secondaryMediumSecondary))
             nodes.append(
                 .symbol(
-                    CGRect(x: bodyX + labelW + 4, y: endY + (linkH - 11) / 2, width: 11, height: 11),
-                    name: .arrowUpRight, size: 9.5, weight: .medium, color: .tertiaryLabel))
+                    CGRect(x: bodyX + labelW + 4, y: endY + (linkH - arrow) / 2, width: arrow, height: arrow),
+                    name: .arrowUpRight, size: arrow * 0.85, weight: .medium, color: .tertiaryLabel))
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: endY - 4, width: min(bodyWidth, labelW + 24), height: linkH + 8),
+                    CGRect(x: bodyX, y: endY, width: min(bodyWidth, labelW + arrow + 12), height: linkH).reach(),
                     .openConversation(card.conversationId)))
             endY += linkH + 4
         }
@@ -173,31 +169,32 @@ extension ChatRowLayoutEngine.Builder {
         let bodyWidth = contentRight - bodyX
         let liveTitle = context.names.session[card.conversationId] ?? card.title
         let opens = !card.conversationId.isEmpty
-        let headH = max(22, ceil(palette.typography.footnoteMedium.lineHeight) + 4)
+        let headH = Self.headerHeight(for: palette)
 
         // Lay out trailing time + state + optional open icon first so a long title truncates without hiding metadata.
         let timeStr = card.formattedClock
-        let timeW = Self.measureWidth(timeStr, font: palette.typography.caption)
-        let arrowW: CGFloat = opens ? 16 : 0
+        let timeW = Self.measureWidth(timeStr, font: palette.typography.secondary)
+        let arrow = 12 * palette.typography.scale(\.secondary)
+        let arrowW: CGFloat = opens ? arrow + 6 : 0
         let stateWord = Self.stateLabel(card.state)
-        let stateW = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) + 8 } ?? 0
+        let stateW = stateWord.map { Self.measureWidth($0, font: palette.typography.secondary) + 8 } ?? 0
         let metaReserve = stateW + timeW + arrowW + 8
         let titleW = max(44, bodyWidth - metaReserve)
 
-        let titleNode = labelNode(CGRect(x: bodyX, y: y, width: titleW, height: headH), liveTitle, .footnotePrimary)
+        let titleNode = labelNode(CGRect(x: bodyX, y: y, width: titleW, height: headH), liveTitle, .secondary)
         nodes.append(titleNode)
 
         var rx = contentRight
         if opens {
-            rx -= 12
+            rx -= arrow
             nodes.append(
                 .symbol(
-                    CGRect(x: rx, y: y + (headH - 11) / 2, width: 12, height: 12),
-                    name: .arrowUpRight, size: 10, weight: .medium, color: .tertiaryLabel))
+                    CGRect(x: rx, y: y + (headH - arrow) / 2, width: arrow, height: arrow),
+                    name: .arrowUpRight, size: arrow * 0.85, weight: .medium, color: .tertiaryLabel))
             rx -= 6
         }
         rx -= timeW
-        nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .captionSecondary))
+        nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .secondaryGray))
         rx -= stateW
         if card.state == .error || card.state == .asking {
             let dotColor: UIColor = card.state == .error ? .tertiaryLabel : Palette.dotWait
@@ -208,14 +205,14 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 labelNode(
                     CGRect(x: rx, y: y, width: stateW - 8, height: headH), stateWord,
-                    card.state == .error ? .footnotePrimary : .footnoteSecondary))
+                    card.state == .error ? .secondary : .secondaryGray))
         }
 
         if opens {
-            // Strictly bounded to the header row so it never intercepts links on line 1 of `card.reply`.
+            // It ends where `card.reply` begins, whose first line may hold a link.
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH + 4),
+                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 8),
                     .openConversation(card.conversationId)))
         }
         y += headH + 8

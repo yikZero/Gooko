@@ -57,9 +57,9 @@ struct ChatSecretRequestCard: View {
             footRow
         }
         .padding(14)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
         .padding(.horizontal, PageMetrics.margin)
@@ -272,6 +272,7 @@ extension View {
     fileprivate func cardSlot() -> some View {
         padding(.horizontal, 12)
             .frame(minHeight: 40)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(
+                Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
     }
 }
