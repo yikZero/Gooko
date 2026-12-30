@@ -34,6 +34,12 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
         error != nil && (retryData != nil || retryFile != nil) && retryMimeType != nil
     }
 
+    /// How its upload stands, for the chip of a file and for VoiceOver: why it failed, or that it is under way. Nil once it
+    /// is up.
+    var uploadState: String? {
+        error ?? (uploadedFile == nil ? L10n.t("composer.uploading") : nil)
+    }
+
     /// Whether it counts towards the message's limit: one that can never go up (too large, a folder, unreadable) only says
     /// why until it is removed.
     var takesPlace: Bool { error == nil || canRetry }

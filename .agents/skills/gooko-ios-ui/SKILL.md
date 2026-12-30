@@ -51,6 +51,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   | A line docked over the composer | `ComposerNotice` (`App/Controls.swift`) |
   | A settings row: icon and name, name and hint, name and value | `SettingsRowLabel` (`RowIcon`), `RowText`, `ValueRow` (`App/Rows.swift`) |
   | A row of a plain list: a name over one line about it | `ListRowText` (`App/Rows.swift`) |
+  | A swipe that asks before it removes its row | `AskFirstSwipeButton` (`App/Controls.swift`) |
   | A dot beside a state's words | `StatusDot` (`App/Rows.swift`); what asks for the person: `AlertDot` |
   | Loading, not loaded, what went wrong | `LoadingRow`, `LoadRetryRow`, `ProblemText` (`App/ScreenLoading.swift`) |
 
@@ -68,6 +69,10 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   fixed-size base's `.overlay` with `.allowsHitTesting(false)`, followed by `.clipShape(shape).contentShape(shape)`.
 - Never swap font weight on tap/selection (e.g., filter pills stay `GookoFont.secondaryMedium` in both states so
   neighboring chips never jump sideways).
+- Put a `.confirmationDialog` on the button that opens it, or on the row for a swipe (a row is then a view with its own
+  `@State`), not on the page: iOS 26 opens it beside the view it is on.
+- An alert or dialog about one value takes `item:` (Xcode 27, works on iOS 26), not a `Binding(get:set:)` over an
+  optional. A `@State` set in `init` has no default as well.
 - Section headers go through `gookoSectionHeader(_:)` (`Color(uiColor: .secondaryLabel)` avoids `List(.plain)`
   double-dimming).
 - Alignment axis: section headings, home avatars, rows, messages and the composer start and end `PageMetrics.margin` (20pt) from the

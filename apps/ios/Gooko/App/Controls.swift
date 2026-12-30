@@ -142,6 +142,19 @@ struct IconButton: View {
     }
 }
 
+/// A swipe that removes its row once a question is answered; the row holds the question (`confirmationDialog`). It looks
+/// like a `.destructive` button and is none: at the tap of one the list slides the row away, and the question with it.
+struct AskFirstSwipeButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action)
+            // The system's own red for such a swipe, which its white words need in dark mode.
+            .tint(Color(uiColor: .systemRed))
+    }
+}
+
 /// A word or two about what it stands beside, on gray: "Saved", "Recommended". Not to tap.
 struct TagLabel: View {
     let text: String

@@ -11,9 +11,9 @@ public struct ChatView: View {
     /// What it is called until its own title is known (`HomeRoute.conversation`).
     let title: String?
 
-    @State var draftText = ""
+    @State var draftText: String
     @State var attachNotice: String?
-    @State var stagedAttachments: [StagedAttachment] = []
+    @State var stagedAttachments: [StagedAttachment]
     @State private var isSending = false
     @State private var dictation = Dictation()
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.

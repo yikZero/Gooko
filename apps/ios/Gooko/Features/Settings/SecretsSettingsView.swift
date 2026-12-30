@@ -9,7 +9,6 @@ public struct SecretsSettingsView: View {
     @State private var errorMessage: String?
     @State private var showAddSheet = false
     @State private var updatingSecret: PermanentSecretInfo?
-    @State private var deletingSecret: PermanentSecretInfo?
     @State private var confirmClearTemporary = false
     @State private var busy = false
 
@@ -63,36 +62,6 @@ public struct SecretsSettingsView: View {
                 snapshot = updated
             }
         }
-        .confirmationDialog(
-            L10n.t("secrets.deleteTitle"),
-            isPresented: Binding(
-                get: { deletingSecret != nil },
-                set: { if !$0 { deletingSecret = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let target = deletingSecret {
-                Button(L10n.t("secrets.deleteConfirm", target.name), role: .destructive) {
-                    deletingSecret = nil
-                    Task { await deletePermanent(target) }
-                }
-            }
-            Button(L10n.t("common.cancel"), role: .cancel) {
-                deletingSecret = nil
-            }
-        } message: {
-            Text(L10n.t("secrets.deleteMessage"))
-        }
-        .confirmationDialog(
-            L10n.t("secrets.clearTempTitle"),
-            isPresented: $confirmClearTemporary,
-            titleVisibility: .visible
-        ) {
-            Button(L10n.t("common.clearAll"), role: .destructive) {
-                Task { await clearAllTemporary() }
-            }
-            Button(L10n.t("common.cancel"), role: .cancel) {}
-        }
     }
 
     private var temporarySection: some View {
@@ -140,6 +109,16 @@ public struct SecretsSettingsView: View {
                     .foregroundStyle(Color(uiColor: Palette.danger))
                     .textCase(nil)
                     .disabled(busy)
+                    .confirmationDialog(
+                        L10n.t("secrets.clearTempTitle"),
+                        isPresented: $confirmClearTemporary,
+                        titleVisibility: .visible
+                    ) {
+                        Button(L10n.t("common.clearAll"), role: .destructive) {
+                            Task { await clearAllTemporary() }
+                        }
+                        Button(L10n.t("common.cancel"), role: .cancel) {}
+                    }
                 }
             }
         }
@@ -155,37 +134,10 @@ public struct SecretsSettingsView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.permanent) { item in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.name)
-                                .font(GookoFont.secondaryMonoMedium)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            if let label = item.label, !label.isEmpty {
-                                Text(label)
-                                    .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Text(permanentMetaLine(item))
-                                .font(GookoFont.meta)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 6)
-                        PillButton(title: L10n.t("common.update")) {
-                            updatingSecret = item
-                        }
-                        .disabled(busy)
-                    }
-                    .padding(.vertical, 2)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(L10n.t("common.delete"), role: .destructive) {
-                            deletingSecret = item
-                        }
-                        Button(L10n.t("common.update")) {
-                            updatingSecret = item
-                        }
-                        .tint(.gray)
+                    PermanentSecretRow(item: item, meta: permanentMetaLine(item), busy: busy) {
+                        updatingSecret = item
+                    } onDelete: {
+                        Task { await deletePermanent(item) }
                     }
                 }
             }
@@ -272,6 +224,53 @@ public struct SecretsSettingsView: View {
             snapshot = try await appState.deleteSecret(name: item.name, scope: "permanent")
         } catch {
             errorMessage = error.textUnlessCancelled
+        }
+    }
+}
+
+/// A saved secret. The question before it is deleted is the row's own, so that it opens beside the row.
+private struct PermanentSecretRow: View {
+    let item: PermanentSecretInfo
+    let meta: String
+    let busy: Bool
+    let onUpdate: () -> Void
+    let onDelete: () -> Void
+    @State private var asksToDelete = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.name)
+                    .font(GookoFont.secondaryMonoMedium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let label = item.label, !label.isEmpty {
+                    Text(label)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(meta)
+                    .font(GookoFont.meta)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 6)
+            PillButton(title: L10n.t("common.update"), action: onUpdate)
+                .disabled(busy)
+        }
+        .padding(.vertical, 2)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            AskFirstSwipeButton(title: L10n.t("common.delete")) { asksToDelete = true }
+            Button(L10n.t("common.update"), action: onUpdate)
+                .tint(.gray)
+        }
+        .confirmationDialog(
+            L10n.t("secrets.deleteTitle"), isPresented: $asksToDelete, titleVisibility: .visible
+        ) {
+            Button(L10n.t("secrets.deleteConfirm", item.name), role: .destructive, action: onDelete)
+            Button(L10n.t("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("secrets.deleteMessage"))
         }
     }
 }

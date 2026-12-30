@@ -117,13 +117,10 @@ private struct TaskDeskModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                L10n.t("tasks.requestFailed"),
-                isPresented: Binding(get: { desk.errorText != nil }, set: { if !$0 { desk.errorText = nil } })
-            ) {
-                Button(L10n.t("common.close"), role: .cancel) { desk.errorText = nil }
-            } message: {
-                Text(desk.errorText ?? "")
+            .alert(Text(L10n.t("tasks.requestFailed")), item: $desk.errorText) { _ in
+                Button(L10n.t("common.close"), role: .cancel) {}
+            } message: { errorText in
+                Text(errorText)
             }
             .alert(L10n.t("tasks.renameTitle"), isPresented: $desk.renaming) {
                 TextField(L10n.t("tasks.renameTitle"), text: $desk.naming.title)
