@@ -110,12 +110,12 @@ export async function resumeTurn({ runtime, run, store, draining, agent, over }:
   while (resumingRunOf(runtime.runs) === run && !draining()) {
     const time = (run.resumes ?? 0) + 1;
     if (time > MAX_RESUMES || runtime.retired || !mayResume(store, runtime.id, run)) return giveUp();
-    // Counted before it is tried: it may take the server down with it.
     run.resumes = time;
-    saveOpenTurn(store, runtime.id, run);
     if (time > 1) await delay(PAUSE_MS * (time - 1));
     if (isOver()) continue;
     try {
+      // Counted before it is tried: it may take the server down with it.
+      saveOpenTurn(store, runtime.id, run);
       const next = await agent();
       if (isOver()) continue;
       const said = rolesSince(store, runtime.id, run);
@@ -133,7 +133,7 @@ export async function resumeTurn({ runtime, run, store, draining, agent, over }:
         await delay(PAUSE_MS);
         continue;
       }
-      console.error(`${new Date().toISOString()} ${runtime.id} could not go on with its turn (${time} of ${MAX_RESUMES}):`, error);
+      console.error(`${runtime.id} could not go on with its turn (${time} of ${MAX_RESUMES}):`, error);
     }
   }
 }

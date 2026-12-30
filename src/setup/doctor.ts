@@ -1,8 +1,9 @@
 // `gooko doctor` (read-only): what is healthy on this install and what is not, each with what to do, and a
 // diagnostics file to share. Built on the setup status (status.ts). Nothing here prints a secret: the export leaves out
 // credentials, keeps only the log's warnings and errors, and masks tokens, addresses and the home folder.
+
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statfsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { driverVersion, findCuaDriverBinary } from "../cua-binary.ts";
@@ -13,6 +14,7 @@ import { type ClientLanguage, localizer } from "../local-text.ts";
 import { findChrome } from "../managed-chrome.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
 import { cliCommand } from "../release.ts";
+import { newestLines } from "../server-log.ts";
 import { CUA_DRIVER_DOCS, CUA_DRIVER_INSTALL, CUA_DRIVER_VERSION } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
@@ -575,22 +577,12 @@ const SHARED_SETTINGS = [
   "settleCheck",
 ] as const;
 
-/** The last part of the log, without reading a log nothing rotates into memory. */
+/** The last part of the log, without reading megabytes of it into memory. */
 function logTail(file: string, bytes = 2 * 2 ** 20): string[] {
-  let fd: number | undefined;
   try {
-    fd = openSync(file, "r");
-    const size = fstatSync(fd).size;
-    const length = Math.min(size, bytes);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
-    const lines = buffer.toString("utf8").split("\n");
-    // The first line is likely cut.
-    return size > length ? lines.slice(1) : lines;
+    return newestLines(file, bytes).toString("utf8").split("\n");
   } catch {
     return [];
-  } finally {
-    if (fd !== undefined) closeSync(fd);
   }
 }
 

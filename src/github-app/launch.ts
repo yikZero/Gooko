@@ -29,7 +29,7 @@ function refreshSoon(home: GookoHome, userId: string, app: SavedApp): void {
   const args = [fileURLToPath(new URL("./helper.ts", import.meta.url)), userId, "refresh"];
   execFile(process.execPath, args, { env: serverEnv(home), timeout: 120_000 }, (error, _out, stderr) => {
     looking.delete(key);
-    if (error) console.error(`${new Date().toISOString()} ${stderr.trim() || `github-app refresh of ${userId} failed (${error.signal ?? error.code})`}`);
+    if (error) console.error(stderr.trim() || `github-app refresh of ${userId} failed (${error.signal ?? error.code})`);
   });
 }
 

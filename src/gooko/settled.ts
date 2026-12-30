@@ -122,7 +122,7 @@ export function reportSessionSettlement(
   }
   const actorList = run.actors.map((a) => formatActorLabel(a) ?? "unknown").join(",") || "none";
   console.log(
-    `${new Date().toISOString()} settle ${row.id} owner=${ownerId} wake=${decision.wake} urgent=${decision.urgent} priority=${decision.notePriority} followUp=${row.followUp}->${decision.nextFollowUp} reason=${decision.reason} actors=${actorList}`,
+    `settle ${row.id} owner=${ownerId} wake=${decision.wake} urgent=${decision.urgent} priority=${decision.notePriority} followUp=${row.followUp}->${decision.nextFollowUp} reason=${decision.reason} actors=${actorList}`,
   );
   // Only to an assistant waiting on the run; one that is not looks the session up when it needs to.
   if (row.followUp || decision.wake) {

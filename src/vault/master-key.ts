@@ -76,7 +76,7 @@ function keyfileStore(path: string): MasterKeyStore {
       } finally {
         closeSync(fd);
       }
-      console.error(`${new Date().toISOString()} vault: made a new vault key at ${path}; back it up, the saved secrets open only with it`);
+      console.error(`vault: made a new vault key at ${path}; back it up, the saved secrets open only with it`);
       return key;
     },
     exists: (version) => version === 1 && existsSync(path),
@@ -143,7 +143,7 @@ function keychainStore(service: string): MasterKeyStore {
       const back = store.read(version);
       if (!back?.equals(key)) throw clientError(`The vault key read back from the Keychain differs (${service})`, `从钥匙串读回的主密钥不一致（${service}）`);
       back.fill(0);
-      console.error(`${new Date().toISOString()} vault: made a new vault key in the Keychain (${service} / ${account(version)})`);
+      console.error(`vault: made a new vault key in the Keychain (${service} / ${account(version)})`);
       return key;
     },
     exists(version) {

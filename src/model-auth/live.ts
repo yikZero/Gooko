@@ -84,7 +84,7 @@ export class ModelAuthLive {
       if (this.#stopped) return;
       this.#timer = setTimeout(() => {
         void this.check()
-          .catch((error) => console.error(`${new Date().toISOString()} model sign-in check:`, error instanceof Error ? error.message : error))
+          .catch((error) => console.error("model sign-in check:", error instanceof Error ? error.message : error))
           .finally(() => run(CHECK_EVERY_MS));
       }, delay);
       this.#timer.unref();
@@ -194,7 +194,7 @@ export class ModelAuthLive {
     try {
       writeFileSync(alertsFile(this.#home), JSON.stringify(alerts));
     } catch (error) {
-      console.error(`${new Date().toISOString()} model sign-in alerts:`, error instanceof Error ? error.message : error);
+      console.error("model sign-in alerts:", error instanceof Error ? error.message : error);
     }
   }
 }

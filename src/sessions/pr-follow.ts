@@ -411,7 +411,7 @@ export class PrFollower implements BackgroundSource {
       ...(matchedClaimed ? { claimedRound: undefined } : {}),
       ...(matchedPending ? { pendingRound: undefined } : {}),
     });
-    console.log(`${new Date().toISOString()} pr-follow woke ${conversationId} ${round.summary}`);
+    console.log(`pr-follow woke ${conversationId} ${round.summary}`);
   }
 
   /** `BackgroundSource.release`: restores an unpersisted claimed round back to `pendingRound` without losing keys. */
@@ -453,7 +453,7 @@ export class PrFollower implements BackgroundSource {
       ...(on ? {} : { adopted: undefined, pendingRound: undefined }),
     });
     this.#lookAgain(id);
-    console.log(`${new Date().toISOString()} pr-follow follows ${pr.url} of ${id} (chosen for every PR)`);
+    console.log(`pr-follow follows ${pr.url} of ${id} (chosen for every PR)`);
   }
 
   #projectOf(row: ConversationRow): Project | undefined {
@@ -701,7 +701,7 @@ export class PrFollower implements BackgroundSource {
       if (endedChosen && !remaining.length && (chosenNow || !unread.length)) {
         writeFollowState(store, row.id, { ...fresh, prs, on: false, approved: undefined, adopted: undefined, pendingRound: undefined });
         for (const key of this.#known.keys()) if (key.startsWith(`${row.id}\0`)) this.#known.delete(key);
-        console.log(`${new Date().toISOString()} pr-follow stopped following ${row.id}: its PR was merged or closed`);
+        console.log(`pr-follow stopped following ${row.id}: its PR was merged or closed`);
         return;
       }
       if (!rounds.length) {

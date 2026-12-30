@@ -319,7 +319,7 @@ export class CuaDaemonKeeper {
       done = this.#ensure(bin)
         .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
         .then((outcome) => {
-          if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
+          if (outcome !== "ok") console.error(`cua-driver daemon: ${outcome}`);
           // Gooko connects to no other release: the next to ask has the right one.
           if (outcome.startsWith(OTHER_RELEASE)) this.#done.delete(bin);
           else if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();

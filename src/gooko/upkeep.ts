@@ -1,5 +1,6 @@
 // Unified background upkeep coordinator combining memory tidy-up (Dream), background memory capture
 // and idle compaction (`/gooko-tidy`) behind one lifecycle handle so `src/gooko.ts` stays lean.
+import { contain } from "../contain.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { CaptureRunner } from "../memory/capture.ts";
@@ -51,9 +52,9 @@ export class UpkeepCoordinator {
     const timer = setInterval(() => {
       if (draining()) return;
       void runTidies();
-      this.dreams.tick();
-      this.capture.tick();
-      this.#sweepPushOrphans?.();
+      contain("tidying the memory", () => this.dreams.tick());
+      contain("capturing memory", () => this.capture.tick());
+      contain("removing the push tokens of revoked devices", () => this.#sweepPushOrphans?.());
     }, 10 * 60_000);
     timer.unref();
     signal.addEventListener("abort", () => clearInterval(timer));

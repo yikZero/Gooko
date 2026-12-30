@@ -15,6 +15,7 @@ import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError, restartingError } from "./command-refusals.ts";
+import { contain } from "./contain.ts";
 import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
@@ -702,7 +703,7 @@ export class ConversationHost {
   /** Refuses new commands from now on (the first step of a shutdown); an update's hold can be lifted again. */
   beginDrain(on = true): void {
     this.#draining = on;
-    if (on) this.#store.openTurns.forgetTries();
+    if (on) contain("setting back the tries of the open turns", () => this.#store.openTurns.forgetTries());
     if (!on) this.resumeOpenTurns(); // of an agent that died meanwhile
     if (on) this.#turns.wake(); // messages waiting for a session slot give up
     if (on) this.#asks.park(); // a card waiting in its turn lets the turn end now, not at the drain's deadline
@@ -1034,11 +1035,11 @@ export class ConversationHost {
           ...{ runtime, run, store: this.#store, draining: () => this.#draining, agent: () => this.#ensure(id) },
           over: (finished, waiting) => {
             runState.takeActiveRunForExit(runtime.runs);
-            if (dropQueued(runtime, this.#store, id, waiting).length > 0) this.#sendSnapshot(id);
-            this.#hooks.backgroundRelease?.(id, "exit");
+            contain(`giving back what waited in ${id}`, () => dropQueued(runtime, this.#store, id, waiting).length > 0 && this.#sendSnapshot(id));
+            contain(`releasing what ${id} was told`, () => this.#hooks.backgroundRelease?.(id, "exit"));
             this.#notifySlotFreed(id);
             this.#hooks.runningChanged?.(id);
-            this.#runLost(id, run, finished);
+            contain(`storing the end of a turn of ${id}`, () => this.#runLost(id, run, finished));
             this.broadcastDock(id);
             this.#sayState(runtime);
             this.listChanged();
@@ -1145,28 +1146,33 @@ export class ConversationHost {
         // Died during a run it had begun (not stopped by Gooko): the next one goes on with it.
         const goesOn = run?.phase === "streaming" && cutOff && mayResume(this.#store, id, run);
         this.#admitted.delete(id);
-        const hadQueue = runtime.queuedItems.length > 0 && !goesOn && !resuming;
+        const isOver = !goesOn && !resuming;
+        const hadQueue = runtime.queuedItems.length > 0 && isOver;
         // No turn is left for what waited: its person has it back now, not once the next agent finds it in its store.
-        if (hadQueue && cutOff && dropQueued(runtime, this.#store, id, runtime.queuedItems).length > 0) this.#showUnsentLeft(id);
-        const hadMore = rt.clearRuntimeForExit(runtime, goesOn || resuming !== undefined);
-        const releasedClaims = this.#releaseClaims(id);
-        if (!goesOn && !resuming) this.#hooks.backgroundRelease?.(id, "exit"); // what the turn has to tell is told in it
+        contain(`giving back what waited in ${id}`, () => {
+          if (hadQueue && cutOff && dropQueued(runtime, this.#store, id, runtime.queuedItems).length > 0) this.#showUnsentLeft(id);
+        });
+        let dockDue = rt.clearRuntimeForExit(runtime, !isOver) || hadQueue;
+        contain(`releasing what ${id} was told`, () => {
+          if (this.#releaseClaims(id) > 0) dockDue = true;
+          if (isOver) this.#hooks.backgroundRelease?.(id, "exit"); // what the turn has to tell is told in it
+        });
         if (goesOn) this.#resume(id, run);
-        else if (!resuming) {
+        else if (isOver) {
           this.#notifySlotFreed(id);
           this.#hooks.runningChanged?.(id);
-          if (run && cutOff) this.#runLost(id, run, waitsForAnswer(this.#store, id, run.startedAt));
-          else if (run && !this.#draining) this.#store.openTurns.close(id, run.id); // a drain leaves it to the next server
+          contain(`storing the end of a turn of ${id}`, () => {
+            if (run && cutOff) this.#runLost(id, run, waitsForAnswer(this.#store, id, run.startedAt));
+            else if (run && !this.#draining) this.#store.openTurns.close(id, run.id); // a drain leaves it to the next server
+          });
         }
         // Clients keep the dock across a state frame: broadcast cleared queue and revealed attention items before idle state.
-        if (hadQueue || hadMore || releasedClaims > 0 || this.#store.attention.hasOpen(id)) this.broadcastDock(id);
+        if (dockDue || this.#store.attention.hasOpen(id)) this.broadcastDock(id);
         this.#sayState(runtime);
         if (row.kind !== "run") this.listChanged();
       },
       // What Gooko's extensions report on their own (a compaction or summary that failed) goes to the server log.
-      onLog: (line) => {
-        if (current()) console.error(`${new Date().toISOString()} ${id} ${line}`);
-      },
+      onLog: (line) => current() && console.error(`${id} ${line}`),
     });
     let startCompacting: boolean | undefined;
     const deduped = dedupeExtensionErrors((event) => current() && this.#onEvent(id, event));
@@ -1250,81 +1256,75 @@ export class ConversationHost {
       if (event.type !== "agent_settled") this.#sayState(runtime);
     }
     let synced = false;
-    if (event.type === "agent_start" || event.type === "agent_settled") {
-      if (event.type === "agent_start") {
-        turnBegan(runtime, this.#store);
-        this.#hooks.runningChanged?.(id);
+    if (event.type === "agent_start") {
+      turnBegan(runtime, this.#store);
+      this.#hooks.runningChanged?.(id);
+      const conv = this.#store.conversation(id);
+      if (this.#store.attention.hasOpen(id) || runtime.sentNext) this.broadcastDock(id);
+      this.#sayState(runtime);
+      if (conv?.kind !== "run") this.listChanged();
+    } else if (event.type === "agent_settled") {
+      // Stored first: a run whose end cannot be is still its agent's, and goes on or is lost with it (I18).
+      const ending = runState.activeRunOf(runtime.runs);
+      if (ending) this.#store.openTurns.close(id, ending.id);
+      // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
+      // across the cards' cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands.
+      const settledRun = runState.onRunAgentSettled(runtime.runs, runtime.handoff.startedKeys());
+      contain(`ending a turn of ${id}`, () => {
+        if (settledRun && rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
+        this.#turns.wake();
+        // Stop cancels any question/update created during the aborted turn before status/dock updates.
+        if (event.aborted) this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
+      });
+      synced = true;
+      if (!settledRun) void this.#queueSync(id).then(() => this.#sayState(runtime));
+      else {
         const conv = this.#store.conversation(id);
-        if (this.#store.attention.hasOpen(id) || runtime.sentNext) this.broadcastDock(id);
-        this.#sayState(runtime);
-        if (conv?.kind !== "run") this.listChanged();
-      } else {
-        // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
-        // across the cards' cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands.
-        const settledRun = runState.onRunAgentSettled(runtime.runs, runtime.handoff.startedKeys());
-        if (settledRun) this.#store.openTurns.close(id, settledRun.id);
-        if (!settledRun) {
-          this.#turns.wake();
-          if (event.aborted) {
-            this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-          }
-          synced = true;
-          void this.#queueSync(id).then(() => this.#sayState(runtime));
-        } else {
-          if (rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
-          this.#turns.wake();
-          const conv = this.#store.conversation(id);
-          const abortedBy = settledRun.abortedBy;
-          // Stop cancels any question/update created during the aborted turn before status/dock updates.
-          if (event.aborted) this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-          // Sync stored entries BEFORE broadcasting streaming=false so clients receive the persisted assistant
-          // message before clearing their streamed draft (preventing a brief blank-tail / user-bubble flash).
-          synced = true;
-          const settled = this.#hooks.settled;
-          const fromSeqReady = settledRun.fromSeqReady ?? Promise.resolve(settledRun.fromSeq);
-          const aborted = event.aborted;
-          const releaseSettledRun = () => runState.finishSettlingRun(runtime.runs, settledRun.id);
-          void this.#queueSync(id)
-            .then(async () => {
-              const settledCommands = this.#store.commandsForRun(settledRun.id);
-              const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(settledCommands);
-              const clearHandoffKeys = [...new Set([...(settledRun.startedHandoffKeys ?? []), ...settledCommands.map((c) => c.key)])];
-              if (actors.length > 0) runtime.lastTurnActor = actors[actors.length - 1];
-              if (conv && conv.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
-              const activeRun = runState.activeRunOf(runtime.runs);
-              const releasedClaims = this.#releaseClaims(id, activeRun ? this.#store.commandsForRun(activeRun.id) : []);
-              const streamingNow = runState.hasStreamingRun(runtime.runs);
-              if (!streamingNow) runtime.draft = rt.emptyDraft();
-              settledRun.synced = true;
-              const handoffCleared = clearHandoffKeys.length > 0 && runtime.handoff.clearStarted(clearHandoffKeys);
-              const dockDue = handoffCleared || releasedClaims > 0 || (!streamingNow && this.#store.attention.hasOpen(id));
-              if (dockDue || rt.dockNextChanged(runtime, this.#store)) this.broadcastDock(id);
-              this.#sayState(runtime);
-              this.#fileScanner.rescanPending(id);
-              const fromSeq = await fromSeqReady;
-              this.#hooks.backgroundRelease?.(id, "settled");
-              releaseSettledRun();
-              const row = this.#store.conversation(id);
-              if (row && settled) {
-                try {
-                  settled(row, { fromSeq, aborted, actors, abortedBy, decisionAnswerContinuation });
-                } catch (error) {
-                  console.error(`settled hook failed for ${id}:`, error);
-                }
+        const abortedBy = settledRun.abortedBy;
+        // Sync stored entries BEFORE broadcasting streaming=false so clients receive the persisted assistant
+        // message before clearing their streamed draft (preventing a brief blank-tail / user-bubble flash).
+        const fromSeqReady = settledRun.fromSeqReady ?? Promise.resolve(settledRun.fromSeq);
+        const releaseSettledRun = () => runState.finishSettlingRun(runtime.runs, settledRun.id);
+        void this.#queueSync(id)
+          .then(async () => {
+            const settledCommands = this.#store.commandsForRun(settledRun.id);
+            const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(settledCommands);
+            const clearHandoffKeys = [...new Set([...(settledRun.startedHandoffKeys ?? []), ...settledCommands.map((c) => c.key)])];
+            if (actors.length > 0) runtime.lastTurnActor = actors[actors.length - 1];
+            if (conv && conv.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
+            const activeRun = runState.activeRunOf(runtime.runs);
+            const releasedClaims = this.#releaseClaims(id, activeRun ? this.#store.commandsForRun(activeRun.id) : []);
+            const streamingNow = runState.hasStreamingRun(runtime.runs);
+            if (!streamingNow) runtime.draft = rt.emptyDraft();
+            settledRun.synced = true;
+            const handoffCleared = clearHandoffKeys.length > 0 && runtime.handoff.clearStarted(clearHandoffKeys);
+            const dockDue = handoffCleared || releasedClaims > 0 || (!streamingNow && this.#store.attention.hasOpen(id));
+            if (dockDue || rt.dockNextChanged(runtime, this.#store)) this.broadcastDock(id);
+            this.#sayState(runtime);
+            this.#fileScanner.rescanPending(id);
+            const fromSeq = await fromSeqReady;
+            this.#hooks.backgroundRelease?.(id, "settled");
+            releaseSettledRun();
+            const row = this.#store.conversation(id);
+            if (row) {
+              try {
+                this.#hooks.settled?.(row, { fromSeq, aborted: event.aborted, actors, abortedBy, decisionAnswerContinuation });
+              } catch (error) {
+                console.error(`settled hook failed for ${id}:`, error);
               }
-              this.#hooks.runningChanged?.(id);
-              if (row?.kind === "session") this.#hooks.slotFreed?.(row.userId);
-              if (row && row.kind !== "run") this.listChanged();
-              if (runtime.stale) await this.recycle(id);
-            })
-            .catch((error) => {
-              this.#hooks.backgroundRelease?.(id, "settled");
-              releaseSettledRun();
-              this.#turnChanged(runtime);
-              this.#notifySlotFreed(id);
-              console.error(`agent_settled continuation failed for ${id}:`, error);
-            });
-        }
+            }
+            this.#hooks.runningChanged?.(id);
+            if (row?.kind === "session") this.#hooks.slotFreed?.(row.userId);
+            if (row && row.kind !== "run") this.listChanged();
+            if (runtime.stale) await this.recycle(id);
+          })
+          .catch((error) => {
+            this.#hooks.backgroundRelease?.(id, "settled");
+            releaseSettledRun();
+            this.#turnChanged(runtime);
+            this.#notifySlotFreed(id);
+            console.error(`agent_settled continuation failed for ${id}:`, error);
+          });
       }
     }
     if (event.type === "compaction_start") {

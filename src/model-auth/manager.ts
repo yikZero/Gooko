@@ -294,7 +294,7 @@ export class ModelAuthManager {
     try {
       if (!(await repairPiLink(this.#home))) return false;
     } catch (error) {
-      console.error(`${new Date().toISOString()} Pi sign-in link repair:`, error instanceof Error ? error.message : error);
+      console.error("Pi sign-in link repair:", error instanceof Error ? error.message : error);
       return false;
     }
     this.#changed({ link: "repaired" });
@@ -388,7 +388,7 @@ export class ModelAuthManager {
     try {
       return offerModels(this.#home, provider, models);
     } catch (error) {
-      console.error(`${new Date().toISOString()} models of ${provider}:`, error instanceof Error ? error.message : error);
+      console.error(`models of ${provider}:`, error instanceof Error ? error.message : error);
       return 0;
     }
   }

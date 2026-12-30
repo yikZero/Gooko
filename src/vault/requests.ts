@@ -249,12 +249,12 @@ function wakeAfterSecrets(
     })
     .then((ack) => {
       if (ack.t === "ack" && ack.status === "failed") {
-        console.error(`${new Date().toISOString()} secret wake failed for ${conversation}: ${ack.error ?? "unknown"}`);
+        console.error(`secret wake failed for ${conversation}: ${ack.error ?? "unknown"}`);
         ctx.store.attention?.notifyUnblockedIfClear(conversation, resolution);
       }
     })
     .catch((error) => {
-      console.error(`${new Date().toISOString()} secret wake error for ${conversation}:`, error);
+      console.error(`secret wake error for ${conversation}:`, error);
       ctx.store.attention?.notifyUnblockedIfClear(conversation, resolution);
     });
 }

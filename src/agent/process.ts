@@ -4,9 +4,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { contain } from "../contain.ts";
 import { jsonLines } from "../jsonl.ts";
 import { safeTail } from "../shared/message-format.ts";
 import { signalGroup } from "../signals.ts";
+import { during } from "../stalls.ts";
 import type { AgentEvent, AgentOptions, AgentState, AnswerOf, CommandOf, CommandType, Disposition, FromAgent, ToAgent } from "./channel.ts";
 import { compileCache } from "./compile-cache.ts";
 
@@ -47,6 +49,8 @@ export class AgentProcess {
   #nextId = 0;
   #stderr = "";
   #exit: Error | undefined;
+  /** An event of it could not be handled: it is being killed, and nothing more is heard of it. */
+  #isGivenUp = false;
   readonly #pending = new Map<string, Pending>();
   /** The calls of its extensions that are being answered. */
   readonly #hostCalls = new Map<string, AbortController>();
@@ -218,10 +222,13 @@ export class AgentProcess {
   }
 
   #handle(line: string): void {
+    if (this.#isGivenUp) return;
     let message: FromAgent;
     try {
       message = JSON.parse(line);
     } catch {
+      // Not the line itself: it can be of the conversation.
+      console.error(`the agent ${this.pid} wrote a line of ${line.length} characters that is no message`);
       return;
     }
     if (message.type === "response") {
@@ -236,14 +243,24 @@ export class AgentProcess {
     if (message.type === "log") return void this.#options.onLog?.(message.line);
     if (message.type === "compaction_start") this.#compaction ??= { since: Date.now(), over: Promise.withResolvers() };
     if (message.type === "compaction_end") this.#compactionOver();
-    for (const listener of [...this.#listeners]) listener(message);
+    try {
+      during(`agent event ${message.type}`, () => {
+        for (const listener of [...this.#listeners]) listener(message);
+      });
+    } catch (error) {
+      // Thrown on, it would end the server and everybody's turns. What the server knows of this conversation may be
+      // behind its agent now, so that ends, and the turn goes on with a new one as after any death of an agent.
+      console.error(`the agent ${this.pid} is ended, its ${message.type} could not be handled:`, error);
+      this.#isGivenUp = true;
+      this.kill("SIGKILL");
+    }
   }
 
   async #answer(id: string, method: string, payload: unknown): Promise<void> {
     const call = new AbortController();
     this.#hostCalls.set(id, call);
     const answer = await Promise.resolve()
-      .then(() => this.#options.onHostCall?.(method, payload, call.signal))
+      .then(() => during(`agent call ${method}`, () => this.#options.onHostCall?.(method, payload, call.signal)))
       .catch(() => undefined);
     this.#hostCalls.delete(id);
     this.#write({ type: "host_answer", id, answer });
@@ -278,6 +295,6 @@ export class AgentProcess {
     for (const call of this.#hostCalls.values()) call.abort();
     for (const waiter of [...this.#exitWaiters]) waiter(error);
     this.#exitWaiters.clear();
-    if (first) this.#options.onExit?.(error);
+    if (first) contain(`handling the end of the agent ${this.pid}`, () => this.#options.onExit?.(error));
   }
 }
