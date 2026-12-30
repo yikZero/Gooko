@@ -38,6 +38,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void = { _ in }
+    var onOpenSteps: (ChatStepsModel) -> Void = { _ in }
     /// Says in a word that something was done (copied, saved).
     var onDone: (String) -> Void = { _ in }
     /// The person takes back a message the model has not read, to write it anew or for good.
@@ -76,6 +77,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// The text selected in a message (`ChatTextSelection`).
     private(set) lazy var textSelection = ChatTextSelection(list: self)
     let menuGate = ChatMenuGate()
+    /// The steps in the open sheet, which holds them.
+    private weak var steps: ChatStepsModel?
     private var menuOpen = false
     private var lastWidth: CGFloat = 0
     private var insets = (top: CGFloat(0), bottom: CGFloat(0))
@@ -467,6 +470,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
         taskRefs = appState.board.refs
         adoptDraftExpansion(allRows)
+        steps?.follow(allRows, names: stepNames)
         // A first open shows the newest screenful first, then prepends the rest above the visible area
         // (skip partial batching when a search jump target is pending so we never flash the bottom before jumping).
         let showing =
@@ -819,7 +823,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         {
             expanded.insert("proc:triggers:\(newest.id)")
         }
-        expanded = expanded.filter { !$0.hasPrefix("proc:draft-") && !$0.hasPrefix("tool:draft-") }
+        expanded = expanded.filter { !$0.hasPrefix("proc:draft-") }
         draftStepKeys = []
     }
 
@@ -828,7 +832,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         case .thinking(_, let text): "t:" + text
         case .narration(_, let text): "n:" + text
         case .tool(let id, _, _, _, _, _, _):
-            "c:" + (id.hasPrefix("draft-tool-") ? String(id.dropFirst("draft-tool-".count)) : id)
+            ChatStepsRef.key(callId: id)
         }
     }
 
@@ -1188,6 +1192,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             // message shows its top again rather than whatever is below it.
             reader.toggled(row: rowId, revealTop: !opening && key.hasPrefix("user:"))
             scheduleUpdate()
+        case .openSteps(let ref):
+            guard let model = ChatStepsModel(ref, rows: rows, names: stepNames) else { return }
+            steps = model
+            onOpenSteps(model)
         case .continueAfterError:
             onContinue()
         case .copy(let text):

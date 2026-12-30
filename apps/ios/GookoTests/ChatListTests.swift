@@ -257,7 +257,7 @@ struct ChatListTests {
             #expect(!layout.nodes.isEmpty)
         }
         let closed = ChatRowLayoutEngine.layout(assistant, context: context())
-        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: ["proc:p", "tool:c1"]))
+        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: ["proc:p"]))
         #expect(open.height > closed.height)
         #expect(
             ChatRowLayoutEngine.layout(notice, context: context(expanded: ["notice:n"])).height

@@ -1,0 +1,275 @@
+import SwiftUI
+
+/// What a line of a turn's timeline stands for: its steps, and in each what it was given and what came back.
+struct ChatStepsSheet: View {
+    let model: ChatStepsModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            root
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        ConfirmButton(title: L10n.t("common.done")) { dismiss() }
+                    }
+                }
+                .navigationDestination(for: String.self) { id in
+                    if let step = model.steps.first(where: { $0.id == id }) { ChatStepDetail(step: step) }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        if model.ref.isGroup {
+            GookoForm {
+                ForEach(model.steps) { step in
+                    if case .tool(let tool) = step {
+                        if tool.hasDetail {
+                            NavigationLink(value: step.id) { ChatStepRow(tool: tool) }
+                        } else {
+                            ChatStepRow(tool: tool)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L10n.plural("process.steps", count: model.steps.count))
+            .navigationBarTitleDisplayMode(.inline)
+        } else if let step = model.steps.first {
+            ChatStepDetail(step: step)
+        }
+    }
+}
+
+private struct ChatStepRow: View {
+    let tool: ChatToolRow
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(tool.words.isEmpty ? tool.name : tool.words)
+                .font(GookoFont.body)
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            if let status = tool.status {
+                Text(status)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+            }
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ChatStepDetail: View {
+    let step: ChatStep
+    /// A log's lines are long: a size smaller than code, as in the background commands, more of them stay whole.
+    private static let outputFont = GookoFont.metaMono
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                switch step {
+                case .thought(_, let text): ThoughtText(text: text)
+                case .tool(let tool): details(tool)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, PageMetrics.margin)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(Color(uiColor: PageMetrics.sheetGround))
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var title: String {
+        if case .thought = step { L10n.t("process.thinkingTitle") } else { L10n.t("process.stepDetail") }
+    }
+
+    @ViewBuilder
+    private func details(_ tool: ChatToolRow) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tool.words.isEmpty ? tool.name : tool.words)
+                .font(GookoFont.bodySemibold)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+            if let status = tool.statusLine {
+                Text(status)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if !tool.thought.isEmpty {
+            ChatStepPart(title: ProcessLive.thoughtTitle(tool.detail?.thoughtMs)) { ThoughtText(text: tool.thought) }
+        }
+        if let input = tool.detail?.input, !input.isEmpty {
+            ChatStepPart(
+                title: L10n.t(tool.name.lowercased() == "bash" ? "process.command" : "process.input"),
+                code: String(input.prefix(4000)))
+        }
+        if let detail = tool.detail, !detail.nestedCalls.isEmpty {
+            let count = L10n.plural("process.nestedCalls", count: detail.nestedCalls.count)
+            ChatStepPart(
+                title: detail.nestedCallsComplete ? count : "\(count) · \(L10n.t("process.callsIncomplete"))"
+            ) {
+                VStack(alignment: .leading, spacing: 12) {
+                    // A call has no id of its own; they only ever come after one another.
+                    ForEach(Array(detail.nestedCalls.enumerated()), id: \.offset) { _, call in
+                        ChatNestedCallRow(call: call)
+                    }
+                }
+            }
+        }
+        if let output = tool.output {
+            let lines = output.trimmingCharacters(in: .newlines)
+                .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
+            ChatStepPart(title: L10n.plural("process.outputLines", count: lines), code: output, font: Self.outputFont)
+        } else if tool.isRunning, let tail = tool.detail?.tail, !tail.isEmpty {
+            ChatStepPart(title: L10n.t("jobs.output"), code: tail, font: Self.outputFont)
+        }
+    }
+}
+
+/// A heading and what it is about.
+private struct ChatStepPart<Content: View>: View {
+    let title: String
+    /// What the button beside the heading copies; none without it.
+    var copies: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                gookoSectionHeader(title)
+                Spacer(minLength: 12)
+                if let copies { ChatStepCopyButton(text: copies) }
+            }
+            content
+        }
+    }
+}
+
+extension ChatStepPart where Content == ChatStepCode {
+    init(title: String, code: String, font: Font = GookoFont.secondaryMono) {
+        self.init(title: title, copies: code) { ChatStepCode(code: code, font: font) }
+    }
+}
+
+/// A command, its arguments or what it printed, on the ground of code in a chat.
+private struct ChatStepCode: View {
+    let code: String
+    let font: Font
+
+    var body: some View {
+        Text(code)
+            .font(font)
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                Color(uiColor: ChatPalette.assistantBubbleFill),
+                in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    }
+}
+
+private struct ChatStepCopyButton: View {
+    let text: String
+    @State private var copied = 0
+    @State private var showsCopied = false
+
+    var body: some View {
+        IconButton(
+            icon: showsCopied ? .checkmark1 : .squareBehindSquare1,
+            label: L10n.t(showsCopied ? "common.copied" : "common.copy"), font: GookoFont.secondaryMedium
+        ) {
+            UIPasteboard.general.string = text
+            copied += 1
+        }
+        // Its icon ends where the block under it does, and the heading's line stays as high as its words.
+        .padding(.trailing, -14)
+        .padding(.vertical, -14)
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: copied)
+        .task(id: copied) {
+            guard copied > 0 else { return }
+            showsCopied = true
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { showsCopied = false }
+        }
+    }
+}
+
+private struct ThoughtText: View {
+    let text: String
+    /// Made anew when the person changes the size of text.
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(
+            AttributedString(
+                ChatMarkdown.thought(
+                    text, font: .preferredFont(forTextStyle: .subheadline), color: UIColor.label.cgColor))
+        )
+        .foregroundStyle(.primary)
+        .textSelection(.enabled)
+        .id(typeSize)
+    }
+}
+
+/// A call made inside a step.
+private struct ChatNestedCallRow: View {
+    let call: NestedToolCall
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(call.name)
+                    .font(GookoFont.secondaryMedium)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                if call.status == .unfinished {
+                    Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.secondary)
+                } else if let ms = call.durationMs {
+                    Text(ProcessLive.formatStepDuration(ms)).font(GookoFont.metaDigits).foregroundStyle(.secondary)
+                }
+            }
+            if let summary = call.summary {
+                Text(summary).font(GookoFont.secondary).foregroundStyle(.secondary).lineLimit(3)
+            }
+            if let error = call.error {
+                Text(error).font(GookoFont.metaMono).foregroundStyle(.primary)
+            }
+        }
+        .textSelection(.enabled)
+    }
+}
+
+extension ChatToolRow {
+    var thought: String { detail?.thought?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+
+    /// Broken off by a stop. A call that failed is not said: the agent deals with it, and its output shows the error.
+    var isInterrupted: Bool { detail?.interrupted == true || detail?.unanswered == true }
+
+    /// Whether a tap has more to show than the line itself.
+    var hasDetail: Bool {
+        !thought.isEmpty || detail?.input.isEmpty == false || detail?.nestedCalls.isEmpty == false || output != nil
+    }
+
+    /// At the end of its row.
+    fileprivate var status: String? {
+        if isInterrupted { return L10n.t("process.stepInterrupted") }
+        if isRunning { return L10n.t("process.stepRunning") }
+        return detail?.durationMs.map(ProcessLive.formatStepDuration)
+    }
+
+    /// Under its name, where nothing else says what the time is.
+    fileprivate var statusLine: String? {
+        guard !isInterrupted, !isRunning, let ms = detail?.durationMs else { return status }
+        return L10n.t("process.stepTook", ProcessLive.formatStepDuration(ms))
+    }
+}

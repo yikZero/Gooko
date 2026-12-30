@@ -109,16 +109,7 @@ extension ChatRow {
                 keys.append("proc:triggers:\(id)")
             }
             for segment in segments {
-                if case .process(let segmentId, let steps) = segment {
-                    keys.append("proc:\(segmentId)")
-                    for step in steps {
-                        switch step {
-                        case .tool(let toolId, _, _, _, _, _, _): keys += ["tool:\(toolId)", "tool:in:\(toolId)"]
-                        case .thinking(let thinkId, _): keys.append("thought:\(thinkId)")
-                        case .narration: break
-                        }
-                    }
-                }
+                if case .process(let segmentId, _) = segment { keys.append("proc:\(segmentId)") }
             }
             return keys
         }

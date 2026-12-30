@@ -159,11 +159,6 @@ struct ProcessLiveTests {
         #expect(texts(short).filter { $0 == "Plan the run." }.count == 1)
         // Folding thoughts into the following tool keeps both blocks identically compact while live.
         #expect(short.height == withLong.height)
-        // Expanding the tool row reveals its folded thought inside the detail card.
-        let openedTool = layout(
-            [.thinking(id: "th", text: long), tool("a", words: "运行 a.sh", tail: "a 1")], expanded: ["tool:a"])
-        #expect(openedTool.height > withLong.height)
-        #expect(texts(openedTool).contains { $0.contains("Start with the build") })
     }
 
     @Test("Expanded, the output sits under its tool's row once, and the row grows by exactly that one line")
@@ -503,16 +498,12 @@ struct ProcessLiveTests {
         #expect(
             tail.string.hasPrefix("…") && tail.length == 91 && !tail.string.contains("*") && !tail.string.contains("\n")
         )
-        // Stored standalone ThoughtRow shows its 1-line summary until tapped (`thought:th`), then reveals formatted Markdown.
+        // A stored thought with no call after it shows its one-line summary; its sheet has the rest.
         let collapsedThought = layout(
             [.thinking(id: "th", text: "**Inspect disclosure**\nOpen the `row`.")], streaming: false,
             expanded: ["proc:p"])
         #expect(texts(collapsedThought).contains("Inspect disclosure"))
         #expect(!texts(collapsedThought).contains("Inspect disclosure\nOpen the row."))
-        let stored = layout(
-            [.thinking(id: "th", text: "**Inspect disclosure**\nOpen the `row`.")], streaming: false,
-            expanded: ["proc:p", "thought:th"])
-        #expect(texts(stored).contains("Inspect disclosure\nOpen the row."))
         let live = layout([.thinking(id: "th", text: long), tool("a")])
         #expect(!texts(live).contains { $0.contains("*") })
         #expect(ProcessLive.thoughtLine("**Inspect `disclosure`**\nOpen the row.") == "Inspect disclosure")

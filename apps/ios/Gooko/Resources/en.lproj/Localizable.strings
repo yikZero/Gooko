@@ -445,7 +445,7 @@
 
 /* Chat List Rows, Menus & Process */
 "chat.a11y.toggleProcess" = "Toggle thinking and tools";
-"chat.a11y.toggleTool" = "Toggle tool output";
+"chat.a11y.openSteps" = "Show step details";
 "chat.a11y.toggleNotice" = "Toggle background notification";
 "chat.a11y.toggleFull" = "Toggle full message";
 "chat.a11y.openImage" = "View image";
@@ -517,6 +517,12 @@
 "process.thinkingTitle" = "Thinking";
 "process.intermediateTitle" = "Working notes";
 "process.stepInterrupted" = "Interrupted";
+"process.steps.one" = "%lld step";
+"process.steps.other" = "%lld steps";
+"process.stepDetail" = "Step details";
+"process.stepTook" = "Took %@";
+"process.stepRunning" = "Running";
+"process.unfinished" = "Not finished";
 "process.outputLines.one" = "Output (%lld line)";
 "process.outputLines.other" = "Output (%lld lines)";
 "process.nestedCalls.one" = "Called %lld tool";
@@ -524,7 +530,6 @@
 "process.callsIncomplete" = "record incomplete";
 "process.command" = "Command";
 "process.input" = "Input";
-"process.toolOutputTitle" = "%@ output";
 "duration.seconds" = "%llds";
 "duration.minutes" = "%lldm";
 "duration.minutesSeconds" = "%lldm %llds";

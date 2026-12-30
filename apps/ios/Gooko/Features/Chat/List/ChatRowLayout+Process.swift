@@ -3,7 +3,7 @@ import UIKit
 // The process timeline of an assistant turn: thinking, narration and tool steps as quiet one-line rows.
 // Mirrors Desktop `TurnProcess.tsx` (`foldThoughts`, `ThoughtRow`, live elapsed header, single quiet status line).
 
-struct ChatToolRow {
+struct ChatToolRow: Equatable {
     let id: String
     let name: String
     let words: String
@@ -187,10 +187,9 @@ extension ChatRowLayoutEngine.Builder {
         for (index, row) in rows.enumerated() {
             let faded = hidden && index == 0
             switch row {
-            case .thinking(let thinkId, let text):
+            case .thinking(_, let text):
                 cy += thoughtRow(
-                    at: CGPoint(x: textX, y: cy), width: textWidth, id: thinkId, text: text, faded: faded,
-                    into: &stepNodes)
+                    at: CGPoint(x: textX, y: cy), width: textWidth, text: text, faded: faded, into: &stepNodes)
                 shownThoughts.insert(text)
             case .narration(_, let text):
                 if liveCapped {
@@ -230,27 +229,14 @@ extension ChatRowLayoutEngine.Builder {
                         at: CGPoint(x: textX, y: cy), width: textWidth, tool: tools[0], faded: faded, into: &stepNodes)
                     continue
                 }
-                // Adjacent reads, searches or listings share a row; opened, each call is its own row.
-                let key = "tool:\(tools[0].id)"
-                let expanded = isOpen(key)
-                let rowH = stepRowHeight
+                // Adjacent reads, searches or listings share a row; a tap lists them.
                 let targets = tools.compactMap { $0.detail?.label.listedTarget }.filter { !$0.isEmpty }
                 let words = ToolStepLabel.text(
                     verb: tools[0].detail?.label.verb ?? .tool,
                     target: targets.joined(separator: L10n.t("tool.listSeparator")))
-                let frame = CGRect(x: textX, y: cy, width: textWidth, height: rowH)
-                appendInlineDisclosure(
-                    at: CGPoint(x: textX, y: cy), maxWidth: textWidth, height: rowH, text: words,
-                    style: faded ? .footnoteTertiary : .footnoteSecondary, expanded: expanded, into: &stepNodes)
-                stepNodes.append(.tap(frame, .toggle(key)))
-                cy += rowH
-                if expanded {
-                    for tool in tools {
-                        cy += toolRow(
-                            at: CGPoint(x: textX + 10, y: cy), width: textWidth - 10, tool: tool, faded: false,
-                            keyPrefix: "tool:in:", into: &stepNodes)
-                    }
-                }
+                cy += stepLine(
+                    at: CGPoint(x: textX, y: cy), width: textWidth, text: words,
+                    style: faded ? .footnoteTertiary : .footnoteSecondary, opens: .calls(tools), into: &stepNodes)
             }
         }
         // A call without a row of its own (a hidden lookup) still shows its pictures, at the end.
@@ -330,213 +316,66 @@ extension ChatRowLayoutEngine.Builder {
         max(18, ceil(palette.typography.caption.lineHeight) + 4)
     }
     private var tailRowHeight: CGFloat { Self.tailRowHeight(for: palette) }
-    /// Section header height inside expanded tool detail cards.
-    private var cardHeaderHeight: CGFloat { max(14, ceil(palette.typography.caption.lineHeight)) }
 
-    /// Standalone thought as a single italic summary line; tap reveals the full thought (Desktop `ThoughtRow` parity).
-    private mutating func thoughtRow(
-        at origin: CGPoint, width: CGFloat, id: String, text: String, faded: Bool, into out: inout [ChatNode]
+    /// Standalone thought as a single italic summary line; a tap shows it whole.
+    private func thoughtRow(
+        at origin: CGPoint, width: CGFloat, text: String, faded: Bool, into out: inout [ChatNode]
     ) -> CGFloat {
-        let key = "thought:\(id)"
-        let rowH = stepRowHeight
         let summary = ProcessLive.thoughtLine(text)
-        let title = summary.isEmpty ? L10n.t("process.thought") : summary
-        let rowFrame = CGRect(x: origin.x, y: origin.y, width: width, height: rowH)
-        let expanded = isOpen(key)
-        appendInlineDisclosure(
-            at: origin, maxWidth: width, height: rowH, text: title,
-            style: faded ? .footnoteTertiary : .footnoteItalicSecondary, expanded: expanded, into: &out)
-        out.append(.tap(rowFrame, .toggle(key)))
-        var height = rowH
-        guard expanded else { return height }
-        let attr = ChatMarkdown.thought(text, font: palette.typography.footnote, color: palette.secondaryLabel)
-        let layout = ChatTextLayout(attr, maxWidth: width, role: .asWritten)
-        let bodyFrame = CGRect(x: origin.x, y: origin.y + height + 2, width: width, height: layout.size.height)
-        out.append(.text(bodyFrame, layout))
-        regions.append(.init(rect: bodyFrame, title: L10n.t("process.thinkingTitle"), text: text))
-        height += layout.size.height + 8
-        return height
+        return stepLine(
+            at: origin, width: width, text: summary.isEmpty ? L10n.t("process.thought") : summary,
+            style: faded ? .footnoteTertiary : .footnoteItalicSecondary, opens: .thought(text), into: &out)
     }
 
-    /// One step as a plain line of words; tapped, it shows its folded thought (if any), raw arguments, and output.
-    mutating func toolRow(
-        at origin: CGPoint, width: CGFloat, tool: ChatToolRow, faded: Bool, keyPrefix: String = "tool:",
-        into out: inout [ChatNode]
+    /// One step as a plain line of words; a tap shows its thought, what it was given and what came back.
+    private func toolRow(
+        at origin: CGPoint, width: CGFloat, tool: ChatToolRow, faded: Bool, into out: inout [ChatNode]
     ) -> CGFloat {
-        let key = "\(keyPrefix)\(tool.id)"
-        let rowH = stepRowHeight
-        let tailH = tailRowHeight
-        let headerH = cardHeaderHeight
-        let headerStride = headerH + 4
-        let thought = tool.detail?.thought?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let input = tool.detail?.input ?? ""
-        let nestedCalls = tool.detail?.nestedCalls ?? []
-        let nestedComplete = tool.detail?.nestedCallsComplete ?? true
-        let hasOtherDetail = !thought.isEmpty || !input.isEmpty || !nestedCalls.isEmpty || tool.output != nil
-        let hasStandaloneDuration =
-            tool.output == nil && !tool.isRunning && tool.detail?.durationMs != nil && hasOtherDetail
-        let expandable = hasOtherDetail
         var words = tool.words.isEmpty ? tool.name : tool.words
         // A step broken off by a stop says so in a quiet word after it (Desktop `rowTag`). One that failed does not: the
         // agent deals with it, and its details show the error.
-        let isInterrupted = tool.detail?.interrupted == true || tool.detail?.unanswered == true
-        if isInterrupted {
-            words += "  \(L10n.t("process.stepInterrupted"))"
-        }
+        if tool.isInterrupted { words += "  \(L10n.t("process.stepInterrupted"))" }
         let style: ChatLabelStyle =
-            isInterrupted
+            tool.isInterrupted
             ? .footnoteSecondary
             : (tool.isRunning ? .footnotePrimary : (faded ? .footnoteTertiary : .footnoteSecondary))
-        if expandable {
-            appendInlineDisclosure(
-                at: origin, maxWidth: width, height: rowH, text: words, style: style, expanded: isOpen(key), into: &out)
-        } else {
-            let labelFrame = CGRect(x: origin.x, y: origin.y, width: width, height: rowH)
-            out.append(labelNode(labelFrame, words, style))
-        }
-        var height = rowH
+        var below: CGFloat = 0
         // A tool that has run for a second (`context.tails`) says the last line it printed under its own row.
         if tool.isRunning, context.tails.contains(tool.id),
             let tail = tool.detail?.tail?.split(whereSeparator: \.isNewline).last
         {
-            let frame = CGRect(x: origin.x, y: origin.y + height - 3, width: width, height: tailH)
+            below = tailRowHeight
+            let frame = CGRect(x: origin.x, y: origin.y + stepRowHeight - 3, width: width, height: below)
             out.append(labelNode(frame, tail.trimmingCharacters(in: .whitespaces), .captionSecondary))
-            height += tailH
         }
-        guard expandable else { return height }
-        out.append(.tap(CGRect(x: origin.x, y: origin.y, width: width, height: height), .toggle(key)))
-        guard isOpen(key) else { return height }
+        return stepLine(
+            at: origin, width: width, text: words, style: style, opens: tool.hasDetail ? .calls([tool]) : nil,
+            below: below, into: &out)
+    }
 
-        height += 2
-        let inner = width - 20
-        var thoughtLayout: ChatTextLayout?
-        var inputLayout: ChatTextLayout?
-        var nestedLayout: ChatTextLayout?
-        var nestedText: String?
-        var outputLayout: ChatTextLayout?
-        var boxHeight: CGFloat = 8
-        if !thought.isEmpty {
-            let layout = ChatTextLayout(
-                ChatMarkdown.thought(thought, font: palette.typography.caption, color: palette.secondaryLabel),
-                maxWidth: inner)
-            thoughtLayout = layout
-            boxHeight += headerStride + layout.size.height + 8
+    /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. `below`: what is drawn
+    /// under the line and belongs to it. Returns the height of both.
+    private func stepLine(
+        at origin: CGPoint, width: CGFloat, text: String, style: ChatLabelStyle, opens steps: ChatStepsRef?,
+        below: CGFloat = 0, into out: inout [ChatNode]
+    ) -> CGFloat {
+        let rowH = stepRowHeight
+        guard let steps else {
+            out.append(labelNode(CGRect(x: origin.x, y: origin.y, width: width, height: rowH), text, style))
+            return rowH + below
         }
-        if !input.isEmpty {
-            let layout = ChatTextLayout(
-                ChatMarkdown.label(
-                    String(input.prefix(4000)), font: palette.typography.captionMono, color: palette.label),
-                maxWidth: inner, maxLines: 12)
-            inputLayout = layout
-            boxHeight += headerStride + layout.size.height + 8
-        }
-        if !nestedCalls.isEmpty {
-            let rendered = nestedCalls.map { call -> String in
-                let mark: String =
-                    switch call.status {
-                    case .ok: "✓"
-                    case .error: "✗"
-                    case .unfinished: "…"
-                    }
-                var parts: [String] = [mark, call.name]
-                if let summary = call.summary { parts.append(summary) }
-                if let ms = call.durationMs { parts.append(ProcessLive.formatStepDuration(ms)) }
-                let head = parts.joined(separator: " ")
-                if let err = call.error {
-                    let indented = err.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)" }
-                        .joined(separator: "\n")
-                    return "\(head)\n\(indented)"
-                }
-                return head
-            }.joined(separator: "\n")
-            nestedText = rendered
-            let layout = ChatTextLayout(
-                ChatMarkdown.label(rendered, font: palette.typography.captionMono, color: palette.secondaryLabel),
-                maxWidth: .greatestFiniteMagnitude)
-            nestedLayout = layout
-            boxHeight += headerStride + min(140, layout.size.height) + 8
-        }
-        if let output = tool.output {
-            let layout = ChatTextLayout(
-                ChatMarkdown.label(output, font: palette.typography.captionMono, color: palette.secondaryLabel),
-                maxWidth: .greatestFiniteMagnitude)
-            outputLayout = layout
-            boxHeight += headerStride + min(180, layout.size.height) + 8
-        } else if hasStandaloneDuration {
-            boxHeight += headerH + 8
-        }
-        let card = CGRect(x: origin.x, y: origin.y + height, width: width, height: boxHeight)
+        let label = labelNode(
+            CGRect(x: origin.x, y: origin.y, width: max(1, width - 16), height: rowH), text, style)
+        out.append(label)
+        let chevronX: CGFloat =
+            if case .text(let frame, _) = label { frame.maxX + 4 } else { origin.x + max(0, width - 12) }
         out.append(
-            .fill(card, color: ChatPalette.assistantBubbleFill, radius: 10, stroke: UIColor.separator.fading(0.45)))
-        var by = card.minY + 8
-        if let thoughtLayout {
-            out.append(
-                labelNode(
-                    CGRect(x: card.minX + 10, y: by, width: inner, height: headerH),
-                    ProcessLive.thoughtTitle(tool.detail?.thoughtMs), .captionSecondary))
-            by += headerStride
-            out.append(
-                .text(CGRect(x: card.minX + 10, y: by, width: inner, height: thoughtLayout.size.height), thoughtLayout))
-            by += thoughtLayout.size.height + 8
-        }
-        if let inputLayout {
-            let inputHeading =
-                tool.name.lowercased() == "bash"
-                ? L10n.t("process.command") : "\(tool.name) · \(L10n.t("process.input"))"
-            out.append(
-                labelNode(
-                    CGRect(x: card.minX + 10, y: by, width: inner, height: headerH), inputHeading, .captionSecondary))
-            by += headerStride
-            out.append(
-                .text(CGRect(x: card.minX + 10, y: by, width: inner, height: inputLayout.size.height), inputLayout))
-            by += inputLayout.size.height + 8
-        }
-        if let nestedLayout {
-            var header = L10n.plural("process.nestedCalls", count: nestedCalls.count)
-            if !nestedComplete { header += " · \(L10n.t("process.callsIncomplete"))" }
-            out.append(
-                labelNode(CGRect(x: card.minX + 10, y: by, width: inner, height: headerH), header, .captionSecondary))
-            by += headerStride
-            let nestedHeight = min(140, nestedLayout.size.height)
-            out.append(.scrollText(CGRect(x: card.minX + 10, y: by, width: inner, height: nestedHeight), nestedLayout))
-            by += nestedHeight + 8
-        }
-        if let outputLayout, let output = tool.output {
-            let lines = output.trimmingCharacters(in: .newlines).split(
-                omittingEmptySubsequences: false, whereSeparator: \.isNewline
-            ).count
-            var header = L10n.plural("process.outputLines", count: lines)
-            if !tool.isRunning, let durationMs = tool.detail?.durationMs {
-                header += " · \(ProcessLive.formatStepDuration(durationMs))"
-            }
-            out.append(
-                labelNode(CGRect(x: card.minX + 10, y: by, width: inner, height: headerH), header, .captionSecondary))
-            by += headerStride
-            out.append(
-                .scrollText(
-                    CGRect(x: card.minX + 10, y: by, width: inner, height: min(180, outputLayout.size.height)),
-                    outputLayout))
-        } else if hasStandaloneDuration, let durationMs = tool.detail?.durationMs {
-            out.append(
-                labelNode(
-                    CGRect(x: card.minX + 10, y: by, width: inner, height: headerH),
-                    ProcessLive.formatStepDuration(durationMs), .captionSecondary))
-        }
-        if let output = tool.output {
-            regions.append(
-                .init(
-                    rect: card, title: L10n.t("process.toolOutputTitle", tool.name),
-                    text: input.isEmpty ? output : "\(input)\n\n\(output)"))
-        } else if let nestedText {
-            regions.append(
-                .init(rect: card, title: tool.name, text: input.isEmpty ? nestedText : "\(input)\n\n\(nestedText)"))
-        } else if !input.isEmpty {
-            regions.append(.init(rect: card, title: tool.name, text: input))
-        } else if !thought.isEmpty {
-            regions.append(.init(rect: card, title: L10n.t("process.thinkingTitle"), text: thought))
-        }
-        height += boxHeight + 4
-        return height
+            .symbol(
+                CGRect(x: chevronX, y: origin.y + (rowH - 12) / 2, width: 12, height: 12), name: .chevronRightMedium,
+                size: 9.5, weight: .medium, color: .tertiaryLabel))
+        out.append(
+            .tap(CGRect(x: origin.x, y: origin.y, width: width, height: rowH + below), .openSteps(steps)))
+        return rowH + below
     }
 
     /// One line: optional icon (or spinner), title, optional preview, inline chevron. The whole row toggles `key`.
@@ -591,27 +430,6 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(
             .tap(CGRect(x: contentLeft, y: tapTop, width: contentRight - contentLeft, height: tapHeight), .toggle(key)))
         y += height
-    }
-
-    /// Draws a single-line label followed immediately by a quiet inline chevron (matching `disclosureHeader` and Desktop).
-    private func appendInlineDisclosure(
-        at origin: CGPoint, maxWidth: CGFloat, height: CGFloat, text: String, style: ChatLabelStyle, expanded: Bool,
-        into out: inout [ChatNode]
-    ) {
-        let label = labelNode(
-            CGRect(x: origin.x, y: origin.y, width: max(1, maxWidth - 16), height: height), text, style)
-        out.append(label)
-        let chevronX: CGFloat =
-            if case .text(let frame, _) = label {
-                frame.maxX + 4
-            } else {
-                origin.x + max(0, maxWidth - 12)
-            }
-        out.append(
-            .symbol(
-                CGRect(x: chevronX, y: origin.y + (height - 12) / 2, width: 12, height: 12),
-                name: expanded ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
-                color: .tertiaryLabel))
     }
 
     mutating func thinkingPlaceholder(label: String, detail: String? = nil) {

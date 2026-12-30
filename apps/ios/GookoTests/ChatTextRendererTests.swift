@@ -67,23 +67,27 @@ struct ChatTextRendererTests {
         #expect(view.hasRenderedContent, "drawn again, not left blank")
     }
 
-    @Test("A tool output view scrolled far down, reused for a short output, draws it (not left blank)")
-    func reusedScrollTextDraws() async throws {
+    @Test("A long block of code read to its end, reused for a short one, draws it (not left blank)")
+    func reusedCodeDraws() async throws {
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-        let style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.secondaryLabel, linkColor: palette.link, palette: palette)
-        let long = (1...400).map { "line \($0): a long tool output, scrolled to its end" }.joined(separator: "\n")
-        let longText = ChatTextLayout(ChatMarkdown.typed(long, style: style), maxWidth: 361, palette: palette)
-        let view = ChatScrollTextView(frame: CGRect(x: 0, y: 0, width: 361, height: 300))
-        view.configure(longText, sameRow: false, isStreaming: false, visible: nil)
-        let text = try #require(view.subviews.compactMap { $0 as? ChatTextView }.first)
+        func node(_ code: String) -> ChatCodeNode {
+            ChatCodeNode(
+                language: "text", code: code,
+                text: ChatTextLayout(
+                    ChatMarkdown.label(code, font: palette.typography.codeBlock, color: palette.label),
+                    maxWidth: .greatestFiniteMagnitude, palette: palette),
+                headerHeight: ChatCodeNode.headerHeight(for: palette))
+        }
+        let long = node((1...400).map { "line \($0): a long listing, read to its end" }.joined(separator: "\n"))
+        let view = ChatCodeView(frame: CGRect(x: 0, y: 0, width: 361, height: long.text.size.height + 60))
+        let screen = CGRect(x: 0, y: 0, width: 361, height: 300)
+        view.configure(long, sameRow: false, isStreaming: false, visible: screen) { _ in }
+        view.layoutIfNeeded()
+        let text = try #require(view.subviews.flatMap(\.subviews).compactMap { $0 as? ChatTextView }.first)
         #expect(text.isStriped)
-        view.contentOffset = CGPoint(x: 0, y: longText.size.height - 300)
-        // Reused for another row: a short output, one bitmap.
-        let shortText = ChatTextLayout(
-            ChatMarkdown.typed("exit 0\n" + String(repeating: "done ", count: 60), style: style), maxWidth: 361,
-            palette: palette)
-        view.configure(shortText, sameRow: false, isStreaming: false, visible: nil)
+        view.updateVisibleRect(screen.offsetBy(dx: 0, dy: long.text.size.height - 300), from: view)
+        // Reused for another row: a short block, one bitmap.
+        view.configure(node("exit 0\ndone"), sameRow: false, isStreaming: false, visible: screen) { _ in }
         #expect(!text.isStriped)
         await waitUntil { text.hasRenderedContent }
         #expect(text.hasRenderedContent, "drawn, not left blank")

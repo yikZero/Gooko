@@ -45,6 +45,7 @@ public struct ChatView: View {
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
+    @State private var steps: ChatStepsModel?
     @State private var isSendingContinue = false
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
@@ -212,6 +213,7 @@ public struct ChatView: View {
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
                     onOpenQuote: { goTo(seq: $0) },
+                    onOpenSteps: { steps = $0 },
                     onDone: { message in
                         doneToastNonce += 1
                         withAnimation(.snappy(duration: 0.2)) { doneToast = message }
@@ -699,6 +701,7 @@ public struct ChatView: View {
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(item: item, onQuote: item.isQuotable ? replyToQuote : nil)
             }
+            .sheet(item: $steps) { ChatStepsSheet(model: $0) }
             .onChange(of: viewModel.queuedMessages) {
                 if isOnScreen { reconcileQueueEdit() }
             }

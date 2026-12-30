@@ -16,6 +16,10 @@ A phone shows what a person needs now and keeps the rest one tap away. What the 
 line or in a nested row goes into a sheet, or is left out. A row that cannot be 44 pt high to the finger is merged with
 its neighbors or moved into a sheet, never squeezed.
 
+**The steps of a turn.** A line of them opens a sheet: one call its details (the thought before it, what it was given,
+what came back), a line that stands for several calls their list, and each call its details from there. Nothing opens in
+the chat itself, so a command never pushes what is being read. The sheet goes on while the call runs.
+
 ## 2. Type
 
 Every size is one of Apple's text styles and grows with Dynamic Type. Pages use `GookoFont`, the chat's Core Text
@@ -25,7 +29,7 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 |---|---|---|
 | 17 | `body` | messages, bubbles, prose, a row of one line, a field, what a task or a project is called |
 | 15 | `subheadline` | the line under a name, the steps of a turn and what is said between them, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint, the heading of a section |
+| 13 | `footnote` | a time, a hint, the heading of a section; what a command printed, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
 

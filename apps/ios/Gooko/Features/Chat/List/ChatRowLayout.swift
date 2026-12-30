@@ -301,6 +301,8 @@ struct ChatRow: Sendable, Equatable {
 /// What a tap on a node does.
 enum ChatAction: Sendable, Hashable {
     case toggle(String)
+    /// Shows the steps behind a line of a turn's timeline in a sheet.
+    case openSteps(ChatStepsRef)
     case continueAfterError
     case copy(String)
     case openImage(ChatImageSource)
@@ -444,8 +446,6 @@ enum ChatNode: @unchecked Sendable {
     case image(CGRect, ChatImageNode)
     /// A horizontally scrolling strip of square thumbnails.
     case imageStrip(CGRect, [ChatImageNode], side: CGFloat)
-    /// Text in a box that scrolls both ways (tool output).
-    case scrollText(CGRect, ChatTextLayout)
     case button(CGRect, title: String, action: ChatAction, style: ChatButtonStyle)
     case tap(CGRect, ChatAction)
     /// A vertical fade from clear to `color` (the last lines of a collapsed message, over its bubble).
@@ -454,7 +454,7 @@ enum ChatNode: @unchecked Sendable {
 
 /// A row's laid-out content: its height and positioned nodes, in cell coordinates (y down, visual orientation).
 final class ChatRowLayout: @unchecked Sendable {
-    /// A part of the row with its own text to copy or select (thinking, tool output, a notice), found by long press.
+    /// A part of the row with its own text to copy or select (what was said between steps, a notice), found by long press.
     struct Region {
         let rect: CGRect
         let title: String
