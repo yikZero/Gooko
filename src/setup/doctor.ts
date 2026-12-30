@@ -75,11 +75,14 @@ function succeeds(command: string, args: readonly string[], env: NodeJS.ProcessE
   });
 }
 
-/** Looks for the optional tools on this PATH, and asks gh whether a sign-in is saved (offline: no request to GitHub). */
-export async function optionalTools(env: NodeJS.ProcessEnv = process.env): Promise<OptionalTools> {
+/**
+ * Looks for the optional tools on this PATH, and asks gh whether a sign-in is saved (offline: no request to GitHub).
+ * `cuaInstalled`: where else cua-driver may be (`findCuaDriverBinary`).
+ */
+export async function optionalTools(env: NodeJS.ProcessEnv = process.env, cuaInstalled?: readonly string[]): Promise<OptionalTools> {
   const path = env.PATH ?? "";
   const gh = onPath("gh", path) ? ((await succeeds("gh", ["auth", "token"], env)) ? "signed-in" : "signed-out") : "missing";
-  const cua = findCuaDriverBinary(env);
+  const cua = findCuaDriverBinary(env, cuaInstalled);
   const cuaVersion = cua ? await driverVersion(cua) : undefined;
   return {
     gh,

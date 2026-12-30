@@ -11,13 +11,15 @@ const execFileAsync = promisify(execFile);
 const MACOS_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
 const linuxCandidates = (env: NodeJS.ProcessEnv) => [join(env.HOME || homedir(), ".local", "bin", "cua-driver"), "/usr/local/bin/cua-driver"];
+const candidates = (env: NodeJS.ProcessEnv) => (process.platform === "darwin" ? MACOS_CANDIDATES : linuxCandidates(env));
 
-export function findCuaDriverBinary(env: NodeJS.ProcessEnv = process.env): string | undefined {
+/** `installed`: where its installers put it, looked at before PATH. */
+export function findCuaDriverBinary(env: NodeJS.ProcessEnv = process.env, installed: readonly string[] = candidates(env)): string | undefined {
   const override = env.GOOKO_CUA_DRIVER_BIN?.trim();
   // The one it names, or none: not another one that happens to be there.
   if (override) return existsSync(override) ? override : undefined;
   const onPath = (env.PATH ?? "").split(":").flatMap((dir) => (dir ? [join(dir, "cua-driver")] : []));
-  return [...(process.platform === "darwin" ? MACOS_CANDIDATES : linuxCandidates(env)), ...onPath].find((path) => existsSync(path));
+  return [...installed, ...onPath].find((path) => existsSync(path));
 }
 
 const versions = new Map<string, string>();
