@@ -173,11 +173,15 @@ of asking a model.
   failed or ended on a tool that waits for the person. It fails open: a timeout, an error or an answer it cannot read
   settles the run as before. The bridge asks the server (`settle_check`) at each settle, so the switch reaches running
   sessions; the request's cost is a `usage` entry of kind `settle-check`.
-- **Whose move it is** (`extensions/task-standing.ts`): a session says why it stops with `ask_user`, `wrap_up`'s todo or
-  `update_task`. When it said nothing, one small request without tools reads its closing message as the run settles, and
-  the server writes the answer on the task once the turn has ended (`Tasks.standingRead`, `turnEnded`): something for
-  its person to do, who it waits on, or what came out. An answer that is unclear or does not come in 20 seconds changes
-  nothing; the cost is a `usage` entry of kind `task-standing`.
+- **Whose move it is, and where the work stands** (`extensions/task-standing.ts`): a session says why it stops with
+  `ask_user`, `wrap_up`'s todo or `update_task`, and where the work stands with `update_task`'s summary. For what it left
+  out, one small request without tools reads its closing message as the run settles, and the server writes the answer on
+  the task once the turn has ended (`Tasks.standingRead`, `turnEnded`). The summary: a new task has none; each stop
+  leaves one, which the session's own word of the last five minutes goes before, and the reading may keep the earlier
+  one. While the session works, the task's row shows what it last said in the turn instead (`TaskWatch.stored`), from
+  memory and without a request. Whose move it is: something for its person to do, who it waits on, or what came out. An
+  answer that is unclear or does not come in 20 seconds changes nothing; the cost is a `usage` entry of kind
+  `task-standing`.
 - **Teardown**: archiving a session and deleting an assistant invoke the same ordered subsystem cleanup list
   (`src/gooko/teardown.ts`).
 

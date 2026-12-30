@@ -10,7 +10,7 @@ import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
-import { cut, opening } from "../shared/message-format.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow } from "../store.ts";
 import { noSuchTask, taskForModel, WAITING_SUGGESTIONS_HINT } from "../tasks/dialog.ts";
 import { takenFrom } from "../tasks/requests.ts";
@@ -136,8 +136,10 @@ export async function handleSessionDialog(
         client: ctx.host.lastClient(row.id),
       });
       const createdRow = ctx.store.conversation(id)!;
-      ctx.tasks.update(id, { summary: opening(text("message")!, 200), ...(suggestion ? takenFrom(suggestion) : {}) });
-      if (suggestion) ctx.store.suggestions.added(suggestion.id, id);
+      if (suggestion) {
+        ctx.tasks.update(id, takenFrom(suggestion));
+        ctx.store.suggestions.added(suggestion.id, id);
+      }
       return {
         id,
         note:

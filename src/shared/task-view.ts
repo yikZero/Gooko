@@ -59,11 +59,12 @@ function rowOf(task: TaskFacts, word: TaskWord): TaskRowText {
       const line = task.parkNote || task.line;
       return task.parkUntil ? { ...said(line), until: task.parkUntil } : either(line);
     }
-    // Its mark says that it runs: the line says at what. Not at work itself (waiting its turn or for a command, handing
-    // its result back): that says more than what the task is about, and of a command, which one and since when.
+    // Its mark says that it runs: the line says at what, in its session's last words; before it has said any in this
+    // turn, where the work stood when it last stopped. Not at work itself (waiting its turn or for a command, handing its
+    // result back): that says more than either, and of a command, which one and since when.
     case "running":
       if (word === "jobs") return { word, ...said(task.line), ...(task.since ? { since: task.since } : {}) };
-      return word === "running" ? either(task.summary) : { word };
+      return word === "running" ? either(task.line || task.summary) : { word };
     // Who or what it waits on was said, or the server sees it: a follow-up says when it looks next beside either.
     case "idle":
       if (word === "watching") return { ...either(task.line), ...(task.nextCheck ? { next: task.nextCheck } : {}) };

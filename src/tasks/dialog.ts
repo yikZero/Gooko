@@ -435,9 +435,18 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const task = own(row.id);
       const stands = text("stands");
       const line = text("line");
-      if (stands === undefined) return { unsaid: tasks.unsaid(task.id) && !ctx.goesOn(row), title: task.title };
-      if (!STANDS.includes(stands as Stand) || !line) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line`);
-      tasks.standingRead(task.id, { stands: stands as Stand, line });
+      const summary = text("summary");
+      if (stands === undefined && summary === undefined) {
+        const goesOn = ctx.goesOn(row);
+        return {
+          unsaid: tasks.unsaid(task.id) && !goesOn,
+          summarized: tasks.summarized(task.id) || goesOn,
+          title: task.title,
+          ...(task.summary ? { summary: task.summary } : {}),
+        };
+      }
+      if (stands !== undefined && (!STANDS.includes(stands as Stand) || !line)) throw new Error(`stands is one of ${STANDS.join(", ")}, with its line`);
+      tasks.standingRead(task.id, stands && line ? { stands: stands as Stand, line } : undefined, summary);
       return { ok: true };
     }
     default:

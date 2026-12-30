@@ -21,6 +21,7 @@ import { noteClientLanguage } from "../src/reply-language.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { loadPersonSettings, savePersonSettings } from "../src/settings.ts";
 import { prBadgeOf } from "../src/shared/pr-tone.ts";
+import { taskInfoOf } from "../src/tasks/requests.ts";
 import { sessionFactsOf, TaskWatch } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
@@ -282,17 +283,17 @@ test("a session that ends without a word on its task: its closing message is ask
   watch.sync();
   const asks = async () => (await call<{ unsaid: boolean }>(row, "own_task_standing")).unsaid;
   running.add(id);
-  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, title: "Pick a tool" });
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, summarized: false, title: "Pick a tool" });
   // It is not over: a command will start its next turn; or it said so itself.
   awaited.add(id);
-  assert.equal(await asks(), false);
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: false, summarized: true, title: "Pick a tool" });
   awaited.delete(id);
   tasks.update(id, { waitingOn: "Dana" }, "session");
   assert.equal(await asks(), false);
   tasks.update(id, { waitingOn: null }, "session");
 
   add(id, person("Which one?"), said("Take B, once you have confirmed its price."));
-  await call(row, "own_task_standing", { stands: "person", line: "Confirm the price of B" });
+  await call(row, "own_task_standing", { stands: "person", line: "Confirm the price of B", summary: "B is the pick; its price is open." });
   watch.sync();
   assert.equal(sent.length, 0);
   running.delete(id);
@@ -303,12 +304,68 @@ test("a session that ends without a word on its task: its closing message is ask
     sent.map((event) => event.body),
     ["Ready to review: Confirm the price of B"],
   );
-  // The next turn asks; a question on a card is its own reason.
+  // The next turn asks, with the summary it may keep; a question on a card is its own reason.
   watch.turnStarted(id);
-  assert.equal(await asks(), true);
+  assert.deepEqual(await call(row, "own_task_standing"), {
+    unsaid: true,
+    summarized: false,
+    title: "Pick a tool",
+    summary: "B is the pick; its price is open.",
+  });
   add(id, asked("B or C?"));
   assert.equal(await asks(), false);
   await assert.rejects(() => call(row, "own_task_standing", { stands: "someone", line: "x" }), /stands is one of/);
+  watch.stop();
+  store.close();
+});
+
+test("the row of a task at work says what its session last said in this turn, and the apps get that once in a while", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 1) });
+  const { tasks, watch, session, add, store, running } = setup("task-says");
+  const id = session(TEST_MAIN);
+  const says = (text: string) =>
+    watch.stored({ id, kind: "session" }, [{ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } }]);
+  const row = () => taskInfoOf(tasks.get(id)!).row;
+  const sent: unknown[] = [];
+  /** In steps: a timer set by another one is due after it. */
+  const pass = (ms: number) => {
+    for (let left = ms; left > 0; left -= 100) t.mock.timers.tick(100);
+  };
+  watch.sync();
+  watch.watch((_user, list) => sent.push(taskInfoOf(list.find((task) => task.id === id)!).row));
+  running.add(id);
+  watch.turnStarted(id);
+  assert.deepEqual(row(), { word: "running" }, "nothing said yet, and never stopped");
+
+  says("The cause is **found**.\nNow the fix.");
+  watch.stored({ id, kind: "session" }, [person("Hurry")]);
+  watch.stored({ id, kind: "session" }, [
+    { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "b", name: "bash", arguments: {} }] } },
+  ]);
+  assert.deepEqual(row(), { line: "The cause is found. Now the fix." });
+  pass(500);
+  assert.deepEqual(sent, [{ line: "The cause is found. Now the fix." }]);
+  for (const step of ["Tests pass.", "Pushing.", "PR #12 is open."]) says(step);
+  pass(1_000);
+  assert.equal(sent.length, 1, "a session that talks a lot does not send every device its list each time");
+  pass(15_000);
+  assert.deepEqual(sent.slice(1), [{ line: "PR #12 is open." }]);
+
+  // Stopped, its row is not its last words any more; at work again, they are those of the new turn.
+  add(id, person("Go"), said("Done."));
+  running.delete(id);
+  tasks.standingRead(id, undefined, "PR #12 is open; the docs are still to do.");
+  watch.turnEnded(id);
+  assert.deepEqual(row(), { line: "PR #12 is open; the docs are still to do." });
+  running.add(id);
+  watch.turnStarted(id);
+  assert.deepEqual(row(), { line: "PR #12 is open; the docs are still to do." });
+
+  // A queued message began the next turn before this one was seen to stop: nothing of this one is taken for that one's.
+  says("The docs are done.");
+  tasks.update(id, { summary: "All done", waitingOn: "Dana" }, "session");
+  watch.turnEnded(id);
+  assert.deepEqual([row(), tasks.summarized(id), tasks.unsaid(id)], [{ line: "All done" }, false, true]);
   watch.stop();
   store.close();
 });
@@ -337,7 +394,7 @@ test("a session an assistant opens is a task on its list; one goal, one task", a
     message: "Fix the login crash. Then open a PR.",
   });
   const task = tasks.get(first.id)!;
-  assert.deepEqual([task.title, task.summary, task.list, task.projectId], ["Fix login", "Fix the login crash.", biscuit.id, "app"]);
+  assert.deepEqual([task.title, task.summary, task.list, task.projectId], ["Fix login", "", biscuit.id, "app"]);
 
   // Looking first: the project's open tasks, and only those (not another project's, not a finished one).
   const old = await call<{ id: string }>(biscuit, "create_task", { project: "app", title: "Old", message: "Something else.", separate: true });

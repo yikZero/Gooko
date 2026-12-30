@@ -364,6 +364,55 @@ test("a session that did not say why it stops: what its closing message was read
   assert.equal(ends(undefined)[0], "parked:parked");
 });
 
+test("a task's summary says where the work stands: none before it has stopped, then as its last stop left it, its session's own word first", () => {
+  const { tasks, create, phase, tick } = setup();
+  phase.set("s1", { phase: "idle" });
+  create({ list: "main_u1", title: "修导出", id: "s1" });
+  const summary = () => tasks.get("s1")!.summary;
+  assert.equal(summary(), "");
+
+  tasks.turnStarted("s1");
+  tasks.standingRead("s1", undefined, "原因已查清，还没改");
+  assert.equal(summary(), "", "not before the turn is over");
+  tasks.turnEnded("s1", "看看原因");
+  assert.deepEqual([summary(), tasks.get("s1")!.status.line], ["原因已查清，还没改", "看看原因"], "beside its to-do line");
+
+  // Written by the session as it stops: nothing is read over it. Its assistant's word is not the session's.
+  tasks.turnStarted("s1");
+  assert.equal(summary(), "原因已查清，还没改", "a new turn has not changed it yet");
+  tasks.update("s1", { summary: "催一下" });
+  assert.equal(tasks.summarized("s1"), false);
+  tasks.update("s1", { summary: "PR #12 已开，等 CI" }, "session");
+  assert.equal(tasks.summarized("s1"), true);
+  tasks.standingRead("s1", undefined, "原因已查清");
+  tasks.turnEnded("s1", undefined);
+  assert.equal(summary(), "PR #12 已开，等 CI");
+
+  // The next turn is read again; so is one that went on for long after writing it.
+  tasks.turnStarted("s1");
+  assert.equal(tasks.summarized("s1"), false);
+  tasks.update("s1", { summary: "CI 在跑" }, "session");
+  tick(6 * 60_000);
+  assert.equal(tasks.summarized("s1"), false);
+  tasks.standingRead("s1", undefined, "PR #12 已合并");
+  tasks.turnEnded("s1", undefined);
+  assert.equal(summary(), "PR #12 已合并");
+
+  // A turn cut off after it was read leaves what was there.
+  tasks.turnStarted("s1");
+  tasks.standingRead("s1", undefined, "都好了");
+  tasks.standingRead("s1", undefined);
+  tasks.turnEnded("s1", undefined);
+  assert.equal(summary(), "PR #12 已合并");
+
+  // Closed on its person's word in the turn itself: it still ends on where the work stood.
+  tasks.turnStarted("s1");
+  tasks.close("s1", "s1");
+  tasks.standingRead("s1", undefined, "已发版");
+  tasks.turnEnded("s1", "看看");
+  assert.deepEqual([summary(), tasks.get("s1")!.status.reason, tasks.get("s1")!.needsKind], ["已发版", "done", null]);
+});
+
 test("a merged pull request finishes a task, unless it is stopped on its person or at work", () => {
   const { tasks, create, phase, at } = setup();
   const task = create({ list: "main_u1", title: "修登录", id: "s1" });

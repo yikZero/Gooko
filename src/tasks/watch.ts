@@ -20,10 +20,14 @@ import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
+import { extractPreview } from "../store-format.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
+
+/** The least time between two looks at the tasks for what sessions say as they work. */
+const SAID_EVERY_MS = 15_000;
 
 type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> &
   Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "awaitsSlot" | "listChanged">>;
@@ -187,6 +191,11 @@ export class TaskWatch {
   readonly #listeners = new Set<(userId: string, tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]) => void>();
   /** Each person's waiting suggestions as last sent, to tell when they changed. */
   readonly #suggested = new Map<string, string>();
+  /** What each session at work last said in its turn, on one line: what its row shows. */
+  readonly #says = new Map<string, string>();
+  /** When the tasks were last looked at because a session said something, and the next such look. */
+  #saidLookAt = 0;
+  #saidTimer: NodeJS.Timeout | undefined;
   readonly #clock: NodeJS.Timeout;
   #timer: NodeJS.Timeout | undefined;
   /** A look at the moment the soonest park ends (the hourly one would be up to an hour late). */
@@ -269,7 +278,25 @@ export class TaskWatch {
 
   /** A turn of a task's session began: what its last stop concluded no longer stands. */
   turnStarted(conversationId: string): void {
+    this.#says.delete(conversationId);
     this.tasks.turnStarted(conversationId);
+  }
+
+  /** Messages of a conversation were stored: a session's own words among them are what its row shows while it is at work. */
+  stored(row: { readonly id: string; readonly kind: Kind }, entries: readonly unknown[]): void {
+    if (row.kind !== "session" || this.#stopped || !this.#host.isRunning(row.id)) return;
+    const said = entries.map((entry) => extractPreview(entry)).findLast((preview) => preview?.role === "assistant");
+    if (!said) return;
+    this.#says.set(row.id, said.text);
+    // Sessions talk as they work, and each look sends whole lists to every device: at most one of these in a while.
+    this.#saidTimer ??= setTimeout(
+      () => {
+        this.#saidTimer = undefined;
+        this.#saidLookAt = Date.now();
+        this.later();
+      },
+      Math.max(0, this.#saidLookAt + SAID_EVERY_MS - Date.now()),
+    ).unref();
   }
 
   /**
@@ -280,10 +307,12 @@ export class TaskWatch {
    */
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
+    // The next one began before this one was seen to stop (no change in the list told of it): what this one left goes now.
     if (this.#host.isRunning(conversationId)) {
-      this.tasks.standingRead(conversationId, undefined);
+      this.turnStarted(conversationId);
       return;
     }
+    this.#says.delete(conversationId);
     // Closed in this very turn: what the turn went on to start is stopped with it.
     if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
     const last = lastWordWithTodo(this.#store, conversationId, fromSeq);
@@ -296,7 +325,10 @@ export class TaskWatch {
 
   #factsOf(sessionId: string): SessionFacts {
     const row = this.#store.conversation(sessionId);
-    return sessionFactsOf(this.#store, this.#host, sessionId, row && this.commands && waitedFor(this.commands, row, this.#host.isRunning(sessionId)));
+    const command = row && this.commands && waitedFor(this.commands, row, this.#host.isRunning(sessionId));
+    const facts = sessionFactsOf(this.#store, this.#host, sessionId, command);
+    const says = facts.activity === "running" ? this.#says.get(sessionId) : undefined;
+    return says ? { ...facts, says } : facts;
   }
 
   /**
@@ -401,6 +433,7 @@ export class TaskWatch {
     if (this.#parkTimer) clearTimeout(this.#parkTimer);
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = undefined;
+    if (this.#saidTimer) clearTimeout(this.#saidTimer);
   }
 
   /** One listener that throws does not keep the others, or the notifications after them, from happening. */

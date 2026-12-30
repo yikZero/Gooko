@@ -1116,7 +1116,7 @@ export class Gooko {
   /** Notes and routine results count as delivered once stored in the conversation. */
   #stored(row: ConversationRow, entries: readonly unknown[]): void {
     this.#pump.onEntriesPersisted(row.id, entries);
-    for (const signIns of [this.#mcp, this.#modelAuth]) signIns.stored(row, entries);
+    for (const part of [this.#mcp, this.#modelAuth, this.tasks]) part.stored(row, entries);
     const runs = this.#upkeep.stored(row, entries);
     if (runs.length > 0) notifyPushForStored({ home: this.#home, store: this.#store, push: this.push, row, runs });
   }

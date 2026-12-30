@@ -353,6 +353,22 @@ were delivered, two waited for a review. The session's tools ask for that word, 
 
 Not measured with a real model.
 
+### 2026-12-31: a task's summary says where the work stands
+
+A task began with the opening of its assignment as its summary, and kept it unless the session wrote one: in one
+person's data 84 of 514 finished turns did. Of 20 open tasks, 7 still showed their assignment.
+
+- The request that reads whose move it is (`STANDING_SYSTEM_PROMPT`) also gives the summary, and is now made too when the
+  session said whose move it is but wrote no summary: still one request a turn, none for a turn that ends on a question
+  or waits for a command. It is given the earlier summary, to keep what still holds of it or to answer `same`.
+- Not the opening of the closing message, which would cost nothing: in the same data many turns only answer a question on
+  the side ("Yes, both are in"), and that would replace a summary that still held.
+- `list_tasks` says what `summary` and a running task's `line` are.
+
+Read with Claude Opus 5.6 on 26 closing messages of 7 real tasks, each given the summary before it: every answer was in
+form and in the closing message's language, and open points were carried from one to the next. A request of this kind
+cost about $0.009 before (the median of 21); the longer prompt and answer add some $0.003.
+
 ### 2026-12-28: one list of tasks
 
 `list_sessions` and `list_tasks` told of the same things in two sets of words; in one person's data 19 of 42 turns that

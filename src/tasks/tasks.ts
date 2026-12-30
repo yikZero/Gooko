@@ -21,6 +21,8 @@ const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 const NOTE_MAX = 280;
 export const RESOURCES_MAX = 5;
+/** A summary its session wrote this long before its turn ended is its last word on where the work stands; an older one may be behind. */
+const OWN_SUMMARY_MS = 5 * 60_000;
 
 /** A task as it is read: its row and where it stands. */
 export interface TaskView extends TaskRow {
@@ -107,7 +109,9 @@ export class Tasks {
   /** Tasks their person moved since the last look (`transitions`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
   /** What the closing message of a turn that is about to end was read to say (`standingRead`), until the turn has ended. */
-  readonly #read = new Map<string, TaskStanding>();
+  readonly #read = new Map<string, { readonly standing?: TaskStanding; readonly summary?: string }>();
+  /** When a session last wrote its own task's summary in the turn it is in (`summarized`). */
+  readonly #summarizedAt = new Map<string, number>();
   /** Tasks moved since the last look by something that told their person itself (`transitions`). */
   readonly #told = new Set<string>();
 
@@ -147,6 +151,7 @@ export class Tasks {
     const patch: { -readonly [K in keyof TaskPatch]: TaskPatch[K] } = {};
     if (input.title !== undefined) patch.title = cutLine(input.title, TITLE_MAX);
     if (input.summary !== undefined) patch.summary = cutLine(input.summary, SUMMARY_MAX);
+    if (input.summary && by !== "assistant") this.#summarizedAt.set(id, this.#now());
     if (input.resources !== undefined) patch.resources = input.resources.slice(0, RESOURCES_MAX);
     if (input.list !== undefined) patch.list = input.list;
     if (input.sourceKey !== undefined) patch.sourceKey = input.sourceKey;
@@ -188,6 +193,7 @@ export class Tasks {
    */
   turnStarted(id: string): void {
     this.#read.delete(id);
+    this.#summarizedAt.delete(id);
     const task = this.#store.get(id);
     if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
@@ -202,12 +208,19 @@ export class Tasks {
     return Boolean(task && !task.doneAt && !task.parkedAt && !saysWhy(task));
   }
 
+  /** Whether a session just said itself, in the turn it is in, where its task stands: nothing is read over it. */
+  summarized(id: string): boolean {
+    const at = this.#summarizedAt.get(id);
+    return at !== undefined && this.#now() - at <= OWN_SUMMARY_MS;
+  }
+
   /**
-   * What a session's closing message says of whose move it is, when the session did not (extensions/task-standing.ts).
-   * It comes just before the turn is over: written on the task when it is (`turnEnded`). `undefined`: it holds no more.
+   * What a session's closing message says of whose move it is and of where the work stands, each when the session did
+   * not (extensions/task-standing.ts). It comes just before the turn is over: written on the task when it is
+   * (`turnEnded`). Neither: what was read holds no more.
    */
-  standingRead(id: string, standing: TaskStanding | undefined): void {
-    if (standing) this.#read.set(id, standing);
+  standingRead(id: string, standing: TaskStanding | undefined, summary?: string): void {
+    if (standing || summary) this.#read.set(id, { ...(standing ? { standing } : {}), ...(summary ? { summary } : {}) });
     else this.#read.delete(id);
   }
 
@@ -219,17 +232,22 @@ export class Tasks {
    * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
    * their message ends an older one: it holds, and the to-do comes back with it.
    * With no such line and nothing else said, what its closing message was read to say (`standingRead`) is written the
-   * same way.
+   * same way. The summary read of it is written beside either, also on a task closed in this turn.
    */
   turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session"): void {
     const read = this.#read.get(id);
+    const summary = read?.summary && !this.summarized(id) ? { summary: cutLine(read.summary, SUMMARY_MAX) } : {};
     this.#read.delete(id);
+    this.#summarizedAt.delete(id);
     const task = this.#store.get(id);
-    const says = todo ? { stands: "person" as const, line: todo } : read && this.unsaid(id) ? read : undefined;
-    if (!says || !task || task.doneAt) return;
+    if (!task) return;
+    const says = todo ? { stands: "person" as const, line: todo } : this.unsaid(id) ? read?.standing : undefined;
     const { parkedAt, parkUntil, parkNote } = task;
     const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
-    this.#store.update(id, { ...this.#marks(task, marksOf(says), by), ...saidLater }, this.#now());
+    const marks = says && !task.doneAt ? { ...this.#marks(task, marksOf(says), by), ...saidLater } : {};
+    const patch = { ...marks, ...summary };
+    if (Object.keys(patch).length === 0) return;
+    this.#store.update(id, patch, this.#now());
     this.#changed();
   }
 

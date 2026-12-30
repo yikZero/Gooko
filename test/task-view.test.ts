@@ -67,6 +67,7 @@ test("a row says what was said; its word stands in when nothing was, and leads w
   assert.deepEqual(row("news", "reply", { summary: "Compare" }), { line: "Compare" });
   // Its mark says that it runs: the row says at what, unless something else keeps it busy.
   assert.deepEqual(row("running", "running", { activity: "running", summary: "Fix the export" }), { line: "Fix the export" });
+  assert.deepEqual(row("running", "running", { activity: "running", line: "Tests pass; pushing", summary: "Fix the export" }), { line: "Tests pass; pushing" });
   assert.deepEqual(row("running", "running", { activity: "running" }), { word: "running" });
   assert.deepEqual(row("running", "running", { activity: "jobs", summary: "Fix the export" }), { word: "jobs" });
   assert.deepEqual(row("running", "running", { activity: "jobs", line: "Build the app", since: 5, summary: "Fix the export" }), {
