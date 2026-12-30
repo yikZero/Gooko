@@ -58,8 +58,10 @@ public struct SessionDetailSheet: View {
                             onSendPrompt?(action.prompt)
                         }
                         .disabled(actionBusy)
+                        .sheetBlockRow()
                     } else if canMerge {
                         WideButton(title: L10n.t("session.detail.merge")) { showsMerge = true }
+                            .sheetBlockRow()
                     }
                 }
                 setupSection
@@ -111,15 +113,8 @@ public struct SessionDetailSheet: View {
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(icon: .crossLarge)
-                    }
-                    .accessibilityLabel(L10n.t("common.close"))
-                }
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
             .onChange(of: !loadingInfo || !isConnected, initial: true) { _, known in
@@ -272,7 +267,7 @@ public struct SessionDetailSheet: View {
                 infoRow(title) {
                     HStack(spacing: 8) {
                         Text(L10n.plural("changes.files", count: diff.files.count))
-                            .font(GookoFont.secondaryDigits)
+                            .font(GookoFont.bodyDigits)
                             .foregroundStyle(.secondary)
                         DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved)
                     }
@@ -431,7 +426,7 @@ private struct SessionBranchView: View {
                 .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
             Text(name)
-                .font(GookoFont.secondaryMono)
+                .font(GookoFont.bodyMono)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
         }

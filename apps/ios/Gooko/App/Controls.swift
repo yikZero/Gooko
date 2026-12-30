@@ -18,7 +18,7 @@ enum PillLook {
 extension View {
     /// Drawn as a small capsule, on something that is a button already.
     func pill(_ look: PillLook) -> some View {
-        font(GookoFont.metaMedium)
+        font(GookoFont.secondaryMedium)
             .foregroundStyle(look.label)
             .tint(look.label)
             .padding(.horizontal, 12)
@@ -91,7 +91,7 @@ struct WideButton: View {
                     Text(title)
                 }
             }
-            .font(hero ? GookoFont.bodySemibold : GookoFont.secondarySemibold)
+            .font(GookoFont.bodySemibold)
             .foregroundStyle(label.opacity(isEnabled ? 1 : 0.45))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -109,10 +109,14 @@ struct WideButton: View {
 /// The words of a glass button beside a `WideButton`, or of a menu that looks like one.
 struct SheetButtonLabel: View {
     let title: String
+    /// What it asked for is under way: it turns, as wide as its title.
+    var busy = false
 
     var body: some View {
         Text(title)
-            .font(GookoFont.secondarySemibold)
+            .font(GookoFont.bodySemibold)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small) } }
             .padding(.horizontal, 14)
             .frame(minHeight: GookoButton.sheetMinHeight)
             .contentShape(Capsule())
@@ -187,7 +191,7 @@ struct SecretValueField: View {
                     SecureField(placeholder, text: $text)
                 }
             }
-            .font(GookoFont.secondaryMono)
+            .font(GookoFont.bodyMono)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
 
@@ -215,10 +219,10 @@ struct ComposerNotice<Actions: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(icon: icon)
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .foregroundStyle(tint)
             Text(text)
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .foregroundStyle(.primary)
                 .padding(.vertical, 10)
             Spacer(minLength: 0)

@@ -18,7 +18,7 @@ extension ChatRowLayoutEngine.Builder {
     /// The quick replies the latest turn offers (`Dock.next`): small capsules under its reply, in place of its to-do
     /// line, the second below the first when both do not fit. The first, the one the agent recommends, is solid.
     mutating func quickReplies(_ next: DockNext) {
-        let font = palette.typography.footnoteSemibold
+        let font = palette.typography.secondaryMedium
         let height = max(30, ceil(font.lineHeight) + 12)
         let left = contentLeft
         var x = left

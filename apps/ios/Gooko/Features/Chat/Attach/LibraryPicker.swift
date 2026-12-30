@@ -41,10 +41,8 @@ struct LibraryPicker: View {
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(L10n.t("attach.media"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     let confirmed = result
                     ConfirmButton(title: L10n.t("common.add"), icon: .checkmark1) { onAdd(confirmed) }

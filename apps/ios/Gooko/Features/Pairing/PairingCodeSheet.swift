@@ -99,7 +99,7 @@ struct PairingCodeSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GookoForm {
                 codeSection
                 Group {
                     if typing { addressSection } else { nearbySection }
@@ -107,12 +107,12 @@ struct PairingCodeSheet: View {
                 .disabled(appState.isPairing)
                 helpSection
             }
-            .listStyle(.insetGrouped)
             .navigationTitle(L10n.t("pairing.code"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Not `sheetClose`: while it pairs, this still stops it.
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) {
+                    Button(role: .close) {
                         appState.cancelPairing()
                         dismiss()
                     }
@@ -144,9 +144,7 @@ struct PairingCodeSheet: View {
                 onText: enter
             )
             .focused($focus, equals: .code)
-            // In line with the text of the rows below, clear of the section's round corners.
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-            .listRowBackground(Color.clear)
+            .sheetBlockRow()
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 // In ink: a typo or a computer that is off is no danger.
@@ -176,6 +174,7 @@ struct PairingCodeSheet: View {
             .focused($focus, equals: .address)
             .onSubmit(connect)
             .accessibilityLabel(L10n.t("pairing.address"))
+            .sheetField()
         } header: {
             gookoSectionHeader(L10n.t("pairing.address"))
         } footer: {
@@ -228,7 +227,6 @@ struct PairingCodeSheet: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .accessibilityAddTraits(server == chosen ? .isSelected : [])
             }
         } header: {
@@ -258,15 +256,13 @@ struct PairingCodeSheet: View {
                     }
                     GridRow {
                         Text(verbatim: "Linux")
-                        Text(verbatim: "gooko-server pair").font(GookoFont.metaMono).foregroundStyle(Color.primary)
+                        Text(verbatim: "gooko-server pair").font(GookoFont.secondaryMono).foregroundStyle(Color.primary)
                     }
                 }
-                .listRowBackground(Color.clear)
+                .font(GookoFont.secondary)
             }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
         }
-        .font(GookoFont.meta)
+        .font(GookoFont.body)
         .foregroundStyle(.secondary)
         .tint(.secondary)
     }
@@ -274,19 +270,19 @@ struct PairingCodeSheet: View {
     private var connectButton: some View {
         WideButton(title: L10n.t("pairing.confirmConnect"), busy: appState.isPairing, action: connect)
             .disabled(!ready)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, PageMetrics.sheetBlockMargin)
             .padding(.bottom, 12)
     }
 
     private func quietButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(GookoFont.metaMedium)
+                .font(GookoFont.secondaryMedium)
                 .foregroundStyle(Color.primary)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.pressable)
+        .buttonStyle(.pressableFading)
         .padding(.vertical, -8)
     }
 

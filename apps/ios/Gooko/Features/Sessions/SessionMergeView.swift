@@ -51,12 +51,8 @@ struct SessionMergeView: View {
         .interactiveDismissDisabled(isMerging)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if isMerging {
-                    ProgressView().controlSize(.small)
-                } else {
-                    ConfirmButton(title: L10n.t("session.detail.mergeConfirm")) { Task { await merge() } }
-                        .disabled(appState.connectionStatus != .connected)
-                }
+                ConfirmButton(title: L10n.t("session.detail.mergeConfirm"), busy: isMerging) { Task { await merge() } }
+                    .disabled(appState.connectionStatus != .connected)
             }
         }
     }

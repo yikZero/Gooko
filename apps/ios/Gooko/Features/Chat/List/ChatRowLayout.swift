@@ -410,7 +410,7 @@ enum ChatLabelStyle: Sendable {
     case secondary
     case secondaryGray
     case secondaryMediumGray
-    case footnoteMediumSecondary
+    case secondaryMediumSecondary
     case footnoteSecondary
     case footnotePrimary
     case captionSecondary
@@ -603,15 +603,15 @@ enum ChatRowLayoutEngine {
                 case .secondary: (typo.secondary, palette.label)
                 case .secondaryGray: (typo.secondary, palette.secondaryLabel)
                 case .secondaryMediumGray: (typo.secondaryMedium, palette.secondaryLabel)
-                case .footnoteMediumSecondary: (typo.footnoteMedium, palette.secondaryLabel)
+                case .secondaryMediumSecondary: (typo.secondaryMedium, palette.secondaryLabel)
                 case .footnoteSecondary: (typo.footnote, palette.secondaryLabel)
                 case .footnotePrimary: (typo.footnote, palette.label)
                 case .captionSecondary: (typo.caption, palette.secondaryLabel)
                 case .captionTertiary: (typo.caption, palette.tertiaryLabel)
                 case .thinkingPlaceholder: (typo.secondary, palette.secondaryLabel)
                 case .expandToggle:
-                    (typo.footnoteSemibold, palette.userBubbleText.copy(alpha: 0.85) ?? palette.userBubbleText)
-                case .expandToggleOnAssistant: (typo.footnoteSemibold, palette.label.copy(alpha: 0.85) ?? palette.label)
+                    (typo.secondaryMedium, palette.userBubbleText.copy(alpha: 0.85) ?? palette.userBubbleText)
+                case .expandToggleOnAssistant: (typo.secondaryMedium, palette.label.copy(alpha: 0.85) ?? palette.label)
                 }
             let attributed = NSAttributedString(string: string, attributes: [.font: font, .ctForegroundColor: color])
             let layout = ChatTextLayout(
@@ -703,7 +703,7 @@ enum ChatRowLayoutEngine {
                 let layout =
                     long && expanded
                     ? ChatTextLayout(attributed, maxWidth: innerMax, palette: inBubble, role: .asWritten) : collapsed
-                let font = palette.typography.footnoteSemibold
+                let font = palette.typography.secondaryMedium
                 let chipHeight = max(26, ceil(font.lineHeight) + 10)
                 let toggleHeight: CGFloat = long ? chipHeight + 10 : 0
                 let innerWidth = long ? innerMax : layout.size.width
@@ -733,7 +733,7 @@ enum ChatRowLayoutEngine {
                     let titleWidth = Self.measureWidth(title, font: font)
                     let chip = CGRect(
                         x: textFrame.minX, y: textFrame.maxY + 8,
-                        width: 12 + titleWidth + chevronSpace(\.footnoteSemibold) + 10,
+                        width: 12 + titleWidth + chevronSpace(\.secondaryMedium) + 10,
                         height: chipHeight)
                     // The chip is drawn in the ink of the bubble it sits in: the owner's, or a lighter one from an assistant.
                     let chipInk: UIColor = isFromAssistant ? .label : ChatPalette.userBubbleTextColor
@@ -746,7 +746,7 @@ enum ChatRowLayoutEngine {
                     nodes.append(
                         chevron(
                             expanded ? .chevronTopMedium : .chevronDownMedium, after: chip.minX + 12 + titleWidth,
-                            midY: chip.midY, beside: \.footnoteSemibold, color: chipInk.fading(0.8), size: 10,
+                            midY: chip.midY, beside: \.secondaryMedium, color: chipInk.fading(0.8), size: 10,
                             weight: .bold))
                     // The chip, and the faded lines above it, toggle.
                     let target =
@@ -872,13 +872,13 @@ enum ChatRowLayoutEngine {
                 let errKey = "err:\(rowId)"
                 let errOpen = hasRawDetails && isOpen(errKey)
                 let buttonTitle = L10n.t("common.continue")
-                let buttonFont = palette.typography.footnoteSemibold
+                let buttonFont = palette.typography.secondaryMedium
                 let buttonHeight = max(30, ceil(buttonFont.lineHeight) + 12)
                 let buttonWidth = max(56, ceil(Self.measureWidth(buttonTitle, font: buttonFont)) + 24)
-                let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.footnote) : 0
+                let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.secondary) : 0
                 let labelWidth = max(40, contentRight - contentLeft - 4 - buttonWidth - 8 - 15 - chevronWidth)
                 let text = ChatTextLayout(
-                    ChatMarkdown.label(plain, font: palette.typography.footnote, color: palette.label),
+                    ChatMarkdown.label(plain, font: palette.typography.secondary, color: palette.label),
                     maxWidth: labelWidth)
                 let rowHeight = max(buttonHeight, text.size.height)
                 nodes.append(
@@ -894,7 +894,7 @@ enum ChatRowLayoutEngine {
                     nodes.append(
                         chevron(
                             errOpen ? .chevronDownMedium : .chevronRightMedium, after: textFrame.maxX,
-                            midY: y + rowHeight / 2, beside: \.footnote))
+                            midY: y + rowHeight / 2, beside: \.secondary))
                     nodes.append(
                         .tap(
                             CGRect(

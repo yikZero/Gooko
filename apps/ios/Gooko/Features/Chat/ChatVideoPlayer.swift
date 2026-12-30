@@ -79,7 +79,7 @@ private struct ChatVideoScreen: View {
                             retryNonce += 1
                         } label: {
                             Label(L10n.t("common.retry"), icon: .arrowRotateClockwise)
-                                .font(GookoFont.metaMedium)
+                                .font(GookoFont.secondaryMedium)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                         }

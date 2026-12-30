@@ -102,8 +102,10 @@ struct SuggestionDetailSheet: View {
     let onOpen: (HomeRoute) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var busy = false
+    /// What is under way: its button turns.
+    @State private var sending: RpcMethod?
     @State private var errorText: String?
+    private var busy: Bool { sending != nil }
 
     var body: some View {
         let suggestion = appState.suggestions.first { $0.id == opened.id } ?? opened
@@ -146,37 +148,41 @@ struct SuggestionDetailSheet: View {
                     if let errorText {
                         ProblemText(errorText)
                     }
-                    HStack(spacing: 10) {
+                    Group {
                         if suggestion.asked == true {
                             Button {
                                 send(.suggestionsDismiss, ["id": .string(opened.id)])
                             } label: {
-                                SheetButtonLabel(title: L10n.t("tasks.remove"))
+                                SheetButtonLabel(title: L10n.t("tasks.remove"), busy: sending == .suggestionsDismiss)
                             }
                             .buttonStyle(.glass)
                         } else {
                             Menu {
                                 SuggestionAnswers(suggestion: suggestion) { send(.suggestionsDismiss, $0) }
                             } label: {
-                                SheetButtonLabel(title: L10n.t("tasks.suggestion.dismiss"))
+                                SheetButtonLabel(
+                                    title: L10n.t("tasks.suggestion.dismiss"), busy: sending == .suggestionsDismiss)
                             }
                             .buttonStyle(.glass)
                         }
-                        // Under way: said, not only by buttons going grey.
-                        if busy { ProgressView().controlSize(.small) }
                     }
                     .disabled(!isConnected || busy)
+                    // Its edge is in line with the cross, not its words.
+                    .padding(.leading, PageMetrics.sheetBlockMargin - PageMetrics.sheetMargin)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(.horizontal, PageMetrics.sheetMargin)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .sheetGround()
             .navigationTitle(L10n.t(suggestion.asked == true ? "tasks.section.asked" : "tasks.section.suggestions"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(L10n.t("common.close"), busy: busy) { dismiss() }
+            .sheetClose(busy: busy) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    ConfirmButton(title: L10n.t("tasks.startAction")) {
+                    ConfirmButton(title: L10n.t("tasks.startAction"), busy: sending == .suggestionsAccept) {
                         send(.suggestionsAccept, ["id": .string(opened.id)])
                     }
                     .disabled(!isConnected || busy)
@@ -201,10 +207,11 @@ struct SuggestionDetailSheet: View {
     }
 
     private func send(_ method: RpcMethod, _ params: [String: JSONValue]) {
-        busy = true
+        guard !busy else { return }
+        sending = method
         errorText = nil
         Task {
-            defer { busy = false }
+            defer { sending = nil }
             do {
                 let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 dismiss()

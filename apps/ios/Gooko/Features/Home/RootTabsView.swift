@@ -126,11 +126,7 @@ struct RootTabsView: View {
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 ConnectionSettingsView(appState: appState)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            ConfirmButton(title: L10n.t("common.done")) { showSettings = false }
-                        }
-                    }
+                    .sheetClose { showSettings = false }
             }
         }
         .sheet(

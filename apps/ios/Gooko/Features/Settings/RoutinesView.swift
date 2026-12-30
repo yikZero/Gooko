@@ -111,7 +111,7 @@ struct RoutinesView: View {
             Spacer(minLength: 0)
             if let state = routine.state(allPaused: allPaused) {
                 Text(state)
-                    .font(GookoFont.secondaryDigits)
+                    .font(GookoFont.bodyDigits)
                     .foregroundStyle(routine.lastAmiss != nil ? AlertTone.waiting.ink : .secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -184,7 +184,7 @@ private struct RoutineDetailView: View {
                 if let runs {
                     if runs.isEmpty {
                         Text(L10n.t("routines.noRuns"))
-                            .font(GookoFont.secondary)
+                            .font(GookoFont.body)
                             .foregroundStyle(.secondary)
                     }
                     ForEach(RoutineRun.grouped(runs), id: \.run.id) { run, count in
@@ -231,7 +231,7 @@ private struct RoutineDetailView: View {
                     .font(GookoFont.bodyMedium)
                 Spacer(minLength: 8)
                 Text(count > 1 ? L10n.t("routines.skippedTimes", count) : RoutineText.outcome(run.status))
-                    .font(GookoFont.secondary)
+                    .font(GookoFont.body)
                     .foregroundStyle(
                         run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }

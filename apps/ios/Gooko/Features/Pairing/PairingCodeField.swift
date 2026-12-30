@@ -63,7 +63,7 @@ struct PairingCodeField: View {
             .minimumScaleFactor(0.5)
             .frame(maxWidth: .infinity)
             .frame(height: tileHeight)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .background(Color(.secondarySystemBackground), in: shape)
             .overlay {
                 shape.strokeBorder(
                     next ? Color.primary : wrong ? Color(uiColor: Palette.warn) : Color(uiColor: .separator),

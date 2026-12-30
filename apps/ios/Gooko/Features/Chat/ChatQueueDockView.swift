@@ -9,12 +9,12 @@ struct ChatNoticeToast: View {
     var body: some View {
         Button(action: onDismiss) {
             Label(message, icon: .circleInfo)
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .lineLimit(2)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, PageMetrics.margin)
         .padding(.top, 8)
@@ -101,14 +101,14 @@ public struct ChatQueueDockView: View {
     private var queueHeader: some View {
         HStack(spacing: 6) {
             Text(L10n.t("queue.header", queue.count + waiting.count))
-                .font(GookoFont.metaDigitsMedium)
+                .font(GookoFont.secondaryMedium.monospacedDigit())
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if ownQueueCount >= 2 {
                 Button(L10n.t("queue.clear")) {
                     onClearAll()
                 }
-                .font(GookoFont.metaMedium)
+                .font(GookoFont.secondaryMedium)
                 .foregroundStyle(.secondary)
                 .frame(minHeight: 32)
                 .contentShape(Rectangle())
@@ -139,7 +139,7 @@ public struct ChatQueueDockView: View {
             .foregroundStyle(.secondary)
             if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             Text(shown.isEmpty ? item.files?.first?.name ?? L10n.t("queue.emptyMessage") : shown)
-                .font(GookoFont.meta)
+                .font(GookoFont.secondary)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,13 +212,13 @@ public struct ChatQueueDockView: View {
             if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             if !displayText.isEmpty {
                 Text(displayText)
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(isOwn ? .primary : .secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
                     .multilineTextAlignment(.leading)
             } else if imageAttachments.isEmpty && otherAttachments.isEmpty {
                 Text(L10n.t("queue.emptyMessage"))
-                    .font(GookoFont.meta)
+                    .font(GookoFont.secondary)
                     .foregroundStyle(.secondary)
             }
         }
@@ -233,7 +233,7 @@ public struct ChatQueueDockView: View {
                 } label: {
                     textBody
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressableFading)
                 .disabled(isBusy)
                 .accessibilityHint(L10n.t("queue.editItemA11y"))
             } else {
@@ -298,7 +298,7 @@ public struct ChatQueueDockView: View {
                     .frame(width: 40, height: Self.hitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("queue.steerNowA11y"))
         }
         .disabled(isBusy)
@@ -369,7 +369,7 @@ private struct QueueThumbButton: View {
                 .contentShape(shape)
         }
         .contentShape(shape)
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(L10n.t("queue.previewImageA11y", file.name))
         .task(id: file.id) {
             let fileId = file.id

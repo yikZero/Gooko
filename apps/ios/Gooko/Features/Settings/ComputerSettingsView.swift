@@ -89,16 +89,7 @@ private struct CandidateURLsView: View {
                 Section {
                     ForEach(pairing.urls, id: \.self) { url in
                         HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(url)
-                                    .font(GookoFont.secondaryMono)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Text(PairingLinkParser.routeKind(for: url).displayName)
-                                    .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
-                            }
+                            AddressText(url: url)
                             Spacer()
                             if url == appState.activeURL {
                                 Image(icon: .checkmark1)
@@ -122,7 +113,7 @@ private struct CandidateURLsView: View {
                 Section {
                     HStack(spacing: 8) {
                         TextField("wss://100.x.y.z:4801", text: $newURLText)
-                            .font(GookoFont.secondaryMono)
+                            .font(GookoFont.bodyMono)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -131,8 +122,10 @@ private struct CandidateURLsView: View {
                             if urlError == nil { newURLText = "" }
                         }
                         .font(GookoFont.body)
+                        .buttonStyle(.pressableFading)
                         .disabled(newURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+                    .sheetField()
                     if let urlError {
                         ProblemText(urlError)
                     }
@@ -142,7 +135,7 @@ private struct CandidateURLsView: View {
 
                 Section {
                     Text(TLSFingerprint.shortDisplay(pairing.fp))
-                        .font(GookoFont.secondaryMono)
+                        .font(GookoFont.bodyMono)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {

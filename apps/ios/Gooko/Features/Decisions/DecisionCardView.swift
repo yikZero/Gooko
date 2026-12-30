@@ -33,6 +33,9 @@ public struct DecisionSheetView: View {
         self.onApproveUpdate = onApproveUpdate
     }
 
+    /// Words that stand on no block begin where those on one do.
+    private static let wordsInset = PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin
+
     private var currentIndex: Int { min(draft.index, max(0, batch.questions.count - 1)) }
 
     private var currentQuestion: AskQuestion {
@@ -69,6 +72,7 @@ public struct DecisionSheetView: View {
                             }
                             Spacer(minLength: 0)
                         }
+                        .padding(.horizontal, Self.wordsInset)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -86,19 +90,20 @@ public struct DecisionSheetView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .padding(.horizontal, Self.wordsInset)
 
                     if !currentQuestion.facts.isEmpty {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
                             ForEach(Array(currentQuestion.facts.enumerated()), id: \.offset) { _, fact in
                                 GridRow {
                                     Text(fact.label)
-                                        .font(GookoFont.meta)
+                                        .font(GookoFont.secondary)
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: 110, alignment: .leading)
                                         .gridColumnAlignment(.leading)
                                     Text(fact.value)
-                                        .font(GookoFont.meta)
+                                        .font(GookoFont.secondary)
                                         .foregroundStyle(.primary)
                                         .multilineTextAlignment(.leading)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -107,7 +112,7 @@ public struct DecisionSheetView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                         .background(
                             Color(.secondarySystemBackground),
@@ -130,16 +135,11 @@ public struct DecisionSheetView: View {
                         )
                         .lineLimit(1...4)
                         .font(GookoFont.body)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        .background(
-                            Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                        )
+                        .sheetField()
                         .disabled(isSubmitting)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 8)
                 .padding(.bottom, 14)
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -151,6 +151,7 @@ public struct DecisionSheetView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .sheetGround()
             .navigationTitle(currentQuestion.header ?? L10n.t("decision.defaultTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -199,7 +200,7 @@ public struct DecisionSheetView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -243,7 +244,7 @@ public struct DecisionSheetView: View {
             selectionTick += 1
         } label: {
             Label(title, icon: isChosen ? chosen : icon)
-                .font(GookoFont.secondaryMedium)
+                .font(GookoFont.bodyMedium)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
@@ -281,14 +282,14 @@ public struct DecisionSheetView: View {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                                         Text(option.title)
-                                            .font(GookoFont.secondaryMedium)
+                                            .font(GookoFont.bodyMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: true, vertical: false)
                                         TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
                                     }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(option.title)
-                                            .font(GookoFont.secondaryMedium)
+                                            .font(GookoFont.bodyMedium)
                                             .foregroundStyle(.primary)
                                             .fixedSize(horizontal: false, vertical: true)
                                         TagLabel(text: L10n.t("decision.recommended"), onGray: isSelected)
@@ -297,20 +298,20 @@ public struct DecisionSheetView: View {
                             } else {
                                 Text(option.title)
                                     // One weight either way: the mark and the fill say it's chosen, and the text doesn't shift.
-                                    .font(GookoFont.secondaryMedium)
+                                    .font(GookoFont.bodyMedium)
                                     .foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             if let summary = option.summary {
                                 Text(summary)
-                                    .font(GookoFont.meta)
+                                    .font(GookoFont.secondary)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     .background(

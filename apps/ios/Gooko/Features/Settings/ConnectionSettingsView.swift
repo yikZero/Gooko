@@ -59,7 +59,7 @@ public struct ConnectionSettingsView: View {
                 LabeledContent {
                     if !appState.onlineDevices.isEmpty {
                         Text(L10n.plural("devices.onlineCount", count: appState.onlineDevices.count))
-                            .font(GookoFont.secondaryDigits)
+                            .font(GookoFont.bodyDigits)
                             .foregroundStyle(.secondary)
                     }
                 } label: {

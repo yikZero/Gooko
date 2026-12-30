@@ -594,8 +594,8 @@ final class ChatActionButton: UIButton {
         config.cornerStyle = .capsule
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
             var attrs = attrs
-            attrs.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
-                for: .systemFont(ofSize: 13, weight: .semibold), maximumPointSize: 21)
+            attrs.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+                for: .systemFont(ofSize: 15, weight: .medium), maximumPointSize: 24)
             return attrs
         }
         configuration = config

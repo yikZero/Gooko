@@ -556,7 +556,6 @@ const IOS_RADIUS_BUDGETS = {
   "apps/ios/Gooko/Features/Pairing/PairingView.swift": 3,
   "apps/ios/Gooko/Features/Sessions/SessionDetailSheet.swift": 1,
   "apps/ios/Gooko/Features/Settings/DevicesSettingsView.swift": 1,
-  "apps/ios/Gooko/Features/Tasks/NewTaskSheet.swift": 1,
 };
 const IOS_CAPTION2_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/ChatHeaderTitlePill.swift": 3,

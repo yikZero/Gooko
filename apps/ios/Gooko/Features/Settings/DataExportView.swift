@@ -48,7 +48,7 @@ struct DataExportView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(GookoFont.secondary).foregroundStyle(.secondary)
+        Text(text).font(GookoFont.body).foregroundStyle(.secondary)
     }
 
     /// What the server offers. An offer already here stays when the connection drops: the download says if it cannot.
