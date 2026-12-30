@@ -405,6 +405,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             longTerm
             ? viewModel.displayItems.filter { if case .compaction = $0 { false } else { true } }
             : viewModel.displayItems
+        // Its line in the conversation is stored a moment before the state says that it is over: never both.
+        let isCompacting =
+            viewModel.state.isCompacting && { if case .compaction = items.last { false } else { true } }()
         let steers = viewModel.steers
         steered.follow(items, isGenerating: isGenerating, steers: steers)
         let info = appState.conversations.first { $0.id == viewModel.id } ?? viewModel.info
@@ -414,7 +417,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
             items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
-            isCompacting: viewModel.state.isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
+            isCompacting: isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
@@ -424,7 +427,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
         for row in rows { for id in [row.id] + row.absorbedIds { places[id] = row.id } }
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
-        if viewModel.state.isCompacting {
+        if isCompacting {
             for index in rows.indices where rows[index].id.hasPrefix("sending-") {
                 rows[index].pendingNote = L10n.t("queue.afterCompaction")
             }

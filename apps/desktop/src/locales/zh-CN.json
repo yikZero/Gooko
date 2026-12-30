@@ -369,7 +369,7 @@
   "chat.organizingMemoryOverflow": "对话较长，正在整理记忆…",
   "chat.retrying": "正在重试（第 {attempt}/{maxAttempts} 次），{delay} 秒后继续",
   "chat.extensionFailed": "扩展出错",
-  "chat.memoryOrganized": "已整理此前对话",
+  "chat.memoryOrganized": "已整理对话记忆",
   "chat.organizeMemoryFailed": "整理对话记忆失败：{error}",
   "chat.empty": "还没有消息",
   "chat.paused": "启用后台服务后显示对话",

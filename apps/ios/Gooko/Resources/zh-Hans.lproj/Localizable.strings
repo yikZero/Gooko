@@ -459,7 +459,7 @@
 "chat.row.truncated" = "已截断";
 "chat.row.truncatedResume" = "已达长度上限，发消息继续";
 "chat.row.needsYou" = "需要你处理：%@";
-"chat.row.compacted" = "已整理此前对话";
+"chat.row.compacted" = "已整理对话记忆";
 "chat.row.backgroundCommand" = "后台工作";
 "chat.row.prFollow" = "处理 PR";
 "chat.trigger.job" = "后台工作「%@」";

@@ -1,10 +1,14 @@
 // The scroll lab's scenarios about a message sent while a turn runs: what is on screen stays where it is.
 import { flushSync } from "react-dom";
 import type { ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
+import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import type { ConversationView } from "../clientTypes.ts";
 
 /** The live turn's head while there is nothing more to say, in the language of the machine. */
 export const SAYS_THINKING = /^(Thinking|思考中)$/;
+
+/** The line about the conversation's memory, while it is organized and after. */
+const SAYS_ORGANIZING = /^(Organizing conversation memory…|Conversation memory organized|正在整理对话记忆…|已整理对话记忆)$/;
 
 type Change = (view: ConversationView) => ConversationView;
 interface Lab {
@@ -29,6 +33,39 @@ interface Lab {
   readonly truthy: (name: string, ok: boolean, detail?: string) => void;
   readonly atMost: (name: string, value: number, limit: number) => void;
   readonly hold: number;
+}
+
+/**
+ * The memory is organized in the middle of a turn, a message waiting below: one thing goes on, so one working mark, and
+ * the line saying so becomes the line of what was done without moving, nor the message under it.
+ */
+async function organizing(lab: Lab, stored: readonly ProjectedEntry[]): Promise<void> {
+  const text = "Also check the settings page.";
+  const leaf = (is: (words: string) => boolean) => [...lab.box().querySelectorAll("*")].findLast((el) => el.children.length === 0 && is(el.textContent))!;
+  const marks = () => [...lab.box().querySelectorAll('[aria-hidden="true"]')].filter((el) => el.querySelectorAll(":scope > i").length === 9).length;
+  await lab.mount(lab.history);
+  await lab.apply((v) => ({ ...v, entries: [...v.entries, ...stored], total: v.total + stored.length, state: { ...lab.working, compacting: true } }));
+  flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
+  lab.scrollToBottom();
+  await lab.sleep(1000);
+  await lab.snap("organizing");
+  lab.truthy("one working mark", marks() === 1, String(marks()));
+  const above = lab.row(stored.find((e) => e.kind === "assistant")?.id ?? stored[0]!.id)!;
+  const line = () => leaf((words) => SAYS_ORGANIZING.test(words)).getBoundingClientRect().top;
+  const message = () => leaf((words) => words === text).getBoundingClientRect().top;
+  const room = () => [line() - above.getBoundingClientRect().bottom, message() - line()];
+  const was = room();
+  const moved = () => Math.max(...room().map((px, i) => Math.abs(px - was[i]!)));
+  // Stored first, over a moment later.
+  const entry: ProjectedEntry = { seq: stored.at(-1)!.seq + 1, id: "organized", kind: "compaction", summary: "What was said before." };
+  await lab.apply((v) => ({ ...v, entries: [...v.entries, entry], total: v.total + 1 }));
+  lab.atMost("the line and the message stay as it is stored", moved(), lab.hold);
+  lab.truthy("one working mark as it is stored", marks() === 1, String(marks()));
+  await lab.apply((v) => ({ ...v, state: lab.working }));
+  await lab.sleep(300);
+  await lab.snap("organized");
+  lab.atMost("and once it is over", moved(), lab.hold);
+  lab.truthy("still one working mark", marks() === 1, String(marks()));
 }
 
 export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknown>> => ({
@@ -80,6 +117,34 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await lab.sleep(500);
     await lab.snap("answered");
     lab.atMost("the steps above stay open when the turn is over", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
+  },
+
+  /** The memory is organized mid-turn: after its steps, after words (such a turn shows no mark), and before it stored anything. */
+  memoryOrganizedAfterSteps: () => organizing(lab, lab.turn.slice(0, -1)),
+  memoryOrganizedAfterWords: () => organizing(lab, lab.turn),
+  memoryOrganizedAtOnce: () => organizing(lab, lab.turn.slice(0, 1)),
+  /** Words, then a question the turn goes on without: a card, which shows no mark either. */
+  memoryOrganizedAfterAsking() {
+    const seq = lab.turn[0]!.seq;
+    const questions = [
+      {
+        id: "ask-0",
+        callId: "ask",
+        index: 0,
+        kind: "decision" as const,
+        header: "Color",
+        question: "Which color?",
+        options: ["Blue", "Green"].map((title) => ({ id: title, title })),
+        multiSelect: false,
+      },
+    ];
+    const args = { questions, keep_working: true };
+    const asks = { type: "tool_call" as const, callId: "ask", name: "ask_user", args, questions, step: toolStepOf("ask_user", args) };
+    return organizing(lab, [
+      lab.turn[0]!,
+      { seq: seq + 1, id: "asks", kind: "assistant", parts: [{ type: "text", text: "I go on while you look." }, asks] },
+      { seq: seq + 2, id: "asked", kind: "tool_result", callId: "ask", toolName: "ask_user", isError: false, output: "Asked." },
+    ]);
   },
 
   /** Idle, sends twice before the turn has begun: the second message and the line of what comes next stay where they are. */

@@ -40,7 +40,16 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, shownReceipts } from "../receipts.ts";
-import { assembleTurnBase, mergeTurnDraft, type RunningTools, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../turnAssembly.ts";
+import {
+  assembleTurnBase,
+  endsInSteps,
+  mergeTurnDraft,
+  type RunningTools,
+  runningToolsOf,
+  type TurnSegment,
+  turnStopNote,
+  visibleTurnSegments,
+} from "../turnAssembly.ts";
 import { flattenFoldedTimeline, foldTurnSegments } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
@@ -795,7 +804,8 @@ export function Conversation({
 
   const hasMessages = items.length > 0;
   // Never staple today's live streaming draft onto an old historical anchor window.
-  const isCompacting = !view.anchorHasNewer && Boolean(view.state.compacting);
+  // Its line in the conversation is stored a moment before the state says that it is over: never both.
+  const isCompacting = !view.anchorHasNewer && Boolean(view.state.compacting) && items.at(-1)?.kind !== "compaction";
   const heldNote = isCompacting ? t("queue.afterCompaction") : undefined;
   const retry = view.anchorHasNewer ? undefined : view.state.retry;
   const liveStartedAt = view.state.turnStartedAt;
@@ -826,6 +836,8 @@ export function Conversation({
   // Shown in a long-term conversation only while something waits on it: a running turn, or a message sent meanwhile.
   const waiting = turnGoing || Boolean(view.draft.dock?.queue.length || view.draft.dock?.handoff.length || sending?.length || pendingSteers?.length);
   const showCompacting = isCompacting && !retry && (!longTerm || waiting);
+  const lastItem = items.at(-1);
+  const turnShowsWork = attachLiveToLastTurn && lastItem?.kind === "assistant" && endsInSteps(lastItem.entries, results, view.draft.parts);
   const showStandaloneLiveTurn = ((hasLiveDraft && !attachLiveToLastTurn) || startsTurn) && !(madeWay && liveParts.length === 0);
   /** The messages sent for a turn while it ran, by their command: a queued one that begins the next turn is not among them. */
   const [steered, setSteered] = useState<ReadonlySet<string>>(new Set());
@@ -1257,7 +1269,7 @@ export function Conversation({
                       />
                     </EntryBoundary>
                   )}
-                  {showCompacting && <CompactionStatus gap={tailGap("assistant")} overflow={view.state.compactionReason === "overflow"} />}
+                  {showCompacting && <CompactionStatus gap={tailGap("line")} overflow={view.state.compactionReason === "overflow"} marked={!turnShowsWork} />}
                   {!view.anchorHasNewer && pendingSteers && pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage })}
                   {madeWay && (
                     <EntryBoundary key={`live-${way.count + 1}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
