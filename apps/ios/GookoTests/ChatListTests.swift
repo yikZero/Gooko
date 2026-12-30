@@ -74,8 +74,8 @@ struct ChatListTests {
         }
     }
 
-    private func context(expanded: Set<String> = [], collapsed: Set<String> = []) -> ChatLayoutContext {
-        ChatLayoutContext(width: 393, palette: palette, expanded: expanded, collapsed: collapsed)
+    private func context(expanded: Set<String> = []) -> ChatLayoutContext {
+        ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
     }
 
     @MainActor
@@ -99,14 +99,14 @@ struct ChatListTests {
         ]
         let rows = ChatRow.rows(items: items, draft: [], isGenerating: true)
         #expect(rows.map(\.id) == ["u1", "a1", "u2", "live-thinking"])
-        #expect(rows.map(\.gapAbove) == [0, 18, 28, 18])
+        #expect(rows.map(\.gapAbove) == [0, ChatRow.replyGap, ChatRow.turnGap, ChatRow.replyGap])
         let streaming = ChatRow.rows(
             items: items, draft: [.text(id: "draft-text-0", markdown: "par")], isGenerating: true)
         #expect(streaming.last?.id == "live-draft")
         #expect(streaming.last?.copyableText == "par")
 
         // The draft's steps continue the stored turn's timeline (one block, as on Desktop); text after them is the draft's
-        // row, with tight intra-turn spacing instead of inter-turn 18pt.
+        // row, with tight intra-turn spacing instead of the room between turns.
         let trailingProcessTurn: [DisplayItem] = [
             .user(id: "u1", text: "check", files: [], answers: []),
             .assistant(
@@ -257,7 +257,7 @@ struct ChatListTests {
             #expect(!layout.nodes.isEmpty)
         }
         let closed = ChatRowLayoutEngine.layout(assistant, context: context())
-        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: ["proc:p", "tool:c1"]))
+        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: ["proc:p"]))
         #expect(open.height > closed.height)
         #expect(
             ChatRowLayoutEngine.layout(notice, context: context(expanded: ["notice:n"])).height
@@ -306,7 +306,7 @@ struct ChatListTests {
             .thinking(id: "th", text: "先查一下代码再修改"),
             .tool(id: "c1", name: "bash", summary: "git status", isError: false, output: nil, isRunning: true),
         ]
-        // 1. Actively streaming with trailing process -> auto-expanded by default (taller than collapsed).
+        // 1. Actively streaming with trailing process -> a line under its head says the step it is on.
         let liveWorking = ChatRow(
             id: "live-draft",
             kind: .assistant(
@@ -314,10 +314,7 @@ struct ChatListTests {
                 files: [:], streaming: true),
             gapAbove: 0
         )
-        let autoExpandedLayout = ChatRowLayoutEngine.layout(liveWorking, context: context())
-        let userCollapsedLayout = ChatRowLayoutEngine.layout(
-            liveWorking, context: context(collapsed: ["proc:draft-proc-0"]))
-        #expect(autoExpandedLayout.height > userCollapsedLayout.height)
+        let atWork = ChatRowLayoutEngine.layout(liveWorking, context: context())
 
         // 2. Final text starts streaming after the process -> process auto-collapses cleanly.
         let streamingAnswer = ChatRow(
@@ -347,6 +344,7 @@ struct ChatListTests {
         let finishedCollapsed = ChatRowLayoutEngine.layout(finished, context: context())
         let finishedExpanded = ChatRowLayoutEngine.layout(finished, context: context(expanded: ["proc:turn-1-proc-0"]))
         #expect(finishedExpanded.height > finishedCollapsed.height)
+        #expect(atWork.height > finishedCollapsed.height)
     }
 
     @Test("The collapse toggle appears only when ten lines really cut the message")

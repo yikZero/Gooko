@@ -7,6 +7,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# In turn with the other tasks of this Mac, the simulator included. A runner of GitHub has one job, and a Node of its own.
+[ -n "${GOOKO_HAS_TURN:-}${GITHUB_ACTIONS:-}" ] || exec node "$ROOT_DIR/scripts/turn.mjs" "$0" "$@"
 IOS_DIR="$ROOT_DIR/apps/ios"
 TEST_DEVICE="${GOOKO_TEST_SIM_NAME:-Gooko Tests}"
 DEVICE_TYPE="${GOOKO_TEST_SIM_TYPE:-iPhone 17 Pro}"

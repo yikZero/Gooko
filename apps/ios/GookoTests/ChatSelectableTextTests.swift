@@ -256,20 +256,20 @@ struct ChatSelectableTextTests {
         #expect(row.readableText == "![](https://example.com/a.png)")
     }
 
-    @Test("A thought and a note are texts of their own beside the message")
+    @Test("What was said between steps is a text of its own beside the message")
     func regions() throws {
         let kind = ChatRow.Kind.assistant(
             segments: [
                 .process(
-                    id: "p1", steps: [.thinking(id: "k1", text: "First **this**.\nThen that.")]),
+                    id: "p1", steps: [.narration(id: "k1", text: "First **this**.")]),
                 .text(id: "t1", markdown: "Done."),
             ], toolImages: [], stop: nil, files: [:], streaming: false)
-        let row = layout(kind, expanded: ["proc:p1", "thought:k1"])
+        let row = layout(kind, expanded: ["proc:p1"])
         let texts = ChatSelectableText.all(in: row)
         #expect(
-            texts.map { $0.text(in: NSRange(location: 0, length: $0.length)) } == ["Done.", "First this.\nThen that."])
+            texts.map { $0.text(in: NSRange(location: 0, length: $0.length)) } == ["Done.", "First this."])
         #expect(texts[0].region == nil)
-        #expect(texts[1].region.map { row.regions[$0].title } == L10n.t("process.thinkingTitle"))
+        #expect(texts[1].region.map { row.regions[$0].title } == L10n.t("process.intermediateTitle"))
     }
 
     @Test("The highlight covers the words selected, follows a code block scrolled sideways and stays inside it")

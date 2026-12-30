@@ -49,6 +49,7 @@ const IOS = [
   "apps/ios/",
   "scripts/ios-format.sh",
   "scripts/ios-test.sh",
+  "scripts/turn.mjs",
   "src/protocol.ts",
   "src/shared/file-icons.json",
   "src/shared/file-preview.json",

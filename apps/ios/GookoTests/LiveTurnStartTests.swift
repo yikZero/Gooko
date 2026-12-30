@@ -25,10 +25,10 @@ struct LiveTurnStartTests {
 
     @Test("the count ticks each second, also from a start a little ahead of this device's clock")
     func elapsedTicks() {
-        #expect(ProcessTailWake.nextElapsedTick(now: Self.run + 2_400, startedAt: Self.run) == Self.run + 3_000)
+        #expect(ChatElapsedWake.nextElapsedTick(now: Self.run + 2_400, startedAt: Self.run) == Self.run + 3_000)
         // The host's clock ahead of the phone's: the first second is still awaited, not dropped.
-        #expect(ProcessTailWake.nextElapsedTick(now: Self.run - 300, startedAt: Self.run) == Self.run + 1_000)
-        #expect(ProcessTailWake.nextElapsedTick(now: Self.run, startedAt: nil) == nil)
-        #expect(ProcessTailWake.nextElapsedTick(now: Self.run + 86_400_000, startedAt: Self.run) == nil)
+        #expect(ChatElapsedWake.nextElapsedTick(now: Self.run - 300, startedAt: Self.run) == Self.run + 1_000)
+        #expect(ChatElapsedWake.nextElapsedTick(now: Self.run, startedAt: nil) == nil)
+        #expect(ChatElapsedWake.nextElapsedTick(now: Self.run + 86_400_000, startedAt: Self.run) == nil)
     }
 }

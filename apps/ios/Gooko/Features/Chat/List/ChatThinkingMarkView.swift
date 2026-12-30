@@ -31,18 +31,24 @@ final class ChatThinkingMarkView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let originX = (bounds.width - Self.gridSide) / 2
-        let originY = (bounds.height - Self.gridSide) / 2
-        let stride = Self.pixelSize + Self.pixelGap
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        // Drawn for a box of 16; larger beside larger words.
+        let scale = bounds.width / 16
+        let originX = (bounds.width - Self.gridSide * scale) / 2
+        let originY = (bounds.height - Self.gridSide * scale) / 2
+        let stride = (Self.pixelSize + Self.pixelGap) * scale
         for (index, dot) in pixels.enumerated() {
             let row = index / 3
             let col = index % 3
             dot.frame = CGRect(
                 x: originX + CGFloat(col) * stride,
                 y: originY + CGFloat(row) * stride,
-                width: Self.pixelSize,
-                height: Self.pixelSize
+                width: Self.pixelSize * scale,
+                height: Self.pixelSize * scale
             )
+            dot.cornerRadius = 0.75 * scale
         }
     }
 

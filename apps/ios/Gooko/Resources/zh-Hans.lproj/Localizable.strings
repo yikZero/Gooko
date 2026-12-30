@@ -437,7 +437,7 @@
 
 /* Chat List Rows, Menus & Process */
 "chat.a11y.toggleProcess" = "思考与工具，展开或收起";
-"chat.a11y.toggleTool" = "工具输出，展开或收起";
+"chat.a11y.openSteps" = "查看步骤详情";
 "chat.a11y.toggleNotice" = "后台通知，展开或收起";
 "chat.a11y.toggleFull" = "展开或收起全文";
 "chat.a11y.openImage" = "查看图片";
@@ -509,6 +509,15 @@
 "process.thinkingTitle" = "思考过程";
 "process.intermediateTitle" = "中间过程";
 "process.stepInterrupted" = "已中断";
+"process.steps.one" = "%lld 个步骤";
+"process.steps.other" = "%lld 个步骤";
+"process.atStep" = "第 %lld 步";
+"process.ofSteps.one" = "等 %lld 步";
+"process.ofSteps.other" = "等 %lld 步";
+"process.stepDetail" = "步骤详情";
+"process.stepTook" = "用时 %@";
+"process.stepRunning" = "运行中";
+"process.unfinished" = "未完成";
 "process.outputLines.one" = "输出（%lld 行）";
 "process.outputLines.other" = "输出（%lld 行）";
 "process.nestedCalls.one" = "调用了 %lld 个工具";
@@ -516,7 +525,6 @@
 "process.callsIncomplete" = "记录不完整";
 "process.command" = "命令";
 "process.input" = "参数";
-"process.toolOutputTitle" = "%@ 输出";
 "duration.seconds" = "%lld 秒";
 "duration.minutes" = "%lld 分";
 "duration.minutesSeconds" = "%lld 分 %lld 秒";

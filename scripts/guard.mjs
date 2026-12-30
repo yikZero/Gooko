@@ -550,7 +550,6 @@ const IOS_RADIUS_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
   "apps/ios/Gooko/Features/Chat/List/ChatRowCell.swift": 4,
   "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Decision.swift": 2,
-  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Process.swift": 1,
   "apps/ios/Gooko/Features/Chat/List/ChatTextLayout.swift": 4,
   "apps/ios/Gooko/Features/Home/HomeConversationContextMenu.swift": 2,
   "apps/ios/Gooko/Features/Pairing/PairingCodeField.swift": 1,

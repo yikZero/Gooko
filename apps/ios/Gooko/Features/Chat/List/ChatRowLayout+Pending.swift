@@ -22,12 +22,12 @@ extension ChatRowLayoutEngine.Builder {
         let height = max(30, ceil(font.lineHeight) + 12)
         let left = contentLeft
         var x = left
-        y += 10
+        y += 16
         for (index, label) in next.replies.enumerated() {
             let width = min(contentRight - left, max(56, ceil(Self.measureWidth(label, font: font)) + 24))
             if x > left, x + width > contentRight {
                 x = left
-                y += height + 6
+                y += height + 8
             }
             let frame = CGRect(x: x, y: y, width: width, height: height)
             nodes.append(

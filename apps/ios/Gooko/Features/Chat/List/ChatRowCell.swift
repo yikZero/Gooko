@@ -54,6 +54,24 @@ final class ChatRowCell: UICollectionViewCell {
         rowView.apply(layout, rowId: rowId, host: host)
     }
 
+    /// Also between the rows, for a head that has less than 44 in its own.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let hit = super.hitTest(point, with: event) { return hit }
+        guard isUserInteractionEnabled, !isHidden, alpha > 0.01, !bounds.contains(point) else { return nil }
+        if let list = superview as? UICollectionView {
+            // Where a row is, it is that row's; between two, the nearer one's if that has something there too.
+            guard list.indexPathForItem(at: convert(point, to: list)) == nil else { return nil }
+            let mirrored = CGPoint(x: point.x, y: point.y < 0 ? 2 * point.y : 2 * point.y - bounds.height)
+            if let path = list.indexPathForItem(at: convert(mirrored, to: list)),
+                let nearer = list.cellForItem(at: path) as? ChatRowCell,
+                nearer.rowView.reach(at: convert(point, to: nearer.rowView)) != nil
+            {
+                return nil
+            }
+        }
+        return rowView.reach(at: convert(point, to: rowView))
+    }
+
     /// Pulses a subtle highlight overlay on top of the row (visible on both user bubbles and assistant prose) and clears cleanly on reuse.
     func pulseHighlight() {
         highlightToken &+= 1
@@ -98,14 +116,17 @@ final class ChatRowView: UIView {
     private(set) var tables: [ChatTableScrollView] = []
     private var images: [ChatImageNodeView] = []
     private var strips: [ChatImageStripView] = []
-    private var scrollTexts: [ChatScrollTextView] = []
     private var buttons: [ChatActionButton] = []
     private var taps: [ChatTapView] = []
+    /// Of what opens more of the row or the steps in it.
+    private var reaches: [ChatTapView] = []
     private var fades: [ChatFadeView] = []
     /// Visible image views in exact `layout.nodes` order (for 1-to-1 gallery hero matching).
     private var orderedImageNodes: [ChatImageNodeView] = []
 
     var currentRowId: String { rowId }
+    /// What a finger there opens more of, also outside the row.
+    func reach(at point: CGPoint) -> UIView? { reaches.first { !$0.isHidden && $0.frame.contains(point) } }
     var visibleTextViews: [ChatTextView] { texts.filter { !$0.isHidden } }
     /// Where the screen is (row coordinates), set by the list before `apply`: text far from it is drawn once it comes
     /// near (`updateVisibleRect`). Nil: everything is drawn.
@@ -119,9 +140,11 @@ final class ChatRowView: UIView {
         orderedImageNodes.firstIndex { $0 === nodeView }
     }
 
-    // Fixed layers by node kind, so reused subviews never need reordering: backgrounds, then media blocks, then text,
-    // then tap targets. Within a layer, pool order follows node order (a card before the chip on it).
+    // Fixed layers by node kind, so reused subviews never need reordering: backgrounds, then what is tapped to open more
+    // (it reaches beyond its words, and gives way to links and pictures there), then media blocks, then text, then the
+    // other tap targets. Within a layer, pool order follows node order (a card before the chip on it).
     private let backgroundLayer = UIView()
+    private let reachLayer = ChatPassthroughView()
     private let mediaLayer = ChatPassthroughView()
     private let textLayer = ChatPassthroughView()
     private let controlLayer = ChatPassthroughView()
@@ -129,7 +152,7 @@ final class ChatRowView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        for layer in [backgroundLayer, mediaLayer, textLayer, controlLayer] {
+        for layer in [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer] {
             layer.backgroundColor = .clear
             layer.frame = bounds
             addSubview(layer)
@@ -142,7 +165,7 @@ final class ChatRowView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        for layer in [backgroundLayer, mediaLayer, textLayer, controlLayer] {
+        for layer in [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer] {
             if layer.frame != bounds { layer.frame = bounds }
         }
     }
@@ -165,7 +188,7 @@ final class ChatRowView: UIView {
         var counts = [Int](repeating: 0, count: 13)
         let containers: [UIView] = [
             backgroundLayer, textLayer, textLayer, textLayer, textLayer, mediaLayer, mediaLayer, mediaLayer, mediaLayer,
-            mediaLayer, controlLayer, controlLayer, controlLayer,
+            controlLayer, controlLayer, controlLayer, reachLayer,
         ]
         func next<V: UIView>(_ pool: inout [V], _ slot: Int, make: () -> V) -> V {
             let index = counts[slot]
@@ -250,23 +273,24 @@ final class ChatRowView: UIView {
                     self?.host?.openImage(source, from: sourceView)
                 }
                 orderedImageNodes.append(contentsOf: view.visibleImageNodes)
-            case .scrollText(let frame, let text):
-                let view = next(&scrollTexts, 9) { ChatScrollTextView() }
-                view.frame = frame
-                view.configure(text, sameRow: sameRow, isStreaming: isStreaming, visible: local(frame))
             case .button(let frame, let title, let action, let style):
-                let view = next(&buttons, 10) { ChatActionButton() }
+                let view = next(&buttons, 9) { ChatActionButton() }
                 view.frame = frame
                 view.configure(title: title, style: style) { [weak self] in
                     guard let self else { return }
                     self.host?.perform(action, rowId: self.rowId)
                 }
             case .fade(let frame, let color):
-                let view = next(&fades, 12) { ChatFadeView() }
+                let view = next(&fades, 11) { ChatFadeView() }
                 view.frame = frame
                 view.color = color
             case .tap(let frame, let action):
-                let view = next(&taps, 11) { ChatTapView() }
+                let opens =
+                    switch action {
+                    case .toggle, .openSteps: true;
+                    default: false
+                    }
+                let view = opens ? next(&reaches, 12) { ChatTapView() } : next(&taps, 10) { ChatTapView() }
                 view.frame = frame
                 view.accessibilityLabel = Self.accessibilityLabel(for: action)
                 view.action = { [weak self] in
@@ -278,8 +302,8 @@ final class ChatRowView: UIView {
         hideUnused(fills, counts[0]); hideUnused(texts, counts[1]); hideUnused(symbols, counts[3])
         hideUnused(codes, counts[5]); hideUnused(tables, counts[6]); hideUnused(images, counts[7]);
         hideUnused(strips, counts[8])
-        hideUnused(scrollTexts, counts[9]); hideUnused(buttons, counts[10]); hideUnused(taps, counts[11]);
-        hideUnused(fades, counts[12])
+        hideUnused(buttons, counts[9]); hideUnused(taps, counts[10]); hideUnused(fades, counts[11])
+        hideUnused(reaches, counts[12])
         for (index, spinner) in spinners.enumerated() where index >= counts[4] && !spinner.isHidden {
             spinner.stopAnimating()
             spinner.isHidden = true
@@ -313,7 +337,6 @@ final class ChatRowView: UIView {
             view.updateVisibleRect(view.convert(rect, from: self))
         }
         for view in codes where !view.isHidden { view.updateVisibleRect(rect, from: self) }
-        for view in scrollTexts where !view.isHidden { view.updateVisibleRect(rect, from: self) }
         for view in tables where !view.isHidden {
             view.grid.updateVisibleRect(view.grid.convert(rect, from: self))
         }
@@ -407,14 +430,13 @@ final class ChatRowView: UIView {
     private static func accessibilityLabel(for action: ChatAction) -> String {
         switch action {
         case .toggle(let key) where key.hasPrefix("proc:"): L10n.t("chat.a11y.toggleProcess")
-        case .toggle(let key) where key.hasPrefix("tool:"): L10n.t("chat.a11y.toggleTool")
-        case .toggle(let key) where key.hasPrefix("thought:"): L10n.t("process.thinkingTitle")
         case .toggle(let key) where key.hasPrefix("said:"): L10n.t("chat.ownWords")
         case .toggle(let key) where key.hasPrefix("err:"): L10n.t("chat.row.errorDetail")
         case .toggle(let key) where key.hasPrefix("notice:"),
             .toggle(let key) where key.hasPrefix("card:"):
             L10n.t("chat.a11y.toggleNotice")
         case .toggle: L10n.t("chat.a11y.toggleFull")
+        case .openSteps: L10n.t("chat.a11y.openSteps")
         case .continueAfterError: L10n.t("common.continue")
         case .copy: L10n.t("common.copy")
         case .openImage: L10n.t("chat.a11y.openImage")
@@ -583,45 +605,6 @@ final class ChatActionButton: UIButton {
     }
 
     @objc private func tapped() { handler?() }
-}
-
-final class ChatScrollTextView: UIScrollView, ChatReleasable, UIScrollViewDelegate {
-    private let textView = ChatTextView()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        delegate = self
-        addSubview(textView)
-        showsHorizontalScrollIndicator = false
-        alwaysBounceVertical = false
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// - Parameter visible: the screen in this view's frame coordinates, if the list has said.
-    func configure(_ text: ChatTextLayout, sameRow: Bool, isStreaming: Bool, visible: CGRect?) {
-        // Keep the reader's scroll only for the same output in the same row (re-laid out while an answer streams).
-        let same = sameRow && textView.textLayout?.attributed.string == text.attributed.string
-        textView.frame = CGRect(origin: .zero, size: text.size)
-        let offset = same ? contentOffset : .zero
-        textView.visibleRect = visible?.offsetBy(dx: offset.x, dy: offset.y)
-        textView.setLayout(text, keepStale: same || (sameRow && isStreaming))
-        contentSize = text.size
-        if !same { contentOffset = .zero }
-    }
-
-    func releaseContent() {
-        textView.setLayout(nil)
-    }
-
-    func scrollViewDidScroll(_: UIScrollView) {
-        if textView.isStriped { textView.updateVisibleRect(bounds) }
-    }
-
-    func updateVisibleRect(_ rect: CGRect, from view: UIView) {
-        textView.updateVisibleRect(textView.convert(rect, from: view))
-    }
 }
 
 final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {

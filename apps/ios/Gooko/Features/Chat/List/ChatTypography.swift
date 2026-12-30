@@ -1,31 +1,30 @@
 import UIKit
 
 /// Dynamic Type fonts resolved on the main thread for one `UITraitCollection`, then handed as a `Sendable` snapshot
-/// to off-main Core Text layout work (Apple HIG `.callout` 16pt reading scale tuned for long-form CJK + Latin chat).
+/// to off-main Core Text layout work (sizes: `docs/design-system-ios.md` §2).
 struct ChatTypography: @unchecked Sendable, Equatable {
     let contentSizeCategory: UIContentSizeCategory
-    /// Markdown H1 (`.title3`, 20pt semibold).
+    /// Markdown H1 (`.title2`, 22pt semibold).
     let heading1: UIFont
-    /// Markdown H2 (`.headline`, 17pt semibold).
+    /// Markdown H2 (`.title3`, 20pt semibold).
     let heading2: UIFont
-    /// Chat prose, user bubbles, blockquotes (`.callout`, 16pt).
+    /// Chat prose, user bubbles, blockquotes (`.body`, 17pt).
     let body: UIFont
-    /// Markdown H3 & emphasized prose (`.callout` semibold, 16pt).
+    /// Markdown H3 & emphasized prose (`.headline`, 17pt semibold).
     let bodySemibold: UIFont
-    /// Table cells & secondary chat text (`.subheadline`, 15pt).
+    /// Table cells, the steps of a turn and what is said between them, notices & secondary chat text (`.subheadline`, 15pt).
     let secondary: UIFont
     let secondaryMedium: UIFont
     /// Markdown H4–H6 (`.subheadline` semibold, 15pt).
     let secondarySemibold: UIFont
-    /// Inline code & code blocks (14pt monospaced, optically matched to 16pt prose, scaled with `.subheadline`).
+    /// Inline code & code blocks (15pt monospaced, optically matched to 17pt prose, scaled with `.subheadline`).
     let mono: UIFont
     let codeBlock: UIFont
-    /// Process timeline, tool rows, notices (`.footnote`, 13pt).
+    /// Details under a notice, cards of results (`.footnote`, 13pt).
     let footnote: UIFont
     let footnoteMedium: UIFont
-    let footnoteItalic: UIFont
     let footnoteSemibold: UIFont
-    /// Inline code inside tables (`.footnote` monospaced, 13pt).
+    /// Inline code in tables and in text smaller than a message (`.footnote` monospaced, 13pt).
     let footnoteMono: UIFont
     /// Compact metadata, tool card headings, code headers (`.caption1`, 12pt).
     let caption: UIFont
@@ -38,9 +37,10 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     static func resolve(_ traits: UITraitCollection) -> ChatTypography {
         let category =
             traits.preferredContentSizeCategory == .unspecified ? .large : traits.preferredContentSizeCategory
+        let title2Metrics = UIFontMetrics(forTextStyle: .title2)
         let title3Metrics = UIFontMetrics(forTextStyle: .title3)
         let headlineMetrics = UIFontMetrics(forTextStyle: .headline)
-        let calloutMetrics = UIFontMetrics(forTextStyle: .callout)
+        let bodyMetrics = UIFontMetrics(forTextStyle: .body)
         let subheadlineMetrics = UIFontMetrics(forTextStyle: .subheadline)
         let footnoteMetrics = UIFontMetrics(forTextStyle: .footnote)
         let captionMetrics = UIFontMetrics(forTextStyle: .caption1)
@@ -50,13 +50,14 @@ struct ChatTypography: @unchecked Sendable, Equatable {
         }
 
         let monoFont = scaled(
-            .monospacedSystemFont(ofSize: 14, weight: .regular), metrics: subheadlineMetrics, maxPointSize: 22)
+            .monospacedSystemFont(ofSize: 15, weight: .regular), metrics: subheadlineMetrics, maxPointSize: 24)
         return ChatTypography(
             contentSizeCategory: category,
-            heading1: scaled(.systemFont(ofSize: 20, weight: .semibold), metrics: title3Metrics, maxPointSize: 30),
-            heading2: scaled(.systemFont(ofSize: 17, weight: .semibold), metrics: headlineMetrics, maxPointSize: 27),
-            body: scaled(.systemFont(ofSize: 16), metrics: calloutMetrics, maxPointSize: 26),
-            bodySemibold: scaled(.systemFont(ofSize: 16, weight: .semibold), metrics: calloutMetrics, maxPointSize: 26),
+            heading1: scaled(.systemFont(ofSize: 22, weight: .semibold), metrics: title2Metrics, maxPointSize: 32),
+            heading2: scaled(.systemFont(ofSize: 20, weight: .semibold), metrics: title3Metrics, maxPointSize: 30),
+            body: scaled(.systemFont(ofSize: 17), metrics: bodyMetrics, maxPointSize: 28),
+            bodySemibold: scaled(
+                .systemFont(ofSize: 17, weight: .semibold), metrics: headlineMetrics, maxPointSize: 28),
             secondary: scaled(.systemFont(ofSize: 15), metrics: subheadlineMetrics, maxPointSize: 24),
             secondaryMedium: scaled(
                 .systemFont(ofSize: 15, weight: .medium), metrics: subheadlineMetrics, maxPointSize: 24),
@@ -67,7 +68,6 @@ struct ChatTypography: @unchecked Sendable, Equatable {
             footnote: scaled(.systemFont(ofSize: 13), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteMedium: scaled(
                 .systemFont(ofSize: 13, weight: .medium), metrics: footnoteMetrics, maxPointSize: 21),
-            footnoteItalic: scaled(.italicSystemFont(ofSize: 13), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteSemibold: scaled(
                 .systemFont(ofSize: 13, weight: .semibold), metrics: footnoteMetrics, maxPointSize: 21),
             footnoteMono: scaled(
@@ -83,6 +83,32 @@ struct ChatTypography: @unchecked Sendable, Equatable {
 
     static func == (lhs: ChatTypography, rhs: ChatTypography) -> Bool {
         lhs.contentSizeCategory == rhs.contentSizeCategory
+    }
+}
+
+extension ChatTypography {
+    /// How much larger than usual the person has a font: a mark beside its words grows by as much.
+    func scale(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        self[keyPath: font].pointSize / Self.default[keyPath: font].pointSize
+    }
+}
+
+extension ChatRowLayoutEngine.Builder {
+    /// A chevron and the room before it, beside words of a font.
+    func chevronSpace(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        ceil(16 * palette.typography.scale(font))
+    }
+
+    /// A chevron after words that end at `x`, in the middle of their line.
+    func chevron(
+        _ icon: AppIcon, after x: CGFloat, midY: CGFloat, beside font: KeyPath<ChatTypography, UIFont>,
+        color: UIColor = .tertiaryLabel, size: CGFloat = 9.5, weight: UIImage.SymbolWeight = .medium
+    ) -> ChatNode {
+        let scale = palette.typography.scale(font)
+        let side = 12 * scale
+        return .symbol(
+            CGRect(x: x + 4 * scale, y: midY - side / 2, width: side, height: side), name: icon, size: size * scale,
+            weight: weight, color: color)
     }
 }
 
