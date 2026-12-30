@@ -50,8 +50,18 @@ function inOneWord(value: unknown): string {
   return /^[^\s"=]+$/.test(text) ? text : JSON.stringify(text);
 }
 
-/** What `inspect` says of an error, its causes and codes too; of a huge one (a command's whole output) the start alone. */
-const stackOf = (error: Error) => cut((error.stack?.length ?? 0) > MAX_LONG_CHARS ? error.stack! : inspect(error), MAX_LONG_CHARS);
+/** What of an error's own fields goes with its stack. Not all: a command's error has all it printed, which can hold a secret. */
+const TELLING = ["code", "errno", "syscall", "status", "signal"];
+
+/** An error's stack, those fields, and the same of what caused it. */
+function stackOf(error: Error, causes = 5): string {
+  const fields = TELLING.flatMap((name) => {
+    const value = Reflect.get(error, name) as unknown;
+    return typeof value === "string" || typeof value === "number" ? [` ${name}=${inOneWord(value)}`] : [];
+  });
+  const cause = error.cause instanceof Error && causes > 0 ? `\ncaused by ${stackOf(error.cause, causes - 1)}` : "";
+  return cut(`${cut(error.stack ?? String(error), MAX_LONG_CHARS / 2)}${fields.length > 0 ? `\n  with${fields.join("")}` : ""}${cause}`, MAX_LONG_CHARS);
+}
 
 export function logLine(level: LogLevel, area: LogArea, message: string, fields: LogFields = {}, at = new Date()): string {
   const given = Object.entries(fields).filter(([, value]) => value !== undefined);

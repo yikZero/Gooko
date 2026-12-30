@@ -23,7 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import { clientError } from "../client-errors.ts";
-import { contain } from "../contain.ts";
+import { contain, containIn } from "../contain.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
@@ -671,7 +671,7 @@ export class Jobs implements BackgroundSource {
     for (const convId of pendingConvs) {
       const ended = this.#unclaimedEnded(convId);
       if (ended.length === 0) continue;
-      this.#voidIfArchived(convId, ended);
+      containIn(convId, "dropping the jobs of an archived one", () => this.#voidIfArchived(convId, ended));
     }
   }
 

@@ -9,7 +9,7 @@ const MODULE = new URL("../src/shut-down.ts", import.meta.url).href;
 function run(then: string, { stop = 'console.log("stopped")', withinMs = 10_000 } = {}) {
   const script = `import { endInOrder } from ${JSON.stringify(MODULE)};
     setInterval(() => {}, 1000);
-    endInOrder(async () => { ${stop} }, ${withinMs});
+    endInOrder(async (byError) => { ${stop} }, ${withinMs});
     ${then}`;
   const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30_000 });
   return { status, stdout, stderr };
@@ -17,10 +17,10 @@ function run(then: string, { stop = 'console.log("stopped")', withinMs = 10_000 
 
 test("an error nothing caught lets the running turns finish once, then ends the process as failed", () => {
   const { status, stdout, stderr } = run('setTimeout(() => { throw new Error("first") }); setTimeout(() => { throw new Error("second") });', {
-    stop: 'await new Promise((done) => setTimeout(done, 200)); console.log("stopped")',
+    stop: 'await new Promise((done) => setTimeout(done, 200)); console.log("stopped", byError)',
   });
   assert.equal(status, 1);
-  assert.equal(stdout, "stopped\n");
+  assert.equal(stdout, "stopped true\n");
   assert.match(stderr, /first[\s\S]*second/);
 });
 

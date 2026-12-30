@@ -44,4 +44,4 @@ dies are in the error of the turn.
 
 `log.info`, `log.warn` or `log.error` with the part, the message and the values; `scripts/line-rules.mjs` refuses
 `console` in the server. What changes goes into the values, never into the message. An `Error` given as `error` leaves its
-stack; for one that is no surprise give its message. Never log what a person wrote, a file's contents or a secret's value.
+stack and its code, not what a failed command printed; for one that is no surprise give its message. Never log what a person wrote, a file's contents or a secret's value.

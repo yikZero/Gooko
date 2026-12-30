@@ -710,7 +710,9 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
   // Whatever a route does not answer itself ends here: thrown on, it would end the server.
   route(deps, request, response).catch((error) => {
     const what = `${request.method} ${request.url?.split("?")[0]}`;
-    answerFailed(error, response, { what, language: sayFor(request).language });
+    // Whoever asks may not have signed in: the error's own words are for the log.
+    const say = sayFor(request);
+    answerFailed(error, response, { what, language: say.language, as: say("The request failed", "请求失败") });
   });
 }
 

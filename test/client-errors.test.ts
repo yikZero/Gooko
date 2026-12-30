@@ -35,6 +35,7 @@ test("an error nobody foresaw is in the log under the number the app shows; one 
   });
   const asked = { language: "zh-CN", what: "sessions.diff.get", user: "u_1", conversation: "c_1" } as const;
   assert.deepEqual(answerError(clientError("Gone", "没有了", "not_found"), asked), { code: "not_found", message: "没有了" });
+  assert.equal(answerError(clientError("Gone", "没有了"), { ...asked, as: "内部错误" }).message, "没有了", "its own words are for the person");
   assert.equal(logged, "");
   // Words of its own around one that nobody foresaw: both.
   assert.match(answerError(clientFailure(new Error("EADDRINUSE"), "Couldn’t listen", "无法监听"), asked).message, /^无法监听（错误编号 /);

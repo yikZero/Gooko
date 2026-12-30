@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { clearCompileCache } from "./agent/compile-cache.ts";
+import { contain } from "./contain.ts";
 import { ConversationHost } from "./conversations.ts";
 import { findCuaDriverBinary } from "./cua-binary.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon, writeDriverPolicy } from "./cua-daemon.ts";
@@ -193,10 +194,11 @@ watchStalls();
 const END_MS = 175_000;
 /** The running turns' part of it; the rest is for each agent's stop grace. */
 const DRAIN_MS = 150_000;
-endInOrder(async () => {
+endInOrder(async (byError) => {
+  if (byError) store.openTurns.keepTries();
   // Invalidate in-memory local secret first, then delete local.json so no local pairing succeeds while draining.
   localSecret = undefined;
-  removeLocalCredential(serverDir);
+  contain("server", "removing the local credential", () => removeLocalCredential(serverDir));
   updateControl.dispose();
   unwatchFile(settingsFile);
   await shutDown({ host, gooko, server, store }, DRAIN_MS);

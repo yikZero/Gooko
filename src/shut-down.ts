@@ -9,15 +9,15 @@ import type { Store } from "./store.ts";
 /**
  * What ends the process, from here on: a signal, or an error that nothing caught. After such an error nobody knows what
  * was left half done, so the service manager is to start a new server; the turns of everybody else are let finish first.
- * `stop` gets `withinMs`. A rejection that nothing caught ends nothing: it is of the one thing that was awaited.
+ * `stop` gets `withinMs`, and is told whether an error is why. A rejection that nothing caught ends nothing: it is of the one thing that was awaited.
  */
-export function endInOrder(stop: () => Promise<void>, withinMs: number): void {
+export function endInOrder(stop: (byError: boolean) => Promise<void>, withinMs: number): void {
   let isEnding = false;
   const end = async (code: 0 | 1) => {
     if (isEnding) return;
     isEnding = true;
     setTimeout(() => process.exit(1), withinMs);
-    await stop().catch((error: unknown) => {
+    await stop(code === 1).catch((error: unknown) => {
       log.error("server", "did not end in order", { error });
       code = 1;
     });

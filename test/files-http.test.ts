@@ -345,7 +345,7 @@ test("a store that cannot be read fails the request with a number for the log, a
     const { port } = server.address() as AddressInfo;
     const answer = await fetch(`http://127.0.0.1:${port}/v1/files/f1?token=x`, { headers: { authorization: "Bearer t" } });
     assert.equal(answer.status, 500);
-    assert.match(((await answer.json()) as { error: { message: string } }).error.message, /^disk I\/O error \(error [0-9a-f]{6}\)$/);
+    assert.match(((await answer.json()) as { error: { message: string } }).error.message, /^The request failed \(error [0-9a-f]{6}\)$/);
   } finally {
     server.close();
   }

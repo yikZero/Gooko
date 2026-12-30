@@ -2,6 +2,7 @@
 // before ConversationHost assigns monotonic `seq`, cutting WebSocket framing overhead by 60-80% on fixed-bandwidth
 // links while preserving strict FIFO ordering ahead of any control, tool, state, entry, or snapshot frame.
 
+import { containIn } from "./contain.ts";
 import type { LiveEvent } from "./protocol.ts";
 
 export interface CoalesceableDeltaEvent {
@@ -61,7 +62,7 @@ export class LiveDeltaCoalescer {
       return;
     }
     if (existing) this.flush(conversationId);
-    const timer = setTimeout(() => this.flush(conversationId), this.#intervalMs);
+    const timer = setTimeout(() => containIn(conversationId, "showing a reply as it is written", () => this.flush(conversationId)), this.#intervalMs);
     timer.unref?.();
     this.#pending.set(conversationId, {
       type: delta.assistantMessageEvent.type,

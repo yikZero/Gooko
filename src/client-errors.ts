@@ -81,7 +81,7 @@ export interface Asked {
   readonly what: string;
   readonly user?: string;
   readonly conversation?: string;
-  /** Said in place of the error's own words. */
+  /** Said in place of the words of an error nobody foresaw. */
   readonly as?: string;
 }
 
@@ -90,11 +90,11 @@ export interface Asked {
  * number that the app shows with it: a search of the log for the number finds what happened.
  */
 export function answerError(error: unknown, { language, owner = true, as, ...asked }: Asked): WireError {
-  const answer = { ...wireError(error, language, owner), ...(as ? { message: as } : {}) };
+  const answer = wireError(error, language, owner);
   if ((error instanceof ClientError && error.cause === undefined) || lacksSignIn(error)) return answer;
   const ref = randomBytes(3).toString("hex");
   log.error("request", "failed", { ref, ...asked, error });
-  return { ...answer, message: `${answer.message}${pick({ en: ` (error ${ref})`, zh: `（错误编号 ${ref}）` }, language)}` };
+  return { ...answer, message: `${as ?? answer.message}${pick({ en: ` (error ${ref})`, zh: `（错误编号 ${ref}）` }, language)}` };
 }
 
 /** An error for an app: its kind, and its text in `language`. */

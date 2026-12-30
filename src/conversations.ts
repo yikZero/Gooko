@@ -1006,12 +1006,6 @@ export class ConversationHost {
     return runtime.starting;
   }
 
-  /** Answers that reach nobody any more give their cards back; not those on their way, waiting or `taken`. Returns how many. */
-  #releaseClaims(id: string, taken: readonly { readonly key: string }[] = []): number {
-    const keep = [...this.#inFlight, ...this.#runtime(id).queuedItems.map((item) => item.commandKey), ...taken.map(({ key }) => key)];
-    return this.#store.attention.releaseAnswerClaimsForConversation(id, new Set(keep), { silentChanged: true });
-  }
-
   /** Goes on with the turns nobody is at work on: the last server left them, or their agent died during a drain. */
   resumeOpenTurns(): void {
     for (const open of this.#store.openTurns.all()) {
@@ -1041,7 +1035,7 @@ export class ConversationHost {
             containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));
             this.#notifySlotFreed(id);
             this.#hooks.runningChanged?.(id);
-            containIn(id, "storing the end of a turn", () => this.#runLost(id, run, finished));
+            containIn(id, "telling of the end of a turn", () => this.#runLost(id, run, finished));
             this.broadcastDock(id);
             this.#sayState(runtime);
             this.listChanged();
@@ -1059,13 +1053,13 @@ export class ConversationHost {
 
   /** A run whose agent died is over. A child ended by Stop (it did not answer the abort) counts as stopped, not as a crash. */
   #runLost(id: string, run: runState.Run, finished = false): void {
-    this.#store.openTurns.close(id, run.id);
+    containIn(id, "storing the end of a turn", () => this.#store.openTurns.close(id, run.id));
     const row = this.#store.conversation(id);
     if (!row) return;
     const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(this.#store.commandsForRun(run.id));
     const { fromSeq, abortedBy } = run;
     if (actors.length > 0) this.#runtime(id).lastTurnActor = actors[actors.length - 1];
-    if (row.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
+    if (row.kind !== "run" && abortedBy?.kind !== "owner") containIn(id, "marking it unread", () => this.#store.setUnread(id, true));
     this.#hooks.settled?.(row, { fromSeq, aborted: Boolean(abortedBy), exited: !finished, actors, abortedBy, decisionAnswerContinuation });
   }
 
@@ -1155,15 +1149,14 @@ export class ConversationHost {
           if (hadQueue && cutOff && dropQueued(runtime, this.#store, id, runtime.queuedItems).length > 0) this.#showUnsentLeft(id);
         });
         let dockDue = rt.clearRuntimeForExit(runtime, !isOver) || hadQueue;
-        containIn(id, "releasing what it was told", () => {
-          if (this.#releaseClaims(id) > 0) dockDue = true;
-          if (isOver) this.#hooks.backgroundRelease?.(id, "exit"); // what the turn has to tell is told in it
-        });
+        if (rt.releaseClaims(runtime, this.#store, this.#inFlight) > 0) dockDue = true;
+        // What the turn has to tell is told in it.
+        if (isOver) containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));
         if (goesOn) this.#resume(id, run);
         else if (isOver) {
           this.#notifySlotFreed(id);
           this.#hooks.runningChanged?.(id);
-          containIn(id, "storing the end of a turn", () => {
+          containIn(id, "telling of the end of a turn", () => {
             if (run && cutOff) this.#runLost(id, run, waitsForAnswer(this.#store, id, run.startedAt));
             else if (run && !this.#draining) this.#store.openTurns.close(id, run.id); // a drain leaves it to the next server
           });
@@ -1272,9 +1265,11 @@ export class ConversationHost {
       // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
       // across the cards' cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands.
       const settledRun = runState.onRunAgentSettled(runtime.runs, runtime.handoff.startedKeys());
-      containIn(id, "ending a turn", () => {
+      containIn(id, "taking up what was sent meanwhile", () => {
         if (settledRun && rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
-        this.#turns.wake();
+      });
+      this.#turns.wake();
+      containIn(id, "ending a turn", () => {
         // Stop cancels any question/update created during the aborted turn before status/dock updates.
         if (event.aborted) this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
       });
@@ -1286,16 +1281,20 @@ export class ConversationHost {
         // Sync stored entries BEFORE broadcasting streaming=false so clients receive the persisted assistant
         // message before clearing their streamed draft (preventing a brief blank-tail / user-bubble flash).
         const fromSeqReady = settledRun.fromSeqReady ?? Promise.resolve(settledRun.fromSeq);
-        const releaseSettledRun = () => runState.finishSettlingRun(runtime.runs, settledRun.id);
+        const releaseSettledRun = () => {
+          containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "settled"));
+          runState.finishSettlingRun(runtime.runs, settledRun.id);
+        };
+        let isReported = false;
         void this.#queueSync(id)
           .then(async () => {
             const settledCommands = this.#store.commandsForRun(settledRun.id);
             const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(settledCommands);
             const clearHandoffKeys = [...new Set([...(settledRun.startedHandoffKeys ?? []), ...settledCommands.map((c) => c.key)])];
             if (actors.length > 0) runtime.lastTurnActor = actors[actors.length - 1];
-            if (conv && conv.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
+            if (conv && conv.kind !== "run" && abortedBy?.kind !== "owner") containIn(id, "marking it unread", () => this.#store.setUnread(id, true));
             const activeRun = runState.activeRunOf(runtime.runs);
-            const releasedClaims = this.#releaseClaims(id, activeRun ? this.#store.commandsForRun(activeRun.id) : []);
+            const releasedClaims = rt.releaseClaims(runtime, this.#store, this.#inFlight, activeRun ? this.#store.commandsForRun(activeRun.id) : []);
             const streamingNow = runState.hasStreamingRun(runtime.runs);
             if (!streamingNow) runtime.draft = rt.emptyDraft();
             settledRun.synced = true;
@@ -1305,10 +1304,10 @@ export class ConversationHost {
             this.#sayState(runtime);
             this.#fileScanner.rescanPending(id);
             const fromSeq = await fromSeqReady;
-            this.#hooks.backgroundRelease?.(id, "settled");
             releaseSettledRun();
             const row = this.#store.conversation(id);
             if (row) {
+              isReported = true;
               containIn(id, "what follows a turn", () =>
                 this.#hooks.settled?.(row, { fromSeq, aborted: event.aborted, actors, abortedBy, decisionAnswerContinuation }),
               );
@@ -1319,8 +1318,9 @@ export class ConversationHost {
             if (runtime.stale) await this.recycle(id);
           })
           .catch((error) => {
-            this.#hooks.backgroundRelease?.(id, "settled");
             releaseSettledRun();
+            // Whoever waits for it hears that it is over: nothing of it is left that could say so later.
+            if (!isReported) containIn(id, "telling of the end of a turn", () => this.#runLost(id, settledRun));
             this.#turnChanged(runtime);
             this.#notifySlotFreed(id);
             log.error("conversation", "ending its turn failed", { conversation: id, error });
@@ -1346,7 +1346,7 @@ export class ConversationHost {
     }
     const next = reduceLiveDraft(runtime.draft, event);
     if (event.type === "tool_execution_update" && !toolTailDue(runtime, next)) {
-      if (next !== runtime.draft) holdToolTail(runtime, event, (held) => this.#onEvent(id, held));
+      if (next !== runtime.draft) holdToolTail(runtime, event, (held) => containIn(id, "showing a tool's output", () => this.#onEvent(id, held)));
       return;
     }
     if (event.type === "tool_execution_update") runtime.heldTail = undefined;

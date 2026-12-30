@@ -33,6 +33,13 @@ test("an error keeps its stack, in lines that nobody takes for events of their o
   assert.match(more.join("\n"), /two lines[\s\S]*server-log\.test[\s\S]*disk is full/);
 });
 
+test("what a failed command printed is not in the log: it can hold a secret", () => {
+  const failed = Object.assign(new Error("Command failed: git merge"), { code: 3, cmd: "git -c token=s3cret", stdout: "s3cret", stderr: "s3cret" });
+  const line = logLine("ERROR", "request", "failed", { error: new Error("Syncing failed", { cause: failed }) }, AT);
+  assert.match(line, /Syncing failed[\s\S]*caused by Error: Command failed: git merge[\s\S]*with code=3/);
+  assert.doesNotMatch(line, /s3cret/);
+});
+
 test("the problems of a log are its warnings and errors whole, the server's start and end, and what Node printed as it died", () => {
   const at = AT.toISOString();
   const kept = [

@@ -3,6 +3,7 @@
 import type { AgentEvent, AgentState, QueueUpdate } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
+import { containIn } from "./contain.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { ListedExtras } from "./conversation-hooks.ts";
@@ -607,4 +608,19 @@ export function trackPersistedToolResults(
     }
     runtime.recentToolResults.set(msg.toolCallId, row.entryId);
   }
+}
+
+/** Answers that reach nobody any more give their cards back; not those on their way, waiting or `taken`. Returns how many. */
+export function releaseClaims(
+  { id, queuedItems }: Runtime,
+  store: Store,
+  onTheirWay: Iterable<string>,
+  taken: readonly { readonly key: string }[] = [],
+): number {
+  const keep = new Set([...onTheirWay, ...queuedItems.map((item) => item.commandKey), ...taken.map(({ key }) => key)]);
+  let released = 0;
+  containIn(id, "releasing its answers", () => {
+    released = store.attention.releaseAnswerClaimsForConversation(id, keep, { silentChanged: true });
+  });
+  return released;
 }
