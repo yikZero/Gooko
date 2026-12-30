@@ -59,8 +59,13 @@ The table of what each color is for is `design-system.md` §3. Text a person rea
 | 20 | from the sides of the screen (`PageMetrics.margin`): lists, messages, the composer |
 | 24 | between groups; around a control without an edge (HIG, Accessibility) |
 
-12 and 24 come from HIG; the others are our choice, shared with the desktop's steps. The rhythm of prose follows its font
-size instead (`ChatMetrics`).
+12 and 24 come from HIG; the others are our choice, shared with the desktop's steps.
+
+**In a chat.** Between a turn and the message that opens the next 32, from a message to its reply 24: the two belong
+together. A bubble has 10 above and below its words and 16 beside them, so one line of it is as high as two of its
+corners; code and the cells of a table have 12 at their sides, quick replies 16 above them.
+What stands inside prose follows its font size instead (`ChatMetrics`): 0.5 × between paragraphs, 0.4 × between the items
+of a list, 1.4 × from a list's edge to its words, and more in a list whose numbers have two digits.
 
 ## 5. Corners
 
@@ -82,7 +87,7 @@ An icon alone in a button is 20.
 
 ## 8. Not there yet
 
-- Chat: messages are 16, the steps of a turn 13, code 14, headings 20, 17 and 16.
+- Chat: the steps of a turn are 13.
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
 - Chat: steps of a turn are 24 pt high to the finger; copying code and quick replies 30, a file's chip 28.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.

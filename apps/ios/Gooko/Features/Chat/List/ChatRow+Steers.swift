@@ -43,7 +43,7 @@ extension ChatRow {
         var previous = last
         for item in steers.map(\.item) {
             // The draft is the turn's as well: the first stands as far from it as from an answer.
-            let gap = rows.isEmpty && !draft.isEmpty ? 28 : previous.map { gapAbove(item, previous: $0) } ?? 0
+            let gap = rows.isEmpty && !draft.isEmpty ? turnGap : previous.map { gapAbove(item, previous: $0) } ?? 0
             if case .trigger(let id, let trigger) = item {
                 rows.append(ChatRow(id: id, kind: .trigger(trigger), gapAbove: gap))
             } else if let row = userRow(item, gapAbove: gap) {
