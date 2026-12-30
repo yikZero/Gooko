@@ -130,7 +130,6 @@ export interface MessageParams {
   "chat.organizeMemoryFailed": { readonly error: string | number };
   "chat.connectFirst": { readonly name: string | number };
   "chat.fromAssistant": { readonly name: string | number };
-  "chat.forwardedFrom": { readonly name: string | number };
   "chat.openAssistant": { readonly name: string | number };
   "chat.jobExitCode": { readonly code: string | number };
   "chat.pendingJobsActive": { readonly count: number };

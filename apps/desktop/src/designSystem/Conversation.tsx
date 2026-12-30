@@ -1,5 +1,5 @@
 // The room between the parts of a conversation, on the real one: quiet lines over a reply, a reply with every kind of
-// block, two messages in a row, one not sent yet, and the latest reply with its quick replies and buttons.
+// block, two messages in a row, one an assistant sent, one not sent yet, and the latest reply with its quick replies and buttons.
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import "streamdown/styles.css";
@@ -18,6 +18,9 @@ interface Words {
   readonly second: string;
   readonly working: string;
   readonly answer: string;
+  readonly brief: string;
+  readonly said: string;
+  readonly done: string;
   readonly thanks: string;
   readonly question: string;
   readonly replies: readonly [string, string];
@@ -39,6 +42,10 @@ const CHINESE: Words = {
     "| 情况 | 之前 | 之后 |\n| --- | --- | --- |\n| 向上加载 | 会跳 | 不动 |\n| 回合结束 | 会跳 | 不动 |",
     "改动只有这一处。",
   ].join("\n\n"),
+  brief:
+    "接着做滚动的修复，变化：\n1. 改用 `scripts/scroll-lab.mjs`，不要再用临时目录里那份。它只看你自己开的窗口，有两个时加 `--window <id>`。\n2. 开发服务带 `--port`，用自己的端口，不用 5173。",
+  said: "滚动实验的脚本更新了，`--window` 可以指定看哪个窗口。之前两个任务的窗口串了，修的时候注意一下，端口也别用默认的。",
+  done: "已同步到 `7c5fbcbc65`，两个窗口分开了。",
   thanks: "好",
   question: "要现在提交，还是先跑一遍完整的测试？",
   replies: ["先跑测试", "直接提交"],
@@ -58,6 +65,10 @@ const ENGLISH: Words = {
     "| Case | Before | After |\n| --- | --- | --- |\n| Older page | jumps | holds |\n| Turn ends | jumps | holds |",
     "That is the only change.",
   ].join("\n\n"),
+  brief:
+    "Go on with the scrolling fix. What changed:\n1. Use `scripts/scroll-lab.mjs`, no longer the copy in the temporary folder. It looks only at windows you opened; with two of them add `--window <id>`.\n2. Start the dev server with `--port` and a port of your own, not 5173.",
+  said: "The scroll lab script is updated, `--window` says which window it looks at. Two tasks mixed theirs up before, so mind that, and don't use the default port.",
+  done: "Synced to `7c5fbcbc65`; the two windows are apart now.",
   thanks: "Good.",
   question: "Commit it now, or run all the tests first?",
   replies: ["Run the tests", "Commit it"],
@@ -85,6 +96,8 @@ function sample(words: Words): ConversationView {
     },
     { ...base(), kind: "tool_result", callId: "sample", toolName: "bash", isError: false, output: "ok" },
     { ...base(), kind: "assistant", parts: [{ type: "text", text: words.answer }] },
+    { ...base(), kind: "user", text: words.brief, peer: { id: "sample", conversationId: "sample", name: "Biscuit" }, said: [words.said] },
+    { ...base(), kind: "assistant", parts: [{ type: "text", text: words.done }] },
     { ...base(), kind: "user", text: words.thanks },
     { ...base(), kind: "assistant", parts: [{ type: "text", text: words.question }] },
   ];

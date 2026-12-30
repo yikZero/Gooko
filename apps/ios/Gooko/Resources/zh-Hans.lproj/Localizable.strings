@@ -422,7 +422,7 @@
 "queue.followUpPending" = "本轮结束后发送";
 "queue.edit" = "编辑";
 "queue.fromSender" = "来自 %@";
-"chat.forwardedFrom" = "转自 %@ 的对话";
+"chat.ownWords" = "你的原话";
 "queue.editing" = "编辑中";
 "queue.emptyMessage" = "（空消息）";
 "queue.steerNowA11y" = "立即发送";

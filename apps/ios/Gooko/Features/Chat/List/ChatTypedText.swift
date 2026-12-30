@@ -95,11 +95,12 @@ enum ChatTypedText {
 }
 
 extension ChatPalette {
-    /// On a message bubble, which has a color of its own: links and code in the ink its text is written in.
-    func onBubble(ink: CGColor) -> ChatPalette {
+    /// On a message bubble, which has a color of its own: links and code in the ink its text is written in. Code stands on
+    /// more of it in the person's bubble, which is dark; in an assistant's on as little as in a reply.
+    func onBubble(ink: CGColor, own: Bool) -> ChatPalette {
         var palette = self
         palette.link = ink
-        palette.pillFill = ink.copy(alpha: ink.alpha * 0.14) ?? ink
+        palette.pillFill = ink.copy(alpha: ink.alpha * (own ? 0.14 : isDark ? 0.09 : 0.06)) ?? ink
         palette.pillStroke = CGColor(gray: 0, alpha: 0)
         return palette
     }

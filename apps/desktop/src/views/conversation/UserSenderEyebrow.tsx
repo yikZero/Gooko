@@ -1,5 +1,4 @@
-// Right-aligned eyebrow above user-side messages that came through another assistant (e.g. Gooko, Starlight): one it
-// wrote, or the person's own words it sent along, which are not the assistant's and so go without its picture.
+// Right-aligned eyebrow above a user-side message another assistant wrote (e.g. Gooko, Starlight).
 
 import * as stylex from "@stylexjs/stylex";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -39,19 +38,10 @@ const styles = stylex.create({
   },
 });
 
-export function UserSenderEyebrow({
-  sender,
-  forwarded,
-  onSelectConversation,
-}: {
-  sender: QueuedSender;
-  /** The message under it is the person's, from their conversation with `sender`. */
-  forwarded?: boolean;
-  onSelectConversation?: (conversationId: string) => void;
-}) {
+export function UserSenderEyebrow({ sender, onSelectConversation }: { sender: QueuedSender; onSelectConversation?: (conversationId: string) => void }) {
   const t = useT();
-  const avatar = !forwarded && <SenderAvatar sender={sender} size={16} />;
-  const label = <span>{t(forwarded ? "chat.forwardedFrom" : "chat.fromAssistant", { name: sender.name })}</span>;
+  const avatar = <SenderAvatar sender={sender} size={16} />;
+  const label = <span>{t("chat.fromAssistant", { name: sender.name })}</span>;
 
   if (onSelectConversation && sender.conversationId) {
     return (

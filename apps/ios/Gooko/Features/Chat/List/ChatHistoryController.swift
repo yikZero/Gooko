@@ -386,7 +386,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             imageVersion: rowImageVersions[row.id].map { row.showsImages ? $0 : 0 } ?? 0,
             ownerTodo: row.ownerTodo, quickReplies: row.quickReplies, decisionAnswers: row.decisionAnswers,
             isLatestTurn: row.isLatestTurn, settled: row.settled, endsInSteps: row.endsInSteps,
-            answered: row.answered, pendingNote: row.pendingNote, handedOn: row.handedOn,
+            answered: row.answered, pendingNote: row.pendingNote, said: row.said,
             indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
             lead: ProcessLive.leadThought(row.stored, expanded: expanded),
             names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
@@ -858,7 +858,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func jumpToRow(id: String) {
         stopGlide()
         goesToLatest = false
-        if !computing, !showingPartial, let resolved = resolvedRowId(for: id) {
+        // A search finds the words folded over an assistant's message too.
+        let opens =
+            expanded.insert(ChatRow.saidKey(id)).inserted && rows.contains { $0.id == id && !$0.said.isEmpty }
+        if !opens, !computing, !showingPartial, let resolved = resolvedRowId(for: id) {
             scrollToRowAndPulse(id: resolved)
         } else {
             reader.jump(to: id)

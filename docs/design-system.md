@@ -395,8 +395,9 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 
 **Whose words they are.** A dark bubble is the person's, a grey one an assistant's. What stands right-aligned over a
 bubble says where it comes from: `From {name}` with the assistant's picture for what it wrote, the quoted passage for a
-reply, `From your chat with {name}` without a picture for the person's own words an assistant sent along with its brief.
-Those come first, as they were sent, with their files; the brief follows as a message of its own.
+reply. What an assistant hands on is one message: its brief shows, since that is what the agent works from, and the
+person's own words that led to it are folded into the same line (`From {name} · Your words ›`). They open under it as a
+dark bubble, whole. Their files stand over the brief, open or not.
 
 **Each thing once.** The result’s line says which task, its pictures show the outcome, the reply says what to
 make of it. How the work went (`Worked for 52s ›`) stands over every reply and opens there: one place for it, and

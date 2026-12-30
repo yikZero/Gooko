@@ -94,7 +94,6 @@ enum AppIcon: String, CaseIterable, Sendable {
     case shareOs
     case shieldCheckFill
     case sleep
-    case sparkles
     case squareBehindSquare1
     case squareCheckFill
     case stopFill
