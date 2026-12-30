@@ -31,13 +31,18 @@ export function TurnStatus({ retry, waitingForAnswer = false }: { retry?: RetryS
   );
 }
 
-export function CompactionStatus({ gap, overflow }: { gap: number; overflow: boolean }) {
+/**
+ * The line that says so once it is done (`CompactionItem`), in its place from the start. `marked`: nothing else on screen
+ * shows that something goes on; under a turn at work its head does, and a second mark reads as a second thing going on.
+ */
+export function CompactionStatus({ gap, overflow, marked }: { gap: number; overflow: boolean; marked: boolean }) {
   const t = useT();
+  const label = overflow ? t("chat.organizingMemoryOverflow") : t("chat.organizingMemory");
   return (
     <>
       <Gap px={gap} />
       <div {...stylex.props(styles.msgAssistant)}>
-        <TurnProcess steps={EMPTY_PROCESS_STEPS} active activeLabel={overflow ? t("chat.organizingMemoryOverflow") : t("chat.organizingMemory")} />
+        {marked ? <TurnProcess steps={EMPTY_PROCESS_STEPS} active activeLabel={label} /> : <NotesLine label={label}>{null}</NotesLine>}
       </div>
     </>
   );

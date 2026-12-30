@@ -382,6 +382,23 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
   };
 }
 
+/**
+ * Whether a running turn shows that it works: the head of the steps at its end does, words at its end do not. A question
+ * the turn goes on without is a card, not a step; one that was answered has the working line under it.
+ */
+export function endsInSteps(
+  entries: readonly ProjectedAssistantEntry[],
+  results: ReadonlyMap<string, ProjectedToolResultEntry>,
+  draftParts: LiveDraft["parts"],
+): boolean {
+  const shows = (part: ProjectedAssistantEntry["parts"][number] | LiveDraft["parts"][number]) => {
+    if (part.type !== "tool_call") return part.text.trim() !== "";
+    const result = results.get(part.callId);
+    return !(part.name === "ask_user" && "questions" in part && part.questions?.length) || Boolean(result?.isError || result?.answers?.length);
+  };
+  return [...entries.flatMap((entry) => entry.parts), ...draftParts].findLast(shows)?.type !== "text";
+}
+
 export interface TurnDraftInput {
   readonly streaming: boolean;
   /** What is streaming now (`LiveDraft.parts`). */

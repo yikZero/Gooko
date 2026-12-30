@@ -369,7 +369,7 @@
   "chat.organizingMemoryOverflow": "Conversation is long. Organizing memory…",
   "chat.retrying": "Retrying ({attempt}/{maxAttempts}) in {delay}s",
   "chat.extensionFailed": "Extension failed",
-  "chat.memoryOrganized": "Earlier conversation organized",
+  "chat.memoryOrganized": "Conversation memory organized",
   "chat.organizeMemoryFailed": "Failed to organize conversation memory: {error}",
   "chat.empty": "No messages yet",
   "chat.paused": "Turn on the background service to see this conversation",

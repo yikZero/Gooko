@@ -28,7 +28,8 @@ struct ChatRow: Sendable, Equatable {
         case compaction(summary: String, time: String? = nil)
         case routineResult(title: String, body: String)
         /// Generating, before the first token (or organizing conversation memory).
-        case thinking(label: String = L10n.t("chat.row.thinking"), detail: String? = nil)
+        /// `marked`: with the working mark; without one where a turn at work above it has its own.
+        case thinking(label: String = L10n.t("chat.row.thinking"), detail: String? = nil, marked: Bool = true)
     }
 
     let id: String
@@ -65,7 +66,7 @@ struct ChatRow: Sendable, Equatable {
             return summary.isEmpty ? nil : summary
         case .routineResult(_, let body):
             return body
-        case .thinking(_, let detail):
+        case .thinking(_, let detail, _):
             return detail
         }
     }
@@ -250,8 +251,15 @@ struct ChatRow: Sendable, Equatable {
         } else if isCompacting && retry == nil {
             let label =
                 compactionReason == "overflow" ? L10n.t("chat.row.compactingOverflow") : L10n.t("chat.row.compacting")
+            let turnShowsWork = rows.last?.isLiveWorking == true
             if !rows.isEmpty { rows[rows.count - 1].indicatorBelow = true }
-            rows.append(ChatRow(id: "live-compacting", kind: .thinking(label: label), gapAbove: draftGap))
+            // In the place of the line that says so once it is done, from the start.
+            let line = DisplayItem.compaction(id: "live-compacting", summary: "", time: nil)
+            rows.append(
+                ChatRow(
+                    id: "live-compacting", kind: .thinking(label: label, marked: !turnShowsWork),
+                    gapAbove: previousRendered.map { gapAbove(line, previous: $0) } ?? 0))
+            previousRendered = line
         } else if isGenerating && retry == nil && !givesWay {
             let trailingAlreadyStreaming: Bool = {
                 guard case .assistant(let segments, _, _, _, true, _, _, _) = rows.last?.kind,
@@ -558,7 +566,9 @@ enum ChatRowLayoutEngine {
             builder.compaction(rowId: row.id, summary: summary)
         case .routineResult(let title, let body):
             builder.routineResult(title: title, body: body)
-        case .thinking(let label, let detail):
+        case .thinking(let label, _, false):
+            builder.quietLine(key: "notice:\(row.id)", label: label, body: "", copyTitle: label)
+        case .thinking(let label, let detail, _):
             let resolvedLabel: String = {
                 if row.id == "live-thinking", let sec = context.elapsedSec, sec >= 1 {
                     return L10n.t("process.workingFor", MessageParser.formatTurnDuration(sec * 1000))

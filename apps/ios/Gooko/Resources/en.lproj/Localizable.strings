@@ -459,7 +459,7 @@
 "chat.row.truncated" = "Truncated";
 "chat.row.truncatedResume" = "Reached the output limit. Send a message to continue.";
 "chat.row.needsYou" = "Needs your input: %@";
-"chat.row.compacted" = "Earlier conversation organized";
+"chat.row.compacted" = "Conversation memory organized";
 "chat.row.backgroundCommand" = "Background job";
 "chat.row.prFollow" = "Work on a PR";
 "chat.trigger.job" = "Background job “%@”";

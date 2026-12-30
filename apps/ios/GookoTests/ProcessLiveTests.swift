@@ -105,6 +105,40 @@ struct ProcessLiveTests {
         #expect(heights[0] == heights[1])
     }
 
+    @Test("Memory organized mid-turn: one working mark, and the line stands where the one of what was done will")
+    func organizingHasOneMark() {
+        let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
+        func marks(_ rows: [ChatRow]) -> Int {
+            rows.flatMap { ChatRowLayoutEngine.layout($0, context: context).nodes }
+                .count { if case .spinner = $0 { true } else { false } }
+        }
+        let steps = TurnSegment.process(id: "p", steps: [tool("a", running: false)])
+        let words = TurnSegment.text(id: "w", markdown: "Done with that.")
+        let asked = DisplayItem.user(id: "u", text: "Go on", files: [], answers: [], sender: nil)
+        func turn(_ segments: [TurnSegment]) -> DisplayItem {
+            .assistant(id: "t", segments: segments, toolImages: [], stop: nil, files: [:], durationMs: nil)
+        }
+        for items in [[asked, turn([steps])], [asked, turn([steps, words])], [asked]] {
+            let organizing = ChatRow.rows(items: items, draft: [], isGenerating: true, isCompacting: true)
+            #expect(organizing.last?.id == "live-compacting")
+            #expect(marks(organizing) == 1)
+            // A message waiting below keeps its distance too.
+            let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [])
+            let gaps = [(items, true), (items + [.compaction(id: "c", summary: "Before.")], false)].map {
+                ChatRow.rows(items: $0.0, draft: [], isGenerating: true, isCompacting: $0.1, steers: [steer])
+                    .first { $0.id == "sending-k1" }?.gapAbove
+            }
+            #expect(gaps[0] != nil && gaps[0] == gaps[1])
+            let done = ChatRow.rows(
+                items: items + [.compaction(id: "c", summary: "Before.")], draft: [], isGenerating: false)
+            #expect(organizing.last?.gapAbove == done.last?.gapAbove)
+            let heights = [organizing, done].map { rows in
+                rows.last.map { ChatRowLayoutEngine.layout($0, context: context).height }
+            }
+            #expect(heights[0] == heights[1])
+        }
+    }
+
     @Test("A turn that stopped says the call that was broken off, else the last")
     func stoppedTurnSaysWhere() {
         func stopped(_ steps: [ProcessStep]) -> [String] {
