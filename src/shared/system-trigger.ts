@@ -4,7 +4,7 @@
 // (apps/desktop/src/views/conversation/triggerWords.ts, apps/ios/Gooko/Store/TriggerLine.swift), the same words in both
 // (test/fixtures/trigger-words.json).
 
-import type { InputDetails, InputIntent, QueuedSender } from "../protocol.ts";
+import type { InputDetails, InputIntent, QueuedSender, RunResultCard } from "../protocol.ts";
 import { cutLine } from "./message-format.ts";
 import { isSystemSender, isTriggerIntent } from "./timeline-events.ts";
 
@@ -18,6 +18,18 @@ export type TriggerLine =
   | { readonly label: "handover"; readonly name: string; readonly project?: string }
   | { readonly label: "secret" | "secret_cancelled"; readonly name: string }
   | { readonly label: "secrets"; readonly count: number }
+  /**
+   * What the assistant handed out came back. `of`: all of it tasks, or another assistant's among it. `name`: the first
+   * one's title. `errors`, `stopped`: how many of them did not end by themselves.
+   */
+  | {
+      readonly label: "results";
+      readonly of: "tasks" | "results";
+      readonly count: number;
+      readonly name: string;
+      readonly errors?: number;
+      readonly stopped?: number;
+    }
   /** Anything else, by the name it came with. */
   | { readonly label: "named"; readonly name: string };
 
@@ -84,6 +96,27 @@ export function systemTriggerOf(input: {
   return { line, body: (details?.kind === "pr_follow" && details.summaryBody.trim()) || text };
 }
 
+type ResultsLine = Extract<TriggerLine, { readonly label: "results" }>;
+
+const resultsOf = (line: Omit<ResultsLine, "label" | "errors" | "stopped">, errors: number, stopped: number): ResultsLine => ({
+  label: "results",
+  ...line,
+  ...(errors > 0 ? { errors } : {}),
+  ...(stopped > 0 ? { stopped } : {}),
+});
+
+/** What the runs that came back say together, or nothing when there are none. */
+export function resultsLine(cards: readonly Pick<RunResultCard, "kind" | "title" | "state">[]): TriggerLine | undefined {
+  const [first] = cards;
+  if (!first) return undefined;
+  const ended = (state: RunResultCard["state"]) => cards.filter((card) => card.state === state).length;
+  return resultsOf(
+    { of: cards.every((card) => card.kind === "session") ? "tasks" : "results", count: cards.length, name: cutLine(first.title, TITLE_CHARS) },
+    ended("error"),
+    ended("stopped"),
+  );
+}
+
 /** A waiting message as the trigger it will be, or nothing when it is a person's or another assistant's. */
 export function waitingTrigger(item: {
   readonly intent?: InputIntent;
@@ -95,8 +128,9 @@ export function waitingTrigger(item: {
   return systemTriggerOf({ ...item, name: item.sender?.name });
 }
 
-/** Whether a command it tells of did not end well: the apps mark the line. */
-export const lineFailed = (line: TriggerLine): boolean => "failed" in line && line.failed === true;
+/** Whether a command or a run it tells of did not end well: the apps mark the line. */
+export const lineFailed = (line: TriggerLine): boolean =>
+  line.label === "results" ? Boolean(line.errors || line.stopped) : "failed" in line && line.failed === true;
 
 /** What of a wake-up can be searched for: the names on its line, what opens under it, and what its commands ended with. */
 export function triggerSearchText(entry: SystemTrigger & { readonly name: string; readonly details?: InputDetails }): string {
@@ -117,12 +151,20 @@ export function triggerSearchText(entry: SystemTrigger & { readonly name: string
 /** A turn's head is one line on screen: past this many parts the rest would never be read. */
 const MAX_LINES = 8;
 
-/** What a turn's wake-ups say together, with one more: commands that end one after another are counted as one line. */
+/** What a turn's wake-ups say together, with one more: commands that end one after another are counted as one line, and so are runs that come back. */
 export function joinTriggerLines(lines: readonly TriggerLine[], next: TriggerLine): readonly TriggerLine[] {
   const last = lines.at(-1);
   const countOf = (line: TriggerLine | undefined) => (line?.label === "jobs" ? line.count : line?.label === "job" ? 1 : 0);
   if (last && countOf(last) > 0 && countOf(next) > 0) {
     return [...lines.slice(0, -1), { label: "jobs", count: countOf(last) + countOf(next), ...failed(lineFailed(last) || lineFailed(next)) }];
+  }
+  if (last?.label === "results" && next.label === "results") {
+    const joined = resultsOf(
+      { of: last.of === next.of ? last.of : "results", count: last.count + next.count, name: last.name },
+      (last.errors ?? 0) + (next.errors ?? 0),
+      (last.stopped ?? 0) + (next.stopped ?? 0),
+    );
+    return [...lines.slice(0, -1), joined];
   }
   return lines.length < MAX_LINES ? [...lines, next] : lines;
 }

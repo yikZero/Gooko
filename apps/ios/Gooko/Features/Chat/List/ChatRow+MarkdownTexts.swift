@@ -11,8 +11,8 @@ extension ChatRow {
                 case .process(_, let steps):
                     steps.compactMap { if case .narration(_, let text) = $0 { text } else { nil } }
                 }
-            } + triggers.map(\.body)
-        case .runResultCards(let cards, let rest, _): cards.map(\.reply) + (rest.map { [$0.body] } ?? [])
+            } + triggers.flatMap { $0.cards.isEmpty ? [$0.body] : $0.cards.map(\.reply) }
+        case .runResultCards(let cards, _, let rest, _): cards.map(\.reply) + (rest.map { [$0.body] } ?? [])
         case .trigger(let trigger): [trigger.body]
         case .routineResult(_, let body), .notice(_, _, let body, _, _, _), .compaction(let body, _): [body]
         case .user, .thinking: []

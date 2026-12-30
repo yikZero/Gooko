@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractSearchIndexFields } from "../apps/desktop/electron/history-search.ts";
-import type { InputDetails, JobOutcomeDetail } from "../src/protocol.ts";
-import { joinTriggerLines, systemTriggerOf, type TriggerLine, waitingTrigger } from "../src/shared/system-trigger.ts";
+import type { InputDetails, JobOutcomeDetail, ProjectedEntry, RunResultCard } from "../src/protocol.ts";
+import { joinTriggerLines, lineFailed, resultsLine, systemTriggerOf, type TriggerLine, waitingTrigger } from "../src/shared/system-trigger.ts";
+import { lastTurnStart, tallyEntries } from "../src/shared/turn-tally.ts";
 
 const job = (over: Partial<JobOutcomeDetail> = {}): JobOutcomeDetail => ({
   id: "job_1",
@@ -90,6 +91,47 @@ test("commands that end one after another are counted as one line, the rest are 
   ]);
   // A long night of follow-ups does not grow the entry without end.
   assert.equal(join(...Array.from({ length: 50 }, (_, i): TriggerLine => ({ label: "pr", number: i }))).length, 8);
+});
+
+const run = (title: string, state: RunResultCard["state"] = "done", kind: RunResultCard["kind"] = "session") => ({ title, state, kind });
+
+test("results that came back are counted on one line, with how many did not end well", () => {
+  assert.equal(resultsLine([]), undefined);
+  assert.deepEqual(resultsLine([run("Fix login")]), { label: "results", of: "tasks", count: 1, name: "Fix login" });
+  const mixed = resultsLine([run("Fix login", "error"), run("Nova", "stopped", "assistant"), run("Docs")])!;
+  assert.deepEqual(mixed, { label: "results", of: "results", count: 3, name: "Fix login", errors: 1, stopped: 1 });
+  assert.equal(lineFailed(mixed), true);
+  assert.equal(lineFailed(resultsLine([run("Docs")])!), false);
+});
+
+test("results a turn takes in are said with its other wake-ups, and the turn counts from the first of them", () => {
+  const notice = (id: string, at: number, card: ReturnType<typeof run>, absorb = true): ProjectedEntry => ({
+    seq: at,
+    id,
+    timestamp: at * 1000,
+    kind: "notice",
+    notice: { kind: "notes", count: 1, preview: "", body: "", line: resultsLine([card]), ...(absorb ? { absorb: true } : {}) },
+  });
+  const command: ProjectedEntry = {
+    seq: 2,
+    id: "j",
+    timestamp: 2000,
+    kind: "trigger",
+    intent: "job",
+    name: "Jobs",
+    absorb: true,
+    line: { label: "job" },
+    body: "",
+  };
+  const reply: ProjectedEntry = { seq: 9, id: "a", timestamp: 9000, kind: "assistant", parts: [{ type: "text", text: "Both are in." }] };
+  const linesOf = (entry?: ProjectedEntry) => (entry?.kind === "notice" && entry.notice.kind === "notes" ? entry.notice.lines : undefined);
+
+  const { entries } = tallyEntries([command, notice("n1", 3, run("Fix login")), notice("n2", 4, run("Docs", "error")), reply]);
+  assert.deepEqual(linesOf(entries[2]), [{ label: "job" }, { label: "results", of: "tasks", count: 2, name: "Fix login", errors: 1 }]);
+  assert.equal(entries[3]?.kind === "assistant" && entries[3].turnMs, 7000);
+  // A page may begin at any of them, so none is sure to be where the turn begins.
+  assert.equal(lastTurnStart([notice("n1", 3, run("Fix login")), reply]), undefined);
+  assert.equal(lastTurnStart([notice("n1", 3, run("Fix login"), false), reply]), 0);
 });
 
 test("the desktop's offline search finds a wake-up by its command, what that printed, and a task's title", () => {

@@ -1,18 +1,31 @@
-// Pure linking of system wake-up triggers into their immediately following assistant turn,
-// so system triggers fold into the turn's collapsed `TurnProcess` header instead of taking a chat bubble.
+// Pure linking of system wake-up triggers, results handed back among them, into their immediately following assistant turn,
+// so they fold into the turn's collapsed `TurnProcess` header instead of taking a chat bubble.
 // Kept DOM-free for fast Node unit tests.
 
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";
+import type { TriggerView } from "./triggerWords.ts";
 
 export type ProjectedTriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 
+/** A wake-up a turn takes in, by the id of its entry. */
 export interface TriggerTimelineItem {
-  readonly kind: "trigger";
   readonly id: string;
-  readonly entry: ProjectedTriggerEntry;
+  readonly entry: TriggerView;
 }
 
-export type TriggerLinkableItem = TriggerTimelineItem | { readonly kind: "notice" | "compaction" | "user" | "assistant"; readonly id: string };
+export type TriggerLinkableItem =
+  | { readonly kind: "trigger"; readonly id: string; readonly entry: ProjectedTriggerEntry }
+  | { readonly kind: "notice"; readonly id: string; readonly entry: Extract<ProjectedEntry, { readonly kind: "notice" }> }
+  | { readonly kind: "compaction" | "user" | "assistant"; readonly id: string };
+
+/** What the turn after it takes into its head, if the server says that it does. */
+export function wakeUpOf(item: { readonly kind: string; readonly entry?: ProjectedEntry }): TriggerView | undefined {
+  const { entry } = item;
+  if (entry?.kind === "trigger") return entry.absorb ? entry : undefined;
+  if (entry?.kind !== "notice" || entry.notice.kind !== "notes") return undefined;
+  const { absorb, line, lines, cards } = entry.notice;
+  return absorb && line ? { line, ...(lines ? { lines } : {}), body: "", cards } : undefined;
+}
 
 export interface SystemTriggerLinks {
   /** Triggers absorbed into a following assistant turn, in chronological order. */
@@ -39,18 +52,16 @@ export function linkSystemTriggers(items: readonly TriggerLinkableItem[], hasSta
 
   let i = 0;
   while (i < items.length) {
-    const item = items[i]!;
-    if (item.kind !== "trigger" || !item.entry.absorb) {
+    const run: TriggerTimelineItem[] = [];
+    let j = i;
+    for (; j < items.length; j += 1) {
+      const entry = wakeUpOf(items[j]!);
+      if (!entry) break;
+      run.push({ id: items[j]!.id, entry });
+    }
+    if (run.length === 0) {
       i += 1;
       continue;
-    }
-    const run: TriggerTimelineItem[] = [item];
-    let j = i + 1;
-    while (j < items.length) {
-      const candidate = items[j]!;
-      if (candidate.kind !== "trigger" || !candidate.entry.absorb) break;
-      run.push(candidate);
-      j += 1;
     }
     const next = items[j];
     if (next?.kind === "assistant") {

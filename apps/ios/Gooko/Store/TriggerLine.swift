@@ -12,11 +12,14 @@ public enum TriggerLine: Sendable, Equatable, Codable {
     case handover(name: String, project: String?)
     case secret(name: String, cancelled: Bool)
     case secrets(count: Int)
+    /// What the assistant handed out came back: all of it tasks (`ofTasks`), or another assistant's among it.
+    /// `name`: the first one's title.
+    case results(ofTasks: Bool, count: Int, name: String, errors: Int, stopped: Int)
     /// Anything else, by the name it came with; also a label this build does not know.
     case named(String)
 
     private enum CodingKeys: String, CodingKey {
-        case label, name, code, failed, count, number, project
+        case label, name, code, failed, count, number, project, of, errors, stopped
     }
 
     public init(from decoder: Decoder) throws {
@@ -33,6 +36,12 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         case "secret": self = .secret(name: name ?? "", cancelled: false)
         case "secret_cancelled": self = .secret(name: name ?? "", cancelled: true)
         case "secrets": self = .secrets(count: try c.decode(Int.self, forKey: .count))
+        case "results":
+            self = .results(
+                ofTasks: try c.decode(String.self, forKey: .of) == "tasks",
+                count: try c.decode(Int.self, forKey: .count),
+                name: name ?? "", errors: try c.decodeIfPresent(Int.self, forKey: .errors) ?? 0,
+                stopped: try c.decodeIfPresent(Int.self, forKey: .stopped) ?? 0)
         default: self = .named(name ?? "System")
         }
     }
@@ -65,16 +74,24 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         case .secrets(let count):
             try c.encode("secrets", forKey: .label)
             try c.encode(count, forKey: .count)
+        case .results(let ofTasks, let count, let name, let errors, let stopped):
+            try c.encode("results", forKey: .label)
+            try c.encode(ofTasks ? "tasks" : "results", forKey: .of)
+            try c.encode(count, forKey: .count)
+            try c.encode(name, forKey: .name)
+            if errors > 0 { try c.encode(errors, forKey: .errors) }
+            if stopped > 0 { try c.encode(stopped, forKey: .stopped) }
         case .named(let name):
             try c.encode("named", forKey: .label)
             try c.encode(name, forKey: .name)
         }
     }
 
-    /// A command that did not end well: marked with a dot.
+    /// A command or a run that did not end well: marked with a dot.
     public var failed: Bool {
         switch self {
         case .job(_, _, let failed), .jobs(_, let failed): failed
+        case .results(_, _, _, let errors, let stopped): errors + stopped > 0
         default: false
         }
     }
@@ -85,18 +102,28 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         case .job(let name, _, _): name.map { [$0] } ?? []
         case .pr(let number): number.map { ["#\($0)"] } ?? []
         case .handover(let name, let project): [name] + (project.map { [$0] } ?? [])
-        case .secret(let name, _), .named(let name): [name]
+        case .secret(let name, _), .named(let name), .results(_, _, let name, _, _): [name]
         case .jobs, .prs, .secrets: []
         }
     }
 
-    /// The line without how a command went: over a reply, which says it.
+    /// The line over a reply, which says how a command went and which task it is about.
     public var named: String {
         switch self {
         case .job(let name?, _, _): L10n.t("chat.trigger.job", name)
         case .jobs(let count, _): L10n.t("chat.trigger.jobs", count)
+        case .results(true, 1, _, let errors, let stopped):
+            L10n.t(
+                errors > 0 ? "chat.trigger.taskFailed" : stopped > 0 ? "chat.trigger.taskStopped" : "chat.trigger.task")
+        case .results(let ofTasks, let count, _, let errors, let stopped) where count > 1:
+            Self.unfinished(
+                errors + stopped, of: L10n.t(ofTasks ? "chat.trigger.tasks" : "chat.trigger.results", count))
         default: words
         }
+    }
+
+    private static func unfinished(_ count: Int, of said: String) -> String {
+        count > 0 ? L10n.t("chat.trigger.resultsUnfinished", said, count) : said
     }
 
     public var words: String {
@@ -119,6 +146,20 @@ public enum TriggerLine: Sendable, Equatable, Codable {
             return L10n.t(cancelled ? "chat.trigger.secretCancelled" : "chat.trigger.secretAuthorized", name)
         case .secrets(let count):
             return L10n.t("chat.trigger.secretsUpdated", count)
+        case .results(let ofTasks, 1, let name, let errors, let stopped):
+            let key =
+                if ofTasks {
+                    errors > 0
+                        ? "chat.trigger.taskNamedFailed"
+                        : stopped > 0 ? "chat.trigger.taskNamedStopped" : "chat.trigger.taskNamed"
+                } else {
+                    errors > 0
+                        ? "chat.trigger.assistantFailed"
+                        : stopped > 0 ? "chat.trigger.assistantStopped" : "chat.trigger.assistant"
+                }
+            return L10n.t(key, name)
+        case .results(_, let count, let name, let errors, let stopped):
+            return Self.unfinished(errors + stopped, of: L10n.t("chat.trigger.resultsNamed", count, name))
         case .named(let name):
             return name
         }

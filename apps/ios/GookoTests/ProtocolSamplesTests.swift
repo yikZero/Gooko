@@ -184,7 +184,7 @@ struct ProtocolSamplesTests {
             Issue.record("not a running snapshot")
             return
         }
-        #expect(running.entries.count == 16)
+        #expect(running.entries.count == 17)
         if case .hidden(let seq, let id, _) = running.entries[0] {
             #expect(seq == 1)
             #expect(id == "h1")
@@ -277,6 +277,8 @@ struct ProtocolSamplesTests {
             #expect(notes.cards?.first?.expanded == true)
             #expect(notes.cards?.last?.preview == "Stopped at the second page, see the shot")
             #expect(notes.rest?.finding?.title == "Nightly")
+            #expect(notes.line == .results(ofTasks: true, count: 1, name: "Tidy docs", errors: 1, stopped: 0))
+            #expect(notes.absorb == nil)
         } else {
             Issue.record("expected .notes notice")
         }
@@ -296,6 +298,12 @@ struct ProtocolSamplesTests {
             #expect(preview == "Organized 3 notes")
         } else {
             Issue.record("expected .dream notice")
+        }
+        if case .notice(let n) = running.entries[16], case .notes(let notes) = n.notice {
+            #expect(notes.absorb == true)
+            #expect(notes.lines?.last == .results(ofTasks: false, count: 1, name: "Nova", errors: 0, stopped: 1))
+        } else {
+            Issue.record("expected .notes notice of results")
         }
         if case .compaction(let c) = running.entries[15] {
             #expect(c.summary == "Earlier discussion summarized.")

@@ -16,6 +16,8 @@ import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts"
 import type { ProcessStep } from "../turnAssembly.ts";
 import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
 import { usePersistedOpen } from "../views/conversation/expandState.tsx";
+import { ReportPictures } from "../views/conversation/ReportPictures.tsx";
+import { RunReports } from "../views/conversation/RunResultCards.tsx";
 import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
@@ -103,6 +105,7 @@ export const TurnProcess = memo(function TurnProcess({
   const triggerLines = turnLines(triggerSteps.map((s) => s.trigger));
   const triggerFailed = unanswered && anyFailed(triggerLines);
   const triggerPrefix = triggerWords(triggerLines, t, { outcome: unanswered });
+  const results = useMemo(() => steps.flatMap((step) => (step.kind === "trigger" ? (step.trigger.cards ?? []) : [])), [steps]);
   const toolSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "tool" }> => s.kind === "tool");
   const liveThinking = steps.some((s) => s.kind === "thinking" && s.streaming);
   const runningTools = toolSteps.filter((s) => s.status === "running");
@@ -280,6 +283,8 @@ export const TurnProcess = memo(function TurnProcess({
               const step = run.items[0]!;
               if (inStatusLine(step, index)) return null;
               if (step.kind === "trigger") {
+                if (!active && client && step.trigger.cards)
+                  return <RunReports key={step.key} client={client} cards={step.trigger.cards} stateKey={step.key} />;
                 // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
                 if (!active && !hasOtherSteps && triggerSteps.length === 1) {
                   return <TriggerDetailContent key={step.key} body={step.trigger.body} details={step.trigger.details} client={client} />;
@@ -307,6 +312,10 @@ export const TurnProcess = memo(function TurnProcess({
         )}
       </Fold>
       {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{line}</div>}
+      {/* The agent is told that they are seen here. While it works, the timeline names what came back without its report. */}
+      {client && results.length > 0 && (
+        <ReportPictures client={client} cards={results} hidden={open && !active} onShowAll={() => setManualOpen(true, segmentKey)} />
+      )}
     </div>
   );
 });
@@ -612,7 +621,11 @@ const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: 
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "trigger", step.key));
   return (
     <Row text={triggerWords([step.trigger.line], t)} open={open} onToggle={() => setOpen(!open)}>
-      {open ? <TriggerDetailContent body={step.trigger.body} details={step.trigger.details} client={client} /> : null}
+      {open && client && step.trigger.cards ? (
+        <RunReports client={client} cards={step.trigger.cards} stateKey={step.key} />
+      ) : open ? (
+        <TriggerDetailContent body={step.trigger.body} details={step.trigger.details} client={client} />
+      ) : null}
     </Row>
   );
 });

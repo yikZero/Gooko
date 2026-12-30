@@ -1,23 +1,21 @@
 // How the runs an assistant was told about ended, for the person to read right where it was told:
-// - A run that ended sits as a quiet, borderless single line (matching NotesLine and TurnProcess), the pictures its
-//   report shows small under it, and expands into a left-rail quote on click.
-// - One awaiting a decision (`asking` / `questions`) stands open. Which one a card is, and a closed one's line, are the
-//   server's (src/run-card-view.ts).
+// - Runs that ended are one quiet line (`line`, worded in triggerWords.ts), the pictures their reports show small under
+//   it, and open on a report each. A turn that follows takes that line into its head (triggerLinking.ts, TurnProcess).
+// - One awaiting a decision (`asking` / `questions`) stands open. Which one a card is, and the line, are the server's
+//   (src/run-card-view.ts, src/shared/system-trigger.ts).
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Dot } from "@/components/ui/Dot";
-import { Fold, FoldChevron } from "@/components/ui/Fold";
-import { IconButton } from "@/components/ui/IconButton";
 import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
-import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
-import type { FileObject, PrBadge, RunResultCard } from "../../../../../src/protocol.ts";
+import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
+import type { RunResultCard } from "../../../../../src/protocol.ts";
+import type { TriggerLine } from "../../../../../src/shared/system-trigger.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { useMentions } from "../../components/MentionChip.tsx";
 import { PrMark } from "../../components/PrMark.tsx";
 import type { ProcessImage } from "../../components/TurnProcess.tsx";
 import { prStateKey } from "../../format.ts";
@@ -25,8 +23,10 @@ import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
+import { NotesLine } from "./NotesLine.tsx";
 import { ReportPictures } from "./ReportPictures.tsx";
 import { ToolImageStrip } from "./ToolImageStrip.tsx";
+import { triggerWords } from "./triggerWords.ts";
 
 /** One that is done says nothing of it. */
 const STATE_KEY: Record<Exclude<RunResultCard["state"], "done">, PlainMessageKey> = {
@@ -35,190 +35,81 @@ const STATE_KEY: Record<Exclude<RunResultCard["state"], "done">, PlainMessageKey
   stopped: "chat.resultStopped",
 };
 
-/** About six lines of the reply in expanded mode; the rest one click away. */
+/** About six lines of the reply; the rest one click away. */
 const CLAMP_PX = 150;
 
+/** Results no turn has taken in: the closed ones as a line, the others open. */
 export const RunResultCards = memo(function RunResultCards({
   client,
   cards,
+  line,
   itemId,
   highlighted,
-  answered,
-  onOpen,
 }: {
   client: GookoClient;
   cards: readonly RunResultCard[];
+  line?: TriggerLine;
   itemId: string;
-  /** The assistant has written about them: that says what a closed card's preview would. */
-  answered?: boolean;
   highlighted?: boolean;
-  onOpen?: (conversationId: string) => void;
 }) {
+  const closed = useMemo(() => cards.filter((card) => !card.expanded), [cards]);
+  const waiting = useMemo(() => cards.filter((card) => card.expanded), [cards]);
   return (
     <div {...stylex.props(styles.list, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={itemId}>
-      {cards.map((card, index) => (
-        <ResultCard
-          key={`${card.conversationId}-${card.at}-${index}`}
-          client={client}
-          card={card}
-          stateKey={`result:${itemId}:${index}`}
-          answered={answered}
-          onOpen={onOpen}
-        />
+      {closed.length > 0 && <ResultsLine client={client} cards={closed} line={line} itemId={`${itemId}:results`} />}
+      {waiting.map((card, index) => (
+        <div key={`${card.conversationId}-${index}`} {...stylex.props(styles.waiting)}>
+          <Report client={client} card={card} stateKey={`result:${itemId}:${index}`} />
+        </div>
       ))}
     </div>
   );
 });
 
-function ResultCard({
-  client,
-  card,
-  stateKey,
-  answered,
-  onOpen,
-}: {
-  client: GookoClient;
-  card: RunResultCard;
-  stateKey: string;
-  answered?: boolean;
-  onOpen?: (conversationId: string) => void;
-}) {
+function ResultsLine({ client, cards, line, itemId }: { client: GookoClient; cards: readonly RunResultCard[]; line?: TriggerLine; itemId: string }) {
+  const t = useT();
+  const [open, setOpen] = usePersistedOpen(`notes:${itemId}`);
+  const label = line ? triggerWords([line], t) : cards.map((card) => card.title).join(t("common.listJoin"));
+  return (
+    <div>
+      <NotesLine label={label} itemId={itemId}>
+        <RunReports client={client} cards={cards} stateKey={itemId} />
+      </NotesLine>
+      <ReportPictures client={client} cards={cards} hidden={open} onShowAll={() => setOpen(true)} />
+    </div>
+  );
+}
+
+/** What each run said last, under its task's name: what a line that says they came back opens on. */
+export const RunReports = memo(function RunReports({ client, cards, stateKey }: { client: GookoClient; cards: readonly RunResultCard[]; stateKey: string }) {
+  return (
+    <div {...stylex.props(styles.reports)}>
+      {cards.map((card, index) => (
+        <Report key={`${card.conversationId}-${index}`} client={client} card={card} stateKey={`report:${stateKey}:${index}`} />
+      ))}
+    </div>
+  );
+});
+
+function Report({ client, card, stateKey }: { client: GookoClient; card: RunResultCard; stateKey: string }) {
   const t = useT();
   const clock = useClock();
-  const known = useClient(client, () => client.conversations);
-  const live = known.find((c) => c.id === card.conversationId);
-  const [open, setOpen] = usePersistedOpen(stateKey);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const [everOpened, setEverOpened] = useState(open);
-  if (open && !everOpened) setEverOpened(true);
-  const images = useMemo<ProcessImage[]>(() => {
-    if (!card.galleryIds?.length || !card.files) return [];
-    const out: ProcessImage[] = [];
-    for (let i = 0; i < card.galleryIds.length; i++) {
-      const id = card.galleryIds[i]!;
-      const file = card.files[id];
-      if (file) out.push({ key: `${id}-${i}`, file, source: "path" });
-    }
-    return out;
-  }, [card.galleryIds, card.files]);
+  const { onOpen } = useMentions();
+  const live = useClient(client, () => client.conversations.find((c) => c.id === card.conversationId));
   const title = live?.title || card.title;
   const pr = card.kind === "session" ? live?.pr : undefined;
   // A task's conversation can be opened whether or not it is finished; a removed assistant's is not linked.
   const target = live || card.kind === "session" ? card.conversationId : undefined;
-  const files = card.files;
-
-  if (!card.expanded) {
-    const hasDetail = Boolean(card.reply.trim());
-    const showPreview = Boolean(card.preview) && !open && !answered;
-    return (
-      <div {...stylex.props(styles.compactCard)}>
-        <div {...stylex.props(styles.compactHead, rowHoverMarker)} title={clock.time(card.at)}>
-          <button
-            ref={toggle}
-            type="button"
-            data-selectable=""
-            {...stylex.props(
-              styles.compactToggle,
-              showPreview && styles.compactToggleWithPreview,
-              !hasDetail && styles.compactStatic,
-              hasDetail && turnHeadMarker,
-            )}
-            aria-expanded={hasDetail ? open : undefined}
-            disabled={!hasDetail}
-            onClick={() => hasDetail && setOpen((v) => !v)}
-          >
-            {card.state !== "done" && <Dot tone="idle" />}
-            <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
-            {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
-            {pr && (
-              <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
-                <PrMark number={pr.number} tone={pr.tone} />
-              </span>
-            )}
-            {hasDetail && <FoldChevron open={open} xstyle={styles.chevron} />}
-            {showPreview && <span {...stylex.props(styles.compactPreview)}>{card.preview}</span>}
-          </button>
-          {target && onOpen && (
-            <IconButton
-              icon={IconArrowUpRight}
-              iconSize={12}
-              size="sm"
-              label={t("chat.notesOpen")}
-              xstyle={[styles.openBtn, open && styles.openBtnVisible]}
-              onClick={() => onOpen(target)}
-            />
-          )}
-        </div>
-        <ReportPictures
-          client={client}
-          card={card}
-          hidden={open && hasDetail}
-          onShowAll={() => {
-            setOpen(true);
-            // What was clicked is out of reach from now on.
-            toggle.current?.focus({ preventScroll: true });
-          }}
-        />
-        {hasDetail && (
-          <Fold open={open}>
-            {everOpened && (
-              <div {...stylex.props(styles.compactBody)}>
-                <Markdown client={client} files={files}>
-                  {card.reply}
-                </Markdown>
-                {card.cut && <span {...stylex.props(styles.note)}>{t("chat.resultCut")}</span>}
-              </div>
-            )}
-          </Fold>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <ExpandedResultCard
-      client={client}
-      card={card}
-      title={title}
-      pr={pr}
-      target={target}
-      files={files}
-      images={images}
-      open={open}
-      setOpen={setOpen}
-      stateKey={stateKey}
-      onOpen={onOpen}
-    />
+  const [open, setOpen] = usePersistedOpen(stateKey);
+  // The screenshots its report does not show stay in its task, unless the person has to decide on them.
+  const images = useMemo<ProcessImage[]>(
+    () =>
+      (card.expanded ? (card.galleryIds ?? []) : []).flatMap((id, i) => {
+        const file = card.files?.[id];
+        return file ? [{ key: `${id}-${i}`, file, source: "path" as const }] : [];
+      }),
+    [card.expanded, card.galleryIds, card.files],
   );
-}
-
-function ExpandedResultCard({
-  client,
-  card,
-  title,
-  pr,
-  target,
-  files,
-  images,
-  open,
-  setOpen,
-  stateKey,
-  onOpen,
-}: {
-  client: GookoClient;
-  card: RunResultCard;
-  title: string;
-  pr: PrBadge | undefined;
-  target: string | undefined;
-  files: Readonly<Record<string, FileObject>> | undefined;
-  images: readonly ProcessImage[];
-  open: boolean;
-  setOpen: (next: boolean | ((v: boolean) => boolean)) => void;
-  stateKey: string;
-  onOpen?: (conversationId: string) => void;
-}) {
-  const t = useT();
-  const clock = useClock();
   const body = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   // Whether the reply runs past the clamp, open or not (it grows as its pictures load).
@@ -237,7 +128,7 @@ function ExpandedResultCard({
       <div {...stylex.props(styles.head)}>
         {target && onOpen ? (
           <Tooltip content={t("chat.notesOpen")}>
-            <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target)}>
+            <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpen(target, title)}>
               <span {...stylex.props(styles.titleText)}>{title}</span>
               <Icon icon={IconArrowUpRight} size={12} />
             </button>
@@ -262,7 +153,7 @@ function ExpandedResultCard({
       {card.reply && (
         <>
           <div ref={body} {...stylex.props(styles.body, clamped && styles.bodyClamped, clamped && overflows && styles.bodyFaded)}>
-            <Markdown client={client} files={files}>
+            <Markdown client={client} files={card.files}>
               {card.reply}
             </Markdown>
           </div>
@@ -294,103 +185,6 @@ const styles = stylex.create({
     width: "100%",
     minWidth: 0,
   },
-  compactCard: {
-    display: "flex",
-    flexDirection: "column",
-    width: "100%",
-    minWidth: 0,
-  },
-  compactHead: {
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-    minWidth: 0,
-    minHeight: 26,
-  },
-  // As wide as its words, so that what opens the task stands beside them; the preview takes the rest of the line.
-  compactToggle: {
-    minWidth: 0,
-    overflow: "hidden",
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    paddingBlock: 2,
-    paddingLeft: 0,
-    paddingRight: 4,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    borderRadius: radii.xs,
-    textAlign: "left",
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    color: colors.muted,
-    transitionProperty: "color",
-    transitionDuration: motion.fast,
-  },
-  compactToggleWithPreview: { flexGrow: 1 },
-  compactStatic: {
-    cursor: "default",
-  },
-  compactTitle: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontWeight: 500,
-    color: {
-      default: colors.text,
-      [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.ink,
-    },
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    transitionProperty: "color",
-    transitionDuration: motion.fast,
-  },
-  compactTitleWithPreview: {
-    maxWidth: "35%",
-  },
-  compactPreview: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    color: colors.muted,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  chevron: {
-    color: {
-      default: colors.faint,
-      [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
-    },
-  },
-  openBtn: {
-    opacity: {
-      default: 0,
-      ":hover": 1,
-      ":focus-visible": 1,
-      [stylex.when.ancestor(":hover", rowHoverMarker)]: 1,
-      [stylex.when.ancestor(":focus-within", rowHoverMarker)]: 1,
-    },
-  },
-  openBtnVisible: {
-    opacity: 1,
-  },
-  compactBody: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-    marginTop: 6,
-    marginBottom: 4,
-    paddingTop: 2,
-    paddingBottom: 2,
-    paddingLeft: 12,
-    borderLeftWidth: 2,
-    borderLeftStyle: "solid",
-    borderLeftColor: colors.line,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-  },
   card: {
     display: "flex",
     flexDirection: "column",
@@ -398,12 +192,20 @@ const styles = stylex.create({
     gap: 6,
     width: "100%",
     minWidth: 0,
+    fontSize: fontSize.body,
+    lineHeight: lineHeight.body,
+    color: colors.text,
+  },
+  waiting: {
     paddingLeft: 12,
     borderLeftWidth: 2,
     borderLeftStyle: "solid",
     borderLeftColor: colors.line,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
+  },
+  reports: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
   },
   head: {
     display: "flex",

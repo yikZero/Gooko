@@ -24,7 +24,9 @@ struct ChatRow: Sendable, Equatable {
         case notice(
             title: String, preview: String, body: String, time: String? = nil, count: Int = 1, tag: String? = nil)
         case trigger(SystemTriggerItem)
-        case runResultCards(cards: [RunResultCardItem], rest: RunResultCardsRest? = nil, time: String? = nil)
+        case runResultCards(
+            cards: [RunResultCardItem], closed: SystemTriggerItem? = nil, rest: RunResultCardsRest? = nil,
+            time: String? = nil)
         case compaction(summary: String, time: String? = nil)
         case routineResult(title: String, body: String)
         /// Generating, before the first token (or organizing conversation memory).
@@ -57,7 +59,7 @@ struct ChatRow: Sendable, Equatable {
             return body
         case .trigger(let trigger):
             return trigger.body.isEmpty ? trigger.title : trigger.body
-        case .runResultCards(let cards, let rest, _):
+        case .runResultCards(let cards, _, let rest, _):
             let parts =
                 cards.map { GookoURI.humanize($0.reply, files: $0.files) }.filter { !$0.isEmpty }
                 + (rest.map { [$0.body] } ?? [])
@@ -85,8 +87,6 @@ struct ChatRow: Sendable, Equatable {
     var settled = true
     /// The words under its bar are the last it said, not an answer: steps came after them.
     var endsInSteps = false
-    /// A result the assistant has replied to: a closed card leaves out its preview.
-    var answered = false
     /// A compaction label follows this live turn: nothing is said to be thought in its process block.
     var indicatorBelow = false
     /// The person wrote into this turn while it ran, and it goes on below their message: its steps stay as they were shown.
@@ -104,7 +104,7 @@ struct ChatRow: Sendable, Equatable {
             files.contains { $0.isRenderableInlineImage || $0.isVideo }
         case .assistant(_, let toolImages, _, _, _, _, _, _):
             !toolImages.isEmpty || markdownTexts.contains { $0.contains("![") }
-        case .runResultCards(let cards, _, _):
+        case .runResultCards(let cards, _, _, _):
             cards.contains { !$0.galleryIds.isEmpty || !$0.files.isEmpty }
                 || markdownTexts.contains { $0.contains("![") }
         case .trigger, .routineResult, .notice, .compaction:
@@ -228,9 +228,11 @@ struct ChatRow: Sendable, Equatable {
                         gapAbove: gap))
             case .trigger(let id, let trigger):
                 rows.append(ChatRow(id: id, kind: .trigger(trigger), gapAbove: gap))
-            case .runResultCards(let id, let cards, let rest, let time):
+            case .runResultCards(let id, let cards, let closed, let rest, let time):
                 rows.append(
-                    ChatRow(id: id, kind: .runResultCards(cards: cards, rest: rest, time: time), gapAbove: gap))
+                    ChatRow(
+                        id: id, kind: .runResultCards(cards: cards, closed: closed, rest: rest, time: time),
+                        gapAbove: gap))
             case .compaction(let id, let summary, let time):
                 rows.append(ChatRow(id: id, kind: .compaction(summary: summary, time: time), gapAbove: gap))
             case .routineResult(let id, let title, let body):
@@ -239,7 +241,10 @@ struct ChatRow: Sendable, Equatable {
         }
         let draftGap: CGFloat =
             previousHadDecisionReceipt ? 16 : Self.draftGap(after: previousRendered, draft: draft)
-        if !draft.isEmpty {
+        // What woke the turn stands in its head from the start: the line that said so before is in there now.
+        let wokenOnly =
+            !triggerLinks.liveTriggers.isEmpty && isGenerating && !isCompacting && retry == nil && !waitingForAnswer
+        if !draft.isEmpty || wokenOnly {
             rows.append(
                 ChatRow(
                     id: "live-draft",
@@ -271,8 +276,7 @@ struct ChatRow: Sendable, Equatable {
                 let liveLabel: String =
                     waitingForAnswer
                     ? L10n.t("chat.row.waitingForAnswer")
-                    : triggerLinks.liveTriggers.last.map { "\($0.turnNamed) · \(L10n.t("chat.row.thinking"))" }
-                        ?? L10n.t("chat.row.thinking")
+                    : L10n.t("chat.row.thinking")
                 rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
             }
         }
@@ -286,7 +290,6 @@ struct ChatRow: Sendable, Equatable {
         }
         rows += Self.steerRows(steers, after: previousRendered, draft: draft, givesWay: givesWay)
         if atLatest, let notes = PendingNotesRow.row(pendingNotes, assistantName: assistantName) { rows.append(notes) }
-        Self.markAnswered(&rows)
         return rows
     }
 }
@@ -560,8 +563,8 @@ enum ChatRowLayoutEngine {
             builder.quietLine(
                 key: "notice:\(row.id)", label: trigger.title, body: trigger.body, copyTitle: trigger.title,
                 dotColor: trigger.failed ? .tertiaryLabel : nil)
-        case .runResultCards(let cards, let rest, _):
-            builder.runResultCards(rowId: row.id, cards: cards, rest: rest, answered: row.answered)
+        case .runResultCards(let cards, let closed, let rest, _):
+            builder.runResultCards(rowId: row.id, cards: cards, closed: closed, rest: rest)
         case .compaction(let summary, _):
             builder.compaction(rowId: row.id, summary: summary)
         case .routineResult(let title, let body):
@@ -813,9 +816,11 @@ enum ChatRowLayoutEngine {
             var usedDuration = false
             var attachedTriggers = false
             if !triggers.isEmpty, processCount == 0 {
+                let starting = streaming && segments.isEmpty
                 process(
-                    key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: false,
-                    durationMs: nil, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers, unanswered: unanswered)
+                    key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: starting,
+                    durationMs: nil, autoOpen: starting, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers,
+                    unanswered: unanswered)
                 attachedTriggers = true
                 previousWasProcess = true
             }
