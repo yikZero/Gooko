@@ -19,7 +19,7 @@ export interface NotesBackgroundSourceDeps {
 }
 
 const CARDS_SHOWN =
-  "Over your reply your person sees only that these came back, with the pictures the replies show; a click opens the replies. Name what you write about. Do not repeat a reply or show its pictures again. " +
+  "Over your reply your person sees only that these came back, with the pictures the replies show; a click opens each reply. Do not repeat it or show its pictures again, but name what you write about. " +
   "Write what they need without opening it: whether it did what was asked, what is not done or not pushed, problems you notice, what several results mean together, the next step. " +
   "With nothing to add, one short line is enough.";
 

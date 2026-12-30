@@ -485,7 +485,7 @@
 "chat.trigger.assistantStopped" = "%@ stopped";
 "chat.trigger.tasks" = "%lld tasks reported back";
 "chat.trigger.results" = "%lld results came back";
-"chat.trigger.resultsNamed" = "%lld results came back: “%@” and more";
+"chat.trigger.resultsNamed" = "%lld results came back (“%@” and more)";
 "chat.trigger.resultsUnfinished" = "%@, %lld unfinished";
 "chat.row.memberNoticeFrom" = "From %@’s %@";
 "chat.result.asking" = "Needs input";

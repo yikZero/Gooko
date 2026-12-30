@@ -49,7 +49,7 @@
   { "line": { "label": "secrets", "count": 2 }, "zh": "已处理 2 项密钥授权", "en": "2 secrets updated" },
   {
     "line": { "label": "results", "of": "tasks", "count": 1, "name": "Fix login" },
-    "zh": "任务「Fix login」交回",
+    "zh": "任务「Fix login」已交回",
     "en": "Task “Fix login” reported back",
     "zhNamed": "任务交回",
     "enNamed": "Task reported back"
@@ -70,16 +70,16 @@
   },
   {
     "line": { "label": "results", "of": "tasks", "count": 2, "name": "Fix login" },
-    "zh": "「Fix login」等 2 项结果交回",
-    "en": "2 results came back: “Fix login” and more",
+    "zh": "收到「Fix login」等 2 项结果",
+    "en": "2 results came back (“Fix login” and more)",
     "zhNamed": "2 个任务交回",
     "enNamed": "2 tasks reported back"
   },
   {
     "line": { "label": "results", "of": "tasks", "count": 4, "name": "Fix login", "errors": 1, "stopped": 1 },
-    "zh": "「Fix login」等 4 项结果交回，2 项没完成",
-    "en": "4 results came back: “Fix login” and more, 2 unfinished",
-    "zhNamed": "4 个任务交回，2 项没完成",
+    "zh": "收到「Fix login」等 4 项结果，2 项未完成",
+    "en": "4 results came back (“Fix login” and more), 2 unfinished",
+    "zhNamed": "4 个任务交回，2 项未完成",
     "enNamed": "4 tasks reported back, 2 unfinished"
   },
   { "line": { "label": "results", "of": "results", "count": 1, "name": "Nova" }, "zh": "Nova 交回结果", "en": "Nova reported back" },
@@ -87,9 +87,9 @@
   { "line": { "label": "results", "of": "results", "count": 1, "name": "Nova", "stopped": 1 }, "zh": "Nova 已停止", "en": "Nova stopped" },
   {
     "line": { "label": "results", "of": "results", "count": 2, "name": "Nova" },
-    "zh": "「Nova」等 2 项结果交回",
-    "en": "2 results came back: “Nova” and more",
-    "zhNamed": "2 项结果交回",
+    "zh": "收到「Nova」等 2 项结果",
+    "en": "2 results came back (“Nova” and more)",
+    "zhNamed": "收到 2 项结果",
     "enNamed": "2 results came back"
   },
   { "line": { "label": "named", "name": "Notes" }, "zh": "Notes", "en": "Notes" }

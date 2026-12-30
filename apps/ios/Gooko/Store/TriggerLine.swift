@@ -112,9 +112,9 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         switch self {
         case .job(let name?, _, _): L10n.t("chat.trigger.job", name)
         case .jobs(let count, _): L10n.t("chat.trigger.jobs", count)
-        case .results(true, 1, _, let errors, let stopped):
-            L10n.t(
-                errors > 0 ? "chat.trigger.taskFailed" : stopped > 0 ? "chat.trigger.taskStopped" : "chat.trigger.task")
+        case .results(true, 1, _, let errors, _) where errors > 0: L10n.t("chat.trigger.taskFailed")
+        case .results(true, 1, _, _, let stopped):
+            L10n.t(stopped > 0 ? "chat.trigger.taskStopped" : "chat.trigger.task")
         case .results(let ofTasks, let count, _, let errors, let stopped) where count > 1:
             Self.unfinished(
                 errors + stopped, of: L10n.t(ofTasks ? "chat.trigger.tasks" : "chat.trigger.results", count))
@@ -146,18 +146,12 @@ public enum TriggerLine: Sendable, Equatable, Codable {
             return L10n.t(cancelled ? "chat.trigger.secretCancelled" : "chat.trigger.secretAuthorized", name)
         case .secrets(let count):
             return L10n.t("chat.trigger.secretsUpdated", count)
-        case .results(let ofTasks, 1, let name, let errors, let stopped):
-            let key =
-                if ofTasks {
-                    errors > 0
-                        ? "chat.trigger.taskNamedFailed"
-                        : stopped > 0 ? "chat.trigger.taskNamedStopped" : "chat.trigger.taskNamed"
-                } else {
-                    errors > 0
-                        ? "chat.trigger.assistantFailed"
-                        : stopped > 0 ? "chat.trigger.assistantStopped" : "chat.trigger.assistant"
-                }
-            return L10n.t(key, name)
+        case .results(true, 1, let name, let errors, let stopped):
+            if errors > 0 { return L10n.t("chat.trigger.taskNamedFailed", name) }
+            return L10n.t(stopped > 0 ? "chat.trigger.taskNamedStopped" : "chat.trigger.taskNamed", name)
+        case .results(false, 1, let name, let errors, let stopped):
+            if errors > 0 { return L10n.t("chat.trigger.assistantFailed", name) }
+            return L10n.t(stopped > 0 ? "chat.trigger.assistantStopped" : "chat.trigger.assistant", name)
         case .results(_, let count, let name, let errors, let stopped):
             return Self.unfinished(errors + stopped, of: L10n.t("chat.trigger.resultsNamed", count, name))
         case .named(let name):

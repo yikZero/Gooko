@@ -414,7 +414,7 @@
   "chat.triggerAssistantStopped": "{name} stopped",
   "chat.triggerTasks": "{count} tasks reported back",
   "chat.triggerResults": "{count} results came back",
-  "chat.triggerResultsNamed": "{count} results came back: “{name}” and more",
+  "chat.triggerResultsNamed": "{count} results came back (“{name}” and more)",
   "chat.triggerResultsUnfinished": "{line}, {count} unfinished",
   "receipt.profile": "Updated profile",
   "receipt.memory": "Saved to memory",
