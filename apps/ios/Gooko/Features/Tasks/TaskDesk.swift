@@ -117,7 +117,7 @@ private struct TaskDeskModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(Text(L10n.t("tasks.requestFailed")), item: $desk.errorText) { _ in
+            .alert(L10n.t("tasks.requestFailed"), item: $desk.errorText) { _ in
                 Button(L10n.t("common.close"), role: .cancel) {}
             } message: { errorText in
                 Text(errorText)

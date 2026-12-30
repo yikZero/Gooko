@@ -73,7 +73,7 @@ struct DevicesSettingsView: View {
         .onChange(of: appState.onlineDevices.map(\.deviceId).sorted()) { _, _ in
             if appState.connectionStatus == .connected { Task { await load() } }
         }
-        .alert(Text(L10n.t("settings.renameDevice.title")), item: $renaming) { device in
+        .alert(L10n.t("settings.renameDevice.title"), item: $renaming) { device in
             TextField(L10n.t("settings.renameDevice.placeholder"), text: $renameDraft)
             Button(L10n.t("common.cancel"), role: .cancel) {}
             Button(L10n.t("common.save")) {
