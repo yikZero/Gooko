@@ -58,7 +58,7 @@ public struct ChatView: View {
     @State private var inFlightDecisionCallId: String?
 
     @State private var sendHapticTick = 0
-    @State private var warningHapticTick = 0
+    @State private var stopHapticTick = 0
     @State var errorHapticTick = 0
     @State private var turnCompleteHapticTick = 0
     @State private var attentionHapticTick = 0
@@ -291,48 +291,22 @@ public struct ChatView: View {
                 }
                 .animation(.easeOut(duration: 0.15), value: viewModel.loadingHistory && isNearTopEdge)
             }
-            .overlay(alignment: .bottom) {
-                ZStack {
-                    if viewModel.anchorHasNewer && viewModel.loaded {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            // The newest messages come from the host: this window is an older part of the conversation.
-                            guard appState.connectionStatus == .connected else {
-                                notice = L10n.t("error.notConnected")
-                                return
-                            }
-                            appState.exitAnchorMode(conversation: conversationId)
-                            unseenWhileScrolledUp = 0
-                            hasLiveReplyBelow = false
-                            lastSeenBottomItemId = viewModel.displayItems.last?.id
-                            scrollToBottomTick += 1
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(icon: .arrowDown)
-                                    .font(GookoFont.badgeSemibold)
-                                Text(L10n.t("chat.jumpLatest"))
-                                    .font(GookoFont.secondaryMedium)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .frame(minHeight: 34)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .padding(.bottom, 12)
-                        .motionTransition(.opacity.combined(with: .scale(scale: 0.9)))
-                    }
-                }
-                .animation(.snappy(duration: 0.2), value: viewModel.anchorHasNewer)
-            }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
-                    if !viewModel.showsOlderPart && !isNearBottom && viewModel.loaded {
+                    if viewModel.loaded && (viewModel.anchorHasNewer || (!viewModel.showsOlderPart && !isNearBottom)) {
                         ChatScrollToBottomButton(
                             unseenCount: unseenWhileScrolledUp,
                             showLiveDot: isGenerating || hasLiveReplyBelow
                         ) {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            if viewModel.anchorHasNewer {
+                                // The newest messages come from the host: this is an older part of the conversation.
+                                guard appState.connectionStatus == .connected else {
+                                    notice = L10n.t("error.notConnected")
+                                    return
+                                }
+                                appState.exitAnchorMode(conversation: conversationId)
+                            }
                             unseenWhileScrolledUp = 0
                             hasLiveReplyBelow = false
                             lastSeenBottomItemId = viewModel.displayItems.last?.id
@@ -341,6 +315,7 @@ public struct ChatView: View {
                     }
                 }
                 .animation(.snappy(duration: 0.2), value: isNearBottom)
+                .animation(.snappy(duration: 0.2), value: viewModel.anchorHasNewer)
                 .animation(.snappy(duration: 0.2), value: unseenWhileScrolledUp)
                 .animation(.snappy(duration: 0.2), value: isGenerating || hasLiveReplyBelow)
                 .onChange(of: DisplayItemsTailKey(viewModel.displayItems)) { _, _ in
@@ -706,7 +681,7 @@ public struct ChatView: View {
                 if isOnScreen && newId != nil && newId != oldId { attentionHapticTick += 1 }
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: sendHapticTick)
-            .sensoryFeedback(.warning, trigger: warningHapticTick)
+            .sensoryFeedback(.impact(weight: .light), trigger: stopHapticTick)
             .sensoryFeedback(.error, trigger: errorHapticTick)
             .sensoryFeedback(.success, trigger: turnCompleteHapticTick)
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
@@ -997,7 +972,7 @@ public struct ChatView: View {
     }
 
     private func performAbort() async {
-        warningHapticTick += 1
+        stopHapticTick += 1
         stopError = nil
         viewModel.beginStopping()
         let key = UUID().uuidString

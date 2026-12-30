@@ -61,7 +61,7 @@ struct ChatScrollToBottomButton: View {
         .buttonBorderShape(.circle)
         .accessibilityLabel(L10n.t("chat.scrollBottomA11y"))
         .accessibilityValue(unseenCount > 0 ? L10n.plural("home.unreadCountA11y", count: unseenCount) : "")
-        .padding(.trailing, 13)
+        .padding(.trailing, PageMetrics.margin)
         .padding(.bottom, 4)
         .motionTransition(.opacity.combined(with: .scale(scale: 0.85)))
     }

@@ -76,7 +76,7 @@ struct ChatTextRendererTests {
                 text: ChatTextLayout(
                     ChatMarkdown.label(code, font: palette.typography.codeBlock, color: palette.label),
                     maxWidth: .greatestFiniteMagnitude, palette: palette),
-                headerHeight: ChatCodeNode.headerHeight(for: palette))
+                typography: palette.typography)
         }
         let long = node((1...400).map { "line \($0): a long listing, read to its end" }.joined(separator: "\n"))
         let view = ChatCodeView(frame: CGRect(x: 0, y: 0, width: 361, height: long.text.size.height + 60))

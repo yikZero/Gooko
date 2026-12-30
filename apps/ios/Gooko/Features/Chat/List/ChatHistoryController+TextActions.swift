@@ -154,7 +154,7 @@ extension ChatRowView {
         // A step above the dimmed page in the dark, where a shadow does not show.
         let dark = traitCollection.userInterfaceStyle == .dark
         parameters.backgroundColor = dark ? ChatPalette.assistantBubbleFill : ChatPalette.canvasBackground
-        parameters.visiblePath = UIBezierPath(roundedRect: picture.bounds, cornerRadius: 12)
+        parameters.visiblePath = UIBezierPath(roundedRect: picture.bounds, cornerRadius: Radius.card)
         return UITargetedPreview(
             view: picture, parameters: parameters,
             target: UIPreviewTarget(container: self, center: CGPoint(x: shown.midX, y: shown.midY)))

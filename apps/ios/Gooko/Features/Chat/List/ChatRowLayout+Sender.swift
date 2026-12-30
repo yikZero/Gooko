@@ -4,14 +4,14 @@ extension ChatRowLayoutEngine.Builder {
     /// Above a message an assistant wrote: who it is from, and folded beside the name what its person said that led to
     /// it. The brief is what the agent works from, so it is the one that shows (Desktop `SenderLine`).
     mutating func senderLine(_ sender: QueuedSender, said: [String], key: String, maxWidth: CGFloat) {
-        let height: CGFloat = 16
+        let height = ceil(palette.typography.caption.lineHeight)
         let from = L10n.t("queue.fromSender", sender.name)
         let label = said.isEmpty ? from : "\(from) · \(L10n.t("chat.ownWords"))"
         let icon = height + 4
-        let chevron: CGFloat = said.isEmpty ? 0 : 4 + 12
+        let chevronWidth = said.isEmpty ? 0 : chevronSpace(\.caption)
         let width = min(
-            maxWidth - icon - chevron, Self.measureWidth(label, font: palette.typography.caption) + 2)
-        let left = contentRight - icon - width - chevron
+            maxWidth - icon - chevronWidth, Self.measureWidth(label, font: palette.typography.caption) + 2)
+        let left = contentRight - icon - width - chevronWidth
         // As it looks now; one deleted since shows its initial.
         let assistant =
             context.mentions.first { $0.conversationId == sender.conversationId }
@@ -25,15 +25,13 @@ extension ChatRowLayoutEngine.Builder {
         guard !said.isEmpty else { return }
         let open = isOpen(key)
         nodes.append(
-            .symbol(
-                CGRect(x: contentRight - 12, y: top + (height - 12) / 2, width: 12, height: 12),
-                name: open ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
-                color: .tertiaryLabel))
+            chevron(
+                open ? .chevronDownMedium : .chevronRightMedium, after: contentRight - chevronWidth,
+                midY: top + height / 2, beside: \.caption))
         if open { for words in said { ownWords(words, maxWidth: maxWidth) } }
-        let tapTop = max(0, top - 9)
         nodes.append(
             .tap(
-                CGRect(x: left - 8, y: tapTop, width: contentRight - left + 16, height: top + height + 9 - tapTop),
+                CGRect(x: left - 8, y: top, width: contentRight - left + 16, height: height).reach(below: 6),
                 .toggle(key)))
     }
 

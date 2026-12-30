@@ -99,13 +99,16 @@ lines and dots, under 4, need no name.
 - At least 44 pt high, however small it is drawn (HIG, Buttons). An icon button is 44 × 44.
 - Two of them never overlap. Where words belong close together, the area moves, not the words: a head takes more above
   itself, the line under it more below.
+- What is drawn lower keeps its height and reaches out by as much as it lacks (`CGRect.reach`), over its row's edge too: a
+  quick reply, a file's chip. Where two of them stand under each other, the room between them makes up the 44.
 - A link in prose is as high as its line. Where it meets the area of a row beside it, the link wins.
 
 ## 7. Icons
 
 The icons and the formula for one beside text are the desktop's (`design-system.md` §4). A chevron is 10 in a box of 12.
 A mark beside words grows with them: in the chat `ChatTypography.scale` says by how much.
-An icon alone in a button is 20.
+An icon alone in a button is 20. One that copies stands at the end of the heading over what it copies, 16 and with no word
+beside it; it turns into a check.
 
 ## 8. Sheets and their buttons
 
@@ -138,12 +141,7 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 ## 9. Not there yet
 
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
-- Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28. "Copy" on code is 12.
-- The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
-- Chat: the icons of a question, a quote, a folder, a link to a conversation and an assistant's name stay as small when the
-  words beside them grow.
-- Corners with a number of their own: the guard counts them for each file.
-- A chat has two ways back to its newest message, a round button and a pill: they become the round button.
-- Search in a task's details is the last thing on the sheet; it moves under the title.
+- Corners with a number of their own, most of them around the composer, inside one another: the guard counts them for
+  each file.
 - A task marked done by a swipe is gone at once: a pill takes it back for a moment.
-- Stopping a turn oneself buzzes as a warning; it becomes a light tap.
+

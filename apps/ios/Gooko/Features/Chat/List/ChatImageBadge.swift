@@ -7,7 +7,7 @@ final class ChatLongImageBadge: UILabel {
     override init(frame: CGRect) {
         super.init(frame: frame)
         text = L10n.t("media.longImage")
-        font = .preferredFont(forTextStyle: .caption2)
+        font = .preferredFont(forTextStyle: .caption1)
         adjustsFontForContentSizeCategory = true
         textColor = .white
         backgroundColor = UIColor.black.withAlphaComponent(0.5)

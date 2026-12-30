@@ -131,10 +131,11 @@ private struct ConversationPeekPreview: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(
-                        Color(uiColor: bubbleTone.fill), in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        Color(uiColor: bubbleTone.fill),
+                        in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .stroke(Color(uiColor: bubbleTone.stroke), lineWidth: 1)
                     )
             }

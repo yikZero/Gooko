@@ -17,7 +17,7 @@ extension ChatRowLayoutEngine.Builder {
             if open { runReports(closed.cards) } else { reportPictures(closed.cards) }
         }
         for card in cards where card.isExpanded {
-            if y > 0 { y += 10 }
+            if y > 0 { y += 20 }
             let top = y
             runReport(card, from: contentLeft + 14)
             nodes.append(
@@ -26,7 +26,7 @@ extension ChatRowLayoutEngine.Builder {
                     radius: 1))
         }
         if let rest, !rest.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            y += 10
+            y += 20
             quietLine(key: "notice:\(rowId):rest", label: rest.label, body: rest.body, copyTitle: rest.label)
         }
     }
@@ -70,31 +70,32 @@ extension ChatRowLayoutEngine.Builder {
         let bodyWidth = contentRight - bodyX
         let liveTitle = context.names.session[card.conversationId] ?? card.title
         let opens = !card.conversationId.isEmpty
-        let headH = max(22, ceil(palette.typography.footnoteMedium.lineHeight) + 4)
+        let headH = Self.headerHeight(for: palette)
 
         // Lay out trailing time + state + optional open icon first so a long title truncates without hiding metadata.
         let timeStr = card.formattedClock
-        let timeW = Self.measureWidth(timeStr, font: palette.typography.caption)
-        let arrowW: CGFloat = opens ? 16 : 0
+        let timeW = Self.measureWidth(timeStr, font: palette.typography.secondary)
+        let arrow = 12 * palette.typography.scale(\.secondary)
+        let arrowW: CGFloat = opens ? arrow + 6 : 0
         let stateWord = Self.stateLabel(card.state)
-        let stateW = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) + 8 } ?? 0
+        let stateW = stateWord.map { Self.measureWidth($0, font: palette.typography.secondary) + 8 } ?? 0
         let metaReserve = stateW + timeW + arrowW + 8
         let titleW = max(44, bodyWidth - metaReserve)
 
-        let titleNode = labelNode(CGRect(x: bodyX, y: y, width: titleW, height: headH), liveTitle, .footnotePrimary)
+        let titleNode = labelNode(CGRect(x: bodyX, y: y, width: titleW, height: headH), liveTitle, .secondary)
         nodes.append(titleNode)
 
         var rx = contentRight
         if opens {
-            rx -= 12
+            rx -= arrow
             nodes.append(
                 .symbol(
-                    CGRect(x: rx, y: y + (headH - 11) / 2, width: 12, height: 12),
-                    name: .arrowUpRight, size: 10, weight: .medium, color: .tertiaryLabel))
+                    CGRect(x: rx, y: y + (headH - arrow) / 2, width: arrow, height: arrow),
+                    name: .arrowUpRight, size: arrow * 0.85, weight: .medium, color: .tertiaryLabel))
             rx -= 6
         }
         rx -= timeW
-        nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .captionSecondary))
+        nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .secondaryGray))
         rx -= stateW
         if card.state == .error || card.state == .asking {
             let dotColor: UIColor = card.state == .error ? .tertiaryLabel : Palette.dotWait
@@ -105,14 +106,14 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(
                 labelNode(
                     CGRect(x: rx, y: y, width: stateW - 8, height: headH), stateWord,
-                    card.state == .error ? .footnotePrimary : .footnoteSecondary))
+                    card.state == .error ? .secondary : .secondaryGray))
         }
 
         if opens {
-            // Strictly bounded to the header row so it never intercepts links on line 1 of `card.reply`.
+            // It ends where `card.reply` begins, whose first line may hold a link.
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH + 4),
+                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 4),
                     .openConversation(card.conversationId)))
         }
         y += headH + 8

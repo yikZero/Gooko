@@ -375,7 +375,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         if let pillFill {
             ctx.setFillColor(pillFill)
             for block in codeBlocks where clip?.intersects(block) ?? true {
-                if let path = Self.roundedPath(block, radius: 10) { ctx.addPath(path) }
+                if let path = Self.roundedPath(block, radius: Radius.card) { ctx.addPath(path) }
             }
             ctx.fillPath()
             for pill in pills where clip?.intersects(pill) ?? true {

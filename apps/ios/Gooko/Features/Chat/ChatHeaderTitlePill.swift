@@ -87,14 +87,14 @@ struct ChatHeaderTitlePill: View {
                 .lineLimit(1)
             if isDone {
                 Text(L10n.t("tasks.reason.done"))
-                    .font(.caption2.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else if let pr {
-                PrNumberLabel(pr: pr, font: .caption2.monospacedDigit().weight(.medium))
+                PrNumberLabel(pr: pr, font: .caption.monospacedDigit().weight(.medium))
             } else if let branch {
                 Text(branch)
-                    .font(.caption2.monospaced())
+                    .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)

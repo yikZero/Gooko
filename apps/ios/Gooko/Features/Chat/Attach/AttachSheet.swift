@@ -221,7 +221,7 @@ struct AttachSheet: View {
 
     /// Where the recent photos would be: asks for access, or after a refusal opens Settings, which is where it changes.
     private var accessTile: some View {
-        let shape = RoundedRectangle(cornerRadius: RecentThumbnail.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         let refused = authorization == .denied
         return Button {
             if refused {
@@ -248,11 +248,11 @@ struct AttachSheet: View {
             .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
             .contentShape(shape)
         }
-        .buttonStyle(AttachButtonStyle(highlightRadius: RecentThumbnail.cornerRadius))
+        .buttonStyle(AttachButtonStyle(highlightRadius: Radius.small))
     }
 
     private var camera: some View {
-        let shape = RoundedRectangle(cornerRadius: RecentThumbnail.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         return Button {
             open(.camera)
         } label: {
@@ -265,7 +265,7 @@ struct AttachSheet: View {
                 .contentShape(shape)
         }
         .accessibilityLabel(L10n.t("composer.camera"))
-        .buttonStyle(AttachButtonStyle(highlightRadius: RecentThumbnail.cornerRadius))
+        .buttonStyle(AttachButtonStyle(highlightRadius: Radius.small))
         .disabled(!CameraPicker.isAvailable || initialStagedFull)
     }
 
@@ -277,7 +277,7 @@ struct AttachSheet: View {
         } label: {
             RecentThumbnail(asset: asset, manager: manager, size: side, number: number)
         }
-        .contentShape(RoundedRectangle(cornerRadius: RecentThumbnail.cornerRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .buttonStyle(AttachButtonStyle())
         .disabled(selection.full && number == nil)
         .accessibilityLabel([name, asset.creationDate?.formatted()].compactMap { $0 }.joined(separator: ", "))
