@@ -164,8 +164,8 @@ final class PasteableUITextView: UITextView {
     required init?(coder: NSCoder) { fatalError() }
 
     static func composerFont() -> UIFont {
-        UIFontMetrics(forTextStyle: .callout).scaledFont(
-            for: .systemFont(ofSize: 16), maximumPointSize: 26
+        UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: .systemFont(ofSize: 17), maximumPointSize: 28
         )
     }
 

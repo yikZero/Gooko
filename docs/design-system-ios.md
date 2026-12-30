@@ -82,7 +82,7 @@ An icon alone in a button is 20.
 
 ## 8. Not there yet
 
-- Chat: messages are 16, the steps of a turn 13, code 14, headings 20, 17 and 16.
+- Chat: the steps of a turn are 13.
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
 - Chat: steps of a turn are 24 pt high to the finger; copying code and quick replies 30, a file's chip 28.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.

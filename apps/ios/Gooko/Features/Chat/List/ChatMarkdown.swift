@@ -19,7 +19,7 @@ enum ChatMetrics {
     static let footnoteMedium = ChatTypography.default.footnoteMedium
 
     // Prose rhythm, scaled with the font so every Dynamic Type size keeps the same proportions. Lines sit about 1.5×
-    // the type size apart (16 pt type, 24 pt lines): Latin reads well from 1.5×, Chinese wants a line gap of half to a
+    // the type size apart (17 pt type, 25 pt lines): Latin reads well from 1.5×, Chinese wants a line gap of half to a
     // whole character (1.5–2×, W3C clreq), and a phone column is narrow enough not to need more. A paragraph adds 0.5×
     // on top, a list item 0.4×, a heading 1.25×.
 

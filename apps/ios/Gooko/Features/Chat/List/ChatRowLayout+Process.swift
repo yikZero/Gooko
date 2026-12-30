@@ -203,6 +203,7 @@ extension ChatRowLayoutEngine.Builder {
                 }
                 if index > 0 { cy += 4 }
                 var narStyle = style(text: palette.secondaryLabel)
+                narStyle.baseFont = palette.typography.secondary
                 narStyle.files = files
                 narStyle.linksChecked = !streaming
                 let blocks = ChatMarkdown.blocks(text, style: narStyle)

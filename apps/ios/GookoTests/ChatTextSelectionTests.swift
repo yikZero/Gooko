@@ -58,7 +58,10 @@ struct ChatTextSelectionTests {
         defer { lab.close() }
         await lab.pass(800)
         let row = try #require(lab.controller.rows.last)
+        // The words on screen, as when someone presses them: back at the bottom with them out of sight, it lets go.
+        await lab.scroll(by: -300)
         lab.controller.textSelection.select(try target("偏移量", in: row.id, lab))
+        try #require(lab.controller.textSelection.heldRow == row.id)
         let view = lab.controller.textSelection.view
         let frame = view.frame
         await lab.scroll(by: -4000)
