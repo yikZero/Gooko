@@ -11,7 +11,7 @@ import { useT } from "../i18n.ts";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 
 /** Which row's menu is open, as the row shows it. */
-type OnMenuOpen = (id: string, open: boolean) => void;
+export type OnMenuOpen = (id: string, open: boolean) => void;
 
 function SidebarRowMenu({ id, label, tip, items, onOpen }: { id: string; label: string; tip: string; items: () => MenuItem[]; onOpen: OnMenuOpen }) {
   return (

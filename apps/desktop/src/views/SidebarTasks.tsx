@@ -2,7 +2,7 @@
 // its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
 // What is set aside is on the inbox page, as what is done is: it comes back here by itself.
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useCallback, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useCallback, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -19,7 +19,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
 import { styles } from "./Sidebar.styles.ts";
-import { ProjectRowActions, TaskRowMenu } from "./SidebarRowMenus.tsx";
+import { type OnMenuOpen, ProjectRowActions, TaskRowMenu } from "./SidebarRowMenus.tsx";
 import type { TaskMenuHandlers } from "./tasks/sidebarMenus.ts";
 import { folderMarked, type HeldPlace, heldPlace, tasksByProject, withHeldPlace } from "./tasks/sidebarTasks.ts";
 import { RowMarkSlot } from "./tasks/TaskRow.tsx";
@@ -50,6 +50,88 @@ export interface SidebarTasksProps {
   onAddProject: () => void;
   onEditProject: (id: string) => void;
 }
+
+/** One task's row. It takes only what it shows: a change of one task sends the whole list, and draws only its row again. */
+const SidebarTaskRow = memo(function SidebarTaskRow({
+  task,
+  session,
+  parentId,
+  interactive,
+  current,
+  says,
+  markSays,
+  hasDraft,
+  menuOpen,
+  finishing,
+  menu,
+  onPage,
+  onMenuOpen,
+}: {
+  task: TaskInfo;
+  session: ConversationInfo | undefined;
+  /** The folder it is in. */
+  parentId: string;
+  /** Its folder is open. */
+  interactive: boolean;
+  current: boolean;
+  says: string;
+  markSays: string | undefined;
+  hasDraft: boolean;
+  menuOpen: boolean;
+  finishing: boolean;
+  menu: TaskMenuHandlers;
+  onPage: (page: Page) => void;
+  onMenuOpen: OnMenuOpen;
+}) {
+  const t = useT();
+  const settled = session?.setup !== "preparing" && session?.setup !== "failed";
+  const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
+
+  // One thing at the end of the row, where "…" takes its place under the pointer: its mark, before what can wait.
+  const end = task.mark ? (
+    <RowMarkSlot mark={task.mark} label={markSays} />
+  ) : hasDraft ? (
+    <span {...stylex.props(styles.navDraftMeta)}>{t("nav.draft")}</span>
+  ) : pr ? (
+    <span title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+      <PrMark number={pr.number} tone={pr.tone} iconOnly />
+    </span>
+  ) : null;
+  const meta = end && <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)}>{end}</span>;
+
+  return (
+    <div
+      {...stylex.props(styles.sessionRow, current && styles.sessionRowCurrent, menuOpen && !current && styles.sessionRowMenuOpen, sessionRowMarker)}
+      data-task-id={task.id}
+      data-unread={session?.unread || undefined}
+      data-current={current || undefined}
+    >
+      <Tooltip content={says} side="right" delay={300} disabled={!interactive || menuOpen}>
+        <button
+          type="button"
+          data-shot="nav-task"
+          data-tree-item={interactive ? "" : undefined}
+          data-tree-parent={interactive ? parentId : undefined}
+          data-conversation-id={task.id}
+          {...stylex.props(styles.navItem, styles.navSession)}
+          aria-current={current ? "page" : undefined}
+          onClick={() => onPage({ kind: "conversation", id: task.id })}
+        >
+          <span {...stylex.props(styles.navTitle, local.taskTitle)}>{task.title}</span>
+          {meta}
+        </button>
+      </Tooltip>
+      <span {...stylex.props(styles.sessionActions, current && styles.sessionActionsCurrent, menuOpen && local.actionsOpen)}>
+        {finishing && (
+          <span {...stylex.props(local.spin)} role="status" aria-label={t("tasks.markDone")}>
+            <Spinner size={12} />
+          </span>
+        )}
+        <TaskRowMenu task={task} session={session} menu={menu} onOpen={onMenuOpen} />
+      </span>
+    </div>
+  );
+});
 
 export function SidebarTasks({
   page,
@@ -87,7 +169,7 @@ export function SidebarTasks({
       return unfolded.emptyIn;
     });
 
-  const onMenuOpen = useCallback((id: string, isOpen: boolean) => setOpenMenu((prev) => (isOpen ? id : prev === id ? null : prev)), []);
+  const onMenuOpen: OnMenuOpen = useCallback((id, isOpen) => setOpenMenu((prev) => (isOpen ? id : prev === id ? null : prev)), []);
 
   const selected = page.kind === "conversation" ? page.id : undefined;
   const sessionOf = new Map(conversations.filter((c) => c.kind === "session").map((c) => [c.id, c]));
@@ -146,62 +228,6 @@ export function SidebarTasks({
         treeRef.current.querySelector<HTMLElement>(`[data-tree-group="${CSS.escape(parentId)}"]`)?.focus();
       }
     }
-  };
-
-  const taskRow = (task: TaskInfo, parentId: string, interactive: boolean) => {
-    const session = sessionOf.get(task.id);
-    const current = isCurrent(task);
-    const says = markedLine(task);
-    const settled = session?.setup !== "preparing" && session?.setup !== "failed";
-    const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
-    const hasDraft = !current && draftStore.hasDraft(task.id);
-    const menuOpen = openMenu === task.id;
-
-    // One thing at the end of the row, where "…" takes its place under the pointer: its mark, before what can wait.
-    const end = task.mark ? (
-      <RowMarkSlot mark={task.mark} label={markLabel(task)} />
-    ) : hasDraft ? (
-      <span {...stylex.props(styles.navDraftMeta)}>{t("nav.draft")}</span>
-    ) : pr ? (
-      <span title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
-        <PrMark number={pr.number} tone={pr.tone} iconOnly />
-      </span>
-    ) : null;
-    const meta = end && <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)}>{end}</span>;
-
-    return (
-      <div
-        key={task.id}
-        {...stylex.props(styles.sessionRow, current && styles.sessionRowCurrent, menuOpen && !current && styles.sessionRowMenuOpen, sessionRowMarker)}
-        data-task-id={task.id}
-        data-unread={session?.unread || undefined}
-        data-current={current || undefined}
-      >
-        <Tooltip content={says} side="right" delay={300} disabled={!interactive || menuOpen}>
-          <button
-            type="button"
-            data-shot="nav-task"
-            data-tree-item={interactive ? "" : undefined}
-            data-tree-parent={interactive ? parentId : undefined}
-            data-conversation-id={task.id}
-            {...stylex.props(styles.navItem, styles.navSession)}
-            aria-current={current ? "page" : undefined}
-            onClick={() => onPage({ kind: "conversation", id: task.id })}
-          >
-            <span {...stylex.props(styles.navTitle, local.taskTitle)}>{task.title}</span>
-            {meta}
-          </button>
-        </Tooltip>
-        <span {...stylex.props(styles.sessionActions, current && styles.sessionActionsCurrent, menuOpen && local.actionsOpen)}>
-          {finishing.includes(task.id) && (
-            <span {...stylex.props(local.spin)} role="status" aria-label={t("tasks.markDone")}>
-              <Spinner size={12} />
-            </span>
-          )}
-          <TaskRowMenu task={task} session={session} menu={menu} onOpen={onMenuOpen} />
-        </span>
-      </div>
-    );
   };
 
   const folder = (id: string, title: string, rows: readonly TaskInfo[], parked: readonly TaskInfo[], project: ProjectInfo | undefined) => {
@@ -263,8 +289,24 @@ export function SidebarTasks({
           <div {...stylex.props(styles.folderFoldInner)}>
             <div {...stylex.props(styles.folderSessions)}>
               {!has && <div {...stylex.props(local.emptyRow)}>{t(parked.length > 0 ? "nav.allParked" : "nav.empty")}</div>}
-              {shown.map((task) => taskRow(task, id, open))}
-              {here.map((task) => taskRow(task, id, open))}
+              {[...shown, ...here].map((task) => (
+                <SidebarTaskRow
+                  key={task.id}
+                  task={task}
+                  session={sessionOf.get(task.id)}
+                  parentId={id}
+                  interactive={open}
+                  current={isCurrent(task)}
+                  says={markedLine(task)}
+                  markSays={markLabel(task)}
+                  hasDraft={!isCurrent(task) && draftStore.hasDraft(task.id)}
+                  menuOpen={openMenu === task.id}
+                  finishing={finishing.includes(task.id)}
+                  menu={menu}
+                  onPage={onPage}
+                  onMenuOpen={onMenuOpen}
+                />
+              ))}
               {rows.length > TASKS_SHOWN + 1 && (
                 <button
                   type="button"
