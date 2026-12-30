@@ -56,25 +56,18 @@ struct ComposerDraftStoreTests {
         var staged: [StagedAttachment] = []
     }
 
-    @Observable
-    final class Shown {
-        var draft: String
-        init(_ draft: String) { self.draft = draft }
-    }
-
     struct TwoPages: View {
         let store: ComposerDraftStore
         @Bindable var home: Composer
         @Bindable var inbox: Composer
-        let shown: Shown
 
         var body: some View {
             VStack {
                 Text(home.text).syncComposerDraft(
-                    store: store, conversationId: shown.draft, text: $home.text, stagedAttachments: $home.staged,
+                    store: store, conversationId: "s-1", text: $home.text, stagedAttachments: $home.staged,
                     isInputFocused: false)
                 Text(inbox.text).syncComposerDraft(
-                    store: store, conversationId: shown.draft, text: $inbox.text, stagedAttachments: $inbox.staged,
+                    store: store, conversationId: "s-1", text: $inbox.text, stagedAttachments: $inbox.staged,
                     isInputFocused: false)
             }
         }
@@ -92,7 +85,7 @@ struct ComposerDraftStoreTests {
         let (home, inbox) = (Composer(), Composer())
         for page in [home, inbox] { (page.text, page.staged) = ("Ship it", [file]) }
 
-        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: Shown("s-1")))
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox))
         defer { window.isHidden = true }
 
         inbox.text = ""
@@ -104,25 +97,79 @@ struct ComposerDraftStoreTests {
         await waitUntil { home.text == "Ship it" && inbox.text == "Ship it" }
     }
 
-    @Test("When the edit of a queued message ends on one page of a chat, its other page shows the draft again too")
-    func bothPagesLeaveAnEdit() async throws {
+    @Test("A queued message taken back is in the composer of both pages of its chat, under what was typed there")
+    func bothPagesTakeBack() async throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
-        let (home, inbox, shown) = (Composer(), Composer(), Shown(ComposerDraftStore.queueEditKey("s-1")))
-        store.setText("the queued message", for: shown.draft)
-        for page in [home, inbox] { page.text = "the queued message" }
-        let window = try show(TwoPages(store: store, home: home, inbox: inbox, shown: shown))
+        store.setText("my draft", for: "s-1")
+        let (home, inbox) = (Composer(), Composer())
+        for page in [home, inbox] { page.text = "my draft" }
+        let window = try show(TwoPages(store: store, home: home, inbox: inbox))
         defer { window.isHidden = true }
 
-        store.clear(for: shown.draft)
-        inbox.text = ""
-        shown.draft = "s-1"
-        await waitUntil { home.text.isEmpty }
-        #expect(store.text(for: "s-1").isEmpty)
+        _ = store.putBack([QueuedMessage(id: "q1", mode: "follow_up", text: "and this")], for: "s-1")
+        let both = "my draft\n\nand this"
+        await waitUntil { home.text == both && inbox.text == both }
+        #expect(store.text(for: "s-1") == both)
     }
 
-    private func show(_ pages: TwoPages) throws -> UIWindow {
+    struct Page: View {
+        let store: ComposerDraftStore
+        @Bindable var composer: Composer
+        @State private var isFocused = true
+
+        var body: some View {
+            PasteableComposerTextView(
+                text: $composer.text, revision: store.textRevision(for: "s-1"), isFocused: $isFocused, placeholder: "",
+                canPasteImages: false, onPasteImages: { _ in }
+            )
+            .syncComposerDraft(
+                store: store, conversationId: "s-1", text: $composer.text, stagedAttachments: $composer.staged,
+                isInputFocused: true)
+        }
+    }
+
+    enum Typing: CaseIterable { case composing, sameMoment }
+
+    /// The host has let go of the message by then: written over here, it is nowhere.
+    @Test("What is typed goes on beside a message taken back, and not over it", arguments: Typing.allCases)
+    func typedWhileTakenBack(_ typing: Typing) async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil), draftStore: store)
+        let composer = Composer()
+        let window = try show(Page(store: store, composer: composer))
+        defer { window.isHidden = true }
+        func find(_ view: UIView) -> UITextView? {
+            view as? UITextView ?? view.subviews.lazy.compactMap { find($0) }.first
+        }
+        await waitUntil { find(window) != nil }
+        let input = try #require(find(window))
+        input.becomeFirstResponder()
+        input.insertText("draft")
+        await waitUntil { store.text(for: "s-1") == "draft" }
+
+        switch typing {
+        case .composing:
+            input.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0))
+            await waitUntil { store.text(for: "s-1") == "draftzhong" }
+            #expect(input.markedTextRange != nil)
+        case .sameMoment:
+            input.insertText("zhong")
+        }
+        app.takeBack(
+            [QueuedMessage(id: "q1", mode: "follow_up", text: "queued")], conversation: "s-1",
+            shown: Bindable(composer).text)
+        await waitUntil { input.text == "draftzhong\n\nqueued" }
+        input.insertText("!")
+        await waitUntil { store.text(for: "s-1").contains("!") }
+        #expect(store.text(for: "s-1") == "draftzhong\n\nqueued!")
+        #expect(input.text == store.text(for: "s-1"))
+    }
+
+    private func show(_ pages: some View) throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: pages)

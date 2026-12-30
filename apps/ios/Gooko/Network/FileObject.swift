@@ -54,7 +54,7 @@ public struct FileObject: Codable, Sendable, Equatable, Hashable, Identifiable {
     }
 }
 
-/// Client-to-server file reference sent on `command`, `conversations.draft.save`, `conversations.queue.edit`, and `sessions.create`.
+/// Client-to-server file reference sent on `command`, `conversations.draft.save` and `sessions.create`.
 public struct FileInputSpec: Codable, Sendable, Equatable, Hashable {
     public let id: String
     public let name: String?

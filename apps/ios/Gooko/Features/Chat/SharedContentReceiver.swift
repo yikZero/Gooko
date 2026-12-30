@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Puts what was shared to this chat from another app in its composer: the text after what is there, the files as if
-/// picked. It waits for the connection, which an upload needs, and for a queued message being edited to be let go.
+/// picked. It waits for the connection, which an upload needs.
 struct SharedContentReceiver: ViewModifier {
     let appState: AppState
     let conversationId: String

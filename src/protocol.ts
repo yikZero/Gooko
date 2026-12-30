@@ -1581,6 +1581,8 @@ export interface QueuedMessage {
   readonly answers?: readonly AnswerItem[];
   /** Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be (protocol 17). */
   readonly trigger?: SystemTrigger;
+  /** Written by its person, and not the answer to a card: they can take it back, and the answer being given gives way to it. */
+  readonly ownWords?: true;
   readonly createdAt: number;
 }
 
@@ -1604,6 +1606,7 @@ export interface HandoffMessage {
   readonly answers?: readonly AnswerItem[];
   /** As on a queued message. */
   readonly trigger?: SystemTrigger;
+  readonly ownWords?: true;
   readonly createdAt: number;
 }
 

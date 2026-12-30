@@ -1,4 +1,4 @@
-// What Esc does while a turn runs (or a queued message is being edited). It stops the run only when the person is in
+// What Esc does while a turn runs. It stops the run only when the person is in
 // the conversation: nothing that takes Esc for itself is open (a dialog, menu, popover, picker, the lightbox, the
 // search bar, the details drawer), focus is in the composer or the conversation (not in another field, the sidebar or
 // the header), and no text is selected in the conversation, which Esc clears first. The decision reads no DOM (tested
@@ -26,7 +26,7 @@ export interface EscContext {
   readonly textSelected: boolean;
 }
 
-/** `stop`: stop the run (or end the queue edit); `clearSelection`: only drop the selection; `pass`: leave Esc alone. */
+/** `stop`: stop the run; `clearSelection`: only drop the selection; `pass`: leave Esc alone. */
 export type EscOutcome = "stop" | "clearSelection" | "pass";
 
 export function escapeOutcome({ overlayOpen, focus, textSelected }: EscContext): EscOutcome {

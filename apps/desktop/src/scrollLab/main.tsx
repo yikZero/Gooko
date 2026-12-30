@@ -390,7 +390,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     const inTurn: boolean[] = [];
     const log = await replay(LAB.turn, {
       "result:2": async () => {
-        flushSync(() => setSteers([{ id: "q1", mode: "steer", text: "Also check the settings page.", createdAt: Date.now() }]));
+        flushSync(() => setSteers([{ id: "q1", mode: "steer", text: "Also check the settings page.", ownWords: true, createdAt: Date.now() }]));
         convRef.current?.scrollToBottom();
         await sleep(1000);
       },

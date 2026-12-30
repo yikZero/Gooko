@@ -24,7 +24,6 @@ import { usePersistedOpen } from "./expandState.tsx";
 import { MessageCopy } from "./MessageCopy.tsx";
 import { AskPreviewContent } from "./PreviewCards.tsx";
 import { QuotedPassage } from "./QuotedPassage.tsx";
-import { isOwnWords } from "./sendingEcho.ts";
 import { UserAttachments } from "./UserAttachments.tsx";
 import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
 
@@ -220,7 +219,7 @@ export const UserItem = memo(function UserItem({
           {pendingNote}
         </div>
       )}
-      {queued && queuedActions && isOwnWords(queued) && <QueuedFooter item={queued} actions={queuedActions} />}
+      {queued && queuedActions && queued.ownWords && <QueuedFooter item={queued} actions={queuedActions} />}
       {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={userText} />}
     </article>
   );

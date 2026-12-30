@@ -16,7 +16,6 @@ public enum RpcMethod: String, Codable, Sendable {
     case conversationsMarkRead = "conversations.markRead"
     case conversationsQueueClear = "conversations.queue.clear"
     case conversationsQueueDelete = "conversations.queue.delete"
-    case conversationsQueueEdit = "conversations.queue.edit"
     case conversationsQueueSendNow = "conversations.queue.sendNow"
     case conversationsRecordsList = "conversations.records.list"
     case conversationsSearch = "conversations.search"

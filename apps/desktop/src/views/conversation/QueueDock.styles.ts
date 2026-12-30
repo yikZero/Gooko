@@ -3,8 +3,7 @@ import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 
 export const queueDockStyles = stylex.create({
-  // Over the rows, a little lower than one. While editing the title takes the rows' place, and keeps a row's height
-  // (`composerStyles.shelfRow`), so opening a message that waits alone moves nothing.
+  // Over the rows, a little lower than one (`composerStyles.shelfRow`).
   headerOverRows: {
     minHeight: controlHeight.md,
   },
@@ -48,9 +47,6 @@ export const queueDockStyles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.muted,
     whiteSpace: "nowrap",
-  },
-  listHidden: {
-    display: "none",
   },
   rowDragging: {
     opacity: 0.4,

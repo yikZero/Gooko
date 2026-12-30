@@ -12,12 +12,12 @@ export function useUnsentFirstMessage(
   draftKey: string | undefined,
   initialText: string | undefined,
   initialFiles: readonly FileObject[] | undefined,
-  editingOrSending: boolean,
+  sending: boolean,
   updateText: UpdateText,
 ): void {
   const recovery = useRef<{ text: string; ids: readonly string[]; discard?: () => void } | undefined>(undefined);
   useEffect(() => {
-    if (editingOrSending) return;
+    if (sending) return;
     const previous = recovery.current;
     if (draftKey && initialFiles?.length) {
       const text = initialText ?? "";
@@ -33,7 +33,7 @@ export function useUnsentFirstMessage(
       previous.discard?.();
       recovery.current = undefined;
     }
-  }, [draftKey, editingOrSending, initialFiles, initialText, updateText]);
+  }, [draftKey, sending, initialFiles, initialText, updateText]);
 
   // An unsent first message fills an empty box; once it is gone (sent after all), the untouched copy goes too.
   const shown = useRef<string | undefined>(undefined);

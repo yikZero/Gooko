@@ -26,7 +26,6 @@ export interface QueueDockProps {
   /** Follow-ups the host holds that the agent does not have yet, with what they wait for. */
   waiting?: readonly QueuedMessage[];
   waitingLabel?: string;
-  editingId?: string;
   busyItemId?: string | null;
   onSteerNow: (item: QueuedMessage) => void;
   onEdit: (item: QueuedMessage) => void;
@@ -91,7 +90,6 @@ export const QueueDock = memo(function QueueDock({
   queue,
   waiting = [],
   waitingLabel,
-  editingId,
   busyItemId,
   onSteerNow,
   onEdit,
@@ -153,17 +151,16 @@ export const QueueDock = memo(function QueueDock({
 
   return (
     <section aria-label={t("queue.regionLabel")}>
-      {(editingId || count > 1) && (
-        <div {...stylex.props(composerStyles.shelfRow, !editingId && styles.headerOverRows)}>
-          <span {...stylex.props(styles.headerTitle)}>{editingId ? t("queue.editingTitle") : t("queue.title", { count })}</span>
-          {onClearAll && !editingId && several && (
+      {count > 1 && (
+        <div {...stylex.props(composerStyles.shelfRow, styles.headerOverRows)}>
+          <span {...stylex.props(styles.headerTitle)}>{t("queue.title", { count })}</span>
+          {onClearAll && several && (
             <IconButton size="sm" iconSize={14} icon={IconCrossMedium} label={t("queue.clearAll")} disabled={Boolean(busyItemId)} onClick={onClearAll} />
           )}
         </div>
       )}
-      {/* While one message is edited the shelf is just its title: the message itself is in the input card below. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for reordering; rows also reorder with arrow keys on the handle */}
-      <div ref={listRef} {...stylex.props(styles.list, Boolean(editingId) && styles.listHidden)} onDragOver={onListDragOver} onDrop={onListDrop}>
+      <div ref={listRef} {...stylex.props(styles.list)} onDragOver={onListDragOver} onDrop={onListDrop}>
         {queue.map((item) => {
           if (item.sender) return <FixedRow key={item.id} item={item} />;
           const isBusy = busyItemId === item.id || busyItemId === "__all__";
@@ -182,13 +179,15 @@ export const QueueDock = memo(function QueueDock({
                 dropSlot === ownItems.length && ownIdx === ownItems.length - 1 && styles.dropAfter,
               )}
             >
-              <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy} onClick={() => onEdit(item)}>
+              <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy || !item.ownWords} onClick={() => onEdit(item)}>
                 <span {...stylex.props(styles.text, !item.text && styles.textQuiet)}>{queuedWords(item, t)}</span>
               </button>
               {item.quote && <Brings mark={<Icon icon={IconTextQuote} />}>{item.quote.text}</Brings>}
               <BringsFile item={item} />
               <div {...stylex.props(styles.actions)}>
-                <IconButton size="sm" iconSize={14} icon={IconPencil} label={t("queue.edit")} disabled={isBusy} onClick={() => onEdit(item)} />
+                {item.ownWords && (
+                  <IconButton size="sm" iconSize={14} icon={IconPencil} label={t("queue.edit")} disabled={isBusy} onClick={() => onEdit(item)} />
+                )}
                 <IconButton
                   size="sm"
                   iconSize={14}

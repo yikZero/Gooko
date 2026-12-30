@@ -127,6 +127,33 @@ describe("Desktop composer draftStore", () => {
     assert.equal(store.getText("main"), `${long}\n\nshort`);
   });
 
+  it("takes back no more files than a message can hold, and says so before the message leaves the queue", () => {
+    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
+    const file = (digit: string) => ({ id: digit.repeat(64), name: `${digit}.png`, size: 12, mediaType: "image/png" });
+    store.putBack("main", [{ text: "mine", files: [file("1"), file("2")] }]);
+    const more = { text: "queued", files: [file("2"), file("3"), file("4")] };
+    assert.equal(store.hasRoomFor("main", more.files, 3), false);
+    assert.deepEqual(store.putBack("main", [more], 3), []);
+    assert.equal(store.getText("main"), "mine");
+    // The one there already takes no second place.
+    assert.equal(store.hasRoomFor("main", more.files, 4), true);
+    assert.deepEqual(store.putBack("main", [more], 4), [more]);
+    assert.equal(store.getAttachments("main").length, 4);
+    assert.equal(store.hasRoomFor("main", undefined, 1), true, "words alone always fit");
+  });
+
+  it("keeps the passage a message replies to above its words when the draft replies to another", () => {
+    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
+    store.setText("main", "mine");
+    store.putBack("main", [
+      { text: "why?", quote: { text: "It is blue.", seq: 3 } },
+      { text: "and this?", quote: { text: "First.\n\nSecond.", seq: 5 } },
+      { text: "since when?", quote: { text: "It is blue.", seq: 3 } },
+    ]);
+    assert.equal(store.getQuote("main")?.text, "It is blue.");
+    assert.equal(store.getText("main"), "mine\n\nwhy?\n\n> First.\n>\n> Second.\n\nand this?\n\nsince when?");
+  });
+
   it("clears a sent message with its files in one cloud save", () => {
     const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
     const ref = { id: "1".repeat(64), name: "shot.png", size: 12, mediaType: "image/png" };

@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 /// `paste(itemProviders:)` responder chain (covering edit menu Paste, 3-finger paste, and hardware Cmd+V).
 struct PasteableComposerTextView: UIViewRepresentable {
     @Binding var text: String
+    /// Another number once `text` changed other than by typing (`ComposerDraftStore.textRevision`): that text is shown
+    /// though an input method is composing, or the next key would write what the view still holds over it.
+    var revision = 0
     @Binding var isFocused: Bool
     let placeholder: String
     /// Text is written into it by something other than the keyboard: its last line stays in sight.
@@ -49,12 +52,16 @@ struct PasteableComposerTextView: UIViewRepresentable {
         }
         applyVisualProps(to: uiView)
 
-        // Never overwrite text while Chinese/Japanese IME composition (`markedTextRange`) is active.
-        if uiView.markedTextRange == nil, uiView.text != text {
-            uiView.text = text
-            uiView.showsEndNext = followsEnd
-            uiView.updatePlaceholderVisibility()
-            uiView.invalidateIntrinsicContentSize()
+        // Else text is never overwritten while a Chinese/Japanese IME composition (`markedTextRange`) is active.
+        let isOther = uiView.text != text
+        if uiView.markedTextRange == nil || (isOther && revision != context.coordinator.shownRevision) {
+            context.coordinator.shownRevision = revision
+            if isOther {
+                uiView.text = text
+                uiView.showsEndNext = followsEnd
+                uiView.updatePlaceholderVisibility()
+                uiView.invalidateIntrinsicContentSize()
+            }
         }
 
         if isFocused, !uiView.isFirstResponder, uiView.window != nil {
@@ -95,9 +102,11 @@ struct PasteableComposerTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: PasteableComposerTextView
+        var shownRevision: Int
 
         init(parent: PasteableComposerTextView) {
             self.parent = parent
+            shownRevision = parent.revision
         }
 
         func textViewDidChange(_ textView: UITextView) {

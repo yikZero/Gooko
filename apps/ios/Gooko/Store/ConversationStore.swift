@@ -30,11 +30,11 @@ public final class ConversationViewModel {
     /// The card that has come up by itself: once, on whichever page of this conversation is on screen.
     var presentedDecisionCallId: String?
     var sends = ChatSends()
-    /// The edit of a queued message, which each page of this conversation shows in its composer.
+    /// Changes to the queued messages, for each page of this conversation.
     let queueEditor = ChatQueueEditor()
-    /// Something of the person's that is nowhere else: an open edit, or the key a message whose answer was lost has to go
-    /// again under, not to be there twice.
-    var holdsUnsaved: Bool { queueEditor.isEditing || sends.hasLost }
+    /// Something of the person's that is nowhere else: the key a message whose answer was lost has to go again under, not
+    /// to be there twice.
+    var holdsUnsaved: Bool { sends.hasLost }
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []

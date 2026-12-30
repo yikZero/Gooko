@@ -23,7 +23,7 @@ struct QueueAndSenderTests {
         #expect(retry.key(for: "commit") == nil)
     }
 
-    @Test("Opening other chats does not drop one with an open edit, or a message that may go again under its key")
+    @Test("Opening other chats does not drop one with a message that may go again under its key")
     @MainActor
     func keepsWhatIsNotSaved() {
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
@@ -31,12 +31,10 @@ struct QueueAndSenderTests {
             app.subscribe(conversation: id)
             app.unsubscribe(conversation: id)
         }
-        for id in ["edited", "lost", "read"] { open(id) }
-        app.viewModel(for: "edited").queueEditor.editingItem = QueuedMessage(id: "q1", mode: "follow_up", text: "later")
+        for id in ["lost", "read"] { open(id) }
         app.viewModel(for: "lost").sends.message.settle("ship it", key: "k1", .unknown("no answer"))
         app.viewModel(for: "read").sends.error = "gone"
         for index in 0...AppState.maxCachedViews { open("s-\(index)") }
-        #expect(app.viewModel(for: "edited").queueEditor.isEditing)
         #expect(app.viewModel(for: "lost").sends.message.key(for: "ship it") == "k1")
         #expect(app.viewModel(for: "read").sends.error == nil)
     }
@@ -106,7 +104,7 @@ struct QueueAndSenderTests {
 
     @Test("A message sent while AI thinks or writes stands below what stays of that, and what comes next below it")
     func answerGivesWay() {
-        let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [])
+        let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [], ownWords: true)
         func ids(_ draft: [TurnSegment], _ steers: [SendingMessage]) -> [String] {
             ChatRow.rows(items: [turnWithSteps], draft: draft, isGenerating: true, steers: steers).map(\.id)
         }
@@ -124,7 +122,8 @@ struct QueueAndSenderTests {
             key: "k2", mode: "steer", text: "Done", files: [],
             sender: QueuedSender(kind: "assistant", id: "biscuit", conversationId: "assistant_biscuit", name: "Biscuit")
         )
-        let compact = SendingMessage(key: "k3", mode: "steer", text: "/compact keep the plan", files: [])
+        let compact = SendingMessage(
+            key: "k3", mode: "steer", text: "/compact keep the plan", files: [], ownWords: true)
         #expect(ids([thought], [peer, compact]).last == "sending-k3")
         // What is sent after that waits for it too.
         #expect(ids([thought], [compact, steer]).last == "sending-k1")
@@ -138,7 +137,7 @@ struct QueueAndSenderTests {
         let answer = DisplayItem.assistant(
             id: "a2", segments: [.text(id: "t2", markdown: "Blue it is.")], toolImages: [], files: [:])
         var steered = SteeredTurns()
-        let words = SendingMessage(key: "k2", mode: "steer", text: "In blue", files: [])
+        let words = SendingMessage(key: "k2", mode: "steer", text: "In blue", files: [], ownWords: true)
         steered.follow([turnWithSteps], isGenerating: true, steers: [words])
         steered.follow([turnWithSteps, message], isGenerating: true, steers: [])
         steered.follow([turnWithSteps, message, answer], isGenerating: false, steers: [])

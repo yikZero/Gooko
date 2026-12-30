@@ -10,8 +10,6 @@ import SwiftUI
 @Observable
 public final class ComposerDraftStore {
     public static let newSessionMessageKey = "__new_session_message__"
-    /// Where a queued message of `conversation` is edited: its draft stays as it is meanwhile. Not synced.
-    static func queueEditKey(_ conversation: String) -> String { "__queue_edit__\(conversation)" }
     public static let draftTTLMs: Double = 14 * 24 * 60 * 60 * 1000
 
     private static let storageKey = "gooko.composerDrafts.v2"
@@ -226,32 +224,52 @@ public final class ComposerDraftStore {
         return "\(head)\n\n\(second)"
     }
 
-    /// Messages no agent got go back behind what the draft has: words, files, and the first quote if it has none. On
-    /// disk when it returns, as the host is told to let go of them next. Returns the ones that fit.
-    public func putBack(_ items: [QueuedMessage], for key: String) -> [QueuedMessage] {
-        var words = text(for: key)
+    /// Those of the message's files that are not in the tray yet, each once.
+    private static func files(of item: QueuedMessage, notIn tray: [StagedAttachment]) -> [FileObject] {
+        var held = Set(tray.compactMap(\.uploadedFile?.id))
+        return (item.files ?? []).filter { held.insert($0.id).inserted }
+    }
+
+    /// Whether a message can hold what is attached to the draft and this one's files too.
+    func hasRoom(for item: QueuedMessage, in key: String, maxFiles: Int) -> Bool {
+        let tray = attachments(for: key)
+        let added = Self.files(of: item, notIn: tray).count
+        return added == 0 || tray.count + added <= maxFiles
+    }
+
+    /// Messages no agent got go back behind what the draft has: words, files and quote. A draft replies to one passage:
+    /// that of a message which replies to another stands above its words. On disk when it returns, as the host is told to
+    /// let go of them next. Returns the ones that fit.
+    public func putBack(_ items: [QueuedMessage], for key: String, maxFiles: Int = .max) -> [QueuedMessage] {
+        let before = text(for: key)
+        var words = before
+        var quote = textDrafts[key]?.quote
+        var tray = attachments(for: key)
         let taken = Array(
             items.prefix { item in
-                let next = Self.joined(words, item.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                guard next.count <= Self.maxDraftChars else { return false }
+                let ofAnother = quote == nil || quote == item.quote ? nil : item.quote?.passage
+                let next = Self.joined(
+                    words, Self.joined(ofAnother ?? "", item.text.trimmingCharacters(in: .whitespacesAndNewlines)))
+                let added = Self.files(of: item, notIn: tray)
+                guard next.count <= Self.maxDraftChars, added.isEmpty || tray.count + added.count <= maxFiles else {
+                    return false
+                }
                 words = next
+                quote = quote ?? item.quote
+                tray += added.map(Self.staged)
                 return true
             })
         guard !taken.isEmpty else { return [] }
-        var tray = attachments(for: key)
-        for file in taken.flatMap({ $0.files ?? [] }) where !tray.contains(where: { $0.uploadedFile?.id == file.id }) {
-            tray.append(Self.staged(file))
-        }
         stagedAttachments[key] = tray.isEmpty ? nil : tray
         let refs = tray.compactMap { $0.error == nil ? $0.uploadedFile : nil }
         edit(key) {
             $0.text = words
             $0.files = refs.isEmpty ? nil : refs
-            $0.quote = $0.quote ?? taken.compactMap(\.quote).first
+            $0.quote = quote
         }
         previewCache.removeValue(forKey: key)
         enforceLimit()
-        textChanged(key)
+        if words != before { textChanged(key) }
         quoteRevision &+= 1
         revision &+= 1
         listPreviewRevision &+= 1
@@ -261,13 +279,7 @@ public final class ComposerDraftStore {
         return taken
     }
 
-    /// The attachments of one draft join another's, after what it has. Their uploads go on.
-    func moveAttachments(from: String, to key: String) {
-        guard let items = stagedAttachments.removeValue(forKey: from) else { return }
-        setAttachments(attachments(for: key) + items, for: key)
-    }
-
-    /// The draft an attachment is in now: a queued message's edit can end while its files are still being uploaded.
+    /// The draft an attachment is in, if it is still in one.
     private func draftKey(ofAttachment id: UUID) -> String? {
         stagedAttachments.first { $0.value.contains { $0.id == id } }?.key
     }
@@ -746,11 +758,6 @@ private struct ComposerDraftSyncModifier: ViewModifier {
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
-            }
-            // Another draft takes this one's place, as when the edit of a queued message ends, also from the other tab.
-            .onChange(of: conversationId) { _, now in
-                text = store.current(text, for: now)
-                stagedAttachments = store.attachments(for: now)
             }
             .onChange(of: store.textRevision(for: conversationId)) { _, _ in
                 text = store.current(text, for: conversationId)

@@ -1,6 +1,6 @@
 import UIKit
 
-/// Attachments a draft brought from another device, or a queued message being edited has, are on the host already: their
+/// Attachments a draft brought from another device, or a message taken back has, are on the host already: their
 /// pictures load for the tray here.
 @MainActor
 enum ComposerHostPreviews {

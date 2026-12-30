@@ -367,6 +367,9 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
     public let answers: [AnsweredItem]?
     /// Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be.
     public let trigger: SystemTrigger?
+    /// Written by its person, and not the answer to a card: they can take it back, and the answer being given gives way
+    /// to it.
+    public let ownWords: Bool?
     public let quote: MessageQuote?
     public let createdAt: Double
 
@@ -382,6 +385,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         details: InputDetails? = nil,
         answers: [AnsweredItem]? = nil,
         trigger: SystemTrigger? = nil,
+        ownWords: Bool? = nil,
         quote: MessageQuote? = nil,
         createdAt: Double = 0
     ) {
@@ -394,6 +398,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         self.details = details
         self.answers = answers
         self.trigger = trigger
+        self.ownWords = ownWords
         self.quote = quote
         self.createdAt = createdAt
     }
