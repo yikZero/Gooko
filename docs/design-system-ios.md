@@ -66,8 +66,8 @@ size instead (`ChatMetrics`).
 
 `Radius`: `small` 8 for a small picture or a mark, `card` 14 for a card, code and a picture in a chat, `large` 20 for a
 bubble and what is as large. A capsule is `Capsule()`, or half of its height. An inner corner is no rounder than its
-container's; next to the edge of a sheet or the screen use the system's concentric shape. Lines and dots of 3 pt or less
-need no name.
+container's; next to the edge of a sheet or the screen use the system's concentric shape. The ends of
+lines and dots, under 4, need no name.
 
 ## 6. What a finger can hit
 
@@ -86,5 +86,5 @@ An icon alone in a button is 20.
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
 - Chat: steps of a turn are 24 pt high to the finger; copying code and quick replies 30, a file's chip 28.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
-- The words under a chat's title are 11 (`caption2`).
+- The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
 - Corners with a number of their own: the guard counts them for each file.

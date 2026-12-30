@@ -564,7 +564,7 @@ const IOS_CAPTION2_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
 };
 /** A corner of 4 pt or more given as a number. Under that it is the end of a line or a dot. */
-const IOS_RAW_RADIUS = /(?:\b[Rr]adius|cornerRadius|CornerRadius)(?:: CGFloat)?(?::| =) (?:[4-9]|\d{2,})(?:\.\d+)?\b/;
+const IOS_RAW_RADIUS = /(?:\b\w*[Rr]adius(?:: CGFloat)?(?::| =) |\.cornerRadius\()(?:[4-9]|\d{2,})(?:\.\d+)?\b/;
 const IOS_RAW_UIFONT_ALLOWLIST = new Set([
   "apps/ios/Gooko/Features/Chat/List/ChatTypography.swift",
   "apps/ios/Gooko/Features/Chat/List/ChatMarkdown.swift",
@@ -591,7 +591,7 @@ for (const path of activeFiles) {
     if (/\.font\(\.system\(size:/.test(line) && !/guard:\s*fixed-icon/.test(line)) {
       fixedFontCount += 1;
     }
-    if (IOS_RAW_RADIUS.test(line) && !/\.shadow\(|enum Radius|nonisolated static let (?:small|card|large)\b/.test(line)) rawRadiusCount += 1;
+    if (IOS_RAW_RADIUS.test(line) && !/\.(?:shadow|blur)\(|enum Radius|nonisolated static let (?:small|card|large)\b/.test(line)) rawRadiusCount += 1;
     if (/\.caption2\b/.test(line)) caption2Count += 1;
     if (!IOS_RAW_UIFONT_ALLOWLIST.has(path) && /\.systemFont\(ofSize:/.test(line)) {
       const windowText = `${lines[Math.max(0, idx - 1)]}\n${line}`;
