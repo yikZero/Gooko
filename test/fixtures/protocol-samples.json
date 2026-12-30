@@ -1474,6 +1474,7 @@
                 "reason": "Needed for deploy check",
                 "suggestedScope": "session",
                 "existsInKeychain": true,
+                "replace": true,
                 "more": 1,
                 "routine": {
                   "id": "r-1",

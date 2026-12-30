@@ -2,15 +2,17 @@
 // 10s" between their two messages. Its steps go under the reply that came. Desktop: `joinWordlessTurns`.
 
 extension ChatRow {
-    /// `seen`: the turns that were the newest on screen. Such a one stays as its reader had it, until the chat is opened
-    /// again. `joined`: the turns that went into another, by that one's id.
+    /// `places`: in which row each turn was drawn, by their ids. What is on screen stays as its reader has it: a turn is
+    /// not taken out of its row, and a row gets no steps from an older page. The chat opened again starts anew.
+    /// `joined`: the turns that went into another, by that one's id.
     static func joinWordlessTurns(
-        _ items: [DisplayItem], seen: Set<String>
+        _ items: [DisplayItem], places: [String: String]
     ) -> (items: [DisplayItem], joined: [String: [String]]) {
         var out: [DisplayItem] = []
         var joined: [String: [String]] = [:]
         /// Where in `out` a turn stands that said nothing, with only their messages after it so far.
         var waiting: Int?
+        var waitingPlace: String?
         for item in items {
             guard
                 case .assistant(
@@ -20,7 +22,7 @@ extension ChatRow {
                 out.append(item)
                 continue
             }
-            if let index = waiting,
+            if let index = waiting, waitingPlace == places[id],
                 case .assistant(let earlier, let steps, let earlierImages, _, _, let earlierTook, _, _, _) = out[index]
             {
                 out.remove(at: index)
@@ -32,7 +34,10 @@ extension ChatRow {
             let turn = DisplayItem.assistant(
                 id: id, segments: segments, toolImages: images, stop: stop, files: files, durationMs: took, todo: todo,
                 timestampMs: at, asks: asks)
-            waiting = !seen.contains(id) && saidNothing(turn) ? out.count : nil
+            // One that something other than its person woke says so over its steps: it stays there with them.
+            let woken = if case .trigger = out.last { true } else { false }
+            waiting = !woken && saidNothing(turn) ? out.count : nil
+            waitingPlace = places[id]
             out.append(turn)
         }
         return (out, joined)

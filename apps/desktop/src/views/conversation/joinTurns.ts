@@ -1,5 +1,6 @@
 // A turn its person wrote into before it had said anything is no reply of its own: opened again, it was a bare
-// "Worked for 10s" between their two messages. Its steps go under the reply that came. Pure, for test/join-turns.test.ts.
+// "Worked for 10s" between their two messages. Its steps go under the reply that came. iOS: `ChatRow.joinWordlessTurns`.
+// Pure, for test/join-turns.test.ts.
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";
 
 type AssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
@@ -7,17 +8,22 @@ type ResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
 type AssistantItem = { kind: "assistant"; id: string; entries: AssistantEntry[] /** What the turns joined to it took. */; earlierMs?: number };
 
 /**
- * `watched`: messages that were the newest on screen. Their turn stays as its reader had it, until the conversation is
- * opened again. iOS: `ChatRow.joinWordlessTurns`.
+ * In which row each turn was drawn, by their ids. What is on screen stays as its reader has it: a turn is not taken out of
+ * its row, and a row gets no steps from an older page. The conversation opened again starts anew.
  */
+export type TurnPlaces = Map<string, string>;
+
+/** `places` is read, and then written with where the turns are now. */
 export function joinWordlessTurns<T extends { readonly kind: string }>(
   items: readonly (T | AssistantItem)[],
   results: ReadonlyMap<string, ResultEntry>,
-  watched: ReadonlySet<string>,
+  places: TurnPlaces,
 ): (T | AssistantItem)[] {
   const out: (T | AssistantItem)[] = [];
+  const placeOf = (turn: AssistantItem) => turn.entries.map(({ id }) => places.get(id)).find((row) => row !== undefined);
+  const members = new Map<string, string[]>();
   /** Where in `out` a turn stands that said nothing, with only their messages after it so far. */
-  let waiting: number | undefined;
+  let waiting: { readonly at: number; readonly place: string | undefined } | undefined;
   for (const item of items) {
     if (item.kind !== "assistant") {
       if (item.kind !== "user") waiting = undefined;
@@ -25,22 +31,35 @@ export function joinWordlessTurns<T extends { readonly kind: string }>(
       continue;
     }
     let turn = item as AssistantItem;
-    if (waiting !== undefined) {
-      const [before] = out.splice(waiting, 1) as [AssistantItem];
+    const place = placeOf(turn);
+    const ids = [turn.id, turn.entries[0]!.id];
+    if (waiting && waiting.place === place) {
+      const [before] = out.splice(waiting.at, 1) as [AssistantItem];
+      ids.push(...members.get(before.id)!);
+      members.delete(before.id);
       turn = { ...turn, entries: [...before.entries, ...turn.entries], earlierMs: (before.earlierMs ?? 0) + took(before, results) };
     }
-    waiting = saidNothing(turn, results) && !turn.entries.some(({ id }) => watched.has(id)) ? out.length : undefined;
+    members.set(turn.id, ids);
+    // One that something other than its person woke says so over its steps: it stays there with them.
+    const woken = out.at(-1)?.kind === "trigger";
+    waiting = !woken && saidNothing(turn, results) ? { at: out.length, place } : undefined;
     out.push(turn);
   }
+  for (const [row, ids] of members) for (const id of ids) places.set(id, row);
   return out;
 }
 
 /** Only steps, all of them done: nothing written, asked or stopped. */
 function saidNothing({ entries }: AssistantItem, results: ReadonlyMap<string, ResultEntry>): boolean {
-  return entries.every(
-    ({ stop, parts }) =>
-      !stop &&
-      parts.every((part) => (part.type === "tool_call" ? part.name !== "ask_user" && results.has(part.callId) : part.type === "thinking" || !part.text.trim())),
+  return (
+    entries.some(({ parts }) => parts.length > 0) &&
+    entries.every(
+      ({ stop, parts }) =>
+        !stop &&
+        parts.every((part) =>
+          part.type === "tool_call" ? part.name !== "ask_user" && results.has(part.callId) : part.type === "thinking" || !part.text.trim(),
+        ),
+    )
   );
 }
 

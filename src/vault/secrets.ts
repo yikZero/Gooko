@@ -290,6 +290,8 @@ export class SecretVault {
       this.#authorizedPermanent.set(conversationId, set);
     }
     const key = this.#tempKey(conversationId, name);
+    // A value of this conversation's alone would go on being used in place of the one allowed now.
+    this.#temp.delete(key);
     const persist = options?.persist !== false;
     const had = set.has(name);
     const wasEphemeral = this.#ephemeralPermanent.has(key);

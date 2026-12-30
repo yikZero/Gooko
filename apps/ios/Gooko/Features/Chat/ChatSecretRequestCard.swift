@@ -239,7 +239,7 @@ struct ChatSecretRequestCard: View {
                 requestId: request.id,
                 name: request.name,
                 value: secret,
-                scope: keep ? .permanent : .session,
+                scope: keep ? .permanent : request.suggestedScope == .hour ? .hour : .session,
                 label: request.label,
                 notifyAgent: true,
                 routine: allowRoutine && keep ? request.routine?.id : nil

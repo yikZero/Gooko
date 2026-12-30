@@ -122,6 +122,19 @@ describe("SecretVault & output redaction", () => {
     assert.deepEqual(redactSecrets(ordinary, [...secrets, ...short]), { text: ordinary, redactedCount: 0, redactedNames: [] });
   });
 
+  it("uses the saved secret once it is allowed, not a wrong value the conversation was given before", () => {
+    const vault = new SecretVault({ metaPath: join(dir, "secrets-shadow.json"), backend: makeMemoryKeychain() });
+    const used = () => {
+      const found = vault.resolveForExecution("conv-a", ["API_KEY"]);
+      return found.ok ? found.resolved.map(({ value }) => value) : found.missing;
+    };
+    vault.saveTemporary({ conversationId: "conv-a", name: "API_KEY", value: "mistyped-value", scope: "session" });
+    vault.savePermanent({ name: "API_KEY", value: "the-right-value" });
+    assert.deepEqual(used(), ["mistyped-value"]);
+    vault.authorizePermanentForConversation("conv-a", "API_KEY");
+    assert.deepEqual(used(), ["the-right-value"]);
+  });
+
   it("isolates temporary secrets per conversation, honors 1-hour expiry, and never writes values to secrets.json", () => {
     let now = 1_000_000;
     const kc = makeMemoryKeychain();

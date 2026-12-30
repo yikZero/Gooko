@@ -52,7 +52,7 @@ import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
 import { ConversationExpandProvider, useConversationExpandStore } from "./conversation/expandState.tsx";
 import { extractGalleryCatalog } from "./conversation/galleryCatalog.ts";
-import { joinWordlessTurns } from "./conversation/joinTurns.ts";
+import { joinWordlessTurns, type TurnPlaces } from "./conversation/joinTurns.ts";
 import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
@@ -548,6 +548,7 @@ export function Conversation({
   const placed = useRef(false);
   const prevId = useRef(id);
   const turnCacheIdRef = useRef(id);
+  const placesRef = useRef<TurnPlaces>(new Map());
   const turnCacheRef = useRef(createTurnStabilizerCache<ProjectedAssistantEntry, ProjectedToolResultEntry>());
   const [highlightItemId, setHighlightItemId] = useState<string | undefined>(undefined);
   const handledJumpRef = useRef<string>("");
@@ -719,11 +720,6 @@ export function Conversation({
     return map;
   }, [entries]);
 
-  /** The newest turns, by their last message: such a one stays as its reader had it (`joinWordlessTurns`). */
-  const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
-  const newest = entries.findLast(({ kind }) => kind === "assistant")?.id;
-  if (newest !== undefined && !watched.has(newest)) setWatched(new Set([...watched, newest]));
-
   // Group consecutive assistant entries into turns with stable per-turn `entries` & `results` references
   // so prepending earlier history or appending a new reply never re-renders unchanged turns.
   const { items, turnResults } = useMemo(() => {
@@ -765,18 +761,19 @@ export function Conversation({
       if (item.kind !== "assistant") return true;
       return item.entries.some((e) => e.parts.length > 0 || Boolean(e.stop) || Boolean(e.expectingTools) || Boolean(e.todo));
     });
-    const filtered: DisplayItem[] = joinWordlessTurns(shown, results, watched);
     const cache = turnCacheRef.current;
     if (turnCacheIdRef.current !== id) {
       turnCacheIdRef.current = id;
       cache.turns.clear();
+      placesRef.current.clear();
     }
     const previousTurnIds = rememberedTurnIds(id);
-    for (const item of filtered) {
+    for (const item of shown) {
       if (item.kind !== "assistant" || previousTurnIds.has(item.id)) continue;
       const kept = item.entries.find((entry) => previousTurnIds.has(entry.id));
       if (kept) item.id = kept.id;
     }
+    const filtered: DisplayItem[] = joinWordlessTurns(shown, results, placesRef.current);
     const perTurnResults = new Map<string, ReadonlyMap<string, ProjectedToolResultEntry>>();
     const liveAssistantIds = new Set<string>();
     for (let i = 0; i < filtered.length; i++) {
@@ -790,7 +787,7 @@ export function Conversation({
     pruneTurnStabilizerCache(cache, liveAssistantIds);
     rememberTurnIds(id, liveAssistantIds);
     return { items: filtered, turnResults: perTurnResults };
-  }, [id, entries, results, watched]);
+  }, [id, entries, results]);
 
   const hasMessages = items.length > 0;
   // Never staple today's live streaming draft onto an old historical anchor window.
@@ -1062,7 +1059,7 @@ export function Conversation({
     restoredIdRef.current = id;
     placed.current = true;
     const mem = getRememberedScrollPosition(id);
-    const shift = mem && !mem.pinned ? viewportAnchorShift(el, mem) : undefined;
+    const shift = mem && !mem.pinned ? viewportAnchorShift(el, { ...mem, anchorId: placesRef.current.get(mem.anchorId) ?? mem.anchorId }) : undefined;
     if (mem && !mem.pinned && shift !== undefined) {
       scroll.tell({ type: "staysHere" });
       scroll.correct(shift);

@@ -135,8 +135,8 @@ struct ChatRow: Sendable, Equatable {
         sending: [SendingMessage] = [],
         /// Messages the turn going on has not read, and the turns that were written into, which do not fold.
         steers: [SendingMessage] = [], steeredTurns: Set<String> = [],
-        /// The turns that stay where they are though they said nothing (`joinWordlessTurns`).
-        seenTurns: Set<String> = [],
+        /// The row each turn was drawn in (`joinWordlessTurns`).
+        places: [String: String] = [:],
         next: DockNext? = nil,
         /// A reply of `next` was tapped: its buttons go, and the to-do line does not come back in their place.
         replySent: Bool = false,
@@ -149,7 +149,7 @@ struct ChatRow: Sendable, Equatable {
             && (draft.isEmpty
                 || Self.hasInFlightDecisionAnswer(sending, atLatest: atLatest, isCompacting: isCompacting))
         let (items, joined) = joinWordlessTurns(
-            includeSending ? items + sending.map(\.item) : items, seen: seenTurns)
+            includeSending ? items + sending.map(\.item) : items, places: places)
         // The draft continues the turn the list ends on: its steps join that turn's timeline, which stays open while
         // it runs (Desktop draws the stored turn and its draft as one). What follows those steps stays the draft's row.
         var liveStored: [TurnSegment]?

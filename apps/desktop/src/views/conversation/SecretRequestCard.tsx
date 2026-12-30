@@ -23,7 +23,7 @@ export interface SecretRequestCardProps {
 export const SecretRequestCard = memo(function SecretRequestCard({ client, conversationId, request }: SecretRequestCardProps) {
   const t = useT();
   const [keep, setKeep] = useState(request.suggestedScope === "permanent");
-  const scope: SecretScope = keep ? "permanent" : "session";
+  const scope: SecretScope = keep ? "permanent" : request.suggestedScope === "hour" ? "hour" : "session";
   const [value, setValue] = useState("");
   /** Nothing saved to allow, or what is saved is wrong. */
   const asksForValue = !request.existsInKeychain || request.replace === true;
@@ -83,6 +83,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
   }, [request.id, asksForValue, request.suggestedScope]);
 
   const enterOverwriteMode = () => {
+    setError(undefined);
     setOverwriteMode(true);
     requestAnimationFrame(() => inputRef.current?.focus());
   };

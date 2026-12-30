@@ -996,6 +996,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
                 reason: "Needed for deploy check",
                 suggestedScope: "session",
                 existsInKeychain: true,
+                replace: true,
                 more: 1,
                 routine: { id: "r-1", name: "Nightly check" },
                 project: { id: "p-1", title: "App" },

@@ -36,17 +36,28 @@ struct ChatJoinedTurnsTests {
         #expect(segments.count == 2)
     }
 
-    @Test("It stays where it is when it said something, runs a tool, or was the newest on screen")
+    @Test("It stays where it is when it said something, runs a tool, or something else woke it")
     func staysWhereItIs() {
-        func ids(_ first: DisplayItem, seen: Set<String> = []) -> [String] {
-            ChatRow.rows(items: [first, user("u2"), answer], draft: [], isGenerating: false, seenTurns: seen).map(\.id)
+        func ids(_ first: [DisplayItem]) -> [String] {
+            ChatRow.rows(items: first + [user("u2"), answer], draft: [], isGenerating: false).map(\.id)
         }
         let apart = ["a1", "u2", "a2"]
-        #expect(ids(turn("a1", [.text(id: "w", markdown: "Looking."), steps("c1")])) == apart)
-        #expect(ids(turn("a1", [steps("c1", isRunning: true)])) == apart)
-        var steered = SteeredTurns()
-        steered.follow([turn("a1", [steps("c1")])], isGenerating: false, steers: [])
-        #expect(ids(turn("a1", [steps("c1")]), seen: steered.seen) == apart)
-        #expect(ids(turn("a1", [steps("c1")])) == ["u2", "a2"])
+        #expect(ids([turn("a1", [.text(id: "w", markdown: "Looking."), steps("c1")])]) == apart)
+        #expect(ids([turn("a1", [steps("c1", isRunning: true)])]) == apart)
+        #expect(ids([turn("a1", [steps("c1")])]) == ["u2", "a2"])
+    }
+
+    @Test(
+        "What is on screen stays: the newest turn as a reply comes, and a reply as an older page brings the turn before"
+    )
+    func staysOnScreen() {
+        let first = turn("a1", [steps("c1")])
+        func ids(_ items: [DisplayItem], after places: [String: String]) -> [String] {
+            ChatRow.rows(items: items, draft: [], isGenerating: false, places: places).map(\.id)
+        }
+        let all = [first, user("u2"), answer]
+        #expect(ids(all, after: ["a1": "a1"]) == ["a1", "u2", "a2"])
+        #expect(ids(all, after: ["u2": "u2", "a2": "a2"]) == ["a1", "u2", "a2"])
+        #expect(ids(all, after: ["a1": "a2", "u2": "u2", "a2": "a2"]) == ["u2", "a2"], "joined once, it stays so")
     }
 }
