@@ -158,7 +158,7 @@ export function ExternalLink({
 }) {
   const address = linkAddress(href, childText(children));
   return (
-    <Tooltip side="bottom" align="start" delay={REST_MS} xstyle={styles.tip} content={address && <span {...stylex.props(styles.address)}>{address}</span>}>
+    <Tooltip {...linkTip} content={address && <span {...stylex.props(styles.address)}>{address}</span>}>
       <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
         {iconKind ? (
           <InlineMark>
@@ -171,11 +171,11 @@ export function ExternalLink({
   );
 }
 
-/** Longer than over a control: links stand in text one reads with the pointer on it. */
-const REST_MS = 380;
-
 const styles = stylex.create({
   tip: { maxWidth: "min(420px, calc(100vw - 16px))" },
   // A long address is cut: its start says where it leads.
   address: { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
 });
+
+/** How the tip of a link in text shows, one to the web or to a file. It waits longer than over a control: one reads with the pointer on the text. */
+export const linkTip = { side: "bottom", align: "start", delay: 380, xstyle: styles.tip } as const;

@@ -15,6 +15,7 @@ import { useFilePreview } from "../files/useFilePreview.ts";
 import { formatBytes } from "../format.ts";
 import { Icon } from "../icon.tsx";
 import { colors, controlHeight, fontSize, lineHeight, motion, radii, shadows } from "../theme/tokens.stylex.ts";
+import { linkTip } from "./ExternalLink.tsx";
 import { FileMark, InlineFileMark, InlineMark, inlineMark } from "./LinkBrandIcon.tsx";
 import { mediaStyles } from "./media.styles.ts";
 
@@ -76,7 +77,7 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
   return (
     <ContextMenu aria-label={displayName} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
       <span {...stylex.props(styles.menuArea)}>
-        <Tooltip content={sourcePath}>
+        <Tooltip content={sourcePath} {...(inline && linkTip)}>
           {inline ? (
             // A span, not a button: a button is one box, and a long name could not run on over the lines of its text.
             // biome-ignore lint/a11y/useSemanticElements: it opens a file in the app, there is no address for an anchor

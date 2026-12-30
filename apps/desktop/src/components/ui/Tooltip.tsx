@@ -4,6 +4,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 import { colors } from "@/theme/tokens.stylex";
 import { cutTextIn } from "./cutText.ts";
 import { away, floatingStyles, tooltipAway } from "./floating.tsx";
+import { type Line, lineAt } from "./lineAt.ts";
 import { sx, type XStyle } from "./sx.ts";
 
 export type TooltipProps = {
@@ -52,7 +53,7 @@ export function TooltipPopup({
   shortcut,
   xstyle,
   ...place
-}: Pick<TooltipProps, "shortcut" | "side" | "align" | "xstyle"> & { children: ReactNode; anchor?: Element }) {
+}: Pick<TooltipProps, "shortcut" | "side" | "align" | "xstyle"> & { children: ReactNode; anchor?: Element | Line }) {
   return (
     <Base.Portal>
       <Base.Positioner {...place} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
@@ -75,6 +76,7 @@ export function TooltipPopup({
  */
 export function Tooltip({ content, shortcut, children, side = "top", align = "center", delay, disabled, xstyle }: TooltipProps) {
   const [cut, setCut] = useState<string>();
+  const [line, setLine] = useState<Line>();
   const off = disabled || content == null || typeof content === "boolean" || content === "";
   const saysCut = cut !== undefined && typeof content === "string" && content.includes(cut);
   return (
@@ -82,13 +84,15 @@ export function Tooltip({ content, shortcut, children, side = "top", align = "ce
       disabled={off}
       onOpenChange={(open, details) => {
         if (!open) return;
-        if (details.reason === "trigger-focus" && focusReturned(details.event)) details.cancel();
-        else setCut(details.trigger && cutTextIn(details.trigger));
+        const { event, reason, trigger } = details;
+        if (reason === "trigger-focus" && focusReturned(event)) return details.cancel();
+        setCut(trigger && cutTextIn(trigger));
+        setLine(trigger && lineAt(trigger, event instanceof MouseEvent ? event.clientY : undefined));
       }}
     >
       {/* `data-tip`: the full text of what is cut (FullText.tsx) leaves this one to its own tip. */}
       <Base.Trigger render={children} delay={delay} data-tip={off ? undefined : ""} />
-      <TooltipPopup side={side} align={align} shortcut={shortcut} xstyle={xstyle}>
+      <TooltipPopup anchor={line} side={side} align={align} shortcut={shortcut} xstyle={xstyle}>
         {!saysCut && cut && <span {...stylex.props(styles.cut)}>{cut}</span>}
         {content}
       </TooltipPopup>
