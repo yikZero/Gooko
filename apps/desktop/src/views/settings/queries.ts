@@ -12,6 +12,11 @@ export const settingsKeys = {
   macAppIcons: ["settings", "mac-app-icons"],
   secrets: ["settings", "secrets"],
   skills: ["settings", "skills"],
+  mcpServers: ["settings", "mcp-servers"],
+  /** What the integrations answered when they were last asked: each time starts them all. */
+  mcpProbe: ["settings", "mcp-probe"],
+  /** Followed by the project's id. */
+  project: ["settings", "project"],
   routines: ["settings", "routines"],
   /** Followed by the routine's id. */
   routineRuns: ["settings", "routine-runs"],
@@ -35,6 +40,13 @@ export const snapshotQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.snapshot,
     queryFn: () => client.request("settings.get"),
+  });
+
+/** The branches of one of a project's folders. */
+export const branchesQuery = (client: GookoClient, projectId: string, folder: string) =>
+  queryOptions({
+    queryKey: ["branches", projectId, folder],
+    queryFn: () => client.request("projects.branches.list", { id: projectId, repo: folder }),
   });
 
 export const modelAuthQuery = (client: GookoClient) =>

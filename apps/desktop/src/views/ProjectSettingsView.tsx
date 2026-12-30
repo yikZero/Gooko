@@ -1,6 +1,7 @@
 // Dedicated per-project settings orchestrator: serialized saves, section composition, agent instructions, and danger zone.
 
 import * as stylex from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Button } from "@/components/ui/Button";
@@ -11,12 +12,11 @@ import { toast } from "@/components/ui/Toaster";
 import { IconTrashCan } from "@/icons/central";
 import { typography } from "@/theme/tokens.stylex";
 import { settingsStyles } from "@/views/settings/settings.styles";
-import { type GookoClient, type ProjectDetail, useClient } from "../client.ts";
+import { type GookoClient, useClient } from "../client.ts";
 import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { errorText } from "../requestError.ts";
-import { useRetryOnReconnect } from "../retryOnReconnect.ts";
 import { ProjectBasicGitSection } from "./project-settings/ProjectBasicGitSection.tsx";
 import { ProjectEnvSection } from "./project-settings/ProjectEnvSection.tsx";
 import { ProjectFolderScripts } from "./project-settings/ProjectFolderScripts.tsx";
@@ -24,8 +24,11 @@ import { ProjectScriptCard } from "./project-settings/ProjectScriptCard.tsx";
 import { ProjectSecretsSection } from "./project-settings/ProjectSecretsSection.tsx";
 import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { ProjectDetailSkeleton } from "./settings/PageSkeletons.tsx";
+import { branchesQuery, settingsKeys } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
+
+const NO_BRANCHES: readonly string[] = [];
 
 export function ProjectSettingsView({
   client,
@@ -40,20 +43,28 @@ export function ProjectSettingsView({
   onBack: () => void;
 }) {
   const t = useT();
-  const [detail, setDetail] = useState<ProjectDetail>();
-  const [branches, setBranches] = useState<readonly string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const {
+    data: detail,
+    error,
+    isPending,
+    refetch,
+  } = useQuery({
+    queryKey: [...settingsKeys.project, projectId],
+    queryFn: () => client.request("projects.get", { id: projectId }),
+  });
+  // Asked beside the project itself when its main folder is already known.
+  const known = useClient(client, () => client.projects.find((p) => p.id === projectId));
+  const main = detail ?? known;
+  const { data: found } = useQuery({ ...branchesQuery(client, projectId, main?.path ?? ""), enabled: main?.git === true });
 
-  const [instructions, setInstructions] = useState("");
+  // What the person wrote, until it is saved; before that, what is saved shows, also when it changes elsewhere.
+  const saved = detail?.instructions ?? "";
+  const [draft, setDraft] = useState<string>();
+  const instructions = draft ?? saved;
   const [instructionsWide, setInstructionsWide] = useState(false);
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  const detailRef = useRef<ProjectDetail | undefined>(undefined);
-  detailRef.current = detail;
-  const submittedInstructionsRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
   const patchChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -64,78 +75,13 @@ export function ProjectSettingsView({
     };
   }, []);
 
-  const applyDetail = useCallback((next: ProjectDetail) => {
-    const prev = detailRef.current;
-    const sub = submittedInstructionsRef.current;
-    setDetail(next);
-    setInstructions((cur) => {
-      if (!prev || cur.trim() === (prev.instructions ?? "").trim() || (sub !== undefined && cur.trim() === sub)) {
-        return next.instructions ?? "";
-      }
-      return cur;
-    });
-    if (!prev || (sub !== undefined && sub === (next.instructions ?? "").trim())) {
-      submittedInstructionsRef.current = undefined;
-    }
-  }, []);
-
-  const reload = useCallback(async () => {
-    applyDetail(await client.request("projects.get", { id: projectId }));
-  }, [client, projectId, applyDetail]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError("");
-    client
-      .request("projects.get", { id: projectId })
-      .then((next) => {
-        if (live) applyDetail(next);
-      })
-      .catch((reason) => {
-        if (live) setError(errorText(reason));
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [client, projectId, attempt, applyDetail]);
-  useRetryOnReconnect(client, error !== "", () => setAttempt((n) => n + 1));
-
-  const knownProject = useClient(client, () => client.projects.find((p) => p.id === projectId));
-  const branchRepo = detail?.path ?? knownProject?.path;
-  const branchIsGit = detail ? detail.git : knownProject?.git;
-
-  // Reload primary branch options in parallel with projects.get when the project's primary repo is already known.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
-  useEffect(() => {
-    setBranches([]);
-    if (!branchIsGit || !branchRepo) return;
-    let live = true;
-    void client
-      .request("projects.branches.list", { id: projectId, repo: branchRepo })
-      .then((res) => {
-        if (live) setBranches(res.branches);
-      })
-      .catch(() => {
-        if (live) setBranches([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [client, projectId, branchRepo, branchIsGit, attempt]);
-
   const patchProject = useCallback(
     // `quiet`: a switch, a menu or a list shows the change itself; a text saved on blur gets a "Saved".
     (patch: Record<string, unknown>, onErr?: (msg: string) => void, quiet = false): Promise<boolean> => {
       const run = async () => {
         try {
           await client.request("projects.save", { id: projectId, ...patch });
-          if (!mountedRef.current) return true;
-          await reload();
+          await refetch({ throwOnError: true });
           if (mountedRef.current && !quiet) toast.success(t("settings.saved"));
           return true;
         } catch (reason) {
@@ -151,18 +97,17 @@ export function ProjectSettingsView({
       patchChainRef.current = next.catch(() => false);
       return next;
     },
-    [client, projectId, reload, t],
+    [client, projectId, refetch, t],
   );
 
-  const instructionsDirty = detail !== undefined && instructions.trim() !== (detail.instructions ?? "").trim();
+  const instructionsDirty = instructions.trim() !== saved.trim();
 
   const saveInstructions = async () => {
-    if (!detail || !instructionsDirty || savingInstructions) return;
-    const trimmed = instructions.trim();
+    if (!instructionsDirty || savingInstructions) return;
     setSavingInstructions(true);
-    submittedInstructionsRef.current = trimmed;
-    const ok = await patchProject({ instructions: trimmed });
-    if (!ok && submittedInstructionsRef.current === trimmed) submittedInstructionsRef.current = undefined;
+    const ok = await patchProject({ instructions: instructions.trim() });
+    // Unless they went on writing.
+    if (ok) setDraft((now) => (now === instructions ? undefined : now));
     setSavingInstructions(false);
   };
 
@@ -171,12 +116,8 @@ export function ProjectSettingsView({
     if (mountedRef.current) onRemoved();
   };
 
-  if (loading) {
-    return <ProjectDetailSkeleton label={t("chat.loading")} />;
-  }
-
   if (!detail) {
-    return <LoadFailed error={error} onRetry={() => setAttempt((n) => n + 1)} />;
+    return isPending ? <ProjectDetailSkeleton label={t("chat.loading")} /> : <LoadFailed error={errorText(error)} onRetry={() => void refetch()} />;
   }
 
   return (
@@ -200,7 +141,7 @@ export function ProjectSettingsView({
       <ProjectBasicGitSection
         client={client}
         detail={detail}
-        branches={branches}
+        branches={found?.branches ?? NO_BRANCHES}
         patchProject={patchProject}
         between={
           <>
@@ -217,12 +158,12 @@ export function ProjectSettingsView({
                 value={instructions}
                 placeholder={t("project.instructionsPlaceholder")}
                 hint={instructionsDirty ? t("settings.contextUnsaved") : t("settings.contextAutoHint")}
-                onChange={(e) => setInstructions(e.target.value)}
+                onChange={(e) => setDraft(e.target.value === saved ? undefined : e.target.value)}
                 onSubmitShortcut={() => void saveInstructions()}
               />
               {instructionsDirty && (
                 <div {...stylex.props(settingsStyles.fieldFoot)}>
-                  <Button size="sm" variant="secondary" disabled={savingInstructions} onClick={() => setInstructions(detail.instructions ?? "")}>
+                  <Button size="sm" variant="secondary" disabled={savingInstructions} onClick={() => setDraft(undefined)}>
                     {t("project.reset")}
                   </Button>
                   <Button size="sm" loading={savingInstructions} onClick={() => void saveInstructions()}>

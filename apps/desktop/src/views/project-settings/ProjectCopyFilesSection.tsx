@@ -1,6 +1,7 @@
 // A source folder's "copy ignored files" card with a debounced live match preview, for ProjectSettingsView.
 
 import * as stylex from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, RowText } from "@/components/ui/Card";
@@ -10,9 +11,11 @@ import { TextArea } from "@/components/ui/TextArea";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
 import { settingsStyles } from "@/views/settings/settings.styles";
-import type { CopyFilesPreview, GookoClient, ProjectFolderDetail } from "../../client.ts";
+import type { GookoClient, ProjectFolderDetail } from "../../client.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
+import { errorText } from "../../requestError.ts";
+import { settingsKeys } from "../settings/queries.ts";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
 function parsePatterns(text: string): string[] {
@@ -31,11 +34,8 @@ export interface ProjectCopyFilesSectionProps {
 
 export function ProjectCopyFilesSection({ client, projectId, folder, patchProject }: ProjectCopyFilesSectionProps) {
   const t = useT();
-  const detail = { id: `${projectId}:${folder.path}`, copyFiles: folder.copyFiles, git: folder.git };
+  const detail = { id: `${projectId}:${folder.path}`, copyFiles: folder.copyFiles };
   const [copyFilesText, setCopyFilesText] = useState(() => detail.copyFiles.join("\n"));
-  const [copyPreview, setCopyPreview] = useState<CopyFilesPreview>();
-  const [copyPreviewLoading, setCopyPreviewLoading] = useState(false);
-  const [copyPreviewError, setCopyPreviewError] = useState("");
   const [copyFilesError, setCopyFilesError] = useState("");
   const [savingCopyFiles, setSavingCopyFiles] = useState(false);
 
@@ -77,42 +77,20 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
   const parsedCopyPatterns = useMemo(() => parsePatterns(copyFilesText), [copyFilesText]);
   const copyFilesDirty = useMemo(() => JSON.stringify(parsedCopyPatterns) !== JSON.stringify(detail.copyFiles), [detail.copyFiles, parsedCopyPatterns]);
 
+  // Asked at once on opening, then after a pause in typing.
+  const rules = parsedCopyPatterns.join("\n");
+  const [asked, setAsked] = useState(rules);
   useEffect(() => {
-    if (!detail.git) {
-      setCopyPreview(undefined);
-      setCopyPreviewError("");
-      setCopyPreviewLoading(false);
-      return;
-    }
-    let live = true;
-    setCopyPreviewLoading(true);
-    setCopyPreviewError("");
-    const timer = setTimeout(() => {
-      client
-        // No rules: the server previews the folder's .worktreeinclude instead.
-        .request("projects.copyFiles.preview", {
-          id: projectId,
-          repo: folder.path,
-          ...(parsedCopyPatterns.length ? { patterns: parsedCopyPatterns } : {}),
-        })
-        .then((res) => {
-          if (live) setCopyPreview(res);
-        })
-        .catch((reason) => {
-          if (live) {
-            setCopyPreview(undefined);
-            setCopyPreviewError(reason instanceof Error ? reason.message : String(reason));
-          }
-        })
-        .finally(() => {
-          if (live) setCopyPreviewLoading(false);
-        });
-    }, 320);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [client, projectId, folder.path, detail.git, parsedCopyPatterns]);
+    const timer = setTimeout(() => setAsked(rules), 320);
+    return () => clearTimeout(timer);
+  }, [rules]);
+  const preview = useQuery({
+    queryKey: [...settingsKeys.project, projectId, "copy-files", folder.path, asked],
+    // No rules: the server previews the folder's .worktreeinclude instead.
+    queryFn: () => client.request("projects.copyFiles.preview", { id: projectId, repo: folder.path, ...(asked ? { patterns: asked.split("\n") } : {}) }),
+    gcTime: 5 * 60_000,
+  });
+  const copyPreview = preview.data;
 
   const saveCopyFiles = async () => {
     if (!copyFilesDirty || savingCopyFiles) return;
@@ -140,10 +118,10 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
       />
       {(parsedCopyPatterns.length > 0 || copyPreview?.source === "worktreeinclude") && (
         <div {...stylex.props(styles.preview)} aria-live="polite">
-          {copyPreviewLoading ? (
+          {asked !== rules || preview.isPending ? (
             <span {...stylex.props(styles.previewMeta)}>{t("project.copyFilesPreviewLoading")}</span>
-          ) : copyPreviewError ? (
-            <span {...stylex.props(styles.previewMeta, settingsStyles.errorText)}>{copyPreviewError}</span>
+          ) : preview.isError ? (
+            <span {...stylex.props(styles.previewMeta, settingsStyles.errorText)}>{errorText(preview.error)}</span>
           ) : copyPreview?.overLimit ? (
             <Notice problem role="alert">
               {copyPreview.overLimit}
@@ -191,7 +169,6 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
               onClick={() => {
                 setCopyFilesText(detail.copyFiles.join("\n"));
                 setCopyFilesError("");
-                setCopyPreviewError("");
               }}
             >
               {t("project.reset")}

@@ -2,7 +2,8 @@
 // add, import, change, sign in to and delete one.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { AlertDialog } from "@/components/ui/Dialog";
@@ -15,11 +16,11 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useHostPlace } from "@/hostPlace.ts";
 import { IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
-import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
+import type { RpcResult } from "../../../../src/shared/rpc-contracts.ts";
+import { type GookoClient, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { errorText } from "../requestError.ts";
-import { useRetryOnReconnect } from "../retryOnReconnect.ts";
 import { McpAddDialog } from "./mcp/McpAddDialog.tsx";
 import { McpDiscoverDialog } from "./mcp/McpDiscoverDialog.tsx";
 import { McpEditorDialog } from "./mcp/McpEditorDialog.tsx";
@@ -30,6 +31,7 @@ import { type McpFix, mcpGroups, type RemotePreset } from "./mcp/presets.ts";
 import { withToolsOn } from "./mcp/toolSwitches.ts";
 import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { MAC_APPS, MacAppsSection } from "./settings/MacAppsSection.tsx";
+import { settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
@@ -47,13 +49,16 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   // Shared servers are the owner's to change; a member turns one off for themselves, signs in, picks its scopes.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
-  const [servers, setServers] = useState<readonly McpServerConfig[]>();
-  const [probes, setProbes] = useState<Record<string, McpProbeServer>>({});
-  const [probeErrors, setProbeErrors] = useState<readonly string[]>([]);
-  const [probing, setProbing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const queryClient = useQueryClient();
+  const serversQuery = useQuery({
+    queryKey: settingsKeys.mcpServers,
+    queryFn: async () => (await client.request("mcp.list")).servers,
+  });
+  const servers = serversQuery.data;
+  // Asked only through `runProbe`, below.
+  const probeQuery = useQuery({ queryKey: settingsKeys.mcpProbe, queryFn: () => client.request("mcp.probe"), enabled: false });
+  const probes = useMemo(() => new Map(probeQuery.data?.servers.map((s) => [s.name, s])), [probeQuery.data]);
+  const probing = probeQuery.isFetching;
   const [query, setQuery] = useState("");
 
   const [editorState, setEditorState] = useState<{ editing?: McpServerConfig; fix?: McpFix }>();
@@ -63,12 +68,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const [loginSession, setLoginSession] = useState<LoginSession>();
   const [deleting, setDeleting] = useState<McpServerConfig>();
   const mountedRef = useRef(true);
-  const serversRef = useRef<readonly McpServerConfig[] | undefined>(servers);
-  serversRef.current = servers;
-  const serversSeqRef = useRef(0);
-  const probeSeqRef = useRef(0);
   const serverQueueRef = useRef(new Map<string, Promise<void>>());
   const loginStartingRef = useRef(false);
+  /** Asked on this visit. */
+  const probedRef = useRef(false);
 
   const enqueueServerOp = useCallback((name: string, fn: (last: () => boolean) => Promise<void>) => {
     const prev = serverQueueRef.current.get(name) ?? Promise.resolve();
@@ -88,55 +91,40 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     };
   }, []);
 
-  const fetchServers = useCallback(async () => {
-    const seq = ++serversSeqRef.current;
-    const res = await client.request("mcp.list");
-    if (mountedRef.current && seq === serversSeqRef.current) setServers(res.servers);
-    return res.servers;
-  }, [client]);
-
-  const runProbe = useCallback(
-    async (silent = false) => {
-      const seq = ++probeSeqRef.current;
-      setProbing(true);
-      try {
-        const res = await client.request("mcp.probe");
-        if (!mountedRef.current || seq !== probeSeqRef.current) return;
-        const map: Record<string, McpProbeServer> = {};
-        for (const s of res.servers) map[s.name] = s;
-        setProbes(map);
-        setProbeErrors(res.errors);
-      } catch (reason) {
-        if (mountedRef.current && seq === probeSeqRef.current && !silent) {
-          toast.error(errorText(reason));
-        }
-      } finally {
-        if (mountedRef.current && seq === probeSeqRef.current) setProbing(false);
-      }
+  const { refetch } = serversQuery;
+  const fetchServers = useCallback(() => refetch({ throwOnError: true }), [refetch]);
+  // A switch moved here wins over a list still on its way.
+  const setServers = useCallback(
+    (update: (prev: readonly McpServerConfig[] | undefined) => readonly McpServerConfig[] | undefined) => {
+      void queryClient.cancelQueries({ queryKey: settingsKeys.mcpServers });
+      queryClient.setQueryData(settingsKeys.mcpServers, update);
     },
-    [client],
+    [queryClient],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
+  const { refetch: askProbe } = probeQuery;
+  const runProbe = useCallback(
+    async (silent = false) => {
+      probedRef.current = true;
+      // One under way began before what was just changed. `refetch` drops it by itself only once there is an answer.
+      void queryClient.cancelQueries({ queryKey: settingsKeys.mcpProbe });
+      try {
+        await askProbe({ throwOnError: true });
+      } catch (reason) {
+        if (mountedRef.current && !silent && !isCancelledError(reason)) toast.error(errorText(reason));
+      }
+    },
+    [queryClient, askProbe],
+  );
+
+  // Each visit asks the servers again, once the list is there; what they last said shows meanwhile.
+  const listed = serversQuery.isSuccess && serversQuery.isFetchedAfterMount;
+  const probeListed = useEffectEvent(() => {
+    if (!probedRef.current && servers?.some((s) => s.enabled)) void runProbe(true);
+  });
   useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError("");
-    fetchServers()
-      .then((list) => {
-        if (live && list.some((s) => s.enabled)) void runProbe(true);
-      })
-      .catch((reason) => {
-        if (live) setError(errorText(reason));
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [fetchServers, runProbe, attempt]);
-  useRetryOnReconnect(client, error !== "", () => setAttempt((n) => n + 1));
+    if (listed) probeListed();
+  }, [listed]);
 
   const handleEdit = useCallback((item: McpServerConfig, fix?: McpFix) => setEditorState({ editing: item, fix }), []);
   const handleDelete = useCallback((item: McpServerConfig) => setDeleting(item), []);
@@ -148,28 +136,21 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       void enqueueServerOp(item.name, async () => {
         try {
           await client.request("mcp.setEnabled", { name: item.name, enabled: nextEnabled, layer: item.layer });
-          if (!mountedRef.current) return;
           await fetchServers();
-          if (!mountedRef.current) return;
-          if (nextEnabled) {
-            void runProbe(true);
-          } else {
-            setProbes((prev) => {
-              if (!(item.name in prev)) return prev;
-              const next = { ...prev };
-              delete next[item.name];
-              return next;
-            });
-          }
+          if (!nextEnabled) {
+            queryClient.setQueryData<RpcResult<"mcp.probe">>(
+              settingsKeys.mcpProbe,
+              (prev) => prev && { ...prev, servers: prev.servers.filter((s) => s.name !== item.name) },
+            );
+          } else if (mountedRef.current) void runProbe(true);
         } catch (reason) {
-          if (!mountedRef.current) return;
           setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, enabled: !nextEnabled } : s)));
-          toast.error(errorText(reason));
+          if (mountedRef.current) toast.error(errorText(reason));
           await fetchServers().catch(() => undefined);
         }
       });
     },
-    [client, enqueueServerOp, fetchServers, runProbe],
+    [client, queryClient, enqueueServerOp, fetchServers, setServers, runProbe],
   );
 
   const handleChangeScopes = useCallback(
@@ -183,10 +164,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }
-        if (mountedRef.current) await fetchServers().catch(() => undefined);
+        await fetchServers().catch(() => undefined);
       });
     },
-    [client, enqueueServerOp, fetchServers],
+    [client, enqueueServerOp, fetchServers, setServers],
   );
 
   const handleSwitchTools = useCallback(
@@ -196,7 +177,8 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       setServers((prev) => prev?.map(switched));
       void enqueueServerOp(item.name, async (last) => {
         // Applied to the latest again: an earlier save's refetch may have put this one back.
-        const latest = switched(serversRef.current?.find((s) => s.name === item.name) ?? item);
+        const saved = queryClient.getQueryData<readonly McpServerConfig[]>(settingsKeys.mcpServers);
+        const latest = switched(saved?.find((s) => s.name === item.name) ?? item);
         try {
           // What the server only tells of one is not part of what is saved.
           const { hasOAuthToken: _token, replacesShared: _replaces, secretNames: _secrets, signIn: _signIn, summary: _summary, ...config } = latest;
@@ -204,10 +186,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }
-        if (mountedRef.current && last()) await fetchServers().catch(() => undefined);
+        if (last()) await fetchServers().catch(() => undefined);
       });
     },
-    [client, enqueueServerOp, fetchServers],
+    [client, queryClient, enqueueServerOp, fetchServers, setServers],
   );
 
   const handleStartLogin = useCallback(
@@ -242,18 +224,15 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   );
 
   const handleRetry = useCallback(() => void runProbe(false), [runProbe]);
+  const reloadAndProbe = () => void fetchServers().then(() => runProbe(true));
 
   const handleConnected = (preset: RemotePreset) => {
     setAdding(undefined);
     setQuery("");
     // Asked beside the sign-in: left before the end, its row says that it is still to do.
-    void fetchServers().then(() => runProbe(true));
+    reloadAndProbe();
     if (preset.signsIn) void handleStartLogin(preset.name);
   };
-
-  const handleSignedIn = useCallback(() => {
-    void fetchServers().then(() => runProbe(true));
-  }, [fetchServers, runProbe]);
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -325,17 +304,17 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
 
       {owner && <MacAppsSection client={client} only={macApps} />}
 
-      {probeErrors.map((text) => (
+      {probeQuery.data?.errors.map((text) => (
         <Notice key={text} role="status" icon={null} xstyle={settingsStyles.notice}>
           {text}
         </Notice>
       ))}
 
-      {loading ? (
+      {serversQuery.isPending ? (
         <CardSkeleton rows={3} variant="list" label={t("chat.loading")} xstyle={mcpStyles.list} />
-      ) : error && !servers ? (
-        <LoadFailed error={error} onRetry={() => setAttempt((n) => n + 1)} xstyle={mcpStyles.list} />
-      ) : !servers || servers.length === 0 ? (
+      ) : !servers ? (
+        <LoadFailed error={errorText(serversQuery.error)} onRetry={() => void refetch()} xstyle={mcpStyles.list} />
+      ) : servers.length === 0 ? (
         <EmptyState
           icon={IconPlugin1}
           title={t("mcp.empty")}
@@ -383,8 +362,9 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                 <McpServerCard
                   key={item.name}
                   item={item}
-                  probe={probes[item.name]}
-                  probing={probing}
+                  probe={probes.get(item.name)}
+                  // Never asked yet: about to be, once the list is in.
+                  probing={probing || !probeQuery.isFetched}
                   readOnly={item.layer === "shared" && !owner}
                   elsewhere={isLocal ? undefined : host}
                   onEdit={handleEdit}
@@ -416,7 +396,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           onImported={() => {
             setAdding(undefined);
             setQuery("");
-            void fetchServers().then(() => runProbe(true));
+            reloadAndProbe();
           }}
         />
       )}
@@ -442,7 +422,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           onClose={() => setDiscoverOpen(false)}
           onImported={() => {
             setDiscoverOpen(false);
-            void fetchServers().then(() => runProbe(true));
+            reloadAndProbe();
           }}
         />
       )}
@@ -453,7 +433,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           client={client}
           initial={loginSession}
           onClose={() => setLoginSession(undefined)}
-          onSignedIn={handleSignedIn}
+          onSignedIn={reloadAndProbe}
         />
       )}
 
