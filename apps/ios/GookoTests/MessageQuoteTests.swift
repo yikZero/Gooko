@@ -36,12 +36,19 @@ struct MessageQuoteTests {
         #expect(vm.displayItemId(containingSeq: 4) == vm.displayItems[1].id)
     }
 
-    @Test("A whole reply is quoted as it reads, the owner's words and code as written")
+    @Test("Only a reply is quoted, as it reads; not the person's own words, nor a turn of steps alone")
     func quotesWordsNotMarkdown() {
         let rows = ChatRow.rows(items: conversation().displayItems, draft: [], isGenerating: false)
-        #expect(rows[0].quotableText == "Is it **ready**?")
+        #expect(rows[0].quotableText == nil)
         #expect(rows[1].quotableText?.contains("All green") == true)
         #expect(rows[1].quotableText?.contains("#") == false)
+        let steps = ChatRow(
+            id: "t",
+            kind: .assistant(
+                segments: [.process(id: "p", steps: [.narration(id: "n", text: "Let me look.")])], toolImages: [],
+                stop: nil, files: [:], streaming: false), gapAbove: 0)
+        #expect(steps.copyableText == "Let me look.")
+        #expect(steps.quotableText == nil)
         #expect(
             MarkdownPlainText.lines("Run **this**:\n```sh\n# all of it\n  make -j\n```")
                 == "Run this:\n# all of it\n  make -j")

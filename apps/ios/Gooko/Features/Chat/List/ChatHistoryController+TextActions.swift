@@ -46,13 +46,13 @@ extension ChatHistoryController {
         let drawn = press?.target?.text
         if let region = press?.region {
             let actions = textActions(
-                region.text, copying: { drawn?.wholeText ?? region.text }, quoting: region.text, of: row, press?.target)
+                region.text, copying: { drawn?.wholeText ?? region.text }, quoting: nil, of: row, press?.target)
             children.append(
                 UIMenu(
                     title: region.title, options: .displayInline, preferredElementSize: .medium, children: actions))
         } else if let text = row.copyableText {
             let actions = textActions(
-                text, copying: { row.readableText ?? text }, quoting: row.quotableText ?? text, of: row, press?.target)
+                text, copying: { row.readableText ?? text }, quoting: row.quotableText, of: row, press?.target)
             children.append(UIMenu(options: .displayInline, preferredElementSize: .medium, children: actions))
         }
         if let item = viewModel.ownSteer(rowId: row.id) { children.append(steerMenu(item)) }
@@ -78,14 +78,14 @@ extension ChatHistoryController {
     /// - Parameters:
     ///   - text: as it was written: what the sheet shows, where it cannot be selected in place.
     ///   - copying: what "Copy" puts on the clipboard, made when it is chosen.
-    ///   - quoting: that text as a quote of it reads.
+    ///   - quoting: that text as a quote of it reads; nil where it is not quoted.
     private func textActions(
-        _ text: String, copying: @escaping @MainActor () -> String, quoting: String, of row: ChatRow,
+        _ text: String, copying: @escaping @MainActor () -> String, quoting: String?, of row: ChatRow,
         _ target: ChatTextSelection.Target?
     ) -> [UIAction] {
         let seq = viewModel.quotedSeq(itemId: row.id)
         var actions = [copyAction(L10n.t("common.copy"), icon: .squareBehindSquare1, copying)]
-        if let onQuote {
+        if let onQuote, let quoting {
             actions.append(
                 UIAction(title: L10n.t("chat.quote"), image: UIImage(icon: .textQuote)) { _ in
                     onQuote(MessageQuote(text: quoting, seq: seq))
@@ -98,7 +98,7 @@ extension ChatHistoryController {
                 if let target, !UIAccessibility.isVoiceOverRunning {
                     self?.textSelection.select(target)
                 } else {
-                    self?.onSelectText(ChatPresentedText(text: text, seq: seq))
+                    self?.onSelectText(ChatPresentedText(text: text, seq: seq, isQuotable: quoting != nil))
                 }
             })
         return actions
@@ -162,9 +162,11 @@ extension ChatRowView {
 }
 
 extension ChatRow {
-    /// The whole message as it reads, for a quote: the owner's words as written, others without their Markdown.
+    /// A reply as it reads, for a quote of it. Nil for all else: a turn of steps alone, a notice, the person's own words.
     var quotableText: String? {
-        if case .user = kind { return copyableText }
+        guard case .assistant(let segments, _, _, _, _, _, _, _) = kind,
+            segments.contains(where: { if case .text = $0 { true } else { false } })
+        else { return nil }
         return copyableText.map(MarkdownPlainText.lines)
     }
 }

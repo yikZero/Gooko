@@ -534,6 +534,7 @@ export const Markdown = memo(function Markdown({
   files,
   disableTaskPreview,
   finalAnswer,
+  reply,
   document,
   unchecked = document,
 }: {
@@ -546,6 +547,8 @@ export const Markdown = memo(function Markdown({
   disableTaskPreview?: boolean;
   /** The answer a turn keeps once it folds: the anchor that keeps the reader's place when it settles (settleAnchor.ts). */
   finalAnswer?: boolean;
+  /** Words the assistant says in the conversation, which can be quoted (`quotedSelection`). */
+  reply?: boolean;
   /** A file's text, whose lines may be wrapped by hand: a single newline is a space, not a line break as in a chat. */
   document?: boolean;
   /** Not a conversation's text as the server sends it: a file, a routine's instructions. */
@@ -659,6 +662,7 @@ export const Markdown = memo(function Markdown({
         {...mergeStylexClass("gooko-prose", stylex.props(styles.prose))}
         data-streaming={streaming ? "" : undefined}
         data-final-answer={finalAnswer ? "" : undefined}
+        data-reply={reply ? "" : undefined}
       >
         <Streamdown
           mode={mode}

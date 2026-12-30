@@ -697,7 +697,7 @@ public struct ChatView: View {
                 )
             }
             .sheet(item: $selectionText) { item in
-                ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
+                ChatTextSelectionSheet(item: item, onQuote: item.isQuotable ? replyToQuote : nil)
             }
             .onChange(of: viewModel.queuedMessages) {
                 if isOnScreen { reconcileQueueEdit() }

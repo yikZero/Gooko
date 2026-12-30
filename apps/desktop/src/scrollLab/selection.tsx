@@ -21,7 +21,7 @@ interface Lab {
 }
 
 export const selectionScenarios = ({ root, view, history, mount, box, sleep, truthy, drag }: Lab) => ({
-  /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
+  /** Text selected in a reply offers to quote it, over the selection; not words of two, of a step or of the person's own. */
   async quoteSelection() {
     const quotes: MessageQuote[] = [];
     flushSync(() => root.render(<QuoteActionsContext value={{ quote: (quote) => quotes.push(quote) }}>{view()}</QuoteActionsContext>));
@@ -58,6 +58,39 @@ export const selectionScenarios = ({ root, view, history, mount, box, sleep, tru
     across.setEnd(answer, 1);
     await select(across);
     truthy("not offered across two messages", !button(), "");
+
+    await select(undefined);
+    const mine = [...box().querySelectorAll<HTMLElement>("[data-item-id]")].findLast((row) => row.textContent.includes("look at item"))!;
+    const turn = answer.closest<HTMLElement>("[data-item-id]")!;
+    const quoteButtons = [mine, turn].map((row) => row.querySelectorAll('button:is([aria-label="Quote"], [aria-label="引用"])').length);
+    truthy("a button for it under the reply alone", quoteButtons.join() === "0,1", quoteButtons.join());
+    // The steps, then what is under each.
+    for (let round = 0; round < 2; round += 1) {
+      for (const closed of turn.querySelectorAll<HTMLElement>('[aria-expanded="false"]')) closed.click();
+      await sleep(500);
+    }
+    const stepWords = document.createTreeWalker(turn, NodeFilter.SHOW_TEXT);
+    const inSteps: Text[] = [];
+    while (stepWords.nextNode()) {
+      const text = stepWords.currentNode as Text;
+      if (!answer.contains(text) && text.data.trim().length > 8) inSteps.push(text);
+    }
+    let selected = 0;
+    const offered: string[] = [];
+    for (const text of [...mine.querySelectorAll("[data-user-text], p, div")]
+      .flatMap((el) => [...el.childNodes].filter((n) => n instanceof Text))
+      .concat(inSteps)) {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      await select(range);
+      if (getSelection()!.toString().trim()) selected += 1;
+      if (button()) offered.push(text.data);
+    }
+    truthy(
+      "not offered in one's own message, a thought or a step",
+      selected > 4 && offered.length === 0,
+      `${selected} selected, offered in ${offered.join(" | ")}`,
+    );
   },
 
   /** ⌘A takes the conversation last clicked in, without the times and buttons in it, and never the window around it. */
