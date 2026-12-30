@@ -25,9 +25,10 @@ enum ChatProcessRow {
 
     /// Steps as rows. Calls with nothing said between them share one. A thought has no row: it goes with the call it led
     /// to, else with the one before it. While `streaming`, one at the end is still being thought and is left out.
-    static func rows(_ steps: [ProcessStep], streaming: Bool = false, names: StepNames = StepNames())
-        -> [ChatProcessRow]
-    {
+    /// `lookups`: with the ones that worked, which are not worth a mention.
+    static func rows(
+        _ steps: [ProcessStep], streaming: Bool = false, names: StepNames = StepNames(), lookups: Bool = false
+    ) -> [ChatProcessRow] {
         let folded = ProcessLive.foldThoughts(steps)
         var rows: [ChatProcessRow] = []
         var lastTools: Int?
@@ -35,7 +36,7 @@ enum ChatProcessRow {
         var early: (id: String, text: String, at: Int)?
         for (index, step) in folded.enumerated() {
             // Preparation that worked (a tool lookup) is left out unless nothing but thoughts follows it or it carries one.
-            if case .tool(_, _, _, false, _, false, let detail) = step, detail?.label.minor == true,
+            if !lookups, case .tool(_, _, _, false, _, false, let detail) = step, detail?.label.minor == true,
                 detail?.thought == nil,
                 folded[(index + 1)...].contains(where: { if case .thinking = $0 { false } else { true } })
             {

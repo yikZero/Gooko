@@ -45,7 +45,7 @@ final class ChatStepsModel: Identifiable {
     private(set) var steps: [ChatStep]
 
     init?(_ ref: ChatStepsRef, rows: [ChatRow], names: StepNames) {
-        guard let steps = Self.find(ref, in: rows, names: names) else { return nil }
+        guard let steps = Self.find(ref, in: rows, names: names)?.line else { return nil }
         self.ref = ref
         self.steps = steps
     }
@@ -53,14 +53,22 @@ final class ChatStepsModel: Identifiable {
     func follow(_ rows: [ChatRow], names: StepNames) {
         // A thought is done once it has a line to tap.
         guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names) else { return }
-        // A call that left the line may be the page that is open: the list only grows.
+        // A call that left the line may be the page that is open: the list only grows, in the order of the turn.
+        let all = found.turn()
+        let known = Set(all.map(\.id))
         let shown = Set(steps.map(\.id))
         let next =
-            steps.map { step in found.first { $0.id == step.id } ?? step } + found.filter { !shown.contains($0.id) }
+            steps.filter { !known.contains($0.id) }
+            + all.compactMap { step in
+                found.line.first { $0.id == step.id } ?? (shown.contains(step.id) ? step : nil)
+            }
         if next != steps { steps = next }
     }
 
-    private static func find(_ ref: ChatStepsRef, in rows: [ChatRow], names: StepNames) -> [ChatStep]? {
+    /// The steps of the line, and every call around it as it now is.
+    private static func find(
+        _ ref: ChatStepsRef, in rows: [ChatRow], names: StepNames
+    ) -> (line: [ChatStep], turn: () -> [ChatStep])? {
         // From the newest: what is tapped is mostly the turn going on.
         for row in rows.reversed() {
             guard case .assistant(let segments, _, _, _, let streaming, _, _, _) = row.kind else { continue }
@@ -71,13 +79,20 @@ final class ChatStepsModel: Identifiable {
                     switch line {
                     case .narration: continue
                     case .thinking(let id, let text):
-                        if ref.key == "t:\(text)" { return [.thought(id: id, text: text)] }
+                        if ref.key == "t:\(text)" { return ([.thought(id: id, text: text)], { [] }) }
                     case .tools(let tools):
                         guard let tapped = tools.first(where: { ChatStepsRef.key(callId: $0.id) == ref.key }) else {
                             continue
                         }
                         // One call that has since joined its neighbors' line is still the one that was asked for.
-                        return (ref.isGroup ? tools : [tapped]).map(ChatStep.tool)
+                        return (
+                            (ref.isGroup ? tools : [tapped]).map(ChatStep.tool),
+                            {
+                                ChatProcessRow.rows(steps, streaming: isAtWork, names: names, lookups: true).flatMap {
+                                    if case .tools(let tools) = $0 { tools.map(ChatStep.tool) } else { [ChatStep]() }
+                                }
+                            }
+                        )
                     }
                 }
             }

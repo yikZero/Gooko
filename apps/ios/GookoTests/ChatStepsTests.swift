@@ -7,12 +7,13 @@ import UIKit
 @MainActor
 struct ChatStepsTests {
     private func call(
-        _ id: String, reads file: String, running: Bool = false, output: String? = nil
+        _ id: String, reads file: String, running: Bool = false, output: String? = nil, minor: Bool = false
     ) -> ProcessStep {
         .tool(
             id: id, name: "read", summary: file, isError: false, output: output, isRunning: running,
             detail: ToolStepDetail(
-                label: ToolStepLabel(verb: .read, target: file, group: .read), input: "{\"path\": \"\(file)\"}"))
+                label: ToolStepLabel(verb: .read, target: file, group: .read, minor: minor),
+                input: "{\"path\": \"\(file)\"}"))
     }
 
     private func turn(_ steps: [ProcessStep], streaming: Bool = false) -> [ChatRow] {
@@ -100,6 +101,20 @@ struct ChatStepsTests {
         // The one that stayed goes on.
         guard case .tool(let first) = model.steps[0] else { return #expect(Bool(false), "a call") }
         #expect(first.output == "import UIKit")
+    }
+
+    @Test("What left the line is not running for ever, and a call from before it goes before it")
+    func followsInTurnOrder() throws {
+        let model = try opened(
+            turn([call("look", reads: "tools", running: true, minor: true), call("b", reads: "b.swift", running: true)])
+        )
+        #expect(words(model) == ["tools", "b.swift"])
+        model.follow(
+            turn([
+                call("a", reads: "a.swift"), call("look", reads: "tools", minor: true), call("b", reads: "b.swift"),
+            ]), names: StepNames())
+        #expect(words(model) == ["a.swift", "tools", "b.swift"])
+        #expect(!model.steps.contains { if case .tool(let tool) = $0 { tool.isRunning } else { true } })
     }
 
     @Test("Steps that are no longer in the list stay in the open sheet")
