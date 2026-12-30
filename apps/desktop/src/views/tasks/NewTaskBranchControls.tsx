@@ -18,6 +18,7 @@ import type { GookoClient, ProjectInfo, SessionFolderWorktreeInput } from "../..
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon, IconBoltFill } from "../../icon.tsx";
+import { branchesQuery } from "../settings/queries.ts";
 import { NewTaskPill } from "./NewTaskPill.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 
@@ -110,8 +111,7 @@ export function NewTaskBranchControls({
 
   const branchQueries = useQueries({
     queries: gitFolders.map((folder, index) => ({
-      queryKey: ["new-task", "branches", project.id, folder.path],
-      queryFn: () => client.request("projects.branches.list", { id: project.id, repo: folder.path }),
+      ...branchesQuery(client, project.id, folder.path),
       enabled: index === 0 || (configureOpen && isMultiGit),
     })),
   });
