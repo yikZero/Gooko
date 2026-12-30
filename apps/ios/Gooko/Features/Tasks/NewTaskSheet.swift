@@ -47,13 +47,9 @@ struct NewTaskSheet: View {
                         .lineLimit(3...10)
                         .font(GookoFont.body)
                         .focused($typing)
-                        .padding(14)
-                        .frame(minHeight: 100, alignment: .topLeading)
-                        .background(
-                            Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                        .padding(.horizontal, 20)
+                        .frame(minHeight: 80, alignment: .topLeading)
+                        .sheetField()
+                        .padding(.horizontal, PageMetrics.sheetBlockMargin)
 
                     // Flat inline property pill bar: project and worktree with zero disclosure tap.
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -101,18 +97,18 @@ struct NewTaskSheet: View {
                             }
                         }
                     }
-                    .contentMargins(.horizontal, 20, for: .scrollContent)
+                    .contentMargins(.horizontal, PageMetrics.sheetBlockMargin, for: .scrollContent)
 
                     if appState.connectionStatus != .connected {
                         Label(L10n.t("tasks.offlineDraftHint"), icon: .wifiOff)
                             .font(GookoFont.meta)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, PageMetrics.sheetMargin)
                     }
 
                     if let errorText {
                         ProblemText(errorText)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, PageMetrics.sheetMargin)
                     }
                 }
                 .padding(.top, 8)
@@ -122,14 +118,13 @@ struct NewTaskSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(L10n.t("tasks.new"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(L10n.t("common.cancel"), busy: busy) { dismiss() }
-            .safeAreaInset(edge: .bottom) {
-                WideButton(title: L10n.t("tasks.startAction"), busy: busy) {
-                    Task { await submit() }
+            .sheetGround()
+            .sheetClose(busy: busy) { dismiss() }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    ConfirmButton(title: L10n.t("tasks.startAction"), busy: busy) { Task { await submit() } }
+                        .disabled(!canSubmit)
                 }
-                .disabled(!canSubmit)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
             }
             .onAppear {
                 typing = true

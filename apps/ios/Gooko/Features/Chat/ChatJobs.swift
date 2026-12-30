@@ -57,7 +57,7 @@ private struct ChatJobsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GookoForm {
                 if let errorMessage = stopError ?? errorMessage {
                     ProblemText(errorMessage)
                 }
@@ -70,7 +70,6 @@ private struct ChatJobsSheet: View {
                         }
                 }
             }
-            .listStyle(.insetGrouped)
             .overlay {
                 if let jobs, jobs.isEmpty {
                     ContentUnavailableView(L10n.t("jobs.empty"), icon: .console)
@@ -81,11 +80,7 @@ private struct ChatJobsSheet: View {
             .animation(.snappy(duration: 0.2), value: jobs?.map(\.id))
             .navigationTitle(L10n.t("jobs.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
-                }
-            }
+            .sheetClose { dismiss() }
             .navigationDestination(for: String.self) { id in
                 if let job = jobs?.first(where: { $0.id == id }) {
                     ChatJobDetail(
@@ -185,11 +180,9 @@ private struct ChatJobDetail: View {
     let onStop: () -> Void
 
     var body: some View {
-        List {
+        GookoForm {
             Section {
-                Text(job.command)
-                    .font(GookoFont.metaMono)
-                    .textSelection(.enabled)
+                ChatStepCode(code: job.command, font: GookoFont.metaMono).sheetBlockRow()
             } header: {
                 HStack {
                     gookoSectionHeader(L10n.t("jobs.command"))
@@ -198,10 +191,11 @@ private struct ChatJobDetail: View {
                 }
             }
             Section {
-                Text(job.tail ?? L10n.t("jobs.noOutput"))
-                    .font(job.tail == nil ? GookoFont.secondary : GookoFont.metaMono)
-                    .foregroundStyle(job.tail == nil ? .secondary : .primary)
-                    .textSelection(.enabled)
+                if let tail = job.tail {
+                    ChatStepCode(code: tail, font: GookoFont.metaMono).sheetBlockRow()
+                } else {
+                    Text(L10n.t("jobs.noOutput")).font(GookoFont.secondary).foregroundStyle(.secondary)
+                }
             } header: {
                 gookoSectionHeader(L10n.t("jobs.output"))
             }
@@ -215,7 +209,6 @@ private struct ChatJobDetail: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(job.description)
         .navigationBarTitleDisplayMode(.inline)
     }

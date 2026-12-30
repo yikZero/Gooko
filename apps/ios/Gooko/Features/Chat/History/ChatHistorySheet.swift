@@ -37,13 +37,15 @@ struct ChatHistorySheet: View {
     var body: some View {
         NavigationStack {
             list
+                .sheetGround()
                 .safeAreaInset(edge: .top, spacing: 0) { filters }
                 .scrollDismissesKeyboard(.immediately)
                 .overlay { emptyState }
                 .navigationTitle(L10n.t("chat.history.title"))
                 .navigationBarTitleDisplayMode(.inline)
+                .sheetClose { dismiss() }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             isPickingDay = true
                         } label: {
@@ -52,16 +54,13 @@ struct ChatHistorySheet: View {
                         .accessibilityLabel(L10n.t("chat.history.byDay"))
                         .popover(isPresented: $isPickingDay) { dayPicker }
                     }
-                    ToolbarItem(placement: .confirmationAction) {
-                        ConfirmButton(title: L10n.t("common.done")) { dismiss() }
-                    }
                 }
         }
         .searchable(
             text: $search.text, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
             prompt: L10n.t("chat.history.placeholder")
         )
-        // The day and Done stay in reach while the field has the keyboard.
+        // The day and the cross stay in reach while the field has the keyboard.
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .task(id: LoadKey(search: search, isConnected: isConnected, retries: retries)) {
             await model.load(search, conversation: conversationId, appState: appState)
@@ -110,16 +109,17 @@ struct ChatHistorySheet: View {
                 note(L10n.t("chat.history.offlineResults"))
             }
         }
-        .padding(.horizontal, PageMetrics.margin)
+        .padding(.horizontal, PageMetrics.sheetBlockMargin)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemBackground))
+        .background(Color(uiColor: PageMetrics.sheetGround))
     }
 
     private func note(_ text: String) -> some View {
         Text(text)
             .font(GookoFont.metaDigits)
             .foregroundStyle(.secondary)
+            .padding(.horizontal, PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin)
     }
 
     private var dayPicker: some View {
@@ -162,11 +162,14 @@ struct ChatHistorySheet: View {
             }
         } else {
             List {
-                ForEach(model.records) { record in
-                    row(record)
+                Group {
+                    ForEach(model.records) { record in
+                        row(record).gookoListRow(margin: PageMetrics.sheetMargin)
+                    }
+                    more
+                        .listRowSeparator(.hidden)
                 }
-                more
-                    .listRowSeparator(.hidden)
+                .listRowBackground(SheetRowGround())
             }
             .listStyle(.plain)
         }
@@ -182,8 +185,6 @@ struct ChatHistorySheet: View {
                 ChatHistoryMessageRow(
                     message: message, timestampMs: record.timestampMs, assistantName: assistantName)
             }
-            .buttonStyle(.plain)
-            .gookoListRow()
         case .file(let file):
             Button {
                 open(file)
@@ -196,8 +197,6 @@ struct ChatHistorySheet: View {
                     ChatLinkBrandView(icon: .forFile(file.name), size: 18).grayscale(1)
                 }
             }
-            .buttonStyle(.plain)
-            .gookoListRow()
             .contextMenu {
                 let actions = HostFileActions(appState: appState, presenter: { UIViewController.topMost })
                 Button {
@@ -214,7 +213,6 @@ struct ChatHistorySheet: View {
             }
         case .link(let link):
             ChatHistoryLinkRow(link: link, timestampMs: record.timestampMs)
-                .gookoListRow()
                 .contextMenu {
                     Button {
                         UIPasteboard.general.string = link.url

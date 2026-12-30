@@ -89,7 +89,6 @@ struct ChatHistoryLinkRow: View {
                 }
             }
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -122,7 +121,7 @@ struct ChatHistoryMediaGrid: View {
                         .font(GookoFont.metaMedium)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, PageMetrics.margin)
+                        .padding(.horizontal, PageMetrics.sheetMargin)
                         .padding(.top, 14)
                         .padding(.bottom, 6)
                 }
@@ -188,7 +187,7 @@ private struct ChatHistoryMediaCell: View {
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(file.name)
         .task(id: file.id) {
             let fileId = file.id

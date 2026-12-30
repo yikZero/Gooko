@@ -32,11 +32,7 @@ struct ChatTextSelectionSheet: View {
             )
             .navigationTitle(L10n.t("chat.selectText"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
-                }
-            }
+            .sheetClose { dismiss() }
         }
         .onDisappear {
             if let quoted { onQuote?(MessageQuote(text: quoted, seq: item.seq)) }
@@ -72,7 +68,10 @@ private struct SelectableTextView: UIViewRepresentable {
         view.isSelectable = true
         view.font = UIFont.preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
-        view.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 24, right: 12)
+        view.backgroundColor = PageMetrics.sheetGround
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainerInset = UIEdgeInsets(
+            top: 16, left: PageMetrics.sheetMargin, bottom: 24, right: PageMetrics.sheetMargin)
         view.text = text
         view.delegate = context.coordinator
         context.coordinator.onQuote = onQuote

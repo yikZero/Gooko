@@ -133,6 +133,7 @@ private struct CandidateURLsView: View {
                         .font(GookoFont.body)
                         .disabled(newURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+                    .sheetField()
                     if let urlError {
                         ProblemText(urlError)
                     }

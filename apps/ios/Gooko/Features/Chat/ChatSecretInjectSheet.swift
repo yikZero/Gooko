@@ -57,7 +57,7 @@ struct ChatSecretInjectSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GookoForm {
                 if let conversationId, let permanent = snapshot?.permanent, !permanent.isEmpty {
                     Section {
                         ForEach(permanent) { item in
@@ -110,13 +110,16 @@ struct ChatSecretInjectSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(lockName || busy)
+                        .sheetField()
 
                     SecretValueField(placeholder: L10n.t("secrets.inject.valuePlaceholder"), text: $value)
                         .disabled(busy)
+                        .sheetField()
 
                     TextField(L10n.t("secrets.inject.labelPlaceholder"), text: $label)
                         .font(GookoFont.body)
                         .disabled(busy)
+                        .sheetField()
                 } header: {
                     gookoSectionHeader(
                         conversationId != nil
@@ -140,6 +143,7 @@ struct ChatSecretInjectSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .disabled(busy)
+                        .sheetBlockRow()
                     } header: {
                         gookoSectionHeader(L10n.t("secrets.inject.lifetimeSection"))
                     }
@@ -153,14 +157,15 @@ struct ChatSecretInjectSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(L10n.t("common.cancel"), busy: busy || authorizingName != nil) {
+            .sheetClose(busy: busy || authorizingName != nil) {
                 value = ""
                 dismiss()
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(
-                        title: conversationId != nil ? L10n.t("secrets.inject.action") : L10n.t("common.save")
+                        title: conversationId != nil ? L10n.t("secrets.inject.action") : L10n.t("common.save"),
+                        busy: busy
                     ) {
                         Task { await submitNewSecret() }
                     }

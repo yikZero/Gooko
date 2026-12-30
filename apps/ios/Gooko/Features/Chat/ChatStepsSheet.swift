@@ -8,9 +8,7 @@ struct ChatStepsSheet: View {
     var body: some View {
         NavigationStack {
             root
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                }
+                .sheetClose { dismiss() }
                 .navigationDestination(for: String.self) { id in
                     if let step = model.steps.first(where: { $0.id == id }) { ChatStepDetail(step: step) }
                 }
@@ -31,7 +29,6 @@ struct ChatStepsSheet: View {
                         }
                     }
                 }
-                .listRowInsets(.horizontal, PageMetrics.sheetMargin)
             }
             .navigationTitle(L10n.plural("process.steps", count: model.steps.count))
             .navigationBarTitleDisplayMode(.inline)
@@ -81,7 +78,7 @@ private struct ChatStepDetail: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
-        .background(Color(uiColor: PageMetrics.sheetGround))
+        .sheetGround()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -168,7 +165,7 @@ extension ChatStepPart where Content == ChatStepCode {
 }
 
 /// A command, its arguments or what it printed, on the ground of code in a chat.
-private struct ChatStepCode: View {
+struct ChatStepCode: View {
     let code: String
     let font: Font
 

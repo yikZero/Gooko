@@ -40,13 +40,11 @@ public struct QRScannerSheet: View {
             }
             .navigationTitle(L10n.t("pairing.qr.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose {
+                setTorch(false)
+                dismiss()
+            }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) {
-                        setTorch(false)
-                        dismiss()
-                    }
-                }
                 if hasTorch {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {

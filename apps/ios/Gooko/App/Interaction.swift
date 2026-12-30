@@ -18,15 +18,21 @@ extension View {
 
 /// `.plain` without losing the press: the label dims while a finger is on it, as a system button's does.
 struct PressableButtonStyle: ButtonStyle {
+    /// While it cannot be used. A label that shows that itself leaves it at 1.
+    var disabledOpacity: Double = 1
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .opacity(!isEnabled ? disabledOpacity : configuration.isPressed ? 0.6 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
+    /// Also fades while it cannot be used.
+    static var pressableFading: PressableButtonStyle { PressableButtonStyle(disabledOpacity: 0.45) }
 }
 
 /// Unified button metrics so hero CTAs, sheet action bars, and inline pills share one rhythm across screens.
@@ -39,12 +45,14 @@ enum GookoButton {
     static let pillMinHeight: CGFloat = 30
 }
 
-/// The button that confirms or closes, at the end of a sheet's toolbar: filled with ink. Its label is colored here, as the
+/// The button that sends or saves, at the end of a sheet's toolbar: filled with ink. Its label is colored here, as the
 /// system writes in white on a prominent button, and the ink of the dark theme is nearly white.
 struct ConfirmButton: View {
     let title: String
     /// Drawn in place of the title, which VoiceOver still reads.
     var icon: AppIcon? = nil
+    /// What it asked for is under way: it turns, as wide as its title, and takes no tap.
+    var busy = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -58,24 +66,53 @@ struct ConfirmButton: View {
                 }
             }
             .fontWeight(.semibold)
-            .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon).opacity(isEnabled ? 1 : 0.45))
+            // Out of use it has no ink under it, only the bar's glass.
+            .foregroundStyle(isEnabled && !busy ? Color(uiColor: ChatPalette.composerActionIcon) : .secondary)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small) } }
         }
         .buttonStyle(.glassProminent)
         .tint(Color(uiColor: ChatPalette.composerActionFill))
+        .disabled(busy)
         .accessibilityLabel(title)
     }
 }
 
 extension View {
-    /// The button that puts a sheet away, at the start of its toolbar. While `busy`, neither it nor a swipe does: the
-    /// sheet is the one place that would say why its request failed.
-    func sheetClose(_ title: String, busy: Bool, action: @escaping () -> Void) -> some View {
+    /// The cross that puts a sheet away, at the start of its toolbar (`docs/design-system-ios.md` §8). While `busy`,
+    /// neither it nor a swipe does: the sheet is the one place that would say why its request failed.
+    func sheetClose(busy: Bool = false, action: @escaping () -> Void) -> some View {
         toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(title, action: action).disabled(busy)
+                Button(role: .close, action: action).disabled(busy)
             }
         }
         .interactiveDismissDisabled(busy)
+    }
+
+    /// The ground of a page in a sheet that does not scroll in a `GookoForm`.
+    func sheetGround() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Color(uiColor: PageMetrics.sheetGround).ignoresSafeArea())
+    }
+
+    /// Something to write in, or a block of its own, in a sheet: on gray, its edge in line with the bar's buttons and its
+    /// words with everyone else's.
+    func sheetField() -> some View {
+        padding(.horizontal, PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(
+                Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+            )
+            .sheetBlockRow()
+    }
+
+    /// A row of a list in a sheet that has a ground of its own.
+    func sheetBlockRow() -> some View {
+        listRowInsets(
+            EdgeInsets(
+                top: 4, leading: PageMetrics.sheetBlockMargin, bottom: 4, trailing: PageMetrics.sheetBlockMargin))
     }
 }
 
@@ -137,13 +174,12 @@ extension View {
 
     /// A row of a plain list. One that opens a page is a `NavigationLink`, one that does something else a `Button` in the
     /// list's own style: with either the whole row takes the touch and shows it.
-    func gookoListRow() -> some View {
+    func gookoListRow(margin: CGFloat = PageMetrics.margin) -> some View {
         frame(minHeight: GookoList.rowMinHeight - 2 * GookoList.rowPadding)
             .navigationLinkIndicatorVisibility(.hidden)
             .listRowInsets(
                 EdgeInsets(
-                    top: GookoList.rowPadding, leading: PageMetrics.margin, bottom: GookoList.rowPadding,
-                    trailing: PageMetrics.margin)
+                    top: GookoList.rowPadding, leading: margin, bottom: GookoList.rowPadding, trailing: margin)
             )
             .listRowSeparator(.hidden)
     }
@@ -184,22 +220,22 @@ struct GookoForm<Content: View>: View {
     var body: some View {
         List {
             Group { content }
+                .listRowInsets(.horizontal, PageMetrics.sheetMargin)
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
-                .listRowBackground(RowGround())
+                .listRowBackground(SheetRowGround())
         }
         .listStyle(.grouped)
         .listSectionSpacing(20)
         // The first group starts as far under the bar as the plain lists do.
         .contentMargins(.top, 8, for: .scrollContent)
         // The rows' own ground, so none of them stands out as a card.
-        .scrollContentBackground(.hidden)
-        .background(Color(uiColor: PageMetrics.sheetGround))
+        .sheetGround()
     }
 }
 
 /// The ground of a row in a sheet. A row with a color of its own no longer shows a press, so this does.
-private struct RowGround: UIViewRepresentable {
+struct SheetRowGround: UIViewRepresentable {
     func makeUIView(context: Context) -> Ground { Ground() }
 
     func updateUIView(_ view: Ground, context: Context) {}

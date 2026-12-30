@@ -257,7 +257,7 @@ public struct ChatView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .glassEffect(.regular, in: .capsule)
                         .padding(.horizontal, PageMetrics.margin)
                         .padding(.top, 8)

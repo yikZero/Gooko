@@ -14,7 +14,7 @@ struct ChatNoticeToast: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, PageMetrics.margin)
         .padding(.top, 8)
@@ -248,7 +248,7 @@ public struct ChatQueueDockView: View {
                 } label: {
                     textBody
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressableFading)
                 .disabled(isBusy || isAnotherEdited(item))
                 .accessibilityHint(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.editItemA11y"))
             } else {
@@ -313,7 +313,7 @@ public struct ChatQueueDockView: View {
                     .frame(width: 40, height: Self.hitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressableFading)
             .accessibilityLabel(L10n.t("queue.steerNowA11y"))
         }
         .disabled(isBusy)
@@ -383,7 +383,7 @@ private struct QueueThumbButton: View {
                 .contentShape(shape)
         }
         .contentShape(shape)
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(L10n.t("queue.previewImageA11y", file.name))
         .task(id: file.id) {
             let fileId = file.id

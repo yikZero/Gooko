@@ -104,7 +104,7 @@ page:
 
 | Where | What | How |
 | --- | --- | --- |
-| start of the bar | puts the sheet away: the system's cross, no word for it | `Button(role: .close)` |
+| start of the bar | puts the sheet away: the system's cross, no word for it | `sheetClose` |
 | end of the bar | the one thing that sends or saves what was written or chosen; a sheet only to read has none | `ConfirmButton` |
 | bottom | an answer to a question: the likely one across the sheet, another beside it as high | `WideButton`, `SheetButtonLabel` on glass |
 | in a row or a card | something small to do there | `PillButton` |
@@ -115,7 +115,12 @@ page:
 - One button filled with ink per sheet, in the bar or at the bottom, never both.
 - A sheet to read or fill in opens at half height and can be pulled up; one that asks is as high as what it asks. One that
   is mostly a list to search, or the camera, is full from the start.
-- Whatever draws its own button dims while a finger is on it: `.pressable`, not `.plain`.
+- The ground is `PageMetrics.sheetGround`, never the glass a half-high sheet has by itself: what is behind it shows through
+  and grays its blocks. A `GookoForm` has it, another page takes `sheetGround()`.
+- What is written in stands on gray (`sheetField`), alone or in a form: rows without cards or lines would not show where.
+- What is under way turns in the button that asked for it (`busy`).
+- Whatever draws its own button dims while a finger is on it: `.pressable`, or `.pressableFading` if it also fades while it
+  cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too.
 
 Close on the leading side, the system's symbol for it, "Done" only for what completes a task, one prominent action on the
 trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
@@ -133,5 +138,3 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 - Search in a task's details is the last thing on the sheet; it moves under the title.
 - A task marked done by a swipe is gone at once: a pill takes it back for a moment.
 - Stopping a turn oneself buzzes as a warning; it becomes a light tap.
-- Sheets: some to read close with "Done" at the end of the bar, others with a word at its start; "Start" is at the bottom
-  of a new task and in the bar of a suggestion; their grounds differ. Only the sheet of steps has its words at 28.

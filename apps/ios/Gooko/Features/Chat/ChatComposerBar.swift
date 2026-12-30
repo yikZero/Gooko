@@ -314,7 +314,7 @@ public struct ChatComposerBar: View {
         } label: {
             quietAction(.plusLarge, enabled: isConnected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .disabled(!isConnected)
         .accessibilityLabel(L10n.t("composer.addAttachmentA11y"))
     }
@@ -398,7 +398,7 @@ public struct ChatComposerBar: View {
                 if quiet { ProgressView().controlSize(.small).frame(width: 44, height: 44) } else { busyAction }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(L10n.t(dictation.isOn ? "dictation.stopA11y" : "dictation.title"))
     }
 
@@ -407,7 +407,7 @@ public struct ChatComposerBar: View {
         Button(action: onAbort) {
             if isStopping { busyAction } else { roundAction(.stopFill, size: 12, enabled: isConnected) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .disabled(!isConnected)
         .accessibilityLabel(L10n.t(isStopping ? "composer.stoppingA11y" : "composer.stopA11y"))
     }
@@ -426,7 +426,7 @@ public struct ChatComposerBar: View {
                 Button(action: onSaveQueueEdit) {
                     roundAction(hasSubmittableContent ? .checkmark1 : .trashCan, size: 14, enabled: isConnected)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .disabled(!isConnected)
                 .accessibilityLabel(
                     hasSubmittableContent ? L10n.t("composer.saveEditA11y") : L10n.t("composer.clearDeleteA11y"))
@@ -461,7 +461,7 @@ public struct ChatComposerBar: View {
             } label: {
                 roundAction(.arrowUp, size: 16, enabled: canSend)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .disabled(!canSend)
             .accessibilityLabel(L10n.t("composer.sendA11y"))
         }
@@ -503,7 +503,7 @@ public struct ChatComposerBar: View {
                     .padding(.trailing, 4)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
             }
             .frame(width: Self.thumbSize, height: Self.thumbSize)
@@ -581,7 +581,7 @@ public struct ChatComposerBar: View {
                 .padding(.trailing, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(width: Self.thumbSize, height: Self.thumbSize)
@@ -677,7 +677,7 @@ public struct ChatComposerBar: View {
                 .padding(.trailing, 5)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(height: Self.thumbSize)

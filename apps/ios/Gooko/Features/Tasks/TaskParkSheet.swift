@@ -27,6 +27,7 @@ struct TaskParkSheet: View {
                     TextField(L10n.t("tasks.parkNote"), text: $note)
                         .font(GookoFont.body)
                         .submitLabel(.done)
+                        .sheetField()
                 } header: {
                     gookoSectionHeader(task.title)
                 }
@@ -69,11 +70,7 @@ struct TaskParkSheet: View {
             }
             .navigationTitle(L10n.t("tasks.parkTitle"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) { dismiss() }
-                }
-            }
+            .sheetClose { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }

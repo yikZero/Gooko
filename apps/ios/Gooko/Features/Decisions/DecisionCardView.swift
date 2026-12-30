@@ -33,6 +33,9 @@ public struct DecisionSheetView: View {
         self.onApproveUpdate = onApproveUpdate
     }
 
+    /// Words that stand on no block begin where those on one do.
+    private static let wordsInset = PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin
+
     private var currentIndex: Int { min(draft.index, max(0, batch.questions.count - 1)) }
 
     private var currentQuestion: AskQuestion {
@@ -69,6 +72,7 @@ public struct DecisionSheetView: View {
                             }
                             Spacer(minLength: 0)
                         }
+                        .padding(.horizontal, Self.wordsInset)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -86,6 +90,7 @@ public struct DecisionSheetView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .padding(.horizontal, Self.wordsInset)
 
                     if !currentQuestion.facts.isEmpty {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
@@ -107,7 +112,7 @@ public struct DecisionSheetView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                         .background(
                             Color(.secondarySystemBackground),
@@ -130,16 +135,11 @@ public struct DecisionSheetView: View {
                         )
                         .lineLimit(1...4)
                         .font(GookoFont.body)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        .background(
-                            Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                        )
+                        .sheetField()
                         .disabled(isSubmitting)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 8)
                 .padding(.bottom, 14)
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -151,6 +151,7 @@ public struct DecisionSheetView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .sheetGround()
             .navigationTitle(currentQuestion.header ?? L10n.t("decision.defaultTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -199,7 +200,7 @@ public struct DecisionSheetView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -310,7 +311,7 @@ public struct DecisionSheetView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     .background(

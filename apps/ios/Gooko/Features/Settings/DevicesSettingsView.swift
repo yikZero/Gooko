@@ -259,16 +259,13 @@ private struct PairNewDeviceSheet: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageMetrics.sheetMargin)
                 .padding(.top, 12)
+                .sheetGround()
             }
             .navigationTitle(L10n.t("devices.pairNew"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
-                }
-            }
+            .sheetClose { dismiss() }
         }
         .presentationDetents([.large])
         .task { await generate() }

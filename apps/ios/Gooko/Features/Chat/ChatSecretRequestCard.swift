@@ -92,7 +92,7 @@ struct ChatSecretRequestCard: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressableFading)
             .padding(-10)
             .disabled(busy)
             .accessibilityLabel(L10n.t("secrets.card.cancelA11y"))
@@ -123,7 +123,7 @@ struct ChatSecretRequestCard: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableFading)
         .disabled(busy)
         .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
@@ -177,7 +177,7 @@ struct ChatSecretRequestCard: View {
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableFading)
         .padding(.vertical, -14)
         .disabled(busy)
     }

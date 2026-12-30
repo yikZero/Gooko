@@ -58,8 +58,10 @@ public struct SessionDetailSheet: View {
                             onSendPrompt?(action.prompt)
                         }
                         .disabled(actionBusy)
+                        .sheetBlockRow()
                     } else if canMerge {
                         WideButton(title: L10n.t("session.detail.merge")) { showsMerge = true }
+                            .sheetBlockRow()
                     }
                 }
                 setupSection
@@ -111,15 +113,8 @@ public struct SessionDetailSheet: View {
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .sheetClose { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(icon: .crossLarge)
-                    }
-                    .accessibilityLabel(L10n.t("common.close"))
-                }
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
             .onChange(of: !loadingInfo || !isConnected, initial: true) { _, known in

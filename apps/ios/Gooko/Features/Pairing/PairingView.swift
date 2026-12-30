@@ -121,7 +121,7 @@ public struct PairingView: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressableFading)
                 .disabled(appState.isPairing)
             }
             .padding(.horizontal, 24)
@@ -189,7 +189,7 @@ private struct PairingConfirmSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GookoForm {
                 // The name the link's address carries: a hint, not proof (the security code is the proof).
                 if let hostName {
                     Section {
@@ -233,17 +233,12 @@ private struct PairingConfirmSheet: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle(L10n.t("pairing.confirmHostTitle"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel"), action: onCancel)
-                }
-            }
+            .sheetClose(action: onCancel)
             .safeAreaInset(edge: .bottom) {
                 WideButton(title: L10n.t("pairing.confirmConnect"), busy: isPairing, action: onConfirm)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, PageMetrics.sheetBlockMargin)
                     .padding(.bottom, 12)
             }
         }
