@@ -281,15 +281,29 @@ export function queryPersistedBackgroundIds(db: DatabaseSync, conversationId: st
   return ids;
 }
 
-/** Whether the model read the result of `callId`: a reply came after it that neither failed nor was cut off before it said anything. */
+/**
+ * Whether the model read the result of `callId`: a reply came after it that neither failed nor was cut off before it said
+ * anything. The result first, from the newest: asked after every reply while news waits, and joining the two went through
+ * every pair of them in a conversation of years, minutes with nothing else served.
+ */
 export function queryToolResultRead(db: DatabaseSync, conversationId: string, callId: string): boolean {
-  const sql = `SELECT EXISTS(
-    SELECT 1 FROM entries result JOIN entries reply ON reply.conversation_id = result.conversation_id AND reply.seq > result.seq
-    WHERE result.conversation_id = ? AND result.role = 'toolResult' AND json_extract(result.entry, '$.message.toolCallId') = ?
-      AND reply.role = 'assistant' AND COALESCE(json_extract(reply.entry, '$.message.stopReason'), '') NOT IN ('error', 'aborted')
-      AND json_array_length(reply.entry, '$.message.content') > 0
-  ) AS found`;
-  return (db.prepare(sql).get(conversationId, callId) as { found: number }).found === 1;
+  const result = db
+    .prepare(
+      `SELECT seq FROM entries WHERE conversation_id = ? AND entry_type = 'message' AND role = 'toolResult'
+         AND instr(entry, ?) > 0 AND json_extract(entry, '$.message.toolCallId') = ?
+       ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(conversationId, callId, callId) as { seq: number } | undefined;
+  if (!result) return false;
+  const reply = db
+    .prepare(
+      `SELECT 1 FROM entries WHERE conversation_id = ? AND entry_type = 'message' AND role = 'assistant' AND seq > ?
+         AND COALESCE(json_extract(entry, '$.message.stopReason'), '') NOT IN ('error', 'aborted')
+         AND json_array_length(entry, '$.message.content') > 0
+       LIMIT 1`,
+    )
+    .get(conversationId, result.seq);
+  return reply !== undefined;
 }
 
 /** The person's own messages no agent got, whole, oldest first (`unsent` in a snapshot): each under its command's key. */

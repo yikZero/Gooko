@@ -143,6 +143,7 @@ import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
 import { assertUsable, assistantUses, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
+import { during } from "./stalls.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -414,7 +415,7 @@ export class Gooko {
       ownMessage: (row, message) => this.tasks.personWrote(row, message),
       dialog: (...call) => this.#dialog(...call),
       settled: (row, run) => this.#settled(row, run),
-      stored: (row, entries) => this.#stored(row, entries),
+      stored: (row, entries) => during("what follows stored entries", () => this.#stored(row, entries)),
       enrich: (row) =>
         listedExtras(row, {
           ...{ home, jobs: this.#background, prCache: this.#prCache, setupTrackers: this.#setupTrackers },
