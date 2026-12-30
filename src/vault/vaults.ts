@@ -82,8 +82,7 @@ export class SecretVaults {
           },
         },
         // Who used a project grant and when, by name only: a grant reaches every session of the project.
-        onProjectUse: ({ conversationId, project, names }) =>
-          console.error(`${new Date().toISOString()} secret ${names.join(",")} used by ${conversationId} via project ${project}`),
+        onProjectUse: ({ conversationId, project, names }) => console.error(`secret ${names.join(",")} used by ${conversationId} via project ${project}`),
       });
       this.#vaults.set(userId, vault);
     }

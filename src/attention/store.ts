@@ -2,6 +2,7 @@
 // Zero `node:sqlite` imports so both production (`SqliteAttentionBackend`) and Tear models (`MemoryAttentionBackend`)
 // exercise the exact same implementation.
 
+import { contain } from "../contain.ts";
 import type { AttentionItem, AttentionKind, AttentionResolution, PendingSecretRequest, PendingUpdateCard, QuestionAttentionPayload } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
 import { plainPreview } from "../shared/plain-preview.ts";
@@ -55,6 +56,8 @@ export const keepsWorking = (row: Pick<AttentionRow, "kind" | "payload">): boole
   row.kind === "question" && (row.payload as QuestionAttentionPayload).keepsWorking === true;
 
 const MAX_TIMER_MS = 2_147_000_000;
+/** Before cards that could not be expired are tried again. */
+const RETRY_EXPIRY_MS = 60_000;
 
 function parseHeldFor(raw: string | null): string[] {
   if (!raw) return [];
@@ -533,7 +536,8 @@ export class AttentionStore {
     return allResolved;
   }
 
-  #armExpiryTimer(): void {
+  /** `atLeastMs`: not sooner than that, for one that could not be stored. */
+  #armExpiryTimer(atLeastMs = 0): void {
     if (this.#expiryTimer) {
       clearTimeout(this.#expiryTimer);
       this.#expiryTimer = undefined;
@@ -541,12 +545,16 @@ export class AttentionStore {
     if (this.#disposed || !this.#scheduleTimer) return;
     const nextAt = this.#backend.earliestOpenExpiry();
     if (nextAt === null) return;
-    const delay = Math.max(0, Math.min(MAX_TIMER_MS, nextAt - this.#now()));
+    const delay = Math.max(atLeastMs, Math.min(MAX_TIMER_MS, nextAt - this.#now()));
     this.#expiryTimer = setTimeout(() => {
       this.#expiryTimer = undefined;
       if (this.#disposed) return;
-      this.expireDue();
-      this.#armExpiryTimer();
+      let isDone = false;
+      contain("expiring cards", () => {
+        this.expireDue();
+        isDone = true;
+      });
+      this.#armExpiryTimer(isDone ? 0 : RETRY_EXPIRY_MS);
     }, delay);
     this.#expiryTimer.unref();
   }

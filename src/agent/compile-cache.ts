@@ -12,6 +12,6 @@ export function clearCompileCache(home: string): void {
   try {
     rmSync(compileCache(home), { recursive: true, force: true, maxRetries: 3 });
   } catch (error) {
-    console.error(`${new Date().toISOString()} the agents' compile cache stays as it is:`, error);
+    console.error("the agents' compile cache stays as it is:", error);
   }
 }

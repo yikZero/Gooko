@@ -9,6 +9,7 @@ import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
 import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick, wireError } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
+import { contain } from "./contain.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
 import { MAX_MESSAGE_FILES, MAX_UPLOAD_BYTES } from "./files/types.ts";
@@ -43,6 +44,7 @@ import { type ListenAddress, loadPersonSettings, onlyOnItsMachine } from "./sett
 import { parseQuote } from "./shared/message-quote.ts";
 import type { RequestMethod } from "./shared/methods.ts";
 import type { SettingsSnapshot } from "./shared/rpc-results.ts";
+import { during } from "./stalls.ts";
 import type { Store } from "./store.ts";
 import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
 import { notePersonTimeZone } from "./time-zone.ts";
@@ -412,8 +414,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const revocations = setInterval(() => {
     const revoked = new Set(options.store.revokedAmong([...new Set([...signedIn.values()].map(({ id }) => id))]));
     if (revoked.size === 0) return;
-    options.gooko?.push.sweepOrphans();
     disconnectDevices(revoked);
+    contain("removing the push tokens of revoked devices", () => options.gooko?.push.sweepOrphans());
   }, REVOCATION_POLL_MS);
 
   // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`, `/v1/export`) plus loopback `/local/update`.
@@ -701,7 +703,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         if (!clientCtx) return socket.close(4400, "bad message");
         return send({ t: "error", message: "bad message" });
       }
-      handle(message).catch((error) => {
+      during(message.t === "request" ? `request ${message.method}` : message.t, () => handle(message)).catch((error) => {
         console.error("request failed:", error);
         send({ t: "error", message: "internal error" });
       });
@@ -713,8 +715,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       const hadAuth = live.delete(socket);
       for (const unsubscribe of subscriptions.values()) unsubscribe();
       if (hadAuth && clientCtx) {
-        options.store.accounts.markSeen(clientCtx.deviceId);
-        presenceChanged([clientCtx.userId]);
+        const { deviceId, userId } = clientCtx;
+        contain(`storing when ${deviceId} was seen`, () => options.store.accounts.markSeen(deviceId));
+        presenceChanged([userId]);
       }
       if (hadAuth) broadcastPresence();
     });

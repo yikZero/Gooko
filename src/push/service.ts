@@ -406,7 +406,7 @@ export class PushService {
     const notice = raise(prev, event, this.#now(), this.#seen.get(noticeKey(event.userId, event.conversationId)));
     if (!notice) {
       const what = event.subject ?? event.covers?.join(", ") ?? "";
-      this.#log(`${new Date(this.#now()).toISOString()} push ${event.conversationId} ${event.kind}: told already (${what})`);
+      this.#log(`push ${event.conversationId} ${event.kind}: told already (${what})`);
       return 0;
     }
     this.#ledger.put(this.#inbox.worded(notice));
@@ -552,7 +552,7 @@ export class PushService {
     if (!always && this.#said.get(key) === mark) return;
     this.#said.set(key, mark);
     const loud = urgent ? ` time-sensitive (${notice.urgentSource ?? "judged"})` : "";
-    this.#log(`${new Date(this.#now()).toISOString()} push ${notice.conversationId} ${notice.words.kind}${loud}: ${text}`);
+    this.#log(`push ${notice.conversationId} ${notice.words.kind}${loud}: ${text}`);
   }
 
   /** One phone is told one revision. Success writes `told`; a failure writes nothing, so the loop tries again (D7). */
@@ -723,7 +723,7 @@ export class PushService {
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      console.error(`${new Date().toISOString()} push envelope error: ${reason}`);
+      console.error(`push envelope error: ${reason}`);
       return { ok: false, permanent: "drop", status: 0, reason };
     } finally {
       pushKey.fill(0);
@@ -756,11 +756,11 @@ export class PushService {
         return last;
       }
       if (last.permanent === "config") {
-        console.error(`${new Date().toISOString()} push config error: ${last.reason}`);
+        console.error(`push config error: ${last.reason}`);
         return last;
       }
       if (last.permanent === "drop") {
-        console.error(`${new Date().toISOString()} push dropped (${last.status}): ${last.reason}`);
+        console.error(`push dropped (${last.status}): ${last.reason}`);
         return last;
       }
       if (attempt < MAX_RETRY_ATTEMPTS) {

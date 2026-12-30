@@ -406,3 +406,62 @@ test("a turn waits for room to go on, however long that takes", async (t) => {
   await next.command("stop", "c2", { type: "abort" }, PHONE);
   await until(() => made.said().includes("echo go on 1: answer"), "it to go on");
 });
+
+/** The store refuses this write, as with a full disk; the next one like it when it is refused `once`. */
+const refuse = (t: TestContext, store: ReturnType<typeof testStore>, write: "close" | "save" | "forgetTries", once = true) =>
+  t.mock.method(
+    store.openTurns,
+    write,
+    () => {
+      throw new Error("disk is full");
+    },
+    once ? { times: 1 } : {},
+  );
+
+test("a turn whose end cannot be stored ends its agent alone, goes on with the next one and is reported once, as done", async (t) => {
+  const { host, store, settled, begins, open } = lab(t);
+  host.create("c2", "session", store.conversation("c1")!.cwd, "", TEST_USER);
+  await host.command("other", "c2", { type: "prompt", message: "hold" }, PHONE);
+  await until(() => open().includes("c2"), "the other turn to begin");
+  await begins();
+  refuse(t, store, "close");
+  host.kill("c1"); // the next agent ends the turn, which is refused
+  await until(() => settled.length > 0, "the turn to end");
+  assert.ok(!settled[0]!.exited);
+  assert.equal(host.isRunning("c1"), false);
+  assert.equal(host.isRunning("c2"), true, "the other one goes on");
+  assert.deepEqual(open(), ["c2"]);
+});
+
+test("an agent's death that cannot be stored leaves the conversation free, and the apps hear that nothing runs", async (t) => {
+  const { host, store, begins, send, said } = lab(t, "answer", "run");
+  await begins();
+  const streaming: boolean[] = [];
+  host.watchConversation("c1", (frame) => {
+    if (frame.t === "state") streaming.push(frame.state.streaming);
+  });
+  refuse(t, store, "close");
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the turn to be over");
+  await until(() => streaming.at(-1) === false, "the apps to hear of it");
+  assert.equal((await send(host, "again")).t, "ack");
+  await until(() => said().includes("echo again"), "the next message to be answered");
+});
+
+test("a server that has to end waits for the running turns, also when its store takes no write", async (t) => {
+  const { host, store, begins } = lab(t);
+  await begins();
+  refuse(t, store, "forgetTries", false);
+  const started = Date.now();
+  await host.drainAll(400);
+  assert.ok(Date.now() - started >= 390, "the turn had its time");
+});
+
+test("a turn that cannot be stored as going on is tried again, and goes on", async (t) => {
+  const { host, store, settled, begins } = lab(t);
+  await begins();
+  refuse(t, store, "save");
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.ok(!settled[0]!.exited);
+});

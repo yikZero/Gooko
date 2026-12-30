@@ -28,9 +28,11 @@ import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
+import { keepLogSmall, stampConsole } from "./server-log.ts";
 import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "./settings.ts";
-import { shutDown } from "./shut-down.ts";
+import { endInOrder, shutDown } from "./shut-down.ts";
 import { killEnding } from "./signals.ts";
+import { watchStalls } from "./stalls.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
 import { createUpdateControl, detectService, writeServiceInfo } from "./update/control.ts";
@@ -41,6 +43,7 @@ import { writeSecretGet } from "./vault/helper.ts";
 import { takeVaultKeyFromEnv } from "./vault/master-key.ts";
 import { SecretVaults } from "./vault/vaults.ts";
 
+stampConsole();
 // A service manager gives the server a fixed PATH: the person's tools are on their login shell's, read before anything
 // else is spawned (src/login-path.ts).
 if (detectService().manager !== "none") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
@@ -48,18 +51,17 @@ const home = gookoHome();
 prepareHome(home);
 const serverDir = join(home.root, "server");
 acquireLock(join(serverDir, "server.lock"));
+keepLogSmall(join(serverDir, "logs", "gooko.log"));
 // Before the database exists: a home that does not say otherwise listens on this computer alone (src/settings.ts).
 if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
-  console.error(
-    `${new Date().toISOString()} the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`,
-  );
+  console.error(`the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`);
 clearCompileCache(home.root);
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
-for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);
+for (const report of markInterrupted(updateFiles)) console.error(`update ${report.id} was interrupted: ${report.error}`);
 const database = join(serverDir, "app.sqlite");
 const newerKept = putBackupBack(updateFiles, database);
-if (newerKept) console.error(`${new Date().toISOString()} rolled back: the database is the update's backup again; the newer one is kept at ${newerKept}`);
+if (newerKept) console.error(`rolled back: the database is the update's backup again; the newer one is kept at ${newerKept}`);
 const store = new Store(database);
 // The updater's boot smoke test (src/update/system.ts): this server runs on a copy of the state and must only prove
 // that it starts, so it never starts a Pi child, a routine or a PR check.
@@ -172,33 +174,28 @@ if (!smoke) {
 // How the run that restarted this server ended, for the conversation that asked.
 updates?.deliverNotices();
 console.log(
-  `${new Date().toISOString()} Gooko v${pkgVersion} server on wss://${bind}:${port} (${listenAddress(home).source === "env" ? "GOOKO_BIND" : "listenOnNetwork"}), certificate SHA-256 ${tls.fingerprint}`,
+  `Gooko v${pkgVersion} server on wss://${bind}:${port} (${listenAddress(home).source === "env" ? "GOOKO_BIND" : "listenOnNetwork"}), certificate SHA-256 ${tls.fingerprint}`,
 );
 // A change of listenOnNetwork from anywhere (`node src/cli.ts pair`, an edit by hand; Settings applies its own at once)
 // moves the listener within a few seconds.
 const settingsFile = join(home.root, "settings.json");
 watchFile(settingsFile, { interval: 2000, persistent: false }, () => {
-  server.applyListen().catch((error: unknown) => console.error(`${new Date().toISOString()} listen:`, error));
+  server.applyListen().catch((error: unknown) => console.error("listen:", error));
 });
 
-// A bug in one handler must not take the server (and every running turn) down.
-process.on("unhandledRejection", (reason) => console.error(`${new Date().toISOString()} unhandled rejection:`, reason));
+watchStalls();
 
-let shuttingDown = false;
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, async () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log(`${new Date().toISOString()} ${signal}: draining`);
-    // Invalidate in-memory local secret first, then delete local.json so no local pairing succeeds while draining.
-    localSecret = undefined;
-    removeLocalCredential(serverDir);
-    updateControl.dispose();
-    unwatchFile(settingsFile);
-    // Inside launchd's ExitTimeOut (180 s, scripts/launchd.sh), with each agent's stop grace.
-    await shutDown({ host, gooko, server, store }, 150_000);
-    updates?.dispose();
-    killEnding();
-    process.exit(0);
-  });
-}
+/** All of the end: inside launchd's ExitTimeOut (180 s, scripts/launchd.sh). */
+const END_MS = 175_000;
+/** The running turns' part of it; the rest is for each agent's stop grace. */
+const DRAIN_MS = 150_000;
+endInOrder(async () => {
+  // Invalidate in-memory local secret first, then delete local.json so no local pairing succeeds while draining.
+  localSecret = undefined;
+  removeLocalCredential(serverDir);
+  updateControl.dispose();
+  unwatchFile(settingsFile);
+  await shutDown({ host, gooko, server, store }, DRAIN_MS);
+  updates?.dispose();
+  killEnding();
+}, END_MS);

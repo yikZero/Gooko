@@ -125,12 +125,19 @@ and teardown code in `src/gooko.ts`.
   A command can outlive an agent that was killed: it is left alone, and the model is told that it may still run
   (`goOnNote`, `ToolCalls.explain`).
   A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
+- **I18 An error stays with its conversation.** What an agent's event or exit, a timer or a socket has the server do
+  runs where nobody awaits it: a throw there (a store that takes no write) would end the server and everybody's turns.
+  An event that cannot be handled ends that agent alone (`src/agent/process.ts`), so its turn goes on or is lost by I17;
+  for that the end of a turn is stored before its run settles. Elsewhere `contain` (`src/contain.ts`) logs the error,
+  and what is held in memory is let go and told to the apps all the same. What still reaches nobody drains the server
+  and starts it anew (`endInOrder` in `src/shut-down.ts`).
 
 ## Before you change it
 
 - [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`
       or `src/background/source.ts`? Add no `node:sqlite` import. The Tear models run this code as it is.
 - [ ] Adding a way for a turn to end? Close its row in `open_turns`, or the next server starts it again.
+- [ ] Writing to the store from a timer or an event handler? `contain` it (I18).
 - [ ] Adding an async branch that starts a turn? Check that every failure and early return releases the `starting` run
       and the answer claim.
 - [ ] Adding a background source? Implement `BackgroundSource` and register it with the pump. Do not poll with your own
@@ -155,7 +162,7 @@ and teardown code in `src/gooko.ts`.
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
   `test/conversation-resume.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
+  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/shut-down.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`

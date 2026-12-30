@@ -202,7 +202,7 @@ export class CuaSetup {
         },
         (error: unknown) => {
           this.#state = { phase: "failed", reason: error instanceof InstallError ? error.reason : "other" };
-          console.error(`${new Date().toISOString()} cua-driver install: ${error instanceof Error ? error.message : String(error)}`);
+          console.error(`cua-driver install: ${error instanceof Error ? error.message : String(error)}`);
           return false;
         },
       )

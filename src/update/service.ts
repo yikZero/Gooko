@@ -3,10 +3,12 @@
 // updater outside the server's process tree, and telling the requester how a run ended. A server run from a checkout
 // updates from git; one the app installed, from the copy inside the app on this Mac (src/update/app-source.ts); the
 // server's own package, from the newest release (src/update/standalone-source.ts).
+
 import { randomUUID } from "node:crypto";
 import { MemoryAttentionBackend } from "../attention/backend.ts";
 import { AttentionStore } from "../attention/store.ts";
 import { type ClientLanguage, clientError } from "../client-errors.ts";
+import { contain } from "../contain.ts";
 import type { GookoHome } from "../home.ts";
 import type { PendingUpdateCard } from "../protocol.ts";
 import type { Release } from "../release.ts";
@@ -213,7 +215,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
   // A run that ends without a restart (failed before the switch) has no next start to report it.
   const watch = setInterval(() => {
     // The lock last: asking for it runs a command on Linux, and there is almost never anything to tell.
-    if (undelivered().length > 0 && !updateRunning(paths)) deliverNotices();
+    if (undelivered().length > 0 && !updateRunning(paths)) contain("telling how an update went", deliverNotices);
   }, options.watchMs ?? 5000);
   watch.unref();
 

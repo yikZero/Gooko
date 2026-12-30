@@ -5,6 +5,36 @@ import type { Gooko } from "./gooko.ts";
 import type { RunningServer } from "./server.ts";
 import type { Store } from "./store.ts";
 
+/**
+ * What ends the process, from here on: a signal, or an error that nothing caught. After such an error nobody knows what
+ * was left half done, so the service manager is to start a new server; the turns of everybody else are let finish first.
+ * `stop` gets `withinMs`. A rejection that nothing caught ends nothing: it is of the one thing that was awaited.
+ */
+export function endInOrder(stop: () => Promise<void>, withinMs: number): void {
+  let isEnding = false;
+  const end = async (code: 0 | 1) => {
+    if (isEnding) return;
+    isEnding = true;
+    setTimeout(() => process.exit(1), withinMs);
+    await stop().catch((error: unknown) => {
+      console.error("the server did not end in order:", error);
+      code = 1;
+    });
+    process.exit(code);
+  };
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      console.log(`${signal}: draining`);
+      void end(0);
+    });
+  }
+  process.on("uncaughtException", (error) => {
+    console.error("uncaught exception, draining to start anew:", error);
+    void end(1);
+  });
+  process.on("unhandledRejection", (reason) => console.error("unhandled rejection:", reason));
+}
+
 /** Setups and scheduled tasks get this much of the time. */
 const SETUP_MS = 15_000;
 /** Running turns get at least this, however long the setups took. */

@@ -195,7 +195,7 @@ test("a phone that has the latest revision is not held nor waited for again, nor
     await s.settle();
     assert.equal(s.alerts.length, 1);
     assert.deepEqual(
-      lines.map((line) => line.replace(/^\S+ /, "").replace(/; devices: .*/, "")),
+      lines.map((line) => line.replace(/; devices: .*/, "")),
       [`push ${TEST_MAIN} reply: phone now: sent 1`],
     );
   } finally {

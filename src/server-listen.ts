@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { isAnyBind, isLoopbackBind } from "./pairing.ts";
 import { LOOPBACK_BIND } from "./settings.ts";
+import { during } from "./stalls.ts";
 import type { TlsIdentity } from "./tls.ts";
 
 /**
@@ -52,14 +53,15 @@ export async function startListeners(options: {
     new Promise<HttpsServer>((resolve, reject) => {
       const server = createServer(
         { key: options.tls.key, cert: options.tls.cert, minVersion: "TLSv1.3", requestTimeout: REQUEST_TIMEOUT_MS },
-        options.onRequest,
+        // Of its address the first part alone: the rest can name a file.
+        (request, response) => during(`${request.method} ${/^\/[\w-]*/.exec(request.url ?? "")?.[0]}`, () => options.onRequest(request, response)),
       );
       server.on("upgrade", options.onUpgrade);
       server.once("error", reject);
       server.listen(port, options.bindTo?.(address) ?? address, () => {
         server.off("error", reject);
         port = (server.address() as AddressInfo).port;
-        server.on("error", (error) => console.error(`${new Date().toISOString()} listener ${address}:`, error));
+        server.on("error", (error) => console.error(`listener ${address}:`, error));
         resolve(server);
       });
     });
@@ -69,7 +71,6 @@ export async function startListeners(options: {
     retired.add(server);
     server.close(() => retired.delete(server));
   };
-  const log = (text: string, ...rest: unknown[]) => console.error(`${new Date().toISOString()} ${text}`, ...rest);
   /** What accepts connections now, by address; empty only when a switch could neither listen anew nor go back. */
   const open = new Map<string, HttpsServer>();
   let current = options.first;
@@ -94,11 +95,13 @@ export async function startListeners(options: {
     try {
       await listenAt(socketsFor(address));
     } catch (error) {
-      await listenAt(before).catch((restore: unknown) => log(`not listening: ${address} failed and ${before.join(", ")} could not be taken back:`, restore));
+      await listenAt(before).catch((restore: unknown) =>
+        console.error(`not listening: ${address} failed and ${before.join(", ")} could not be taken back:`, restore),
+      );
       throw error;
     }
     current = address;
-    console.log(`${new Date().toISOString()} now listening on ${address}:${port}`);
+    console.log(`now listening on ${address}:${port}`);
   };
 
   let retry: NodeJS.Timeout | undefined;
@@ -122,7 +125,7 @@ export async function startListeners(options: {
         throw error;
       }
       current = LOOPBACK_BIND;
-      log(`${at} is not an address of this machine yet: listening on ${LOOPBACK_BIND} until it is`);
+      console.error(`${at} is not an address of this machine yet: listening on ${LOOPBACK_BIND} until it is`);
       retry = setInterval(() => void switchTo(at).catch(() => undefined), options.retryMs ?? 10_000);
       retry.unref();
     }

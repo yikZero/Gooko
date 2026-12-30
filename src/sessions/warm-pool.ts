@@ -88,7 +88,7 @@ export class WarmPool {
     const promise = job(project, serverEnv(this.#deps.home), signal)
       .then((built) => {
         if (!built || signal.aborted) return;
-        console.log(`${new Date().toISOString()} warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
+        console.log(`warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
         this.#deps.changed();
       })
       .catch((error) => console.error(`warm ${projectId}: ${kind} failed: ${safeSlice(String(error), 0, 300)}`))

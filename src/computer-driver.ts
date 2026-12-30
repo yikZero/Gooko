@@ -87,7 +87,7 @@ export function readHealth(report: unknown): DriverHealth {
   };
 }
 
-const report = (what: string) => (error: unknown) => console.error(`${new Date().toISOString()} cua-driver ${what}: ${String(error)}`);
+const report = (what: string) => (error: unknown) => console.error(`cua-driver ${what}: ${String(error)}`);
 
 export class DriverHost {
   readonly #setup: DriverSetup;
