@@ -130,6 +130,9 @@ private struct ChatStepDetail: View {
         } else if tool.isRunning, let tail = tool.detail?.tail, !tail.isEmpty {
             ChatStepPart(title: L10n.t("jobs.output"), code: tail, font: Self.outputFont)
         }
+        if !tool.after.isEmpty {
+            ChatStepPart(title: L10n.t("process.thought")) { ThoughtText(text: tool.after) }
+        }
     }
 }
 
@@ -260,7 +263,8 @@ extension ChatToolRow {
 
     /// Whether a tap has more to show than the line itself.
     var hasDetail: Bool {
-        !thought.isEmpty || detail?.input.isEmpty == false || detail?.nestedCalls.isEmpty == false || output != nil
+        !thought.isEmpty || !after.isEmpty || detail?.input.isEmpty == false
+            || detail?.nestedCalls.isEmpty == false || output != nil
             || (isRunning && detail?.tail?.isEmpty == false)
     }
 

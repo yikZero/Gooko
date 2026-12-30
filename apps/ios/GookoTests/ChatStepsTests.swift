@@ -53,7 +53,13 @@ struct ChatStepsTests {
             .thinking(id: "u", text: "Or is it?"), .narration(id: "m", text: "Done."),
         ])
         let models = try taps(rows).map { try #require(ChatStepsModel($0, rows: rows, names: StepNames())) }
-        #expect(models.map(words) == [["a.swift", "b.swift"], ["c.swift"], ["thought"]])
+        #expect(models.map(words) == [["a.swift", "b.swift"], ["c.swift"]])
+        // What was thought before the last words is in the step before it.
+        guard case .tool(let last) = models[1].steps[0] else { return #expect(Bool(false), "a call") }
+        #expect(last.after == "That is all.\n\nOr is it?")
+        // A turn without a call has a line for its thought.
+        let thinking = turn([.thinking(id: "t", text: "That is all."), .narration(id: "m", text: "Done.")])
+        #expect(words(try opened(thinking)) == ["thought"])
     }
 
     @Test("A call opened while it runs gets its output in the open sheet, though the stored turn has another id for it")

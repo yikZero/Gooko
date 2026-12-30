@@ -16,9 +16,11 @@ A phone shows what a person needs now and keeps the rest one tap away. What the 
 line or in a nested row goes into a sheet, or is left out. A row that cannot be 44 pt high to the finger is merged with
 its neighbors or moved into a sheet, never squeezed.
 
-**The steps of a turn.** A line of them opens a sheet: one call its details (the thought before it, what it was given,
-what came back), a line that stands for several calls their list, and each call its details from there. Nothing opens in
-the chat itself, so a command never pushes what is being read. The sheet goes on while the call runs.
+**The steps of a turn.** The calls between two things said are one line: the first by its words, and how many they are. A
+tap opens a sheet: one call its details (the thought before it, what it was given, what came back), several their list, and
+each call its details from there. Nothing opens in the chat itself, so a command never pushes what is being read. A
+thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
+on, and it is as high whatever it says: the list does not move while it changes. A tap on the head brings the rest.
 
 ## 2. Type
 
@@ -114,9 +116,8 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 
 ## 9. Not there yet
 
-- Chat: the steps of a turn are 13.
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
-- Chat: steps of a turn are 24 pt high to the finger; copying code and quick replies 30, a file's chip 28.
+- Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
 - The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
 - Corners with a number of their own: the guard counts them for each file.

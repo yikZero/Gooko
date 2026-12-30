@@ -460,7 +460,7 @@ public enum MessageParser {
                         isRunning: true,
                         detail: ToolStepDetail(
                             label: tool.step,
-                            input: ToolStepLabel.rawInput(tool.args), tail: tool.tail, startedAt: tool.startedAt)
+                            input: ToolStepLabel.rawInput(tool.args), tail: tool.tail)
                     )
                 )
                 continue

@@ -31,7 +31,7 @@ struct ChatAnsweredTests {
     }
     private func words(_ row: ChatRow, expanded: Set<String> = []) -> [String] {
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-        let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded, collapsed: [])
+        let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
         return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap {
             if case .text(_, let text) = $0 { text.attributed.string } else { nil }
         }
@@ -73,7 +73,7 @@ struct ChatAnsweredTests {
         let row = try #require(rows([.runResultCards(id: "n", cards: [card], rest: nil, time: "10:00")]).first)
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
         for expanded: Set<String> in [[], ["card:n:0"]] {
-            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded, collapsed: [])
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
             let nodes = ChatRowLayoutEngine.layout(row, context: context).nodes
             let tap = nodes.compactMap { if case .tap(let frame, _) = $0 { frame } else { nil } }.first
             let line = try #require(tap)

@@ -86,12 +86,10 @@ struct ChatRow: Sendable, Equatable {
     var endsInSteps = false
     /// A result the assistant has replied to: a closed card leaves out its preview.
     var answered = false
-    /// A compaction label follows this live turn: its process block leaves out the line under its steps.
+    /// A compaction label follows this live turn: nothing is said to be thought in its process block.
     var indicatorBelow = false
     /// The person wrote into this turn while it ran, and it goes on below their message: its steps stay as they were shown.
     var staysOpen = false
-    /// The live draft's row: its turn's stored part, whose last thought its running tools are for.
-    var stored: [TurnSegment] = []
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
     var pendingNote: String? = nil
     /// On an assistant's message: what its person wrote that led to it, a text for each of theirs
@@ -112,14 +110,6 @@ struct ChatRow: Sendable, Equatable {
             markdownTexts.contains { $0.contains("![") }
         case .thinking:
             false
-        }
-    }
-
-    /// Steps of the turn still being written: the only ones with running tools.
-    var liveSteps: [ProcessStep] {
-        guard case .assistant(let segments, _, _, _, true, _, _, _) = kind else { return [] }
-        return segments.flatMap { segment -> [ProcessStep] in
-            if case .process(_, let steps) = segment { steps } else { [] }
         }
     }
 
@@ -257,9 +247,6 @@ struct ChatRow: Sendable, Equatable {
                         durationMs: nil, folded: false, triggers: triggerLinks.liveTriggers),
                     gapAbove: draftGap
                 ))
-            if isGenerating, sending.isEmpty, case .assistant(_, let stored, _, _, _, _, _, _, _) = items.last {
-                rows[rows.count - 1].stored = stored.suffix(1)
-            }
         } else if isCompacting && retry == nil {
             let label =
                 compactionReason == "overflow" ? L10n.t("chat.row.compactingOverflow") : L10n.t("chat.row.compacting")
@@ -420,10 +407,11 @@ final class ChatTableNode: ChatDrawable, @unchecked Sendable {
 }
 
 enum ChatLabelStyle: Sendable {
+    case secondary
+    case secondaryGray
+    case secondaryMediumGray
     case footnoteMediumSecondary
     case footnoteSecondary
-    case footnoteItalicSecondary
-    case footnoteTertiary
     case footnotePrimary
     case captionSecondary
     case captionTertiary
@@ -482,10 +470,6 @@ struct ChatLayoutContext: Sendable, Equatable {
     let palette: ChatPalette
     /// Expansion keys that are open, restricted to the row's own keys when used as a cache key.
     let expanded: Set<String>
-    /// Live auto-expanded process keys explicitly collapsed by the user.
-    let collapsed: Set<String>
-    /// Ids of the running tools that show their last output line under their row (`ProcessLive.tailIds`).
-    let tails: Set<String>
     /// The names tool rows say for the ids they were given.
     let names: StepNames
     /// The tasks a link in its text may name.
@@ -496,12 +480,12 @@ struct ChatLayoutContext: Sendable, Equatable {
     let elapsedSec: Int?
 
     init(
-        width: CGFloat, palette: ChatPalette, expanded: Set<String>, collapsed: Set<String> = [],
-        tails: Set<String> = [], names: StepNames = StepNames(), tasks: [String: TaskRef] = [:],
+        width: CGFloat, palette: ChatPalette, expanded: Set<String>, names: StepNames = StepNames(),
+        tasks: [String: TaskRef] = [:],
         mentions: [MentionTarget] = [], elapsedSec: Int? = nil
     ) {
-        self.width = width; self.palette = palette; self.expanded = expanded; self.collapsed = collapsed;
-        self.tails = tails; self.names = names; self.tasks = tasks; self.mentions = mentions;
+        self.width = width; self.palette = palette; self.expanded = expanded; self.names = names; self.tasks = tasks;
+        self.mentions = mentions;
         self.elapsedSec = elapsedSec
     }
 }
@@ -556,8 +540,7 @@ enum ChatRowLayoutEngine {
                 files: files, streaming: streaming, settled: row.settled, endsInSteps: row.endsInSteps,
                 durationMs: durationMs, folded: folded,
                 decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, staysOpen: row.staysOpen,
-                indicator: row.indicatorBelow,
-                lead: ProcessLive.leadThought(row.stored, expanded: context.expanded), triggers: triggers)
+                indicator: row.indicatorBelow, triggers: triggers)
             // What a settled turn kept for good, above the line that says what the owner has to do. Not while it runs:
             // between two rounds the row is not streaming, and the receipts would show above what is written next.
             if row.settled, !streaming { builder.receipts(TurnReceipts.of(segments)) }
@@ -593,6 +576,8 @@ enum ChatRowLayoutEngine {
         var nodes: [ChatNode] = []
         var regions: [ChatRowLayout.Region] = []
         var y: CGFloat = 0
+        /// Where the last `disclosureHeader` stops taking a finger.
+        var headerTouchEnd: CGFloat = 0
 
         static func measureWidth(_ text: String, font: UIFont) -> CGFloat {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
@@ -617,10 +602,11 @@ enum ChatRowLayoutEngine {
             let typo = palette.typography
             let (font, color): (UIFont, CGColor) =
                 switch style {
+                case .secondary: (typo.secondary, palette.label)
+                case .secondaryGray: (typo.secondary, palette.secondaryLabel)
+                case .secondaryMediumGray: (typo.secondaryMedium, palette.secondaryLabel)
                 case .footnoteMediumSecondary: (typo.footnoteMedium, palette.secondaryLabel)
                 case .footnoteSecondary: (typo.footnote, palette.secondaryLabel)
-                case .footnoteItalicSecondary: (typo.footnoteItalic, palette.secondaryLabel)
-                case .footnoteTertiary: (typo.footnote, palette.tertiaryLabel)
                 case .footnotePrimary: (typo.footnote, palette.label)
                 case .captionSecondary: (typo.caption, palette.secondaryLabel)
                 case .captionTertiary: (typo.caption, palette.tertiaryLabel)
@@ -797,7 +783,6 @@ enum ChatRowLayoutEngine {
             isLatest: Bool = false,
             staysOpen: Bool = false,
             indicator: Bool = false,
-            lead: String? = nil,
             triggers: [SystemTriggerItem] = []
         ) -> Bool {
             let isAborted: Bool = if case .aborted = stop { true } else { false }
@@ -824,8 +809,7 @@ enum ChatRowLayoutEngine {
             if !triggers.isEmpty, processCount == 0 {
                 process(
                     key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: false,
-                    durationMs: nil, folded: true, autoOpen: false, indicator: false, lead: nil, images: [],
-                    stoppedSuffix: stopLabels.headerSuffix, triggers: triggers, unanswered: unanswered)
+                    durationMs: nil, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers, unanswered: unanswered)
                 attachedTriggers = true
                 previousWasProcess = true
             }
@@ -849,9 +833,9 @@ enum ChatRowLayoutEngine {
                     // A folded turn keeps them inside its timeline; a single round shows them under its steps.
                     process(
                         key: "proc:\(segmentId)", steps: steps, files: files, streaming: isActiveSeg,
-                        durationMs: showDuration, folded: folded, autoOpen: autoOpen,
-                        indicator: indicator || stop != nil || isCut,
-                        lead: segIndex == 0 ? lead : nil, images: folded ? images : [], stoppedSuffix: suffix,
+                        durationMs: showDuration, autoOpen: autoOpen,
+                        indicator: indicator || stop != nil || isCut, images: folded ? images : [],
+                        stoppedSuffix: suffix,
                         triggers: segTriggers, unanswered: unanswered)
                     if !folded, !images.isEmpty {
                         y += 6
@@ -1088,11 +1072,9 @@ enum ChatRowLayoutEngine {
             let open = expandable && isOpen(key)
             // The same header as a turn's "已处理 8 秒 ›": the words on the left edge, the chevron after them.
             if expandable {
-                disclosureHeader(key: key, icon: nil, title: label, preview: nil, open: open, dotColor: dotColor)
+                disclosureHeader(key: key, title: label, open: open, dotColor: dotColor)
             } else {
-                let font = palette.typography.footnoteMedium
-                let lineH = ceil(font.lineHeight)
-                let height = max(22, lineH + 4)
+                let height = Self.headerHeight(for: palette)
                 var x = contentLeft
                 if let dotColor {
                     nodes.append(
@@ -1101,8 +1083,7 @@ enum ChatRowLayoutEngine {
                 }
                 nodes.append(
                     labelNode(
-                        CGRect(x: x, y: y + (height - lineH) / 2, width: contentRight - x, height: lineH), label,
-                        .footnoteMediumSecondary))
+                        CGRect(x: x, y: y, width: contentRight - x, height: height), label, .secondaryMediumGray))
                 y += height
             }
             guard open else { return }

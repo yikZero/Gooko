@@ -61,13 +61,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var showingPartial = false
 
     private(set) var expanded = Set<String>()
-    private var collapsed = Set<String>()
     /// Step keys of draft disclosures the reader opened, handed to the stored row that replaces the draft.
     private var draftStepKeys = Set<String>()
     private var hadDraft = false
     private var palette = ChatPalette.resolve(UITraitCollection.current)
 
-    private let tailWake = ProcessTailWake()
+    private let elapsedWake = ChatElapsedWake()
     private var computing = false
     private var dirty = false
     private var settleWaiters: [CheckedContinuation<Void, Never>] = []
@@ -381,8 +380,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         return LayoutKey(
             id: row.id, kind: row.kind,
             expanded: row.expansionKeys.filter(expanded.contains),
-            collapsed: row.expansionKeys.filter(collapsed.contains),
-            tails: ProcessLive.tailIds(now: nowMs, steps: row.liveSteps),
             width: width, isDark: palette.isDark, bubbleTone: palette.bubbleTone,
             contentSizeCategory: palette.typography.contentSizeCategory,
             // Only rows a picture has loaded for have a version; skip scanning every other row's text for one.
@@ -391,7 +388,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             isLatestTurn: row.isLatestTurn, settled: row.settled, endsInSteps: row.endsInSteps,
             answered: row.answered, pendingNote: row.pendingNote, said: row.said,
             indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
-            lead: ProcessLive.leadThought(row.stored, expanded: expanded),
             names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
             mentions: mentionTargets, language: L10n.currentLanguage,
             elapsedSec: row.elapsedSeconds(nowMs: nowMs, startedAt: liveStartedAt)
@@ -483,7 +479,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             let key = makeKey(row, width: width, liveStartedAt: liveStartedAt)
             if prepared[row.id]?.key != key { missing.append((row, key)) }
         }
-        tailWake.schedule(showing, liveStartedAt: liveStartedAt) { [weak self] in self?.scheduleUpdate() }
+        elapsedWake.schedule(showing, liveStartedAt: liveStartedAt) { [weak self] in self?.scheduleUpdate() }
         let keep = Set(allRows.map(\.id))
         // A message just sent is laid out here (about a millisecond) rather than after a trip through a background task,
         // so it shows in the frame the composer empties. Its text is drawn in the background as before: the bubble fades in
@@ -492,7 +488,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             let scale = traitCollection.displayScale
             for (row, key) in missing {
                 let context = ChatLayoutContext(
-                    width: width, palette: palette, expanded: expanded, collapsed: collapsed, tails: Set(key.tails),
+                    width: width, palette: palette, expanded: expanded,
                     names: stepNames, tasks: taskRefs, mentions: key.mentions, elapsedSec: key.elapsedSec)
                 let layout = ChatRowLayoutEngine.layout(row, context: context)
                 for text in Self.texts(in: layout) { ChatTextRenderer.shared.render(text, scale: scale) }
@@ -509,7 +505,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         computing = true
         let palette = palette
         let expanded = expanded
-        let collapsed = collapsed
         let names = stepNames
         let tasks = taskRefs
         let scale = traitCollection.displayScale
@@ -543,7 +538,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             var computed: [(ChatRowLayout, LayoutKey)] = []
             for (row, key) in missing {
                 let context = ChatLayoutContext(
-                    width: width, palette: palette, expanded: expanded, collapsed: collapsed, tails: Set(key.tails),
+                    width: width, palette: palette, expanded: expanded,
                     names: names, tasks: tasks, mentions: key.mentions, elapsedSec: key.elapsedSec)
                 let layout = ChatRowLayoutEngine.layout(row, context: context)
                 if let region = onScreen[row.id] { Self.prerenderSync(layout, scale: scale, region: region) }
@@ -594,8 +589,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             let sameInputs =
                 prepared.key.width == key.width && prepared.key.isDark == key.isDark
                 && prepared.key.bubbleTone == key.bubbleTone
-                && prepared.key.expanded == key.expanded && prepared.key.collapsed == key.collapsed
-                && prepared.key.tails == key.tails
+                && prepared.key.expanded == key.expanded
                 && prepared.key.imageVersion == key.imageVersion && prepared.key.mentions == key.mentions
                 && prepared.key.language == key.language
             // The live turn's stored row also changes as the draft's steps join its timeline.
@@ -792,11 +786,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 expanded.subtract(staleKeys)
                 expanded.insert(foldedKey)
             }
-        }
-        // Prune collapse overrides once a segment is no longer an auto-open tail (streaming or latest stopped/cut).
-        if !collapsed.isEmpty {
-            let autoKeys = Set(newRows.compactMap(\.autoOpenProcessKey))
-            collapsed = collapsed.intersection(autoKeys)
         }
         let draft = newRows.last { $0.id == "live-draft" }
         defer { hadDraft = draft != nil }
@@ -1165,19 +1154,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         switch action {
         case .toggle(let key):
             UISelectionFeedbackGenerator().selectionChanged()
-            let isAutoOpen = rows.contains { $0.autoOpenProcessKey == key }
-            let opening: Bool
-            if isAutoOpen {
-                // Live: last few steps -> every step -> closed -> last few steps.
-                opening = collapsed.remove(key) != nil || expanded.insert(key).inserted
-                if !opening {
-                    expanded.remove(key)
-                    collapsed.insert(key)
-                }
-            } else {
-                opening = !expanded.contains(key)
-                if opening { expanded.insert(key) } else { expanded.remove(key) }
-            }
+            // Of a turn at work: from the step it is on to every step, and back.
+            let opening = !expanded.contains(key)
+            if opening { expanded.insert(key) } else { expanded.remove(key) }
             if key.hasPrefix("proc:draft-"), let draft = rows.last(where: { $0.id == "live-draft" }),
                 case .assistant(let segments, _, _, _, _, _, _, _) = draft.kind
             {

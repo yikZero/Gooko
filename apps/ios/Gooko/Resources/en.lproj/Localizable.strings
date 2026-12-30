@@ -519,6 +519,8 @@
 "process.stepInterrupted" = "Interrupted";
 "process.steps.one" = "%lld step";
 "process.steps.other" = "%lld steps";
+"process.ofSteps.one" = "(%lld step)";
+"process.ofSteps.other" = "(%lld steps)";
 "process.stepDetail" = "Step details";
 "process.stepTook" = "Took %@";
 "process.stepRunning" = "Running";

@@ -150,7 +150,7 @@ struct TimelinePolicyTests {
             var row = ChatRow(id: "a", kind: kind, gapAbove: 0)
             row.settled = settled
             let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-            let context = ChatLayoutContext(width: 393, palette: palette, expanded: [], collapsed: [])
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
             return ChatRowLayoutEngine.layout(row, context: context).nodes.contains {
                 if case .text(_, let text) = $0 { text.attributed.string.contains("code 1") } else { false }
             }
@@ -203,7 +203,7 @@ struct TimelinePolicyTests {
         )
         let row = ChatRow(id: "n-img", kind: .runResultCards(cards: [card], rest: nil, time: "10:00"), gapAbove: 0)
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-        let ctx = ChatLayoutContext(width: 393, palette: palette, expanded: [], collapsed: [])
+        let ctx = ChatLayoutContext(width: 393, palette: palette, expanded: [])
         let layout = ChatRowLayoutEngine.layout(row, context: ctx)
         let hasImageNode = layout.nodes.contains { node in
             if case .image(_, let img) = node, case .file(let f) = img.source {
@@ -229,7 +229,7 @@ struct TimelinePolicyTests {
         let row = ChatRow(id: "n", kind: .runResultCards(cards: [card], rest: nil, time: "10:00"), gapAbove: 0)
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
         func strips(expanded: Set<String>) -> [[String]] {
-            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded, collapsed: [])
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
             return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap { node in
                 guard case .imageStrip(_, let images, _) = node else { return nil }
                 return images.compactMap { if case .file(let file) = $0.source { file.id } else { nil } }

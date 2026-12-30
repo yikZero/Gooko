@@ -150,7 +150,7 @@ struct TurnAssemblyTests {
                     .tool(
                         id: "draft-tool-c1", name: "bash", summary: "bash", isError: false, output: nil,
                         isRunning: true,
-                        detail: ToolStepDetail(label: label, input: "ls", tail: "a.txt", startedAt: 1_000))
+                        detail: ToolStepDetail(label: label, input: "ls", tail: "a.txt"))
                 ])
         ]
         // The result was stored before the word that the tool ended: what is stored says more than the draft's run.
@@ -171,7 +171,6 @@ struct TurnAssemblyTests {
         #expect(id == "c1")
         #expect(isRunning)
         #expect(detail.tail == "a.txt")
-        #expect(detail.startedAt == 1_000)
         #expect(detail.thoughtMs == 300)
         #expect(running.draft.isEmpty)
     }

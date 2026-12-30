@@ -6,9 +6,6 @@ struct ChatLayoutKey: Sendable, Equatable {
     let id: String
     let kind: ChatRow.Kind
     let expanded: [String]
-    let collapsed: [String]
-    /// Running tools showing their output line: changes once, a second after a tool starts.
-    let tails: [String]
     let width: CGFloat
     let isDark: Bool
     let bubbleTone: ChatBubbleTone
@@ -26,7 +23,6 @@ struct ChatLayoutKey: Sendable, Equatable {
     let said: [String]
     let indicatorBelow: Bool
     let staysOpen: Bool
-    let lead: String?
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.
     let names: [String]
     /// The tasks its text names (`ChatRowLayout.taskIds`), nil for one the app does not have: known once it is laid out.
@@ -115,19 +111,6 @@ extension ChatRow {
         }
     }
 
-    /// Key of the trailing `.process` segment that opens automatically (while streaming, on the latest stopped/cut turn,
-    /// or on one that stays as it was), so toggling can collapse it into `collapsed` and `adoptDraftExpansion` can prune stale overrides.
-    var autoOpenProcessKey: String? {
-        guard case .assistant(let segments, _, let stop, _, let streaming, _, _, _) = kind,
-            case .process(let segId, let steps) = segments.last,
-            !steps.isEmpty
-        else { return nil }
-        let isAborted: Bool = if case .aborted = stop { true } else { false }
-        let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: streaming)
-        guard streaming || staysOpen || (isLatestTurn && (isAborted || isCut)) else { return nil }
-        return "proc:\(segId)"
-    }
-
     func elapsedSeconds(nowMs: Double, startedAt: Double?) -> Int? {
         guard isLiveWorking, let startedAt else { return nil }
         let delta = Int((nowMs - startedAt) / 1000)
@@ -135,20 +118,17 @@ extension ChatRow {
     }
 }
 
-/// One wake-up for the whole list: fires when a running tool reaches the 1s output threshold OR once per second
-/// while an active turn is counting elapsed time (`处理中 12 秒` / `Working 12s`).
+/// One wake-up for the whole list, once per second while an active turn is counting elapsed time (`处理中 12 秒` /
+/// `Working 12s`).
 @MainActor
-final class ProcessTailWake {
+final class ChatElapsedWake {
     private var task: Task<Void, Never>?
     private var at: Double?
 
     func schedule(_ rows: [ChatRow], liveStartedAt: Double? = nil, wake: @escaping @MainActor () -> Void) {
         let now = Date().timeIntervalSince1970 * 1000
-        let tailNext = rows.compactMap { ProcessLive.nextTailAt(now: now, steps: $0.liveSteps) }.min()
-        let hasLiveRow = rows.contains(where: \.isLiveWorking)
-        let elapsedNext = hasLiveRow ? Self.nextElapsedTick(now: now, startedAt: liveStartedAt) : nil
-        let next = [tailNext, elapsedNext].compactMap { $0 }.min()
-        guard let next else {
+        let isLive = rows.contains(where: \.isLiveWorking)
+        guard let next = isLive ? Self.nextElapsedTick(now: now, startedAt: liveStartedAt) : nil else {
             task?.cancel()
             task = nil
             at = nil
