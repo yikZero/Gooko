@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { othersTurn } from "./turn.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const VERBOSE = "GOOKO_CHECKS_VERBOSE";
@@ -26,7 +27,8 @@ const CHECK = [
 const TEST = [
   {
     name: "unit tests",
-    command: "node --import ./test/write-results.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit test/*.test.ts",
+    command:
+      "node scripts/turn.mjs node --import ./test/write-results.mjs --import ./test/person-git.mjs --test --test-timeout=60000 --test-force-exit test/*.test.ts",
   },
 ];
 const COMMANDS = { check: CHECK, test: TEST, verify: [...CHECK, ...TEST] };
@@ -85,6 +87,8 @@ export function runSteps(steps, { verbose = false, say = console.log } = {}) {
   const logs = loud ? undefined : mkdtempSync(join(tmpdir(), "gooko-checks-"));
   const lines = [];
   const failures = [];
+  // The step that waits says so only in its log.
+  if (!loud && othersTurn()) say("Another task on this Mac runs its tests or an iOS build: the tests here wait for it (scripts/turn.mjs).");
   for (const [index, { name, command }] of steps.entries()) {
     const started = Date.now();
     const log = logs && join(logs, `${index + 1}.log`);

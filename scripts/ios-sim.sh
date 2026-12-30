@@ -94,7 +94,7 @@ fi
 
 echo "==> Generating project & building signed Simulator app ($BUNDLE_ID -> $UDID)"
 (cd "$IOS_DIR" && xcodegen generate >/dev/null)
-xcodebuild \
+node "$ROOT_DIR/scripts/turn.mjs" xcodebuild \
   -project "$IOS_DIR/Gooko.xcodeproj" \
   -scheme Gooko \
   -destination "id=$UDID" \
