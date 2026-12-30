@@ -308,7 +308,8 @@ export const conversationStyles = stylex.create({
     lineHeight: lineHeight.message,
   },
   // With the gap, as far from the words as one paragraph from the next: any closer, the buttons hang on the last line.
-  msgReplies: { marginTop: 4 },
+  // Below, as far to the icons of copy and quote: those are for the whole reply, not for the buttons.
+  msgReplies: { marginTop: 4, marginBottom: 4 },
 
   // Hover footer rows (copy + timestamp beneath user and assistant messages)
   msgUserFooter: {
