@@ -86,6 +86,32 @@ struct ChatTypography: @unchecked Sendable, Equatable {
     }
 }
 
+extension ChatTypography {
+    /// How much larger than usual the person has a font: a mark beside its words grows by as much.
+    func scale(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        self[keyPath: font].pointSize / Self.default[keyPath: font].pointSize
+    }
+}
+
+extension ChatRowLayoutEngine.Builder {
+    /// A chevron and the room before it, beside words of a font.
+    func chevronSpace(_ font: KeyPath<ChatTypography, UIFont>) -> CGFloat {
+        ceil(16 * palette.typography.scale(font))
+    }
+
+    /// A chevron after words that end at `x`, in the middle of their line.
+    func chevron(
+        _ icon: AppIcon, after x: CGFloat, midY: CGFloat, beside font: KeyPath<ChatTypography, UIFont>,
+        color: UIColor = .tertiaryLabel, size: CGFloat = 9.5, weight: UIImage.SymbolWeight = .medium
+    ) -> ChatNode {
+        let scale = palette.typography.scale(font)
+        let side = 12 * scale
+        return .symbol(
+            CGRect(x: x + 4 * scale, y: midY - side / 2, width: side, height: side), name: icon, size: size * scale,
+            weight: weight, color: color)
+    }
+}
+
 extension ChatTextView {
     /// Exposes inline links in Core Text layouts as VoiceOver custom actions so screen-reader users can activate them.
     func updateAccessibilityLinkActions(from layout: ChatTextLayout?) {

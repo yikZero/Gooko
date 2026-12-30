@@ -67,6 +67,10 @@ The table of what each color is for is `design-system.md` §3. Text a person rea
 
 12 and 24 come from HIG; the others are our choice, shared with the desktop's steps.
 
+**In a sheet.** Words begin 28 from its side, in line with the cross in the bar (`PageMetrics.sheetMargin`); what has a
+ground of its own, such as a block of code, begins at 16, in line with the button's edge, and with 12 inside its words are
+at 28 too. A list and the page a row of it opens share these lines.
+
 **In a chat.** Between a turn and the message that opens the next 32, from a message to its reply 24: the two belong
 together. A bubble has 10 above and below its words and 16 beside them, so one line of it is as high as two of its
 corners; code and the cells of a table have 12 at their sides, quick replies 16 above them.
@@ -83,12 +87,14 @@ lines and dots, under 4, need no name.
 ## 6. What a finger can hit
 
 - At least 44 pt high, however small it is drawn (HIG, Buttons). An icon button is 44 × 44.
-- Two of them never overlap.
+- Two of them never overlap. Where words belong close together, the area moves, not the words: a head takes more above
+  itself, the line under it more below.
 - A link in prose is as high as its line. Where it meets the area of a row beside it, the link wins.
 
 ## 7. Icons
 
 The icons and the formula for one beside text are the desktop's (`design-system.md` §4). A chevron is 10 in a box of 12.
+A mark beside words grows with them: in the chat `ChatTypography.scale` says by how much.
 An icon alone in a button is 20.
 
 ## 8. Sheets and their buttons
@@ -120,10 +126,12 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 - Chat: copying code and quick replies are 30 pt high to the finger, a file's chip 28.
 - Gray text is the system's `secondaryLabel`, 3.4:1 on white; it becomes the desktop's muted.
 - The words under a chat's title and the badge of a tall picture are 11 (`caption2`).
+- Chat: the icons of a question, a quote, a folder, a link to a conversation and an assistant's name stay as small when the
+  words beside them grow.
 - Corners with a number of their own: the guard counts them for each file.
 - A chat has two ways back to its newest message, a round button and a pill: they become the round button.
 - Search in a task's details is the last thing on the sheet; it moves under the title.
 - A task marked done by a swipe is gone at once: a pill takes it back for a moment.
 - Stopping a turn oneself buzzes as a warning; it becomes a light tap.
 - Sheets: some to read close with "Done" at the end of the bar, others with a word at its start; "Start" is at the bottom
-  of a new task and in the bar of a suggestion; their grounds differ.
+  of a new task and in the bar of a suggestion; their grounds differ. Only the sheet of steps has its words at 28.

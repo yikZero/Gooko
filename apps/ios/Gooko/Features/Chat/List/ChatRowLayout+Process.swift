@@ -158,9 +158,7 @@ extension ChatRowLayoutEngine.Builder {
         let bodyX = contentLeft + 4
         let textX = bodyX + 1 + 10
         let textWidth = contentRight - textX
-        // The first line is as near to the head as the room for a finger on both allows.
-        let top = y + Self.headerReach + Self.stepLineReach
-        var cy = top
+        var cy = y
         var stepNodes: [ChatNode] = []
         if open, !triggers.isEmpty {
             cy = y + 8
@@ -182,7 +180,7 @@ extension ChatRowLayoutEngine.Builder {
                         rect: CGRect(x: textX, y: startY, width: textWidth, height: cy - startY),
                         title: trigger.title, text: detail))
             }
-            if !steps.isEmpty { cy = max(cy + 6, top) }
+            if !steps.isEmpty { cy += 6 }
         }
         let rows = ChatProcessRow.rows(steps, streaming: streaming, names: context.names)
         var imagesLeft = images
@@ -362,7 +360,8 @@ extension ChatRowLayoutEngine.Builder {
         opens steps: ChatStepsRef?, into out: inout [ChatNode]
     ) -> CGFloat {
         let height = Self.stepLineHeight(for: palette)
-        let chevron: CGFloat = steps == nil ? 0 : 16
+        let isUnderHead = out.isEmpty
+        let chevronWidth: CGFloat = steps == nil ? 0 : chevronSpace(\.secondary)
         let restWidth = rest.isEmpty ? 0 : Self.measureWidth(rest, font: palette.typography.secondary) + 6
         var x = origin.x
         func say(_ text: String, width: CGFloat, _ style: ChatLabelStyle) {
@@ -370,26 +369,31 @@ extension ChatRowLayoutEngine.Builder {
             out.append(label)
             if case .text(let frame, _) = label { x = frame.maxX }
         }
-        say(words, width: width - restWidth - chevron, isRunning ? .secondary : .secondaryGray)
+        say(words, width: width - restWidth - chevronWidth, isRunning ? .secondary : .secondaryGray)
         if !rest.isEmpty {
             x += 6
             say(rest, width: restWidth, .secondaryGray)
         }
         guard let steps else { return height }
         out.append(
-            .symbol(
-                CGRect(x: x + 4, y: origin.y + (height - 12) / 2, width: 12, height: 12), name: .chevronRightMedium,
-                size: 9.5, weight: .medium, color: .tertiaryLabel))
+            chevron(.chevronRightMedium, after: x, midY: origin.y + height / 2, beside: \.secondary))
         out.append(
             .tap(
-                CGRect(x: origin.x, y: origin.y, width: width, height: height).insetBy(dx: 0, dy: -Self.stepLineReach),
+                CGRect(x: origin.x, y: origin.y, width: width, height: height)
+                    .inset(by: isUnderHead ? Self.firstLineReach : Self.lineReach),
                 .openSteps(steps)))
         return height
     }
 
-    /// How far a finger may be above or below a head: 44 in all. It gives way to the links and pictures there, and
-    /// reaches out of its row where nothing else is (`ChatRowCell`).
-    static let headerReach: CGFloat = 10
+    /// How far a finger may be from a head: 44 in all, most of it above, where there is room, so the first line can
+    /// stand close under it. It gives way to the links and pictures there, and reaches out of its row where nothing else
+    /// is (`ChatRowCell`).
+    private static let headerReach = UIEdgeInsets(top: -17, left: 0, bottom: -3, right: 0)
+    /// The line under a head begins where the head's reach ends, and takes the rest of its 44 below itself.
+    private static let firstLineReach = UIEdgeInsets(top: 3, left: 0, bottom: -11, right: 0)
+    private static let lineReach = UIEdgeInsets(top: -stepLineReach, left: 0, bottom: -stepLineReach, right: 0)
+    /// Between the steps of one round and the head of the next, for a finger on both.
+    static let roundGap: CGFloat = 28
     static func headerHeight(for palette: ChatPalette) -> CGFloat {
         max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
     }
@@ -401,44 +405,50 @@ extension ChatRowLayoutEngine.Builder {
         let height = Self.headerHeight(for: palette)
         var x = contentLeft
         if spin {
-            nodes.append(.spinner(CGRect(x: x, y: y + (height - 16) / 2, width: 16, height: 16)))
-            x += 22
+            let side = markSide
+            nodes.append(.spinner(CGRect(x: x, y: y + (height - side) / 2, width: side, height: side)))
+            x += side + 6
         } else if let dotColor {
             nodes.append(.fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
             x += 12
         }
         let label = labelNode(
-            CGRect(x: x, y: y, width: max(1, contentRight - x - 16), height: height), title, .secondaryMediumGray)
+            CGRect(x: x, y: y, width: max(1, contentRight - x - chevronSpace(\.secondaryMedium)), height: height),
+            title, .secondaryMediumGray)
         nodes.append(label)
-        if case .text(let frame, _) = label { x = frame.maxX + 4 }
+        if case .text(let frame, _) = label { x = frame.maxX }
         nodes.append(
-            .symbol(
-                CGRect(x: x, y: y + (height - 12) / 2, width: 12, height: 12),
-                name: open ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
-                color: .tertiaryLabel))
+            chevron(
+                open ? .chevronDownMedium : .chevronRightMedium, after: x, midY: y + height / 2,
+                beside: \.secondaryMedium))
         nodes.append(
             .tap(
                 CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
-                    .insetBy(dx: 0, dy: -Self.headerReach),
+                    .inset(by: Self.headerReach),
                 .toggle(key)))
         y += height
     }
+
+    /// The mark of a turn at work, before its words.
+    private var markSide: CGFloat { 16 * palette.typography.scale(\.secondaryMedium) }
 
     mutating func thinkingPlaceholder(label: String, detail: String? = nil) {
         let font = palette.typography.secondaryMedium
         let lineH = ceil(font.lineHeight)
         let height = Self.headerHeight(for: palette)
-        let textWidth = min(contentRight - contentLeft - 22, Self.measureWidth(label, font: font))
-        nodes.append(.spinner(CGRect(x: contentLeft, y: y + (height - 16) / 2, width: 16, height: 16)))
+        let side = markSide
+        let textX = contentLeft + side + 6
+        let textWidth = min(contentRight - textX, Self.measureWidth(label, font: font))
+        nodes.append(.spinner(CGRect(x: contentLeft, y: y + (height - side) / 2, width: side, height: side)))
         nodes.append(
             labelNode(
-                CGRect(x: contentLeft + 22, y: y + (height - lineH) / 2, width: textWidth, height: lineH),
+                CGRect(x: textX, y: y + (height - lineH) / 2, width: textWidth, height: lineH),
                 label,
                 .secondaryMediumGray
             ))
         y += height
         if let detail, !detail.isEmpty {
-            let x = contentLeft + 22
+            let x = textX
             let text = ChatTextLayout(
                 ChatMarkdown.label(detail, font: palette.typography.footnote, color: palette.secondaryLabel),
                 maxWidth: contentRight - x)

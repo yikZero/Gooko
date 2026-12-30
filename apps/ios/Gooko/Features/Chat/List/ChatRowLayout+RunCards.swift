@@ -43,7 +43,7 @@ extension ChatRowLayoutEngine.Builder {
         }
 
         // The state and the chevron are measured before the title, so that a long one never clips them.
-        let chevronW: CGFloat = hasDetail ? 16 : 0
+        let chevronW: CGFloat = hasDetail ? chevronSpace(\.footnote) : 0
         let rightBound = contentRight - chevronW
 
         let stateWord = Self.stateLabel(card.state)
@@ -76,9 +76,7 @@ extension ChatRowLayoutEngine.Builder {
         if hasDetail {
             let chevronName: AppIcon = open ? .chevronDownMedium : .chevronRightMedium
             nodes.append(
-                .symbol(
-                    CGRect(x: x + 4, y: y + (height - 12) / 2, width: 12, height: 12),
-                    name: chevronName, size: 9.5, weight: .medium, color: .tertiaryLabel))
+                chevron(chevronName, after: x, midY: y + height / 2, beside: \.footnote))
             x += chevronW
             // Keep tap rects strictly inside this card's vertical band so stacked cards never steal each other's taps.
             let padV: CGFloat = open ? 2 : 3

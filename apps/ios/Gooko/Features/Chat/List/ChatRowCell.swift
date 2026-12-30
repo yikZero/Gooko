@@ -59,9 +59,15 @@ final class ChatRowCell: UICollectionViewCell {
         if let hit = super.hitTest(point, with: event) { return hit }
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, !bounds.contains(point) else { return nil }
         if let list = superview as? UICollectionView {
-            // Where a row is, it is that row's; between two, the nearer one's.
+            // Where a row is, it is that row's; between two, the nearer one's if that has something there too.
+            guard list.indexPathForItem(at: convert(point, to: list)) == nil else { return nil }
             let mirrored = CGPoint(x: point.x, y: point.y < 0 ? 2 * point.y : 2 * point.y - bounds.height)
-            for spot in [point, mirrored] where list.indexPathForItem(at: convert(spot, to: list)) != nil { return nil }
+            if let path = list.indexPathForItem(at: convert(mirrored, to: list)),
+                let nearer = list.cellForItem(at: path) as? ChatRowCell,
+                nearer.rowView.reach(at: convert(point, to: nearer.rowView)) != nil
+            {
+                return nil
+            }
         }
         return rowView.reach(at: convert(point, to: rowView))
     }

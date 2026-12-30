@@ -178,7 +178,7 @@ struct ProcessLiveTests {
         cell.apply(drawn, rowId: "turn", host: host)
         cell.layoutIfNeeded()
         #expect(cell.hitTest(CGPoint(x: 100, y: -6), with: nil) is ChatTapView)
-        #expect(cell.hitTest(CGPoint(x: 100, y: -16), with: nil) == nil)
+        #expect(cell.hitTest(CGPoint(x: 100, y: -20), with: nil) == nil)
         let link = try #require(
             drawn.nodes.compactMap { node -> CGRect? in
                 if case .text(let frame, let text) = node, text.attributed.string.contains("link") {
@@ -218,10 +218,38 @@ struct ProcessLiveTests {
                     row, context: ChatLayoutContext(width: 393, palette: .resolve(traits), expanded: ["proc:p"]))
                 let taps = drawn.nodes.compactMap { if case .tap(let frame, _) = $0 { frame } else { nil } }
                 #expect(taps.count == 4)
-                #expect(taps.allSatisfy { $0.height >= 44 && $0.minY >= -10 && $0.maxY <= drawn.height + 10 })
+                #expect(taps.allSatisfy { $0.height >= 44 && $0.minY >= -17 && $0.maxY <= drawn.height + 11 })
                 for (above, below) in zip(taps, taps.dropFirst()) { #expect(above.maxY <= below.minY) }
             }
         }
+    }
+
+    @Test("The chevron after a head and a step, and the mark of a turn at work, grow with the words")
+    func marksGrowWithWords() {
+        func marks(_ size: UIContentSizeCategory) -> (chevrons: [CGRect], mark: CGFloat, right: CGFloat) {
+            let palette = ChatPalette.resolve(UITraitCollection(preferredContentSizeCategory: size))
+            let row = ChatRow(
+                id: "turn",
+                kind: .assistant(
+                    segments: [
+                        .process(
+                            id: "p", steps: [tool("a", words: String(repeating: "long ", count: 40), running: true)])
+                    ], toolImages: [], stop: nil, files: [:], streaming: true), gapAbove: 0)
+            let nodes = ChatRowLayoutEngine.layout(
+                row, context: ChatLayoutContext(width: 393, palette: palette, expanded: ["proc:p"])
+            ).nodes
+            return (
+                nodes.compactMap { if case .symbol(let frame, _, _, _, _) = $0 { frame } else { nil } },
+                nodes.compactMap { if case .spinner(let frame) = $0 { frame.width } else { nil } }.first ?? 0,
+                nodes.compactMap { if case .tap(let frame, _) = $0 { frame.maxX } else { nil } }.max() ?? 0
+            )
+        }
+        let usual = marks(.large)
+        let large = marks(.extraExtraExtraLarge)
+        #expect(usual.chevrons.map(\.width) == [12, 12] && usual.mark == 16)
+        #expect(large.chevrons.count == 2 && large.chevrons.allSatisfy { $0.width >= 16 } && large.mark >= 21)
+        // Words that fill the line leave it its room.
+        #expect(large.chevrons.allSatisfy { $0.maxX <= large.right + 0.5 })
     }
 
     @Test("Of a step whose words do not fit, the number of steps and a stop are still said whole")

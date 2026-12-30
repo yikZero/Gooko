@@ -31,6 +31,7 @@ struct ChatStepsSheet: View {
                         }
                     }
                 }
+                .listRowInsets(.horizontal, PageMetrics.sheetMargin)
             }
             .navigationTitle(L10n.plural("process.steps", count: model.steps.count))
             .navigationBarTitleDisplayMode(.inline)
@@ -71,12 +72,12 @@ private struct ChatStepDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 switch step {
-                case .thought(_, let text): ThoughtText(text: text)
+                case .thought(_, let text):
+                    ThoughtText(text: text).padding(.horizontal, PageMetrics.sheetMargin)
                 case .tool(let tool): details(tool)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, PageMetrics.margin)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -102,6 +103,7 @@ private struct ChatStepDetail: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(.horizontal, PageMetrics.sheetMargin)
         if !tool.thought.isEmpty {
             ChatStepPart(title: ProcessLive.thoughtTitle(tool.detail?.thoughtMs)) { ThoughtText(text: tool.thought) }
         }
@@ -141,6 +143,7 @@ private struct ChatStepPart<Content: View>: View {
     let title: String
     /// What the button beside the heading copies; none without it.
     var copies: String?
+    var contentMargin = PageMetrics.sheetMargin
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -150,14 +153,17 @@ private struct ChatStepPart<Content: View>: View {
                 Spacer(minLength: 12)
                 if let copies { ChatStepCopyButton(text: copies) }
             }
-            content
+            .padding(.horizontal, PageMetrics.sheetMargin)
+            content.padding(.horizontal, contentMargin)
         }
     }
 }
 
 extension ChatStepPart where Content == ChatStepCode {
     init(title: String, code: String, font: Font = GookoFont.secondaryMono) {
-        self.init(title: title, copies: code) { ChatStepCode(code: code, font: font) }
+        self.init(title: title, copies: code, contentMargin: PageMetrics.sheetBlockMargin) {
+            ChatStepCode(code: code, font: font)
+        }
     }
 }
 
@@ -192,7 +198,7 @@ private struct ChatStepCopyButton: View {
             UIPasteboard.general.string = text
             copied += 1
         }
-        // Its icon ends where the block under it does, and the heading's line stays as high as its words.
+        // Its icon ends where the words under it do, and the heading's line stays as high as its words.
         .padding(.trailing, -14)
         .padding(.vertical, -14)
         .sensoryFeedback(.impact(flexibility: .soft), trigger: copied)

@@ -732,7 +732,8 @@ enum ChatRowLayoutEngine {
                     let title = expanded ? L10n.t("chat.row.collapse") : L10n.t("chat.row.expandAll")
                     let titleWidth = Self.measureWidth(title, font: font)
                     let chip = CGRect(
-                        x: textFrame.minX, y: textFrame.maxY + 8, width: 12 + titleWidth + 4 + 12 + 10,
+                        x: textFrame.minX, y: textFrame.maxY + 8,
+                        width: 12 + titleWidth + chevronSpace(\.footnoteSemibold) + 10,
                         height: chipHeight)
                     // The chip is drawn in the ink of the bubble it sits in: the owner's, or a lighter one from an assistant.
                     let chipInk: UIColor = isFromAssistant ? .label : ChatPalette.userBubbleTextColor
@@ -743,13 +744,10 @@ enum ChatRowLayoutEngine {
                             CGRect(x: chip.minX + 12, y: chip.minY, width: titleWidth + 2, height: chip.height), title,
                             isFromAssistant ? .expandToggleOnAssistant : .expandToggle))
                     nodes.append(
-                        .symbol(
-                            CGRect(
-                                x: chip.minX + 12 + titleWidth + 4, y: chip.minY + (chip.height - 12) / 2, width: 12,
-                                height: 12),
-                            name: expanded ? .chevronTopMedium : .chevronDownMedium, size: 10, weight: .bold,
-                            color: chipInk.fading(0.8)
-                        ))
+                        chevron(
+                            expanded ? .chevronTopMedium : .chevronDownMedium, after: chip.minX + 12 + titleWidth,
+                            midY: chip.midY, beside: \.footnoteSemibold, color: chipInk.fading(0.8), size: 10,
+                            weight: .bold))
                     // The chip, and the faded lines above it, toggle.
                     let target =
                         expanded
@@ -877,8 +875,8 @@ enum ChatRowLayoutEngine {
                 let buttonFont = palette.typography.footnoteSemibold
                 let buttonHeight = max(30, ceil(buttonFont.lineHeight) + 12)
                 let buttonWidth = max(56, ceil(Self.measureWidth(buttonTitle, font: buttonFont)) + 24)
-                let chevronSpace: CGFloat = hasRawDetails ? 16 : 0
-                let labelWidth = max(40, contentRight - contentLeft - 4 - buttonWidth - 8 - 15 - chevronSpace)
+                let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.footnote) : 0
+                let labelWidth = max(40, contentRight - contentLeft - 4 - buttonWidth - 8 - 15 - chevronWidth)
                 let text = ChatTextLayout(
                     ChatMarkdown.label(plain, font: palette.typography.footnote, color: palette.label),
                     maxWidth: labelWidth)
@@ -894,10 +892,9 @@ enum ChatRowLayoutEngine {
                 regions.append(.init(rect: textFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
                 if hasRawDetails {
                     nodes.append(
-                        .symbol(
-                            CGRect(x: textFrame.maxX + 4, y: y + (rowHeight - 12) / 2, width: 12, height: 12),
-                            name: errOpen ? .chevronDownMedium : .chevronRightMedium, size: 9.5, weight: .medium,
-                            color: .tertiaryLabel))
+                        chevron(
+                            errOpen ? .chevronDownMedium : .chevronRightMedium, after: textFrame.maxX,
+                            midY: y + rowHeight / 2, beside: \.footnote))
                     nodes.append(
                         .tap(
                             CGRect(
