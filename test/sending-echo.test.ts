@@ -87,7 +87,7 @@ test("what it replies to, its files and its sender show with it from the start",
 });
 
 test("an answer is shown as giving way only for what the turn reads next, not for what waits behind a /compact", () => {
-  const steer = (id: string, text: string): QueuedMessage => ({ ...queued(id, text), mode: "steer" });
+  const steer = (id: string, text: string): QueuedMessage => ({ ...queued(id, text), mode: "steer", ownWords: true });
   assert.equal(endsAnswer([steer("k1", "in blue"), steer("k2", "/compact")]), true);
   assert.equal(endsAnswer([steer("k1", "/compact keep the plan"), steer("k2", "in blue")]), false);
 });

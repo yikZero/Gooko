@@ -833,6 +833,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               answers: answerEntry.answers,
               createdAt: 1_765_000_000_000,
             },
+            { id: "q-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
           ],
           handoff: [
             {
@@ -847,6 +848,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               trigger: { line: handoverEntry.line, body: handoverEntry.body },
               createdAt: 1_765_000_000_000,
             },
+            { id: "h-own", key: "k-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
           ],
           notes: [],
           attention: [],

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Handoff } from "../src/conversation-handoff.ts";
 import { prepareCommandInput } from "../src/conversation-input.ts";
-import type { Command, ServerMessage } from "../src/protocol.ts";
+import type { Command, InputIntent, ServerMessage } from "../src/protocol.ts";
 
 const fakeHome = { root: "/tmp", sessionsDir: "/tmp/sessions" };
 const prompt = (message: string) => ({ type: "prompt", message }) as const;
@@ -21,6 +21,23 @@ test("a held message starts a run when nothing else is held, and queues behind o
       ["k1", "prompt"],
       ["k2", "follow_up"],
       ["k3", "steer"],
+    ],
+  );
+});
+
+test("only what its person wrote is said to be theirs: an answer to a card and what Gooko sends do not cut the AI short", () => {
+  const handoff = new Handoff();
+  const track = (key: string, command: Exclude<Command, { type: "abort" }>, fromPerson: boolean, intent: InputIntent) =>
+    handoff.add(Handoff.track(key, command, { ...prepareCommandInput(fakeHome, key, "c", command, { kind: "owner" }), intent }, fromPerson), true);
+  track("own", prompt("in blue"), true, "chat");
+  track("answer", prompt("Replied: Ship"), true, "answer");
+  track("woken", prompt("A command ended."), false, "job");
+  assert.deepEqual(
+    handoff.toPublic([]).map((item) => [item.key, item.ownWords]),
+    [
+      ["own", true],
+      ["answer", undefined],
+      ["woken", undefined],
     ],
   );
 });

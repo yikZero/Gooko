@@ -45,7 +45,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await lab.sleep(500);
     const above = lab.turn.find((e) => e.kind === "assistant")!.id;
     const text = "Also check the settings page.";
-    flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, createdAt: Date.now() }]));
+    flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
     lab.scrollToBottom();
     await lab.sleep(1000);
     await lab.snap("sent-while-thinking");
@@ -87,7 +87,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await lab.mount(lab.history);
     await lab.sendEcho(lab.turn);
     const text = "Also check the settings page.";
-    flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, createdAt: Date.now() }]));
+    flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
     lab.scrollToBottom();
     await lab.sleep(1000);
     const second = () => [...lab.box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === text);

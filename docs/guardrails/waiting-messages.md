@@ -42,7 +42,8 @@ Read this before changing what happens to a message sent while a turn runs: `src
   a whole sentence; it is stored as over (`stop`), so nothing retries it. The thought before it stays to be read and
   is not sent back: some providers take one back only with the whole answer it led to. If the message is taken back
   while the answer ends its sentence, the answer goes on; if after that, the model is told to go on (`takenBackNote`).
-  The apps draw it so by the same rule (`endsAnswer`, `ChatRow.givesWay`). An answer that gave way does not end its
+  Whose words a waiting message is, the server says (`ownWords`); the apps draw it so by that (`endsAnswer`,
+  `ChatRow.givesWay`) and never tell it from the other fields. An answer that gave way does not end its
   turn: when the agent dies then, the next one goes on.
 - **I5 Steers that wait are read together.** All of them leave the queue at once (`Reading.take`), up to a `/compact`,
   and only then are stored one by one: were one withdrawn in between, a stored one would be left without a reply.

@@ -46,7 +46,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { canBeEdited, isOwnWords, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { canBeEdited, notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
 import type { QueuedActions } from "./UserItem.tsx";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
@@ -319,8 +319,7 @@ export function ConversationChatColumn({
 
   /** The one of theirs sent last that the model has not read. */
   const lastQueued = useMemo(
-    () =>
-      queuedItems.reduce<QueuedMessage | undefined>((last, item) => (!isOwnWords(item) || item.createdAt < (last?.createdAt ?? 0) ? last : item), undefined),
+    () => queuedItems.reduce<QueuedMessage | undefined>((last, item) => (!item.ownWords || item.createdAt < (last?.createdAt ?? 0) ? last : item), undefined),
     [queuedItems],
   );
   const handleEditLastQueued = useCallback(() => {
@@ -431,6 +430,7 @@ export function ConversationChatColumn({
               text: message,
               files,
               quote,
+              ownWords: true,
             }
           : undefined;
       if (echo) setSendingAll((prev) => [...prev, echo]);

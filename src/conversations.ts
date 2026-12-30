@@ -37,7 +37,7 @@ import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
-import { agentMode, changeQueue, type QueueMutation, type TrackedQueuedItem, wholeMessage } from "./conversation-queue.ts";
+import { agentMode, changeQueue, isOwnWords, type QueueMutation, type TrackedQueuedItem, wholeMessage } from "./conversation-queue.ts";
 import { adoptWaiting, fateOf, mayResume, resumeTurn, turnBegan } from "./conversation-resume.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
@@ -839,7 +839,7 @@ export class ConversationHost {
       const inFlight: rt.InFlight = { item: tracked, runId: promptRunId, sentDuringRunId, taken: false };
       runtime.inFlight = inFlight;
       try {
-        const queue = { id: tracked.id, mode: agentMode(tracked.mode), now: tracked.fromPerson && tracked.intent !== "answer", shown: tracked };
+        const queue = { id: tracked.id, mode: agentMode(tracked.mode), now: isOwnWords(tracked), shown: tracked };
         const answers = answeredCall(this.#store.attention, command);
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
