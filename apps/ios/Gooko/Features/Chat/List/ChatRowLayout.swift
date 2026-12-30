@@ -167,8 +167,10 @@ struct ChatRow: Sendable, Equatable {
                 }
             } : nil
         let linked = Self.linkDecisionAnswers(items)
-        let hasLiveTurn = !draft.isEmpty || (isGenerating && sending.isEmpty && (!isCompacting || retry != nil))
-        let triggerLinks = Self.linkSystemTriggers(items, hasLiveDraft: hasLiveTurn)
+        // The turn's row stands before its first word when something woke it, whose line is in its head from then on.
+        let starting =
+            isGenerating && sending.isEmpty && !isCompacting && retry == nil && !waitingForAnswer && !givesWay
+        let triggerLinks = Self.linkSystemTriggers(items, hasLiveDraft: !draft.isEmpty || starting)
         var previousRendered: DisplayItem?
         var previousHadDecisionReceipt = false
         for (index, item) in items.enumerated() {
@@ -241,10 +243,7 @@ struct ChatRow: Sendable, Equatable {
         }
         let draftGap: CGFloat =
             previousHadDecisionReceipt ? 16 : Self.draftGap(after: previousRendered, draft: draft)
-        // What woke the turn stands in its head from the start: the line that said so before is in there now.
-        let wokenOnly =
-            !triggerLinks.liveTriggers.isEmpty && isGenerating && !isCompacting && retry == nil && !waitingForAnswer
-        if !draft.isEmpty || wokenOnly {
+        if !draft.isEmpty || !triggerLinks.liveTriggers.isEmpty {
             rows.append(
                 ChatRow(
                     id: "live-draft",

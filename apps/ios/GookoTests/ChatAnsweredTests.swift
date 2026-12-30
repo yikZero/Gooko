@@ -94,6 +94,10 @@ struct ChatAnsweredTests {
                 isCompacting: false)
             #expect(live.count == 1)
             #expect(words(live[0]).contains { $0.contains("2 tasks reported back") })
+            let retrying = ChatRow.rows(
+                items: [results("n", ["Offline maps"])], draft: [], isGenerating: true, isCompacting: false,
+                retry: RetryStatus(attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "overloaded"))
+            #expect(words(retrying[0]) == ["Task “Offline maps” reported back"], "its turn has no head yet")
         }
     }
 

@@ -97,7 +97,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back
   to the newest entry that begins a turn (`alignedEntries` in `src/conversation-runtime.ts`; `turnStartBetween` in
   `src/store-windows.ts` matches `opensTurn` in `src/shared/turn-start.ts`: an owner's user message, or a trigger stored
-  as a user message or as a shown custom message such as a job's), at most `TURN_REACH_MAX` (192)
+  as a user message or as a shown custom message such as a job's, or results of runs handed back), at most `TURN_REACH_MAX` (192)
   entries from their newest one and always one contiguous run of `seq`. `TURN_REACH_MAX` stays within the desktop's
   `WINDOW_OPEN_OVER`. A longer turn is cut where the page is; never leave a hole inside a turn to reach its start.
 - **I11 A request for older history is never dropped.** Both apps keep one request per conversation
