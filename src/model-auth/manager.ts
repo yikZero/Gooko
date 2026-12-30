@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import { type GookoHome, piEnv, proxyFor } from "../home.ts";
 import { jsonLines } from "../jsonl.ts";
+import { log } from "../log.ts";
 import { offerModels } from "./offer.ts";
 import { repairPiLink } from "./pi-link.ts";
 import type { LoginPrompt, ModelLoginView, ModelProvider, WorkerOutput } from "./types.ts";
@@ -294,7 +295,7 @@ export class ModelAuthManager {
     try {
       if (!(await repairPiLink(this.#home))) return false;
     } catch (error) {
-      console.error("Pi sign-in link repair:", error instanceof Error ? error.message : error);
+      log.warn("models", "repairing the link to Pi's sign-ins failed", { error });
       return false;
     }
     this.#changed({ link: "repaired" });
@@ -388,7 +389,7 @@ export class ModelAuthManager {
     try {
       return offerModels(this.#home, provider, models);
     } catch (error) {
-      console.error(`models of ${provider}:`, error instanceof Error ? error.message : error);
+      log.warn("models", "offering a provider's models failed", { provider, error });
       return 0;
     }
   }

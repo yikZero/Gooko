@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream";
 import { mayReadPath, ownsConversation, type Principal } from "../access.ts";
-import { clientLanguage, localizer, wireError } from "../client-errors.ts";
+import { type Asked, answerError, clientLanguage, localizer, wireError } from "../client-errors.ts";
 import { handleExport } from "../export/http.ts";
 import type { GookoHome } from "../home.ts";
 import { sendError, sendJson } from "../http-answer.ts";
@@ -91,8 +91,10 @@ function authenticateBearer(
   return { ok: true, principal: { userId: user.id, role: user.role }, deviceId: device.id };
 }
 
-const uploadError = (error: unknown, say: ReturnType<typeof sayFor>): WireError =>
-  error instanceof Error ? wireError(error, say.language) : { code: "failed", message: say("The upload failed", "上传失败") };
+/** Answers an error, unless its app gave the request up or lost its connection: that is no fault of ours. */
+function answerFailed(error: unknown, response: ServerResponse, asked: Asked, closeConnection = false) {
+  if (!response.destroyed) sendError(response, answerError(error, asked), closeConnection);
+}
 
 function unlinkAfterClose(writer: ReturnType<typeof createWriteStream>, tmpPath: string): void {
   const remove = () => {
@@ -238,6 +240,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   let tmpPath: string | undefined;
   let writer: ReturnType<typeof createWriteStream> | undefined;
   let aborted = false;
+  const asked = { what: "upload", user: principal.userId, conversation, language: say.language };
 
   const fail = (error: WireError) => {
     if (aborted) return;
@@ -338,8 +341,8 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
         request.on("data", onData);
         request.on("end", onEnd);
       });
-    } catch {
-      if (!aborted) fail({ code: "failed", message: say("The upload failed", "上传失败") });
+    } catch (error) {
+      if (!aborted) fail(answerError(error, { ...asked, as: say("The upload failed", "上传失败") }));
       return;
     }
 
@@ -358,7 +361,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   } catch (error) {
     if (writer && tmpPath) unlinkAfterClose(writer, tmpPath);
     else if (tmpPath) rmSync(tmpPath, { force: true });
-    sendError(response, uploadError(error, say), true);
+    answerFailed(error, response, asked, true);
   } finally {
     activeHttpUploads = Math.max(0, activeHttpUploads - 1);
     const remainingUser = (activeUploadsByUser.get(principal.userId) ?? 1) - 1;
@@ -442,16 +445,12 @@ function handleListConversationFiles(
   const limitRaw = url.searchParams.get("limit");
   const limit = limitRaw ? Number(limitRaw) : undefined;
   const cursor = url.searchParams.get("cursor") ?? undefined;
-  try {
-    const page = queryConversationFiles(deps.db, conversationId, {
-      role,
-      limit: limit && Number.isFinite(limit) ? Math.floor(limit) : undefined,
-      cursor,
-    });
-    sendJson(response, 200, page);
-  } catch (error) {
-    sendError(response, wireError(error, say.language));
-  }
+  const page = queryConversationFiles(deps.db, conversationId, {
+    role,
+    limit: limit && Number.isFinite(limit) ? Math.floor(limit) : undefined,
+    cursor,
+  });
+  sendJson(response, 200, page);
 }
 
 /**
@@ -708,6 +707,14 @@ const CONV_FILES_ROUTE_RE = /^\/v1\/conversations\/([^/]+)\/files$/;
 
 /** Handles all HTTPS requests on Gooko's :4801 server (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`, `/local/update`). */
 export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMessage, response: ServerResponse): void {
+  // Whatever a route does not answer itself ends here: thrown on, it would end the server.
+  route(deps, request, response).catch((error) => {
+    const what = `${request.method} ${request.url?.split("?")[0]}`;
+    answerFailed(error, response, { what, language: sayFor(request).language });
+  });
+}
+
+async function route(deps: FilesHttpDeps, request: IncomingMessage, response: ServerResponse): Promise<void> {
   let url: URL;
   try {
     url = new URL(request.url ?? "/", "https://localhost");
@@ -726,20 +733,18 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
 
   const auth = authenticateBearer(deps, request);
   if (!auth.ok) return void sendError(response, auth.error);
+  const failed = (what: string, as?: string) => (error: unknown) =>
+    answerFailed(error, response, { what, user: auth.principal.userId, language: say.language, as });
 
   if (url.pathname === "/v1/files" && request.method === "POST") {
-    void handleFileUpload(deps, home, auth.principal, request, response).catch((error) => {
-      sendError(response, uploadError(error, say), true);
-    });
-    return;
+    return handleFileUpload(deps, home, auth.principal, request, response);
   }
 
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/v1/files/")) {
     const id = url.pathname.slice("/v1/files/".length);
-    void handleGetFileById(deps, home, auth.principal, id, url, request, response).catch(() => {
-      sendError(response, { code: "failed", message: say("Couldn’t read the file", "无法读取文件") });
-    });
-    return;
+    return handleGetFileById(deps, home, auth.principal, id, url, request, response).catch(
+      failed("read a file", say("Couldn’t read the file", "无法读取文件")),
+    );
   }
 
   const convMatch = request.method === "GET" ? CONV_FILES_ROUTE_RE.exec(url.pathname) : null;
@@ -757,8 +762,7 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/v1/export") {
     const { principal, deviceId } = auth;
     const withFiles = url.searchParams.get("files") !== "0";
-    void handleExport({ home, store: deps.store, userId: principal.userId, deviceId, withFiles, say }, request, response);
-    return;
+    return handleExport({ home, store: deps.store, userId: principal.userId, deviceId, withFiles, say }, request, response);
   }
 
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/v1/fs") {
@@ -767,15 +771,13 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
     const kind = url.searchParams.get("kind");
     if (kind === "dir") {
       if (request.method !== "GET") return void sendError(response, { code: "invalid_params", message: "method not allowed" });
-      void handleFsDir(deps, home, auth.principal, rawPath, request, response).catch(() => {
-        sendError(response, { code: "failed", message: say("Couldn’t list the folder", "无法读取文件夹") });
-      });
-      return;
+      return handleFsDir(deps, home, auth.principal, rawPath, request, response).catch(
+        failed("list a folder", say("Couldn’t list the folder", "无法读取文件夹")),
+      );
     }
-    void handleFsFile(deps, home, auth.principal, rawPath, url, request, response).catch(() => {
-      sendError(response, { code: "failed", message: say("Couldn’t read the file", "无法读取文件") });
-    });
-    return;
+    return handleFsFile(deps, home, auth.principal, rawPath, url, request, response).catch(
+      failed("read a file", say("Couldn’t read the file", "无法读取文件")),
+    );
   }
 
   sendError(response, { code: "not_found", message: say("Not found", "未找到") });

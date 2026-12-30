@@ -2,7 +2,7 @@
 
 import { appendFileSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
+import { type ClientLanguage, clientError, clientFailure, type LocalText, pick } from "../client-errors.ts";
 import type { CopyFilesPreview } from "../protocol.ts";
 import { isGit, MAX_COPY_BYTES, MAX_COPY_FILES, MAX_COPY_PATTERNS, type ProjectFolder, run } from "./common.ts";
 
@@ -97,7 +97,7 @@ async function scanCopyFiles(repo: string, patterns: readonly string[]): Promise
         "文件复制规则匹配的文件过多或超时，请缩小匹配范围（避免匹配 node_modules 等大目录）",
       );
     }
-    throw clientError(`Couldn’t match files to copy: ${message}`, `匹配待复制文件失败：${message}`);
+    throw clientFailure(error, `Couldn’t match files to copy: ${message}`, `匹配待复制文件失败：${message}`);
   }
 
   const candidates = [...new Set(stdout.split("\0").filter(Boolean))].sort();

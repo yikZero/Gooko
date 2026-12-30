@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
 import { pairingAttempts } from "../apps/desktop/src/pairing.ts";
+import { log } from "../src/log.ts";
 import { pairingBeacon, parseBeacons } from "../src/pairing-beacon.ts";
 import { pairAsDevice, pairAsServer, SHORT_CODES_OPEN } from "../src/pairing-code.ts";
 import type { ClientMessage, ServerMessage } from "../src/protocol.ts";
@@ -159,11 +160,11 @@ test("making a new code ends the one before it: its link, its digits, and an exc
 });
 
 test("the owner's log says once that a code ran out of tries and where from, and nothing of the code", (t) => {
-  const warn = t.mock.method(console, "warn", () => undefined);
+  const warn = t.mock.method(log, "warn", () => undefined);
   const { desk, attempt } = host();
   const { shortCode } = desk.invite(TEST_USER);
   for (let i = 0; i < 7; i++) attempt(wrong(shortCode), "192.168.1.66");
-  const lines = warn.mock.calls.map((call) => call.arguments.join(" "));
+  const lines = warn.mock.calls.map((call) => JSON.stringify(call.arguments));
   assert.equal(lines.length, 1);
   assert.match(lines[0]!, /192\.168\.1\.66/);
   assert.doesNotMatch(lines[0]!, new RegExp(`${shortCode}|${wrong(shortCode)}`));

@@ -3,6 +3,7 @@
 import { assistantSlugFromId } from "../assistant.ts";
 import type { SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import type { PendingSecretRequest } from "../protocol.ts";
 import { settledReport } from "../sessions/result-cards.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "../store.ts";
@@ -121,9 +122,16 @@ export function reportSessionSettlement(
     deps.consecutiveErrorWakes.set(row.id, (deps.consecutiveErrorWakes.get(row.id) ?? 0) + 1);
   }
   const actorList = run.actors.map((a) => formatActorLabel(a) ?? "unknown").join(",") || "none";
-  console.log(
-    `settle ${row.id} owner=${ownerId} wake=${decision.wake} urgent=${decision.urgent} priority=${decision.notePriority} followUp=${row.followUp}->${decision.nextFollowUp} reason=${decision.reason} actors=${actorList}`,
-  );
+  log.info("session", "a turn settled", {
+    conversation: row.id,
+    owner: ownerId,
+    wake: decision.wake,
+    urgent: decision.urgent,
+    priority: decision.notePriority,
+    followUp: `${row.followUp}->${decision.nextFollowUp}`,
+    reason: decision.reason,
+    actors: actorList,
+  });
   // Only to an assistant waiting on the run; one that is not looks the session up when it needs to.
   if (row.followUp || decision.wake) {
     const waiting = decision.reason === "delegated_waiting";

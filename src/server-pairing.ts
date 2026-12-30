@@ -1,6 +1,7 @@
 // Pairing on the server (src/server.ts): the invites its people make (a link, and a short code beside it), and what a
 // connection that is no device yet may say: `pair`, `pair_code` with `pair_proof`, `pair_local`.
 import { hostDisplayName } from "./hostname.ts";
+import { log } from "./log.ts";
 import { createInvite } from "./members.ts";
 import { checkLocalPair, localNameUrl, pairingUrls } from "./pairing.ts";
 import { pairingBeacon } from "./pairing-beacon.ts";
@@ -96,7 +97,7 @@ export function pairingDesk(options: {
         const tried = store.accounts.tryShortCodes();
         beacon.refresh();
         if (!tried.ok) return refuse(tried.reason);
-        if (tried.last) console.warn(`pairing: the last try of a short code went to ${address}; it takes no more after this one`);
+        if (tried.last) log.warn("pairing", "the last try of a short code is used: it takes no more after this one", { address });
         const started = pairAsServer(tried.codes, fingerprint, first);
         if (!started) return refuse("unknown");
         exchange = started;

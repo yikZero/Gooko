@@ -6,6 +6,7 @@ import { writeFileAtomic } from "../atomic-write.ts";
 import { clientError } from "../client-errors.ts";
 import { gitAvailable } from "../git-available.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { initOwnRepo, ownGit } from "../own-git.ts";
 import type { ProjectDetail, ProjectFolderDetail, ProjectInfo, ProjectScriptDetail } from "../protocol.ts";
 import { expandPath, loadPersonSettings, loadSettings } from "../settings.ts";
@@ -228,7 +229,7 @@ export function loadProjects(home: Pick<GookoHome, "root">): Project[] {
         prFollow: parsePrFollow(raw.prFollow),
       });
     } catch (error) {
-      console.error(`project ${id}: ${String(error)}`);
+      log.error("project", "its settings cannot be read", { project: id, error: String(error) });
     }
   }
   projectsCache.set(root, { signature, checkedAt: now, projects });
@@ -614,7 +615,7 @@ export function ensureProjectsGit(home: GookoHome): string {
   try {
     if (initOwnRepo(root)) void commitProjectsHome(home, "init: projects config history");
   } catch (error) {
-    console.error(`initializing git in ${root} failed:`, error);
+    log.warn("project", "initializing git failed", { dir: root, error });
   }
   return root;
 }
@@ -634,7 +635,7 @@ async function commitProjectsNow(root: string, message: string): Promise<void> {
     await ownGit(root, "add", "-A");
     await ownGit(root, "commit", "-q", "-m", message);
   } catch (error) {
-    console.error(`committing ${root} failed:`, error);
+    log.warn("project", "committing failed", { dir: root, error });
   }
 }
 

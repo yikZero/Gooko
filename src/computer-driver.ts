@@ -5,6 +5,7 @@ import { driverVersion, findCuaDriverBinary, isDriverRelease } from "./cua-binar
 import { CuaClient } from "./cua-client.ts";
 import { type CuaDaemonKeeper, type DriverPermissions, driverPermissions } from "./cua-daemon.ts";
 import type { CuaSetup } from "./cua-setup.ts";
+import { log } from "./log.ts";
 import { CUA_DRIVER_VERSION, type CuaInstallState, whereToSetUpCuaDriver } from "./shared/cua-driver.ts";
 
 const NOT_INSTALLED = `CuaDriver is not installed on the host computer. Your person sets it up ${whereToSetUpCuaDriver(process.platform)}.`;
@@ -87,7 +88,7 @@ export function readHealth(report: unknown): DriverHealth {
   };
 }
 
-const report = (what: string) => (error: unknown) => console.error(`cua-driver ${what}: ${String(error)}`);
+const report = (what: string) => (error: unknown) => log.warn("computer", `${what} failed`, { error });
 
 export class DriverHost {
   readonly #setup: DriverSetup;
@@ -139,7 +140,7 @@ export class DriverHost {
       await this.#disconnect();
       daemon?.forget();
       await daemon?.ready(bin);
-    })().catch(report("install"));
+    })().catch(report("installing cua-driver"));
   }
 
   /** Has macOS ask the person at this Mac for the permissions that are missing. */
@@ -151,7 +152,7 @@ export class DriverHost {
       .canAsk(bin)
       .then((can) => (can ? app.grant(bin) : undefined))
       .then(() => (this.#stopped ? undefined : this.#permissions(bin)))
-      .catch(report("permissions"));
+      .catch(report("asking for the permissions"));
   }
 
   /**

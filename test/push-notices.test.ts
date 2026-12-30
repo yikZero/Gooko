@@ -183,7 +183,7 @@ test("a person is told of a thing once: the same subject, the cards a turn parke
 
 test("a phone that has the latest revision is not held nor waited for again, nor logged as such", async () => {
   const lines: string[] = [];
-  const s = setup({ log: (line) => lines.push(line) });
+  const s = setup({ log: (message, { conversation, kind }) => lines.push(`push ${conversation} ${kind}: ${message}`) });
   try {
     s.state.devices = [mac("away")];
     assert.equal(await s.fixture.push.notify(s.event(TEST_MAIN, { subject: "turn:1" })), 1);

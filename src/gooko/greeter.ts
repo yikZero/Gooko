@@ -1,4 +1,5 @@
 import type { ConversationHost } from "../conversations.ts";
+import { log } from "../log.ts";
 import type { Store } from "../store.ts";
 import { shouldAutoGreetConversation } from "./helpers.ts";
 
@@ -128,7 +129,7 @@ export class Greeter {
     const language = userId && this.#language(userId);
     await this.#host
       .internal(convId, language ? `/gooko-greet ${language}` : "/gooko-greet")
-      .catch((error) => console.error(`greeting ${convId} failed:`, error));
+      .catch((error) => log.warn("conversation", "greeting failed", { conversation: convId, error }));
   }
 
   async #reachable(model: string): Promise<boolean> {

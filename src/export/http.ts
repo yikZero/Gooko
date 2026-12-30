@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { personFilesBytes } from "../files/store.ts";
 import { sendError } from "../http-answer.ts";
+import { log } from "../log.ts";
 import { calendarDay, personTimeZone } from "../time-zone.ts";
 import { type ExportOptions, exportedFiles } from "./archive.ts";
 import { zip } from "./zip.ts";
@@ -46,7 +47,7 @@ export async function handleExport({ deviceId, ...options }: ExportCall, request
     await pipeline(Readable.from(chunks(), { objectMode: false }), response);
   } catch (error) {
     // Closing the connection early is how an app cancels. Anything else cuts it too, so the app knows the file is not whole.
-    if ((error as NodeJS.ErrnoException).code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(`export: ${String(error)}`);
+    if ((error as NodeJS.ErrnoException).code !== "ERR_STREAM_PREMATURE_CLOSE") log.error("export", "cut off", { user: userId, error });
   } finally {
     exporting.delete(userId);
   }

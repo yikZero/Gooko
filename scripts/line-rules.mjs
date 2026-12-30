@@ -44,6 +44,15 @@ export const LINE_RULES = [
     allows: "errorMessage = error.textUnlessCancelled",
   },
   {
+    // Lines without a level or a part, and an id wherever the sentence had it: no search found all of one thing. What a
+    // command prints for who typed it, and what an agent's own process says, is no line of the server's log.
+    files: /^src\/(?!(?:.*\/)?cli\.ts$|standalone\/|agent\/(?:worker|start-model)\.ts$|vault\/get\.ts$|github-app\/helper\.ts$|server-log\.ts$).*\.ts$/,
+    line: /\bconsole\.(?:log|info|warn|error|debug)\b/,
+    say: 'prints past the log\'s form; use log.info, log.warn or log.error("part", "what happened", { conversation, error }) of src/log.ts (docs/log.md)',
+    refuses: "console.error(`capture failed:`, error);",
+    allows: 'log.error("memory", "capture failed", { conversation: id, error });',
+  },
+  {
     // Two icon sets side by side. The system's own back arrow is the one exception, marked where it stands.
     files: /^apps\/ios\/.*\.swift$/,
     line: /\bsystem(?:Name|Image):(?!.*guard: system-icon)/,

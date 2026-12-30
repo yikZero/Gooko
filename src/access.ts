@@ -157,16 +157,17 @@ const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "mainThinkingLevel",
 ]);
 
+/** The ids of a request's row; a `?` after a name says that it may be left out. */
+const idsOf = (method: RequestMethod) =>
+  Object.entries(methodSpec(method).ids ?? {}).map(([key, kind]) => ({ name: key.replace(/\?$/, ""), optional: key.endsWith("?"), kind }));
+
 /**
  * Throws unless `who` may call `method` with `params`. The table (src/shared/methods.ts) says who may call it and what
  * each id names; an id that is missing, has the wrong form or is someone else's stops here.
  */
 export function authorize(store: Store, homeRoot: string, who: Principal, method: RequestMethod, params: Readonly<Record<string, unknown>>): void {
-  const { access, ids = {} } = methodSpec(method);
-  if (access === "owner" && who.role !== "owner") throw onlyAdmin();
-  for (const [key, kind] of Object.entries(ids)) {
-    const optional = key.endsWith("?");
-    const name = optional ? key.slice(0, -1) : key;
+  if (methodSpec(method).access === "owner" && who.role !== "owner") throw onlyAdmin();
+  for (const { name, optional, kind } of idsOf(method)) {
     const value = params[name];
     if (value !== undefined && value !== null && value !== "") assertOwn(store, homeRoot, who, kind, name, value);
     else if (!optional) throw invalidParams(`${name} is required`);
@@ -267,4 +268,11 @@ export function projectOwner(homeRoot: string, id: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The conversation a request is about, as its row names it, for the log. */
+export function namedConversation(method: RequestMethod, params: unknown): string | undefined {
+  const name = idsOf(method).find(({ kind }) => kind === "conversation")?.name;
+  const id = name && (params as Readonly<Record<string, unknown>> | undefined)?.[name];
+  return typeof id === "string" ? id : undefined;
 }

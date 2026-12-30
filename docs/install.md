@@ -46,7 +46,7 @@ Everything Gooko keeps is in `~/.gooko` (`src/home.ts`, `src/people.ts`):
 
 | Path | What |
 |---|---|
-| `server/` | the database (`app.sqlite`), the log (`logs/gooko.log`, cut to its newest 5 MB when it passes 20 MB), the TLS certificate, `gooko.env`, the app's installed copy of the server |
+| `server/` | the database (`app.sqlite`), the log (`logs/gooko.log`, [how to read it](log.md), cut to its newest 5 MB when it passes 20 MB), the TLS certificate, `gooko.env`, the app's installed copy of the server |
 | `pi/` | Gooko's own Pi: model sign-ins (`auth.json`), settings |
 | `sessions/` | one folder per conversation with the store of its agent |
 | `users/<id>/` | each person's things: `USER.md`, their assistants' homes (`SOUL.md`, `AGENTS.md`, `memory/`, `skills/`), MCP sign-ins (`pi/mcp-auth.json`), saved secrets (`secrets.vault.json`) |

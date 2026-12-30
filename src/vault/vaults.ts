@@ -3,6 +3,7 @@
 import { projectOwner } from "../access.ts";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { personSecretsFile } from "../people.ts";
 import type { Store } from "../store.ts";
 import { EnvelopeVault, VaultKey } from "./envelope.ts";
@@ -82,7 +83,8 @@ export class SecretVaults {
           },
         },
         // Who used a project grant and when, by name only: a grant reaches every session of the project.
-        onProjectUse: ({ conversationId, project, names }) => console.error(`secret ${names.join(",")} used by ${conversationId} via project ${project}`),
+        onProjectUse: ({ conversationId, project, names }) =>
+          log.info("vault", "secrets used through a project", { conversation: conversationId, project, names: names.join(",") }),
       });
       this.#vaults.set(userId, vault);
     }

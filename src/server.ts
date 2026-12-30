@@ -5,9 +5,9 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
-import { authorize, ownsConversation, scopeResult } from "./access.ts";
+import { authorize, namedConversation, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
-import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick, wireError } from "./client-errors.ts";
+import { answerError, type ClientLanguage, clientError, clientFailure, clientLanguage, errorText, invalidParams, pick, wireError } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import { contain } from "./contain.ts";
 import type { ConversationHost } from "./conversations.ts";
@@ -351,7 +351,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       } catch (error) {
         if (opened.turnedOn) options.listen.setOnNetwork(false);
         const why = error instanceof Error ? error.message : String(error);
-        throw clientError(`Couldn’t start listening on the network, so the new device couldn’t connect: ${why}`, `无法开始在网络上监听，新设备连不上：${why}`);
+        throw clientFailure(
+          error,
+          `Couldn’t start listening on the network, so the new device couldn’t connect: ${why}`,
+          `无法开始在网络上监听，新设备连不上：${why}`,
+        );
       }
     }
     if (
@@ -415,7 +419,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     const revoked = new Set(options.store.revokedAmong([...new Set([...signedIn.values()].map(({ id }) => id))]));
     if (revoked.size === 0) return;
     disconnectDevices(revoked);
-    contain("removing the push tokens of revoked devices", () => options.gooko?.push.sweepOrphans());
+    contain("push", "removing the tokens of revoked devices", () => options.gooko?.push.sweepOrphans());
   }, REVOCATION_POLL_MS);
 
   // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`, `/v1/export`) plus loopback `/local/update`.
@@ -445,6 +449,13 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       else socket.send(JSON.stringify(message));
     };
     const pairing = desk.peer({ address, forwarded, send, close: (code, reason) => socket.close(code, reason) });
+    const asked = (what: string, conversation?: string) => ({
+      language: clientCtx?.language,
+      owner: clientCtx?.role === "owner",
+      what,
+      user: clientCtx?.userId,
+      conversation,
+    });
     const frozenContext = (): ClientContext | undefined => (clientCtx ? { ...clientCtx } : undefined);
     // A client that neither pairs nor authenticates quickly is dropped.
     const authTimer = setTimeout(() => !clientCtx && socket.close(4408, "auth timeout"), 10_000);
@@ -579,7 +590,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               t: "ack",
               key: message.key,
               status: "failed",
-              error: errorText(error, clientCtx.language, clientCtx.role === "owner"),
+              error: answerError(error, asked(message.command.type, message.conversation)).message,
             });
           }
         case "request":
@@ -675,13 +686,17 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               } catch (error) {
                 options.listen.setOnNetwork(!isLoopbackBind(listeningAddress()));
                 const why = error instanceof Error ? error.message : String(error);
-                throw clientError(`Couldn’t listen on the new address, so nothing changed: ${why}`, `无法在新地址上监听，设置未更改：${why}`);
+                throw clientFailure(error, `Couldn’t listen on the new address, so nothing changed: ${why}`, `无法在新地址上监听，设置未更改：${why}`);
               }
             }
             // The address the server listens on now (the setting says what it is to be).
             return reply({ ...(result as Omit<SettingsSnapshot, "listenAddress">), listenAddress: listeningAddress() } satisfies SettingsSnapshot);
           } catch (error) {
-            return send({ t: "response", key: message.key, error: wireError(error, clientCtx.language, clientCtx.role === "owner") });
+            return send({
+              t: "response",
+              key: message.key,
+              error: answerError(error, asked(message.method, namedConversation(message.method, message.params))),
+            });
           }
         default:
           return send({ t: "error", message: "unexpected message" });
@@ -704,8 +719,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         return send({ t: "error", message: "bad message" });
       }
       during(message.t === "request" ? `request ${message.method}` : message.t, () => handle(message)).catch((error) => {
-        console.error("request failed:", error);
-        send({ t: "error", message: "internal error" });
+        send({ t: "error", message: answerError(error, { ...asked(message.t), as: "internal error" }).message });
       });
     };
     socket.on("message", onMessage);
@@ -716,7 +730,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       for (const unsubscribe of subscriptions.values()) unsubscribe();
       if (hadAuth && clientCtx) {
         const { deviceId, userId } = clientCtx;
-        contain(`storing when ${deviceId} was seen`, () => options.store.accounts.markSeen(deviceId));
+        contain("server", "storing when a device was seen", () => options.store.accounts.markSeen(deviceId), { device: deviceId });
         presenceChanged([userId]);
       }
       if (hadAuth) broadcastPresence();

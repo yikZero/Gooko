@@ -3,6 +3,7 @@
 // REFRESH_MS and rebuilt in the background when its base moved in what the setup installs from (dependency locks,
 // manifests, patches), so a session claiming it does not have to run the whole setup again.
 import { type GookoHome, serverEnv } from "../home.ts";
+import { log } from "../log.ts";
 import { hasWarmWorktree, loadProjects, type PrepareQueue, type Project, refillWarmWorktree, warmWorktreeStale } from "../projects.ts";
 import { safeSlice } from "../shared/message-format.ts";
 
@@ -88,10 +89,10 @@ export class WarmPool {
     const promise = job(project, serverEnv(this.#deps.home), signal)
       .then((built) => {
         if (!built || signal.aborted) return;
-        console.log(`warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
+        log.info("project", "a warm folder is ready", { project: projectId, kind, seconds: Math.round((Date.now() - started) / 1000) });
         this.#deps.changed();
       })
-      .catch((error) => console.error(`warm ${projectId}: ${kind} failed: ${safeSlice(String(error), 0, 300)}`))
+      .catch((error) => log.warn("project", "making a warm folder failed", { project: projectId, kind, error: safeSlice(String(error), 0, 300) }))
       .finally(() => {
         if (this.#jobs.get(projectId)?.controller !== controller) return;
         this.#jobs.delete(projectId);

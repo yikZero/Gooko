@@ -4,6 +4,7 @@
 import { clientError, idHint } from "../client-errors.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import type { RoutineIssueCategory } from "../gooko/helpers.ts";
+import { log } from "../log.ts";
 import { mainOf } from "../people.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import { pushEvent } from "../push/notice.ts";
@@ -325,7 +326,7 @@ export async function handleRoutineDialog(
       void run
         .catch((error: unknown): RunEnd => ({ runId: 0, status: "error", summary: error instanceof Error ? error.message : String(error) }))
         .then(tell)
-        .catch((error: unknown) => console.error(`the end of ${schedule.id} did not reach ${row.id}:`, error));
+        .catch((error: unknown) => log.error("routine", "its end did not reach who started it", { routine: schedule.id, conversation: row.id, error }));
       return {
         started: true,
         note: `${queued ? "It waits for the runs before it: they go one at a time." : "It is running."} You get a message here when it is over: go on with other work or end your turn, and do not start it again.`,

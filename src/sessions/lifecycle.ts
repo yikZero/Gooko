@@ -13,6 +13,7 @@ import { type CreateSession, reportsToOwner, shouldWakeMainForSession } from "..
 import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { LeaseManager } from "../lease.ts";
+import { log } from "../log.ts";
 import { mainOf } from "../people.ts";
 import { branchExists } from "../projects/common.ts";
 import {
@@ -467,6 +468,7 @@ export async function runSessionSetup(
     // Never resurrect an archived session or clobber a newer retry attempt / skipped ready session.
     if (!isCurrent()) return;
     const shuttingDown = ctx.stopSignal.aborted;
+    if (!shuttingDown) log.warn("session", "setting up its folder failed", { conversation: id, error });
     // Shown on the session in every app (in its person's language); the note to the owner conversation is in English.
     const message = cut(shuttingDown ? pick(SETUP_CUT_OFF, language) : errorText(error, language), 600);
     const englishMessage = cut(shuttingDown ? SETUP_CUT_OFF.en : errorText(error, "en"), 600);

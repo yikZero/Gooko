@@ -7,6 +7,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, relative } from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { memoryFiles } from "../assistant.ts";
+import { contain } from "../contain.ts";
 import { buildFtsQuery, buildSearchTokens, buildSnippet, foldWidth, matchesAllTerms } from "../search.ts";
 import { nextFence } from "../shared/markdown-fences.ts";
 import { withoutSourceMarks } from "../shared/memory-notes.ts";
@@ -230,16 +231,14 @@ export class MemoryIndex {
     this.#stmt("DELETE FROM memory_files WHERE conversation_id = ? AND path = ?").run(conversationId, path);
   }
 
+  #syncAll(scopes: readonly MemoryScope[]): void {
+    for (const scope of scopes) contain("memory", "indexing", () => void this.sync(scope), { conversation: scope.conversationId });
+  }
+
   /** The best chunks for `query` in these homes' memory (brought up to date first); superseded facts rank lower. */
   search(query: string, scopes: readonly MemoryScope[], limit = 8): MemoryHit[] {
     if (scopes.length === 0) return [];
-    for (const scope of scopes) {
-      try {
-        this.sync(scope);
-      } catch (error) {
-        console.error(`indexing the memory of ${scope.conversationId} failed:`, error);
-      }
-    }
+    this.#syncAll(scopes);
     const parsed = buildFtsQuery(query);
     if (!parsed.ftsMatch) return [];
     type Row = {
@@ -323,13 +322,7 @@ export class MemoryIndex {
   /** `related` for several messages, the scopes synced once. */
   relatedMany(texts: readonly string[], scopes: readonly MemoryScope[], options?: RelatedMemoryOptions): RelatedMemoryHit[][] {
     if (scopes.length === 0) return texts.map(() => []);
-    for (const scope of scopes) {
-      try {
-        this.sync(scope);
-      } catch (error) {
-        console.error(`indexing the memory of ${scope.conversationId} failed:`, error);
-      }
-    }
+    this.#syncAll(scopes);
     return texts.map((text) => findRelatedMemory(this.#db, scopes, text, options));
   }
 }

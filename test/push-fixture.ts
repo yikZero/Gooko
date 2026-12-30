@@ -2,6 +2,7 @@
 // alert says and how loud it is, and what each silent sync clears, decrypted as the iPhone would.
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { GookoHome } from "../src/home.ts";
+import type { LogFields } from "../src/log.ts";
 import type { PushSendResult } from "../src/push/apns.ts";
 import { decryptPushPayload, decryptPushSyncPayload, type EncryptedApnsPayload } from "../src/push/crypto.ts";
 import { type ClientPresenceSnapshot, type PushNotifyEvent, PushService } from "../src/push/service.ts";
@@ -26,7 +27,7 @@ export interface PhonePushOptions {
   readonly restartGraceMs?: number;
   readonly silentSyncDebounceMs?: number;
   /** The service's log lines (none kept by default). */
-  readonly log?: (line: string) => void;
+  readonly log?: (message: string, about: LogFields) => void;
 }
 
 export function phonePush(home: GookoHome, store: Store, options: PhonePushOptions = {}) {

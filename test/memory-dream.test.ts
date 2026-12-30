@@ -10,6 +10,7 @@ import { mock, test } from "node:test";
 import { confineToCwd, insideCwd } from "../extensions/dream-guard.ts";
 import { commitAssistantHome, saveUserContext } from "../src/assistant.ts";
 import { memoryWords } from "../src/dictation/words.ts";
+import { log } from "../src/log.ts";
 import {
   checkDream,
   type DreamJob,
@@ -440,7 +441,7 @@ test("a note the pass rewrote stays as it was written, and the pass still counts
   const twice = takenNotes(`# N\n\n## 2026-12-11\n\n${kept}\n\n## 2026-12-12\n\n${kept}\n${other}\n`, `${rewritten}\n`);
   assert.ok("taken" in twice && twice.left === 1 && twice.taken.size === 1, JSON.stringify(twice));
 
-  const errors = mock.method(console, "error", () => undefined);
+  const errors = mock.method(log, "error", () => undefined);
   try {
     const ctx = dreamSetup("dream-rewrite", async (job) => {
       write(job.workDir, "memory/preferences.md", "# 偏好\n\n- 2026-11-01 回复要简短\n- 2026-12-12 要长期留在站点根的文件必须进仓库\n");
@@ -465,10 +466,9 @@ test("a note the pass rewrote stays as it was written, and the pass still counts
     await failing.runner.whenIdle();
     assert.equal(failing.reports.length + failing.notes.length, 0);
     assert.equal(errors.mock.callCount(), 1);
-    assert.match(
-      String(errors.mock.calls[0]?.arguments[0]),
-      new RegExp(`memory tidy-up of ${TEST_MAIN} \\(run-dream-[0-9a-f]{8}\\) failed \\(1 in a row\\): 模型不可用`),
-    );
+    const [area, , { run, ...rest } = {}] = errors.mock.calls[0]!.arguments;
+    assert.match(String(run), /^run-dream-[0-9a-f]{8}$/);
+    assert.deepEqual([area, rest], ["memory", { conversation: TEST_MAIN, inARow: 1, error: "模型不可用" }]);
     failing.store.close();
   } finally {
     errors.mock.restore();
@@ -583,7 +583,7 @@ test("memory over its budget: a pass is given one file to prune, a different one
 
   // Asked for by hand, a pass prunes without any notes, whatever the time; a refused one moves the turn on.
   const asked: DreamJob[] = [];
-  const errors = mock.method(console, "error", () => undefined);
+  const errors = mock.method(log, "error", () => undefined);
   try {
     const hand = dreamSetup("dream-prune-asked", async (job) => {
       asked.push(job);

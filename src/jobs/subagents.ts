@@ -6,6 +6,7 @@ import { clientError } from "../client-errors.ts";
 import type { ConversationHost, SettledRun } from "../conversations.ts";
 import { runHeadlessPi } from "../gooko/headless-run.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { JobRecord, Jobs } from "./jobs.ts";
 
@@ -92,7 +93,7 @@ export class Subagents {
     const turn = (this.#turns.get(conversation) ?? Promise.resolve())
       .then(() => this.#work(row, job, input))
       // Its answer could not be written: `Jobs` tells that it was lost.
-      .catch((error: unknown) => console.error(`[subagents] ${job.id}: ${error instanceof Error ? error.message : String(error)}`))
+      .catch((error: unknown) => log.error("job", "a subagent failed", { job: job.id, conversation: job.conversationId, error }))
       .finally(() => this.#turns.get(conversation) === turn && this.#turns.delete(conversation));
     this.#turns.set(conversation, turn);
     return { job, joined: false };

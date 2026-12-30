@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { pick } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { mainOf } from "../people.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { PushService } from "../push/service.ts";
@@ -84,7 +85,7 @@ export class ModelAuthLive {
       if (this.#stopped) return;
       this.#timer = setTimeout(() => {
         void this.check()
-          .catch((error) => console.error("model sign-in check:", error instanceof Error ? error.message : error))
+          .catch((error) => log.warn("models", "checking the sign-ins failed", { error }))
           .finally(() => run(CHECK_EVERY_MS));
       }, delay);
       this.#timer.unref();
@@ -194,7 +195,7 @@ export class ModelAuthLive {
     try {
       writeFileSync(alertsFile(this.#home), JSON.stringify(alerts));
     } catch (error) {
-      console.error("model sign-in alerts:", error instanceof Error ? error.message : error);
+      log.warn("models", "storing who was told of a sign-in failed", { error });
     }
   }
 }

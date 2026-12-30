@@ -559,12 +559,10 @@ test("Gooko's own sends during a compaction wait for the hand-off's answer", asy
   try {
     await host.command("k1", "c1", { type: "prompt", message: "compact" });
     await until(() => compacting(frames), "the compaction to start");
-    assert.deepEqual(await host.command("k2", "c1", { type: "prompt", message: "refuse this" }), {
-      t: "ack",
-      key: "k2",
-      status: "failed",
-      error: "prompt: No API key",
-    });
+    const refused = await host.command("k2", "c1", { type: "prompt", message: "refuse this" });
+    assert.ok(refused.t === "ack" && refused.key === "k2" && refused.status === "failed");
+    // Its words, and the number it has in the server's log.
+    assert.match(refused.error ?? "", /^prompt: No API key \(error [0-9a-f]{6}\)$/);
     assert.equal(store.commandState("k2")?.state, "failed");
   } finally {
     await host.drainAll(1000);

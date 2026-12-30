@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { access, lstat, open as openFile, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { type ClientLanguage, clientError, pick } from "../client-errors.ts";
+import { type ClientLanguage, clientError, clientFailure, pick } from "../client-errors.ts";
 import type { PrInfo, SessionCommitInfo, SessionDiffFile, SessionDiffResponse } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import { git, run, validateGitRef } from "./common.ts";
@@ -708,11 +708,12 @@ export async function syncSessionBase(
           "conflict",
         );
       }
-      throw clientError(
+      throw clientFailure(
+        error,
         `Syncing with ${safeBase} failed and couldn’t be rolled back. Check git status in the working folder: ${msg}`,
         `同步 ${safeBase} 失败且未能自动恢复，请在工作目录检查 Git 状态：${msg}`,
       );
     }
-    throw clientError(`Syncing with ${safeBase} failed: ${msg}`, `同步 ${safeBase} 失败：${msg}`);
+    throw clientFailure(error, `Syncing with ${safeBase} failed: ${msg}`, `同步 ${safeBase} 失败：${msg}`);
   }
 }

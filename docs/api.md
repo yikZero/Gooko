@@ -75,7 +75,8 @@ The codes are in `src/shared/error-codes.ts`, the statuses in `src/http-answer.t
 
 - The message is for a person, in their language, and says what to do (`clientError(en, zh, code?)` in
   `src/client-errors.ts`). An app shows it and never searches it; what it does goes by the code.
-- An error without a code is `failed`. Give a code where an app or a person acts on it. A stack stays on the server.
+- An error without a code is `failed`. Give a code where an app or a person acts on it. A stack stays on the
+  server: an error nobody foresaw goes into its log under a number that the message ends with ([log.md](log.md)).
 - A change that got no answer may have happened: the app says to check, and does not offer it again.
 - What an app finds itself has the same shape: no answer in time is `timeout`, no connection is `unavailable`.
 

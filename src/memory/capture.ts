@@ -16,6 +16,7 @@ import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
 import { runHeadlessPi } from "../gooko/headless-run.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { replyLanguageOf } from "../reply-language.ts";
 import { loadSettings, settingsFor } from "../settings.ts";
 import { localDate, looksSecret, MEMORY_WORTH, NOTE_MAX_CHARS, NOTES_FILE, noteLine, saveRemembered } from "../shared/memory-notes.ts";
@@ -275,7 +276,7 @@ export function relatedMemoryFor(
       { excludePaths: [NOTES_REL] },
     );
   } catch (error) {
-    console.error(`capture: looking up memory for ${scope.conversationId} failed:`, error);
+    log.warn("memory", "looking up what is known already failed", { conversation: scope.conversationId, error });
     return "";
   }
   for (const hits of lookups) {
@@ -530,7 +531,7 @@ export class CaptureRunner {
       .then(async () => {
         if (!this.#stopped && !this.#held) more = await this.#capture(id, Math.max(at, this.#now()), backlog);
       })
-      .catch((error) => console.error(`memory capture of ${id} failed:`, error))
+      .catch((error) => log.error("memory", "capture failed", { conversation: id, error }))
       .finally(() => {
         this.#queued.delete(id);
         // What the model could not be shown this time is read next, at once: the same quiet stretch, so the cooldown
@@ -583,20 +584,20 @@ export class CaptureRunner {
 
       const parsed = parseCaptureOutput(outcome.reply ?? "", today, shown);
       if (parsed.rejectedSecret) {
-        console.warn(`capture ${id} discarded: output looked like a secret`);
-      } else if (parsed.lines.length > 0) {
+        log.warn("memory", "capture discarded: it looked like a secret", { conversation: id });
+      } else if (parsed.lines.length === 0) {
+        log.info("memory", "captured", { conversation: id, lines: 0 });
+      } else {
         await this.#whenQuiet(id);
         const current = store.conversation(id);
         if (!current || current.status === "archived" || current.cwd !== row.cwd) return false;
         // Turned off while the model read: nothing more is written.
         if (!settingsFor(home, row.userId).memoryCapture.enabled) return false;
-        const added = saveRemembered(row.cwd, parsed.lines, today);
+        const added = saveRemembered(row.cwd, parsed.lines, today, (line) => log.warn("memory", line, { conversation: id }));
         if (added > 0) {
           await commitHomePaths(row.cwd, [NOTES_REL], `capture: ${added} notes`);
         }
-        console.log(`capture ${id} ${added} line(s)`);
-      } else {
-        console.log(`capture ${id} 0 line(s)`);
+        log.info("memory", "captured", { conversation: id, lines: added });
       }
 
       store.kvSet(`capture:seq:${id}`, String(watermark.seq));

@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
 import { isDriverRelease } from "./cua-binary.ts";
+import { log } from "./log.ts";
 import { CUA_DRIVER_VERSION } from "./shared/cua-driver.ts";
 import { safeTail } from "./shared/message-format.ts";
 import { isRunning, signalProcess } from "./signals.ts";
@@ -319,7 +320,7 @@ export class CuaDaemonKeeper {
       done = this.#ensure(bin)
         .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
         .then((outcome) => {
-          if (outcome !== "ok") console.error(`cua-driver daemon: ${outcome}`);
+          if (outcome !== "ok") log.warn("computer", "looked at the cua-driver daemon", { outcome });
           // Gooko connects to no other release: the next to ask has the right one.
           if (outcome.startsWith(OTHER_RELEASE)) this.#done.delete(bin);
           else if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();

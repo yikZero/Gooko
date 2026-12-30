@@ -2,6 +2,7 @@
 // Runs directly on Node's built-in SQLite (node:sqlite) with zero external dependencies.
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { commandText, projectUserText } from "./files/user-entry.ts";
+import { log } from "./log.ts";
 import type {
   PrBadge,
   PrInfo,
@@ -901,7 +902,7 @@ export class SearchIndex {
         this.#db.exec("COMMIT");
       } catch (error) {
         this.#db.exec("ROLLBACK");
-        console.error("search backfill reset failed:", error);
+        log.error("search", "beginning the index anew failed", { error });
         return;
       }
     } else if (cursorRow?.v) {
@@ -948,7 +949,7 @@ export class SearchIndex {
           this.#db.exec("COMMIT");
         } catch (error) {
           this.#db.exec("ROLLBACK");
-          console.error("search backfill finalize failed:", error);
+          log.error("search", "finishing the index failed", { error });
         }
         this.#backfilling = false;
         return;
@@ -968,7 +969,7 @@ export class SearchIndex {
         this.#db.exec("COMMIT");
       } catch (error) {
         this.#db.exec("ROLLBACK");
-        console.error("search backfill batch failed:", error);
+        log.error("search", "indexing older messages failed", { error });
         this.#backfilling = false;
         return;
       }

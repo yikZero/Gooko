@@ -215,7 +215,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
   // A run that ends without a restart (failed before the switch) has no next start to report it.
   const watch = setInterval(() => {
     // The lock last: asking for it runs a command on Linux, and there is almost never anything to tell.
-    if (undelivered().length > 0 && !updateRunning(paths)) contain("telling how an update went", deliverNotices);
+    if (undelivered().length > 0 && !updateRunning(paths)) contain("update", "telling how it went", deliverNotices);
   }, options.watchMs ?? 5000);
   watch.unref();
 

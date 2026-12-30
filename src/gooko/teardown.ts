@@ -1,5 +1,8 @@
 // Ordered conversation retirement cleanup registry shared by session archival and assistant deletion.
 // Every subsystem registers its teardown step once at boot so retiring any conversation runs the exact same cleanup list.
+
+import { contain } from "../contain.ts";
+import { log } from "../log.ts";
 import type { ConversationRow } from "../store.ts";
 
 export interface TeardownMeta {
@@ -32,11 +35,7 @@ export class ConversationTeardown {
   /** Runs all synchronous cleanup steps in registration order; one failure never blocks subsequent cleanups. */
   runSync(id: string, meta: TeardownMeta = {}): void {
     for (const step of this.#syncSteps) {
-      try {
-        step.run(id, meta);
-      } catch (error) {
-        console.error(`teardown(${step.name}) failed for ${id}:`, error);
-      }
+      contain("conversation", "cleaning up after it", () => step.run(id, meta), { conversation: id, step: step.name });
     }
   }
 
@@ -46,7 +45,7 @@ export class ConversationTeardown {
       try {
         await step.run(id, meta);
       } catch (error) {
-        console.error(`teardown(${step.name}) failed for ${id}:`, error);
+        log.error("conversation", "cleaning up after it failed", { conversation: id, step: step.name, error });
       }
     }
   }

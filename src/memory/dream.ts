@@ -28,6 +28,7 @@ import { keepMemoryWords, memoryWords, saidDone, WORDS_RULE } from "../dictation
 import { runHeadlessPi } from "../gooko/headless-run.ts";
 import { readIdentity } from "../gooko/identity.ts";
 import { conversationSessionDir, type GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import { personLanguage } from "../reply-language.ts";
 import { loadSettings, settingsFor } from "../settings.ts";
 import { MAX_SOURCE_MARKS, MEMORY_WORTH, NOTES_FILE, noteKey, noteLines, notesPath, readSeen, seenPath, sourceSeqs } from "../shared/memory-notes.ts";
@@ -383,7 +384,7 @@ function writeFiles(home: string, files: ReadonlyMap<string, string>, originals:
         if (old === undefined) rmSync(join(home, path), { force: true });
         else writeFileSync(join(home, path), old);
       } catch (error) {
-        console.error(`putting back ${path} in ${home} failed:`, error);
+        log.error("memory", "putting back a file failed", { file: join(home, path), error });
       }
     }
   };
@@ -547,7 +548,7 @@ export class DreamRunner {
           );
         }
       })
-      .catch((error) => console.error(`memory tidy-up of ${id} failed:`, error))
+      .catch((error) => log.error("memory", "tidying up failed", { conversation: id, error }))
       .finally(() => {
         this.#queued.delete(id);
         this.#wanted.delete(id);
@@ -667,7 +668,7 @@ export class DreamRunner {
       store.kvSet(`dream:failures:${id}`, String(failures));
       const reason = (language: ClientLanguage) => cut(errorText(error, language), 300);
       // An automatic pass says nothing to the person until the third failure; the log has every one.
-      console.error(`memory tidy-up of ${id} (${runId}) failed (${failures} in a row): ${reason("en")}`);
+      log.error("memory", "tidying up failed", { conversation: id, run: runId, inARow: failures, error: reason("en") });
       // Another file over its budget comes first next time: what went wrong may be this one (cut too far, written to
       // meanwhile).
       if (focus) this.#pruned(id, focus.path, now);

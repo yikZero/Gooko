@@ -11,6 +11,7 @@ import type { FilesStoreStats } from "../files/gc.ts";
 import { botLogin, repositoriesOf, type SavedApp, savedApps } from "../github-app/saved.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
+import { problemLines } from "../log.ts";
 import { findChrome } from "../managed-chrome.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
 import { cliCommand } from "../release.ts";
@@ -596,9 +597,7 @@ export function diagnostics(input: DoctorInput & { readonly checks: readonly Doc
   } catch {}
   const kept = Object.fromEntries(SHARED_SETTINGS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
   const update = settings.update as { remote?: unknown; branch?: unknown } | undefined;
-  const log = logTail(join(serverDir, "logs", "gooko.log"))
-    .filter((line) => /error|fail|warn|exception|fatal|SIGTERM|server on|exited|crash/i.test(line))
-    .slice(-200);
+  const log = problemLines(logTail(join(serverDir, "logs", "gooko.log"))).slice(-400);
   const report = latestUpdate(serverDir);
   const bundle = {
     generatedAt: new Date().toISOString(),

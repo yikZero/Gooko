@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { ClientError, clientError } from "../client-errors.ts";
 import { envFileValue } from "../home.ts";
+import { log } from "../log.ts";
 import { KEY_BYTES } from "./crypto.ts";
 
 export interface MasterKeyStore {
@@ -76,7 +77,7 @@ function keyfileStore(path: string): MasterKeyStore {
       } finally {
         closeSync(fd);
       }
-      console.error(`vault: made a new vault key at ${path}; back it up, the saved secrets open only with it`);
+      log.warn("vault", "made a new vault key: back it up, the saved secrets open only with it", { path });
       return key;
     },
     exists: (version) => version === 1 && existsSync(path),
@@ -143,7 +144,7 @@ function keychainStore(service: string): MasterKeyStore {
       const back = store.read(version);
       if (!back?.equals(key)) throw clientError(`The vault key read back from the Keychain differs (${service})`, `从钥匙串读回的主密钥不一致（${service}）`);
       back.fill(0);
-      console.error(`vault: made a new vault key in the Keychain (${service} / ${account(version)})`);
+      log.info("vault", "made a new vault key in the Keychain", { service, account: account(version) });
       return key;
     },
     exists(version) {
