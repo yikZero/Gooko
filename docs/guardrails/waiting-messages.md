@@ -42,7 +42,8 @@ Read this before changing what happens to a message sent while a turn runs: `src
   a whole sentence; it is stored as over (`stop`), so nothing retries it. The thought before it stays to be read and
   is not sent back: some providers take one back only with the whole answer it led to. If the message is taken back
   while the answer ends its sentence, the answer goes on; if after that, the model is told to go on (`takenBackNote`).
-  The apps draw it so by the same rule (`endsAnswer`, `ChatRow.givesWay`). An answer that gave way does not end its
+  Whose words a waiting message is, the server says (`ownWords`); the apps draw it so by that (`endsAnswer`,
+  `ChatRow.givesWay`) and never tell it from the other fields. An answer that gave way does not end its
   turn: when the agent dies then, the next one goes on.
 - **I5 Steers that wait are read together.** All of them leave the queue at once (`Reading.take`), up to a `/compact`,
   and only then are stored one by one: were one withdrawn in between, a stored one would be left without a reply.
@@ -50,6 +51,12 @@ Read this before changing what happens to a message sent while a turn runs: `src
   `arrange_queue` and `clear_queue` name ids (`src/agent/message-queue.ts`); a `/skill:name` waits expanded there
   while the item keeps the person's text. A message the model got meanwhile is in neither list of the answer: it is
   not withdrawn, and putting it back would send it twice.
+- **I7 A waiting message is written anew in the composer, not in the queue.** An app takes it out of the queue
+  (`giveBack`, I1) and puts it under the draft; sent again, it is a new message at the end. So no app has a state of
+  "being edited": the model cannot get the old words meanwhile, and a Stop, another chat or another device find a draft.
+  The composer shows what came back at once, also while an input method composes (`ComposerEditorHandle.takeOver`,
+  `PasteableComposerTextView.revision`): the server has let go of it, and the next key would write over it. One whose
+  files the draft has no room for stays in the queue.
 
 ## Before you change it
 

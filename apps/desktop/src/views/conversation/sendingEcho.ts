@@ -32,12 +32,11 @@ export interface SendingMessage {
   /** Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`). */
   readonly trigger?: SystemTrigger;
   readonly answers?: readonly AnswerItem[];
+  /** As the host will say (`QueuedMessage.ownWords`). */
+  readonly ownWords?: true;
 }
 
 export type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
-
-/** Words of the person's own: not an assistant's, Gooko's or the answer to a card. */
-export const isOwnWords = ({ sender, trigger, answers }: Pick<QueuedMessage, "sender" | "trigger" | "answers">): boolean => !sender && !trigger && !answers;
 
 /**
  * Whether the answer being given ends for one of these (`MessageQueue.isUrgent`): for words of the person's own that the
@@ -45,21 +44,7 @@ export const isOwnWords = ({ sender, trigger, answers }: Pick<QueuedMessage, "se
  */
 export function endsAnswer(steers: readonly QueuedMessage[]): boolean {
   const compaction = steers.findIndex(({ text }) => compactCommand(text));
-  return (compaction < 0 ? steers : steers.slice(0, compaction)).some(isOwnWords);
-}
-
-/** Whether it still waits for the turn to end, and so can be rewritten: not once it is sent now, from whichever device. */
-export const canBeEdited = (id: string, queue: readonly QueuedMessage[]): boolean => queue.some((item) => item.id === id && item.mode === "follow_up");
-
-/** Whether an edit of a queued message holds something the message did not: other words, or a file put to it (one on its way up has no id yet). */
-export function wasEdited(
-  item: Pick<QueuedMessage, "text" | "files">,
-  text: string,
-  attachments: readonly { readonly uploaded?: { readonly id: string } }[],
-): boolean {
-  const words = text.trim();
-  if (words && words !== item.text.trim()) return true;
-  return attachments.some(({ uploaded }) => !uploaded || !item.files?.some((file) => file.id === uploaded.id));
+  return (compaction < 0 ? steers : steers.slice(0, compaction)).some((item) => item.ownWords);
 }
 
 /** Always the same one, so that what is drawn from it is not drawn again with each entry. */

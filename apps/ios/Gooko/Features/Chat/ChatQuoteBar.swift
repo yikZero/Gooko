@@ -3,8 +3,7 @@ import SwiftUI
 /// What the message being written replies to: one quiet line at the top of the composer card, removed with its cross.
 struct ChatQuoteBar: View {
     let quote: MessageQuote
-    /// Nil: it stays, as in a queued message being edited.
-    var onRemove: (() -> Void)?
+    let onRemove: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -15,14 +14,11 @@ struct ChatQuoteBar: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(L10n.t("composer.replyingToA11y", quote.line))
-            if let onRemove {
-                IconButton(icon: .crossLarge, label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
-                    .padding(.vertical, -6)
-            }
+            IconButton(icon: .crossLarge, label: L10n.t("composer.removeQuoteA11y"), action: onRemove)
+                .padding(.vertical, -6)
         }
         .foregroundStyle(.secondary)
         .padding(.leading, 12)
-        .padding(.trailing, onRemove == nil ? 12 : 0)
         .frame(minHeight: 34)
         // Concentric with the card: its 24 pt corners less the 6 pt around this.
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))

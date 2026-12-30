@@ -21,7 +21,7 @@ public struct ChatView: View {
     /// Something asked for that could not be done, said for a moment at the top.
     @State private var notice: String?
     /// It is on screen: not under another page, nor in the tab that is not open, where it lives on.
-    @State private var isOnScreen = false
+    @State var isOnScreen = false
     /// It has gone to where it opens; from then on the reader's place is kept.
     @State private var hasOpened = false
     /// An older part of the conversation was on it when it left the screen.
@@ -89,11 +89,6 @@ public struct ChatView: View {
     private var sendError: String? {
         get { viewModel.sends.error }
         nonmutating set { viewModel.sends.error = newValue }
-    }
-
-    /// The draft the composer shows: the conversation's, or the queued message's being edited.
-    var composerKey: String {
-        queueEditor.isEditing ? ComposerDraftStore.queueEditKey(conversationId) : conversationId
     }
 
     private var conversationInfo: ConversationInfo? {
@@ -486,6 +481,7 @@ public struct ChatView: View {
                             placeholder: composerPlaceholder,
                             tone: tone,
                             text: $draftText,
+                            textRevision: appState.draftStore.textRevision(for: conversationId),
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
                             maxAttachments: appState.uploadLimits.maxFiles,
@@ -494,30 +490,12 @@ public struct ChatView: View {
                             canStop: viewModel.canStop,
                             isStopping: viewModel.isStopping,
                             isConnected: appState.connectionStatus == .connected,
-                            isSending: isSending || queueEditor.busyItemId != nil,
-                            editingQueueItem: queueEditor.editingItem,
-                            quote: queueEditor.isEditing ? queueEditor.editingItem?.quote : draftQuote,
+                            isSending: isSending,
+                            quote: draftQuote,
                             onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
                             onSend: { Task { await performSend(mode: .prompt) } },
                             onSendOther: {
                                 Task { await performSend(mode: midTurn == "steer" ? .followUp : .steer) }
-                            },
-                            onSaveQueueEdit: {
-                                Task {
-                                    if let e = await queueEditor.saveEdit(
-                                        appState: appState, conversationId: conversationId, draftText: $draftText,
-                                        stagedAttachments: $stagedAttachments)
-                                    {
-                                        fail(e)
-                                    } else {
-                                        sendHapticTick += 1
-                                    }
-                                }
-                            },
-                            onCancelQueueEdit: {
-                                queueEditor.cancelEdit(
-                                    appState: appState, conversationId: conversationId, draftText: $draftText,
-                                    stagedAttachments: $stagedAttachments)
                             },
                             onAbort: { Task { await performAbort() } },
                             attachNotice: $attachNotice,
@@ -528,8 +506,8 @@ public struct ChatView: View {
                             onRetryAttachment: { id in retryStagedAttachment(id: id) },
                             onRemoveAttachment: { id in
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                appState.draftStore.removeAttachment(id: id, for: composerKey)
-                                stagedAttachments = appState.draftStore.attachments(for: composerKey)
+                                appState.draftStore.removeAttachment(id: id, for: conversationId)
+                                stagedAttachments = appState.draftStore.attachments(for: conversationId)
                             },
                             onPreviewImages: {
                                 ChatImageViewerController.present($0, at: $1, appState: appState)
@@ -540,7 +518,7 @@ public struct ChatView: View {
                         )
                         .syncComposerDraft(
                             store: appState.draftStore,
-                            conversationId: composerKey,
+                            conversationId: conversationId,
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: isInputFocused || dictation.isOn
@@ -548,7 +526,7 @@ public struct ChatView: View {
                         .modifier(
                             SharedContentReceiver(
                                 appState: appState, conversationId: conversationId,
-                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing || !isOnScreen,
+                                isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
                         .task(
@@ -713,9 +691,6 @@ public struct ChatView: View {
                 onDismiss: { if let batch = activePendingDecisions { presentDecisions(batch) } },
                 content: { ChatStepsSheet(model: $0) }
             )
-            .onChange(of: viewModel.queuedMessages) {
-                if isOnScreen { reconcileQueueEdit() }
-            }
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
@@ -741,15 +716,8 @@ public struct ChatView: View {
     /// shows of the draft may have been written on, or sent, from the other tab.
     private func appeared() {
         isOnScreen = true
-        draftText = appState.draftStore.current(draftText, for: composerKey)
-        stagedAttachments = appState.draftStore.attachments(for: composerKey)
-        reconcileQueueEdit()
-    }
-
-    private func reconcileQueueEdit() {
-        queueEditor.reconcile(
-            queue: viewModel.queuedMessages, appState: appState, conversationId: conversationId,
-            draftText: $draftText, stagedAttachments: $stagedAttachments)
+        draftText = appState.draftStore.current(draftText, for: conversationId)
+        stagedAttachments = appState.draftStore.attachments(for: conversationId)
     }
 
     /// The card comes up by itself, once.
@@ -875,9 +843,8 @@ public struct ChatView: View {
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
             store.replaceText(text, for: conversationId)
-            // The store keeps only so much of a very long one; with a queued message open for editing, the composer
-            // shows the draft again once that ends.
-            if isOnScreen, !queueEditor.isEditing { draftText = text }
+            // The store keeps only so much of a very long one.
+            if isOnScreen { draftText = text }
             if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
@@ -1032,12 +999,6 @@ public struct ChatView: View {
     private func performAbort() async {
         warningHapticTick += 1
         stopError = nil
-        // A queued message open for editing comes back with the rest of the queue.
-        if queueEditor.isEditing {
-            queueEditor.cancelEdit(
-                appState: appState, conversationId: conversationId, draftText: $draftText,
-                stagedAttachments: $stagedAttachments)
-        }
         viewModel.beginStopping()
         let key = UUID().uuidString
         let result = await appState.sendCommand(conversation: conversationId, command: .abort, key: key)

@@ -6,7 +6,7 @@ import type { MessageQuote, ProjectedEntry } from "../../../../../src/protocol.t
 import { FINAL_ANSWER_ATTR } from "./settleAnchor.ts";
 
 export interface QuoteActions {
-  /** Puts it in the composer. None where nothing can be sent, or while the composer edits a queued message. */
+  /** Puts it in the composer. None where nothing can be sent. */
   readonly quote?: (quote: MessageQuote) => void;
   /** Goes to the entry a quote came from. */
   readonly jumpTo?: (seq: number) => void;

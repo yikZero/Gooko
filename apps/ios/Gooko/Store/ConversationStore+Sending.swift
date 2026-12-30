@@ -15,6 +15,8 @@ public struct SendingMessage: Sendable, Equatable {
     var trigger: SystemTrigger? = nil
     var answers: [AnsweredItem] = []
     var quote: MessageQuote? = nil
+    /// As the host will say (`QueuedMessage.ownWords`).
+    var ownWords = false
 
     /// How it is drawn until the stored message replaces it.
     public var item: DisplayItem {
@@ -34,11 +36,8 @@ public struct SendingMessage: Sendable, Equatable {
     var asQueued: QueuedMessage {
         QueuedMessage(
             id: key, mode: mode, text: text, files: files, sender: sender, intent: nil, details: details,
-            answers: answers, trigger: trigger, quote: quote, createdAt: 0)
+            answers: answers, trigger: trigger, ownWords: ownWords, quote: quote, createdAt: 0)
     }
-
-    /// Words of the person's own: not an assistant's, Gooko's or the answer to a card.
-    var isOwnWords: Bool { sender == nil && trigger == nil && answers.isEmpty }
 
     /// The conversation is compacted for it; what is sent after it waits for that.
     var isCompaction: Bool {
@@ -51,7 +50,8 @@ extension SendingMessage {
     init(_ queued: QueuedMessage) {
         self.init(
             key: queued.id, mode: queued.mode, text: queued.text, files: queued.files ?? [], sender: queued.sender,
-            details: queued.details, trigger: queued.trigger, answers: queued.answers ?? [], quote: queued.quote)
+            details: queued.details, trigger: queued.trigger, answers: queued.answers ?? [], quote: queued.quote,
+            ownWords: queued.ownWords == true)
     }
 }
 
@@ -81,7 +81,7 @@ extension ConversationViewModel {
         sending.append(
             SendingMessage(
                 key: key, mode: sendStartsTurn ? "prompt" : midTurn, text: text, files: files, answers: answers,
-                quote: quote))
+                quote: quote, ownWords: answers.isEmpty))
     }
 
     /// The host answered: from here on it is the host's, in what it holds, its queue or the conversation, or was not taken.
@@ -104,7 +104,8 @@ extension ConversationViewModel {
             mine[item.key]
                 ?? SendingMessage(
                     key: item.key, text: item.text, files: item.files ?? [], sender: item.sender, said: item.said,
-                    details: item.details, trigger: item.trigger, answers: item.answers ?? [], quote: item.quote)
+                    details: item.details, trigger: item.trigger, answers: item.answers ?? [], quote: item.quote,
+                    ownWords: item.ownWords == true)
         }
         let waiting = host + unlisted.filter { $0.mode == "prompt" }
         guard !waiting.isEmpty else { return [] }
@@ -120,7 +121,7 @@ extension ConversationViewModel {
 
     /// One of `steers` that its person can still take back: the agent has it, and it is theirs.
     func ownSteer(rowId: String) -> QueuedMessage? {
-        queue(steers: true).first { "sending-\($0.id)" == rowId && SendingMessage($0).isOwnWords }
+        queue(steers: true).first { "sending-\($0.id)" == rowId && $0.ownWords == true }
     }
 
     /// The messages that wait for the turn to end, as the dock shows them.

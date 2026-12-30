@@ -1246,6 +1246,13 @@
                 }
               ],
               "createdAt": 1765000000000
+            },
+            {
+              "id": "q-own",
+              "mode": "steer",
+              "text": "In blue",
+              "ownWords": true,
+              "createdAt": 1765000000000
             }
           ],
           "handoff": [
@@ -1279,6 +1286,14 @@
                 },
                 "body": ""
               },
+              "createdAt": 1765000000000
+            },
+            {
+              "id": "h-own",
+              "key": "k-own",
+              "mode": "steer",
+              "text": "In blue",
+              "ownWords": true,
               "createdAt": 1765000000000
             }
           ],

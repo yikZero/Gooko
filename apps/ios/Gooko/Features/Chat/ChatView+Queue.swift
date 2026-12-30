@@ -11,38 +11,21 @@ extension ChatView {
             waiting: viewModel.queueing,
             waitingLabel: viewModel.state.isCompacting
                 ? L10n.t("queue.afterCompaction") : L10n.t("queue.sending"),
-            editingId: queueEditor.editingItem?.id,
             busyItemId: queueEditor.busyItemId,
             onSteerNow: { item in
                 Task {
-                    if let e = await queueEditor.steerNow(
-                        item, appState: appState, conversationId: conversationId)
-                    {
-                        fail(e)
+                    await orFail {
+                        try await queueEditor.steerNow(item, appState: appState, conversationId: conversationId)
                     }
                 }
                 // It goes on in the conversation.
                 scrollToBottomTick += 1
             },
-            onEdit: { item in
-                queueEditor.beginEdit(
-                    item, appState: appState, conversationId: conversationId, draftText: $draftText,
-                    stagedAttachments: $stagedAttachments, focus: $isInputFocused)
-            },
-            onCancelEdit: {
-                queueEditor.cancelEdit(
-                    appState: appState, conversationId: conversationId, draftText: $draftText,
-                    stagedAttachments: $stagedAttachments)
-            },
+            onEdit: { item in Task { await rewrite(item) } },
             onDelete: { item in Task { await delete(item) } },
             onClearAll: {
                 Task {
-                    if let e = await queueEditor.clearAll(
-                        appState: appState, conversationId: conversationId, draftText: $draftText,
-                        stagedAttachments: $stagedAttachments)
-                    {
-                        fail(e)
-                    }
+                    await orFail { try await queueEditor.clearAll(appState: appState, conversationId: conversationId) }
                 }
             },
             onPreviewImages: {
@@ -51,36 +34,43 @@ extension ChatView {
         )
     }
 
-    /// A message the model has not read goes back into the input, to be written anew.
+    /// A message the model has not read goes back into the input, to be written anew. Taken out of the queue first: the
+    /// model could read it in the middle of that.
     func rewrite(_ item: QueuedMessage) async {
-        guard let taken = await delete(item, giveBack: true) else { return }
-        // The input holds one of the dock's that is being edited: this one waits in the draft under it.
-        guard queueEditor.editingItem == nil else {
-            let kept = appState.draftStore.putBack([taken], for: conversationId)
-            appState.dismissUnsent(kept.map(\.id), conversation: conversationId)
+        let maxFiles = appState.uploadLimits.maxFiles
+        guard appState.draftStore.hasRoom(for: item, in: conversationId, maxFiles: maxFiles) else {
+            attachNotice = L10n.t("composer.attachLimit", maxFiles)
+            errorHapticTick += 1
             return
         }
+        guard let taken = await delete(item, giveBack: true) else { return }
         takeBack([taken])
-        isInputFocused = true
-    }
-
-    /// The message, out of the queue (`giveBack`: the host keeps it until it is in a draft here); nil when it is not: it was read by then, or the host did not hear.
-    @discardableResult
-    func delete(_ item: QueuedMessage, giveBack: Bool = false) async -> QueuedMessage? {
-        do {
-            return try await queueEditor.deleteItem(
-                item, giveBack: giveBack, appState: appState, conversationId: conversationId, draftText: $draftText,
-                stagedAttachments: $stagedAttachments)
-        } catch {
-            fail(error.localizedDescription)
-            return nil
-        }
+        if isOnScreen { isInputFocused = true }
     }
 
     /// Messages no agent got go back into the input.
     func takeBack(_ messages: [QueuedMessage]) {
-        queueEditor.takeBack(
-            messages, appState: appState, conversationId: conversationId,
-            draftText: $draftText, stagedAttachments: $stagedAttachments)
+        // Off screen, what this page shows may be older than the draft.
+        appState.takeBack(messages, conversation: conversationId, shown: isOnScreen ? $draftText : nil)
+    }
+
+    /// The message, out of the queue; nil when it is not: it was read by then, or the host did not hear.
+    @discardableResult
+    func delete(_ item: QueuedMessage, giveBack: Bool = false) async -> QueuedMessage? {
+        await orFail {
+            try await queueEditor.deleteItem(
+                item, giveBack: giveBack, appState: appState, conversationId: conversationId)
+        } ?? nil
+    }
+
+    /// A change of the queue; why it could not be made is said.
+    @discardableResult
+    private func orFail<T>(_ change: @MainActor () async throws -> T) async -> T? {
+        do {
+            return try await change()
+        } catch {
+            if let text = error.textUnlessCancelled { fail(text) }
+            return nil
+        }
     }
 }

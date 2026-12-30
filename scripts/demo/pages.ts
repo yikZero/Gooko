@@ -91,6 +91,29 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.locator("[data-chat-scroll] article").first().waitFor(WAIT);
     });
   }
+  // The server lets go of the message as it comes back: were the composition written over it, it would be nowhere.
+  await visit("queued message taken back while an input method composes", async () => {
+    const working = story(language).sessions.find((session) => session.runs)!;
+    await page.locator(`button[data-conversation-id="${working.id}"]`).click(WAIT);
+    const box = page.locator("[data-composer] [role=textbox]");
+    await box.click(WAIT);
+    await page.keyboard.type("queued");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const edit = page.getByRole("region", { name: words["queue.regionLabel"]!, exact: true }).getByRole("button", { name: words["queue.edit"]!, exact: true });
+    await edit.waitFor(WAIT);
+    await box.click(WAIT);
+    await page.keyboard.type("draft ");
+    const input = await page.context().newCDPSession(page);
+    await input.send("Input.imeSetComposition", { text: "zhong", selectionStart: 5, selectionEnd: 5 });
+    // Not with the mouse, which would end the composition.
+    await edit.dispatchEvent("click");
+    await box.getByText("queued", { exact: true }).waitFor(WAIT);
+    await input.send("Input.insertText", { text: "中" });
+    await box.getByText("draft 中", { exact: true }).waitFor(WAIT);
+    if (!(await box.innerText()).includes("queued")) throw new Error("the message is gone");
+    await box.press("ControlOrMeta+a");
+    await box.press("Backspace");
+  });
   await visit("new task", async () => {
     await page.keyboard.press("ControlOrMeta+n");
     await page.getByRole("dialog").waitFor(WAIT);

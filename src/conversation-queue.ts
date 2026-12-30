@@ -156,6 +156,9 @@ export function applyQueueMutation(
   return { nextItems: [...steers, { ...target, mode: "steer" }, ...followUps.filter((item) => item !== target)], targetFound: true };
 }
 
+/** Written by its person, and not the answer to a card (`QueuedMessage.ownWords`). */
+export const isOwnWords = (item: TrackedQueuedItem): boolean => item.fromPerson === true && item.intent !== "answer";
+
 /** Text of a waiting message sent to the apps at most. */
 const PUBLIC_TEXT_CHARS = 8000;
 
@@ -177,6 +180,7 @@ export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mod
     ...(item.details ? { details: item.details } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
     ...(trigger ? { trigger: { ...trigger, body: cut(humanizeGookoUris(trigger.body), PUBLIC_TEXT_CHARS) } } : {}),
+    ...(isOwnWords(item) ? { ownWords: true } : {}),
     createdAt: item.createdAt,
   };
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Something said for a moment at the top of the chat, such as a queued message that was sent while being edited.
+/// Something said for a moment at the top of the chat, such as a queued message that was sent already.
 struct ChatNoticeToast: View {
     let message: String
     let onDismiss: () -> Void
@@ -36,11 +36,9 @@ public struct ChatQueueDockView: View {
     /// Messages the host holds that the agent does not have yet (nothing to edit), with what they wait for.
     var waiting: [QueuedMessage] = []
     var waitingLabel = ""
-    let editingId: String?
     let busyItemId: String?
     let onSteerNow: (QueuedMessage) -> Void
     let onEdit: (QueuedMessage) -> Void
-    let onCancelEdit: () -> Void
     let onDelete: (QueuedMessage) -> Void
     let onClearAll: () -> Void
     let onPreviewImages: ([ChatGalleryItem], Int) -> Void
@@ -123,11 +121,6 @@ public struct ChatQueueDockView: View {
         .frame(minHeight: 36)
     }
 
-    /// One is edited at a time.
-    private func isAnotherEdited(_ item: QueuedMessage) -> Bool {
-        editingId != nil && editingId != item.id
-    }
-
     private func displayText(for item: QueuedMessage) -> String {
         item.trigger?.line.words ?? item.text
     }
@@ -158,9 +151,8 @@ public struct ChatQueueDockView: View {
 
     private func queueRow(_ item: QueuedMessage) -> some View {
         let isOwn = item.sender == nil
-        let isEditing = isOwn && editingId == item.id
-        let isBusy = busyItemId == item.id || busyItemId == "__all__"
-        let content = rowContent(item, isOwn: isOwn, isEditing: isEditing, isBusy: isBusy)
+        let isBusy = busyItemId == item.id || busyItemId == ChatQueueEditor.all
+        let content = rowContent(item, isOwn: isOwn, isBusy: isBusy)
 
         return Group {
             if !isOwn {
@@ -169,28 +161,27 @@ public struct ChatQueueDockView: View {
                 // Large text keeps the row's full width; the actions move under it.
                 VStack(alignment: .trailing, spacing: 4) {
                     content
-                    rowActions(item, isEditing: isEditing, isBusy: isBusy)
+                    rowActions(item, isBusy: isBusy)
                 }
             } else {
                 HStack(alignment: .center, spacing: 6) {
                     content
-                    rowActions(item, isEditing: isEditing, isBusy: isBusy)
+                    rowActions(item, isBusy: isBusy)
                 }
             }
         }
         .padding(.leading, 16)
         .padding(.trailing, isOwn ? 6 : 16)
         .padding(.vertical, 8)
-        .background(isEditing ? Color.primary.opacity(0.06) : Color.clear)
         .contextMenu {
             if isOwn && !isBusy {
-                rowMenuItems(item, isEditing: isEditing)
+                rowMenuItems(item)
             }
         }
     }
 
-    /// What happens to the message next, who sent it, and whether it is in the composer being edited.
-    private func statusLine(_ item: QueuedMessage, isEditing: Bool) -> some View {
+    /// What happens to the message next, and who sent it.
+    private func statusLine(_ item: QueuedMessage) -> some View {
         let rank = queue.count >= 2 ? queue.firstIndex { $0.id == item.id }.map { $0 + 1 } : nil
         return HStack(spacing: 4) {
             Label {
@@ -207,23 +198,17 @@ public struct ChatQueueDockView: View {
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     .truncationMode(.tail)
             }
-            if isEditing {
-                Text("·")
-                Text(L10n.t("queue.editing"))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-            }
         }
         .font(GookoFont.badgeMedium)
         .foregroundStyle(.secondary)
     }
 
-    private func rowContent(_ item: QueuedMessage, isOwn: Bool, isEditing: Bool, isBusy: Bool) -> some View {
+    private func rowContent(_ item: QueuedMessage, isOwn: Bool, isBusy: Bool) -> some View {
         let imageAttachments = (item.files ?? []).filter { $0.isRenderableInlineImage }
         let otherAttachments = (item.files ?? []).filter { !$0.isRenderableInlineImage }
         let displayText = displayText(for: item)
         let textBody = VStack(alignment: .leading, spacing: 3) {
-            statusLine(item, isEditing: isEditing)
+            statusLine(item)
             if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             if !displayText.isEmpty {
                 Text(displayText)
@@ -241,16 +226,16 @@ public struct ChatQueueDockView: View {
         .contentShape(Rectangle())
 
         return VStack(alignment: .leading, spacing: 3) {
-            if isOwn {
-                // Tapping the status and text opens the message in the composer (tapping again while editing cancels).
+            if item.ownWords == true {
+                // Tapping the status and text takes the message back into the composer.
                 Button {
-                    if isEditing { onCancelEdit() } else { onEdit(item) }
+                    onEdit(item)
                 } label: {
                     textBody
                 }
                 .buttonStyle(.pressableFading)
-                .disabled(isBusy || isAnotherEdited(item))
-                .accessibilityHint(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.editItemA11y"))
+                .disabled(isBusy)
+                .accessibilityHint(L10n.t("queue.editItemA11y"))
             } else {
                 textBody
             }
@@ -287,10 +272,10 @@ public struct ChatQueueDockView: View {
     }
 
     /// Send now and a menu with edit / delete.
-    private func rowActions(_ item: QueuedMessage, isEditing: Bool, isBusy: Bool) -> some View {
+    private func rowActions(_ item: QueuedMessage, isBusy: Bool) -> some View {
         HStack(spacing: 0) {
             Menu {
-                rowMenuItems(item, isEditing: isEditing)
+                rowMenuItems(item)
             } label: {
                 Image(icon: .dotGrid1x3Horizontal)
                     .font(GookoFont.metaMedium)
@@ -321,18 +306,19 @@ public struct ChatQueueDockView: View {
     }
 
     @ViewBuilder
-    private func rowMenuItems(_ item: QueuedMessage, isEditing: Bool) -> some View {
+    private func rowMenuItems(_ item: QueuedMessage) -> some View {
         Button {
             onSteerNow(item)
         } label: {
             Label(L10n.t("queue.steerNowA11y"), icon: .arrowUp)
         }
-        Button {
-            if isEditing { onCancelEdit() } else { onEdit(item) }
-        } label: {
-            Label(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.edit"), icon: .pencil)
+        if item.ownWords == true {
+            Button {
+                onEdit(item)
+            } label: {
+                Label(L10n.t("queue.edit"), icon: .pencil)
+            }
         }
-        .disabled(isAnotherEdited(item))
         Button(role: .destructive) {
             onDelete(item)
         } label: {

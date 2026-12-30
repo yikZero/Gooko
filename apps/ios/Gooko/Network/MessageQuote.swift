@@ -17,6 +17,12 @@ public struct MessageQuote: Codable, Sendable, Equatable {
         "“" + text.prefix(400).split(whereSeparator: \.isWhitespace).joined(separator: " ") + "”"
     }
 
+    /// As text: each of its lines marked as quoted.
+    var passage: String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? ">" : "> \($0)" }
+            .joined(separator: "\n")
+    }
+
     /// As a request parameter (`conversations.draft.save`).
     var json: JSONValue {
         var fields: [String: JSONValue] = ["text": .string(text)]

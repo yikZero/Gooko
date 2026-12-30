@@ -15,6 +15,8 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
     public let details: InputDetails?
     public let answers: [AnsweredItem]?
     public let trigger: SystemTrigger?
+    /// As on a queued message.
+    public var ownWords: Bool? = nil
     public let quote: MessageQuote?
     public let createdAt: Double
 
@@ -22,7 +24,8 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
     public var asQueued: QueuedMessage {
         QueuedMessage(
             id: id, mode: mode == "steer" ? "steer" : "follow_up", text: text, files: files, sender: sender,
-            intent: intent, details: details, answers: answers, trigger: trigger, quote: quote, createdAt: createdAt)
+            intent: intent, details: details, answers: answers, trigger: trigger, ownWords: ownWords,
+            quote: quote, createdAt: createdAt)
     }
 }
 

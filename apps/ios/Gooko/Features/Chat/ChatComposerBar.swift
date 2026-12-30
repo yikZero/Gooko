@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, microphone/send/stop) that expands smoothly for
-/// multi-line text, staged attachments, and queue edits; native image paste via `UITextView`.
+/// multi-line text and staged attachments; native image paste via `UITextView`.
 public struct ChatComposerBar: View {
     /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
     static let thumbSize: CGFloat = 88
@@ -12,6 +12,8 @@ public struct ChatComposerBar: View {
     /// The conversation's colors: its send button is an assistant's own.
     let tone: ChatBubbleTone
     @Binding var text: String
+    /// `PasteableComposerTextView.revision`.
+    let textRevision: Int
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
     /// How many files go with a message, as the server says.
@@ -25,15 +27,12 @@ public struct ChatComposerBar: View {
     let isStopping: Bool
     let isConnected: Bool
     let isSending: Bool
-    let editingQueueItem: QueuedMessage?
     /// What the message replies to.
     let quote: MessageQuote?
     let onRemoveQuote: () -> Void
     let onSend: () -> Void
     /// Sends mid-turn what `queuesMidTurn` would not do.
     let onSendOther: () -> Void
-    let onSaveQueueEdit: () -> Void
-    let onCancelQueueEdit: () -> Void
     let onAbort: () -> Void
     let onPickPhotos: (PhotoSelection) -> Void
     let onPickFiles: ([URL]) -> Void
@@ -59,6 +58,7 @@ public struct ChatComposerBar: View {
         placeholder: String,
         tone: ChatBubbleTone,
         text: Binding<String>,
+        textRevision: Int = 0,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
         maxAttachments: Int,
@@ -68,13 +68,10 @@ public struct ChatComposerBar: View {
         isStopping: Bool = false,
         isConnected: Bool,
         isSending: Bool,
-        editingQueueItem: QueuedMessage? = nil,
         quote: MessageQuote? = nil,
         onRemoveQuote: @escaping () -> Void = {},
         onSend: @escaping () -> Void,
         onSendOther: @escaping () -> Void = {},
-        onSaveQueueEdit: @escaping () -> Void = {},
-        onCancelQueueEdit: @escaping () -> Void = {},
         onAbort: @escaping () -> Void,
         attachNotice: Binding<String?>,
         onPickPhotos: @escaping (PhotoSelection) -> Void,
@@ -91,6 +88,7 @@ public struct ChatComposerBar: View {
         self.placeholder = placeholder
         self.tone = tone
         self._text = text
+        self.textRevision = textRevision
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
         self.maxAttachments = maxAttachments
@@ -100,13 +98,10 @@ public struct ChatComposerBar: View {
         self.isStopping = isStopping
         self.isConnected = isConnected
         self.isSending = isSending
-        self.editingQueueItem = editingQueueItem
         self.quote = quote
         self.onRemoveQuote = onRemoveQuote
         self.onSend = onSend
         self.onSendOther = onSendOther
-        self.onSaveQueueEdit = onSaveQueueEdit
-        self.onCancelQueueEdit = onCancelQueueEdit
         self.onAbort = onAbort
         self._attachNotice = attachNotice
         self.onPickPhotos = onPickPhotos
@@ -119,10 +114,6 @@ public struct ChatComposerBar: View {
         self.dictation = dictation
         self.dictationHints = dictationHints
         self.onSaveCorrection = onSaveCorrection
-    }
-
-    private var isEditingQueue: Bool {
-        editingQueueItem != nil
     }
 
     private var hasSubmittableContent: Bool {
@@ -157,48 +148,12 @@ public struct ChatComposerBar: View {
         }
         .animation(.snappy(duration: 0.22), value: dictation.notice)
         .modifier(DictationUpkeep(dictation: dictation, text: text))
-        // What is said was not meant for that message, and there the microphone has no button.
-        .onChange(of: isEditingQueue) { dictation.cancel() }
-    }
-
-    @ViewBuilder private var editingWords: some View {
-        Text(L10n.t("composer.editingQueue"))
-            .font(GookoFont.secondaryMedium)
-            .foregroundStyle(.primary)
-        Text(L10n.t("composer.clearToDelete"))
-            .font(GookoFont.secondary)
-            .foregroundStyle(.secondary)
     }
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isEditingQueue {
-                HStack(spacing: 6) {
-                    Image(icon: .pencil)
-                        .font(GookoFont.badgeSemibold)
-                        .foregroundStyle(.primary)
-                    // Side by side where both fit whole, else one under the other.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { editingWords.lineLimit(1) }
-                        VStack(alignment: .leading, spacing: 2) { editingWords }
-                    }
-                    Spacer(minLength: 4)
-                    Button(L10n.t("common.cancel")) {
-                        onCancelQueueEdit()
-                    }
-                    .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(.secondary)
-                    // Being stored, it cannot be taken back.
-                    .disabled(isSending)
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
-                Divider().opacity(0.35)
-            }
-
             if let quote {
-                ChatQuoteBar(quote: quote, onRemove: isEditingQueue ? nil : onRemoveQuote)
+                ChatQuoteBar(quote: quote, onRemove: onRemoveQuote)
                     .motionTransition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
@@ -231,6 +186,7 @@ public struct ChatComposerBar: View {
                 attachMenu
                 PasteableComposerTextView(
                     text: $text,
+                    revision: textRevision,
                     isFocused: $isInputFocused,
                     placeholder: currentPlaceholder,
                     followsEnd: dictation.isOn,
@@ -287,7 +243,6 @@ public struct ChatComposerBar: View {
     }
 
     private var currentPlaceholder: String {
-        if isEditingQueue { return L10n.t("composer.editPlaceholder") }
         if dictation.phase == .listening { return L10n.t("dictation.listening") }
         if dictation.phase == .downloading { return L10n.t("dictation.downloading") }
         return isRunning && queuesMidTurn ? L10n.t("composer.queuePlaceholder") : placeholder
@@ -376,7 +331,7 @@ public struct ChatComposerBar: View {
     /// place, it stands beside them, quiet: Stop is always there while AI works.
     @ViewBuilder
     private var actions: some View {
-        if isEditingQueue || !(dictation.isOn || text.isEmpty) {
+        if !(dictation.isOn || text.isEmpty) {
             actionButton
         } else if dictation.isOn {
             dictationButton(quiet: showsStop)
@@ -426,19 +381,7 @@ public struct ChatComposerBar: View {
 
     @ViewBuilder
     private var actionButton: some View {
-        if isEditingQueue {
-            if isBusy {
-                busyAction
-            } else {
-                Button(action: onSaveQueueEdit) {
-                    roundAction(hasSubmittableContent ? .checkmark1 : .trashCan, size: 14, enabled: isConnected)
-                }
-                .buttonStyle(.pressable)
-                .disabled(!isConnected)
-                .accessibilityLabel(
-                    hasSubmittableContent ? L10n.t("composer.saveEditA11y") : L10n.t("composer.clearDeleteA11y"))
-            }
-        } else if showsStop && !hasSubmittableContent {
+        if showsStop && !hasSubmittableContent {
             stopButton
         } else if isBusy {
             busyAction
