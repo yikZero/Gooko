@@ -96,18 +96,18 @@ function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, qu
           <CollapsibleUserBubble text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
         </div>
       ))}
-      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={text} seq={entry.seq} />}
+      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={text} />}
     </article>
   );
 }
 
-function UserFooter({ at, text, seq }: { at: number | undefined; text: string; seq: number }) {
+function UserFooter({ at, text }: { at: number | undefined; text: string }) {
   const canCopy = Boolean(text.trim());
   if (at === undefined && !canCopy) return null;
   return (
     <div {...stylex.props(styles.msgUserFooter)}>
       {at !== undefined && <MessageTimestamp at={at} />}
-      {canCopy && <MessageCopy text={text} seq={seq} />}
+      {canCopy && <MessageCopy text={text} />}
     </div>
   );
 }
@@ -216,7 +216,7 @@ function UserMessage({
         </div>
       )}
       {queued && queuedActions && isOwnWords(queued) && <QueuedFooter item={queued} actions={queuedActions} />}
-      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={userText} seq={entry.seq} />}
+      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={userText} />}
     </article>
   );
 }

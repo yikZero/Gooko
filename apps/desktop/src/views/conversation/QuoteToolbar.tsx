@@ -1,4 +1,4 @@
-// The button over text selected in a message: it puts the passage in the composer, to reply to it. It shows once the
+// The button over text selected in a reply: it puts the passage in the composer, to reply to it. It shows once the
 // selection is made (not while it is dragged), stays over it as the conversation scrolls, and takes no focus.
 
 import * as stylex from "@stylexjs/stylex";

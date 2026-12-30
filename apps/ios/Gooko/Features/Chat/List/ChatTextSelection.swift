@@ -1,8 +1,8 @@
 import UIKit
 
 /// The text selected in the conversation, if any: one range of one row at a time. It starts from the message menu
-/// ("Select text"), is changed by dragging its handles, and offers Copy, Quote and Select All beside it. A tap elsewhere
-/// ends it; scrolling, a reply still streaming and a cell showing another row do not.
+/// ("Select text"), is changed by dragging its handles, and offers Copy, Select All and, in a reply, Quote beside it.
+/// A tap elsewhere ends it; scrolling, a reply still streaming and a cell showing another row do not.
 @MainActor
 final class ChatTextSelection: NSObject {
     /// What a press on a row would select.
@@ -267,7 +267,8 @@ final class ChatTextSelection: NSObject {
                 clear()
             }
         ]
-        if let onQuote = list.onQuote {
+        let isReply = text.region == nil && list.rows.first { $0.id == rowId }?.quotableText != nil
+        if isReply, let onQuote = list.onQuote {
             actions.append(
                 UIAction(title: L10n.t("chat.quote")) { [weak self] _ in
                     guard let self, let text = view.text, let rowId else { return }

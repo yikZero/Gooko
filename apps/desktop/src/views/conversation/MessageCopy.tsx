@@ -1,5 +1,5 @@
-// The copy and quote buttons under a message: quiet until the message is hovered or focused, then a check for a moment
-// after copying (no toast; docs/design-system.md, feedback rules).
+// The buttons under a message, to copy it and, under a reply, to quote it: quiet until the message is hovered or focused,
+// then a check for a moment after copying (no toast; docs/design-system.md, feedback rules).
 
 import * as stylex from "@stylexjs/stylex";
 import { useContext } from "react";
@@ -18,7 +18,7 @@ export function MessageCopy({
   rest = "dim",
 }: {
   text: string;
-  /** The entry a quote of it leads back to. */
+  /** Of a reply: the entry a quote of it leads back to. */
   seq?: number;
   /** At rest: faint, or hidden until hovered. */
   rest?: "dim" | "hidden";

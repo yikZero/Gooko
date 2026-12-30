@@ -333,7 +333,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           )}
           {receiptBetween(0, finalAt)}
           {folded.finalText && (
-            <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} finalAnswer>
+            <Markdown key={folded.finalText.key} client={client} files={folded.finalText.files} reply finalAnswer>
               {folded.finalText.text}
             </Markdown>
           )}
@@ -370,6 +370,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                   client={client}
                   streaming={streaming && i === lastTextIdx}
                   files={seg.files}
+                  reply
                   finalAnswer={i === lastTextIdx && i === filteredSegments.length - 1}
                 >
                   {seg.text}

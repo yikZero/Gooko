@@ -1,4 +1,5 @@
-// Quoting a passage of the conversation to reply to it: what a selection quotes, which entry it came from, and what
+// Quoting a passage of an assistant's reply, to reply to it. Its thoughts and steps, notices and one's own messages are
+// not quoted. Here: what a selection quotes, which entry it came from, and what
 // the message list can do about it. How a quote reads to the model is the server's (src/shared/message-quote.ts).
 import { createContext } from "react";
 import type { MessageQuote, ProjectedEntry } from "../../../../../src/protocol.ts";
@@ -31,9 +32,12 @@ export interface QuotedSelection {
   readonly itemId: string;
 }
 
+/** The words of a reply that `node` is in, as the turn says them (`Markdown`'s `reply`): not a thought, a step or a card. */
+const replyOf = (node: Node): HTMLElement | null => (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-reply]") ?? null;
+
 const itemOf = (node: Node): HTMLElement | null => (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-item-id]") ?? null;
 
-/** The selection as a quote: its words, when they are all from one message in `root`. */
+/** The selection as a quote: its words, when they are all from one reply in `root`. */
 export function quotedSelection(root: HTMLElement): QuotedSelection | undefined {
   const selection = document.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined;
@@ -41,12 +45,13 @@ export function quotedSelection(root: HTMLElement): QuotedSelection | undefined 
   if (!range.intersectsNode(root)) return undefined;
   const words = range.toString().trim();
   if (!words) return undefined;
-  for (const item of new Set([itemOf(range.startContainer), itemOf(range.endContainer)])) {
+  for (const reply of new Set([replyOf(range.startContainer), replyOf(range.endContainer)])) {
+    const item = reply && itemOf(reply);
     if (!item || !root.contains(item)) continue;
     // A triple click ends the selection at the start of whatever comes next: what counts is whose words are in it.
     const inside = range.cloneRange();
-    if (!item.contains(range.startContainer)) inside.setStart(item, 0);
-    if (!item.contains(range.endContainer)) inside.setEnd(item, item.childNodes.length);
+    if (!reply.contains(range.startContainer)) inside.setStart(reply, 0);
+    if (!reply.contains(range.endContainer)) inside.setEnd(reply, reply.childNodes.length);
     if (inside.toString().trim() !== words) continue;
     const text = selection.toString().trim();
     if (text) return { text, range: inside, item, itemId: item.dataset.itemId! };
