@@ -9,11 +9,13 @@ struct ShareView: View {
 
     var body: some View {
         if place.coversScreen {
-            ShareCard(title: title, isReady: place.isReady, onClosing: model.abandon, onClosed: close) { content }
+            ShareCard(title: title, isReady: place.isReady, onLeaving: { model.isLeaving = $0 }, onClosed: close) {
+                content
+            }
         } else {
             VStack(spacing: 0) {
                 ShareHeader(title: title, onClose: close)
-                ScrollView { content }
+                ScrollView { content.frame(maxWidth: .infinity) }
                     .scrollBounceBehavior(.basedOnSize)
             }
             .background(Color(uiColor: .systemBackground))
@@ -25,6 +27,7 @@ struct ShareView: View {
     private var title: String? { isChoosing ? L10n.t("share.title") : nil }
 
     private func close() {
+        model.abandon()
         if case .saved = model.phase { model.finish() } else { onCancel() }
     }
 
@@ -44,12 +47,11 @@ struct ShareView: View {
                     Text(L10n.plural("share.unreadable", count: model.unreadable))
                         .font(GookoFont.meta)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 20)
                 }
                 AssistantGrid(assistants: model.assistants, chosen: model.chosen, onChoose: model.choose)
+                    .padding(.horizontal, 8)
             }
-            .padding(.top, 8)
-            .padding(.horizontal, 12)
         }
     }
 
@@ -74,17 +76,17 @@ struct ShareView: View {
     }
 }
 
-/// The assistants side by side, a picture over a name. Up to four share the row's width evenly.
+/// The assistants side by side, a picture over a name: four fill a row, fewer stand together in its middle.
 private struct AssistantGrid: View {
     let assistants: [SharedAssistant]
     let chosen: String?
     let onChoose: (SharedAssistant) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var columns: Int { min(typeSize.isAccessibilitySize ? 2 : 4, assistants.count) }
+    private var columns: Int { typeSize.isAccessibilitySize ? 2 : 4 }
 
     var body: some View {
-        Grid(horizontalSpacing: 0, verticalSpacing: 20) {
+        Grid(alignment: .top, horizontalSpacing: 0, verticalSpacing: 20) {
             ForEach(Array(stride(from: 0, to: assistants.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(assistants[first..<min(first + columns, assistants.count)]) { assistant in
@@ -109,16 +111,18 @@ private struct AssistantGrid: View {
             Text(assistant.name)
                 .font(GookoFont.meta)
                 .foregroundStyle(Color(uiColor: .label))
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
                 .padding(.horizontal, 4)
         }
-        .frame(maxWidth: .infinity)
+        // A share of the row, and on a wide screen no more than on a large phone.
+        .frame(maxWidth: 440 / CGFloat(columns))
         .contentShape(Rectangle())
     }
 
     private func avatar(_ assistant: SharedAssistant) -> some View {
         Color.clear
-            .frame(width: 60, height: 60)
+            .frame(width: 64, height: 64)
             .overlay {
                 if let image = UIImage(data: assistant.avatar) {
                     Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)

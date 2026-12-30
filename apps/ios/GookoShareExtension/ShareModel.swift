@@ -19,6 +19,8 @@ final class ShareModel {
     private(set) var chosen: String?
     private(set) var unreadable = 0
 
+    /// The page is on its way out, or under a finger that may still let it come back: nothing goes meanwhile.
+    @ObservationIgnored var isLeaving = false
     @ObservationIgnored private var loading: Task<ShareLoader.Loaded?, Never>?
     @ObservationIgnored private var parcel: ShareInbox.Parcel?
     @ObservationIgnored private var delivery: Task<Void, Never>?
@@ -64,6 +66,8 @@ final class ShareModel {
                 chosen = nil
                 return
             }
+            while isLeaving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            guard !Task.isCancelled else { return }
             do {
                 try inbox.commit(parcel, to: assistant.id, text: loaded.text)
             } catch {
