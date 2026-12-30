@@ -23,7 +23,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let endsInSteps: Bool
     let answered: Bool
     let pendingNote: String?
-    let handedOn: ChatRow.HandedOn?
+    let said: [String]
     let indicatorBelow: Bool
     let staysOpen: Bool
     let lead: String?
@@ -86,10 +86,13 @@ extension ChatRow {
         }
     }
 
+    /// The person's own words that led to an assistant's message, folded into the line over it.
+    static func saidKey(_ id: String) -> String { "said:\(id)" }
+
     /// Keys of the parts of this row that can be expanded (see `ChatHistoryController.expanded`).
     var expansionKeys: [String] {
         switch kind {
-        case .user: return ["user:\(id)"]
+        case .user: return ["user:\(id)"] + (said.isEmpty ? [] : [Self.saidKey(id)])
         case .notice: return ["notice:\(id)"]
         case .trigger: return ["notice:\(id)"]
         case .runResultCards(let cards, let rest, _):

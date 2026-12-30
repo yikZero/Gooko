@@ -94,8 +94,9 @@ struct ChatRow: Sendable, Equatable {
     var stored: [TurnSegment] = []
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
     var pendingNote: String? = nil
-    /// Set when these are the person's own words an assistant handed on, a row for each message (`userRows`).
-    var handedOn: HandedOn? = nil
+    /// On an assistant's message: what its person wrote that led to it, a text for each of theirs
+    /// (`ProjectedUserEntry.said`).
+    var said: [String] = []
 
     /// Shows images whose box may depend on sizes learned later (`ChatImageSizes`).
     var showsImages: Bool {
@@ -193,7 +194,7 @@ struct ChatRow: Sendable, Equatable {
             previousHadDecisionReceipt = !mergedAnswers.isEmpty
             switch item {
             case .user:
-                rows += userRows(item, gapAbove: gap)
+                if let row = userRow(item, gapAbove: gap) { rows.append(row) }
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
                 let timestampMs, _):
@@ -435,6 +436,8 @@ enum ChatNode: @unchecked Sendable {
     case symbol(CGRect, name: AppIcon, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor)
     /// The mark of a file, drawn at its frame's size.
     case fileMark(CGRect, ChatLinkIcon)
+    /// An assistant's picture, or its initial.
+    case avatar(CGRect, ChatMentionAvatar)
     case spinner(CGRect)
     case code(CGRect, ChatCodeNode)
     case table(CGRect, ChatTableNode)
@@ -543,9 +546,8 @@ enum ChatRowLayoutEngine {
         case .user(let text, let files, let answers, let sender, let quote):
             builder.user(
                 rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote,
-                handedOn: row.handedOn)
-            // Said once, under the brief the words above it belong to.
-            if let note = row.pendingNote, row.handedOn == nil { builder.pendingNote(note) }
+                said: row.said)
+            if let note = row.pendingNote { builder.pendingNote(note) }
         case .assistant(
             let segments, let toolImages, let stop, let files, let streaming, let durationMs, let folded,
             let triggers):
@@ -646,7 +648,7 @@ enum ChatRowLayoutEngine {
 
         mutating func user(
             rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
-            quote: MessageQuote? = nil, handedOn: ChatRow.HandedOn? = nil
+            quote: MessageQuote? = nil, said: [String] = []
         ) {
             let maxBubble = contentRight - contentLeft - ChatMetrics.userLeadingInset
             var first = true
@@ -655,27 +657,7 @@ enum ChatRowLayoutEngine {
             }
 
             if let sender {
-                y += gap(4, &first)
-                let label = L10n.t("queue.fromSender", sender.name)
-                let tw = min(maxBubble - 18, Self.measureWidth(label, font: palette.typography.caption))
-                let totalW = 14 + 4 + tw
-                let startX = contentRight - totalW
-                nodes.append(
-                    .symbol(
-                        CGRect(x: startX, y: y + 1, width: 14, height: 14), name: .sparkles, size: 10.5,
-                        weight: .semibold, color: .secondaryLabel))
-                nodes.append(
-                    labelNode(CGRect(x: startX + 18, y: y, width: tw + 2, height: 16), label, .captionSecondary))
-                y += 16
-            }
-
-            if let handedOn, handedOn.first {
-                let label = L10n.t("chat.forwardedFrom", handedOn.from)
-                let width = min(maxBubble, Self.measureWidth(label, font: palette.typography.caption) + 2)
-                nodes.append(
-                    labelNode(CGRect(x: contentRight - width, y: y, width: width, height: 16), label, .captionSecondary)
-                )
-                y += 16
+                senderLine(sender, said: said, key: ChatRow.saidKey(rowId), maxWidth: maxBubble)
                 first = false
             }
 
@@ -726,7 +708,7 @@ enum ChatRowLayoutEngine {
                 let textInk = isFromAssistant ? palette.label : palette.userBubbleText
                 let bubbleFill = isFromAssistant ? ChatPalette.assistantBubbleFill : palette.bubbleTone.fill
                 let bubbleStroke = isFromAssistant ? ChatPalette.assistantBubbleStroke : palette.bubbleTone.stroke
-                let inBubble = palette.onBubble(ink: textInk)
+                let inBubble = palette.onBubble(ink: textInk, own: !isFromAssistant)
                 let attributed = ChatMarkdown.typed(text, style: style(text: textInk))
                 let expanded = isOpen("user:\(rowId)")
                 // Collapsible only when ten lines really cut it (not by character count, which misjudges both ways).

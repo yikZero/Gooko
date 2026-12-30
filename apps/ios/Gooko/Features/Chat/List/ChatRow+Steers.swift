@@ -7,22 +7,15 @@ extension ChatRow {
     /// A message not stored yet, or the line of what comes after it.
     var isAtTail: Bool { id.hasPrefix("sending-") || id == "live-next" }
 
-    /// A message to the agent: a bubble, under the person's own words when an assistant handed those on.
-    static func userRows(_ item: DisplayItem, gapAbove: CGFloat) -> [ChatRow] {
+    /// A message to the agent.
+    static func userRow(_ item: DisplayItem, gapAbove: CGFloat) -> ChatRow? {
         guard
             case .user(let id, let text, let files, let answers, let sender, let timestampMs, let quote, let said) =
                 item
-        else { return [] }
-        var kind = ChatRow.Kind.user(text: text, files: files, answers: answers, sender: sender, quote: quote)
-        var rows: [ChatRow] = []
-        var gap = gapAbove
-        if let said, let sender {
-            rows = handedOnRows(
-                id: id, said: said, files: files, from: sender.name, gapAbove: gap, timestampMs: timestampMs)
-            kind = .user(text: text, files: [], answers: answers, sender: sender, quote: quote)
-            gap = 18
-        }
-        return rows + [ChatRow(id: id, kind: kind, gapAbove: gap, timestampMs: timestampMs)]
+        else { return nil }
+        return ChatRow(
+            id: id, kind: .user(text: text, files: files, answers: answers, sender: sender, quote: quote),
+            gapAbove: gapAbove, timestampMs: timestampMs, said: said ?? [])
     }
 
     /// Whether the answer ends for a message of its person (src/agent/giving-way.ts): not while it runs a tool, or writes
@@ -53,8 +46,8 @@ extension ChatRow {
             let gap = rows.isEmpty && !draft.isEmpty ? 28 : previous.map { gapAbove(item, previous: $0) } ?? 0
             if case .trigger(let id, let trigger) = item {
                 rows.append(ChatRow(id: id, kind: .trigger(trigger), gapAbove: gap))
-            } else {
-                rows += userRows(item, gapAbove: gap)
+            } else if let row = userRow(item, gapAbove: gap) {
+                rows.append(row)
             }
             previous = item
         }

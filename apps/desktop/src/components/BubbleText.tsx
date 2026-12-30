@@ -47,7 +47,10 @@ const styles = stylex.create({
     paddingBlock: 2,
     paddingInline: 4,
     borderRadius: 5,
-    backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)",
+    backgroundColor: "var(--gooko-typed-code)",
+    // Broken over two lines, each piece has its own rounded ends.
+    boxDecorationBreak: "clone",
+    WebkitBoxDecorationBreak: "clone",
     fontFamily: typography.mono,
     fontSize: "0.87em",
     // It adds no height to its line.

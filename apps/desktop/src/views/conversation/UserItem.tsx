@@ -1,27 +1,29 @@
 // User-side message row (person's own message, structured decision answers, or delegated prompt from another assistant,
-// with the person's words that led to it as messages of theirs above it) plus the shared message timestamp tooltip.
+// with the person's words that led to it folded into the line above it) plus the shared message timestamp tooltip.
 // System wake-ups never use this component.
 
 import * as stylex from "@stylexjs/stylex";
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
+import { Fold } from "@/components/ui/Fold";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { IconButton } from "@/components/ui/IconButton";
+import { TextButton } from "@/components/ui/TextButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconPencil, IconTrashCan } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import type { ProjectedEntry, QueuedSender } from "../../../../../src/protocol.ts";
 import type { GookoClient, QueuedMessage } from "../../client.ts";
 import { useClock } from "../../clock.ts";
+import { BubbleText } from "../../components/BubbleText.tsx";
 import { type AskQuestion, isSkippedAnswer } from "../../decisions.ts";
 import { useRegionLocale, useT } from "../../i18n.ts";
 import { formatMessageTime, formatMessageTimeFull } from "../../time.ts";
 import { CollapsibleUserBubble } from "./CollapsibleUserBubble.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
-import { Gap } from "./EntryBoundary.tsx";
+import { usePersistedOpen } from "./expandState.tsx";
 import { MessageCopy } from "./MessageCopy.tsx";
 import { AskPreviewContent } from "./PreviewCards.tsx";
 import { QuotedPassage } from "./QuotedPassage.tsx";
-import { gapAbove } from "./rhythm.ts";
 import { isOwnWords } from "./sendingEcho.ts";
 import { UserAttachments } from "./UserAttachments.tsx";
 import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
@@ -63,44 +65,6 @@ interface UserItemProps {
   onSelectConversation?: (id: string) => void;
 }
 
-export const UserItem = memo(function UserItem(props: UserItemProps) {
-  const { entry, itemId, highlighted } = props;
-  if (!entry.said) return <UserMessage {...props} />;
-  return (
-    <div
-      {...stylex.props(styles.msgUserWrap, styles.msgHanded, highlighted && styles.msgJumpHighlight, highlighted && styles.msgJumpHighlightBubble)}
-      data-item-id={itemId}
-    >
-      <PersonWords {...props} said={entry.said} />
-      <Gap px={gapAbove("user", "user")} />
-      <UserMessage {...props} handed />
-    </div>
-  );
-});
-
-/** What the person wrote to an assistant that then handed work out: as they sent it, with where it comes from above it. */
-function PersonWords({ entry, said, client, itemId, highlighted, pendingNote, queued, onSelectConversation }: UserItemProps & { said: readonly string[] }) {
-  const t = useT();
-  const { peer, files } = entry;
-  const text = said.join("\n\n");
-  return (
-    <article
-      aria-label={t("search.roleUser")}
-      {...stylex.props(styles.msgUserWrap, styles.msgInHanded, pendingNote !== undefined && styles.msgPending, queued && styles.msgUnread, messageHoverMarker)}
-      data-ui-message=""
-    >
-      {peer && <UserSenderEyebrow sender={{ kind: "assistant", ...peer }} forwarded onSelectConversation={onSelectConversation} />}
-      {files && files.length > 0 && <UserAttachments client={client} files={files} />}
-      {said.map((words, index) => (
-        <div key={index} {...stylex.props(styles.msgUserRow)}>
-          <CollapsibleUserBubble text={words} highlighted={highlighted} stateKey={itemId ? `user:${itemId}:said:${index}` : undefined} />
-        </div>
-      ))}
-      {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={text} />}
-    </article>
-  );
-}
-
 function UserFooter({ at, text }: { at: number | undefined; text: string }) {
   const canCopy = Boolean(text.trim());
   if (at === undefined && !canCopy) return null;
@@ -127,7 +91,53 @@ function QueuedFooter({ item, actions }: { item: QueuedMessage; actions: QueuedA
   );
 }
 
-function UserMessage({
+/**
+ * Who wrote the message to this agent, and folded beside the name what its person said that led to it. The brief is what
+ * the agent works from, so it is the one that shows; the words are there to check it against.
+ */
+function SenderLine({
+  sender,
+  said = [],
+  itemId,
+  highlighted,
+  onSelectConversation,
+}: Pick<UserItemProps, "itemId" | "highlighted" | "onSelectConversation"> & { sender: QueuedSender; said?: readonly string[] }) {
+  const t = useT();
+  const [open, setOpen] = usePersistedOpen(itemId ? `user:${itemId}:said` : undefined);
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
+  const folds = said.length > 0;
+  // A search finds these words too.
+  useEffect(() => {
+    if (highlighted && folds) setOpen(true);
+  }, [highlighted, folds, setOpen]);
+  const eyebrow = <UserSenderEyebrow sender={sender} onSelectConversation={onSelectConversation} />;
+  if (!folds) return eyebrow;
+  return (
+    <div {...stylex.props(styles.msgSender)}>
+      <div {...stylex.props(styles.msgSenderLine)}>
+        {eyebrow}
+        <span aria-hidden="true">·</span>
+        <TextButton open={open} onClick={() => setOpen((v) => !v)} xstyle={styles.msgSaidToggle}>
+          {t("chat.ownWords")}
+        </TextButton>
+      </div>
+      <Fold open={open}>
+        {everOpened && (
+          <div {...stylex.props(styles.msgSaid)}>
+            {said.map((words, index) => (
+              <div key={index} {...stylex.props(styles.msgUser, styles.msgUserText)}>
+                <BubbleText text={words} />
+              </div>
+            ))}
+          </div>
+        )}
+      </Fold>
+    </div>
+  );
+}
+
+export const UserItem = memo(function UserItem({
   entry,
   client,
   askedQuestions,
@@ -136,18 +146,14 @@ function UserMessage({
   pendingNote,
   queued,
   queuedActions,
-  handed,
   onSelectConversation,
-}: UserItemProps & {
-  /** Drawn under the person's words it goes with, which have the files; the two are one item. */
-  handed?: boolean;
-}) {
+}: UserItemProps) {
   const t = useT();
   const sender: QueuedSender | undefined = entry.peer
     ? { kind: "assistant", id: entry.peer.id, conversationId: entry.peer.conversationId, name: entry.peer.name }
     : undefined;
   const userText = entry.text;
-  const files = handed ? [] : (entry.files ?? []);
+  const files = entry.files ?? [];
   const answers = entry.answers ?? [];
   const canCopy = Boolean(userText.trim());
   const showAttachments = files.length > 0;
@@ -170,18 +176,17 @@ function UserMessage({
       aria-label={sender?.name ?? t("search.roleUser")}
       {...stylex.props(
         styles.msgUserWrap,
-        handed && styles.msgInHanded,
-        highlighted && !handed && styles.msgJumpHighlight,
-        highlighted && !handed && styles.msgJumpHighlightBubble,
+        highlighted && styles.msgJumpHighlight,
+        highlighted && styles.msgJumpHighlightBubble,
         pendingNote !== undefined && styles.msgPending,
         queued && styles.msgUnread,
         messageHoverMarker,
       )}
       aria-description={queued && t("queue.steerPending")}
       data-ui-message=""
-      data-item-id={handed ? undefined : itemId}
+      data-item-id={itemId}
     >
-      {sender && <UserSenderEyebrow sender={sender} onSelectConversation={onSelectConversation} />}
+      {sender && <SenderLine sender={sender} said={entry.said} itemId={itemId} highlighted={highlighted} onSelectConversation={onSelectConversation} />}
       {entry.quote && <QuotedPassage quote={entry.quote} />}
       {showAttachments && <UserAttachments client={client} files={files} />}
       {answerBubble ? (
@@ -219,4 +224,4 @@ function UserMessage({
       {(pendingNote ?? queued) === undefined && <UserFooter at={entry.timestamp} text={userText} />}
     </article>
   );
-}
+});

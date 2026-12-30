@@ -143,7 +143,7 @@ enum MentionMatcher {
     }
 }
 
-/// The avatar drawn in front of a mentioned assistant's name: the picture the home list shows for it, or its initial.
+/// The avatar drawn in front of an assistant's name (a mention, the line over its message): the picture the home list shows for it, or its initial.
 final class ChatMentionAvatar: NSObject, @unchecked Sendable {
     let asset: String?
     let picture: UIImage?
@@ -168,6 +168,15 @@ final class ChatMentionAvatar: NSObject, @unchecked Sendable {
     static func rect(x: CGFloat, baseline: CGFloat, font: UIFont) -> CGRect {
         let side = side(for: font)
         return CGRect(x: x, y: baseline - font.capHeight / 2 - side / 2, width: side, height: side)
+    }
+
+    /// For a view of its own, where there is no text to draw it into.
+    @MainActor
+    func image(side: CGFloat, traits: UITraitCollection) -> UIImage {
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+        return UIGraphicsImageRenderer(bounds: rect, format: .init(for: traits)).image {
+            draw(in: $0.cgContext, rect: rect, isDark: traits.userInterfaceStyle == .dark)
+        }
     }
 
     func draw(in ctx: CGContext, rect: CGRect, isDark: Bool) {

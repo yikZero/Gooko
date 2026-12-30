@@ -150,13 +150,12 @@ export const conversationStyles = stylex.create({
     alignItems: "flex-end",
     gap: 6,
   },
-  // The person's words and the brief an assistant made of them: two messages in a row (rhythm.ts), in one item.
-  msgHanded: {
-    gap: 0,
-  },
-  msgInHanded: {
-    maxWidth: "100%",
-  },
+  // Who a message is from and the person's words that led to it, folded: what opens takes its own room with it.
+  msgSender: { display: "flex", flexDirection: "column", alignItems: "flex-end", maxWidth: "100%" },
+  msgSenderLine: { display: "flex", alignItems: "center", color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small },
+  // As much room and as tall as the name beside it.
+  msgSaidToggle: { paddingBlock: 2, paddingInline: 4 },
+  msgSaid: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, paddingBlockStart: 6 },
   msgPending: {
     opacity: 0.6,
   },
@@ -183,6 +182,7 @@ export const conversationStyles = stylex.create({
   msgUser: {
     // The focus ring of what stands on it, in its own ink: the page's is as dark as the bubble.
     "--gooko-focus": bubbleColors.muted,
+    "--gooko-typed-code": "color-mix(in srgb, currentColor 14%, transparent)",
     position: "relative",
     alignSelf: "auto",
     maxWidth: "100%",
@@ -202,6 +202,7 @@ export const conversationStyles = stylex.create({
   },
   msgUserFromAssistant: {
     "--gooko-focus": colors.muted,
+    "--gooko-typed-code": "var(--gooko-chip-hover)",
     backgroundColor: colors.tray,
     boxShadow: shadows.hairlineInset,
     color: colors.ink,

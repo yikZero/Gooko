@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Gooko
 
 @Suite("Queue and Structured Input")
@@ -229,32 +230,45 @@ struct QueueAndSenderTests {
         #expect(projectedAnswers[0].answer == "立即发布")
     }
 
-    @Test("The person's words an assistant handed on are messages of theirs above its brief, with their files")
+    @Test("The person's words an assistant handed on fold into the line over its brief, which has their files")
     @MainActor
-    func handedOnWordsAreThePersons() throws {
-        func rows(said: [String], files: [FileObject]) -> [ChatRow] {
+    func handedOnWordsFoldOverTheBrief() throws {
+        func row(said: [String]?, files: [FileObject] = []) throws -> ChatRow {
             let entry = ProjectedEntry.user(
                 ProjectedUserEntry(
                     seq: 4, id: "u-said", text: "Fix the save button", files: files,
                     peer: ProjectedPeer(id: "biscuit", conversationId: "assistant_biscuit", name: "饼干"), said: said))
-            return ChatRow.rows(
+            let rows = ChatRow.rows(
                 items: MessageParser.buildDisplayItems(from: [entry]), draft: [], isGenerating: false)
+            #expect(rows.count == 1)
+            return try #require(rows.first)
+        }
+        func layout(_ row: ChatRow, open: Bool) -> ChatRowLayout {
+            ChatRowLayoutEngine.layout(
+                row,
+                context: ChatLayoutContext(
+                    width: 393, palette: .resolve(.current), expanded: open ? [ChatRow.saidKey(row.id)] : []))
+        }
+        func bubbles(_ layout: ChatRowLayout) -> [String] {
+            layout.nodes.compactMap { node in
+                guard case .text(_, let text) = node, text.role != .label else { return nil }
+                return text.attributed.string
+            }
         }
         let shot = FileObject(id: "f1", name: "shot.png", mediaType: "image/png", size: 10)
-        let both = rows(said: ["It does nothing", "Leave the styles"], files: [shot])
-        let drawn = both.compactMap { row -> (String, Int, String?)? in
-            guard case .user(let text, let files, _, let sender, _) = row.kind else { return nil }
-            return (text, files.count, sender?.name)
-        }
-        #expect(drawn.map(\.0) == ["It does nothing", "Leave the styles", "Fix the save button"])
-        #expect(drawn.map(\.1) == [1, 0, 0])
-        #expect(drawn.map(\.2) == [nil, nil, "饼干"])
-        #expect(both.map { $0.handedOn?.first } == [true, false, nil])
-        #expect(Set(both.map(\.id)).count == 3)
-        #expect(both.map { ChatRow.entryId(ofRow: $0.id) } == ["u-said", "u-said", "u-said"])
+        let both = try row(said: ["It does nothing", "Leave the styles"], files: [shot])
+        #expect(both.expansionKeys.contains(ChatRow.saidKey(both.id)))
+        #expect(bubbles(layout(both, open: false)) == ["Fix the save button"])
+        let open = layout(both, open: true)
+        #expect(bubbles(open) == ["It does nothing", "Leave the styles", "Fix the save button"])
+        // Pressed, each is copied as the person's own, never as the brief.
+        #expect(open.regions.map(\.text) == ["It does nothing", "Leave the styles"])
 
-        // Files sent without a word still show as the person's.
-        #expect(rows(said: [], files: [shot]).count == 2)
+        // With files sent without a word, or nothing, there is nothing to open.
+        for said in [[], nil] as [[String]?] {
+            let row = try row(said: said, files: [shot])
+            #expect(!row.expansionKeys.contains(ChatRow.saidKey(row.id)))
+        }
     }
 
     @Test("A sender comes only from server peer field: a body prefix without peer stays plain owner text")

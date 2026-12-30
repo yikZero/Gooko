@@ -213,6 +213,10 @@ final class ChatRowView: UIView {
                 view.frame = frame
                 let image = ChatFileMarks.image(icon, side: frame.width, traits: traitCollection)
                 if view.image !== image { view.image = image }
+            case .avatar(let frame, let avatar):
+                let view = next(&symbols, 3) { Self.makeSymbolView() }
+                view.frame = frame
+                view.image = avatar.image(side: frame.width, traits: traitCollection)
             case .spinner(let frame):
                 let view = next(&spinners, 4) { ChatThinkingMarkView() }
                 view.frame = frame
@@ -405,6 +409,7 @@ final class ChatRowView: UIView {
         case .toggle(let key) where key.hasPrefix("proc:"): L10n.t("chat.a11y.toggleProcess")
         case .toggle(let key) where key.hasPrefix("tool:"): L10n.t("chat.a11y.toggleTool")
         case .toggle(let key) where key.hasPrefix("thought:"): L10n.t("process.thinkingTitle")
+        case .toggle(let key) where key.hasPrefix("said:"): L10n.t("chat.ownWords")
         case .toggle(let key) where key.hasPrefix("err:"): L10n.t("chat.row.errorDetail")
         case .toggle(let key) where key.hasPrefix("notice:"),
             .toggle(let key) where key.hasPrefix("card:"):
