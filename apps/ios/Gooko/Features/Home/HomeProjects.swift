@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A project as the tasks by project list it (the map): its open tasks in the server's order (`TaskMap`), those set aside
-/// apart. Every project, the most recently active first; empty ones after them by name; what is in none comes last, as
-/// "No project".
+/// apart. Every project, those with something that waits on the person first, then the most recently active, and empty ones
+/// by name. What is in none, "No project", comes last of those that wait or last of all.
 struct HomeProjectItem: Identifiable, Equatable {
     let id: String
     let title: String
@@ -15,6 +15,8 @@ struct HomeProjectItem: Identifiable, Equatable {
     /// Its tasks that have something unread.
     let unreadTaskIds: [String]
 
+    /// One of its tasks waits on the person.
+    var isWaiting: Bool { tasks.contains { TaskInbox.Zone($0) == .waiting } }
     var count: Int { tasks.count + parked.count }
     /// When any of its tasks last changed (ms); 0 without one. Those set aside do not count: they are out of the way.
     var updatedAt: Double { tasks.map(\.updatedAt).max() ?? 0 }
@@ -41,7 +43,8 @@ struct HomeProjectItem: Identifiable, Equatable {
                 return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
         let loose = item(id: TaskMap.noProjectId, title: noProjectTitle, isProject: false)
-        return items + (loose.count > 0 ? [loose] : [])
+        let all = items + (loose.count > 0 ? [loose] : [])
+        return all.filter(\.isWaiting) + all.filter { !$0.isWaiting }
     }
 
     /// The project's page a task is on, or "No project".
