@@ -2,6 +2,7 @@
 // message it is in is the small button the row shows under the pointer.
 import * as stylex from "@stylexjs/stylex";
 import { memo, useMemo, useState } from "react";
+import { FactPause } from "@/components/ui/Facts";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -100,9 +101,15 @@ function ItemLines({ title, detail, at }: { title: string; detail: string; at: n
         <span {...stylex.props(styles.name)} dir="auto">
           {title}
         </span>
-        <time {...stylex.props(styles.meta, styles.metaWhole)}>{formatMessageTime(at)}</time>
+        <time {...stylex.props(styles.meta, styles.metaWhole)}>
+          <FactPause />
+          {formatMessageTime(at)}
+        </time>
       </span>
-      <span {...stylex.props(styles.meta)}>{detail}</span>
+      <span {...stylex.props(styles.meta)} data-full-text={detail}>
+        <FactPause />
+        {detail}
+      </span>
     </span>
   );
 }

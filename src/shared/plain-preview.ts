@@ -8,27 +8,29 @@ import { cut, safeSlice } from "./message-format.ts";
 /** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
 const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/;
 
-/** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. */
-function withoutTables(text: string): string {
+/** A table's cells as they stand, for a text that is nothing else. */
+const withoutRules = (text: string): string =>
+  text
+    .replace(new RegExp(TABLE_RULE, "g"), "\n")
+    .replace(/^[ \t]*\||\|[ \t]*$/gm, "")
+    .replace(/\|[ \t]+\|/g, " ");
+
+/** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. Where the lines were joined nothing tells its rows from the words around them: those stay. */
+export function withoutTables(text: string): string {
   if (!TABLE_RULE.test(text)) return text;
   const kept: string[] = [];
   let inTable = false;
   for (const line of text.split("\n")) {
-    if (TABLE_RULE.test(line)) {
-      inTable = line.replace(TABLE_RULE, "").trim() === "";
-      // The lines were joined: the table is what lies between its first and its last `|`.
-      if (!inTable) kept.push(`${line.slice(0, line.indexOf("|"))} ${line.slice(line.lastIndexOf("|") + 1)}`);
-      else if (kept.at(-1)?.includes("|")) kept.pop();
+    if (line.includes("|") && line.replace(TABLE_RULE, "").trim() === "") {
+      if (!inTable && kept.at(-1)?.includes("|")) kept.pop();
+      inTable = true;
       continue;
     }
     inTable &&= line.includes("|");
-    if (!inTable) kept.push(line);
+    if (!inTable) kept.push(TABLE_RULE.test(line) ? withoutRules(line) : line);
   }
   return kept.join("\n");
 }
-
-/** A table's cells as they stand, for a text that is nothing else. */
-const withoutRules = (text: string): string => text.replace(new RegExp(TABLE_RULE, "g"), "\n").replace(/^[ \t]*\||\|[ \t]*$/gm, "");
 
 /** Where a link or picture goes: an address, or one in `<…>` for a path with spaces, and a title in quotes after it. */
 const TARGET = String.raw`(?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?`;
@@ -74,7 +76,8 @@ const strip = (text: string, tables = withoutTables): string =>
 export const plainPreview = (text: string): string => {
   // Bounded before the regex passes, so a pathological message never stalls a transaction.
   const start = humanizeGookoUris(withoutEmphasis(safeSlice(text, 0, 4096)));
-  return strip(start) || strip(start, withoutRules) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
+  const unfenced = start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, "");
+  return strip(start) || strip(start, withoutRules) || strip(unfenced) || strip(unfenced, withoutRules);
 };
 
 /** The first sentence of a text on one line, for the line the whole of it opens under. */

@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FactPause } from "@/components/ui/Facts";
 import { fieldStyles } from "@/components/ui/field.styles";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
@@ -206,9 +207,18 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     (live: ConversationInfo | undefined) => {
       const task = live && taskById.get(live.id);
       if (task && (waitsOnPerson(task) || task.mark === "new")) return t(`tasks.reason.${task.reason}`);
-      return task?.mark === "running" ? undefined : conversationState(live, stateLabels);
+      const state = conversationState(live, stateLabels);
+      return task?.mark === "running" && state === stateLabels.running ? undefined : state;
     },
     [stateLabels, taskById, t],
+  );
+  /** Its mark; one that spins says so to a screen reader. */
+  const glyphOf = useCallback(
+    (id: string) => {
+      const task = taskById.get(id);
+      return <SessionGlyph task={task} label={task?.mark === "running" ? stateLabels.running : undefined} />;
+    },
+    [stateLabels, taskById],
   );
   /** What it is filed under; its branch once a project is picked. */
   const whereItIs = useCallback((projectId?: string, branch?: string) => (project ? branch : projectTitle(projectId)) || undefined, [project, projectTitle]);
@@ -229,10 +239,10 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       note: whereItStands(s),
       meta: ago(s.updatedAt),
       badge: doneBadge(Boolean(s.doneAt)),
-      icon: <SessionGlyph task={taskById.get(s.id)} />,
+      icon: glyphOf(s.id),
       onSelect: () => jumpTo(s.id, s.title),
     }),
-    [jumpTo, whereItIs, whereItStands, doneBadge, taskById],
+    [jumpTo, whereItIs, whereItStands, doneBadge, glyphOf],
   );
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -257,7 +267,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         ) : specialist ? (
           <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} />
         ) : (
-          <SessionGlyph task={taskById.get(c.id)} />
+          glyphOf(c.id)
         );
       return {
         key: `conv:${c.id}`,
@@ -431,7 +441,6 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     assistants,
     projectTitle,
     whereItStands,
-    taskById,
     t,
     jumpTo,
     isOwner,
@@ -439,6 +448,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     onPage,
     onNewTask,
     whereItIs,
+    glyphOf,
   ]);
 
   const listboxId = useId();
@@ -755,7 +765,8 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
             </span>
           )}
           {row.subtitle && (
-            <span {...stylex.props(styles.rowSubtitle)} dir="auto">
+            <span {...stylex.props(styles.rowSubtitle)} dir="auto" data-full-text={row.subtitle}>
+              <FactPause />
               {row.subtitle}
             </span>
           )}
@@ -768,7 +779,8 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
       </div>
       <div {...stylex.props(styles.rowTrail)}>
         {row.note && (
-          <span {...stylex.props(styles.rowMeta, styles.rowNote)} dir="auto">
+          <span {...stylex.props(styles.rowMeta, styles.rowNote)} dir="auto" data-full-text={row.note}>
+            <FactPause />
             {row.note}
           </span>
         )}
@@ -805,7 +817,10 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
             )}
           </div>
         ) : row.meta ? (
-          <span {...stylex.props(styles.rowMeta, styles.rowTime)}>{row.meta}</span>
+          <span {...stylex.props(styles.rowMeta, styles.rowTime)}>
+            <FactPause />
+            {row.meta}
+          </span>
         ) : null}
       </div>
     </div>

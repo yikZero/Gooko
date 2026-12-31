@@ -71,6 +71,7 @@ struct ChatHistoryItemRow<Mark: View>: View {
                     }
                 }
                 Text(below)
+                    .lineLimit(isTimeBelow ? 2 : 1)
                     .accessibilityLabel(Facts.spoken(below))
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.muted)

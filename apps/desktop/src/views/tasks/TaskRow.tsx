@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
+import { FactPause } from "@/components/ui/Facts";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -86,7 +87,8 @@ export function TaskRow({
             {task.title}
           </span>
           {second && (
-            <span dir="auto" {...stylex.props(rowStyles.second)}>
+            <span dir="auto" {...stylex.props(rowStyles.second)} data-full-text={second}>
+              <FactPause />
               {second}
             </span>
           )}
@@ -95,16 +97,27 @@ export function TaskRow({
           {(who || moved) && (
             <span {...stylex.props(rowStyles.endLine)}>
               {who && (
-                <span dir="auto" {...stylex.props(rowStyles.meta)}>
+                <span dir="auto" {...stylex.props(rowStyles.meta)} data-full-text={who}>
+                  <FactPause />
                   {who}
                 </span>
               )}
-              {moved && <span {...stylex.props(rowStyles.meta, rowStyles.moved)}>{moved}</span>}
+              {moved && (
+                <span {...stylex.props(rowStyles.meta, rowStyles.moved)}>
+                  <FactPause />
+                  {moved}
+                </span>
+              )}
             </span>
           )}
           {(until || task.mark) && (
             <span {...stylex.props(rowStyles.endLine, rowStyles.endSecond)}>
-              {until && <span {...stylex.props(rowStyles.meta, rowStyles.until)}>{until}</span>}
+              {until && (
+                <span {...stylex.props(rowStyles.meta, rowStyles.until)} data-full-text={until}>
+                  <FactPause />
+                  {until}
+                </span>
+              )}
               {task.mark && <RowMarkSlot mark={task.mark} flush />}
             </span>
           )}

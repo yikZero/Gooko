@@ -34,8 +34,10 @@ test("plainPreview leaves a table out, unless there is nothing else", () => {
   assert.equal(plainPreview(table), "按人数算。");
   assert.equal(plainPreview(`${table}\n\n推荐自己托管。`), "按人数算。 推荐自己托管。");
   assert.equal(plainPreview(`${table}\n推荐自己托管。\n\na | b 是或`), "按人数算。 推荐自己托管。 a | b 是或");
-  // Stored on one line.
-  assert.equal(plainPreview(`${table}\n\n推荐自己托管。`.replace(/\s+/g, " ")), "按人数算。 推荐自己托管。");
+  assert.equal(plainPreview(`先看 a | b。\n${table.slice(table.indexOf("|"))}\n${table.slice(table.indexOf("|"))}\n\n好了。`), "先看 a | b。 好了。");
+  assert.equal(plainPreview(`\`\`\`md\n${table.slice(table.indexOf("|"))}\n\`\`\``), "方案 | 离线 自己托管 | 支持");
+  // Stored on one line: no word around the table is lost with it.
+  assert.equal(plainPreview(`${table} 推荐自己托管。`.replace(/\s+/g, " ")), "按人数算。 | 方案 | 离线 自己托管 | 支持 | 推荐自己托管。");
   assert.equal(plainPreview(table.slice(table.indexOf("|"))), "方案 | 离线 自己托管 | 支持");
   assert.equal(plainPreview("用 `ls | wc -l` 数一下"), "用 ls | wc -l 数一下");
 });
