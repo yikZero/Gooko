@@ -40,11 +40,17 @@ public enum ProcessStep: Sendable, Equatable, Identifiable {
     case tool(
         id: String, name: String, summary: String, isError: Bool, output: String?, isRunning: Bool,
         detail: ToolStepDetail? = nil)
+    /// The conversation was organized into memory by itself while the turn went on; `summary`: what was carried forward.
+    case organized(id: String, summary: String)
+    /// What the turn at work is on in place of a step: its memory is being organized, or it tries again.
+    case doing(words: String)
 
     public var id: String {
         switch self {
         case .thinking(let id, _): id
         case .narration(let id, _): id
+        case .organized(let id, _): id
+        case .doing: "doing"
         case .tool(let id, _, _, _, _, _, _): id
         }
     }
@@ -218,59 +224,118 @@ public enum MessageParser {
         return seconds > 0 ? L10n.t("duration.minutesSeconds", minutes, seconds) : L10n.t("duration.minutes", minutes)
     }
 
+    /// A block of steps none of which is work of the turn's: only that its memory was organized.
+    private static func isAside(_ segment: TurnSegment) -> Bool {
+        guard case .process(_, let steps) = segment else { return false }
+        return steps.allSatisfy { if case .organized = $0 { true } else { false } }
+    }
+
     /// Folds finished multi-round assistant turns (interleaved narration & multiple tool bursts) into one leading process disclosure.
     /// A turn can be over without an answer: it gave way to its person's next message, or ended on a card for them. The
     /// last thing it said then stays out, as nothing else tells what it was doing (`endsInSteps`). Not one that was
-    /// `stopped`: that is said on the bar. Desktop: `foldTurnSegments`.
+    /// `stopped`: that is said on the bar. That its memory was organized does not make the answer before it one of the
+    /// things said on the way, and alone it is nothing to head. Desktop: `foldTurnSegments`.
     public static func foldFinishedSegments(
         _ segments: [TurnSegment], stopped: Bool = false
     ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
-        let processIndices = segments.indices.filter {
-            if case .process = segments[$0] { return true }
-            return false
+        let blocks = segments.filter { if case .process = $0 { true } else { false } }
+        guard let lastWork = segments.lastIndex(where: { if case .process = $0 { !isAside($0) } else { false } }),
+            case .process(let headId, _) = blocks.first
+        else {
+            return (segments.filter { if case .process = $0 { false } else { true } }, false, false)
         }
-        guard let firstProcIdx = processIndices.first, let lastProcIdx = processIndices.last else {
-            return (segments, false, false)
+        // One block of steps and the answer to it: they stand as they are.
+        if blocks.count == 1, lastWork == 0 { return (segments, false, false) }
+
+        let lastText = segments.lastIndex {
+            if case .text(_, let markdown) = $0 { !markdown.allSatisfy(\.isWhitespace) } else { false }
         }
-        let hasPrecedingText = segments[..<lastProcIdx].contains {
-            if case .text = $0 { return true }
-            return false
+        let answered = lastText.map { $0 > lastWork } ?? false
+        let words = answered || !stopped ? lastText : nil
+        let timeline = segments.indices.filter { $0 != words }.flatMap { steps(of: segments[$0]) }
+        guard !timeline.isEmpty else { return (segments, false, false) }
+        return (
+            [.process(id: headId, steps: timeline)] + (words.map { [segments[$0]] } ?? []), true,
+            words != nil && !answered
+        )
+    }
+
+    /// A segment as steps under a head: what was said is one of them.
+    private static func steps(of segment: TurnSegment) -> [ProcessStep] {
+        switch segment {
+        case .process(_, let steps): return steps
+        case .text(let id, let markdown):
+            let trimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? [] : [.narration(id: id, text: trimmed)]
         }
-        guard processIndices.count > 1 || hasPrecedingText else {
-            return (segments, false, false)
+    }
+
+    /// Up to where a turn at work has folded into its head: all but the latest thing said and the steps since. By place
+    /// among the turn's segments, which the stored message keeps from the draft it was.
+    public struct LiveFold: Sendable, Equatable {
+        /// The thing said that stands under the head.
+        let shown: Int
+        /// The steps up to here are under the head, also those that came after `shown`.
+        let stepsUpTo: Int
+
+        /// A new thing said takes the place of the one before it only once it is whole, which the step after it tells;
+        /// the steps between the two go as its first words come, in their room. Desktop: `foldedWhileLive`.
+        static func due(_ segments: [TurnSegment]) -> LiveFold? {
+            let said = segments.indices.filter { if case .text = segments[$0] { true } else { false } }
+            guard let last = said.last else { return nil }
+            let isWriting = last == segments.count - 1
+            return LiveFold(shown: isWriting ? said.dropLast().last ?? last : last, stepsUpTo: last)
         }
 
-        let foldEnd = lastProcIdx + 1
-        guard case .process(let firstProcId, _) = segments[firstProcIdx] else {
-            return (segments, false, false)
+        func folds(_ index: Int, _ segment: TurnSegment) -> Bool {
+            if case .process = segment { return index < stepsUpTo }
+            return index < shown
         }
-        let lastWords: TurnSegment? =
-            foldEnd < segments.count || stopped
-            ? nil
-            : segments.last {
-                if case .text(_, let markdown) = $0 { !markdown.allSatisfy(\.isWhitespace) } else { false }
+    }
+
+    /// A turn at work: its head first, holding what `fold` says, then the rest where it came. `stored` and `draft` are
+    /// two rows; the head is in the first there is (`inDraft`). None for words alone, which show by themselves that it
+    /// works, but for one that `needsHead`. The steps before anything was said are the head's own.
+    /// `doing`: what it is on in place of a step. Desktop: `AssistantTurnItem`.
+    public static func liveView(
+        stored: [TurnSegment], draft: [TurnSegment], fold: LiveFold?, inDraft: Bool = false, needsHead: Bool = false,
+        doing: String? = nil
+    ) -> (stored: [TurnSegment], draft: [TurnSegment], hasHead: Bool) {
+        let all = stored + draft
+        var under: [ProcessStep] = []
+        var rest: (stored: [TurnSegment], draft: [TurnSegment]) = ([], [])
+        var headId: String?
+        for (index, segment) in all.enumerated() {
+            if headId == nil, case .process(let id, _) = segment { headId = id }
+            let isFolded = fold?.folds(index, segment) == true
+            if isFolded || (index == 0 && headId != nil) {
+                under += steps(of: segment)
+            } else if index < stored.count {
+                rest.stored.append(segment)
+            } else {
+                rest.draft.append(segment)
             }
-
-        var timeline: [ProcessStep] = []
-        for seg in segments[..<foldEnd] where seg != lastWords {
-            switch seg {
-            case .process(_, let steps):
-                timeline.append(contentsOf: steps)
-            case .text(let id, let markdown):
-                let trimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    timeline.append(.narration(id: id, text: trimmed))
+        }
+        if let doing {
+            let step = ProcessStep.doing(words: doing)
+            func add(to part: inout [TurnSegment]) {
+                if case .process(let id, let steps) = part.last {
+                    part[part.count - 1] = .process(id: id, steps: steps + [step])
+                } else {
+                    part.append(.process(id: "doing", steps: [step]))
                 }
             }
+            if rest.stored.isEmpty, rest.draft.isEmpty {
+                under.append(step)
+            } else if rest.draft.isEmpty, !inDraft {
+                add(to: &rest.stored)
+            } else {
+                add(to: &rest.draft)
+            }
         }
-        guard !timeline.isEmpty else { return (segments, false, false) }
-
-        var out: [TurnSegment] = [.process(id: firstProcId, steps: timeline)]
-        if foldEnd < segments.count {
-            out.append(contentsOf: segments[foldEnd...])
-        }
-        if let lastWords { out.append(lastWords) }
-        return (out, true, lastWords != nil)
+        guard headId != nil || needsHead || doing != nil else { return (stored, draft, false) }
+        let head = TurnSegment.process(id: headId ?? "head", steps: under)
+        return inDraft ? ([], [head] + rest.draft, true) : ([head] + rest.stored, rest.draft, true)
     }
 
     public static func extractToolResult(from projected: ProjectedEntry) -> (
@@ -418,11 +483,19 @@ public enum MessageParser {
 
         var items: [DisplayItem] = []
         var pendingAssistantGroup: [ProjectedAssistantEntry] = []
+        // Those that came by themselves are steps of the turn they came in: the one before them, or before its first
+        // reply the next.
+        var compactions: [ProjectedCompactionEntry] = []
 
         func flushAssistantGroup() {
             guard !pendingAssistantGroup.isEmpty else { return }
-            defer { pendingAssistantGroup.removeAll(keepingCapacity: true) }
-            if let item = buildAssistantTurn(from: pendingAssistantGroup, toolResults: toolResults) {
+            defer {
+                pendingAssistantGroup.removeAll(keepingCapacity: true)
+                compactions.removeAll()
+            }
+            if let item = buildAssistantTurn(
+                from: pendingAssistantGroup, toolResults: toolResults, compactions: compactions)
+            {
                 items.append(item)
             }
         }
@@ -433,8 +506,11 @@ public enum MessageParser {
                 continue
             case .assistant(let a):
                 pendingAssistantGroup.append(a)
+            case .compaction(let compaction) where !compaction.asked:
+                compactions.append(compaction)
             case .compaction, .notice, .trigger, .user:
                 flushAssistantGroup()
+                if case .user = projected { compactions.removeAll() }
                 if let item = buildSingleNonAssistantItem(from: projected) {
                     items.append(item)
                 }
@@ -508,7 +584,8 @@ public enum MessageParser {
 
     public static func buildAssistantTurn(
         from group: [ProjectedAssistantEntry],
-        toolResults: [String: ToolResultSummary]
+        toolResults: [String: ToolResultSummary],
+        compactions: [ProjectedCompactionEntry] = []
     ) -> DisplayItem? {
         guard let first = group.first else { return nil }
         let turnId = first.id.isEmpty ? "turn-\(first.seq)" : first.id
@@ -545,7 +622,19 @@ public enum MessageParser {
             processStartKey = nil
         }
 
+        var organized = compactions[...]
+        func organizedBefore(_ seq: Int) {
+            while let next = organized.first, next.seq < seq {
+                organized.removeFirst()
+                if pendingSteps.isEmpty { processStartKey = "\(next.seq)" }
+                trailingThoughtMs = nil
+                pendingSteps.append(
+                    .organized(id: next.id, summary: next.summary.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
+        }
+
         for entry in group {
+            organizedBefore(entry.seq)
             recordTimestamp(entry.timestamp)
             if entry.seq > last.seq { last = (entry.seq, entry.turnMs) }
             // The message's thinking time is its first thought's.
@@ -650,10 +739,11 @@ public enum MessageParser {
             }
         }
 
+        organizedBefore(.max)
         flushProcess()
         // One that the answer's Markdown embeds is in the answer.
         let toolImages = rawToolImages.filter { !$0.isShown(byFiles: embeddedFileIds, from: embeddedSourcePaths) }
-        guard !segments.isEmpty || !toolImages.isEmpty || stop != nil || todo != nil || asks.asked
+        guard !segments.allSatisfy(isAside) || !toolImages.isEmpty || stop != nil || todo != nil || asks.asked
         else { return nil }
         return .assistant(
             id: turnId,

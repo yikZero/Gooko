@@ -56,6 +56,7 @@ import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
 import { CompactionStatus, UnsentStatus } from "./conversation/ConversationStatuses.tsx";
 import { ChatScroll } from "./conversation/chatScroll.ts";
+import { compactingShows } from "./conversation/compactingShows.ts";
 import { conversationStyles as styles } from "./conversation/conversation.styles.ts";
 import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
@@ -829,10 +830,10 @@ export function Conversation({
     // Up to its last words: the thought before them stays.
     return madeWay ? parts.slice(0, parts.findLastIndex((part) => part.type === "text" && part.text.trim() !== "") + 1) : parts;
   }, [madeWay, view.draft]);
-  // Shown in a long-term conversation only while something waits on it: a running turn, or a message sent meanwhile.
+  // One that came by itself shows only while something waits on it: a running turn, or a message sent meanwhile.
   const waiting = turnGoing || Boolean(view.draft.dock?.queue.length || view.draft.dock?.handoff.length || sending?.length || pendingSteers?.length);
   // In a turn that goes on it is a step of that.
-  const showCompacting = isCompacting && !hasLiveDraft && (!longTerm || waiting);
+  const showCompacting = isCompacting && !hasLiveDraft && compactingShows(view.state, longTerm, waiting);
   const overflow = view.state.compactionReason === "overflow";
   const organizing = useMemo(() => (isCompacting && hasLiveDraft ? { overflow } : undefined), [isCompacting, hasLiveDraft, overflow]);
   const showStandaloneLiveTurn = ((hasLiveDraft && !attachLiveToLastTurn) || startsTurn) && !(madeWay && liveParts.length === 0);

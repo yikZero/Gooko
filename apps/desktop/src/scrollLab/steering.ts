@@ -37,15 +37,16 @@ interface Lab {
 
 /**
  * The memory is organized in the middle of a turn, a message waiting below: one thing goes on, so one working mark, and
- * the line saying so becomes the line of what was done without moving, nor the message under it.
+ * the line saying so becomes the line of what was done without moving, nor the message under it. A turn that has done
+ * nothing yet leaves no line above a message that `waits`: that case goes without one.
  */
-async function organizing(lab: Lab, stored: readonly ProjectedEntry[]): Promise<void> {
+async function organizing(lab: Lab, stored: readonly ProjectedEntry[], waits = true): Promise<void> {
   const text = "Also check the settings page.";
   const leaf = (is: (words: string) => boolean) => [...lab.box().querySelectorAll("*")].findLast((el) => el.children.length === 0 && is(el.textContent))!;
   const marks = () => [...lab.box().querySelectorAll('[aria-hidden="true"]')].filter((el) => el.querySelectorAll(":scope > i").length === 9).length;
   await lab.mount(lab.history);
   await lab.apply((v) => ({ ...v, entries: [...v.entries, ...stored], total: v.total + stored.length, state: { ...lab.working, compacting: true } }));
-  flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
+  if (waits) flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
   lab.scrollToBottom();
   await lab.sleep(1000);
   await lab.snap("organizing");
@@ -53,7 +54,7 @@ async function organizing(lab: Lab, stored: readonly ProjectedEntry[]): Promise<
   const above = lab.row(stored.find((e) => e.kind === "assistant")?.id ?? stored[0]!.id)!;
   const line = () => leaf((words) => SAYS_ORGANIZING.test(words)).getBoundingClientRect().top;
   const message = () => leaf((words) => words === text).getBoundingClientRect().top;
-  const room = () => [line() - above.getBoundingClientRect().bottom, message() - line()];
+  const room = () => [line() - above.getBoundingClientRect().bottom, waits ? message() - line() : 0];
   const was = room();
   const moved = () => Math.max(...room().map((px, i) => Math.abs(px - was[i]!)));
   // Stored first, over a moment later.
@@ -122,7 +123,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
   /** The memory is organized mid-turn: after its steps, after words (such a turn shows no mark), and before it stored anything. */
   memoryOrganizedAfterSteps: () => organizing(lab, lab.turn.slice(0, -1)),
   memoryOrganizedAfterWords: () => organizing(lab, lab.turn),
-  memoryOrganizedAtOnce: () => organizing(lab, lab.turn.slice(0, 1)),
+  memoryOrganizedAtOnce: () => organizing(lab, lab.turn.slice(0, 1), false),
   /** Words, then a question the turn goes on without: a card, which shows no mark either. */
   memoryOrganizedAfterAsking() {
     const seq = lab.turn[0]!.seq;

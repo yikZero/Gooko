@@ -44,6 +44,7 @@ import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
 import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
+import { compactingShows } from "./compactingShows.ts";
 import { conversationStyles } from "./conversation.styles.ts";
 import { DockedCard } from "./DockedCard.tsx";
 import { QueueDock } from "./QueueDock.tsx";
@@ -154,10 +155,10 @@ export function ConversationChatColumn({
   const pendingSecretRequest = useMemo(() => dockSecretOf(dock), [dock]);
   const routineSecretNotices = useMemo(() => dockRoutineSecretsOf(dock), [dock]);
   const mcpSignIns = useMemo(() => dockMcpSignInsOf(dock), [dock]);
-  // Stop also ends a compaction and drops what waits on the way. A long-term conversation's compaction (after its run)
-  // shows only while something waits on it, and so does Stop.
+  // Stop also ends a compaction and drops what waits on the way. A compaction that came by itself after a turn shows only
+  // while something waits on it, and so does Stop.
   const longTerm = info?.kind ? info.kind === "main" || info.kind === "assistant" : isLongTermId(id);
-  const stoppable = !readOnly && (handoff.length > 0 || (Boolean(view.state.compacting) && !longTerm));
+  const stoppable = !readOnly && (handoff.length > 0 || compactingShows(view.state, longTerm, false));
   // Sent from here or held by the host, and not in the agent's queue yet: each shows where it will be, as on its way.
   const queueing = useMemo(() => queueingMessages(sendingAll, handoff, id, view.entries, queuedItems), [sendingAll, handoff, id, view.entries, queuedItems]);
   const queueingFollowUps = useMemo(() => queueing.filter((item) => item.mode === "follow_up"), [queueing]);

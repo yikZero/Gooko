@@ -635,7 +635,7 @@ struct MessageParserTests {
                 seq: 2,
                 id: "cmp-1",
                 timestamp: 1_795_839_000_000,
-                summary: "保留了核心决策与后续计划。"
+                summary: "保留了核心决策与后续计划。", asked: true
             ))
         let items = MessageParser.buildDisplayItems(from: [compaction])
         guard case .compaction(let id, let summary, let time) = items.first else {

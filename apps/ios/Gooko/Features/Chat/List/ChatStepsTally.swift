@@ -2,7 +2,7 @@ import UIKit
 
 /// What stands after the words of a line of steps and is never cut, each apart from the one before it.
 struct ChatStepRest: Equatable {
-    /// How many steps the words stand for, or which of them they are.
+    /// How many steps the words stand for.
     var count = ""
     /// What they delete, push or publish: as dark as text, the words before it are not.
     var risks = ""

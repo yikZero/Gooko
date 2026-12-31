@@ -21,7 +21,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let endsInSteps: Bool
     let pendingNote: String?
     let said: [String]
-    let indicatorBelow: Bool
+    let livePart: ChatRow.LivePart?
     let staysOpen: Bool
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.
     let names: [String]
@@ -68,13 +68,12 @@ extension ChatRow {
         }
     }
 
-    /// True when this row is actively showing a live elapsed timer (a live thinking placeholder or a streaming turn
-    /// whose trailing segment is a `.process` block).
+    /// Whether this row's head counts how long the turn has been at work.
     var isLiveWorking: Bool {
         switch kind {
-        case .assistant(let segments, _, _, _, true, _, _, let triggers):
-            if case .process = segments.last { return true }
-            return segments.isEmpty && !triggers.isEmpty
+        case .assistant(let segments, _, _, _, let streaming, _, _, let triggers):
+            guard livePart.map({ $0 == .goesOnBelow }) ?? streaming else { return false }
+            return !triggers.isEmpty || segments.contains { if case .process = $0 { true } else { false } }
         case .thinking:
             return id == "live-thinking"
         default:

@@ -373,12 +373,15 @@ public struct ProjectedCompactionEntry: Sendable, Equatable {
     public let id: String
     public let timestamp: Double?
     public let summary: String
+    /// Its person asked for it (`/compact`). One without this came by itself, and is a step of the turn it came in.
+    public let asked: Bool
 
-    public init(seq: Int, id: String, timestamp: Double? = nil, summary: String) {
+    public init(seq: Int, id: String, timestamp: Double? = nil, summary: String, asked: Bool = false) {
         self.seq = seq
         self.id = id
         self.timestamp = timestamp
         self.summary = summary
+        self.asked = asked
     }
 }
 
@@ -434,13 +437,15 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
         return false
     }
 
+    public var isUser: Bool { if case .user = self { true } else { false } }
+
     private enum CodingKeys: String, CodingKey {
         case seq, id, key, timestamp, kind
         case text, files, peer, said, answers, quote
         case parts, embeddedFileIds, todo, thinkingMs, turnMs, stop, expectingTools, tooLarge
         case callId, toolName, isError, aborted, durationMs, receipt, output, nestedCalls
         case intent, name, absorb, line, lines, details, body
-        case notice, summary
+        case notice, summary, asked
     }
 
     public init(from decoder: Decoder) throws {
@@ -529,7 +534,8 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                     seq: seq,
                     id: id,
                     timestamp: timestamp,
-                    summary: try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+                    summary: try c.decodeIfPresent(String.self, forKey: .summary) ?? "",
+                    asked: try c.decodeIfPresent(Bool.self, forKey: .asked) ?? false
                 ))
         default:
             self = .hidden(seq: seq, id: id, timestamp: timestamp)
@@ -594,6 +600,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
         case .compaction(let e):
             try c.encode("compaction", forKey: .kind)
             try c.encode(e.summary, forKey: .summary)
+            if e.asked { try c.encode(true, forKey: .asked) }
         }
     }
 }

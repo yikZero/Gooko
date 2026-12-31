@@ -171,6 +171,8 @@ public struct ChatView: View {
     }
 
     private var composerPlaceholder: String {
+        // A task's title is long and stands in the bar already; an assistant's name says whom one writes to.
+        if conversationInfo?.kind == "session" { return L10n.t("chat.replyPlaceholder") }
         if let title = conversationInfo?.title, !title.isEmpty {
             return L10n.t("chat.askPlaceholder", title)
         }
@@ -398,7 +400,8 @@ public struct ChatView: View {
                 VStack(spacing: 6) {
                     ChatJobsPill(
                         appState: appState, conversationId: conversationId,
-                        running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
+                        running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0,
+                        name: conversationInfo?.runningJob, isTyping: isInputFocused)
                     if !viewModel.unsent.isEmpty {
                         ChatUnsentBanner(
                             messages: viewModel.unsent, onRestore: isReadOnly ? nil : { takeBack(viewModel.unsent) }

@@ -388,6 +388,24 @@ test("of two compactions asked for at once the later one is done, and a Stop rea
   assert.ok(!lab.session.isCompacting);
 });
 
+test("only the compaction its person asked for is stored as asked: any other is a step of the turn it came in", async () => {
+  const replies = [
+    { text: "one ".repeat(300) },
+    { text: "two ".repeat(300) },
+    { text: "by hand" },
+    { text: "three ".repeat(300) },
+    { text: "by an extension" },
+  ];
+  const lab = await agentLab({ settings: COMPACTS, replies: [...replies, { text: "of a cut turn" }, { text: "spare" }] });
+  await lab.send("first ".repeat(100)).over;
+  await lab.send("second ".repeat(100)).over;
+  await lab.send("/compact").over;
+  await lab.send("third ".repeat(100)).over;
+  await lab.session.compact();
+  const asked = lab.session.transcript.getEntries().flatMap((entry) => (entry.type === "compaction" ? [(entry as { asked?: true }).asked] : []));
+  assert.deepEqual(asked, [true, undefined]);
+});
+
 test("a run that is due a compaction waits for the one its person asked for, and makes no second one", async () => {
   let api: ExtensionAPI | undefined;
   const written = Promise.withResolvers<{ text: string }>();

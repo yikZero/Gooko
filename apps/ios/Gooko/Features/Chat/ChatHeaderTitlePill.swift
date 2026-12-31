@@ -64,8 +64,8 @@ struct ChatAssistantTitle: View {
     }
 }
 
-/// A task's chat in the bar: its title, and a single crisp subtitle (done, PR number, or branch). All of it opens the
-/// task's details, and nothing else in the bar does.
+/// A task's chat in the bar: its title, and under it that it is done or its PR. Without either the title has both lines.
+/// All of it opens the task's details, where its branch is, and nothing else in the bar does.
 struct ChatHeaderTitlePill: View {
     let info: ConversationInfo?
     /// What it is called until its own title is known.
@@ -76,17 +76,27 @@ struct ChatHeaderTitlePill: View {
     /// Over a second line, and smaller than any other name for it: the two leave air in the height of the bar's buttons.
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
+    /// Of a title that shares the bar's height with another line.
+    private var smallTitle: Font { .system(size: titleSize, weight: .semibold) }
+
     var body: some View {
-        let branch = info?.branch.flatMap { $0.isEmpty ? nil : $0 }
         let isDone = info?.doneAt != nil
         let pr = info?.pr
-        let hasSubtitle = isDone || pr != nil || branch != nil
+        let hasSubtitle = isDone || pr != nil
 
+        let name = Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
         let words = VStack(spacing: 0) {
-            Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
-                .font(hasSubtitle ? .system(size: titleSize, weight: .semibold) : GookoFont.bodySemibold)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+            Group {
+                if hasSubtitle {
+                    name.font(smallTitle).lineLimit(1)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        name.font(GookoFont.bodySemibold).lineLimit(1)
+                        name.font(smallTitle).lineLimit(2).multilineTextAlignment(.center)
+                    }
+                }
+            }
+            .foregroundStyle(.primary)
             if isDone {
                 Text(L10n.t("tasks.reason.done"))
                     .font(.caption.weight(.medium))
@@ -94,12 +104,6 @@ struct ChatHeaderTitlePill: View {
                     .lineLimit(1)
             } else if let pr {
                 PrNumberLabel(pr: pr, font: .caption.monospacedDigit().weight(.medium))
-            } else if let branch {
-                Text(branch)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
         }
         .padding(.horizontal, 20)

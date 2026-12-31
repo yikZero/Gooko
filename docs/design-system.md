@@ -415,9 +415,9 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 
 | Surface | Where it sits | What belongs here |
 |---|---|---|
-| `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, automatic compaction in long-lived assistants, and idle-only internal notes with no cards or routine findings |
+| `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, compaction in long-lived assistants, and notes that only the agent needs (its folder, a project note), in a task too |
 | `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests”   Worked for 9s ›`, a gap between the two: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline. Results of delegated work that came back are one of them: `2 tasks reported back   Worked for 1m 20s ›` counts them and names none, since the reply does; one that failed or was stopped is said there all the same. With no reply the line names the task (`Task “Fix login” reported back`). Both open on each report and the way to its task; closed, the pictures the reports show are one row of small ones under the line |
-| `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
+| `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, a compaction the person asked for in a session (one that came by itself is a step of its turn), routine findings or wake notes without cards |
 | `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), a delegation result that waits on a decision (`RunResultCards`: it stands open, and no turn takes it in) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
 
@@ -430,6 +430,15 @@ dark bubble, whole. Their files stand over the brief, open or not.
 **Each thing once.** The reply says which task it is about and what to make of it, the report’s pictures show the
 outcome. What began the turn and how the work went (`Task reported back   Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
+
+**One head for a turn.** Over everything the agent wrote since the person's message stands one line: how long it has been
+at work, then how long it took, or that it waits for an answer. It stays while the answer is written. At work, under it
+stand the latest thing the agent said and the steps since (on the iPhone the one it is on); what it said and did before is
+in the head, a tap away. A new thing said takes the place of the one before once it is whole and a step follows, and only
+for who follows the latest: nothing folds under a reader who scrolled up. Words without a step have no head. That its
+memory is being organized, or which retry this is, is what the turn is on: it stands in the place of the step. What
+went wrong is said once it gave up. The person writing into the turn ends that part of it: the part above keeps what it
+showed, and one more head begins below their message.
 
 **What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with
 its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the command

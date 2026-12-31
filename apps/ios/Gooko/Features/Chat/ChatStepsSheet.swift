@@ -93,6 +93,8 @@ private struct ChatStepDetail: View {
                 switch step {
                 case .thought(_, let text):
                     ThoughtText(text: text).padding(.horizontal, PageMetrics.sheetMargin)
+                case .organized(_, let summary):
+                    ThoughtText(text: summary).padding(.horizontal, PageMetrics.sheetMargin)
                 case .tool(let tool): details(tool)
                 }
             }
@@ -106,7 +108,11 @@ private struct ChatStepDetail: View {
     }
 
     private var title: String {
-        if case .thought = step { L10n.t("process.thinkingTitle") } else { L10n.t("process.stepDetail") }
+        switch step {
+        case .thought: L10n.t("process.thinkingTitle")
+        case .organized: L10n.t("chat.row.compacted")
+        case .tool: L10n.t("process.stepDetail")
+        }
     }
 
     @ViewBuilder

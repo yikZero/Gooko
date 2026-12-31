@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import Gooko
 
@@ -82,16 +83,24 @@ struct InTurnAskTests {
                 id: "a1", segments: [.process(id: "p1", steps: [.thinking(id: "t1", text: "想一下")])], toolImages: [],
                 stop: nil, files: [:], asks: TurnAsks(asked: true))
             let waiting = ChatRow.rows(items: [asking], draft: [], isGenerating: true, waitingForAnswer: true)
-            #expect(waiting.last?.id == "live-thinking")
-            #expect(waiting.last?.kind == .thinking(label: "等你回答"))
-            guard case .assistant(_, _, _, _, let streaming, _, _, _) = waiting.first?.kind else {
-                Issue.record("no turn row")
-                return
+            // Its head says so, over the steps it had come to.
+            #expect(waiting.map(\.id) == ["a1"])
+            func said(_ row: ChatRow) -> [String] {
+                let context = ChatLayoutContext(
+                    width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: [],
+                    elapsedSec: row.isLiveWorking ? 5 : nil)
+                return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap {
+                    if case .text(_, let text) = $0 { text.attributed.string } else { nil }
+                }
             }
-            #expect(!streaming)
-
+            #expect(said(waiting[0]) == ["等你回答", "想一下"])
             let working = ChatRow.rows(items: [asking], draft: [], isGenerating: true)
-            #expect(working.last?.id != "live-thinking" || working.last?.kind != .thinking(label: "等你回答"))
+            #expect(working.count == 1 && said(working[0]).first == "处理中 5 秒")
+            // One that asked and did nothing else has no row: the line below says it.
+            let bare: DisplayItem = .assistant(
+                id: "a1", segments: [], toolImages: [], stop: nil, files: [:], asks: TurnAsks(asked: true))
+            let alone = ChatRow.rows(items: [bare], draft: [], isGenerating: true, waitingForAnswer: true)
+            #expect(alone.map(\.kind) == [.thinking(label: "等你回答")])
         }
     }
 }

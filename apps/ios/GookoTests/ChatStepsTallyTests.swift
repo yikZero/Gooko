@@ -324,8 +324,8 @@ struct ChatStepsTallyTests {
                 let working = drawn(before, size: size, streaming: true)
                 let between = drawn(after, size: size, streaming: true)
                 let done = drawn(after, size: size)
-                #expect(texts(working).dropFirst().map(\.text) == ["跑测试", "第 2 步"])
-                #expect(texts(between).dropFirst().map(\.text) == ["跑测试", "第 2 步"])
+                #expect(texts(working).dropFirst().map(\.text) == ["跑测试"])
+                #expect(texts(between).dropFirst().map(\.text) == ["跑测试"])
                 #expect(texts(done).dropFirst().map(\.text) == ["改了 1 个文件，运行 1 条命令"])
                 #expect(working.height == done.height && between.height == done.height)
                 // The words stand on one line, beside each other and from one state to the next.

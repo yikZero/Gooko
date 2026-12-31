@@ -9,7 +9,12 @@ extension ChatRow {
                 switch segment {
                 case .text(_, let markdown): [markdown]
                 case .process(_, let steps):
-                    steps.compactMap { if case .narration(_, let text) = $0 { text } else { nil } }
+                    steps.compactMap {
+                        switch $0 {
+                        case .narration(_, let text), .organized(_, let text): text
+                        default: nil
+                        }
+                    }
                 }
             } + triggers.flatMap { $0.cards.isEmpty ? [$0.body] : $0.cards.map(\.reply) }
         case .runResultCards(let cards, _, let rest, _): cards.map(\.reply) + (rest.map { [$0.body] } ?? [])

@@ -138,6 +138,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private typealias LayoutKey = ChatLayoutKey
     private var steered = SteeredTurns()
+    private var liveFold = LiveTurnFold()
     private var places: [String: String] = [:]
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
@@ -398,7 +399,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             ownerTodo: row.ownerTodo, quickReplies: row.quickReplies, decisionAnswers: row.decisionAnswers,
             isLatestTurn: row.isLatestTurn, settled: row.settled, endsInSteps: row.endsInSteps,
             pendingNote: row.pendingNote, said: row.said,
-            indicatorBelow: row.indicatorBelow, staysOpen: row.staysOpen,
+            livePart: row.livePart, staysOpen: row.staysOpen,
             names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
             mentions: mentionTargets, language: L10n.currentLanguage,
             elapsedSec: row.elapsedSeconds(nowMs: nowMs, startedAt: liveStartedAt)
@@ -406,8 +407,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     private func buildRows() -> [ChatRow] {
-        // Gooko and long-term assistants compact on their own (docs/memory.md): the summary is theirs, and the compacting
-        // shows only while something waits on it (a running turn, a message sent meanwhile).
+        // A compaction that came by itself shows only while something waits on it (a running turn, a message sent
+        // meanwhile). Of Gooko and long-term assistants the summary is theirs too (docs/memory.md).
         let longTerm = viewModel.isLongTerm
         let outgoing = viewModel.outgoing
         let waiting =
@@ -417,8 +418,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             ? viewModel.displayItems.filter { if case .compaction = $0 { false } else { true } }
             : viewModel.displayItems
         // Its line in the conversation is stored a moment before the state says that it is over: never both.
-        let isCompacting =
-            viewModel.state.isCompacting && { if case .compaction = items.last { false } else { true } }()
+        let isCompacting = viewModel.state.isCompacting && !viewModel.endsInCompaction
         let steers = viewModel.steers
         steered.follow(items, isGenerating: isGenerating, steers: steers)
         let info = appState.conversations.first { $0.id == viewModel.id } ?? viewModel.info
@@ -428,8 +428,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
             items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
-            isCompacting: isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
+            isCompacting: isCompacting && (viewModel.isCompactingByHand || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
+            fold: { segments in
+                let before = items.last { if case .assistant = $0 { false } else { true } }
+                return liveFold.next(segments, turn: before?.id, follows: reader.sticksToBottom)
+            },
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
@@ -828,6 +832,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         case .narration(_, let text): "n:" + text
         case .tool(let id, _, _, _, _, _, _):
             ChatStepsRef.key(callId: id)
+        case .organized(let id, _): "k:" + id
+        case .doing: "doing"
         }
     }
 

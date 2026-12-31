@@ -204,6 +204,8 @@ public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     /// Gooko's and an assistant's: where its person put it among them, the lowest first. Nil for all until one is moved.
     public var place: Double? = nil
     public var runningJobs: Int? = nil
+    /// What that command does: there while one alone runs.
+    public var runningJob: String? = nil
     public var pendingJobs: Int? = nil
     /// A session is a task: when it was finished (ms).
     public var doneAt: Double? = nil

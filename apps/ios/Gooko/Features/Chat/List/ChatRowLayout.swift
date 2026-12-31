@@ -87,8 +87,7 @@ struct ChatRow: Sendable, Equatable {
     var settled = true
     /// The words under its bar are the last it said, not an answer: steps came after them.
     var endsInSteps = false
-    /// A compaction label follows this live turn: nothing is said to be thought in its process block.
-    var indicatorBelow = false
+    var livePart: LivePart? = nil
     /// The person wrote into this turn while it ran, and it goes on below their message: its steps stay as they were shown.
     var staysOpen = false
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
@@ -121,6 +120,8 @@ struct ChatRow: Sendable, Equatable {
         isCompacting: Bool = false,
         compactionReason: String? = nil,
         retry: RetryStatus? = nil,
+        /// Up to where the turn at work has folded (`LiveTurnFold`).
+        fold: ([TurnSegment]) -> MessageParser.LiveFold? = MessageParser.LiveFold.due,
         atLatest: Bool = true,
         pendingNotes: [PendingNoteSummary] = [],
         assistantName: String? = "Gooko",
@@ -132,7 +133,7 @@ struct ChatRow: Sendable, Equatable {
         next: DockNext? = nil,
         /// A reply of `next` was tapped: its buttons go, and the to-do line does not come back in their place.
         replySent: Bool = false,
-        /// The running turn waits on its `ask_user` card: its steps rest, and the live line says it waits on the person.
+        /// The running turn waits on its `ask_user` card: its steps rest, and its head says it waits on the person.
         waitingForAnswer: Bool = false
     ) -> [ChatRow] {
         var rows: [ChatRow] = []
@@ -142,8 +143,8 @@ struct ChatRow: Sendable, Equatable {
                 || Self.hasInFlightDecisionAnswer(sending, atLatest: atLatest, isCompacting: isCompacting))
         let (items, joined) = joinWordlessTurns(
             includeSending ? items + sending.map(\.item) : items, places: places)
-        // The draft continues the turn the list ends on: its steps join that turn's timeline, which stays open while
-        // it runs (Desktop draws the stored turn and its draft as one). What follows those steps stays the draft's row.
+        // The draft continues the turn the list ends on: its steps join that turn's (Desktop draws the stored turn and
+        // its draft as one). What follows those steps stays the draft's row, under the head of the stored one.
         var liveStored: [TurnSegment]?
         var draft = draft
         let steers = atLatest ? steers : []
@@ -151,10 +152,41 @@ struct ChatRow: Sendable, Equatable {
             isGenerating && !isCompacting && retry == nil && !waitingForAnswer
             && Self.givesWay(draft: draft, to: steers)
         if givesWay { draft = Self.lastWords(of: draft) }
-        if isGenerating, sending.isEmpty, case .assistant(_, let segments, _, _, _, _, _, _, _) = items.last {
+        let linked = Self.linkDecisionAnswers(items)
+        if isGenerating, sending.isEmpty, let last = items.last,
+            case .assistant(_, let segments, _, _, _, _, _, _, _) = last,
+            !Self.isHiddenPendingAskTurn(
+                last, hasMergedAnswers: linked.answersByAssistantIndex[items.count - 1]?.isEmpty == false)
+        {
             let live = liveTurn(segments, draft: draft)
             liveStored = live.stored
             draft = live.draft
+        }
+        let retry = atLatest ? retry : nil
+        var hasHead = false
+        if isGenerating {
+            if isCompacting {
+                // A step like the one it becomes: what was said before it is whole.
+                let words = L10n.t(
+                    compactionReason == "overflow" ? "chat.row.compactingOverflow" : "chat.row.compacting")
+                draft = Self.adding(.doing(words: words), to: draft)
+                if let stored = liveStored {
+                    let live = liveTurn(stored, draft: draft)
+                    liveStored = live.stored
+                    draft = live.draft
+                }
+            }
+            // What woke it is told in the head.
+            let isWoken =
+                Self.linkSystemTriggers(items, hasLiveDraft: false)
+                .triggersByAssistantIndex[items.count - 1] != nil
+            let view = MessageParser.liveView(
+                stored: liveStored ?? [], draft: draft, fold: fold((liveStored ?? []) + draft),
+                inDraft: liveStored == nil, needsHead: liveStored != nil && (waitingForAnswer || isWoken),
+                doing: retry.map { L10n.t("chat.row.retrying", $0.attempt, $0.maxAttempts) })
+            if liveStored != nil { liveStored = view.stored }
+            draft = view.draft
+            hasHead = view.hasHead
         }
         // The owner's to-do shows under the newest turn only: the last item that is not a notice, when nothing newer is
         // beyond this window and nothing runs.
@@ -166,7 +198,6 @@ struct ChatRow: Sendable, Equatable {
                 default: return true
                 }
             } : nil
-        let linked = Self.linkDecisionAnswers(items)
         // The turn's row stands before its first word when something woke it, whose line is in its head from then on.
         let starting =
             isGenerating && sending.isEmpty && !isCompacting && retry == nil && !waitingForAnswer && !givesWay
@@ -191,7 +222,7 @@ struct ChatRow: Sendable, Equatable {
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
                 let timestampMs, _):
-                let isLiveTrailingTurn = isGenerating && sending.isEmpty && index == items.count - 1
+                let isLiveTrailingTurn = liveStored != nil && index == items.count - 1
                 let staysOpen = !isLiveTrailingTurn && steeredTurns.contains(id)
                 let shown = Self.shown(
                     segments, stop: stop, live: isLiveTrailingTurn ? liveStored ?? segments : nil, open: staysOpen)
@@ -205,9 +236,8 @@ struct ChatRow: Sendable, Equatable {
                             toolImages: toolImages,
                             stop: stop,
                             files: files,
-                            streaming: isLiveTrailingTurn && draft.isEmpty && retry == nil && !waitingForAnswer
-                                && !givesWay,
-                            durationMs: isLiveTrailingTurn ? nil : durationMs,
+                            streaming: isLiveTrailingTurn && draft.isEmpty && !waitingForAnswer && !givesWay,
+                            durationMs: isLiveTrailingTurn && !givesWay ? nil : durationMs,
                             folded: shown.folded,
                             triggers: mergedTriggers
                         ),
@@ -221,8 +251,13 @@ struct ChatRow: Sendable, Equatable {
                         isLatestTurn: index == todoIndex,
                         settled: !isLiveTrailingTurn,
                         endsInSteps: shown.endsInSteps,
+                        livePart: !isLiveTrailingTurn || !hasHead || givesWay
+                            ? nil : waitingForAnswer ? .waits : draft.isEmpty ? nil : .goesOnBelow,
                         staysOpen: staysOpen || (isLiveTrailingTurn && givesWay && draft.isEmpty)
                     ))
+                if isLiveTrailingTurn {
+                    previousRendered = .assistant(id: id, segments: shown.segments, toolImages: [], files: [:])
+                }
             case .notice(let id, let title, let preview, let body, let time, let count):
                 rows.append(
                     ChatRow(
@@ -241,8 +276,13 @@ struct ChatRow: Sendable, Equatable {
                 rows.append(ChatRow(id: id, kind: .routineResult(title: title, body: body), gapAbove: gap))
             }
         }
+        // What woke it begins a turn of its own, though its line is in the head by now.
+        let beginsAfterReply =
+            !triggerLinks.liveTriggers.isEmpty
+            && { if case .assistant = previousRendered { true } else { false } }()
         let draftGap: CGFloat =
-            previousHadDecisionReceipt ? 16 : Self.draftGap(after: previousRendered, draft: draft)
+            previousHadDecisionReceipt
+            ? 16 : beginsAfterReply ? Self.turnGap : Self.draftGap(after: previousRendered, draft: draft)
         if !draft.isEmpty || !triggerLinks.liveTriggers.isEmpty {
             rows.append(
                 ChatRow(
@@ -250,42 +290,29 @@ struct ChatRow: Sendable, Equatable {
                     kind: .assistant(
                         segments: draft, toolImages: [], stop: nil, files: [:], streaming: true,
                         durationMs: nil, folded: false, triggers: triggerLinks.liveTriggers),
-                    gapAbove: draftGap
+                    gapAbove: draftGap,
+                    livePart: hasHead && liveStored != nil ? .underHead : nil
                 ))
-        } else if isCompacting && retry == nil {
-            let label =
-                compactionReason == "overflow" ? L10n.t("chat.row.compactingOverflow") : L10n.t("chat.row.compacting")
-            let turnShowsWork = rows.last?.isLiveWorking == true
-            if !rows.isEmpty { rows[rows.count - 1].indicatorBelow = true }
+        } else if isCompacting && !isGenerating {
             // In the place of the line that says so once it is done, from the start.
             let line = DisplayItem.compaction(id: "live-compacting", summary: "", time: nil)
+            let label = L10n.t(
+                compactionReason == "overflow" ? "chat.row.compactingOverflow" : "chat.row.compacting")
             rows.append(
                 ChatRow(
-                    id: "live-compacting", kind: .thinking(label: label, marked: !turnShowsWork),
+                    id: "live-compacting", kind: .thinking(label: label),
                     gapAbove: previousRendered.map { gapAbove(line, previous: $0) } ?? 0))
             previousRendered = line
-        } else if isGenerating && retry == nil && !givesWay {
-            let trailingAlreadyStreaming: Bool = {
-                guard case .assistant(let segments, _, _, _, true, _, _, _) = rows.last?.kind,
-                    case .process = segments.last
-                else { return false }
-                return true
-            }()
-            if !trailingAlreadyStreaming {
-                let liveLabel: String =
-                    waitingForAnswer
-                    ? L10n.t("chat.row.waitingForAnswer")
-                    : L10n.t("chat.row.thinking")
-                rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
-            }
-        }
-        if atLatest, let retry {
-            let delay = max(1, Int((retry.delayMs / 1000).rounded()))
-            let label = L10n.t("chat.row.retrying", retry.attempt, retry.maxAttempts, delay)
+        } else if isGenerating && !hasHead && !givesWay {
+            // Nothing to stand under a head yet, or words alone, which are over: that it goes on is said below them.
+            let label = L10n.t(waitingForAnswer ? "chat.row.waitingForAnswer" : "chat.row.thinking")
+            rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: label), gapAbove: draftGap))
+        } else if let retry, !isGenerating {
             rows.append(
                 ChatRow(
-                    id: "live-retrying", kind: .thinking(label: label, detail: retry.errorMessage),
-                    gapAbove: draft.isEmpty ? draftGap : 6))
+                    id: "live-retrying",
+                    kind: .thinking(label: L10n.t("chat.row.retrying", retry.attempt, retry.maxAttempts)),
+                    gapAbove: draftGap))
         }
         rows += Self.steerRows(steers, after: previousRendered, draft: draft, givesWay: givesWay)
         if atLatest, let notes = PendingNotesRow.row(pendingNotes, assistantName: assistantName) { rows.append(notes) }
@@ -557,7 +584,7 @@ enum ChatRowLayoutEngine {
                 files: files, streaming: streaming, settled: row.settled, endsInSteps: row.endsInSteps,
                 durationMs: durationMs, folded: folded,
                 decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, staysOpen: row.staysOpen,
-                indicator: row.indicatorBelow, triggers: triggers)
+                livePart: row.livePart, triggers: triggers)
             // What a settled turn kept for good, above the line that says what the owner has to do. Not while it runs:
             // between two rounds the row is not streaming, and the receipts would show above what is written next.
             if row.settled, !streaming { builder.receipts(TurnReceipts.of(segments)) }
@@ -798,7 +825,7 @@ enum ChatRowLayoutEngine {
             decisionAnswers: [AnsweredItem] = [],
             isLatest: Bool = false,
             staysOpen: Bool = false,
-            indicator: Bool = false,
+            livePart: ChatRow.LivePart? = nil,
             triggers: [SystemTriggerItem] = []
         ) -> Bool {
             let isAborted: Bool = if case .aborted = stop { true } else { false }
@@ -825,13 +852,16 @@ enum ChatRowLayoutEngine {
             let reported = Set(
                 toolImages.filter { $0.isShown(byFiles: reportedIds, from: reportedPaths) }.map(\.id))
             var previousWasProcess: Bool? = nil
-            var usedDuration = false
             var attachedTriggers = false
+            // One head for all of the turn, over whatever it wrote.
+            let work: ChatRow.HeadWork =
+                livePart == .waits ? .waits : streaming || livePart == .goesOnBelow ? .works : .none
+            var hasHead = livePart == .underHead
             if !triggers.isEmpty, processCount == 0 {
-                let starting = streaming && segments.isEmpty
+                hasHead = true
                 process(
-                    key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: starting,
-                    durationMs: nil, autoOpen: starting, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers,
+                    key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: streaming, work: work,
+                    durationMs: nil, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers,
                     unanswered: unanswered)
                 attachedTriggers = true
                 previousWasProcess = true
@@ -844,18 +874,22 @@ enum ChatRowLayoutEngine {
                     }
                     let isLastSeg = segIndex == segments.count - 1
                     let isActiveSeg = streaming && isLastSeg
-                    let showDuration = !streaming && !usedDuration && (folded || processCount == 1) ? durationMs : nil
-                    usedDuration = true
+                    if hasHead {
+                        stepsUnderWords(steps, images: toolImages, streaming: isActiveSeg)
+                        previousWasProcess = true
+                        continue
+                    }
+                    hasHead = true
+                    let showDuration = work == .none ? durationMs : nil
                     let suffix = segIndex == lastProcessIndex ? stopLabels.headerSuffix : nil
                     let autoOpen =
                         isLastSeg && !steps.isEmpty
-                        && (streaming || staysOpen || (isLatest && (isAborted || isCut)))
+                        && (streaming || livePart == .waits || staysOpen || (isLatest && (isAborted || isCut)))
                     let segTriggers = attachedTriggers ? [] : triggers
                     attachedTriggers = true
                     process(
-                        key: "proc:\(segmentId)", steps: steps, files: files, streaming: isActiveSeg,
-                        durationMs: showDuration, autoOpen: autoOpen,
-                        indicator: indicator || stop != nil || isCut, images: toolImages, reported: reported,
+                        key: "proc:\(segmentId)", steps: steps, files: files, streaming: isActiveSeg, work: work,
+                        durationMs: showDuration, autoOpen: autoOpen, images: toolImages, reported: reported,
                         stoppedSuffix: suffix,
                         triggers: segTriggers, unanswered: unanswered)
                     previousWasProcess = true

@@ -333,7 +333,8 @@ struct ConversationReducerTests {
         #expect(vm.compactionError == nil)
 
         let compactionEntry = ProjectedEntry.compaction(
-            ProjectedCompactionEntry(seq: 2, id: "cmp-live", timestamp: 1_795_839_300_000, summary: "整理后的要点"))
+            ProjectedCompactionEntry(
+                seq: 2, id: "cmp-live", timestamp: 1_795_839_300_000, summary: "整理后的要点", asked: true))
         vm.applyEntry(compactionEntry)
         #expect(vm.displayItems.count == 1)
         if case .compaction(let id, let summary, _) = vm.displayItems.first {
@@ -344,24 +345,80 @@ struct ConversationReducerTests {
         }
     }
 
-    @Test("A reply after a compaction the snapshot ended with starts its own turn, not a second copy of the one before")
+    /// A long turn: it works, is organized into memory, works on, again, and answers.
+    private func organizedTurn(asked: Bool = false) -> [ProjectedEntry] {
+        func calls(_ seq: Int, _ id: String, turnMs: Int) -> [ProjectedEntry] {
+            [
+                .assistant(
+                    ProjectedAssistantEntry(
+                        seq: seq, id: "m\(seq)",
+                        parts: [
+                            .text(text: "Now \(id)."),
+                            .toolCall(
+                                callId: id, name: "bash", args: .object([:]),
+                                step: ToolStepLabel(verb: .run, target: id),
+                                questions: nil),
+                        ], turnMs: turnMs)),
+                .toolResult(
+                    ProjectedToolResultEntry(
+                        seq: seq + 1, id: "r\(seq)", callId: id, turnMs: turnMs + 1000, output: "ok")),
+            ]
+        }
+        func organized(_ seq: Int) -> ProjectedEntry {
+            .compaction(ProjectedCompactionEntry(seq: seq, id: "k\(seq)", summary: "so far", asked: asked))
+        }
+        return [.user(ProjectedUserEntry(seq: 1, id: "u1", text: "go"))]
+            + calls(2, "c1", turnMs: 5_000) + [organized(4)] + calls(5, "c2", turnMs: 60_000) + [organized(7)]
+            + [.assistant(ProjectedAssistantEntry(seq: 8, id: "m8", parts: [.text(text: "All done.")], turnMs: 90_000))]
+            + [organized(9)]
+    }
+
+    @Test("Memory organized on its own does not end a turn, however its entries come in: one row, one time")
     @MainActor
-    func replyAfterSnapshotCompactionIsItsOwnTurn() throws {
+    func turnGoesOnAcrossCompactions() {
+        let entries = organizedTurn()
+        let whole = MessageParser.buildDisplayItems(from: entries)
+        #expect(whole.map(\.id) == ["u1", "m2"])
+        guard case .assistant(_, let segments, _, _, _, let took, _, _, _) = whole.last else { return }
+        #expect(took == 90_000)
+        let folded = MessageParser.foldFinishedSegments(segments)
+        #expect(folded.segments.count == 2 && !folded.endsInSteps)
+        guard case .process(_, let steps) = folded.segments[0] else { return }
+        #expect(steps.filter { if case .organized = $0 { true } else { false } }.map(\.id) == ["k4", "k7", "k9"])
+
+        // From a snapshot that ended anywhere, the rest one by one; and the same with an older page after it.
+        for cut in 1...entries.count {
+            for page in [0, 1, 4] where page < cut {
+                let vm = ConversationViewModel(id: "s1")
+                vm.applySnapshot(
+                    SnapshotPayload(
+                        conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[page..<cut]), total: entries.count,
+                        state: .idle, draft: .empty, unsent: []))
+                for entry in entries[cut...] { vm.applyEntry(entry) }
+                if page > 0 { vm.prependHistory(Array(entries[..<page])) }
+                #expect(vm.displayItems == whole, "cut \(cut), page \(page)")
+            }
+        }
+    }
+
+    @Test("Memory organized because its person asked stands between two turns")
+    func askedCompactionStandsAlone() {
+        #expect(
+            MessageParser.buildDisplayItems(from: organizedTurn(asked: true)).map(\.id)
+                == ["u1", "m2", "k4", "m5", "k7", "m8", "k9"])
+    }
+
+    @Test("An older page that ends where the loaded part begins with a compaction gets it into its turn")
+    @MainActor
+    func olderPageMeetsACompaction() async {
+        let entries = organizedTurn()
         let vm = ConversationViewModel(id: "s1")
-        let entries: [ProjectedEntry] = [
-            .user(ProjectedUserEntry(seq: 1, id: "u1", text: "go")),
-            .assistant(ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "working")])),
-            .compaction(ProjectedCompactionEntry(seq: 3, id: "c1", summary: "so far")),
-        ]
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "s1", epoch: 1, seq: 0, entries: entries, total: 3, state: .idle, draft: .empty,
-                unsent: []))
-        // Pi compacted on an overflow and goes on with the run: the next reply comes without a new user message.
-        vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 4, id: "a2", parts: [.text(text: "done")])))
-        let ids = vm.displayItems.map(\.id)
-        #expect(ids == ["u1", "a1", "c1", "a2"])
-        #expect(Set(ids).count == ids.count)
+                conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[3...]), total: entries.count, state: .idle,
+                draft: .empty, unsent: []))
+        await vm.prependHistoryOffMain(Array(entries[..<3]))
+        #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries))
     }
 
     @Test("An entry the snapshot had already is shown once, and the draft it was streamed in goes")

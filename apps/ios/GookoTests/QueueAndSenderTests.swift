@@ -57,6 +57,24 @@ struct QueueAndSenderTests {
         #expect(conversation.canStop)
     }
 
+    @Test(
+        "A compaction after a turn offers no Stop, nor says so, while nobody waits on it; one the person asked for does"
+    )
+    @MainActor
+    func compactionByItself() {
+        func compacting(_ reason: String, id: String = "s1") -> ConversationViewModel {
+            let conversation = ConversationViewModel(id: id)
+            conversation.applyLiveEvent(.object(["type": .string("compaction_start"), "reason": .string(reason)]))
+            return conversation
+        }
+        let itself = compacting("threshold")
+        #expect(itself.state.isCompacting && !itself.canStop && !itself.isCompactingByHand)
+        itself.handoff = [held("k1", "prompt")]
+        #expect(itself.canStop)
+        #expect(compacting("manual").canStop && compacting("manual").isCompactingByHand)
+        #expect(!compacting("manual", id: "main").canStop)
+    }
+
     private func held(_ key: String, _ mode: String) -> HandoffMessage {
         HandoffMessage(
             id: key, key: key, mode: mode, text: "hello", files: nil, sender: nil, intent: nil, details: nil,
