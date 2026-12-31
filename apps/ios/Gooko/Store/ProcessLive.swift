@@ -176,8 +176,10 @@ public enum ProcessLive {
         return L10n.t("process.thoughtFor", MessageParser.formatTurnDuration(ms))
     }
 
-    /// Compact single-step duration (`1.4s` under 60s, else `1m 12s` / `1 分 12 秒`), matching Desktop `TurnProcess`.
-    public static func formatStepDuration(_ ms: Int) -> String {
+    /// How long one step took (`1.4s` under 60s, else `1m 12s` / `1 分 12 秒`); nothing under a second, which says
+    /// nothing about a step. Matches Desktop `formatStepDuration`.
+    public static func formatStepDuration(_ ms: Int) -> String? {
+        guard ms >= 1000 else { return nil }
         if ms < 60_000 {
             return String(format: "%.1fs", Double(ms) / 1000.0)
         }

@@ -441,7 +441,8 @@ struct TaskTests {
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 15))!
         let nowMs = now.timeIntervalSince1970 * 1000
         func line(_ row: TaskRowText?) -> String {
-            TaskText.line(task("t", .yours, row: row), listName: "Pip", now: now)
+            let line = TaskText.line(task("t", .yours, row: row), listName: "Pip", now: now)
+            return line.when.isEmpty ? line.says : "\(line.says) | \(line.when)"
         }
         L10n.withLanguage(.en) {
             #expect(line(TaskRowText(word: .woke, line: "the numbers")) == "Time’s up: the numbers")
@@ -450,23 +451,23 @@ struct TaskTests {
             #expect(line(TaskRowText()) == "")
             // Under a heading that says the word, the rows do not say it again.
             let replied = task("t", .yours, row: TaskRowText(word: .reply))
-            #expect(TaskText.line(replied, listName: "Pip", heading: .reply, now: now) == "")
-            #expect(TaskText.line(replied, listName: "Pip", now: now) == TaskText.word(.reply, listName: "Pip"))
+            #expect(TaskText.line(replied, listName: "Pip", heading: .reply, now: now).says == "")
+            #expect(TaskText.line(replied, listName: "Pip", now: now).says == TaskText.word(.reply, listName: "Pip"))
             // A word this version does not know leaves the line as it is.
             #expect(line(TaskRowText(word: .unknown, line: "A or B?")) == "A or B?")
             let held = TaskRowText(line: "Dana: the numbers", until: nowMs + 2 * 3_600_000)
-            #expect(line(held).hasPrefix("Dana: the numbers · Until "))
+            #expect(line(held).hasPrefix("Dana: the numbers | Until "))
             #expect(line(TaskRowText(until: nowMs + 2 * 3_600_000)).hasPrefix("Until "))
             // A follow-up looks for it: when next.
             #expect(
                 line(TaskRowText(word: .watching, next: nowMs + 2 * 3_600_000)).hasPrefix(
-                    "Waiting for a result · Next check "))
+                    "Waiting for a result | Next check "))
             // It waits for a command: which one, and how long once that is a minute.
             let build = { (minutes: Double) in
                 TaskRowText(word: .jobs, line: "Build the app", since: nowMs - minutes * 60_000)
             }
-            #expect(line(build(14.9)) == "Waiting for a background job: Build the app · 14m")
-            #expect(line(build(125)) == "Waiting for a background job: Build the app · 2h 5m")
+            #expect(line(build(14.9)) == "Waiting for a background job: Build the app | 14m")
+            #expect(line(build(125)) == "Waiting for a background job: Build the app | 2h 5m")
             #expect(line(build(0.9)) == "Waiting for a background job: Build the app")
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))

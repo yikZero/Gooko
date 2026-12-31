@@ -45,11 +45,29 @@ private struct ChatStepRow: View {
     let tool: ChatToolRow
 
     var body: some View {
+        let words = Text(tool.words.isEmpty ? tool.name : tool.words)
         HStack(spacing: 12) {
-            Text(tool.words.isEmpty ? tool.name : tool.words)
-                .font(GookoFont.body)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
+            Group {
+                if tool.risks.isEmpty {
+                    words.lineLimit(2)
+                } else {
+                    // What it risks is never cut: after the words, or under them where both do not fit on a line.
+                    let risks = Text(tool.risks).fontWeight(.medium)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            words
+                            risks
+                        }
+                        .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 0) {
+                            words.lineLimit(1)
+                            risks
+                        }
+                    }
+                }
+            }
+            .font(GookoFont.body)
+            .foregroundStyle(.primary)
             Spacer(minLength: 0)
             if let status = tool.status {
                 Text(status)
@@ -98,10 +116,12 @@ private struct ChatStepDetail: View {
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
-            if let status = tool.statusLine {
-                Text(status)
-                    .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(.muted)
+            if !tool.risks.isEmpty || tool.statusLine != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    if !tool.risks.isEmpty { Text(tool.risks).foregroundStyle(.primary) }
+                    if let status = tool.statusLine { Text(status).foregroundStyle(.muted) }
+                }
+                .font(GookoFont.secondaryDigits)
             }
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
@@ -117,7 +137,8 @@ private struct ChatStepDetail: View {
         if let detail = tool.detail, !detail.nestedCalls.isEmpty {
             let count = L10n.plural("process.nestedCalls", count: detail.nestedCalls.count)
             ChatStepPart(
-                title: detail.nestedCallsComplete ? count : "\(count) · \(L10n.t("process.callsIncomplete"))"
+                title: detail.nestedCallsComplete
+                    ? count : L10n.t("process.callsNoted", count, L10n.t("process.callsIncomplete"))
             ) {
                 VStack(alignment: .leading, spacing: 12) {
                     // A call has no id of its own; they only ever come after one another.
@@ -327,8 +348,8 @@ private struct ChatNestedCallRow: View {
                 Spacer(minLength: 0)
                 if call.status == .unfinished {
                     Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.muted)
-                } else if let ms = call.durationMs {
-                    Text(ProcessLive.formatStepDuration(ms)).font(GookoFont.metaDigits).foregroundStyle(.muted)
+                } else if let took = call.durationMs.flatMap(ProcessLive.formatStepDuration) {
+                    Text(took).font(GookoFont.metaDigits).foregroundStyle(.muted)
                 }
             }
             if let summary = call.summary {
@@ -359,12 +380,12 @@ extension ChatToolRow {
     fileprivate var status: String? {
         if isInterrupted { return L10n.t("process.stepInterrupted") }
         if isRunning { return L10n.t("process.stepRunning") }
-        return detail?.durationMs.map(ProcessLive.formatStepDuration)
+        return detail?.durationMs.flatMap(ProcessLive.formatStepDuration)
     }
 
     /// Under its name, where nothing else says what the time is.
     fileprivate var statusLine: String? {
-        guard !isInterrupted, !isRunning, let ms = detail?.durationMs else { return status }
-        return L10n.t("process.stepTook", ProcessLive.formatStepDuration(ms))
+        guard !isInterrupted, !isRunning else { return status }
+        return status.map { L10n.t("process.stepTook", $0) }
     }
 }

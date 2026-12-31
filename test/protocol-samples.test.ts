@@ -255,6 +255,7 @@ const stepCalls: readonly [string, unknown][] = [
   ["read", { path: "/Users/me/app/src/index.ts" }],
   ["note_project", { id: "acme-app", note: "Postgres listens on 5433." }],
   ["tool_search", { query: "issue tracker" }],
+  ["grep", { pattern: "login", path: "src/auth" }],
   ["mcp__acme__search_issues", { query: "login" }],
 ];
 const stepsEntry = {

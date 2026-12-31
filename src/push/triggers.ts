@@ -8,7 +8,7 @@ import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { INBOX_ID } from "../shared/conversation-ids.ts";
-import { imagesAsWords, plainPreview, withoutCode, withoutImages } from "../shared/plain-preview.ts";
+import { imagesAsWords, plainPreview, withoutCode, withoutImages, withoutTables } from "../shared/plain-preview.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { SecretVaults } from "../vault/vaults.ts";
 import { type NoticeSources, pushEvent } from "./notice.ts";
@@ -127,12 +127,12 @@ const LEAD_IN_CHARS = 40;
 
 /**
  * What a reply's notification says, still as Markdown: its opening, not the whole reply flattened into one line. The
- * first paragraph, with the next one when the first only leads into it; the rest is one tap away. Pictures and code
+ * first paragraph, with the next one when the first only leads into it; the rest is one tap away. Pictures, tables and code
  * give way to the words around them; with no words at all it is the pictures' descriptions (`unnamed` for one without).
  */
 export function replyOpening(text: string | undefined, unnamed = ""): string {
   if (!text) return "";
-  const [first, second] = withoutCode(text)
+  const [first, second] = withoutTables(withoutCode(text))
     .split(/\r?\n\s*\r?\n/)
     .values()
     .filter((paragraph) => plainPreview(withoutImages(paragraph)))

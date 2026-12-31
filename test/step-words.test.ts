@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { labelText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText } from "../apps/desktop/src/components/stepWords.ts";
+import { labelText, riskText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText } from "../apps/desktop/src/components/stepWords.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zh from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { describeToolStep, type StepVerb, type ToolStep, toolStepOf } from "../src/shared/tool-step.ts";
@@ -17,7 +17,7 @@ const words = JSON.parse(read("./fixtures/step-words.json")) as Record<string, {
 // words the same labels in Chinese.
 const rows = JSON.parse(read("./fixtures/tool-words.json")) as {
   names: StepNames;
-  cases: { name: string; args: unknown; step: ToolStep; zh: [string, string]; en: [string, string] }[];
+  cases: { name: string; args: unknown; step: ToolStep; zh: [string, string]; en: [string, string]; risks?: { zh: string; en: string } }[];
 };
 
 describe("a tool step's wording", () => {
@@ -46,22 +46,19 @@ describe("a tool step's wording", () => {
     assert.equal(worded, Object.keys(words).length);
   });
 
-  for (const { name, args, step, zh: zhRows, en: enRows } of rows.cases) {
+  for (const { name, args, step, zh: zhRows, en: enRows, risks = { zh: "", en: "" } } of rows.cases) {
     it(`${name} ${JSON.stringify(args).slice(0, 50)}`, () => {
       // The label in the fixture is the one the server sends: the iOS app makes its rows from it.
       assert.deepEqual(step, toolStepOf(name, args));
       const label = describeToolStep(name, args);
       assert.deepEqual([labelText(say(zh), label, true, rows.names), labelText(say(zh), label, false, rows.names)], zhRows);
       assert.deepEqual([labelText(say(en), label, true, rows.names), labelText(say(en), label, false, rows.names)], enRows);
+      assert.deepEqual({ zh: riskText(say(zh), label), en: riskText(say(en), label) }, risks);
     });
   }
 
-  it("keeps a described command's own words and its risks either way", () => {
+  it("keeps a described command's own words", () => {
     assert.equal(labelText(say(zh), { verb: "say", target: "Build the app" }, true), "Build the app");
-    assert.equal(labelText(say(zh), { verb: "run", target: "rm -rf out", risks: ["delete"] }, true), "正在运行 rm -rf out · 删除文件");
-    assert.equal(labelText(say(zh), { verb: "run", target: "rm -rf out", risks: ["delete"] }), "运行 rm -rf out · 删除文件");
-    const job = describeToolStep("start_job", { description: "出图并上传", command: "node render.mjs && git push --force" });
-    assert.equal(labelText(say(zh), job), "后台运行 出图并上传 · 推送代码");
   });
 
   it("says a name for an id the app knows, the id otherwise, and cuts a long target", () => {

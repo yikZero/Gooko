@@ -93,7 +93,7 @@ const SidebarTaskRow = memo(function SidebarTaskRow({
   ) : hasDraft ? (
     <span {...stylex.props(styles.navDraftMeta)}>{t("nav.draft")}</span>
   ) : pr ? (
-    <span title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+    <span title={[`PR #${pr.number}`, t(prStateKey(pr.tone))].join(t("common.factJoin"))}>
       <PrMark number={pr.number} tone={pr.tone} iconOnly />
     </span>
   ) : null;

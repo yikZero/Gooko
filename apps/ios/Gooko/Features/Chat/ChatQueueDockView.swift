@@ -183,7 +183,7 @@ public struct ChatQueueDockView: View {
     /// What happens to the message next, and who sent it.
     private func statusLine(_ item: QueuedMessage) -> some View {
         let rank = queue.count >= 2 ? queue.firstIndex { $0.id == item.id }.map { $0 + 1 } : nil
-        return HStack(spacing: 4) {
+        return HStack(spacing: 12) {
             Label {
                 Text(rank.map { L10n.t("queue.rank", $0) } ?? L10n.t("queue.followUpPending"))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
@@ -193,7 +193,6 @@ public struct ChatQueueDockView: View {
             .labelStyle(QueueStatusLabelStyle())
             .layoutPriority(1)
             if let sender = item.sender {
-                Text("·")
                 Text(L10n.t("queue.fromSender", sender.name))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     .truncationMode(.tail)

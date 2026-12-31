@@ -67,7 +67,7 @@ struct ChatAnsweredTests {
         try L10n.withLanguage(.en) {
             let shown = rows([results("n", ["Offline maps", "Fix login"]), reply("a")])
             #expect(shown.count == 1)
-            #expect(words(shown[0]).first == "2 tasks reported back · \(worked)")
+            #expect(words(shown[0]).first == Facts.line(["2 tasks reported back", worked]))
             #expect(!words(shown[0]).contains("Offline maps"))
             let key = try #require(shown[0].expansionKeys.first { $0.hasPrefix("proc:") })
             let opened = words(shown[0], expanded: [key])

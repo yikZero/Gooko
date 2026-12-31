@@ -480,8 +480,12 @@
         "risks": ["delete", "kill"],
         "activity": "git"
       },
-      "zh": ["Clean up · 删除文件、结束进程", "Clean up · 删除文件、结束进程"],
-      "en": ["Clean up · Deletes files, Kills processes", "Clean up · Deletes files, Kills processes"]
+      "zh": ["Clean up", "Clean up"],
+      "en": ["Clean up", "Clean up"],
+      "risks": {
+        "zh": "删除文件、结束进程",
+        "en": "Deletes files, Kills processes"
+      }
     },
     {
       "name": "start_job",
@@ -495,8 +499,12 @@
         "risks": ["push"],
         "activity": "generic"
       },
-      "zh": ["正在后台运行 Build and ship · 推送代码", "后台运行 Build and ship · 推送代码"],
-      "en": ["Starting background job Build and ship · Pushes code", "Started background job Build and ship · Pushes code"]
+      "zh": ["正在后台运行 Build and ship", "后台运行 Build and ship"],
+      "en": ["Starting background job Build and ship", "Started background job Build and ship"],
+      "risks": {
+        "zh": "推送代码",
+        "en": "Pushes code"
+      }
     },
     {
       "name": "start_job",
@@ -1190,6 +1198,67 @@
       },
       "zh": ["正在使用工具 mystery_tool", "使用工具 mystery_tool"],
       "en": ["Using tool mystery_tool", "Used tool mystery_tool"]
+    },
+    {
+      "name": "grep",
+      "args": {
+        "pattern": "tileUrl",
+        "path": "src/map"
+      },
+      "step": {
+        "verb": "search",
+        "target": "tileUrl",
+        "where": "src/map",
+        "group": "search",
+        "activity": "search"
+      },
+      "zh": ["正在 src/map 中搜索 tileUrl", "在 src/map 中搜索 tileUrl"],
+      "en": ["Searching src/map for tileUrl", "Searched src/map for tileUrl"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "rg -n tileUrl src docs"
+      },
+      "step": {
+        "verb": "search",
+        "target": "tileUrl",
+        "where": "src、docs",
+        "group": "search",
+        "activity": "search"
+      },
+      "zh": ["正在 src、docs 中搜索 tileUrl", "在 src、docs 中搜索 tileUrl"],
+      "en": ["Searching src, docs for tileUrl", "Searched src, docs for tileUrl"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "ssh host 'systemctl restart tiles'"
+      },
+      "step": {
+        "verb": "run",
+        "target": "systemctl restart tiles",
+        "where": "host",
+        "activity": "network"
+      },
+      "zh": ["正在 host 上运行 systemctl restart tiles", "在 host 上运行 systemctl restart tiles"],
+      "en": ["Running on host: systemctl restart tiles", "Ran on host: systemctl restart tiles"]
+    },
+    {
+      "name": "grep",
+      "args": {
+        "pattern": "登录",
+        "path": "src/auth"
+      },
+      "step": {
+        "verb": "search",
+        "target": "登录",
+        "where": "src/auth",
+        "group": "search",
+        "activity": "search"
+      },
+      "zh": ["正在 src/auth 中搜索 登录", "在 src/auth 中搜索 登录"],
+      "en": ["Searching src/auth for 登录", "Searched src/auth for 登录"]
     }
   ]
 }

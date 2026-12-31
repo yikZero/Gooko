@@ -23,20 +23,21 @@ struct BackgroundJob: Decodable, Equatable, Identifiable {
             .map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    /// "12 分 5 秒" while it runs; how it ended and how long it took after.
-    func status(now: Date) -> String {
-        let elapsed = MessageParser.formatTurnDuration(
-            Int(max(0, (endedAt ?? now.timeIntervalSince1970 * 1000) - startedAt)))
-        guard !isRunning else { return elapsed }
-        let outcome =
-            switch state {
-            case "stopped": L10n.t("jobs.stopped")
-            case "timed_out": L10n.t("jobs.timedOut")
-            case "exited" where !failed: L10n.t("jobs.finished")
-            case "exited": L10n.t("jobs.exitCode", exitCode ?? 0)
-            default: L10n.t("common.failed")
-            }
-        return "\(outcome) · \(elapsed)"
+    /// "12 分 5 秒": how long it has run, or took.
+    func elapsed(now: Date) -> String {
+        MessageParser.formatTurnDuration(Int(max(0, (endedAt ?? now.timeIntervalSince1970 * 1000) - startedAt)))
+    }
+
+    /// How it ended; nil while it runs.
+    var outcome: String? {
+        switch state {
+        case _ where isRunning: nil
+        case "stopped": L10n.t("jobs.stopped")
+        case "timed_out": L10n.t("jobs.timedOut")
+        case "exited" where !failed: L10n.t("jobs.finished")
+        case "exited": L10n.t("jobs.exitCode", exitCode ?? 0)
+        default: L10n.t("common.failed")
+        }
     }
 }
 

@@ -114,7 +114,7 @@ read it first. This is how to write them.
   - UIKit floating pills/buttons: `UIGlassEffect()` / `UIButton.Configuration.glass()`.
 - All visible copy goes through `L10n.t` / `L10n.plural` with matching keys in
   `apps/ios/Gooko/Resources/en.lproj/Localizable.strings` and `zh-Hans.lproj/Localizable.strings` (follow
-  `.agents/skills/gooko-i18n/SKILL.md`; never put `·` inside `.strings` values).
+  `.agents/skills/gooko-i18n/SKILL.md`; no `·` between two facts, neither in `.strings` values nor joined in Swift: `docs/design-system.md` §3).
 
 ## Dev Loop Commands
 

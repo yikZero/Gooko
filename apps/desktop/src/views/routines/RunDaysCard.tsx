@@ -28,21 +28,17 @@ export function RunDaysCard({ days, nameOf, onOpen }: { days: readonly RunDay[];
         {days.map((d, i) => {
           const names = [...new Set(d.amiss.map((run) => nameOf(run.schedule)))];
           const last = d.amiss.at(-1);
-          const words = `${day(d.start)} · ${t("routines.runCount", { count: d.runs })}`;
-          const wrong = d.amiss.length > 0 ? `${t("routines.unfinished", { count: d.amiss.length })} · ${names.join(t("routines.listSep"))}` : "";
+          const says = [
+            day(d.start),
+            t("routines.runCount", { count: d.runs }),
+            d.amiss.length > 0 && t("routines.unfinishedWhich", { count: d.amiss.length, names: names.join(t("routines.listSep")) }),
+          ].filter((line) => line !== false);
           return (
             <li key={d.start} {...stylex.props(styles.day)}>
-              <Tooltip
-                content={
-                  <span>
-                    <span {...stylex.props(styles.line)}>{words}</span>
-                    {wrong && <span {...stylex.props(styles.line)}>{wrong}</span>}
-                  </span>
-                }
-              >
+              <Tooltip content={says.map((line) => <div key={line}>{line}</div>)}>
                 <button
                   type="button"
-                  aria-label={[words, wrong].filter(Boolean).join(" · ")}
+                  aria-label={says.join(t("common.factJoin"))}
                   aria-disabled={!last || undefined}
                   onClick={last && (() => onOpen(last.schedule))}
                   {...stylex.props(styles.slot)}
@@ -95,7 +91,6 @@ const styles = stylex.create({
   bar: { display: "flex", overflow: "hidden", width: "100%", borderRadius: 3, backgroundColor: colors.faint },
   none: { backgroundColor: colors.line },
   amiss: { width: "100%", backgroundColor: colors.dotWait },
-  line: { display: "block" },
   tick: {
     position: "absolute",
     bottom: 0,

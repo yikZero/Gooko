@@ -12,8 +12,8 @@ import { RowMarkSlot } from "../views/tasks/TaskRow.tsx";
 import { avatarSrc, useGookoIdentity } from "./GookoIdentity.tsx";
 
 /** A session in a mixed list (search): the mark its task has in the sidebar, in the place of its icon. */
-export function SessionGlyph({ task }: { task?: TaskInfo }) {
-  return task?.mark ? <RowMarkSlot mark={task.mark} /> : <Icon icon={IconConsole} className={stylex.props(styles.icon).className} />;
+export function SessionGlyph({ task, label }: { task?: TaskInfo; label?: string }) {
+  return task?.mark ? <RowMarkSlot mark={task.mark} label={label} /> : <Icon icon={IconConsole} className={stylex.props(styles.icon).className} />;
 }
 
 const styles = stylex.create({ icon: { color: colors.muted } });

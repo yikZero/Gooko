@@ -31,7 +31,8 @@ path, a file changed three times once, and one whose change failed not at all. A
 publishes, in the words it has on a line of its own, and that a call was broken off. In a narrow room the last kind joins
 the others first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders) are the first
 by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
-what came back), several their list, and each call its details from there. Nothing opens in the chat itself, so a command never pushes what is being read. A
+what came back), several their list, and each call its details from there. How long a call took is said from a full second
+on; under one nothing stands in its place. Nothing opens in the chat itself, so a command never pushes what is being read. A
 thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
 on, and it is as high whatever it says: the list does not move while it changes. While it thinks, a tap on that line opens
 the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap

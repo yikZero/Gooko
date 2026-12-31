@@ -5,6 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
+import { FactPause, Facts } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import type { XStyle } from "@/components/ui/sx";
 import { turnHeadMarker } from "@/theme/markers.stylex";
@@ -16,7 +17,7 @@ import { language, type PlainMessageKey, useT } from "../i18n.ts";
 import { processStatus, statusSlot } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
-import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
+import { attachThoughtsToNarration, foldThoughts, formatStepDuration, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
 import { usePersistedOpen } from "../views/conversation/expandState.tsx";
 import { ReportPictures } from "../views/conversation/ReportPictures.tsx";
 import { RunReports } from "../views/conversation/RunResultCards.tsx";
@@ -25,7 +26,7 @@ import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { labelText, listedTarget, type StepNames, stepText } from "./stepWords.ts";
+import { labelText, listedTarget, riskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
 import { turnProcessStyles as styles } from "./turnProcess.styles.ts";
 
 /** Gooko's working mark: a 3×3 grid that breathes corner to corner. */
@@ -237,24 +238,17 @@ export const TurnProcess = memo(function TurnProcess({
   } else if (liveThinking || forceActive) {
     label = activeLabel ?? t("chat.working");
   } else if (triggerSteps.length > 0 && !hasOtherSteps) {
-    label =
-      typeof durationMs === "number" && durationMs >= 1000
-        ? `${triggerPrefix} · ${t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) })}`
-        : triggerPrefix;
+    label = typeof durationMs === "number" && durationMs >= 1000 ? t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) }) : "";
   } else {
     label = settledStepsLabel(steps, durationMs, t);
   }
   // The head may say already that it thinks: the line stays empty then, until there is a thought to tell.
   const line = status === label ? undefined : status;
-  if (triggerPrefix && (active || hasOtherSteps)) {
-    label = `${triggerPrefix} · ${label}`;
-  }
-
   // A turn that did not finish says so after its head; the latest one says it in the line under it instead.
-  if (stopped && !stopped.latest && !active) {
-    const key = stopped.kind === "aborted" ? "chat.stoppedShort" : stopped.kind === "length" ? "chat.truncatedShort" : "chat.cutShort";
-    label = `${label} · ${t(key)}`;
-  }
+  const broken =
+    stopped && !stopped.latest && !active
+      ? t(stopped.kind === "aborted" ? "chat.stoppedShort" : stopped.kind === "length" ? "chat.truncatedShort" : "chat.cutShort")
+      : undefined;
 
   return (
     <div {...stylex.props(styles.root)} data-active={active || undefined}>
@@ -273,7 +267,9 @@ export const TurnProcess = memo(function TurnProcess({
           </span>
         )}
         {!active && triggerFailed && <Dot tone="idle" />}
-        <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
+        <span {...stylex.props(styles.label, active && styles.labelActive)}>
+          <Facts of={[triggerPrefix, label, broken]} />
+        </span>
         <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
       </button>
       {/* Without a row yet, its line down the side would stand there alone. */}
@@ -347,6 +343,7 @@ type T = ReturnType<typeof useT>;
 
 function Row({
   text,
+  risks,
   running,
   thought,
   waits,
@@ -357,6 +354,8 @@ function Row({
   children,
 }: {
   text: string;
+  /** What the command does that its description must not hide: whole, and as dark as text, where the words before it are cut. */
+  risks?: string;
   /** Broken off by a stop. A step that failed is not marked: the agent deals with it, and its details show the error. */
   interrupted?: boolean;
   running?: boolean;
@@ -375,6 +374,12 @@ function Row({
     <div>
       <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
+        {risks && (
+          <span {...stylex.props(styles.rowRisks)} data-full-text={risks}>
+            <FactPause />
+            {risks}
+          </span>
+        )}
         {waits && <span {...stylex.props(styles.rowTag)}>{t("chat.step.waitsForRoom")}</span>}
         {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
         <FoldChevron open={open} xstyle={styles.rowChevron} />
@@ -404,22 +409,24 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
   const output = step.error ?? step.result;
   const meta = [
     output ? t("chat.step.lines", { count: output.trimEnd().split("\n").length }) : undefined,
-    typeof step.duration === "number" && step.status !== "running" ? stepDuration(step.duration) : undefined,
-  ].filter(Boolean);
+    typeof step.duration === "number" && step.status !== "running" ? formatStepDuration(step.duration, language()) : undefined,
+  ].filter((fact) => fact !== undefined);
   const nested = step.nested;
   const persist = (kind: string) => scopedPersistKey(scopeKey, kind, step.key);
   return (
     <div {...stylex.props(styles.detail)}>
       {step.thought && <DetailThought thought={step.thought} client={client} persistKey={persist("toolThought")} />}
       <div {...stylex.props(styles.detailTitle, styles.detailTitleBar, step.thought && styles.detailRule)}>
-        <span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : `${step.name} · ${t("chat.step.input")}`}</span>
+        <span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : <Facts of={[step.name, t("chat.step.input")]} />}</span>
         {command && <CopyButton value={command} label={t("chat.step.copyCommand")} />}
       </div>
       <DetailText text={input} lines={INPUT_LINES} chars={INPUT_CHARS} from="head" persistKey={persist("toolWhole")} />
       {nested && (
         <>
           <div {...stylex.props(styles.detailTitle, styles.detailRule)}>
-            {[t("chat.step.calls", { count: nested.calls.length }), nested.complete ? undefined : t("chat.step.callsIncomplete")].filter(Boolean).join(" · ")}
+            {nested.complete
+              ? t("chat.step.calls", { count: nested.calls.length })
+              : t("chat.step.callsNoted", { calls: t("chat.step.calls", { count: nested.calls.length }), note: t("chat.step.callsIncomplete") })}
           </div>
           <DetailText
             text={nested.calls.map((call) => nestedCallLine(t, call)).join("\n")}
@@ -434,7 +441,9 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
       {output ? (
         <>
           <div {...stylex.props(styles.detailTitle, styles.detailTitleBar, styles.detailRule)}>
-            <span {...stylex.props(styles.detailTitleText)}>{[t("chat.step.output"), ...meta].join(" · ")}</span>
+            <span {...stylex.props(styles.detailTitleText)}>
+              <Facts of={[t("chat.step.output"), ...meta]} />
+            </span>
             <CopyButton value={output} label={t("chat.step.copyOutput")} />
           </div>
           {/* A command's result and an error are at the end of what it printed; anything else reads from the start. */}
@@ -448,7 +457,9 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
           />
         </>
       ) : meta.length > 0 ? (
-        <div {...stylex.props(styles.detailTitle, styles.detailRule, styles.detailLast)}>{meta.join(" · ")}</div>
+        <div {...stylex.props(styles.detailTitle, styles.detailRule, styles.detailLast)}>
+          <Facts of={meta} />
+        </div>
       ) : null}
     </div>
   );
@@ -548,16 +559,13 @@ function DetailThought({ thought, client, persistKey }: { thought: { text: strin
   );
 }
 
-function stepDuration(ms: number): string {
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : formatTurnDuration(ms, language());
-}
-
 const NESTED_MARK: Record<NestedCall["status"], string> = { ok: "✓", error: "✗", unfinished: "…" };
 
 /** One call a tool made, as Pi's HTML export lists it: status, name, arguments, time, and the error under it. */
 function nestedCallLine(t: T, call: NestedCall): string {
   const args = call.summary ? call.summary : call.argumentsBytes !== undefined ? t("chat.step.argsOmitted", { size: call.argumentsBytes }) : "";
-  const head = [NESTED_MARK[call.status] ?? "?", call.name, args, call.durationMs !== undefined ? stepDuration(call.durationMs) : ""].filter(Boolean).join(" ");
+  const took = call.durationMs !== undefined ? formatStepDuration(call.durationMs, language()) : undefined;
+  const head = [NESTED_MARK[call.status] ?? "?", call.name, args, took].filter(Boolean).join(" ");
   return call.error ? `${head}\n    ${call.error.split("\n").join("\n    ")}` : head;
 }
 
@@ -569,6 +577,7 @@ const ToolRow = memo(function ToolRow({ step, client, scopeKey }: { step: ToolSt
   return (
     <Row
       text={labelText(t, step.label, step.status === "running", names) || step.name}
+      risks={riskText(t, step.label)}
       interrupted={step.status === "error" && step.interrupted}
       running={step.status === "running"}
       waits={step.waitsForRoom}
@@ -586,9 +595,9 @@ const MergedRow = memo(function MergedRow({ steps, client, scopeKey }: { steps: 
   const t = useT();
   const [open, setOpen] = usePersistedOpen(steps[0] ? scopedPersistKey(scopeKey, "merged", steps[0].key) : undefined);
   const labels = steps.map((step) => step.label);
-  const targets = labels.map((label) => listedTarget(t, label)).filter(Boolean);
+  const targets = [...new Set(labels.map((label) => listedTarget(t, label)).filter(Boolean))];
   return (
-    <Row text={stepText(t, labels[0]!.verb, targets.join(t("common.listJoin")))} open={open} onToggle={() => setOpen(!open)}>
+    <Row text={stepText(t, labels[0]!.verb, targets.join(t("common.listJoin")), false, stepPlaces(t, labels))} open={open} onToggle={() => setOpen(!open)}>
       {open ? (
         <div {...stylex.props(styles.nested)}>
           {steps.map((step) => (
