@@ -11,6 +11,37 @@ public enum PushCryptoError: Error, Equatable, Sendable {
     case invalidPayload
 }
 
+/// The card a notification asks (`question` in src/push/crypto.ts): what is written there answers it.
+public struct PushQuestion: Codable, Sendable, Equatable {
+    public let request: String
+    public let header: String?
+    public let question: String
+    public let options: [String]
+
+    public init(request: String, header: String? = nil, question: String, options: [String]) {
+        self.request = request
+        self.header = header
+        self.question = question
+        self.options = options
+    }
+
+    /// What was written, as the answer: the notification numbers the choices, so a number alone names one.
+    func answer(written: String) -> String {
+        guard !options.contains(written) else { return written }
+        return options.enumerated().first { "\($0.offset + 1)" == written }?.element ?? written
+    }
+
+    /// As it goes along with the notification, where only simple values may be.
+    static let userInfoKey = "question"
+    var userInfoValue: String? { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } }
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let json = userInfo[Self.userInfoKey] as? String,
+            let question = try? JSONDecoder().decode(PushQuestion.self, from: Data(json.utf8))
+        else { return nil }
+        self = question
+    }
+}
+
 /// Decrypted push payload JSON (matches `PushPlaintextPayload` in src/push/crypto.ts).
 public struct PushPlaintextPayload: Codable, Sendable, Equatable {
     public let v: Int
@@ -21,6 +52,8 @@ public struct PushPlaintextPayload: Codable, Sendable, Equatable {
     public let kind: String
     /// Nothing can be sent from it, it only opens the conversation (`opensOnly` in src/push/crypto.ts).
     public let opensOnly: Bool?
+    /// The card it asks. None from an older server: what is written is a message.
+    public let question: PushQuestion?
 
     /// Whether it gets a reply field.
     var takesReply: Bool { opensOnly != true }
@@ -32,7 +65,8 @@ public struct PushPlaintextPayload: Codable, Sendable, Equatable {
         conversationId: String,
         senderId: String,
         kind: String,
-        opensOnly: Bool? = nil
+        opensOnly: Bool? = nil,
+        question: PushQuestion? = nil
     ) {
         self.v = v
         self.title = title
@@ -41,6 +75,7 @@ public struct PushPlaintextPayload: Codable, Sendable, Equatable {
         self.senderId = senderId
         self.kind = kind
         self.opensOnly = opensOnly
+        self.question = question
     }
 }
 

@@ -19,11 +19,13 @@ enum NotificationReply {
         ])
     }
 
-    /// Sends what was written. What does not get through goes in that chat's input box, and a notification says so.
-    static func deliver(_ written: String, to conversationId: String) async {
-        let text = written.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Sends what was written: the answer to the card the notification asks, else a message. What does not get through
+    /// goes in that chat's input box, and a notification says so.
+    static func deliver(_ written: String, to conversationId: String, answering question: PushQuestion?) async {
+        let trimmed = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = question?.answer(written: trimmed) ?? trimmed
         guard !text.isEmpty, let pairing = try? KeychainStore().load() else { return }
-        let sending = Task { await ReplySender().send(text, to: conversationId, over: pairing) }
+        let sending = Task { await ReplySender().send(text, to: conversationId, answering: question, over: pairing) }
         let background = ApplicationBackgroundTaskController()
         let time = background.beginTask(name: AppIdentity.name("notification-reply")) { sending.cancel() }
         defer { background.endTask(time) }
@@ -37,9 +39,9 @@ enum NotificationReply {
             if let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == conversationId }) {
                 AssistantDonation.donate(assistant)
             }
-        case .notSent:
+        case .notSent(let reason):
             keep(text, for: conversationId)
-            await tellNotSent(conversationId)
+            await tellNotSent(conversationId, reason: reason)
         }
     }
 
@@ -51,10 +53,12 @@ enum NotificationReply {
         if UIApplication.shared.applicationState == .active { SystemEntry.shared.route = .shared }
     }
 
-    private static func tellNotSent(_ conversationId: String) async {
+    private static func tellNotSent(_ conversationId: String, reason: String?) async {
         let content = UNMutableNotificationContent()
         content.title = L10n.t("push.replyNotSent")
-        content.body = L10n.t("push.replyNotSentHint")
+        // Refused for good (the question was answered elsewhere): the same again would not help.
+        content.body =
+            if let reason { "\(reason)\n\(L10n.t("push.replyKept"))" } else { L10n.t("push.replyNotSentHint") }
         content.userInfo = ["conversationId": conversationId]
         content.sound = .default
         try? await UNUserNotificationCenter.current().add(
