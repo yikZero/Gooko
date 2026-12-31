@@ -2027,6 +2027,35 @@
     }
   },
   {
+    "name": "live, 20 tool_execution_update",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 29,
+      "event": {
+        "type": "tool_execution_update",
+        "toolCallId": "call-1",
+        "tail": "Waiting for other work: the computer is overloaded",
+        "waitsForRoom": true
+      }
+    }
+  },
+  {
+    "name": "live, 21 tool_execution_update",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 30,
+      "event": {
+        "type": "tool_execution_update",
+        "toolCallId": "call-1",
+        "tail": ""
+      }
+    }
+  },
+  {
     "name": "entry",
     "message": {
       "t": "entry",

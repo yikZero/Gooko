@@ -6,12 +6,14 @@ import * as stylex from "@stylexjs/stylex";
 import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
+import type { XStyle } from "@/components/ui/sx";
 import { turnHeadMarker } from "@/theme/markers.stylex";
+import { mergeStylexClass } from "@/theme/shared.styles";
 import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
 import { useClock } from "../clock.ts";
 import { language, type PlainMessageKey, useT } from "../i18n.ts";
-import { processStatus, statusSlot, toolTailLine } from "../processStatus.ts";
+import { processStatus, statusSlot } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
 import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
@@ -147,6 +149,8 @@ export const TurnProcess = memo(function TurnProcess({
   // into that step's row in place the moment the step arrives.
   const inStatusLine = (step: ProcessStep, index: number) => step.kind === "thinking" && (step.streaming || (active && index === runs.length - 1));
   const hasRows = runs.some((run, index) => !inStatusLine(run.items[0]!, index));
+  // Opened by hand, a turn that only thought is its thought: a row saying how it begins would ask for one more click.
+  const thoughtOnly = !active && !liveAutoExpanded && runs.every((run) => run.items[0]!.kind === "thinking" || run.items[0]!.kind === "trigger");
   const stick = useRef(true);
   const [fade, setFade] = useState({ top: false, bottom: false });
   const measure = () => {
@@ -162,14 +166,13 @@ export const TurnProcess = memo(function TurnProcess({
     measure();
   };
   const [now, setNow] = useState(() => Date.now());
-  const tailCount = runningTools.reduce((n, step) => n + (toolTailLine(step, now) ? 1 : 0), 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows new steps, streamed text and output lines
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows new steps and streamed text
   useLayoutEffect(() => {
     const el = windowRef.current;
     if (!el || !capped) return;
     if (windowed && stick.current) el.scrollTop = el.scrollHeight;
     measure();
-  }, [steps, windowed, capped, tailCount]);
+  }, [steps, windowed, capped]);
   // Installed once per open window, not per streamed token. A picture loading keeps a followed window at its end; a
   // step opened inside, or the window resized, only changes which edges fade (no jump past what was just opened).
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure reads the ref; reinstalled when the window changes
@@ -201,14 +204,12 @@ export const TurnProcess = memo(function TurnProcess({
   const ticking = active && startedAt !== undefined && !activeLabel;
   const liveThought = steps.find((s): s is Extract<ProcessStep, { kind: "thinking" }> => s.kind === "thinking" && s.streaming === true);
   const thoughtSince = liveThought?.startedAt;
-  // Also ticks while a tool runs: its output line appears once it has run for a second, new output or not.
-  const toolRunning = runningTools.length > 0;
   useEffect(() => {
-    if (!ticking && thoughtSince === undefined && !toolRunning) return;
+    if (!ticking && thoughtSince === undefined) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [ticking, thoughtSince, toolRunning]);
+  }, [ticking, thoughtSince]);
   const elapsed = ticking && startedAt !== undefined ? now - startedAt : 0;
 
   // The line under the window: what is being thought or worked on. A compaction label or stopped note stands alone.
@@ -295,16 +296,23 @@ export const TurnProcess = memo(function TurnProcess({
                 }
                 return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               }
-              if (step.kind === "thinking") return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
+              if (step.kind === "thinking") {
+                const text = step.text.trim();
+                return thoughtOnly ? (
+                  <ThoughtText key={step.key} text={text} client={client} />
+                ) : (
+                  <ThoughtRow key={step.key} stepKey={step.key} client={client} scopeKey={scopeKey} text={text} />
+                );
+              }
               if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               const tools = run.items as readonly ToolStep[];
               const images = tools.flatMap((tool) => tool.images ?? []);
               return (
                 <Fragment key={step.key}>
                   {tools.length > 1 ? (
-                    <MergedRow steps={tools} scopeKey={scopeKey} />
+                    <MergedRow steps={tools} client={client} scopeKey={scopeKey} />
                   ) : (
-                    <ToolRow step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />
+                    <ToolRow step={step} client={client} scopeKey={scopeKey} />
                   )}
                   {client && images.length > 0 && (
                     <ToolImageStrip images={images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />
@@ -315,7 +323,11 @@ export const TurnProcess = memo(function TurnProcess({
           </div>
         )}
       </Fold>
-      {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{line}</div>}
+      {statusSlot(active, open, steps) && (
+        <div {...stylex.props(styles.status, hasRows && styles.statusRuled)}>
+          <div {...stylex.props(styles.statusText)}>{line}</div>
+        </div>
+      )}
       {/* The agent is told that they are seen here. While it works, the timeline names what came back without its report. */}
       {client && results.length > 0 && (
         <ReportPictures client={client} cards={results} hidden={open && !active} onShowAll={() => setManualOpen(true, segmentKey)} />
@@ -329,13 +341,15 @@ const INPUT_LINES = 4;
 const INPUT_CHARS = 300;
 const OUTPUT_LINES = 10;
 const OUTPUT_CHARS = 800;
+/** A thought taller than this is cut to `detailThoughtCut`: well past it, so that "Show all" shows more than its own line. */
+const THOUGHT_LONG_PX = 144;
 type T = ReturnType<typeof useT>;
 
 function Row({
   text,
   running,
   thought,
-  tail,
+  waits,
   interrupted,
   time,
   open,
@@ -348,8 +362,8 @@ function Row({
   running?: boolean;
   /** Set in italics: what the agent thought, not what it did. */
   thought?: boolean;
-  /** Under the row: the last line a running tool printed. */
-  tail?: string;
+  /** Not started yet: the computer is overloaded. */
+  waits?: boolean;
   /** When it ran, shown while the row is hovered (its room is kept, so nothing moves). */
   time?: string;
   open: boolean;
@@ -361,6 +375,7 @@ function Row({
     <div>
       <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
+        {waits && <span {...stylex.props(styles.rowTag)}>{t("chat.step.waitsForRoom")}</span>}
         {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
         <FoldChevron open={open} xstyle={styles.rowChevron} />
         {time && (
@@ -369,7 +384,6 @@ function Row({
           </span>
         )}
       </button>
-      {tail && <div {...stylex.props(styles.rowTail)}>{tail}</div>}
       {open && children}
     </div>
   );
@@ -383,7 +397,7 @@ function scopedPersistKey(scopeKey: string | undefined, kind: string, stepKey: s
   return `${scopeKey}:${kind}:${stepKey}`;
 }
 
-const ToolRowDetail = memo(function ToolRowDetail({ step, scopeKey }: { step: ToolStep; scopeKey?: string }) {
+const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { step: ToolStep; client?: GookoClient; scopeKey?: string }) {
   const t = useT();
   const command = typeof step.args === "object" && step.args && "command" in step.args && typeof step.args.command === "string" ? step.args.command : undefined;
   const input = command ?? (typeof step.args === "string" ? step.args : JSON.stringify(step.args ?? {}, null, 2));
@@ -396,7 +410,8 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, scopeKey }: { step: To
   const persist = (kind: string) => scopedPersistKey(scopeKey, kind, step.key);
   return (
     <div {...stylex.props(styles.detail)}>
-      <div {...stylex.props(styles.detailTitle, styles.detailTitleBar)}>
+      {step.thought && <DetailThought thought={step.thought} client={client} persistKey={persist("toolThought")} />}
+      <div {...stylex.props(styles.detailTitle, styles.detailTitleBar, step.thought && styles.detailRule)}>
         <span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : `${step.name} · ${t("chat.step.input")}`}</span>
         {command && <CopyButton value={command} label={t("chat.step.copyCommand")} />}
       </div>
@@ -435,7 +450,6 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, scopeKey }: { step: To
       ) : meta.length > 0 ? (
         <div {...stylex.props(styles.detailTitle, styles.detailRule, styles.detailLast)}>{meta.join(" · ")}</div>
       ) : null}
-      {step.thought && <DetailThought thought={step.thought} persistKey={persist("toolThought")} />}
     </div>
   );
 });
@@ -490,22 +504,46 @@ function DetailText({
   );
 }
 
-/** The thought that led to a call: last in its details and closed, so the command and what it printed come first. */
-function DetailThought({ thought, persistKey }: { thought: { text: string; duration?: number }; persistKey?: string }) {
+/** A thought as it was written, its Markdown drawn, quieter than what the agent says. */
+function ThoughtText({ text, client, xstyle }: { text: string; client?: GookoClient; xstyle?: XStyle }) {
+  return (
+    <div {...mergeStylexClass("gooko-panel-prose gooko-thought", stylex.props(styles.thought, xstyle))}>
+      {client ? <Markdown client={client}>{text}</Markdown> : text}
+    </div>
+  );
+}
+
+/** The thought that led to a call: first in its details, as it came first. Of a long one the first lines, so the command
+ * stays in sight. */
+function DetailThought({ thought, client, persistKey }: { thought: { text: string; duration?: number }; client?: GookoClient; persistKey?: string }) {
   const t = useT();
-  const [open, setOpen] = usePersistedOpen(persistKey);
+  const [whole, setWhole] = usePersistedOpen(persistKey);
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  // Measured, not counted: how many lines it takes depends on its Markdown and on the width of the window.
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || whole) return;
+    const measure = () => setLong(el.offsetHeight > THOUGHT_LONG_PX);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [whole]);
+  const cut = long && !whole;
   return (
     <>
-      <button
-        type="button"
-        {...stylex.props(styles.detailTitle, styles.detailRule, styles.detailToggle, !open && styles.detailLast, turnHeadMarker)}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {thoughtLabel(t, thought.duration)}
-        <FoldChevron open={open} xstyle={styles.rowChevron} />
-      </button>
-      {open && <div {...stylex.props(styles.thought, styles.detailThought)}>{thought.text}</div>}
+      <div {...stylex.props(styles.detailTitle)}>{thoughtLabel(t, thought.duration)}</div>
+      <div {...stylex.props(styles.detailThought, cut && styles.detailThoughtCut)}>
+        <div ref={body}>
+          <ThoughtText text={thought.text} client={client} />
+        </div>
+      </div>
+      {cut && (
+        <button type="button" {...stylex.props(styles.detailMore)} aria-expanded={false} onClick={() => setWhole(true)}>
+          {t("chat.step.showAll")}
+        </button>
+      )}
     </>
   );
 }
@@ -523,7 +561,7 @@ function nestedCallLine(t: T, call: NestedCall): string {
   return call.error ? `${head}\n    ${call.error.split("\n").join("\n    ")}` : head;
 }
 
-const ToolRow = memo(function ToolRow({ step, scopeKey, now }: { step: ToolStep; scopeKey?: string; now?: number }) {
+const ToolRow = memo(function ToolRow({ step, client, scopeKey }: { step: ToolStep; client?: GookoClient; scopeKey?: string }) {
   const t = useT();
   const clock = useClock();
   const names = useContext(StepNamesContext);
@@ -533,18 +571,18 @@ const ToolRow = memo(function ToolRow({ step, scopeKey, now }: { step: ToolStep;
       text={labelText(t, step.label, step.status === "running", names) || step.name}
       interrupted={step.status === "error" && step.interrupted}
       running={step.status === "running"}
-      tail={now === undefined ? undefined : toolTailLine(step, now)}
+      waits={step.waitsForRoom}
       time={step.status !== "running" && step.startedAt !== undefined ? clock.time(step.startedAt) : undefined}
       open={open}
       onToggle={() => setOpen(!open)}
     >
-      {open ? <ToolRowDetail step={step} scopeKey={scopeKey} /> : null}
+      {open ? <ToolRowDetail step={step} client={client} scopeKey={scopeKey} /> : null}
     </Row>
   );
 });
 
 /** Adjacent reads, searches or listings as one row; opened, each call is its own row. */
-const MergedRow = memo(function MergedRow({ steps, scopeKey }: { steps: readonly ToolStep[]; scopeKey?: string }) {
+const MergedRow = memo(function MergedRow({ steps, client, scopeKey }: { steps: readonly ToolStep[]; client?: GookoClient; scopeKey?: string }) {
   const t = useT();
   const [open, setOpen] = usePersistedOpen(steps[0] ? scopedPersistKey(scopeKey, "merged", steps[0].key) : undefined);
   const labels = steps.map((step) => step.label);
@@ -554,7 +592,7 @@ const MergedRow = memo(function MergedRow({ steps, scopeKey }: { steps: readonly
       {open ? (
         <div {...stylex.props(styles.nested)}>
           {steps.map((step) => (
-            <ToolRow key={step.key} step={step} scopeKey={scopeKey} />
+            <ToolRow key={step.key} step={step} client={client} scopeKey={scopeKey} />
           ))}
         </div>
       ) : null}
@@ -595,7 +633,7 @@ const NarrationStep = memo(function NarrationStep({ step, client, scopeKey }: { 
       ) : (
         step.text
       )}
-      {thought && open && <div {...stylex.props(styles.thought, styles.narrationThoughtText)}>{thought.text}</div>}
+      {thought && open && <ThoughtText text={thought.text} client={client} xstyle={styles.narrationThoughtText} />}
     </div>
   );
 });
@@ -608,12 +646,12 @@ function thoughtLabel(t: T, duration: number | undefined): string {
 
 /** A thought with nothing of its own to go with (the end, or before a step it was not folded into): what it was about,
  * the whole of it a click away. One before narration is a link on that narration instead. */
-const ThoughtRow = memo(function ThoughtRow({ stepKey, scopeKey, text }: { stepKey: string; scopeKey?: string; text: string }) {
+const ThoughtRow = memo(function ThoughtRow({ stepKey, client, scopeKey, text }: { stepKey: string; client?: GookoClient; scopeKey?: string; text: string }) {
   const t = useT();
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "thought", stepKey));
   return (
     <Row text={thoughtLine(text) || t("chat.step.thought")} thought open={open} onToggle={() => setOpen(!open)}>
-      {open ? <div {...stylex.props(styles.thought)}>{text}</div> : null}
+      {open ? <ThoughtText text={text} client={client} /> : null}
     </Row>
   );
 });

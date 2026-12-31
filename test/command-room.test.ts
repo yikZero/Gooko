@@ -2,8 +2,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { waitForRoom } from "../extensions/command-room.ts";
+import type { HostCall } from "../extensions/host.ts";
 import { hostOverloaded, linuxMemoryShort } from "../src/host-load.ts";
 import { CommandRoom, type RoomDeps } from "../src/jobs/room.ts";
+import { waitsForRoom } from "../src/shared/room-wait.ts";
 import { until } from "./helpers.ts";
 
 // The waits do not keep a server from ending, nor this process.
@@ -88,4 +91,19 @@ test("a wait ends after its longest time, with its turn, and with Stop, which gi
   await first;
   stopped.state.overloaded = false;
   await second;
+});
+
+test("a command that waits says so, and that the wait is over, before it starts; one that starts at once says nothing", async () => {
+  const updates = async (held: string | undefined) => {
+    const said: { waits: boolean; blocks: number }[] = [];
+    const host = (async (_method: string, input: { wait?: boolean }) => (input.wait || !held ? {} : { held })) as HostCall;
+    const onUpdate = (partial: { content: unknown[] }) => void said.push({ waits: waitsForRoom(partial), blocks: partial.content.length });
+    await waitForRoom(host, "pnpm test", { steered: () => false, onUpdate });
+    return said;
+  };
+  assert.deepEqual(await updates("The computer is overloaded"), [
+    { waits: true, blocks: 1 },
+    { waits: false, blocks: 0 },
+  ]);
+  assert.deepEqual(await updates(undefined), []);
 });

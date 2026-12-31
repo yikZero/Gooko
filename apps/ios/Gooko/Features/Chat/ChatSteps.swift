@@ -29,6 +29,9 @@ struct ChatStepsRef: Sendable, Hashable {
 
     static func thought(_ text: String) -> ChatStepsRef { ChatStepsRef(key: "t:\(text)", isGroup: false) }
 
+    /// What is being thought: its words grow while they are read, so it does not go by them.
+    static let liveThought = ChatStepsRef(key: "live", isGroup: false)
+
     /// A running call of the draft goes by `draft-tool-<callId>`.
     static func key(callId: String) -> String {
         let draft = "draft-tool-"
@@ -44,13 +47,24 @@ final class ChatStepsModel: Identifiable {
     let ref: ChatStepsRef
     private(set) var steps: [ChatStep]
 
+    /// Which thought `.liveThought` was opened on.
+    private var place: ThoughtPlace?
+
     init?(_ ref: ChatStepsRef, rows: [ChatRow], names: StepNames) {
+        if ref == .liveThought {
+            guard let place = ThoughtPlace(ofLiveIn: rows), let text = place.text(in: rows) else { return nil }
+            self.ref = ref
+            self.place = place
+            steps = [.thought(id: ref.key, text: text)]
+            return
+        }
         guard let steps = Self.find(ref, in: rows, names: names)?.line else { return nil }
         self.ref = ref
         self.steps = steps
     }
 
     func follow(_ rows: [ChatRow], names: StepNames) {
+        if ref == .liveThought { return followThought(rows) }
         // A thought is done once it has a line to tap.
         guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names) else { return }
         // A call that left the line may be the page that is open: the list only grows, in the order of the turn.
@@ -63,6 +77,16 @@ final class ChatStepsModel: Identifiable {
                 found.line.first { $0.id == step.id } ?? (shown.contains(step.id) ? step : nil)
             }
         if next != steps { steps = next }
+    }
+
+    /// It grows while it is thought and is whole once it is over. While it is not in the list (between the draft and the
+    /// stored message, or for good when the turn was tried again) it stays as it was read last.
+    private func followThought(_ rows: [ChatRow]) {
+        guard case .thought(let id, let shown) = steps.first, let text = place?.text(in: rows), text != shown,
+            // By its bytes: what comes next may belong to its last character, as the second half of an emoji.
+            text.utf8.starts(with: shown.utf8)
+        else { return }
+        steps = [.thought(id: id, text: text)]
     }
 
     /// The steps of the line, and every call around it as it now is.
@@ -110,6 +134,46 @@ final class ChatStepsModel: Identifiable {
         if ref.key.hasPrefix("t:") { return true }
         return steps.contains { step in
             if case .tool(let id, _, _, _, _, _, _) = step { ChatStepsRef.key(callId: id) == ref.key } else { false }
+        }
+    }
+}
+
+/// Where a thought is in the conversation. Its id is another once it is stored, and one may begin as another does: what
+/// stays is how many thoughts of its turn came before it.
+private struct ThoughtPlace {
+    /// The last row before the turn; older rows may still come before that one.
+    private let after: String?
+    private let index: Int
+
+    /// Of what the turn at work ends on, when that is a thought.
+    init?(ofLiveIn rows: [ChatRow]) {
+        let isTurn = { (row: ChatRow) in if case .assistant = row.kind { true } else { false } }
+        guard let at = rows.lastIndex(where: isTurn),
+            case .assistant(let segments, _, _, _, true, _, _, _) = rows[at].kind,
+            case .process(_, let steps) = segments.last, case .thinking = steps.last
+        else { return nil }
+        let before = rows[..<at].lastIndex { !isTurn($0) }
+        after = before.map { rows[$0].id }
+        index = rows[(before.map { $0 + 1 } ?? 0)...at].reduce(-1) { $0 + Self.thoughts(in: $1).count }
+    }
+
+    func text(in rows: [ChatRow]) -> String? {
+        var start = rows.startIndex
+        if let after {
+            guard let at = rows.lastIndex(where: { $0.id == after }) else { return nil }
+            start = at + 1
+        }
+        let thoughts = rows[start...].lazy.flatMap(Self.thoughts).dropFirst(index)
+        return thoughts.first?.compactMap { if case .thinking(_, let text) = $0 { text } else { nil } }
+            .joined(separator: "\n\n")
+    }
+
+    /// Pieces with nothing between them are one thought, as everywhere.
+    private static func thoughts(in row: ChatRow) -> [ArraySlice<ProcessStep>] {
+        guard case .assistant(let segments, _, _, _, _, _, _, _) = row.kind else { return [] }
+        return segments.flatMap { segment -> [ArraySlice<ProcessStep>] in
+            guard case .process(_, let steps) = segment else { return [] }
+            return steps.split { if case .thinking = $0 { false } else { true } }
         }
     }
 }
