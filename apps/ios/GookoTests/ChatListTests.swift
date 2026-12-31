@@ -1021,7 +1021,7 @@ struct ChatListTests {
                     bubbleTone: .session,
                     isGenerating: false,
                     scrollToBottomTick: scrollToBottomTick,
-                    insets: EdgeInsets(top: 100, leading: 0, bottom: 72, trailing: 0),
+                    cover: ChatListCover(top: 100, bottom: 72),
                     onNearBottomChange: { value in
                         isNearBottom = value
                     },

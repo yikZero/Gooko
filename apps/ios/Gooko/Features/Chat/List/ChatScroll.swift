@@ -216,9 +216,11 @@ final class ChatScroll {
     }
 
     /// The list's insets or its frame change (`resize`): a list that `sticks` keeps its bottom, else what is read stays
-    /// clear of the bars and the keyboard. `slide`: along with the keyboard or the composer.
+    /// clear of the bars and the keyboard. `bars`: so much of it is what came or went over the composer, which moves only
+    /// who follows. `slide`: along with the keyboard or the composer.
     func resize(
-        sticks: Bool, slide: (duration: TimeInterval, options: UIView.AnimationOptions)?, _ resize: @escaping () -> Void
+        sticks: Bool, bars: CGFloat, slide: (duration: TimeInterval, options: UIView.AnimationOptions)?,
+        _ resize: @escaping () -> Void
     ) {
         if let slide, let view = list.superview {
             // Also when nothing glides yet: a message sent just after goes on with it.
@@ -232,7 +234,7 @@ final class ChatScroll {
         let placed = { [self] (from: CGFloat) -> CGFloat in
             if sticks { return maxY }
             let top = list.contentInset.top - old.top
-            let bottom = list.contentInset.bottom - old.bottom
+            let bottom = list.contentInset.bottom - old.bottom - bars
             return min(max(from - (abs(top) > 1 ? top : 0) + (abs(bottom) > 1 ? bottom : 0), minY), maxY)
         }
         if flight != nil {

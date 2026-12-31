@@ -1,0 +1,138 @@
+import Foundation
+import Testing
+import UIKit
+
+@testable import Gooko
+
+// What comes and goes around the messages, in the scroll lab: a bar over the composer, a line being written, the message
+// that was just sent.
+
+extension ChatScrollLabTests {
+    // A command that ends takes 36 pt away: less than what the list once took for a line being written, so all messages
+    // fell by that in one frame.
+    @Test(
+        "A bar over the composer comes and goes, however low it is: at the bottom the messages move along, frame by frame",
+        arguments: [CGFloat(16), 36, 60])
+    func barComesAndGoes(height: CGFloat) async throws {
+        let lab = try ChatLab("bar-\(height)", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        for bar in [height, 0] {
+            let from = lab.cv.contentOffset.y
+            lab.record()
+            lab.nextFrame()
+            lab.setBar(bar)
+            await lab.pass(400)
+            lab.stopRecording()
+            let what = bar > 0 ? "a bar comes" : "a bar goes"
+            let steps = zip(lab.frames, lab.frames.dropFirst()).map { abs($1.offset - $0.offset) }
+            #expect((steps.max() ?? 0) <= height / 4, "\(what): moves by \(steps.max() ?? 0) of \(height)pt in a frame")
+            let end = try #require(lab.frames.last?.offset)
+            #expect(abs(abs(end - from) - height) <= ChatLab.pixel, "\(what): \(from) → \(end)")
+            #expect(abs(end - lab.maxY) <= ChatLab.pixel, "\(what): at the bottom")
+            lab.expectOneWayDown(what)
+            lab.expectCleanFrames(what)
+        }
+    }
+
+    @Test(
+        "Reading earlier messages as a bar over the composer comes and goes: nothing moves",
+        arguments: [CGFloat(36), 200])
+    func barWhileReading(height: CGFloat) async throws {
+        let lab = try ChatLab("bar-reading-\(height)", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -1500)
+        let was = try lab.firstVisible()
+        lab.tracked = [was.id]
+        lab.holdUIKitTime()
+        lab.record()
+        for bar in [height, 0, height] {
+            lab.setBar(bar)
+            await lab.pass(400)
+        }
+        lab.stopRecording()
+        lab.expectHeld(was.id, at: was.top, "a bar while reading")
+        lab.expectCleanFrames("a bar while reading")
+        // It makes room for the keyboard, and is back once that is down.
+        lab.setBar(0, bottom: 390)
+        await lab.pass(400)
+        lab.setBar(height, bottom: 90)
+        await lab.pass(400)
+        let end = try #require(lab.top(of: was.id))
+        #expect(abs(end - was.top) <= ChatLab.pixel, "back where it was (\(was.top) → \(end))")
+    }
+
+    @Test("A line more is written, or one less: the messages are there in the frame that shows it")
+    func lineWritten() async throws {
+        let lab = try ChatLab("line-written", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.setBar(36, bottom: 390)
+        await lab.waitReal(400)
+        for written in [CGFloat(22), 44, 22] {
+            lab.record()
+            lab.setWritten(written)
+            lab.stopRecording()
+            let shown = try #require(lab.frames.first)
+            #expect(abs(shown.offset - lab.maxY) <= ChatLab.pixel, "\(shown.offset), not \(lab.maxY)")
+        }
+    }
+
+    @Test("A message sent fades in once: stored on the way, it does not begin again")
+    func sentFadesInOnce() async throws {
+        let lab = try ChatLab("fades-in", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        lab.record()
+        lab.send(fixture.next)
+        await lab.pass(80)
+        lab.vm.applyEntry(.user(fixture.next.user))
+        await lab.pass(400)
+        lab.stopRecording()
+        let shown = lab.frames.compactMap { $0.opacity[fixture.next.user.id]?.shown }
+        #expect(shown.contains { $0 > 0.1 && $0 < 0.9 } && shown.last == 1, "it fades in: \(shown)")
+        lab.expectCleanFrames("sent and stored")
+    }
+
+    @Test("A picture that shows stays while its message is laid out again")
+    func pictureStays() async throws {
+        let lab = try ChatLab("picture-stays", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.loadPictures()
+        let path = LabFixture.imagePath(9)
+        let row = try #require(
+            lab.controller.rows.first { lab.controller.displayed[$0.id]?.containsImage(cacheKey: "fs:\(path)") == true }
+        )
+        let key = try #require(row.expansionKeys.first { $0.hasPrefix("proc:") })
+        await lab.scroll(toTop: try #require(lab.rowFrame(row.id)).minY - 150)
+        lab.record()
+        for _ in 0..<2 {
+            lab.controller.perform(.toggle(key), rowId: row.id)
+            await lab.pass(200)
+        }
+        lab.stopRecording()
+        #expect(lab.frames.allSatisfy { $0.pictures.contains { $0.key.hasPrefix(row.id) && $0.value } }, "it shows")
+        lab.expectCleanFrames("a picture's message laid out again")
+    }
+}
+
+extension ChatLab {
+    /// Every picture of the conversation is there, loaded before.
+    func loadPictures() async {
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).pngData { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        }
+        for layout in controller.displayed.values {
+            for case .image(_, let node) in layout.nodes {
+                _ = try? await appState.fileCache.decoded(
+                    for: node.source.thumbCacheKey, maxPixelSize: node.maxPixelSize, topOnly: true, persistOnDisk: false
+                ) { _ in png }
+            }
+        }
+    }
+}

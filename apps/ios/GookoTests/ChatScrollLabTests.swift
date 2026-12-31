@@ -141,8 +141,10 @@ final class LabClock: ChatFrameClock {
         }
     }
 
+    static let frame: CFTimeInterval = 1.0 / 60
+
     func advance() {
-        now += 1.0 / 60
+        now += Self.frame
         for (_, tick) in ticks.sorted(by: { $0.key < $1.key }) { tick(now) }
     }
 }
@@ -160,6 +162,12 @@ struct LabFrame {
     let blank: [String]
     /// Rows drawn over one another.
     let overlaps: [String]
+    /// Rows between the bars and the composer that have no cell, or a hidden one: nothing shows where they are.
+    let missing: [String]
+    /// The pictures on screen by row and place in it, and whether each shows its picture (else its gray box).
+    let pictures: [String: Bool]
+    /// How much rows on screen are faded in, and how much they are once at rest (one that waits is paler).
+    let opacity: [String: (shown: CGFloat, rest: CGFloat)]
     /// Where tracked rows' tops were on screen.
     let tops: [String: CGFloat]
 }
@@ -178,7 +186,14 @@ final class ChatLab {
     /// Rows whose on-screen top every frame records.
     var tracked: [String] = []
     private let name: String
+    /// Of what is under the list: the composer with one line in it, and the keyboard.
     private var bottomInset: CGFloat = 90
+    /// What stands over the composer (a command that runs, the queue).
+    private var bar: CGFloat = 0
+    /// The lines written beyond the first.
+    private var written: CGFloat = 0
+    /// UIKit's animations go by the lab's clock too (`holdUIKitTime`).
+    private var holdsUIKitTime = false
     /// Steps of turns replayed part way, by the turn's user message id: the next `replay` goes on from there.
     private var remaining: [String: [Step]] = [:]
 
@@ -215,8 +230,7 @@ final class ChatLab {
         window.frame = CGRect(origin: .zero, size: size)
         controller.view.frame = window.bounds
         controller.view.layoutIfNeeded()
-        controller.setInsets(top: top, bottom: bottomInset)
-        sampleIfRecording()
+        setInsets(top: top)
     }
 
     func close() {
@@ -275,17 +289,34 @@ final class ChatLab {
         }
     }
 
+    /// A message on its way and the one stored in its place are the same to who sees it.
+    private static func message(_ rowId: String) -> String {
+        rowId.hasPrefix("sending-k-") ? String(rowId.dropFirst("sending-k-".count)) : rowId
+    }
+
     func rowFrame(_ id: String) -> CGRect? {
         controller.rows.firstIndex(where: { $0.id == id }).flatMap { layout.frame(at: $0) }
     }
 
     private func sample() -> LabFrame {
         let viewport = cv.bounds
+        let movers = cv.layer.animationKeys() ?? []
+        let shown = (movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y) ?? cv.contentOffset.y
         var blank: [String] = []
         var cells: [(id: String, frame: CGRect)] = []
+        var pictures: [String: Bool] = [:]
+        var opacity: [String: (shown: CGFloat, rest: CGFloat)] = [:]
         for case let cell as ChatRowCell in cv.visibleCells where !cell.isHidden {
-            cells.append((cell.rowView.currentRowId, cell.frame))
+            let row = cell.rowView
+            cells.append((row.currentRowId, cell.frame))
             guard cell.frame.intersects(viewport) else { continue }
+            let faded = [cell.layer, row.layer].reduce(1) { $0 * CGFloat(($1.presentation() ?? $1).opacity) }
+            opacity[Self.message(row.currentRowId)] = (faded, cell.alpha * row.alpha)
+            for index in 0... {
+                guard let picture = row.imageNode(atOrderIndex: index) else { break }
+                guard picture.convert(picture.bounds, to: cv).intersects(viewport) else { continue }
+                pictures["\(row.currentRowId)#\(index)"] = picture.currentImage != nil
+            }
             for text in cell.rowView.visibleTextViews where text.bounds.height > 1 && text.bounds.width > 1 {
                 let rect = text.convert(text.bounds, to: cv)
                 if rect.intersects(viewport), !text.isFilled(in: text.convert(viewport, from: cv)) {
@@ -300,14 +331,19 @@ final class ChatLab {
             overlaps.append("\(cells[i - 1].id)/\(cells[i].id)")
         }
         var tops: [String: CGFloat] = [:]
-        for id in tracked { tops[id] = top(of: id) }
-        let movers = cv.layer.animationKeys() ?? []
-        let shown = movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y
+        for id in tracked { tops[id] = top(of: id).map { $0 + cv.contentOffset.y - shown } }
+        let mounted = Set(cells.map(\.id))
+        let open = CGRect(
+            x: 0, y: shown + cv.contentInset.top, width: viewport.width,
+            height: viewport.height - cv.contentInset.top - cv.contentInset.bottom)
+        let missing = (layout.layoutAttributesForElements(in: open) ?? []).compactMap { attributes -> String? in
+            guard attributes.frame.intersection(open).height > 1 else { return nil }
+            let id = controller.rows[attributes.indexPath.item].id
+            return mounted.contains(id) ? nil : id
+        }
         return LabFrame(
-            offset: shown ?? cv.contentOffset.y, dist: dist, gliding: controller.scroll.isGliding,
-            otherMovers: movers,
-            blank: blank, overlaps: overlaps,
-            tops: tops)
+            offset: shown, dist: dist, gliding: controller.scroll.isGliding, otherMovers: movers,
+            blank: blank, overlaps: overlaps, missing: missing, pictures: pictures, opacity: opacity, tops: tops)
     }
 
     /// Records the screen after every commit and frame from now on (`frames` is reset).
@@ -358,17 +394,25 @@ final class ChatLab {
     /// Lets `ms` of the lab's time pass: settles, then steps the list's animations a frame at a time.
     func pass(_ ms: Int) async {
         await settle()
-        for _ in 0..<max(1, ms * 60 / 1000) {
-            clock.advance()
-            sampleIfRecording()
-        }
+        for _ in 0..<max(1, ms * 60 / 1000) { nextFrame() }
         await settle()
     }
 
     /// The very next frame: whatever was not drawn by now is blank in it.
     func nextFrame() {
         clock.advance()
+        if holdsUIKitTime { controller.view.layer.timeOffset += LabClock.frame }
         sampleIfRecording()
+    }
+
+    /// From now on what UIKit animates in the list (it slides along with a bar, a message sent rises) goes by the lab's
+    /// clock too: a frame of it is a frame of the lab, however busy the machine.
+    func holdUIKitTime() {
+        let layer = controller.view.layer
+        CATransaction.flush()
+        layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
+        layer.speed = 0
+        holdsUIKitTime = true
     }
 
     /// Real time, for what runs on its own clock: UIKit's animated scrolls and the view model's own delays.
@@ -393,11 +437,29 @@ final class ChatLab {
         await pass(60)
     }
 
-    /// The composer area (composer, queue, keyboard) grows or shrinks to `bottom`.
+    private func setInsets(top: CGFloat? = nil) {
+        controller.setInsets(
+            top: top ?? cv.contentInset.top - 16, bottom: bottomInset + bar + written, bars: bar, written: written)
+        sampleIfRecording()
+    }
+
+    /// The composer with the keyboard under it grows or shrinks to `bottom`.
     func setBottomInset(_ bottom: CGFloat) {
         bottomInset = bottom
-        controller.setInsets(top: cv.contentInset.top - 16, bottom: bottom)
-        sampleIfRecording()
+        setInsets()
+    }
+
+    /// A bar of this height stands over the composer from now on (0: none), as the composer comes to stand at `bottom`.
+    func setBar(_ height: CGFloat, bottom: CGFloat? = nil) {
+        bar = height
+        if let bottom { bottomInset = bottom }
+        setInsets()
+    }
+
+    /// The text being written takes this much more than its first line.
+    func setWritten(_ height: CGFloat) {
+        written = height
+        setInsets()
     }
 
     /// Sends a message the way the composer does when idle: drawn at once, keyboard down, glide to the bottom.
@@ -525,8 +587,7 @@ final class ChatLab {
             if hurried {
                 vm.flushPendingDraft()
                 await Task.yield()
-                clock.advance()
-                sampleIfRecording()
+                nextFrame()
             } else {
                 await pass(stepMs)
             }
@@ -565,6 +626,28 @@ extension ChatLab {
             overlaps.isEmpty,
             "\(what): rows overlapping on \(overlaps.count) frames: \(overlaps.first?.element.overlaps ?? [])",
             sourceLocation: sourceLocation)
+        let missing = frames.enumerated().filter { !$0.element.missing.isEmpty }
+        #expect(
+            missing.isEmpty,
+            "\(what): nothing where a row is on \(missing.count)/\(frames.count) frames, first at frame \(missing.first?.offset ?? -1): \(missing.first?.element.missing ?? [])",
+            sourceLocation: sourceLocation)
+        let changes = zip(frames, frames.dropFirst()).enumerated()
+        let emptied = changes.compactMap { index, pair -> String? in
+            pair.1.pictures.first { !$0.value && pair.0.pictures[$0.key] == true }.map {
+                "\($0.key) at frame \(index + 1)"
+            }
+        }
+        #expect(
+            emptied.isEmpty, "\(what): a picture that showed is empty again: \(emptied)", sourceLocation: sourceLocation
+        )
+        // One sent fades in, one that waits becomes paler: neither goes below what it comes to rest at and back.
+        let flickers = changes.compactMap { index, pair -> String? in
+            pair.1.opacity.first { id, now in
+                guard let before = pair.0.opacity[id] else { return false }
+                return now.shown < min(before.shown, now.rest) - 0.02
+            }.map { "\($0.key) at frame \(index + 1), \($0.value.shown)" }
+        }
+        #expect(flickers.isEmpty, "\(what): a message fades out and in: \(flickers)", sourceLocation: sourceLocation)
         let fought = frames.filter { $0.gliding && !$0.otherMovers.isEmpty }
         #expect(
             fought.isEmpty,
@@ -1059,7 +1142,7 @@ struct ChatScrollLabTests {
                             ]),
                         ]))
                     // The queue dock above the composer.
-                    lab.setBottomInset(150)
+                    lab.setBar(60)
                 },
                 "answerStored": { $0.shot("queued") },
             ])
@@ -1140,7 +1223,7 @@ struct ChatScrollLabTests {
         defer { lab.close() }
         await lab.pass(800)
         lab.setBottomInset(390)
-        await lab.pass(400)
+        await lab.waitReal(400)  // the slide up is UIKit's
         let was = try lab.firstVisible()
         lab.tracked = [was.id]
         let menu = UIContextMenuConfiguration()
