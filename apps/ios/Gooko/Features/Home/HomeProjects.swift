@@ -1,25 +1,23 @@
 import SwiftUI
 
-/// A project as Home lists it (the first of two levels, the map): its open
-/// tasks in the server's order (`TaskMap`), those set aside apart. Every project, the most recently active first (as the
-/// assistants above); empty ones after them by name; what is in none comes last, as "No project".
+/// A project as the tasks by project list it (the map): its open tasks in the server's order (`TaskMap`), those set aside
+/// apart. Every project, those with something that waits on the person first, then the most recently active, and empty ones
+/// by name. What is in none, "No project", comes last of those that wait or last of all.
 struct HomeProjectItem: Identifiable, Equatable {
     let id: String
     let title: String
     /// False for "No project".
     let isProject: Bool
-    /// Open tasks not set aside, in the server's order: the first is the one its row speaks for.
+    /// Open tasks not set aside, in the server's order.
     let tasks: [TaskInfo]
     /// Set aside, collected at the end of its page.
     let parked: [TaskInfo]
     /// Its tasks that have something unread.
     let unreadTaskIds: [String]
 
+    /// One of its tasks waits on the person.
+    var isWaiting: Bool { tasks.contains { TaskInbox.Zone($0) == .waiting } }
     var count: Int { tasks.count + parked.count }
-    /// The task that most needs the person, if any is not set aside.
-    var lead: TaskInfo? { tasks.first }
-    /// At the end of its row: what its tasks ask for.
-    var mark: RowMark? { RowMark.of(tasks.map(\.mark)) }
     /// When any of its tasks last changed (ms); 0 without one. Those set aside do not count: they are out of the way.
     var updatedAt: Double { tasks.map(\.updatedAt).max() ?? 0 }
 
@@ -45,42 +43,47 @@ struct HomeProjectItem: Identifiable, Equatable {
                 return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
         let loose = item(id: TaskMap.noProjectId, title: noProjectTitle, isProject: false)
-        return items + (loose.count > 0 ? [loose] : [])
+        let all = items + (loose.count > 0 ? [loose] : [])
+        return all.filter(\.isWaiting) + all.filter { !$0.isWaiting }
     }
 
-    /// Where a task or a session lives on Home: its project's page, or "No project".
+    /// The project's page a task is on, or "No project".
     static func routeId(project: String?, projects: [String]) -> String {
         guard let project, projects.contains(project) else { return TaskMap.noProjectId }
         return project
     }
 }
 
-/// A project on Home: its icon, its name, and at the end its mark, or else how many open tasks it has.
+extension HomeProjectItem {
+    /// What goes on in it, in words, what needs the person first; else how many tasks are open or set aside.
+    var line: String {
+        func count(_ zone: TaskInbox.Zone) -> Int { tasks.filter { TaskInbox.Zone($0) == zone }.count }
+        var says: [String] = []
+        let waiting = count(.waiting), finished = count(.finished), news = count(.news)
+        let running = TaskInbox.running(tasks).count
+        if waiting > 0 { says.append(L10n.plural("home.project.waiting", count: waiting)) }
+        if finished > 0 { says.append(L10n.plural("home.project.finished", count: finished)) }
+        if running > 0 { says.append(L10n.plural("home.project.running", count: running)) }
+        if news > 0 { says.append(L10n.plural("home.project.news", count: news)) }
+        if !says.isEmpty { return says.joined(separator: L10n.t("tool.pairSeparator")) }
+        if !tasks.isEmpty { return L10n.plural("home.project.open", count: tasks.count) }
+        return parked.isEmpty
+            ? L10n.t("home.project.empty") : L10n.plural("home.project.parked", count: parked.count)
+    }
+}
+
+/// A project in a list: its icon, and its name over what goes on in it.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
-    /// The assistant whose list the task it speaks for is on.
-    let listName: String
 
     var body: some View {
-        HStack(spacing: GookoList.markGap) {
-            // "No project" is not the inbox (a tray): loose things, stacked.
+        HStack(alignment: .firstTextBaseline, spacing: GookoList.markGap) {
+            // "No project" is not a folder: loose things, stacked.
             ListRowIcon(icon: item.isProject ? .folder1 : .layersTwo)
-            Text(item.title)
-                .font(GookoFont.body)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+            ListRowText(title: item.title, line: item.line)
             Spacer(minLength: 0)
-            if let mark = item.mark {
-                RowMarkView(mark: mark, alignment: .trailing)
-            } else if !item.tasks.isEmpty {
-                Text(item.tasks.count, format: .number)
-                    .font(GookoFont.bodyDigits)
-                    .foregroundStyle(.muted)
-            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        // The mark is drawn only: what it says, or where the task the row speaks for stands, is said.
-        .accessibilityValue(item.mark?.word ?? item.lead.map { TaskText.word($0, listName: listName) } ?? "")
     }
 }

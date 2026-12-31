@@ -235,12 +235,22 @@
 /* Home & Search */
 "home.context.notice" = "%@: %@";
 "home.project.empty" = "No tasks yet";
+"home.project.waiting.one" = "%lld waiting on you";
+"home.project.waiting.other" = "%lld waiting on you";
+"home.project.finished.one" = "%lld ready to look at";
+"home.project.finished.other" = "%lld ready to look at";
+"home.project.running.one" = "%lld running";
+"home.project.running.other" = "%lld running";
+"home.project.news.one" = "%lld new reply";
+"home.project.news.other" = "%lld new replies";
+"home.project.open.one" = "%lld open";
+"home.project.open.other" = "%lld open";
 "home.markRead" = "Mark as read";
 "home.markAllRead" = "Mark all as read";
 "home.openConversation" = "Open conversation";
 "home.copyTitle" = "Copy title";
 "home.empty.noMatches" = "No matches";
-"home.empty.noProjects" = "No projects or assistants";
+"home.empty.noAssistants" = "No assistants";
 "home.empty.connecting" = "Connecting to your computer…";
 "home.terminalBanner" = "Pair again to reconnect";
 "home.repairAction" = "Pair again";
@@ -858,6 +868,12 @@
 
 /* Tasks */
 "tasks.title" = "Tasks";
+"tasks.group" = "Group by";
+"tasks.group.status" = "Status";
+"tasks.group.project" = "Project";
+"tasks.emptyHint" = "Tell an assistant what you want done";
+"tasks.more.one" = "%lld more";
+"tasks.more.other" = "%lld more";
 "tasks.state.preparing" = "Setting up";
 "tasks.state.jobs" = "Waiting for a background job";
 "tasks.state.queued" = "Queued";
@@ -882,8 +898,6 @@
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.requestFailed" = "That didn’t go through";
 "tool.live.task" = "Updating tasks…";
-"home.inbox" = "Inbox";
-"home.section.projects" = "Projects";
 "home.section.assistants" = "Assistants";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.doneEmpty" = "No completed tasks yet";
@@ -896,11 +910,6 @@
 "tasks.newLinkProject" = "Couldn’t find the link’s project. Choose another.";
 "tasks.startAction" = "Start";
 "home.noProject" = "No project";
-"tab.home" = "Home";
-"home.moreAssistants.one" = "%lld more assistant";
-"home.moreAssistants.other" = "%lld more assistants";
-"tasks.moreReplies.one" = "%lld more reply";
-"tasks.moreReplies.other" = "%lld more replies";
 "tasks.reason.question" = "Needs your answer";
 "tasks.reason.failed" = "Error";
 "tasks.reason.todo" = "Waiting on you";
@@ -912,11 +921,11 @@
 "tasks.reason.idle" = "Idle";
 "tasks.reason.done" = "Done";
 "tasks.reason.withLine" = "%1$@: %2$@";
-"tasks.shelf.running" = "Running";
+"tasks.shelf.quiet" = "Other open tasks";
+"tasks.quietEmpty" = "No other open tasks";
 "tasks.shelf.parked" = "Set aside";
 "tasks.shelf.done" = "Done";
 "tasks.parkedEmpty" = "Nothing set aside";
-"tasks.runningEmpty" = "Nothing running";
 "tasks.parkedUntil" = "Until %@";
 "tasks.nextCheck" = "Next check %@";
 "tasks.park" = "Later";

@@ -16,7 +16,7 @@ struct ChatBarTests {
             NavigationStack(path: $path) {
                 Text(verbatim: "Home")
                     .navigationDestination(for: HomeRoute.self) {
-                        HomeDestination(appState: app, route: $0, path: $path)
+                        HomeDestination(appState: app, route: $0, place: .tasks, path: $path)
                     }
             }
         }

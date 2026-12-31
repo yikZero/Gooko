@@ -260,9 +260,9 @@ extension AppState {
 /// now, what is set aside, what is done. The tasks come in the order they are listed (src/shared/task-view.ts), and where
 /// each goes is their `attention`: a list here is a filter, never a sort.
 public enum TaskInbox {
-    /// What needs nothing from the person, a page each behind the inbox.
+    /// What needs nothing from the person, a page each behind the tasks.
     public enum Shelf: String, CaseIterable, Sendable {
-        case running, parked, done
+        case quiet, parked, done
     }
 
     /// The sections of what waits on the person, top to bottom: what they have to do, what is finished and only to be
@@ -286,15 +286,15 @@ public enum TaskInbox {
             .filter { !$0.tasks.isEmpty }
     }
 
-    /// The new replies shown until the person asks for the rest, so that many do not push what is under them away. One is
+    /// What a section shows until the person asks for the rest, so that many do not push what is under them away. One is
     /// never left over alone: it takes no more room than the row that would say so.
-    public static func firstNews(_ news: [TaskInfo]) -> [TaskInfo] {
-        news.count > 4 ? Array(news.prefix(3)) : news
+    public static func firstFew(_ tasks: [TaskInfo]) -> [TaskInfo] {
+        tasks.count > 4 ? Array(tasks.prefix(3)) : tasks
     }
 
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {
         switch shelf {
-        case .running: running(tasks)
+        case .quiet: quiet(tasks)
         case .parked: parked(tasks)
         case .done: done(tasks)
         }
@@ -303,6 +303,11 @@ public enum TaskInbox {
     /// The tasks at work right now.
     public static func running(_ tasks: [TaskInfo]) -> [TaskInfo] {
         tasks.filter { $0.attention == .running }
+    }
+
+    /// Open, with nothing going on and nothing new.
+    public static func quiet(_ tasks: [TaskInfo]) -> [TaskInfo] {
+        tasks.filter { $0.attention == .quiet }
     }
 
     public static func parked(_ tasks: [TaskInfo]) -> [TaskInfo] {
@@ -314,7 +319,7 @@ public enum TaskInbox {
     }
 }
 
-/// The map (Home and its project pages, the desktop's sidebar): every open task in its project, in a place that does
+/// The map (the tasks by project and a project's page, the desktop's sidebar): every open task in its project, in a place that does
 /// not move as it changes; only its mark does.
 public enum TaskMap {
     /// The page of tasks in no project (or in one that is gone); not a project id (those are directory names).

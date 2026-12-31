@@ -21,7 +21,7 @@ struct TaskFinishTests {
             NavigationStack(path: $place.path) {
                 Text(verbatim: "Home")
                     .navigationDestination(for: HomeRoute.self) {
-                        HomeDestination(appState: app, route: $0, path: $place.path)
+                        HomeDestination(appState: app, route: $0, place: .tasks, path: $place.path)
                     }
             }
         }

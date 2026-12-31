@@ -10,6 +10,8 @@ public struct ChatView: View {
     let initialJumpSeq: Int?
     /// What it is called until its own title is known (`HomeRoute.conversation`).
     let title: String?
+    /// Whose stack it is in: a mention or the search opens any conversation in either.
+    let place: AppTab
     /// The person finished the task from here, or from its details: the page that opened this chat takes it away.
     let onFinished: () -> Void
 
@@ -75,9 +77,11 @@ public struct ChatView: View {
         conversationId: String,
         initialJumpSeq: Int? = nil,
         title: String? = nil,
+        place: AppTab,
         onFinished: @escaping () -> Void
     ) {
         self.appState = appState
+        self.place = place
         self.conversationId = conversationId
         self.initialJumpSeq = initialJumpSeq
         self.title = title
@@ -159,11 +163,9 @@ public struct ChatView: View {
             trailing: 0)
     }
 
-    /// On the back button. Not finished tasks, which Home says nothing of.
+    /// On the back button.
     private var otherUnreadCount: Int {
-        appState.conversations.count {
-            $0.unread && $0.id != conversationId && $0.doneAt == nil && $0.setup != "archived"
-        }
+        appState.conversations.unread(beside: conversationId, in: place)
     }
 
     private var composerPlaceholder: String {

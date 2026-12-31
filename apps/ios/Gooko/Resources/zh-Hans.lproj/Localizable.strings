@@ -235,12 +235,22 @@
 /* Home & Search */
 "home.context.notice" = "%@：%@";
 "home.project.empty" = "暂无任务";
+"home.project.waiting.one" = "%lld 个等你";
+"home.project.waiting.other" = "%lld 个等你";
+"home.project.finished.one" = "%lld 个做完待看";
+"home.project.finished.other" = "%lld 个做完待看";
+"home.project.running.one" = "%lld 个进行中";
+"home.project.running.other" = "%lld 个进行中";
+"home.project.news.one" = "%lld 个有新回复";
+"home.project.news.other" = "%lld 个有新回复";
+"home.project.open.one" = "%lld 个未完成";
+"home.project.open.other" = "%lld 个未完成";
 "home.markRead" = "标为已读";
 "home.markAllRead" = "全部标为已读";
 "home.openConversation" = "打开对话";
 "home.copyTitle" = "复制标题";
 "home.empty.noMatches" = "暂无匹配结果";
-"home.empty.noProjects" = "暂无项目与助手";
+"home.empty.noAssistants" = "暂无助手";
 "home.empty.connecting" = "正在连接你的电脑…";
 "home.terminalBanner" = "请重新配对以恢复连接";
 "home.repairAction" = "重新配对";
@@ -858,6 +868,12 @@
 
 /* Tasks */
 "tasks.title" = "任务";
+"tasks.group" = "分组方式";
+"tasks.group.status" = "按状态";
+"tasks.group.project" = "按项目";
+"tasks.emptyHint" = "想做什么，直接跟助手说";
+"tasks.more.one" = "还有 %lld 个";
+"tasks.more.other" = "还有 %lld 个";
 "tasks.state.preparing" = "准备中";
 "tasks.state.jobs" = "等后台工作完成";
 "tasks.state.queued" = "排队中";
@@ -882,8 +898,6 @@
 "tasks.goneAssistant" = "已移除的助手";
 "tasks.requestFailed" = "没能完成";
 "tool.live.task" = "正在更新任务…";
-"home.inbox" = "收件箱";
-"home.section.projects" = "项目";
 "home.section.assistants" = "助手";
 "tasks.inboxEmpty" = "都处理完了";
 "tasks.doneEmpty" = "还没有已完成的任务";
@@ -896,11 +910,6 @@
 "tasks.newLinkProject" = "找不到链接里的项目，请重新选择";
 "tasks.startAction" = "开始";
 "home.noProject" = "无项目";
-"tab.home" = "首页";
-"home.moreAssistants.one" = "还有 %lld 位助手";
-"home.moreAssistants.other" = "还有 %lld 位助手";
-"tasks.moreReplies.one" = "还有 %lld 条";
-"tasks.moreReplies.other" = "还有 %lld 条";
 "tasks.reason.question" = "等你回答";
 "tasks.reason.failed" = "出错了";
 "tasks.reason.todo" = "等你处理";
@@ -912,11 +921,11 @@
 "tasks.reason.idle" = "空闲";
 "tasks.reason.done" = "已完成";
 "tasks.reason.withLine" = "%1$@：%2$@";
-"tasks.shelf.running" = "进行中";
+"tasks.shelf.quiet" = "其他未完成";
+"tasks.quietEmpty" = "没有其他未完成的任务";
 "tasks.shelf.parked" = "稍后";
 "tasks.shelf.done" = "已完成";
 "tasks.parkedEmpty" = "没有稍后再看的任务";
-"tasks.runningEmpty" = "没有进行中的任务";
 "tasks.parkedUntil" = "%@ 提醒";
 "tasks.nextCheck" = "%@ 再查";
 "tasks.park" = "稍后";

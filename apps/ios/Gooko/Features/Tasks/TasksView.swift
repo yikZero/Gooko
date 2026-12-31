@@ -71,7 +71,7 @@ enum TaskText {
 
     static func shelfTitle(_ shelf: TaskInbox.Shelf) -> String {
         switch shelf {
-        case .running: L10n.t("tasks.shelf.running")
+        case .quiet: L10n.t("tasks.shelf.quiet")
         case .parked: L10n.t("tasks.shelf.parked")
         case .done: L10n.t("tasks.shelf.done")
         }
@@ -104,73 +104,153 @@ enum TaskText {
     }
 }
 
-/// The inbox: what waits on the person, most pressing first, what is finished and only to be looked at, and new replies,
-/// the first few of many.
-/// Under them, always the same four rows, lead to what needs nothing from them now: what is running (`TaskShelfView`),
-/// what waits to be started (`ToStartView`), what is set aside and what is done.
+/// Every open task of the person, by where it stands (what to do now) or by project (how each one is); which of the two is
+/// kept on this iPhone. A task is in one place in either: by project it is in its project's page, and the projects with
+/// something that waits on the person come first. At the end a row each for what is in none of the rows above.
 struct TasksView: View {
+    enum Grouping: String { case status, project }
+
     @Bindable var appState: AppState
+    @AppStorage("tasks.grouping") private var grouping: Grouping = .status
 
     @State private var desk = TaskDesk()
-    @State private var showsAllNews = false
+    /// The sections opened past their first few.
+    @State private var opened: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let tasks = appState.tasks
-        let sections = TaskInbox.sections(tasks)
+        let isEmpty = !tasks.contains { !$0.isDone }
 
         List {
-            ForEach(sections, id: \.zone) { section in
-                let isNews = section.zone == .news
-                let shown = isNews && !showsAllNews ? TaskInbox.firstNews(section.tasks) : section.tasks
-                Section {
-                    TaskRows(
-                        tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder,
-                        heading: isNews ? .reply : nil)
-                    if shown.count < section.tasks.count {
-                        moreRow(section.tasks.count - shown.count)
-                    }
-                } header: {
-                    gookoListHeader(TaskText.zoneTitle(section.zone))
-                }
-                .gookoListSection(isFirst: section.zone == sections.first?.zone)
+            if isEmpty {
+                empty.listRowSeparator(.hidden)
+            } else if grouping == .status {
+                byStatus(tasks)
+            } else {
+                byProject(tasks)
             }
-            if sections.isEmpty {
-                // A row, not over the list: the four rows are still there to go to.
-                ContentUnavailableView(L10n.t("tasks.inboxEmpty"), icon: .checkCircle2)
-                    .listRowSeparator(.hidden)
-            }
-            Section {
-                Color.clear.frame(height: 28)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .accessibilityHidden(true)
-                shelfRow(.running, count: TaskInbox.running(tasks).count)
-                row(
-                    L10n.t("tasks.section.asked"), icon: .play, count: appState.suggestions.count, opens: .toStart
-                )
-                shelfRow(.parked, count: TaskInbox.parked(tasks).count)
-                // How many were ever done says nothing.
-                shelfRow(.done, count: 0)
-            }
-            .listSectionSeparator(.hidden)
+            shelves(tasks)
         }
         .gookoList()
         .refreshable { await appState.refresh() }
         .onAppear { appState.showInbox(true) }
         .onDisappear { appState.showInbox(false) }
-        .navigationTitle(L10n.t("home.inbox"))
+        .navigationTitle(L10n.t("tasks.title"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink(value: HomeRoute.search()) {
+                    Image(icon: .magnifyingGlass)
+                }
+                .accessibilityLabel(L10n.t("common.search"))
+                if !isEmpty { groupingMenu }
+            }
+        }
         .taskDesk(desk, appState: appState)
     }
 
-    private func moreRow(_ count: Int) -> some View {
+    private var groupingMenu: some View {
+        Menu {
+            Picker(L10n.t("tasks.group"), selection: $grouping) {
+                Text(L10n.t("tasks.group.status")).tag(Grouping.status)
+                Text(L10n.t("tasks.group.project")).tag(Grouping.project)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(icon: .groupLines)
+        }
+        .accessibilityLabel(L10n.t("tasks.group"))
+    }
+
+    /// A row, not over the list: what is done is still there to go to.
+    @ViewBuilder
+    private var empty: some View {
+        if appState.presentedStatus == .connected {
+            ContentUnavailableView(
+                L10n.t("home.project.empty"), icon: .checkCircle2, description: Text(L10n.t("tasks.emptyHint")))
+        } else {
+            ContentUnavailableView(L10n.t("home.empty.connecting"), icon: .liveFull)
+        }
+    }
+
+    // MARK: By where they stand
+
+    @ViewBuilder
+    private func byStatus(_ tasks: [TaskInfo]) -> some View {
+        let sections = TaskInbox.sections(tasks)
+        let running = TaskInbox.running(tasks)
+        ForEach(sections, id: \.zone) { section in
+            group(
+                TaskText.zoneTitle(section.zone), id: section.zone.rawValue, tasks: section.tasks,
+                // Whatever waits on the person is there without asking.
+                isCut: section.zone != .waiting, isFirst: section.zone == sections.first?.zone,
+                heading: section.zone == .news ? .reply : nil)
+        }
+        if !running.isEmpty {
+            group(
+                TaskText.word(.running, listName: ""), id: "running", tasks: running, isCut: true,
+                isFirst: sections.isEmpty, heading: .running)
+        }
+        if sections.isEmpty && running.isEmpty {
+            ContentUnavailableView(L10n.t("tasks.inboxEmpty"), icon: .checkCircle2)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    // MARK: By project
+
+    @ViewBuilder
+    private func byProject(_ tasks: [TaskInfo]) -> some View {
+        let projects = HomeProjectItem.build(
+            projects: appState.projects.map { ($0.id, $0.title) }, tasks: tasks,
+            conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
+        let isConnected = appState.connectionStatus == .connected
+        Section {
+            ForEach(projects) { item in
+                NavigationLink(value: HomeRoute.project(item.id)) { HomeProjectRow(item: item) }
+                    .gookoLinedRow()
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        let unread = item.unreadTaskIds
+                        if !unread.isEmpty && isConnected {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                appState.markAllRead(conversations: unread)
+                            } label: {
+                                Label(L10n.t("home.markRead"), icon: .bubbleCheck)
+                            }
+                            .tint(.gray)
+                        }
+                    }
+            }
+        }
+        .gookoListSection(isFirst: true)
+    }
+
+    // MARK: Parts
+
+    /// `isCut`: only the first few of many until the rest is asked for.
+    private func group(
+        _ title: String, id: String, tasks: [TaskInfo], isCut: Bool, isFirst: Bool, heading: TaskWord? = nil
+    ) -> some View {
+        let shown = isCut && !opened.contains(id) ? TaskInbox.firstFew(tasks) : tasks
+        return Section {
+            TaskRows(
+                tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder, heading: heading)
+            if shown.count < tasks.count { moreRow(tasks.count - shown.count, of: id) }
+        } header: {
+            gookoListHeader(title)
+        }
+        .gookoListSection(isFirst: isFirst)
+    }
+
+    private func moreRow(_ count: Int, of id: String) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { showsAllNews = true }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { _ = opened.insert(id) }
         } label: {
             HStack(spacing: GookoList.markGap) {
                 ListRowIcon(icon: .chevronDownMedium)
-                Text(L10n.plural("tasks.moreReplies", count: count))
+                Text(L10n.plural("tasks.more", count: count))
                     .font(GookoFont.body)
                     .foregroundStyle(.muted)
                 Spacer(minLength: 0)
@@ -180,14 +260,28 @@ struct TasksView: View {
         .gookoLinedRow()
     }
 
-    private func shelfRow(_ shelf: TaskInbox.Shelf, count: Int) -> some View {
-        let icon: AppIcon =
-            switch shelf {
-            case .running: .circleDashed
-            case .parked: .clock
-            case .done: .checkCircle2
+    /// What needs nothing now. What is done is always there: nobody here knows whether there is any (`DoneTasksList`), and
+    /// how many there ever were says nothing.
+    private func shelves(_ tasks: [TaskInfo]) -> some View {
+        Section {
+            Color.clear.frame(height: 24)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+            // By project, what is open or set aside is in its own and only there.
+            if grouping == .status { shelfRow(.quiet, icon: .circleDashed, count: TaskInbox.quiet(tasks).count) }
+            if !appState.suggestions.isEmpty {
+                row(L10n.t("tasks.section.asked"), icon: .play, count: appState.suggestions.count, opens: .toStart)
             }
-        return row(TaskText.shelfTitle(shelf), icon: icon, count: count, opens: .tasks(shelf))
+            if grouping == .status { shelfRow(.parked, icon: .clock, count: TaskInbox.parked(tasks).count) }
+            row(TaskText.shelfTitle(.done), icon: .checkCircle2, count: 0, opens: .tasks(.done))
+        }
+        .listSectionSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private func shelfRow(_ shelf: TaskInbox.Shelf, icon: AppIcon, count: Int) -> some View {
+        if count > 0 { row(TaskText.shelfTitle(shelf), icon: icon, count: count, opens: .tasks(shelf)) }
     }
 
     private func row(_ title: String, icon: AppIcon, count: Int, opens route: HomeRoute) -> some View {
@@ -209,7 +303,7 @@ struct TasksView: View {
     }
 }
 
-/// What waits to be started, a page behind the inbox: what the person asked to have noted, then what a scheduled task or
+/// What waits to be started, a page behind the tasks: what the person asked to have noted, then what a scheduled task or
 /// an assistant suggests.
 struct ToStartView: View {
     @Bindable var appState: AppState
@@ -249,7 +343,7 @@ struct ToStartView: View {
     }
 }
 
-/// What is running, set aside or done, a page each behind the inbox.
+/// What is open and quiet, set aside or done, a page each behind the tasks.
 struct TaskShelfView: View {
     @Bindable var appState: AppState
     let shelf: TaskInbox.Shelf
@@ -270,8 +364,8 @@ struct TaskShelfView: View {
                 .gookoList()
                 .overlay {
                     if tasks.isEmpty {
-                        if shelf == .running {
-                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), icon: .checkCircle2)
+                        if shelf == .quiet {
+                            ContentUnavailableView(L10n.t("tasks.quietEmpty"), icon: .checkCircle2)
                         } else {
                             ContentUnavailableView(L10n.t("tasks.parkedEmpty"), icon: .sleep)
                         }
@@ -386,7 +480,7 @@ private struct DoneTasksList: View {
 }
 
 extension AppState {
-    /// Where a row in the inbox is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
+    /// Where a task's row is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
     func filedUnder(_ task: TaskInfo) -> String? { filedUnder(project: task.project, list: task.list) }
 
     func filedUnder(project: String?, list: String) -> String? {

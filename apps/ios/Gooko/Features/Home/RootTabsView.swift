@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// The app's two places: Home (assistants, then projects, two levels: the map) and the inbox (what waits for the person).
-/// Search is a page of Home.
-enum AppTab: String, Hashable, CaseIterable {
-    case home, inbox
+/// The app's two places: the assistants, and every task (`TasksView`). Search is a page of either.
+enum AppTab: Hashable, CaseIterable {
+    case assistants, tasks
 }
 
 struct RootTabsView: View {
     @Bindable var appState: AppState
-    /// Not restored across launches: a cold launch always opens Home, on the assistant last talked with.
-    @State private var tab: AppTab = .home
-    @State private var homePath: [HomeRoute]
+    /// Not restored across launches: a cold launch always opens the assistant last talked with.
+    @State private var tab: AppTab = .assistants
+    @State private var assistantsPath: [HomeRoute]
     /// What the launch opened by itself.
     @State private var launchPath: [HomeRoute]
     /// Nothing opened, switched or sent to the background since launch. A launch that found no assistant yet (first
@@ -18,7 +17,7 @@ struct RootTabsView: View {
     /// screen in place.
     @State private var untouchedSinceLaunch = true
     @Environment(\.scenePhase) private var scenePhase
-    @State private var inboxPath: [HomeRoute] = []
+    @State private var tasksPath: [HomeRoute] = []
     /// How much the system keeps free at the bottom of the screen.
     @State private var bottomInset: CGFloat = 0
     /// The keyboard is up.
@@ -33,27 +32,27 @@ struct RootTabsView: View {
         // `bootstrap()` has restored the cached list before this view exists, so the first frame is already the chat.
         let launch = HomeRoute.launch(
             assistantId: appState.launchConversationId, pendingDeepLink: appState.pendingDeepLinkConversationId)
-        _homePath = State(initialValue: launch)
+        _assistantsPath = State(initialValue: launch)
         _launchPath = State(initialValue: launch)
         _isSettled = State(initialValue: launch.isEmpty && appState.pendingDeepLinkConversationId == nil)
     }
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab(value: AppTab.home) {
+            Tab(value: AppTab.assistants) {
                 HomeShellView(
                     appState: appState,
-                    path: $homePath,
+                    path: $assistantsPath,
                     onOpenSettings: { showSettings = true }
                 )
                 .background { HomeBarRoom(bottomInset: bottomInset) }
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
-            Tab(value: AppTab.inbox) {
-                NavigationStack(path: $inboxPath) {
+            Tab(value: AppTab.tasks) {
+                NavigationStack(path: $tasksPath) {
                     TasksView(appState: appState)
                         .navigationDestination(for: HomeRoute.self) { route in
-                            HomeDestination(appState: appState, route: route, path: $inboxPath)
+                            HomeDestination(appState: appState, route: route, place: .tasks, path: $tasksPath)
                         }
                 }
                 .background { HomeBarRoom(bottomInset: bottomInset) }
@@ -63,12 +62,15 @@ struct RootTabsView: View {
         // Its own bar in place of the system's, over every page of both places, chats included. The keyboard covers it.
         .overlay {
             HomeBar(
-                tab: $tab, isWaiting: appState.board.counts.waiting > 0, opened: opened,
+                tab: $tab,
+                asks: AppTab.asks(
+                    open: tab, path: openPath, assistants: appState.conversations.homeAssistants, tasks: appState.tasks),
+                opened: opened,
                 onReopen: {
                     // The icon of the place one is in leads back to its first page.
                     switch tab {
-                    case .home: homePath = []
-                    case .inbox: inboxPath = []
+                    case .assistants: assistantsPath = []
+                    case .tasks: tasksPath = []
                     }
                 }
             )
@@ -106,17 +108,18 @@ struct RootTabsView: View {
         }
         .onChange(of: appState.launchConversationId) { _, id in
             // Also in place of what the launch opened, when that assistant turns out to be gone.
-            guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
+            guard untouchedSinceLaunch, let id, tab == .assistants,
+                assistantsPath.isEmpty || assistantsPath == launchPath,
                 !showSettings, newTaskSeed == nil, appState.pendingDeepLinkConversationId == nil,
                 !launchPath.contains(where: { route in
                     appState.conversations.homeAssistants.contains { route == .conversation($0.id) }
                 })
             else { return }
             launchPath = [.conversation(id)]
-            withTransaction(\.disablesAnimations, true) { homePath = launchPath }
+            withTransaction(\.disablesAnimations, true) { assistantsPath = launchPath }
         }
         // Anything the person opens first wins over the launch's chat.
-        .onChange(of: homePath) { _, path in
+        .onChange(of: assistantsPath) { _, path in
             if path != launchPath { untouchedSinceLaunch = false }
         }
         .onChange(of: tab) { untouchedSinceLaunch = false }
@@ -134,16 +137,16 @@ struct RootTabsView: View {
             // Asked for again while the last one was being started.
             onDismiss: { if appState.pendingNewTask != nil { newTaskSeed = NewTaskSeed() } }
         ) { seed in
-            NewTaskSheet(appState: appState, seed: seed) { id, project in
-                openOnHome(id, project: project, isSession: true)
+            NewTaskSheet(appState: appState, seed: seed) { id, _ in
+                open(.tasks, path: [.conversation(id)])
             }
         }
         // A mention chip opens its conversation in the tab it was tapped in.
         .onChange(of: appState.pendingMentionConversationId) { _, target in
             guard let target else { return }
             switch tab {
-            case .home: homePath = HomeRoute.afterMention(homePath, target: target)
-            case .inbox: inboxPath = HomeRoute.afterMention(inboxPath, target: target)
+            case .assistants: assistantsPath = HomeRoute.afterMention(assistantsPath, target: target)
+            case .tasks: tasksPath = HomeRoute.afterMention(tasksPath, target: target)
             }
             appState.pendingMentionConversationId = nil
         }
@@ -152,10 +155,9 @@ struct RootTabsView: View {
             showSettings = false
             newTaskSeed = nil
             if target == InboxNotice.id {
-                open(.inbox)
+                open(.tasks, path: [])
             } else {
-                let conversation = appState.conversations.first { $0.id == target }
-                openOnHome(target, project: conversation?.project, isSession: conversation?.kind == "session")
+                open(.place(of: target), path: [.conversation(target)])
             }
             appState.pendingDeepLinkConversationId = nil
         }
@@ -167,36 +169,24 @@ struct RootTabsView: View {
     }
 
     private var isInChat: Bool {
-        if case .conversation = (tab == .home ? homePath : inboxPath).last { true } else { false }
+        if case .conversation = openPath.last { true } else { false }
     }
 
-    /// Leaving a chat for another tab leaves it: back on this tab is its list. And the inbox opens on itself, not on a
-    /// conversation left open in its stack.
-    private func open(_ target: AppTab) {
-        withTransaction(\.disablesAnimations, true) {
-            switch tab {
-            case .home: homePath = HomeRoute.leavingConversations(homePath)
-            case .inbox: inboxPath = HomeRoute.leavingConversations(inboxPath)
+    private var openPath: [HomeRoute] { tab == .assistants ? assistantsPath : tasksPath }
+
+    /// Opens what a notification, a link or a new task leads to, in its place. The other place stays as it is, as when its
+    /// icon is tapped. (A stack emptied off screen does not draw the list under it once it is back.)
+    private func open(_ target: AppTab, path: [HomeRoute]) {
+        // Over a chat of the same place it slides in. In the other place, and in place of what the launch opened by itself,
+        // it is simply there.
+        withTransaction(\.disablesAnimations, untouchedSinceLaunch || tab != target) {
+            switch target {
+            case .assistants: assistantsPath = path
+            case .tasks: tasksPath = path
             }
-            if target == .inbox { inboxPath = [] }
         }
         tab = target
         opened += 1
-    }
-
-    private func openOnHome(_ id: String, project: String?, isSession: Bool) {
-        let inPlace = untouchedSinceLaunch && tab == .home
-        tab = .home
-        opened += 1
-        let path = HomeRoute.home(
-            for: id, project: project, isSession: isSession, projects: appState.projects.map(\.id))
-        // A notification tapped at launch replaces the launch's chat (or empty Home) in place rather than sliding
-        // over it; any later one slides in as usual.
-        if inPlace {
-            withTransaction(\.disablesAnimations, true) { homePath = path }
-        } else {
-            homePath = path
-        }
     }
 }
 
@@ -204,6 +194,7 @@ struct RootTabsView: View {
 struct HomeDestination: View {
     @Bindable var appState: AppState
     let route: HomeRoute
+    let place: AppTab
     @Binding var path: [HomeRoute]
 
     var body: some View {
@@ -222,6 +213,7 @@ struct HomeDestination: View {
                 conversationId: conversationId,
                 initialJumpSeq: jumpSeq,
                 title: title,
+                place: place,
                 onFinished: { path = HomeRoute.leavingFinished(path, task: conversationId) }
             )
             // Inside the id: another chat in its place is one coming on screen.

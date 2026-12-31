@@ -131,8 +131,9 @@ A row of an assistant, a session or a project has room for one mark, or none:
 - Where it sits: at the end of the row, in one column down the list; on the desktop's rows of two lines at the end of the
   second, under the time. On the desktop never before a title: there it reads as another icon of the project. On the iPhone
   a task's stands before its title, in the column the icons of the other rows have, and one without a mark has a faint dot
-  there. On the desktop it gives its place to the row's menu under the pointer. A project whose rows are out of sight shows that one of them needs the person, else that one
-  has a new reply (in place of the count); not what only runs.
+  there. On the desktop it gives its place to the row's menu under the pointer, and a project whose rows are out of sight
+  shows that one of them needs the person, else that one has a new reply (in place of the count); not what only runs. On
+  the iPhone a project has no mark: the line under its name says how many wait, run and have a new reply.
 - One signal a row. The title beside it keeps its weight and color; a draft's word and a failed pull request's icon are at
   the end only when there is no mark.
 - What it says is there in words as well, in the tooltip or for a screen reader (`markWord`).
@@ -140,7 +141,8 @@ A row of an assistant, a session or a project has room for one mark, or none:
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
   (6 px, 7 pt on iOS), whatever the color; a larger one on a button.
 - A count is plain muted digits, one number a row: beside the inbox, the tasks stopped on the person, the same ones that have
-  an amber dot. The iPhone's inbox icon has the dot without the count.
+  an amber dot. In the iPhone's bar an icon has a dot without a count: over the tasks amber, over the assistants amber or
+  gray, and none while that list is on screen (`AppTab.asks`).
   The badge the system draws on the app icon keeps the system's red.
 
 ## 4. Type, spacing, icons and numbers

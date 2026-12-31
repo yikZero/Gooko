@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The bottom of every page: Home and the inbox as an icon each in the middle, with nothing behind them but a gray pill
+/// The bottom of every page: the assistants and the tasks as an icon each in the middle, with nothing behind them but a gray pill
 /// under the one that is open. While the pill moves, by a tap or under the finger, it is glass; under the icons, as over
 /// them it would bend their lines. It reaches ahead and draws its end after it, and an icon is filled as far as the pill
 /// has come over it.
@@ -9,8 +9,8 @@ import SwiftUI
 /// the pill's way those would be seen.
 struct HomeBar: View {
     @Binding var tab: AppTab
-    /// Something in the inbox has stopped on the person.
-    let isWaiting: Bool
+    /// What asks for the person behind an icon (`AppTab.asks`): a dot beside it.
+    let asks: [AppTab: AlertTone]
     /// Counts what was opened from elsewhere (a link, a notification): the page a tap was on its way to stays away.
     let opened: Int
     /// The icon of the open one was tapped.
@@ -42,9 +42,9 @@ struct HomeBar: View {
     @State private var switchTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(tab: Binding<AppTab>, isWaiting: Bool, opened: Int, onReopen: @escaping () -> Void) {
+    init(tab: Binding<AppTab>, asks: [AppTab: AlertTone], opened: Int, onReopen: @escaping () -> Void) {
         _tab = tab
-        self.isWaiting = isWaiting
+        self.asks = asks
         self.opened = opened
         self.onReopen = onReopen
         _shown = State(initialValue: tab.wrappedValue)
@@ -79,14 +79,23 @@ struct HomeBar: View {
             .font(.system(size: min(iconSize, Self.largestIcon), weight: .medium))  // guard: fixed-icon
             .hidden()
             .overlay(alignment: .topTrailing) {
-                if item == .inbox, !isOpen, isWaiting { AlertDot(tone: .waiting).offset(x: 6, y: -4) }
+                if let tone = asks[item] { AlertDot(tone: tone).offset(x: 6, y: -4) }
             }
             .frame(width: Self.pill.width, height: Self.pill.height)
             .accessibilityElement()
             .accessibilityLabel(item.title)
-            .accessibilityValue(item == .inbox && isWaiting ? TaskText.zoneTitle(.waiting) : "")
+            .accessibilityValue(spoken(asks[item]))
             .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { pick(item) }
+    }
+
+    /// What an icon's dot says.
+    private func spoken(_ tone: AlertTone?) -> String {
+        switch tone {
+        case .waiting: TaskText.zoneTitle(.waiting)
+        case .new: TaskText.zoneTitle(.news)
+        default: ""
+        }
     }
 
     private func follow() {
@@ -115,15 +124,15 @@ struct HomeBar: View {
 extension AppTab {
     fileprivate var title: String {
         switch self {
-        case .home: L10n.t("tab.home")
-        case .inbox: L10n.t("home.inbox")
+        case .assistants: L10n.t("home.section.assistants")
+        case .tasks: L10n.t("tasks.title")
         }
     }
 
     fileprivate func icon(isOpen: Bool) -> AppIcon {
         switch self {
-        case .home: isOpen ? .homeRoundDoorFill : .homeRoundDoor
-        case .inbox: isOpen ? .inboxFill : .inbox
+        case .assistants: isOpen ? .gookoFaceFill : .gookoFace
+        case .tasks: isOpen ? .inboxFill : .inbox
         }
     }
 }

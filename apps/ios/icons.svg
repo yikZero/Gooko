@@ -118,11 +118,22 @@
   <symbol id="formSquare" viewBox="0 0 24 24">
     <path d="M18.25 3.75H5.75C4.64543 3.75 3.75 4.64543 3.75 5.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V5.75C20.25 4.64543 19.3546 3.75 18.25 3.75Z" stroke="currentColor" stroke-linejoin="round"/>
   </symbol>
-  <symbol id="homeRoundDoor" viewBox="0 0 24 24">
-    <path d="M9.5 16.75V20.25H5.75C4.64543 20.25 3.75 19.3546 3.75 18.25V9.95996C3.75 9.30046 4.07513 8.68335 4.61907 8.31042L10.8691 4.02539C11.5506 3.55811 12.4494 3.55811 13.1309 4.02539L19.3809 8.31042C19.9249 8.68335 20.25 9.30046 20.25 9.95996V18.25C20.25 19.3546 19.3546 20.25 18.25 20.25H14.5V16.75C14.5 15.3693 13.3807 14.25 12 14.25C10.6193 14.25 9.5 15.3693 9.5 16.75Z" stroke="currentColor" stroke-linejoin="round"/>
+  <!-- Optical: drawn for Gooko: three lines, each shorter, for how a list is grouped. -->
+  <!-- Optical: Gooko's face as in the app icon, upright: the two bumps with the eyes in them and the wide cheeks. No glints, which
+       blur at the size of a bar. -->
+  <symbol id="gookoFace" viewBox="0 0 24 24">
+    <path d="M12 5.75C10.6 5.75 10.1 4.25 8 4.25C5.9 4.25 4.6 5.8 4.3 7.6C4.1 8.8 3.95 9.4 3.5 10.35C3 11.4 2.75 12.3 2.75 13.25C2.75 17.4 6.2 19.75 12 19.75C17.8 19.75 21.25 17.4 21.25 13.25C21.25 12.3 21 11.4 20.5 10.35C20.05 9.4 19.9 8.8 19.7 7.6C19.4 5.8 18.1 4.25 16 4.25C13.9 4.25 13.4 5.75 12 5.75Z" stroke="currentColor" stroke-linejoin="round"/>
+    <path d="M6.75 9.9A1.85 2.15 0 0 1 10.45 9.9A1.85 2.15 0 0 1 6.75 9.9ZM13.55 9.9A1.85 2.15 0 0 1 17.25 9.9A1.85 2.15 0 0 1 13.55 9.9Z" fill="currentColor"/>
   </symbol>
-  <symbol id="homeRoundDoorFill" viewBox="0 0 24 24">
-    <path d="M13.555 3.40669C12.6179 2.76418 11.3821 2.76418 10.445 3.40669L4.19496 7.69172C3.44705 8.2045 3 9.05302 3 9.95984V18.2499C3 19.7687 4.23122 20.9999 5.75 20.9999H8.75C9.16421 20.9999 9.5 20.6641 9.5 20.2499V16.7499C9.5 15.3692 10.6193 14.2499 12 14.2499C13.3807 14.2499 14.5 15.3692 14.5 16.7499V20.2499C14.5 20.6641 14.8358 20.9999 15.25 20.9999H18.25C19.7688 20.9999 21 19.7687 21 18.2499V9.95984C21 9.05302 20.553 8.2045 19.805 7.69172L13.555 3.40669Z" fill="currentColor"/>
+  <!-- Optical: its eyes a little larger, as light on dark looks smaller. -->
+  <symbol id="gookoFaceFill" viewBox="0 0 24 24">
+    <path d="M12 5.75C10.6 5.75 10.1 4.25 8 4.25C5.9 4.25 4.6 5.8 4.3 7.6C4.1 8.8 3.95 9.4 3.5 10.35C3 11.4 2.75 12.3 2.75 13.25C2.75 17.4 6.2 19.75 12 19.75C17.8 19.75 21.25 17.4 21.25 13.25C21.25 12.3 21 11.4 20.5 10.35C20.05 9.4 19.9 8.8 19.7 7.6C19.4 5.8 18.1 4.25 16 4.25C13.9 4.25 13.4 5.75 12 5.75ZM6.4 9.7A2.2 2.5 0 0 1 10.8 9.7A2.2 2.5 0 0 1 6.4 9.7ZM13.2 9.7A2.2 2.5 0 0 1 17.6 9.7A2.2 2.5 0 0 1 13.2 9.7Z" fill-rule="evenodd" fill="currentColor"/>
+    <path d="M12 5.75C10.6 5.75 10.1 4.25 8 4.25C5.9 4.25 4.6 5.8 4.3 7.6C4.1 8.8 3.95 9.4 3.5 10.35C3 11.4 2.75 12.3 2.75 13.25C2.75 17.4 6.2 19.75 12 19.75C17.8 19.75 21.25 17.4 21.25 13.25C21.25 12.3 21 11.4 20.5 10.35C20.05 9.4 19.9 8.8 19.7 7.6C19.4 5.8 18.1 4.25 16 4.25C13.9 4.25 13.4 5.75 12 5.75Z" stroke="currentColor" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="groupLines" viewBox="0 0 24 24">
+    <path d="M3.75 6.75H20.25" stroke="currentColor" stroke-linecap="round"/>
+    <path d="M6.75 12H17.25" stroke="currentColor" stroke-linecap="round"/>
+    <path d="M9.75 17.25H14.25" stroke="currentColor" stroke-linecap="round"/>
   </symbol>
   <!-- Optical: the set has none: add-image with a mark for the plus. -->
   <symbol id="imageAlert" viewBox="0 0 24 24">

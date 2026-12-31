@@ -1,31 +1,25 @@
 import SwiftUI
 
 enum HomeRoute: Hashable {
-    /// A project's page (Home's second level), or `TaskMap.noProjectId` for what is in none.
+    /// A project's page, or `TaskMap.noProjectId` for what is in none.
     case project(String)
-    /// What is running, set aside or done (the inbox).
+    /// What is open and quiet, set aside or done.
     case tasks(TaskInbox.Shelf)
-    /// What waits to be started (the inbox).
+    /// What waits to be started.
     case toStart
     case search(HomeSearch = HomeSearch())
     /// `title`: what it is called, for one that is not in the list (a task finished a while ago) until it has loaded.
     case conversation(String, jumpSeq: Int? = nil, title: String? = nil)
 }
 
-/// Home: the assistants, then every project, the most recently active first (and "No project" last), the first of two
-/// levels; a project opens to its tasks (`ProjectSessionsView`). Settings and search are in the bar.
+/// The assistants, all of them. Settings and search are in the bar.
 struct HomeShellView: View {
     @Bindable var appState: AppState
     @Binding var path: [HomeRoute]
     let onOpenSettings: () -> Void
-    @State private var showAllAssistants = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let assistants = appState.conversations.homeAssistants
-        let projects = HomeProjectItem.build(
-            projects: appState.projects.map { ($0.id, $0.title) }, tasks: appState.tasks,
-            conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
         let isConnected = appState.connectionStatus == .connected
 
         NavigationStack(path: $path) {
@@ -44,9 +38,6 @@ struct HomeShellView: View {
                 }
                 if !assistants.isEmpty {
                     assistantSection(assistants, isConnected: isConnected)
-                    if !projects.isEmpty {
-                        projectSection(projects, isConnected: isConnected)
-                    }
                 }
             }
             // The system list as it is: its own background and press highlight (a clear row background turns that off).
@@ -56,7 +47,7 @@ struct HomeShellView: View {
                     if appState.connectionStatus.isTerminalError {
                         EmptyView()  // the banner above says what to do
                     } else if appState.presentedStatus == .connected {
-                        ContentUnavailableView(L10n.t("home.empty.noProjects"), icon: .inbox)
+                        ContentUnavailableView(L10n.t("home.empty.noAssistants"), icon: .bubbles)
                     } else {
                         ContentUnavailableView(
                             L10n.t("home.empty.connecting"), icon: .liveFull)
@@ -67,10 +58,10 @@ struct HomeShellView: View {
             .refreshable {
                 await appState.refresh()
             }
-            .navigationTitle(L10n.t("tab.home"))
+            .navigationTitle(L10n.t("home.section.assistants"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: HomeRoute.self) { route in
-                HomeDestination(appState: appState, route: route, path: $path)
+                HomeDestination(appState: appState, route: route, place: .assistants, path: $path)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -116,10 +107,8 @@ struct HomeShellView: View {
     }
 
     private func assistantSection(_ assistants: [ConversationInfo], isConnected: Bool) -> some View {
-        let split = splitAssistants(assistants)
-        let visibleAssistants = (showAllAssistants ? split.primary + split.overflow : split.primary).inPlace
-        return Section {
-            ForEach(visibleAssistants) { conv in
+        Section {
+            ForEach(assistants) { conv in
                 let assistant = appState.assistants.first(where: { $0.conversationId == conv.id })
                 NavigationLink(value: HomeRoute.conversation(conv.id)) {
                     AssistantRow(
@@ -146,47 +135,6 @@ struct HomeShellView: View {
                     onOpen: { path.append(HomeRoute.conversation(conv.id)) }
                 )
             }
-            if !showAllAssistants && !split.overflow.isEmpty {
-                Button {
-                    if reduceMotion {
-                        showAllAssistants = true
-                    } else {
-                        withAnimation(.snappy(duration: 0.22)) { showAllAssistants = true }
-                    }
-                } label: {
-                    Text(L10n.plural("home.moreAssistants", count: split.overflow.count))
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.muted)
-                }
-                .gookoListRow()
-            }
-        }
-        .listSectionSeparator(.hidden)
-    }
-
-    private func projectSection(_ projects: [HomeProjectItem], isConnected: Bool) -> some View {
-        Section {
-            ForEach(projects) { item in
-                NavigationLink(value: HomeRoute.project(item.id)) {
-                    HomeProjectRow(
-                        item: item, listName: item.lead.map { appState.taskListName($0.list) } ?? "")
-                }
-                .gookoLinedRow()
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    let unread = item.unreadTaskIds
-                    if !unread.isEmpty && isConnected {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            appState.markAllRead(conversations: unread)
-                        } label: {
-                            Label(L10n.t("home.markRead"), icon: .bubbleCheck)
-                        }
-                        .tint(.gray)
-                    }
-                }
-            }
-        } header: {
-            gookoListHeader(L10n.t("home.section.projects"))
         }
         .listSectionSeparator(.hidden)
     }
@@ -215,30 +163,10 @@ struct HomeShellView: View {
         default: nil
         }
     }
-
-    private func splitAssistants(_ list: [ConversationInfo]) -> (
-        primary: [ConversationInfo], overflow: [ConversationInfo]
-    ) {
-        guard list.count > 3 else { return (list, []) }
-        var primary: [ConversationInfo] = []
-        var quiet: [ConversationInfo] = []
-        for conv in list {
-            let hasDraft = !(appState.draftStore.draftPreview(for: conv.id)?.isEmpty ?? true)
-            if conv.kind == "main" || conv.shownMark != nil || hasDraft {
-                primary.append(conv)
-            } else {
-                quiet.append(conv)
-            }
-        }
-        while primary.count < 3, !quiet.isEmpty {
-            primary.append(quiet.removeFirst())
-        }
-        return (primary, quiet)
-    }
 }
 
 extension [ConversationInfo] {
-    /// The assistants as Home lists them: in the order the person gave them. While they gave none, their Gooko first, then
+    /// The assistants as they are listed: in the order the person gave them. While they gave none, their Gooko first, then
     /// the rest by latest activity.
     var homeAssistants: [ConversationInfo] {
         filter { conv in
@@ -259,7 +187,7 @@ extension [ConversationInfo] {
     }
 }
 
-/// An assistant on Home: its picture, its name and when it last said something over one line of that, and its mark.
+/// An assistant in the list: its picture, its name and when it last said something over one line of that, and its mark.
 struct AssistantRow: View {
     let conversation: ConversationInfo
     let avatar: AvatarSpec?
