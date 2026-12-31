@@ -46,7 +46,9 @@ public actor FileCache {
     private final class SendableImageCache: @unchecked Sendable {
         let storage: NSCache<NSString, DecodedImage> = {
             let cache = NSCache<NSString, DecodedImage>()
-            cache.totalCostLimit = 40 * 1024 * 1024
+            // As much as the chat's texts may take. The twelve pictures around the reader are up to 44 MB: with less, one
+            // loaded ahead would push out another before either is shown.
+            cache.totalCostLimit = 64 * 1024 * 1024
             return cache
         }()
 
@@ -63,7 +65,40 @@ public actor FileCache {
         }
     }
 
+    /// What was downloaded of files that may change on the host, as it came: a picture seen a moment ago is there again
+    /// without another download once its decoded one was let go. The bytes are a view of a file without a name
+    /// (`downloadMapped`), so they take disk space, not memory, and are gone with the app.
+    private final class RecentDownloads: @unchecked Sendable {
+        private final class Entry {
+            let data: Data
+            let came = ContinuousClock.now
+            init(_ data: Data) { self.data = data }
+        }
+
+        private let storage: NSCache<NSString, Entry> = {
+            let cache = NSCache<NSString, Entry>()
+            cache.totalCostLimit = 64 * 1024 * 1024
+            return cache
+        }()
+
+        /// After `lifetime` the host is asked again: the file may be another by then.
+        func data(for key: String, lifetime: Duration) -> Data? {
+            guard let entry = storage.object(forKey: key as NSString) else { return nil }
+            if ContinuousClock.now - entry.came < lifetime { return entry.data }
+            storage.removeObject(forKey: key as NSString)
+            return nil
+        }
+
+        func keep(_ data: Data, for key: String) {
+            storage.setObject(Entry(data), forKey: key as NSString, cost: data.count)
+        }
+
+        func removeAll() { storage.removeAllObjects() }
+    }
+
     private nonisolated let memoryCache = SendableImageCache()
+    private nonisolated let recentDownloads = RecentDownloads()
+    private let recentLifetime: Duration
     private nonisolated let pinnedEntry = Mutex<PinnedEntry?>(nil)
     /// Every way a picture was decoded so far (a handful), for `anyCachedImage` to look for.
     private struct Variant: Hashable {
@@ -89,7 +124,8 @@ public actor FileCache {
     private var isPruningDisk = false
     nonisolated(unsafe) private var memoryWarningTask: Task<Void, Never>?
 
-    public init(baseDirectory: URL? = nil) {
+    public init(baseDirectory: URL? = nil, recentLifetime: Duration = .seconds(300)) {
+        self.recentLifetime = recentLifetime
         let base =
             baseDirectory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -127,6 +163,7 @@ public actor FileCache {
     /// Wipes both memory and disk caches (called on unpair or revocation).
     public func clearAll() {
         memoryCache.removeAllObjects()
+        recentDownloads.removeAll()
         clearPinned()
         for entry in inFlightRaw.values {
             entry.task.cancel()
@@ -392,6 +429,7 @@ public actor FileCache {
         {
             return onDisk
         }
+        if fileURL == nil, let recent = recentDownloads.data(for: key, lifetime: recentLifetime) { return recent }
         try Task.checkCancellation()
 
         let entryId: UInt64
@@ -465,7 +503,7 @@ public actor FileCache {
             for continuation in current.waiters.values {
                 continuation.resume(returning: data)
             }
-            guard let fileURL else { return }
+            guard let fileURL else { return recentDownloads.keep(data, for: key) }
             writesSincePrune += 1
             writtenBytesSincePrune += data.count
             let shouldPrune = !isPruningDisk && (writesSincePrune >= 12 || writtenBytesSincePrune >= 4 * 1024 * 1024)

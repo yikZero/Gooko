@@ -386,9 +386,11 @@ final class ChatLab {
             // loop happens to turn.
             cv.layoutIfNeeded()
             // Done when no render is under way and their completions have run (they may ask for more, or commit).
-            guard renderer.isRendering else { break }
+            guard renderer.isRendering || controller.picturesAhead.isLoading else { break }
             guard ContinuousClock.now < deadline else {
-                Issue.record("settle: bitmaps still rendering after 10 s; blank frames from here on may be the wait's")
+                Issue.record(
+                    "settle: bitmaps or pictures still on their way after 10 s; blank frames from here on may be the wait's"
+                )
                 break
             }
             try? await Task.sleep(for: .milliseconds(2))

@@ -250,6 +250,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         super.viewDidDisappear(animated)
         textSelection.clear()
         menuEnded(resume: false)
+        picturesAhead.want([])
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -391,6 +392,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             for cell in collectionView.visibleCells {
                 (cell as? ChatRowCell)?.rowView.retryFailedImages()
             }
+            picturesAhead.retry()
         }
         lastStatus = status
     }
@@ -995,12 +997,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     private var lastRenderAheadOffset: CGFloat?
+    private(set) lazy var picturesAhead = makePicturesAhead()
 
     /// Draws the text of rows within 2.5 screens of the viewport, off the main thread, so a fast fling meets rows that
     /// are ready (UIKit's own prefetching runs too late for that). Cached layouts are skipped cheaply.
     private func renderAhead(force: Bool = false) {
         let offset = collectionView.contentOffset.y
         if !force, let last = lastRenderAheadOffset, abs(offset - last) < 120 { return }
+        loadPicturesAhead(offset)
         lastRenderAheadOffset = offset
         let height = collectionView.bounds.height
         let rect = CGRect(x: 0, y: offset - height * 2.5, width: collectionView.bounds.width, height: height * 6)

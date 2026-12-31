@@ -950,7 +950,7 @@ final class ChatImageNodeView: UIView, ChatReleasable, ImageViewerSource {
             return
         }
         loadTask = Task { [weak self] in
-            let decoded = await Self.fetch(node, appState: appState)
+            let decoded = await node.load(appState)
             guard !Task.isCancelled, let self, self.node?.source.cacheKey == key else { return }
             self.loadTask = nil
             if let decoded {
@@ -975,39 +975,6 @@ final class ChatImageNodeView: UIView, ChatReleasable, ImageViewerSource {
             }
         } else {
             imageView.image = image
-        }
-    }
-
-    private static func fetch(_ node: ChatImageNode, appState: AppState) async -> DecodedImage? {
-        do {
-            switch node.source {
-            case .pending:
-                return nil
-            case .file(let file):
-                let fileId = file.id
-                let cacheKey = "file:\(fileId)#thumb"
-                return try await appState.fileCache.decoded(
-                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true
-                ) { _ in
-                    // Memory/disk cache hits return above; on cache miss while offline, fail fast and let observeConnection retry.
-                    guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
-                        throw TransportError.disconnected
-                    }
-                    return try await appState.readFileData(fileId: fileId, thumb: true)
-                }
-            case .fs(let path):
-                let cacheKey = "fs:\(path)"
-                return try await appState.fileCache.decoded(
-                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true, persistOnDisk: false
-                ) { _ in
-                    guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
-                        throw TransportError.disconnected
-                    }
-                    return try await appState.readFsData(path: path)
-                }
-            }
-        } catch {
-            return nil
         }
     }
 
