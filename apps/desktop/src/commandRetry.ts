@@ -6,6 +6,13 @@ import type { CommandResult } from "./clientTypes.ts";
 /** `unsent`: it never left this app (no connection). */
 export type Attempt = CommandResult | { status: "restarting" | "unsent"; error?: string };
 
+/**
+ * The key the same again has to go under, so that the server takes it once; none when it can only be a new send. `lost`:
+ * this attempt used the key of an earlier one, which may have arrived though this one never left.
+ */
+export const keyToRepeat = (result: CommandResult, key: string, lost: boolean): string | undefined =>
+  result.status === "unknown" || (lost && result.status === "failed" && result.unsent) ? key : undefined;
+
 export async function whileRestarting(
   attempt: () => Promise<Attempt>,
   { waitMs = 2000, limitMs = 16 * 60_000, now = Date.now }: { waitMs?: number; limitMs?: number; now?: () => number } = {},

@@ -1,10 +1,12 @@
 // An `ask_user` question docked above the composer: the question, numbered choices (or Approve / Decline after a few
 // facts), a field for your own words and Skip. 1–9 answer at once, ↑ ↓ move, ↓ from the last choice goes into the
 // field, Esc or the chevron folds it to one line. Several questions page with ‹ ›; answered ones stay revisitable
-// until the last one is answered and the batch is sent.
+// until the last one is answered and the batch is sent. What is filled in is the conversation's (`decisionDraft.ts`): the
+// card only draws it. When the answers did not go, it is back with all of them, the reason and a button to send them again.
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import {
   IconArrowUp,
@@ -16,6 +18,7 @@ import {
   IconQuestionmark,
 } from "@/icons/central";
 import { colors, controlHeight, focusRing, fontSize, layout, lineHeight, motion, radii, shadows } from "@/theme/tokens.stylex";
+import { type DecisionDraft, type Filled, filledIn } from "../decisionDraft.ts";
 import type { AskDecisionAnswer, AskQuestion } from "../decisions.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -28,36 +31,29 @@ const firstChoice = (card: HTMLElement | null) =>
 
 export function DecisionCard({
   questions,
-  answers,
+  draft,
   reveal,
+  onFill,
+  onShow,
   onDecide,
+  onSendAgain,
 }: {
   questions: readonly AskQuestion[];
-  /** Answers given so far in this batch, by question id. */
-  answers: Readonly<Record<string, AskDecisionAnswer>>;
+  draft: DecisionDraft;
   /** Bumped from elsewhere (the chat's "asked" line): the card unfolds, lights up once and takes the focus. */
   reveal: number;
+  onFill: (questionId: string, filled: Filled) => void;
+  onShow: (index: number) => void;
   onDecide: (questionId: string, answer: AskDecisionAnswer) => void;
+  onSendAgain: () => void;
 }) {
   const t = useT();
-  const firstOpen = () =>
-    Math.max(
-      0,
-      questions.findIndex((q) => !(q.id in answers)),
-    );
-  const [index, setIndex] = useState(firstOpen);
+  const { index, answers, failure } = draft;
   const [folded, setFolded] = useState(false);
   const [pulse, setPulse] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const foldedRef = useRef<HTMLButtonElement>(null);
   const questionId = useId();
-
-  // An answer moves on to the next open question.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the answers only
-  useEffect(() => {
-    const q = questions[index];
-    if (q && q.id in answers) setIndex(firstOpen());
-  }, [answers]);
 
   // The choice pressed went with its question: the keys go on in the next one. The pager keeps the focus it has.
   const lastIndex = useRef(index);
@@ -80,7 +76,8 @@ export function DecisionCard({
 
   const q = questions[index];
   if (!q) return null;
-  const open = questions.filter((x) => !(x.id in answers)).length;
+  // All answered and not sent: all of them wait.
+  const open = questions.filter((x) => !(x.id in answers)).length || questions.length;
 
   // Folding or unfolding swaps the controls; the focus moves to what replaces the one pressed.
   const fold = () => {
@@ -141,20 +138,38 @@ export function DecisionCard({
         </span>
         {questions.length > 1 && (
           <span {...stylex.props(styles.pager)}>
-            <IconButton icon={IconChevronLeftMedium} label={t("decision.previous")} size="sm" disabled={index === 0} onClick={() => setIndex(index - 1)} />
+            <IconButton icon={IconChevronLeftMedium} label={t("decision.previous")} size="sm" disabled={index === 0} onClick={() => onShow(index - 1)} />
             <span {...stylex.props(styles.pagerText)}>{t("decision.of", { index: index + 1, total: questions.length })}</span>
             <IconButton
               icon={IconChevronRightMedium}
               label={t("decision.next")}
               size="sm"
               disabled={index === questions.length - 1}
-              onClick={() => setIndex(index + 1)}
+              onClick={() => onShow(index + 1)}
             />
           </span>
         )}
         <IconButton icon={IconChevronDownMedium} label={t("decision.later")} size="sm" xstyle={styles.fold} onClick={fold} />
       </div>
-      <Question key={q.id} question={q} answer={answers[q.id]} labelId={questionId} onDecide={(a) => onDecide(q.id, a)} />
+      <Question
+        key={q.id}
+        question={q}
+        answer={answers[q.id]}
+        filled={filledIn(draft, q)}
+        labelId={questionId}
+        onFill={(filled) => onFill(q.id, filled)}
+        onDecide={(a) => onDecide(q.id, a)}
+      />
+      {failure !== undefined && (
+        <div {...stylex.props(styles.failed)}>
+          <span role="alert" {...stylex.props(styles.failure)}>
+            {failure}
+          </span>
+          <Button size="sm" onClick={onSendAgain}>
+            {t("decision.sendAgain")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -162,18 +177,20 @@ export function DecisionCard({
 function Question({
   question: q,
   answer,
+  filled: { own, picked },
   labelId,
+  onFill,
   onDecide,
 }: {
   question: AskQuestion;
   answer: AskDecisionAnswer | undefined;
+  filled: Filled;
   labelId: string;
+  onFill: (filled: Filled) => void;
   onDecide: (answer: AskDecisionAnswer) => void;
 }) {
   const t = useT();
   const given = typeof answer === "object" ? answer : undefined;
-  const [own, setOwn] = useState(given?.text ?? "");
-  const [picked, setPicked] = useState<string[]>(() => [...(given?.options ?? [])]);
   const choices: Choice[] =
     q.kind === "approval"
       ? [
@@ -185,7 +202,7 @@ function Question({
   const isChosen = (c: Choice) => (multi ? picked.includes(c.id) : typeof c.answer === "string" ? answer === c.answer : given?.option === c.id);
 
   const choose = (c: Choice) => {
-    if (multi) setPicked((cur) => (cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id]));
+    if (multi) onFill({ own, picked: isChosen(c) ? picked.filter((id) => id !== c.id) : [...picked, c.id] });
     else onDecide(c.answer);
   };
   const submit = () => {
@@ -260,7 +277,7 @@ function Question({
             value={own}
             placeholder={t("decision.own")}
             aria-label={t("decision.own")}
-            onChange={(e) => setOwn(e.target.value)}
+            onChange={(e) => onFill({ own: e.target.value, picked })}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                 e.preventDefault();
@@ -481,5 +498,7 @@ const styles = stylex.create({
     transitionProperty: "background-color, color",
     transitionDuration: motion.fast,
   },
+  failed: { display: "flex", alignItems: "center", gap: 12, paddingTop: 2, paddingRight: 4, paddingLeft: 6 },
+  failure: { flex: 1, minWidth: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.danger, overflowWrap: "anywhere" },
   skipOn: { backgroundColor: { default: colors.select, ":hover": colors.select }, color: colors.ink },
 });
