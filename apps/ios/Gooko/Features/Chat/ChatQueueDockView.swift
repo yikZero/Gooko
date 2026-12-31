@@ -46,7 +46,6 @@ public struct ChatQueueDockView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .footnote) private var maxRowsHeight: CGFloat = 220
     private static let hitTarget: CGFloat = 44
-    private static let cornerRadius: CGFloat = 22
     @State private var rowsHeight: CGFloat = hitTarget
 
     private var ownQueueCount: Int {
@@ -75,8 +74,8 @@ public struct ChatQueueDockView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(rowsHeight, maxRowsHeight))
             }
-            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-            .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
+            .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
+            .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
             .padding(.horizontal, PageMetrics.margin)
         }
     }
@@ -260,7 +259,8 @@ public struct ChatQueueDockView: View {
                             .padding(.horizontal, 7)
                             .frame(height: 24)
                             .background(
-                                Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                Color(.tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                             )
                             .frame(maxWidth: 140)
                         }
@@ -345,7 +345,7 @@ private struct QueueThumbButton: View {
     @State private var image: UIImage?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         Button(action: onTap) {
             Color(.tertiarySystemFill)
                 .overlay {

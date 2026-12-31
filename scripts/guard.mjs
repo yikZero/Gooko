@@ -539,9 +539,6 @@ const IOS_FIXED_ICON_FONT_BUDGETS = {
 };
 // Corners are named (`Radius`, docs/design-system-ios.md §5). What predates that is counted per file, and only goes down.
 const IOS_RADIUS_BUDGETS = {
-  "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": 4,
-  "apps/ios/Gooko/Features/Chat/ChatQueueDockView.swift": 3,
-  "apps/ios/Gooko/Features/Chat/ChatQuoteBar.swift": 1,
   "apps/ios/Gooko/Features/Chat/ChatVideoPlayer.swift": 1,
   "apps/ios/Gooko/Features/Chat/List/ChatImageBadge.swift": 1,
   "apps/ios/Gooko/Features/Chat/List/ChatRowCell.swift": 1,
