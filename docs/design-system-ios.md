@@ -25,7 +25,9 @@ the others first, and what is risky stays longest; no number is cut. Calls witho
 by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
 what came back), several their list, and each call its details from there. Nothing opens in the chat itself, so a command never pushes what is being read. A
 thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
-on, and it is as high whatever it says: the list does not move while it changes. A tap on the head brings the rest.
+on, and it is as high whatever it says: the list does not move while it changes. While it thinks, a tap on that line opens
+the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap
+on the head brings the rest.
 
 ## 2. Type
 

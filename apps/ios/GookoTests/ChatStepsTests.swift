@@ -36,12 +36,12 @@ struct ChatStepsTests {
         return try #require(ChatStepsModel(ref, rows: rows, names: StepNames()))
     }
 
-    /// What a tap on each line of the opened timeline asks for.
-    private func taps(_ rows: [ChatRow]) -> [ChatStepsRef] {
+    /// What a tap on each line of the timeline asks for, opened if not said otherwise.
+    private func taps(_ rows: [ChatRow], expanded: Set<String> = ["proc:p"]) -> [ChatStepsRef] {
         let layout = ChatRowLayoutEngine.layout(
             rows[0],
             context: ChatLayoutContext(
-                width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: ["proc:p"]))
+                width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: expanded))
         return layout.nodes.compactMap { if case .tap(_, .openSteps(let ref)) = $0 { ref } else { nil } }
     }
 
@@ -125,6 +125,78 @@ struct ChatStepsTests {
             names: StepNames())
         guard case .tool(let look) = model.steps[0] else { return #expect(Bool(false), "a call") }
         #expect(words(model) == ["tools"] && !look.isRunning && look.output == "two")
+    }
+
+    private func thought(_ model: ChatStepsModel) -> String? {
+        if case .thought(_, let text) = model.steps.first, model.steps.count == 1 { text } else { nil }
+    }
+
+    /// The sheet that the line of a turn at work brings up while it thinks.
+    private func openedThought(_ steps: [ProcessStep]) throws -> ChatStepsModel {
+        let rows = turn(steps, streaming: true)
+        let ref = try #require(taps(rows, expanded: []).first)
+        return try #require(ChatStepsModel(ref, rows: rows, names: StepNames()))
+    }
+
+    @Test("What is being thought opens, grows in the sheet, and stays there whole once the turn goes on and ends")
+    func liveThoughtStays() throws {
+        let begun = "先看日志。小心⚠"
+        // The rest of the last character comes with what follows.
+        let more = begun + "\u{FE0F}\n\n再"
+        let whole = more + "跑测试。"
+        let model = try openedThought([call("a", reads: "a.swift"), .thinking(id: "draft-think-0", text: begun)])
+        let page = model.steps[0].id
+        #expect(thought(model) == begun)
+        let read = call("a", reads: "a.swift", output: "")
+        let ended = ProcessStep.thinking(id: "think-1-0", text: whole)
+        let next = ProcessStep.thinking(id: "draft-think-0", text: "先看结果。")
+        let later: [(rows: [ChatRow], shows: String)] = [
+            (turn([read, .thinking(id: "draft-think-0", text: more)], streaming: true), more),
+            // The connection is lost for a while.
+            ([], more),
+            // Its last words come with the step it led to.
+            (turn([read, ended, call("draft-tool-b", reads: "b.swift", running: true)], streaming: true), whole),
+            (turn([read, ended, call("b", reads: "b.swift"), next], streaming: true), whole),
+            (turn([read, ended, call("b", reads: "b.swift"), next]), whole),
+            ([], whole),
+        ]
+        for state in later {
+            model.follow(state.rows, names: StepNames())
+            #expect(thought(model) == state.shows)
+            // Its page is the same one, or it would be drawn anew under the reader.
+            #expect(model.steps[0].id == page)
+        }
+    }
+
+    @Test("Another thought that begins alike never takes the place of the one that was opened")
+    func thoughtsBeginAlike() throws {
+        func asked(_ id: String) -> ChatRow {
+            ChatRow(id: id, kind: .user(text: "Go on", files: [], answers: [], sender: nil), gapAbove: 0)
+        }
+        let earlier = [asked("u1")] + turn([.thinking(id: "think-1-0", text: "**Run the tests**\n\nThe first time.")])
+        let live = ProcessStep.thinking(id: "draft-think-0", text: "**Run the tests**")
+        func now(_ steps: [ProcessStep]) -> [ChatRow] { earlier + [asked("u2")] + turn(steps, streaming: true) }
+        let model = try #require(ChatStepsModel(.liveThought, rows: now([live]), names: StepNames()))
+        // Its draft is gone, and it is not stored yet.
+        model.follow(earlier + [asked("u2")], names: StepNames())
+        #expect(thought(model) == "**Run the tests**")
+        // It ended, its step ran and the next thought began, all in one update; an older page came too.
+        let ended = ProcessStep.thinking(id: "think-2-0", text: "**Run the tests**\n\nAll of them.")
+        let next = ProcessStep.thinking(id: "draft-think-0", text: "**Run the tests**\n\nOnce more.")
+        model.follow([asked("u0")] + now([ended, call("a", reads: "a.swift"), next]), names: StepNames())
+        #expect(thought(model) == "**Run the tests**\n\nAll of them.")
+    }
+
+    @Test("A model that thinks in several pieces without a step between them has one thought in the sheet")
+    func piecesOfOneThought() throws {
+        let pieces: [ProcessStep] = [
+            .thinking(id: "draft-think-0", text: "**Look**"), .thinking(id: "draft-think-1", text: "**Compare**"),
+        ]
+        let model = try openedThought([pieces[0]])
+        model.follow(turn(pieces, streaming: true), names: StepNames())
+        #expect(thought(model) == "**Look**\n\n**Compare**")
+        model.follow(turn(pieces + [call("a", reads: "a.swift", running: true)], streaming: true), names: StepNames())
+        #expect(thought(model) == "**Look**\n\n**Compare**")
     }
 
     @Test("Steps that are no longer in the list stay in the open sheet")

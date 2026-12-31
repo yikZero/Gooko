@@ -309,8 +309,8 @@ extension ChatRowLayoutEngine.Builder {
         if streaming, !indicator, case .thinking(_, let text) = steps.last {
             let heading = ProcessLive.thoughtLine(text, whole: true)
             return stepLine(
-                heading.isEmpty ? L10n.t("process.thinking") : heading, at: origin, width: width, opens: nil, into: &out
-            )
+                heading.isEmpty ? L10n.t("process.thinking") : heading, at: origin, width: width, opens: .liveThought,
+                into: &out)
         }
         for row in rows.reversed() {
             switch row {

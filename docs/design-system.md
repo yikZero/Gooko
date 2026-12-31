@@ -418,6 +418,13 @@ dark bubble, whole. Their files stand over the brief, open or not.
 outcome. What began the turn and how the work went (`Task reported back · Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
 
+**What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with
+its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the command
+stays in sight. A turn that only thought opens on the whole of it. While it is thought, one line in italics says what
+about, in the column of the steps under the last of them. The timeline changes its height when a step is added or a person
+opens something, and for nothing else: not for what a command prints, nor for its wait for room on the computer, which is
+said on the step's own line.
+
 Live operational state (such as running background commands) belongs in the header while it lasts, not in
 chat messages. There it is a `HeaderButton`: words beside the icon buttons, as high and as quiet as they are; only the
 task's next step is a framed button.
