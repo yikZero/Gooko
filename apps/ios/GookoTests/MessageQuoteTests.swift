@@ -60,7 +60,9 @@ struct MessageQuoteTests {
             let row = ChatRow(id: "u2", kind: .user(text: "Yes", files: [], answers: [], quote: quote), gapAbove: 0)
             let layout = ChatRowLayoutEngine.layout(
                 row, context: ChatLayoutContext(width: 393, palette: palette, expanded: []))
-            return (layout.height, layout.nodes.compactMap { if case .tap(_, let action) = $0 { action } else { nil } })
+            return (
+                layout.height, layout.nodes.compactMap { if case .tap(_, let action, _) = $0 { action } else { nil } }
+            )
         }
         #expect(taps(quote).actions == [.openQuote(seq: 4)])
         #expect(taps(MessageQuote(text: "All green")).actions.isEmpty)

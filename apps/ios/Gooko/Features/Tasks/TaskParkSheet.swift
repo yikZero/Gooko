@@ -1,20 +1,25 @@
 import SwiftUI
 
 /// "Later": until when a task is set aside, and one optional line on why. The times are worked out once, as the sheet
-/// opens (`TaskParkTimes`).
+/// opens (`TaskParkTimes`). It stays until the server has set the task aside. Refused, it says why and keeps the note.
 struct TaskParkSheet: View {
     let task: TaskInfo
-    let onPark: (_ until: Date, _ note: String) -> Void
+    let appState: AppState
+    let desk: TaskDesk
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var note = ""
     @State private var picking = false
     @State private var picked: Date
+    /// The time that was tapped, until the server has answered.
+    @State private var asked: Date?
+    @State private var errorText: String?
     private let times: TaskParkTimes
 
-    init(task: TaskInfo, onPark: @escaping (_ until: Date, _ note: String) -> Void) {
+    init(task: TaskInfo, appState: AppState, desk: TaskDesk) {
         self.task = task
-        self.onPark = onPark
+        self.appState = appState
+        self.desk = desk
         let times = TaskParkTimes.at(Date())
         self.times = times
         _picked = State(initialValue: times.tomorrowMorning)
@@ -27,6 +32,7 @@ struct TaskParkSheet: View {
                     TextField(L10n.t("tasks.parkNote"), text: $note)
                         .font(GookoFont.body)
                         .submitLabel(.done)
+                        .disabled(asked != nil)
                         .sheetField()
                 } header: {
                     gookoSectionHeader(task.title)
@@ -57,12 +63,14 @@ struct TaskParkSheet: View {
                         )
                         .datePickerStyle(.graphical)
                         .labelsHidden()
+                        .disabled(asked != nil)
                         Button {
                             park(picked)
                         } label: {
                             Text(L10n.t("tasks.park.confirm"))
                                 .font(GookoFont.bodyMedium)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .overlay(alignment: .trailing) { spinner(for: picked) }
                                 .contentShape(Rectangle())
                         }
                     }
@@ -70,7 +78,17 @@ struct TaskParkSheet: View {
             }
             .navigationTitle(L10n.t("tasks.parkTitle"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose { dismiss() }
+            .sheetClose(busy: asked != nil) { dismiss() }
+            // Over the bottom, so that no row moves for it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let errorText {
+                    ProblemText(errorText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, PageMetrics.sheetMargin)
+                        .padding(.vertical, 10)
+                        .background(Color(uiColor: PageMetrics.sheetGround))
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }
@@ -80,13 +98,32 @@ struct TaskParkSheet: View {
         Button {
             park(date)
         } label: {
-            ValueRow(title: title, value: TaskText.time(TaskParkTimes.millis(date)))
-                .contentShape(Rectangle())
+            NamedRow(title: title) {
+                Text(TaskText.time(TaskParkTimes.millis(date)))
+                    .font(GookoFont.bodyDigits)
+                    .foregroundStyle(.muted)
+                    .opacity(asked == date ? 0 : 1)
+                    .overlay(alignment: .trailing) { spinner(for: date) }
+            }
+            .contentShape(Rectangle())
         }
     }
 
+    @ViewBuilder private func spinner(for date: Date) -> some View {
+        if asked == date { ProgressView().controlSize(.small) }
+    }
+
     private func park(_ until: Date) {
-        onPark(until, note)
-        dismiss()
+        // The times are not disabled meanwhile, which would fade the one that turns.
+        guard asked == nil else { return }
+        let isAsked = desk.park(
+            appState, task, until: until, note: note, then: { dismiss() },
+            refused: { reason in
+                errorText = reason
+                asked = nil
+            })
+        guard isAsked else { return }
+        errorText = nil
+        asked = until
     }
 }

@@ -21,7 +21,7 @@ extension ChatRowLayoutEngine.Builder {
         if let seq = quote.seq {
             let line = CGRect(x: left - lead, y: y, width: lead + frame.width, height: height)
             // The bubble begins 6 below it.
-            nodes.append(.tap(line.insetBy(dx: -8, dy: 0).reach(below: 6), .openQuote(seq: seq)))
+            nodes.append(.tap(line.insetBy(dx: -8, dy: 0).reach(below: 6), .openQuote(seq: seq), drawn: line))
         }
         y += height
     }

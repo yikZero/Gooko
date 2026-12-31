@@ -121,6 +121,9 @@ final class ChatRowView: UIView {
     /// Of what opens more of the row or the steps in it.
     private var reaches: [ChatTapView] = []
     private var fades: [ChatFadeView] = []
+    /// What a finger is on, and what it dims of the row.
+    private weak var pressed: ChatTapView?
+    private var dimmed: [UIView] = []
     /// Visible image views in exact `layout.nodes` order (for 1-to-1 gallery hero matching).
     private var orderedImageNodes: [ChatImageNodeView] = []
 
@@ -287,14 +290,15 @@ final class ChatRowView: UIView {
                 let view = next(&fades, 11) { ChatFadeView() }
                 view.frame = frame
                 view.color = color
-            case .tap(let frame, let action):
+            case .tap(let frame, let action, let drawn):
                 let opens =
                     switch action {
                     case .toggle, .openSteps: true;
                     default: false
                     }
-                let view = opens ? next(&reaches, 12) { ChatTapView() } : next(&taps, 10) { ChatTapView() }
+                let view = opens ? next(&reaches, 12, make: makeTap) : next(&taps, 10, make: makeTap)
                 view.frame = frame
+                view.drawn = drawn
                 view.accessibilityLabel = Self.accessibilityLabel(for: action)
                 view.action = { [weak self] in
                     guard let self else { return }
@@ -310,6 +314,35 @@ final class ChatRowView: UIView {
         for (index, spinner) in spinners.enumerated() where index >= counts[4] && !spinner.isHidden {
             spinner.stopAnimating()
             spinner.isHidden = true
+        }
+        // A finger stays where it is while its row gets another layout. On another row it was not.
+        if !sameRow { pressed = nil }
+        if !dimmed.isEmpty { showPress(animated: false) }
+    }
+
+    private func makeTap() -> ChatTapView {
+        let view = ChatTapView()
+        view.onPress = { [weak self, weak view] isDown in
+            self?.pressed = isDown ? view : nil
+            self?.showPress()
+        }
+        return view
+    }
+
+    /// Dims what is drawn of the tap a finger is on, and nothing else (`docs/design-system-ios.md` §8).
+    private func showPress(animated: Bool = true) {
+        let before = dimmed
+        let drawn = pressed.flatMap { $0.isHidden ? nil : $0.drawn.insetBy(dx: -4, dy: -4) }
+        dimmed =
+            drawn.map { drawn in
+                ((fills as [UIView]) + texts + symbols + spinners).filter { !$0.isHidden && drawn.contains($0.frame) }
+            } ?? []
+        // At once, so that a short tap shows too; only the way back is seen.
+        for view in dimmed { view.alpha = 0.6 }
+        let released = before.filter { !dimmed.contains($0) }
+        guard !released.isEmpty else { return }
+        UIView.animate(withDuration: animated ? 0.2 : 0, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            for view in released { view.alpha = 1 }
         }
     }
 
@@ -552,28 +585,6 @@ final class ChatFadeView: UIView {
         gradient.colors = [solid.withAlphaComponent(0).cgColor, solid.withAlphaComponent(0.85).cgColor, solid.cgColor]
         gradient.locations = [0, 0.7, 1]
     }
-}
-
-final class ChatTapView: UIView {
-    var action: (() -> Void)?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func accessibilityActivate() -> Bool {
-        action?()
-        return true
-    }
-
-    @objc private func tapped() { action?() }
 }
 
 final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {

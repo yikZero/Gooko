@@ -36,12 +36,15 @@ final class TaskDesk {
     func isWaiting(_ id: String) -> Bool { inFlight.contains { $0.id == id } }
 
     /// The list itself comes back from the server (`tasks`): the request is under way until it says something new. Only a
-    /// refusal is said here. `then`: with the answer.
+    /// refusal is said here, or by `refused` where a sheet that is up asked. `then`: with the answer. False: the same is
+    /// under way already, and neither is called.
+    @discardableResult
     func request(
-        _ appState: AppState, _ method: RpcMethod, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
-    ) {
+        _ appState: AppState, _ method: RpcMethod, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil,
+        refused: ((_ reason: String?) -> Void)? = nil
+    ) -> Bool {
         let what = Request(method: method, id: params["id"]?.stringValue)
-        guard inFlight.insert(what).inserted else { return }
+        guard inFlight.insert(what).inserted else { return false }
         let row = what.id.map { appState.board.row($0) }
         Task {
             defer { inFlight.remove(what) }
@@ -52,9 +55,10 @@ final class TaskDesk {
                 // Not after a new name: it may be changed again at once, and moves no row.
                 if let id = what.id, let row, method != .sessionsRename { await appState.board.moved(id, from: row) }
             } catch {
-                errorText = error.textUnlessCancelled
+                if let refused { refused(error.textUnlessCancelled) } else { errorText = error.textUnlessCancelled }
             }
         }
+        return true
     }
 
     func act(_ appState: AppState, _ method: RpcMethod, _ id: String, _ extra: [String: JSONValue] = [:]) {
@@ -71,12 +75,15 @@ final class TaskDesk {
         request(appState, .tasksComplete, ["id": .string(id)]) { _ in then?() }
     }
 
-    /// Set aside until `until` with the person's one line on why.
-    func park(_ appState: AppState, _ task: TaskInfo, until: Date, note: String) {
-        var extra: [String: JSONValue] = ["until": .number(TaskParkTimes.millis(until))]
+    /// Set aside until `until` with the person's one line on why, for the sheet that asked: as `request` does.
+    func park(
+        _ appState: AppState, _ task: TaskInfo, until: Date, note: String, then: @escaping () -> Void,
+        refused: @escaping (_ reason: String?) -> Void
+    ) -> Bool {
+        var params: [String: JSONValue] = ["id": .string(task.id), "until": .number(TaskParkTimes.millis(until))]
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { extra["note"] = .string(trimmed) }
-        act(appState, .tasksPark, task.id, extra)
+        if !trimmed.isEmpty { params["note"] = .string(trimmed) }
+        return request(appState, .tasksPark, params, then: { _ in then() }, refused: refused)
     }
 
     func rename(_ appState: AppState) {
@@ -129,7 +136,7 @@ private struct TaskDeskModifier: ViewModifier {
                     .disabled(desk.naming.title.allSatisfy(\.isWhitespace))
             }
             .sheet(item: $desk.toPark) { task in
-                TaskParkSheet(task: task) { until, note in desk.park(appState, task, until: until, note: note) }
+                TaskParkSheet(task: task, appState: appState, desk: desk)
             }
     }
 }

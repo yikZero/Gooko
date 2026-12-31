@@ -145,6 +145,6 @@ extension ChatScrollLabTests {
 extension ChatRowLayout {
     /// What a tap in the row opens or closes.
     fileprivate var toggles: [String] {
-        nodes.compactMap { if case .tap(_, .toggle(let key)) = $0 { key } else { nil } }
+        nodes.compactMap { if case .tap(_, .toggle(let key), _) = $0 { key } else { nil } }
     }
 }

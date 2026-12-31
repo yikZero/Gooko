@@ -29,10 +29,8 @@ extension ChatRowLayoutEngine.Builder {
                 open ? .chevronDownMedium : .chevronRightMedium, after: contentRight - chevronWidth,
                 midY: top + height / 2, beside: \.caption))
         if open { for words in said { ownWords(words, maxWidth: maxWidth) } }
-        nodes.append(
-            .tap(
-                CGRect(x: left - 8, y: top, width: contentRight - left + 16, height: height).reach(below: 6),
-                .toggle(key)))
+        let line = CGRect(x: left, y: top, width: contentRight - left, height: height)
+        nodes.append(.tap(line.insetBy(dx: -8, dy: 0).reach(below: 6), .toggle(key), drawn: line))
     }
 
     /// One message of the person's, whole: it was opened to be read.
