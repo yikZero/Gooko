@@ -5,29 +5,32 @@
 import { humanizeGookoUris } from "./gooko-uri.ts";
 import { cut, safeSlice } from "./message-format.ts";
 
-/** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
-const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/;
+/** The row under a table's head (`|---|:--:|`), a line of its own; with a `|`, or it is a rule across the page. */
+const TABLE_RULE = /^(?=.*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t\r]*$/m;
+/** The same where a stored preview already joined the lines. */
+const JOINED_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/;
 
 /** A table's cells as they stand, for a text that is nothing else. */
 const withoutRules = (text: string): string =>
   text
-    .replace(new RegExp(TABLE_RULE, "g"), "\n")
-    .replace(/^[ \t]*\||\|[ \t]*$/gm, "")
+    .replace(new RegExp(TABLE_RULE, "gm"), "")
+    .replace(new RegExp(JOINED_RULE, "g"), "\n")
+    .replace(/^[ \t]*\||\|[ \t\r]*$/gm, "")
     .replace(/\|[ \t]+\|/g, " ");
 
 /** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. Where the lines were joined nothing tells its rows from the words around them: those stay. */
 export function withoutTables(text: string): string {
-  if (!TABLE_RULE.test(text)) return text;
+  if (!TABLE_RULE.test(text) && !JOINED_RULE.test(text)) return text;
   const kept: string[] = [];
   let inTable = false;
   for (const line of text.split("\n")) {
-    if (line.includes("|") && line.replace(TABLE_RULE, "").trim() === "") {
+    if (TABLE_RULE.test(line)) {
       if (!inTable && kept.at(-1)?.includes("|")) kept.pop();
       inTable = true;
       continue;
     }
     inTable &&= line.includes("|");
-    if (!inTable) kept.push(TABLE_RULE.test(line) ? withoutRules(line) : line);
+    if (!inTable) kept.push(JOINED_RULE.test(line) ? withoutRules(line) : line);
   }
   return kept.join("\n");
 }
