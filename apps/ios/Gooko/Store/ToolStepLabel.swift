@@ -246,6 +246,15 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         return text == "{}" ? "" : text
     }
 
+    /// What a call was given to work on, for counting it among others.
+    public static func given(_ args: JSONValue?) -> ToolStepGiven {
+        if args?.stringValue != nil { return .command }
+        let record = args?.objectValue
+        if field(record, ["command", "cmd"]) != nil { return .command }
+        guard let path = field(record, ["path", "file_path", "filePath", "file"]) else { return .other }
+        return .file(ToolStepFile(path, machine: field(record, ["machine"])))
+    }
+
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -264,5 +273,37 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
             }
         }
         return nil
+    }
+}
+
+/// What a call was given to work on. A label words it, and cuts a path to its last two names.
+public enum ToolStepGiven: Sendable, Equatable {
+    case command
+    case file(ToolStepFile)
+    case other
+}
+
+/// A file by the path a call was given, on the computer it named (nil: the one Gooko runs on).
+public struct ToolStepFile: Sendable, Hashable {
+    public let machine: String?
+    /// Where the path starts: "/", "~", ".." or "" for the folder the call ran in.
+    public let start: String
+    private let parts: [String]
+
+    public var name: String { parts.last ?? "" }
+
+    /// Written another way (`./a.ts`, `src/../a.ts`) it is the same file.
+    public init(_ path: String, machine: String? = nil) {
+        var parts: [String] = []
+        for part in path.split(separator: "/").map(String.init) where part != "." {
+            if part == "..", let last = parts.last, last != "..", last != "~" {
+                parts.removeLast()
+            } else if part != ".." || !path.hasPrefix("/") {
+                parts.append(part)
+            }
+        }
+        self.machine = machine
+        self.parts = parts
+        start = path.hasPrefix("/") ? "/" : parts.first.flatMap { ["~", ".."].contains($0) ? $0 : nil } ?? ""
     }
 }
