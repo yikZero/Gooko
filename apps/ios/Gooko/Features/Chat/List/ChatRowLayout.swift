@@ -818,8 +818,13 @@ enum ChatRowLayoutEngine {
             // Nothing says how what woke it went but its head.
             let answered: Bool = if case .text = segments.last { stop == nil && !isCut && !endsInSteps } else { false }
             let unanswered = settled && !streaming && !answered
-            let imagesBySegment = Self.placeToolImages(toolImages, in: segments)
-            let unplaced = toolImages.filter { image in !imagesBySegment.values.contains { $0.contains(image) } }
+            // One that a report handed back shows is over the steps already; the call's details still have it.
+            let reports = triggers.flatMap(\.cards)
+            let reportedIds = Set(reports.flatMap(\.embeddedFileIds))
+            let reportedPaths = Set(
+                reports.flatMap { card in card.embeddedFileIds.compactMap { card.files[$0]?.sourcePath } })
+            let reported = Set(
+                toolImages.filter { $0.isShown(byFiles: reportedIds, from: reportedPaths) }.map(\.id))
             var previousWasProcess: Bool? = nil
             var usedDuration = false
             var attachedTriggers = false
@@ -846,21 +851,14 @@ enum ChatRowLayoutEngine {
                     let autoOpen =
                         isLastSeg && !steps.isEmpty
                         && (streaming || staysOpen || (isLatest && (isAborted || isCut)))
-                    let images = imagesBySegment[segmentId] ?? []
                     let segTriggers = attachedTriggers ? [] : triggers
                     attachedTriggers = true
-                    // A folded turn keeps them inside its timeline; a single round shows them under its steps.
                     process(
                         key: "proc:\(segmentId)", steps: steps, files: files, streaming: isActiveSeg,
                         durationMs: showDuration, autoOpen: autoOpen,
-                        indicator: indicator || stop != nil || isCut, images: folded ? images : [],
+                        indicator: indicator || stop != nil || isCut, images: toolImages, reported: reported,
                         stoppedSuffix: suffix,
                         triggers: segTriggers, unanswered: unanswered)
-                    if !folded, !images.isEmpty {
-                        y += 6
-                        y += toolImageNodes(
-                            images, at: CGPoint(x: contentLeft, y: y), width: contentRight - contentLeft, into: &nodes)
-                    }
                     previousWasProcess = true
                 case .text(_, let markdown):
                     if let prev = previousWasProcess {
@@ -869,13 +867,6 @@ enum ChatRowLayoutEngine {
                     proseBlock(markdown, files: files, streaming: streaming)
                     previousWasProcess = false
                 }
-            }
-
-            // Pictures go with the steps of the call that returned them; any other (no step shows its call) under the turn.
-            if !unplaced.isEmpty {
-                y += 8
-                y += toolImageNodes(
-                    unplaced, at: CGPoint(x: contentLeft, y: y), width: contentRight - contentLeft, into: &nodes)
             }
 
             if !decisionAnswers.isEmpty {

@@ -74,6 +74,22 @@ struct ChatStepsTests {
         #expect(model.steps.map(\.id) == shown)
     }
 
+    @Test("A picture a call returns comes into the sheet opened while the call ran")
+    func pictureArrives() throws {
+        let model = try opened(turn([call("draft-tool-a", reads: "a.png", running: true)], streaming: true))
+        let image = AssistantToolImage(
+            id: "i", name: "read", file: FileObject(id: "f", name: "a.png", mediaType: "image/png", size: 1),
+            callId: "a")
+        let stored = ChatRow(
+            id: "turn",
+            kind: .assistant(
+                segments: [.process(id: "p", steps: [call("a", reads: "a.png")])], toolImages: [image], stop: nil,
+                files: [:], streaming: false), gapAbove: 0)
+        model.follow([stored], names: StepNames())
+        guard case .tool(let tool) = model.steps[0] else { return #expect(Bool(false), "a call") }
+        #expect(tool.images == [image])
+    }
+
     @Test("An open list gets the calls that join its line; the details of one call stay on that call")
     func nextCallJoins() throws {
         let one = turn([call("a", reads: "a.swift")])

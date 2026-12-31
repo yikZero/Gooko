@@ -376,43 +376,107 @@ struct ChatListTests {
         #expect(expanded.height > collapsed.height * 2)
     }
 
+    private func shot(_ id: Character, of call: String, path: String = "/tmp/s.png") -> AssistantToolImage {
+        AssistantToolImage(
+            id: "i-\(id)", name: "read",
+            file: FileObject(
+                id: String(repeating: id, count: 64), name: "s.png", mediaType: "image/png", size: 100, sourcePath: path
+            ),
+            source: "inline", callId: call)
+    }
+
+    /// The pictures drawn, by file, in the order they are on screen.
+    private func pictures(_ layout: ChatRowLayout) -> [String] {
+        layout.nodes.flatMap { node -> [ChatImageNode] in
+            switch node {
+            case .image(_, let image): [image]
+            case .imageStrip(_, let images, _): images
+            default: []
+            }
+        }.compactMap { if case .file(let file) = $0.source { String(file.id.prefix(1)) } else { nil } }
+    }
+
     @Test(
-        "A call's pictures go with its steps: under a single round, inside a folded timeline"
-    )
-    func toolImagesStayWithSteps() {
+        "What a call returned to look at is only among the opened steps, whatever the turn is at: outside them it takes no room",
+        arguments: [
+            (stop: EntryStop?.none, streaming: true, answered: false),
+            (stop: nil, streaming: false, answered: true),
+            (stop: .aborted(), streaming: false, answered: false),
+        ])
+    func toolImagesStayInSteps(stop: EntryStop?, streaming: Bool, answered: Bool) {
+        let read = { (id: String) in
+            ProcessStep.tool(id: id, name: "read", summary: "s.png", isError: false, output: nil, isRunning: false)
+        }
+        // Two rounds, as a turn at work has them, and a lookup, which has no line of its own.
+        let lookup = ProcessStep.tool(
+            id: "c3", name: "tool_search", summary: "", isError: false, output: nil, isRunning: false,
+            detail: ToolStepDetail(label: ToolStepLabel(verb: .search, target: "x", minor: true), input: "x"))
+        var segments: [TurnSegment] = [
+            .process(id: "p1", steps: [read("c1")]), .text(id: "t1", markdown: "再看一张。"),
+            .process(id: "p2", steps: [lookup, read("c2")]),
+        ]
+        if answered { segments.append(.text(id: "t2", markdown: "好了")) }
+        func layout(_ images: [AssistantToolImage], expanded: Set<String> = []) -> ChatRowLayout {
+            var row = ChatRow(
+                id: "a",
+                kind: .assistant(
+                    segments: segments, toolImages: images, stop: stop, files: [:], streaming: streaming), gapAbove: 0)
+            row.isLatestTurn = true
+            return ChatRowLayoutEngine.layout(row, context: context(expanded: expanded))
+        }
+        let images = [shot("a", of: "c1"), shot("b", of: "c2"), shot("c", of: "c3")]
+        #expect(pictures(layout(images)).isEmpty)
+        #expect(layout(images).height == layout([]).height)
+        #expect(pictures(layout(images, expanded: ["proc:p1"])) == ["a"])
+        #expect(pictures(layout(images, expanded: ["proc:p1", "proc:p2"])) == ["a", "c", "b"])
+    }
+
+    @Test("A picture that a task's report shows is not shown again among the steps that looked at it")
+    @MainActor
+    func reportedPictureOnce() {
+        let reported = FileObject(
+            id: String(repeating: "e", count: 64), name: "s.png", mediaType: "image/png", size: 900,
+            sourcePath: "/tmp/s.png")
+        let card = RunResultCardItem(
+            conversationId: "s1", title: "Look", state: .done, reply: "![s](gooko://files/\(reported.id))", at: 0,
+            files: [reported.id: reported], embeddedFileIds: [reported.id])
+        let back = SystemTriggerItem(
+            id: "n", line: .results(ofTasks: true, count: 1, name: card.title, errors: 0, stopped: 0), cards: [card],
+            body: "", absorbable: true)
+        let read = { (id: String) in
+            ProcessStep.tool(id: id, name: "read", summary: "s.png", isError: false, output: nil, isRunning: false)
+        }
+        let steps = [read("c1"), .narration(id: "n", text: "再看一张。"), read("c2")]
+        // The first is the report's own, made smaller for the model; the report does not show the other.
+        let row = ChatRow(
+            id: "a",
+            kind: .assistant(
+                segments: [.process(id: "p", steps: steps)],
+                toolImages: [shot("a", of: "c1"), shot("b", of: "c2", path: "/tmp/other.png")], stop: nil, files: [:],
+                streaming: true, triggers: [back]), gapAbove: 0)
+        #expect(pictures(ChatRowLayoutEngine.layout(row, context: context())) == ["e"])
+        let opened = ChatRowLayoutEngine.layout(row, context: context(expanded: ["proc:p"]))
+        #expect(pictures(opened) == ["e", "b"])
+        // The step itself still has what it looked at, and its line opens though it has nothing else.
+        let lines = opened.nodes.compactMap { if case .tap(_, .openSteps(let ref)) = $0 { ref.key } else { nil } }
+        #expect(lines == ["c:c1", "c:c2"])
+        let model = ChatStepsModel(ChatStepsRef(key: "c:c1", isGroup: false), rows: [row], names: StepNames())
+        guard case .tool(let tool)? = model?.steps.first else { return #expect(Bool(false), "a call") }
+        #expect(tool.images.map(\.file.name) == ["s.png"] && tool.hasDetail)
+    }
+
+    @Test("A tool call written as text says so under the turn")
+    func leakedToolCallLine() {
         L10n.withLanguage(.zhHans) {
-            let steps: [ProcessStep] = [
-                .tool(id: "c1", name: "screenshot", summary: "截图", isError: false, output: nil, isRunning: false)
-            ]
-            let image = AssistantToolImage(
-                id: "i1", name: "screenshot",
-                file: FileObject(
-                    id: String(repeating: "a", count: 64), name: "s.png", mediaType: "image/png", size: 100,
-                    sourcePath: "/tmp/s.png"),
-                source: "path", callId: "c1")
-            func row(folded: Bool, stop: EntryStop? = nil) -> ChatRow {
-                ChatRow(
-                    id: "a",
-                    kind: .assistant(
-                        segments: [.process(id: "p", steps: steps), .text(id: "t", markdown: "好了")],
-                        toolImages: [image], stop: stop, files: [:], streaming: false,
-                        folded: folded),
-                    gapAbove: 0
-                )
+            let row = ChatRow(
+                id: "a",
+                kind: .assistant(
+                    segments: [.text(id: "t", markdown: "好了")], toolImages: [],
+                    stop: .aborted(leakedToolCall: "ask_user"), files: [:], streaming: false), gapAbove: 0)
+            let texts = ChatRowLayoutEngine.layout(row, context: context()).nodes.compactMap {
+                if case .text(_, let text) = $0 { text.attributed.string } else { nil }
             }
-            let images = { (layout: ChatRowLayout) in
-                layout.nodes.filter { if case .image = $0 { true } else { false } }.count
-            }
-            let texts = { (layout: ChatRowLayout) in
-                layout.nodes.compactMap { if case .text(_, let text) = $0 { text.attributed.string } else { nil } }
-            }
-            #expect(images(ChatRowLayoutEngine.layout(row(folded: false), context: context())) == 1)
-            let closed = ChatRowLayoutEngine.layout(row(folded: true), context: context())
-            #expect(images(closed) == 0)
-            #expect(images(ChatRowLayoutEngine.layout(row(folded: true), context: context(expanded: ["proc:p"]))) == 1)
-            let leaked = ChatRowLayoutEngine.layout(
-                row(folded: false, stop: .aborted(leakedToolCall: "ask_user")), context: context())
-            #expect(texts(leaked).contains(L10n.t("chat.row.leakedToolCall")))
+            #expect(texts.contains(L10n.t("chat.row.leakedToolCall")))
         }
     }
 
