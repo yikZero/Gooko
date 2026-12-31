@@ -72,4 +72,163 @@ struct DecisionDraftTests {
         draft.write("one more thing", on: written)
         #expect(draft.answer(to: written) == .choice(text: "one more thing"))
     }
+
+    // MARK: What a tap sends
+
+    private func card(_ questions: AskQuestion..., update: String? = nil) -> PendingDecisionBatch {
+        PendingDecisionBatch(callId: "call-1", questions: questions, updateRequest: update)
+    }
+
+    /// The words that would be sent, for each question.
+    private func words(_ reply: DecisionReply?) -> [String]? {
+        guard case .answers(let items) = reply else { return nil }
+        return items.map(\.answer)
+    }
+
+    @Test("One question to approve or decline is answered by the tap, and offers neither Skip nor Submit")
+    func oneApproval() {
+        let asked = question("q", kind: .approval)
+        let only = card(asked)
+        for (button, said) in [(DecisionButton.approve, "decision.approve"), (.decline, "decision.decline")] {
+            var draft = DecisionDraft(callId: "call-1")
+            #expect(draft.bar(for: asked, of: only) == .approval)
+            #expect(words(draft.press(button, on: asked, of: only)) == [L10n.t(said)])
+            #expect(draft.sending == button)
+        }
+    }
+
+    @Test("Approving an update starts it, declining it is an answer")
+    func update() {
+        let asked = question("q", kind: .approval)
+        let only = card(asked, update: "req-1")
+        var draft = DecisionDraft(callId: "call-1")
+        #expect(draft.press(.approve, on: asked, of: only) == .startUpdate("req-1"))
+        draft.settle("The server is busy")
+        #expect(words(draft.press(.decline, on: asked, of: only)) == [L10n.t("decision.decline")])
+    }
+
+    @Test("One choice is answered by the tap, with the words written before; words alone need Send")
+    func oneChoice() {
+        let asked = question("q")
+        let only = card(asked)
+        var draft = DecisionDraft(callId: "call-1")
+        #expect(draft.bar(for: asked, of: only) == .skip)
+        #expect(words(draft.press(.option("b"), on: asked, of: only)) == ["b"])
+
+        draft = DecisionDraft(callId: "call-1")
+        draft.write("  ", on: asked)
+        #expect(draft.bar(for: asked, of: only) == .skip)
+        draft.write("after the release", on: asked)
+        #expect(draft.bar(for: asked, of: only) == .send)
+        var alone = draft
+        #expect(words(alone.press(.submit, on: asked, of: only)) == ["after the release"])
+        #expect(
+            words(draft.press(.option("b"), on: asked, of: only))
+                == [["b", "after the release"].joined(separator: L10n.t("tool.listSeparator"))])
+    }
+
+    @Test("Skip answers the one question at once, and says that it was skipped")
+    func skipsAtOnce() {
+        let asked = question("q")
+        var draft = DecisionDraft(callId: "call-1")
+        guard case .answers(let items) = draft.press(.skip, on: asked, of: card(asked)) else {
+            Issue.record("Skip sent nothing")
+            return
+        }
+        #expect(items.map(\.isSkipped) == [true])
+        #expect(draft.sending == .skip)
+    }
+
+    @Test("Where several options may be chosen, a tap chooses and only Submit sends")
+    func severalOptions() {
+        let asked = question("q", multiSelect: true)
+        let only = card(asked)
+        var draft = DecisionDraft(callId: "call-1")
+        #expect(draft.bar(for: asked, of: only) == .steps)
+        #expect(draft.press(.submit, on: asked, of: only) == nil)
+        #expect(draft.press(.option("a"), on: asked, of: only) == nil)
+        #expect(draft.press(.option("c"), on: asked, of: only) == nil)
+        #expect(draft.sending == nil)
+        #expect(
+            words(draft.press(.submit, on: asked, of: only))
+                == [["a", "c"].joined(separator: L10n.t("tool.listSeparator"))])
+    }
+
+    @Test("Of several questions nothing goes until all are answered: by Submit, or by Skip on the last")
+    func severalQuestions() {
+        let (first, last) = (question("q1"), question("q2", kind: .approval))
+        let both = card(first, last)
+        var draft = DecisionDraft(callId: "call-1")
+        #expect(draft.bar(for: last, of: both) == .steps)
+        #expect(draft.press(.approve, on: last, of: both) == nil)
+        #expect(draft.press(.submit, on: last, of: both) == nil)
+        #expect(draft.press(.option("a"), on: first, of: both) == nil)
+        var skipped = draft
+        #expect(words(draft.press(.submit, on: last, of: both)) == ["a", L10n.t("decision.approve")])
+        #expect(skipped.press(.skip, on: first, of: both) == nil)
+        #expect(words(skipped.press(.skip, on: last, of: both)) == [L10n.t("common.skip"), L10n.t("common.skip")])
+    }
+
+    @Test("While an answer is on its way no tap sends another or changes it")
+    func secondTap() {
+        let asked = question("q")
+        let only = card(asked)
+        var draft = DecisionDraft(callId: "call-1")
+        #expect(draft.press(.option("a"), on: asked, of: only) != nil)
+        let sent = draft
+        for button in [DecisionButton.option("a"), .option("b"), .skip, .submit] {
+            #expect(draft.press(button, on: asked, of: only) == nil)
+        }
+        #expect(draft == sent)
+    }
+
+    @Test("An answer that did not go says why, and the same tap or another sends again")
+    func sentAgain() {
+        let asked = question("q")
+        let only = card(asked)
+        var draft = DecisionDraft(callId: "call-1")
+        draft.write("soon", on: asked)
+        let first = draft.press(.option("a"), on: asked, of: only)
+        draft.settle("offline")
+        #expect(draft.notSent == "offline")
+        #expect(draft.sending == nil)
+        // The very same words: they go under the key of the first try, and the host takes them once.
+        #expect(draft.press(.option("a"), on: asked, of: only) == first)
+        #expect(draft.notSent == nil)
+        draft.settle("offline")
+        #expect(
+            words(draft.press(.option("b"), on: asked, of: only))
+                == [["b", "soon"].joined(separator: L10n.t("tool.listSeparator"))])
+        draft.settle(nil)
+        #expect(draft.notSent == nil)
+    }
+
+    @Test("Own words sent after an option did not go are sent without that option")
+    func wordsAfterAFailedTap() {
+        let asked = question("q")
+        let only = card(asked)
+        var draft = DecisionDraft(callId: "call-1")
+        _ = draft.press(.option("a"), on: asked, of: only)
+        draft.settle("offline")
+        draft.write("neither", on: asked)
+        #expect(words(draft.press(.submit, on: asked, of: only)) == ["neither"])
+    }
+
+    @Test("A card stays up while its sheet waits for the host, and with the reason if the answer did not go")
+    func staysForTheReason() {
+        let asked = question("q")
+        // The host has taken the answer, the turn it starts runs, and no confirmation came yet.
+        let taken = PendingDecisionBatch(callId: "call-1", questions: [asked], submitting: true)
+        var draft = DecisionDraft(callId: "call-1")
+        _ = draft.press(.option("a"), on: asked, of: taken)
+        #expect(taken.isShown(isGenerating: true, sheetWaits: true, isAnswering: true, draft: draft))
+        #expect(!taken.isShown(isGenerating: true, sheetWaits: false, isAnswering: true, draft: draft))
+        // The connection was lost then.
+        draft.settle("no confirmation")
+        #expect(taken.isShown(isGenerating: true, sheetWaits: false, isAnswering: false, draft: draft))
+        let next = PendingDecisionBatch(callId: "call-2", questions: [asked], submitting: true)
+        #expect(!next.isShown(isGenerating: false, sheetWaits: false, isAnswering: false, draft: draft))
+        draft.forgetFailure()
+        #expect(!taken.isShown(isGenerating: false, sheetWaits: false, isAnswering: false, draft: draft))
+    }
 }

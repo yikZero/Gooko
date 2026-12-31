@@ -166,7 +166,7 @@ page:
 | --- | --- | --- |
 | start of the bar | puts the sheet away: the system's cross, no word for it | `sheetClose` |
 | end of the bar | the one thing that sends or saves what was written or chosen; a sheet only to read has none | `ConfirmButton` |
-| bottom | an answer to a question: the likely one across the sheet, another beside it as high | `WideButton`, `SheetButtonLabel` on glass |
+| bottom | an answer to a question: the likely one across the sheet, another beside it as high, under it at the accessibility sizes | `WideButton`, `SheetButtonLabel` on glass |
 | in a row or a card | something small to do there | `PillButton` |
 | beside a heading or a field | an icon | `IconButton` |
 
@@ -181,6 +181,23 @@ page:
 - What is under way turns in the button that asked for it (`busy`).
 - Whatever draws its own button dims while a finger is on it: `.pressable`, or `.pressableFading` if it also fades while it
   cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too.
+
+**A card that asks** (`DecisionSheetView`). One question with one answer is answered by the tap on it, with nothing to
+submit after: a second tap would confirm nothing that the first did not say.
+
+| Asked | Options | Bottom |
+| --- | --- | --- |
+| to approve or decline | none | Decline on glass, Approve across the sheet; no Skip, as Later is in the bar |
+| to choose one | plain rows, without a circle to fill in | Skip, a gray word; Send in its place once own words are written |
+| to choose several, or several questions | rows with a square or circle | Skip, and Next or Submit |
+
+- Own words go along with the option that is tapped after them; alone they need Send.
+- The card comes up by itself, over what is being tapped, so it takes no tap for its first 0.7 s, nor does the next card
+  that takes its place. Approve is said once more nowhere: the card is the confirmation, and has what cannot be taken
+  back in its question or facts.
+- The button that was tapped turns until the computer has the answer, and no other tap counts meanwhile. If it did not go,
+  the card stays as it was, says why over its bottom, and the same tap sends it again. Later puts it away meanwhile; it
+  comes back if the answer did not go.
 
 Close on the leading side, the system's symbol for it, "Done" only for what completes a task, one prominent action on the
 trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).

@@ -1,37 +1,26 @@
 import SwiftUI
 
-/// Dismissible medium/large sheet for `ask_user` decisions with thumb-friendly 52pt bottom action bar.
+/// The sheet of a question card: what is asked, what to choose from, and the bar at the bottom (`DecisionBar`). What a tap
+/// does to the answer is `DecisionDraft.press`.
 public struct DecisionSheetView: View {
     let batch: PendingDecisionBatch
     @Binding var draft: DecisionDraft
-    /// Sends the structured answers, for which the sheet does not wait; false when they cannot be sent now
-    /// (`DecisionDraft.notSent` says why).
-    let onSubmit: ([AnsweredItem]) -> Bool
-    /// For an update card (`batch.updateRequest`): approving starts the update; returns what to show when it did not.
-    let onApproveUpdate: ((String) async -> String?)?
+    /// The answer is complete. How it went is in the draft (`sending`, `notSent`), and who shows the sheet closes it.
+    let onReply: (DecisionReply) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// An approved update is being started.
-    @State private var isSubmitting = false
-    /// Shown as written (not as answers that were not sent): why an approved update did not start.
-    @State private var updateError: String?
-
+    /// The card that takes taps: from a moment after it came up (`tapDelay`).
+    @State private var tappableCallId: String?
     @State private var selectionTick = 0
     @State private var contentHeight: CGFloat = 240
     @State private var bottomBarHeight: CGFloat = 68
     @State private var selectedDetent: PresentationDetent = .height(372)
 
-    init(
-        batch: PendingDecisionBatch, draft: Binding<DecisionDraft>,
-        onSubmit: @escaping ([AnsweredItem]) -> Bool,
-        onApproveUpdate: ((String) async -> String?)? = nil
-    ) {
-        self.batch = batch
-        _draft = draft
-        self.onSubmit = onSubmit
-        self.onApproveUpdate = onApproveUpdate
-    }
+    /// A card comes up by itself, over a conversation that is being read and tapped, and one tap can be its answer. The
+    /// sheet takes about 0.3 s to stand; the rest is for a finger that was on its way.
+    private static let tapDelay = Duration.milliseconds(700)
 
     /// Words that stand on no block begin where those on one do.
     private static let wordsInset = PageMetrics.sheetMargin - PageMetrics.sheetBlockMargin
@@ -45,7 +34,19 @@ public struct DecisionSheetView: View {
     /// Hugs compact cards so a single-question sheet doesn't open with a tall empty void,
     /// while capping cleanly so taller multi-option cards stay scrollable and expandable to `.large`.
     private var fittedDetentHeight: CGFloat {
-        min(max(ceil(contentHeight + bottomBarHeight + 64), 300), 540)
+        min(max(ceil(contentHeight + bottomBarHeight + 64), 220), 540)
+    }
+
+    private var takesTaps: Bool { tappableCallId == batch.callId }
+
+    /// Not to be used while the answer of another button is on its way. The one that sent it only turns.
+    private func isHeldBack(_ button: DecisionButton) -> Bool { draft.sending != nil && draft.sending != button }
+
+    private func press(_ button: DecisionButton) {
+        guard draft.sending == nil else { return }
+        if let reply = draft.press(button, on: currentQuestion, of: batch) { return onReply(reply) }
+        selectionTick += 1
+        if button == .skip && currentIndex < batch.questions.count - 1 { navigate(to: currentIndex + 1) }
     }
 
     private func navigate(to nextIndex: Int) {
@@ -119,15 +120,15 @@ public struct DecisionSheetView: View {
                             in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                     }
 
-                    if currentQuestion.kind == .approval {
-                        approvalControls(for: currentQuestion)
-                    } else {
+                    if currentQuestion.kind == .decision {
                         optionControls(for: currentQuestion)
+                    } else if !batch.isAnsweredByOneTap {
+                        approvalControls(for: currentQuestion)
                     }
 
                     if currentQuestion.kind == .decision {
                         TextField(
-                            L10n.t("decision.notePlaceholder"),
+                            L10n.t(batch.isAnsweredByOneTap ? "decision.ownWords" : "decision.notePlaceholder"),
                             text: Binding(
                                 get: { draft.note(on: currentQuestion) },
                                 set: { draft.write($0, on: currentQuestion) }
@@ -136,12 +137,13 @@ public struct DecisionSheetView: View {
                         .lineLimit(1...4)
                         .font(GookoFont.body)
                         .sheetField()
-                        .disabled(isSubmitting)
+                        .disabled(draft.sending != nil)
                     }
                 }
                 .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 8)
                 .padding(.bottom, 14)
+                .allowsHitTesting(takesTaps)
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.height
                 } action: { newHeight in
@@ -157,52 +159,31 @@ public struct DecisionSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.t("common.later")) { dismiss() }
-                        .disabled(isSubmitting)
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                let canAdvance = draft.answer(to: currentQuestion) != nil
-                let canSubmit = !isSubmitting && allAnswered
-
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
-                    if let failure = updateError ?? draft.notSent {
+                    if let failure = draft.notSent {
                         ProblemText(failure)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Self.wordsInset)
                     }
-                    HStack(spacing: 10) {
-                        if batch.questions.count > 1 && currentIndex > 0 {
-                            Button {
-                                navigate(to: currentIndex - 1)
-                            } label: {
-                                SheetButtonLabel(title: L10n.t("decision.prev"))
-                            }
-                            .buttonStyle(.glass)
-                            .disabled(isSubmitting)
-                        }
-
-                        let isSkipped = draft.isSkipped(currentQuestion)
-                        Button {
-                            skipCurrentQuestion()
-                        } label: {
-                            SheetButtonLabel(title: isSkipped ? L10n.t("decision.skipped") : L10n.t("common.skip"))
-                                .foregroundStyle(isSkipped ? .primary : .secondary)
-                        }
-                        .buttonStyle(.glass)
-                        .disabled(isSubmitting)
-                        .accessibilityAddTraits(isSkipped ? .isSelected : [])
-
-                        if currentIndex < batch.questions.count - 1 {
-                            WideButton(title: L10n.t("decision.next")) { navigate(to: currentIndex + 1) }
-                                .disabled(!canAdvance || isSubmitting)
-                        } else {
-                            WideButton(title: L10n.t("decision.submit"), busy: isSubmitting) { submitAll() }
-                                .disabled(!canSubmit)
-                        }
+                    switch draft.bar(for: currentQuestion, of: batch) {
+                    case .approval: approvalBar
+                    case .skip: quietSkip
+                    case .send:
+                        WideButton(title: L10n.t("decision.send"), busy: draft.sending == .submit) { press(.submit) }
+                            .disabled(isHeldBack(.submit))
+                    case .steps: stepsBar
                     }
                 }
+                .allowsHitTesting(takesTaps)
                 .padding(.horizontal, PageMetrics.sheetBlockMargin)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
+                // Words stand here without a ground of their own (Skip, why it did not go): what scrolls ends above them.
+                .frame(maxWidth: .infinity)
+                .background(Color(uiColor: PageMetrics.sheetGround))
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.height
                 } action: { newHeight in
@@ -217,16 +198,102 @@ public struct DecisionSheetView: View {
                     selectedDetent = .height(newHeight)
                 }
             }
-            .onChange(of: batch.callId) { _, _ in
-                isSubmitting = false
-                draft.notSent = nil
-                updateError = nil
-            }
         }
         .presentationDetents([.height(fittedDetentHeight), .large], selection: $selectedDetent)
         .presentationDragIndicator(.visible)
+        .task(id: batch.callId) {
+            try? await Task.sleep(for: Self.tapDelay)
+            if !Task.isCancelled { tappableCallId = batch.callId }
+        }
     }
 
+    /// Side by side, Approve the wider and where the thumb is; under each other once the words are too large for that.
+    @ViewBuilder
+    private var approvalBar: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 10) {
+                approveButton
+                declineButton(across: true)
+            }
+        } else {
+            HStack(spacing: 10) {
+                declineButton(across: false)
+                approveButton
+            }
+        }
+    }
+
+    private var approveButton: some View {
+        WideButton(title: L10n.t("decision.approve"), busy: draft.sending == .approve) { press(.approve) }
+            .disabled(isHeldBack(.approve))
+    }
+
+    private func declineButton(across: Bool) -> some View {
+        Button {
+            press(.decline)
+        } label: {
+            SheetButtonLabel(title: L10n.t("decision.decline"), busy: draft.sending == .decline)
+                .frame(maxWidth: across ? .infinity : nil)
+        }
+        .buttonStyle(.glass)
+        .disabled(isHeldBack(.decline))
+    }
+
+    /// A word without a button's ground, no wider to the finger than it looks: the options are what the card is for.
+    private var quietSkip: some View {
+        Button {
+            press(.skip)
+        } label: {
+            Text(L10n.t("common.skip"))
+                .font(GookoFont.body)
+                .foregroundStyle(.muted)
+                .opacity(draft.sending == .skip ? 0 : 1)
+                .overlay { if draft.sending == .skip { ProgressView().controlSize(.small) } }
+                .padding(.horizontal, 24)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .disabled(isHeldBack(.skip))
+    }
+
+    private var stepsBar: some View {
+        HStack(spacing: 10) {
+            if batch.questions.count > 1 && currentIndex > 0 {
+                Button {
+                    navigate(to: currentIndex - 1)
+                } label: {
+                    SheetButtonLabel(title: L10n.t("decision.prev"))
+                }
+                .buttonStyle(.glass)
+                .disabled(draft.sending != nil)
+            }
+
+            let isSkipped = draft.isSkipped(currentQuestion)
+            Button {
+                press(.skip)
+            } label: {
+                SheetButtonLabel(
+                    title: isSkipped ? L10n.t("decision.skipped") : L10n.t("common.skip"),
+                    busy: draft.sending == .skip
+                )
+                .foregroundStyle(isSkipped ? .primary : .secondary)
+            }
+            .buttonStyle(.glass)
+            .disabled(isHeldBack(.skip))
+            .accessibilityAddTraits(isSkipped ? .isSelected : [])
+
+            if currentIndex < batch.questions.count - 1 {
+                WideButton(title: L10n.t("decision.next")) { navigate(to: currentIndex + 1) }
+                    .disabled(draft.answer(to: currentQuestion) == nil || draft.sending != nil)
+            } else {
+                WideButton(title: L10n.t("decision.submit"), busy: draft.sending == .submit) { press(.submit) }
+                    .disabled(draft.reply(to: batch) == nil || isHeldBack(.submit))
+            }
+        }
+    }
+
+    /// Of one question among several: chosen here, sent with the others.
     private func approvalControls(for question: AskQuestion) -> some View {
         HStack(spacing: 10) {
             approvalButton(
@@ -240,8 +307,7 @@ public struct DecisionSheetView: View {
     ) -> some View {
         let isChosen = draft.approval(of: question) == approves
         return Button {
-            draft.approve(approves, question)
-            selectionTick += 1
+            press(approves ? .approve : .decline)
         } label: {
             Label(title, icon: isChosen ? chosen : icon)
                 .font(GookoFont.bodyMedium)
@@ -258,7 +324,7 @@ public struct DecisionSheetView: View {
                 )
         }
         .buttonStyle(.pressable)
-        .disabled(isSubmitting)
+        .disabled(draft.sending != nil)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
@@ -268,14 +334,16 @@ public struct DecisionSheetView: View {
             ForEach(question.options) { option in
                 let isSelected = draft.isChosen(option.id, in: question)
                 Button {
-                    draft.choose(option.id, in: question)
-                    selectionTick += 1
+                    press(.option(option.id))
                 } label: {
                     HStack(alignment: .top, spacing: 11) {
-                        Image(icon: selectionIcon(selected: isSelected, multi: question.multiSelect))
-                            .font(GookoFont.body)
-                            .foregroundStyle(isSelected ? Color.primary : .muted)
-                            .padding(.top, 2)
+                        // A circle to fill in would say that a button to submit it comes after.
+                        if !batch.isAnsweredByOneTap {
+                            Image(icon: selectionIcon(selected: isSelected, multi: question.multiSelect))
+                                .font(GookoFont.body)
+                                .foregroundStyle(isSelected ? Color.primary : .muted)
+                                .padding(.top, 2)
+                        }
 
                         VStack(alignment: .leading, spacing: 3) {
                             if option.recommended {
@@ -311,6 +379,11 @@ public struct DecisionSheetView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    // Room for what turns there, so that its words stay as they are.
+                    .padding(.trailing, batch.isAnsweredByOneTap ? 24 : 0)
+                    .overlay(alignment: .trailing) {
+                        if draft.sending == .option(option.id) { ProgressView().controlSize(.small) }
+                    }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
@@ -323,8 +396,9 @@ public struct DecisionSheetView: View {
                             .strokeBorder(isSelected ? Color.primary.opacity(0.35) : .clear, lineWidth: 1.5)
                     )
                 }
+                // Not faded meanwhile: most answers are there in a moment, and it would only flash.
                 .buttonStyle(.pressable)
-                .disabled(isSubmitting)
+                .disabled(isHeldBack(.option(option.id)))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -335,44 +409,5 @@ public struct DecisionSheetView: View {
             return selected ? .squareCheckFill : .formSquare
         }
         return selected ? .circleDot : .formCircle
-    }
-
-    private func skipCurrentQuestion() {
-        draft.skip(currentQuestion)
-        selectionTick += 1
-        if currentIndex < batch.questions.count - 1 {
-            navigate(to: currentIndex + 1)
-        } else if allAnswered {
-            submitAll()
-        }
-    }
-
-    private var allAnswered: Bool {
-        batch.questions.allSatisfy { draft.answer(to: $0) != nil }
-    }
-
-    private func submitAll() {
-        let pairs: [(question: AskQuestion, answer: AskDecisionAnswer)] = batch.questions.compactMap { question in
-            draft.answer(to: question).map { (question, $0) }
-        }
-        if let request = batch.updateRequest, let onApproveUpdate, pairs.contains(where: { $0.answer == .approve }) {
-            guard !isSubmitting else { return }
-            isSubmitting = true
-            (draft.notSent, updateError) = (nil, nil)
-            // Once this one is on its way the next card may take its place here: the answer is not about that one.
-            let sent = batch.callId
-            Task {
-                let error = await onApproveUpdate(request)
-                guard batch.callId == sent else { return }
-                isSubmitting = false
-                if let error { updateError = error } else { dismiss() }
-            }
-            return
-        }
-        let items = DecisionParser.buildAnswerItems(pairs: pairs)
-        guard !items.isEmpty, !isSubmitting else { return }
-        updateError = nil
-        // Not sent: the answers stay here to send again.
-        if onSubmit(items) { dismiss() }
     }
 }

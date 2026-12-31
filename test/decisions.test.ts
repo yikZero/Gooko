@@ -230,6 +230,13 @@ test("a request_update attention item formats into one approval card carrying th
     { label: "改动", value: "3 个提交 · feat: newest" },
   ]);
 
+  // From one version to another: each whole, with its build, and no count of commits.
+  const versions = { request: "req-2", from: "0.12.10+260", to: "0.12.11+262", source: "v0.12.11", behind: 1 };
+  assert.deepEqual(formatUpdateDecisionCard("req-2", versions, labels).questions[0]?.facts, [
+    { label: "当前", value: "0.12.10+260" },
+    { label: "目标", value: "0.12.11+262 (v0.12.11)" },
+  ]);
+
   // Background system wakes never clear the update card; owner reply or decline does.
   applyInputToAttention(attn, { conversationId: "c1", commandKey: "k-job", origin: "system", intent: "job" });
   assert.equal(attn.openItems("c1").length, 1);
