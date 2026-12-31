@@ -3,6 +3,8 @@
 # Usage:
 #   pnpm ios:sim
 #   pnpm ios:sim --open gooko://conversation/main
+#   pnpm ios:sim --udid <simulator> --fresh --lang zh-Hans-CN    # without the app that is there and its pairing, and in
+#                                                       # this language; the simulator's own language stays as it is
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,6 +12,8 @@ IOS_DIR="$ROOT_DIR/apps/ios"
 SIM_DEVICE="${GOOKO_SIM_DEVICE:-iPhone 17 Pro}"
 OPEN_URL=""
 UDID=""
+FRESH=""
+APP_LANG=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -25,8 +29,16 @@ while [ $# -gt 0 ]; do
       UDID="${2:-}"
       shift 2
       ;;
+    --fresh)
+      FRESH=1
+      shift
+      ;;
+    --lang)
+      APP_LANG="${2:-}"
+      shift 2
+      ;;
     *)
-      echo "usage: scripts/ios-sim.sh [--device <name> | --udid <booted simulator>] [--open <gooko://url>]" >&2
+      echo "usage: scripts/ios-sim.sh [--device <name> | --udid <booted simulator>] [--fresh] [--lang <language>] [--open <gooko://url>]" >&2
       exit 1
       ;;
   esac
@@ -102,8 +114,18 @@ node "$ROOT_DIR/scripts/turn.mjs" xcodebuild \
   build >/dev/null
 
 APP_PATH="$IOS_DIR/DerivedData/Build/Products/Debug-iphonesimulator/Gooko.app"
+if [ -n "$FRESH" ]; then
+  xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
+  # The pairing outlives the app there.
+  xcrun simctl keychain "$UDID" reset
+fi
 xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+if [ -n "$APP_LANG" ]; then
+  # Where the Settings app keeps an app's own language: it goes when the app does.
+  PREFERENCES="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Preferences/$BUNDLE_ID"
+  xcrun simctl spawn "$UDID" defaults write "$PREFERENCES" AppleLanguages -array "$APP_LANG"
+fi
 xcrun simctl launch "$UDID" "$BUNDLE_ID"
 
 if [ -n "$OPEN_URL" ]; then

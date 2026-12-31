@@ -1,7 +1,8 @@
 // Unified desktop dev runner: starts Vite HMR on :5199 (GOOKO_DEV_PORT for another), launches Electron pointed at
 // GOOKO_DEV_URL, and rebuilds dist-electron/ then restarts only the Electron process when files under electron/ change.
 // Its arguments go to Electron: `pnpm desktop:dev --remote-debugging-port=9333` can be driven from outside.
-// GOOKO_DEV_PRELOAD is a file Electron loads before the app.
+// GOOKO_DEV_PRELOAD is a file Electron loads before the app. GOOKO_DEV_CACHE is a folder of its own for what Vite prepares,
+// for a second one in the same checkout: Vite refuses to start beside another that uses the same (vite.config.ts).
 import { spawn } from "node:child_process";
 import { watch } from "node:fs";
 import { dirname, join } from "node:path";

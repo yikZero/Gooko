@@ -1,7 +1,8 @@
-// The demo's `gh`: answers what Gooko's server asks the GitHub CLI from a file of made-up pull requests, so the demo
-// shows them without an account and without a request to GitHub. Anything else fails, as `gh` without a network would.
+// The demo's `gh`: answers what Gooko's server asks the GitHub CLI from a file of made-up pull requests, and merges one
+// in that file, so the demo shows them without an account and without a request to GitHub. Anything else fails, as `gh`
+// without a network would.
 //   node scripts/demo/gh.mjs <prs.json> <gh arguments…>
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const [file, command, action, ...rest] = process.argv.slice(2);
 const prs = JSON.parse(readFileSync(file, "utf8"));
@@ -15,6 +16,8 @@ const graphqlPr = (pr) => ({
   isDraft: false,
   author: pr.author,
   createdAt: pr.createdAt,
+  mergedAt: pr.mergedAt,
+  closedAt: pr.closedAt,
   mergeable: pr.mergeable,
   headRefOid: pr.headRefOid,
   reviewDecision: null,
@@ -34,6 +37,18 @@ if (command === "auth") {
   const pr = prs.find((item) => item.url === rest[0] || item.headRefName === rest[0]);
   if (pr) print(pr);
   else process.exitCode = 1;
+} else if (command === "pr" && action === "merge") {
+  const pr = prs.find((item) => item.number === Number(rest[0]) && new URL(item.url).pathname.startsWith(`/${option("--repo")}/`));
+  if (pr?.state === "OPEN" && pr.mergeable === "MERGEABLE") {
+    const at = new Date().toISOString();
+    Object.assign(pr, { state: "MERGED", mergedAt: at, closedAt: at });
+    // Whole at once: the server may be reading it.
+    writeFileSync(`${file}.new`, JSON.stringify(prs));
+    renameSync(`${file}.new`, file);
+  } else {
+    console.error(pr ? `Pull request #${pr.number} is not mergeable` : "no pull requests found");
+    process.exitCode = 1;
+  }
 } else if (command === "api" && action === "graphql") {
   const numbered = (number) => prs.find((pr) => pr.number === Number(number));
   const answers = rest.flatMap((arg) => {

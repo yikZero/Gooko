@@ -3,29 +3,44 @@
 // reads or writes ~/.gooko, and what it would ask a model or GitHub is answered on this computer (model.ts, gh.mjs).
 //   pnpm demo                    # the desktop app, in English; Ctrl-C closes everything
 //   pnpm demo --lang zh-CN       # the same story in Chinese
-//   pnpm demo --ios              # also the iOS app, in a simulator of its own ("Gooko Demo")
+//   pnpm demo --ios              # also the iOS app, in a simulator of its own ("Gooko Demo"), which it erases first
+//   pnpm demo --udid <simulator> # also the iOS app, in this simulator, which has to be on. Only Gooko in it is replaced,
+//                                # with its pairing. Goes with --dev too
+//   pnpm demo --scene prs,ask    # the story and these scenes: states that are hard to get to by hand (scenes.ts), or one
+//                                # of your own from a file (--scene ./my.ts). --scene list says which there are
 //   pnpm demo --cdp 9333         # the window can be driven from outside, over Chrome's DevTools protocol
 //   pnpm demo --dev              # for working on the app: a change in apps/desktop shows at once (Vite), it is past the
-//                                # welcome page, and its ports and folder are its own, so several run side by side. Once
-//                                # it can be driven it prints a line of JSON: {"cdp":…,"url":…,"log":…}
+//                                # welcome page, and its ports and folder are its own, so several run side by side, also
+//                                # with the checks (pnpm test:pages). Once it can be driven it prints a line of JSON:
+//                                # {"cdp":…,"url":…,"log":…,"name":…,"pair":…}; `pair` is a link for a device
 //   pnpm demo --dev --hidden     # the same without a window on the screen
-//   pnpm demo --clean            # deletes the demo's folder and its simulator
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
+//   pnpm demo --clean            # deletes the folders of demos that do not run, and the demo's simulator
+//
+// Of a demo that runs, from another terminal (--name <its name> when this checkout has several):
+//   pnpm demo pair               # another pairing link: one works for ten minutes
+//   pnpm demo next               # the model gives the answer a scene holds back
+//   pnpm demo offline            # its server ends and the apps stay, until
+//   pnpm demo online             # it is back
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { WebSocket } from "ws";
 import { gookoHome, instanceId } from "../../src/home.ts";
 import { PROTOCOL_VERSION } from "../../src/protocol.ts";
 import { defaultReaperPorts } from "../../src/reaper.ts";
+import { askDemo, demoMeant, freePorts, runningDemos, serveControl } from "./control.ts";
 import { startModel } from "./model.ts";
+import { sceneList, withScenes } from "./scenes.ts";
 import { demoPlaces, seedDemo } from "./seed.ts";
 import { type DemoLanguage, story } from "./story.ts";
 import { getStarted } from "./window.ts";
 
+const PLAIN_PORT = 4811;
 const SIMULATOR = "Gooko Demo";
 const SIMULATOR_TYPE = "iPhone 17 Pro";
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -33,10 +48,14 @@ const desktop = join(repo, "apps", "desktop");
 // The apps show paths: on a Mac the folder is one without the account's name in it.
 const base = process.platform === "darwin" ? "/Users/Shared/gooko-demo" : join(homedir(), ".cache", "gooko-demo");
 
-const { values: options } = parseArgs({
+const { values: options, positionals } = parseArgs({
+  allowPositionals: true,
   options: {
     lang: { type: "string", default: "en" },
+    scene: { type: "string", multiple: true, default: [] },
+    name: { type: "string" },
     ios: { type: "boolean", default: false },
+    udid: { type: "string" },
     cdp: { type: "string" },
     dev: { type: "boolean", default: false },
     hidden: { type: "boolean", default: false },
@@ -50,66 +69,108 @@ const fail = (message: string): never => {
 };
 /** This computer's own environment, for the tools that belong to it: the build, the app, the simulator. */
 const own = { ...process.env };
-const simctl = (...args: string[]) => execFileSync("xcrun", ["simctl", ...args], { env: own, encoding: "utf8" }).trim();
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// Nothing here waits for a command with the whole process: the model answers and `pnpm demo pair` is heard meanwhile.
+const exec = promisify(execFile);
+const simctl = async (...args: string[]) => (await exec("xcrun", ["simctl", ...args], { env: own, maxBuffer: 16 << 20 })).stdout.trim();
 
-/** The demo's simulator, if there is one. */
-function simulator(): string | undefined {
-  const { devices } = JSON.parse(simctl("list", "devices", "-j")) as { devices: Record<string, { name: string; udid: string }[]> };
-  return Object.values(devices)
-    .flat()
-    .find((device) => device.name === SIMULATOR)?.udid;
+interface Simulator {
+  readonly name: string;
+  readonly udid: string;
+  readonly state: string;
+}
+async function simulators(): Promise<Simulator[]> {
+  const { devices } = JSON.parse(await simctl("list", "devices", "-j")) as { devices: Record<string, Simulator[]> };
+  return Object.values(devices).flat();
 }
 
 /** Neither erasing nor deleting is sure to work on a simulator that is on. */
-function shutDown(udid: string): void {
+async function shutDown(udid: string): Promise<void> {
+  await simctl("shutdown", udid).catch(() => undefined); // Off already.
+}
+
+const answers = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.destroy();
+      resolve(true);
+    }).once("error", () => resolve(false));
+  });
+/** Whether the demo of this folder runs, also one of a checkout from before it could be asked (control.ts). */
+async function runs(name: string): Promise<boolean> {
+  const pid = Number(/-(\d+)$/.exec(name)?.[1]);
+  if (!pid) return answers(PLAIN_PORT);
   try {
-    simctl("shutdown", udid);
+    process.kill(pid, 0);
+    return true;
   } catch {
-    // Off already.
+    return false;
   }
 }
 
 if (options.clean) {
-  rmSync(base, { recursive: true, force: true });
-  if (process.platform === "darwin") {
-    let udid: string | undefined;
-    try {
-      udid = simulator();
-    } catch {
-      // No Xcode: there was no simulator either.
-    }
-    if (udid) {
-      shutDown(udid);
-      simctl("delete", udid);
-    }
+  const left: string[] = [];
+  for (const name of existsSync(base) ? readdirSync(base) : []) {
+    if (await runs(name)) left.push(name);
+    else rmSync(join(base, name), { recursive: true, force: true });
   }
-  console.log("The demo is gone.");
+  const demo = process.platform === "darwin" ? (await simulators().catch(() => [])).find(({ name }) => name === SIMULATOR) : undefined;
+  const used = demo && (await runningDemos(base)).some(({ simulator }) => simulator === demo.udid);
+  if (demo && !used && !(await answers(PLAIN_PORT))) {
+    await shutDown(demo.udid);
+    await simctl("delete", demo.udid);
+  }
+  console.log(left.length ? `Demos that still run were left alone: ${left.join(", ")}.` : "The demo is gone.");
+  process.exit(0);
+}
+
+const [command, ...more] = positionals;
+if (command !== undefined) {
+  if (more.length) fail(`one thing at a time, not ${positionals.join(" ")}`);
+  try {
+    console.log(await askDemo(base, demoMeant(await runningDemos(base), repo, options.name).name, command));
+  } catch (error) {
+    fail(reason(error));
+  }
+  process.exit(0);
+}
+const scenes = options.scene.flatMap((names) => names.split(",")).filter(Boolean);
+if (scenes.includes("list")) {
+  console.log(sceneList());
   process.exit(0);
 }
 
 if (options.lang !== "en" && options.lang !== "zh-CN") fail(`--lang is en or zh-CN, not ${options.lang}`);
 if (options.ios && process.platform !== "darwin") fail("--ios needs a Mac with Xcode");
 if (options.cdp !== undefined && !/^\d{4,5}$/.test(options.cdp)) fail(`--cdp is a port, such as 9333, not ${options.cdp}`);
-if (options.dev && options.ios) fail("--dev is for the desktop app, without --ios");
+if (options.udid !== undefined && process.platform !== "darwin") fail("--udid needs a Mac with Xcode");
+if (options.udid !== undefined && options.ios) fail("--ios is for the demo's own simulator, --udid for another: one of them");
+if (options.dev && options.ios) fail("--ios is one simulator for all demos: with --dev, name your own with --udid <simulator>");
 if (options.hidden && !options.dev) fail("--hidden goes with --dev");
+if (options.name !== undefined) fail("--name goes with pair, next, offline or online");
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
+/** The simulator the iOS app goes to. Made when `--ios` finds none, so that it is known from the start whose it is. */
+let simulator: string | undefined;
+if (options.ios) {
+  simulator = (await simulators()).find(({ name }) => name === SIMULATOR)?.udid ?? (await simctl("create", SIMULATOR, SIMULATOR_TYPE));
+} else if (options.udid !== undefined) {
+  const named = (await simulators()).find(({ udid }) => udid === options.udid);
+  if (named?.state !== "Booted") fail(named ? `the simulator “${named.name}” is off: start it first` : `there is no simulator ${options.udid}`);
+  simulator = options.udid;
+}
+const holder = simulator && (await runningDemos(base)).find((demo) => demo.simulator === simulator);
+if (holder) fail(`the demo ${holder.name} of ${holder.checkout} has this simulator`);
+
+const [freePort, freeCdp, vitePort] = (await freePorts(3)) as [number, number, number];
 // The plain demo stays where it was: its paths are in screenshots, and a paired phone looks for its port.
-const PORT = options.dev ? await freePort() : 4811;
-const cdp = options.cdp ? Number(options.cdp) : options.dev ? await freePort() : undefined;
+const PORT = options.dev ? freePort : PLAIN_PORT;
+const cdp = options.cdp ? Number(options.cdp) : options.dev ? freeCdp : undefined;
 const language = options.lang as DemoLanguage;
-const told = story(language);
-const root = join(base, options.dev ? `${language}-${process.pid}` : language);
+// `pnpm` runs this in the repository's folder and says where it was called.
+const told = await withScenes(story(language), language, scenes, own.INIT_CWD).catch((error: unknown) => fail(reason(error)));
+const demoName = options.dev ? `${language}-${process.pid}` : language;
+const root = join(base, demoName);
 const places = demoPlaces(root);
-const running = told.sessions.find((session) => session.runs);
 
 /** What the demo's server and the seeding see: the made-up person's home, the demo's `gh`, no sign-ins of this computer. */
 const kept = ["LANG", "LC_ALL", "LOGNAME", "SHELL", "TERM", "TMPDIR", "TZ", "USER"].flatMap((name) => (own[name] ? [[name, own[name]]] : []));
@@ -159,33 +220,73 @@ process.on("uncaughtException", (error) => {
 
 console.log("Making up the data…");
 // A demo that still runs holds the port: say so before its folder is taken away from under it.
-const modelUrl = await startModel(told, running?.id, options.dev ? 0 : PORT + 1).catch(() => fail(`port ${PORT + 1} is taken; is another demo running?`));
+const model = await startModel(told, options.dev ? 0 : PORT + 1).catch(() => fail(`port ${PORT + 1} is taken; is another demo running?`));
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
 chmodSync(base, 0o700);
-const { token } = await seedDemo(root, told, language, modelUrl);
+const { token } = await seedDemo(root, told, language, model.url);
 
 const log = join(root, "server.log");
-const server = spawn("/bin/sh", ["-c", 'exec "$0" src/main.ts > "$1" 2>&1', process.execPath, log], {
-  cwd: repo,
-  env: demoEnv,
-  detached: true,
-  stdio: "ignore",
-});
-children.push(server);
-server.on("exit", () => {
-  if (stopping) return;
-  console.error(readFileSync(log, "utf8").split("\n").slice(-20).join("\n"));
-  console.error(`demo: the server stopped (${log})`);
-  void stop(1);
-});
+let server: ChildProcess | undefined;
+/** Starts the server and waits until it takes connections. */
+async function goOnline(): Promise<void> {
+  const started = spawn("/bin/sh", ["-c", 'exec "$0" src/main.ts >> "$1" 2>&1', process.execPath, log], {
+    cwd: repo,
+    env: demoEnv,
+    detached: true,
+    stdio: "ignore",
+  });
+  server = started;
+  children.push(started);
+  started.on("exit", () => {
+    children.splice(children.indexOf(started), 1);
+    // Taken offline: the apps are to be seen without it.
+    if (stopping || server !== started) return;
+    console.error(readFileSync(log, "utf8").split("\n").slice(-20).join("\n"));
+    console.error(`demo: the server stopped (${log})`);
+    void stop(1);
+  });
+  const credential = join(places.home, "server", "local.json");
+  for (let i = 0; i < 300 && server === started && !(existsSync(credential) && (await answers(PORT))); i += 1) await sleep(100);
+}
+async function goOffline(): Promise<void> {
+  const ending = server;
+  server = undefined;
+  if (!ending || ending.exitCode !== null) return;
+  // At once: told to end, it would first wait for the turns at work, and one in the demo never ends.
+  const ended = new Promise((resolve) => ending.once("exit", resolve));
+  ending.kill("SIGKILL");
+  await ended;
+}
+/** A link that pairs a device with this demo. */
+const pair = async () => (await exec(process.execPath, ["src/cli.ts", "pair"], { cwd: repo, env: demoEnv })).stdout.trim();
 
-const credential = join(places.home, "server", "local.json");
-for (let i = 0; i < 300 && !existsSync(credential); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+await goOnline();
+await serveControl(
+  base,
+  { name: demoName, checkout: repo, ...(simulator ? { simulator } : {}) },
+  {
+    pair,
+    next: () => {
+      if (!model.next()) throw new Error("no answer is held back now");
+      return "The model goes on.";
+    },
+    offline: async () => {
+      if (!server) throw new Error("the server is off already: pnpm demo online");
+      await goOffline();
+      return "The server is off. pnpm demo online brings it back.";
+    },
+    online: async () => {
+      if (server) throw new Error("the server is on");
+      await goOnline();
+      return "The server is on.";
+    },
+  },
+);
 
-// One session at work: its message is sent the way an app sends one.
-if (running?.runs) {
-  const { id, runs } = running;
+// Sessions at work: their message is sent the way an app sends one.
+for (const { id, runs } of told.sessions) {
+  if (!runs) continue;
   await new Promise<void>((resolve, reject) => {
     const socket = new WebSocket(`wss://127.0.0.1:${PORT}/v1/ws`, { rejectUnauthorized: false });
     socket.on("error", reject);
@@ -202,8 +303,6 @@ if (running?.runs) {
   });
 }
 
-const cli = (...args: string[]) =>
-  execFileSync(process.execPath, ["src/cli.ts", ...args], { cwd: repo, env: demoEnv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const systemLanguage = language === "zh-CN" ? "zh-Hans-CN" : "en-US";
 
 if (!options.dev) {
@@ -224,43 +323,70 @@ const appArgs = [`--user-data-dir=${places.window}`, `--lang=${language}`, "-App
 if (cdp) appArgs.push(`--remote-debugging-port=${cdp}`);
 // Chromium's sandbox refuses to start as root, which is who one is in a container.
 if (process.getuid?.() === 0) appArgs.push("--no-sandbox");
-const vitePort = options.dev ? await freePort() : undefined;
 // Vite says there what the page logs as an error: its output is the terminal's.
-const app = vitePort
+const app = options.dev
   ? spawn(process.execPath, [join("scripts", "dev.mjs"), ...appArgs], {
       cwd: desktop,
-      env: { ...appEnv, GOOKO_DEV_PORT: String(vitePort), GOOKO_DEV_PRELOAD: options.hidden ? join(desktop, "scripts", "hidden-window.cjs") : "" },
+      env: {
+        ...appEnv,
+        GOOKO_DEV_PORT: String(vitePort),
+        GOOKO_DEV_CACHE: join(root, "vite"),
+        GOOKO_DEV_PRELOAD: options.hidden ? join(desktop, "scripts", "hidden-window.cjs") : "",
+      },
       detached: true,
       stdio: ["ignore", "inherit", "inherit"],
     })
   : spawn(join(desktop, "node_modules", ".bin", "electron"), [".", ...appArgs], { cwd: desktop, env: appEnv, detached: true, stdio: "ignore" });
 children.push(app);
 app.on("exit", (code) => void stop(options.dev ? (code ?? 1) : 0));
-if (vitePort && cdp) {
+if (options.dev && cdp) {
   const url = `http://localhost:${vitePort}`;
   await getStarted(cdp, url, language);
-  console.log(JSON.stringify({ cdp, url, log }));
+  console.log(JSON.stringify({ cdp, url, log, name: demoName, pair: await pair() }));
 } else {
   console.log(`The desktop app is open: choose “${language === "zh-CN" ? "开始使用" : "Get started"}” and it connects to the demo.`);
 }
 
-if (options.ios) {
+if (simulator) {
   console.log("Building the iOS app (a few minutes the first time)…");
-  const existing = simulator();
-  const udid = existing ?? simctl("create", SIMULATOR, SIMULATOR_TYPE);
-  if (existing) {
+  const install = ["--udid", simulator];
+  if (options.ios) {
     // The app in it is paired with the demo before this one, which is gone; its Keychain outlives the app.
-    shutDown(existing);
-    simctl("erase", existing);
+    await shutDown(simulator);
+    await simctl("erase", simulator);
+    await simctl("boot", simulator);
+    await simctl("bootstatus", simulator);
+    await simctl("spawn", simulator, "defaults", "write", "Apple Global Domain", "AppleLanguages", "-array", systemLanguage);
+    await simctl("spawn", simulator, "defaults", "write", "Apple Global Domain", "AppleLocale", language === "zh-CN" ? "zh_CN" : "en_US");
+    await simctl(
+      "status_bar",
+      simulator,
+      "override",
+      "--time",
+      "9:41",
+      "--batteryState",
+      "charged",
+      "--batteryLevel",
+      "100",
+      "--cellularBars",
+      "4",
+      "--wifiBars",
+      "3",
+    );
+  } else {
+    // Somebody's own, and what else is in it stays.
+    install.push("--fresh", "--lang", systemLanguage);
   }
-  simctl("boot", udid);
-  simctl("bootstatus", udid);
-  simctl("spawn", udid, "defaults", "write", "Apple Global Domain", "AppleLanguages", "-array", systemLanguage);
-  simctl("spawn", udid, "defaults", "write", "Apple Global Domain", "AppleLocale", language === "zh-CN" ? "zh_CN" : "en_US");
-  simctl("status_bar", udid, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4", "--wifiBars", "3");
-  execFileSync(join(repo, "scripts", "ios-sim.sh"), ["--udid", udid], { cwd: repo, env: own, stdio: ["ignore", "ignore", "inherit"] });
+  const building = spawn(join(repo, "scripts", "ios-sim.sh"), install, { cwd: repo, env: own, detached: true, stdio: ["ignore", "ignore", "inherit"] });
+  children.push(building);
+  const failed = await new Promise<unknown>((resolve) => building.once("error", resolve).once("exit", resolve));
+  children.splice(children.indexOf(building), 1);
+  if (failed && !stopping) {
+    console.error(`demo: the iOS app did not build or start (scripts/ios-sim.sh ${install.join(" ")})`);
+    await stop(1);
+  }
   // Made last: a pairing link works for ten minutes.
-  simctl("openurl", udid, cli("pair"));
+  await simctl("openurl", simulator, await pair());
   console.log("The iOS app is open: confirm the pairing in the simulator.");
 }
 console.log("Ctrl-C closes the demo; pnpm demo --clean deletes it.");

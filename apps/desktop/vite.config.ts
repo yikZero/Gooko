@@ -200,6 +200,8 @@ export default defineConfig(({ command }) => {
   const isDev = command === "serve";
   return {
     base: "./",
+    // Two development servers may not share one: they would write the same prepared dependencies over each other.
+    cacheDir: process.env.GOOKO_DEV_CACHE,
     plugins: [
       stylex.vite({
         dev: isDev,
