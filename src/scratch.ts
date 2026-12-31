@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Launch } from "./conversation-hooks.ts";
 import { conversationSessionDir, type GookoHome } from "./home.ts";
 import { isRealDir, type Pruned, pruneOlder } from "./prune.ts";
+import type { Pause } from "./slices.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
 const SCRATCH_DAYS = 7;
@@ -60,7 +61,7 @@ export interface ScratchDeps {
  * directory, which a running child may be using: the main conversation and the assistants, which live long, at any time,
  * and a session once it has been quiet for as long and is at rest. It is told so, for when it is carried on.
  */
-export async function pruneScratch({ home, store, atRest }: ScratchDeps, pause: () => Promise<boolean>, now = Date.now()): Promise<Pruned> {
+export async function pruneScratch({ home, store, atRest }: ScratchDeps, pause: Pause, now = Date.now()): Promise<Pruned> {
   const cutoff = now - SCRATCH_DAYS * 86_400_000;
   const quiet = (id: string): boolean => {
     const row = store.conversation(id);

@@ -11,6 +11,7 @@ import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
+import { pruneOlder } from "../src/prune.ts";
 import { executeRoutineRun, type RoutineContext } from "../src/routines/run.ts";
 import { pruneScratch, removeScratch, scratchDir, scratchRule, withScratch } from "../src/scratch.ts";
 import { inSlices } from "../src/slices.ts";
@@ -261,4 +262,19 @@ test("an open task loses old scratch files only once it is quiet and at rest, an
   } finally {
     store.close();
   }
+});
+
+test("what starts between two files stops the pruning, without a pause of its own too", async () => {
+  const root = join(scratch("prune-between"), "tmp");
+  for (const name of ["a/1", "b/2"]) {
+    mkdirSync(join(root, name, ".."), { recursive: true });
+    writeFileSync(join(root, name), "x");
+    utimesSync(join(root, name), 0, 0);
+  }
+  let going = true;
+  queueMicrotask(() => {
+    going = false;
+  });
+  await pruneOlder(root, Date.now(), { pause: () => false, still: () => going });
+  assert.deepEqual([existsSync(join(root, "a/1")), existsSync(join(root, "b/2"))], [false, true]);
 });

@@ -1,6 +1,6 @@
 // The evidence of finished tasks: what goes after a month, and that nothing a message shows goes with it.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pruneEvidence } from "../src/evidence.ts";
@@ -54,6 +54,7 @@ test("what a message links and nobody copied stays, whichever conversation it is
       string,
       string,
     ];
+    const live = file(join(dir, "live.png"));
     const big = file(join(dir, "big.bin"));
     truncateSync(big, MAX_KEPT_FILE_BYTES + 1);
     utimesSync(big, 0, 0);
@@ -62,14 +63,21 @@ test("what a message links and nobody copied stays, whichever conversation it is
     await say("done", `[shown](${shown}) [big](${big}) [all](${join(dir, "report")})`, 40);
     await say("done", "![missed]($GOOKO_EVIDENCE_DIR/missed.png)", 40, false);
     await say(TEST_MAIN, `![from main](${fromMain})`, 1, false);
+    await say(TEST_MAIN, `[live](gooko://fs?kind=file&path=${encodeURIComponent(live)})`, 1, false);
     finish("done", 31);
+    // One nobody can read does not keep the others.
+    const closed = task("closed");
+    file(join(closed, "x.png"));
+    chmodSync(closed, 0);
+    finish("closed", 31);
 
     await prune();
     assert.deepEqual(
-      [unused, shown, missed, fromMain, big, browsed].map((path) => existsSync(path)),
-      [false, false, true, true, true, true],
+      [unused, shown, missed, fromMain, live, big, browsed].map((path) => existsSync(path)),
+      [false, false, true, true, true, true, true],
     );
     assert.ok(existsSync(outside));
+    chmodSync(closed, 0o700);
     assert.deepEqual(
       store.pendingNotes("done").map((note) => note.subject),
       ["Evidence files"],
