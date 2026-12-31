@@ -312,7 +312,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
       return {
         kind: "ticket",
         key: ticketKey,
-        title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} · ${cleanLabel}` : ticketKey,
+        title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} ${cleanLabel}` : ticketKey,
         subtitle: displayHost,
         url: cleaned,
         iconKind: "jira",
@@ -328,7 +328,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
       return {
         kind: "ticket",
         key: ticketKey,
-        title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} · ${cleanLabel}` : ticketKey,
+        title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} ${cleanLabel}` : ticketKey,
         subtitle: "linear.app",
         url: cleaned,
         iconKind: "linear",

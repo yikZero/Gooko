@@ -72,7 +72,7 @@ export function TasksPage({
 }) {
   const t = useT();
   const listName = useTaskListName(assistants, homeId);
-  const { rowLine } = useTaskText(listName);
+  const { parts } = useTaskText(listName);
   const actions = useTaskActions(client);
   const suggestionActions = useSuggestionActions(client, onOpenConversation);
   const listRootRef = useRef<HTMLDivElement>(null);
@@ -110,16 +110,14 @@ export function TasksPage({
     [tasks, projectTitle],
   );
 
-  const metaOf = (task: TaskInfo, at = task.updatedAt): string | undefined => {
-    const scope = !manyScopes
+  const scopeOf = (task: TaskInfo): string | undefined =>
+    !manyScopes
       ? undefined
       : task.project && projectTitle.has(task.project)
         ? projectTitle.get(task.project)
         : task.list !== homeId
           ? listName(task.list)
           : undefined;
-    return [scope, at > 0 ? ago(at) : undefined].filter(Boolean).join(" · ") || undefined;
-  };
 
   const asked = useMemo(() => suggestions.filter((s) => s.asked), [suggestions]);
   const noticed = useMemo(() => suggestions.filter((s) => !s.asked), [suggestions]);
@@ -188,12 +186,16 @@ export function TasksPage({
       {items.map((task) => {
         const busy = sessionBusy(sessionOf.get(task.id));
         const isDone = task.attention === "done";
+        const { says, when } = parts(task);
+        const moved = at?.(task) ?? task.updatedAt;
         return (
           <TaskRow
             key={task.id}
             task={task}
-            second={rowLine(task)}
-            who={metaOf(task, at?.(task))}
+            second={says}
+            until={when}
+            who={scopeOf(task)}
+            moved={moved > 0 ? ago(moved) : undefined}
             menu={menuOf(task)}
             onOpen={() => onOpenConversation(task.id, task.title)}
             onDone={!isDone ? () => void actions.done(task) : undefined}
@@ -239,7 +241,6 @@ export function TasksPage({
         <section {...stylex.props(styles.running)}>
           <button type="button" aria-expanded={runningOpen} onClick={() => setRunningOpen((was) => !was)} {...stylex.props(styles.runningLine)}>
             <span {...stylex.props(styles.runningCount)}>{t("tasks.runningCount", { count: running.length })}</span>
-            {!runningOpen && <span {...stylex.props(styles.runningTitles)}>{running.map((task) => task.title).join(" · ")}</span>}
             <FoldChevron open={runningOpen} down xstyle={styles.chevron} />
           </button>
           {runningOpen && rows(t("tasks.runningCount", { count: running.length }), running)}
@@ -407,6 +408,5 @@ const styles = stylex.create({
   },
   chevron: { color: colors.hint },
   runningCount: { flex: "none", color: colors.text, fontWeight: 500 },
-  runningTitles: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   more: { marginTop: 8 },
 });

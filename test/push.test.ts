@@ -1255,6 +1255,16 @@ test("a reply's notification says its opening, not the whole reply flattened int
   assert.equal(told("![Home: Beside, Cursor](/tmp/a.png)\n\nOnly these are left: [Beside](https://a.com)."), "Only these are left: Beside.");
   assert.equal(told("![Home page](/tmp/a.png)\n![](/tmp/b.png)"), "Home page Image");
   // Nothing a person could read is nothing to say: what the turn waits for, or how it failed, is told instead.
+  // A table gives way to the words after it, and is there where it is all there is.
+  const table = "| Plan | Offline |\n|---|---|\n| Our own server, in the cellar | Yes |";
+  assert.equal(told(`Compared:\n\n${table}\n\nI would host it.`), "Compared: I would host it.");
+  assert.equal(told(`${table}\n\nI would host it.`), "I would host it.");
+  // A rule may be a dash a column, the table one column, and its lines end as on Windows.
+  for (const short of ["| # | Plan |\n| - | ---- |\n| 1 | Local |", "| ID | Plan |\n|--|--|\n| 1 | Local |", "| Plan |\n|---|\n| Local |"])
+    for (const reply of [`${short}\n\nI would host it.`, `${short}\n\nI would host it.`.replaceAll("\n", "\r\n")])
+      assert.equal(told(reply), "I would host it.", reply);
+  assert.equal(told(table.replaceAll("\n", "\r\n")), told(table));
+  assert.equal(told(table), "Plan | Offline Our own server, in the cellar | Yes");
   for (const mute of ["```sh\n```", "[](https://example.com)", "> "]) assert.equal(replyOpening(mute, "Image"), "", mute);
 });
 

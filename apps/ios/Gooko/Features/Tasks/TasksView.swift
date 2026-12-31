@@ -38,10 +38,13 @@ enum TaskText {
             ? task.mark.map { _ in word(task, listName: listName) } : task.mark?.word
     }
 
-    /// The line under a task's title: its word, its line or both, then until when it is set aside, when its follow-up
-    /// looks next, or how long it has waited for a command. `heading`: the word its list says over all of its rows.
-    static func line(_ task: TaskInfo, listName: String, heading: TaskWord? = nil, now: Date = Date()) -> String {
-        guard let row = task.row else { return task.line ?? "" }
+    /// The line under a task's title: its word, its line or both; and what stands at its end: until when it is set aside,
+    /// when its follow-up looks next, or how long it has waited for a command. `heading`: the word its list says over all
+    /// of its rows.
+    static func line(
+        _ task: TaskInfo, listName: String, heading: TaskWord? = nil, now: Date = Date()
+    ) -> (says: String, when: String) {
+        guard let row = task.row else { return (task.line ?? "", "") }
         let word = row.word.flatMap { $0 == heading ? nil : self.word($0, listName: listName) } ?? ""
         let line = row.line ?? ""
         let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
@@ -49,7 +52,7 @@ enum TaskText {
             row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
             ?? row.next.map { L10n.t("tasks.nextCheck", time($0, now: now)) }
             ?? row.since.map { minutes(since: $0, now: now) } ?? ""
-        return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")
+        return says.isEmpty ? (when, "") : (says, when)
     }
 
     /// How long something has gone on since (ms), in whole minutes; empty within the first.
@@ -506,14 +509,16 @@ struct TaskRow: View {
     let task: TaskInfo
     /// What there is to say of it, else where it is filed.
     var line = ""
+    /// Until when it is set aside, or how long it has waited.
+    var when = ""
     var pr: PrTone?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: GookoList.markGap) {
             // In the middle of the title's line.
             ListRowMark(mark: task.mark)
-            ListRowText(title: task.title, line: line, isDone: task.isDone, pr: pr)
-            Spacer(minLength: 0)
+            ListRowText(title: task.title, line: line, end: when, isDone: task.isDone, pr: pr)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if task.isDone, let at = task.doneAt {
                 RelativeTimeText(millis: at)
                     .font(GookoFont.metaDigits)

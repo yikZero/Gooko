@@ -187,7 +187,8 @@ struct TaskRows: View {
 
     private func row(_ task: TaskInfo, pr: PrTone?, now: Date = Date()) -> some View {
         let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
-        return TaskRow(task: task, line: line.isEmpty ? filed(task) ?? "" : line, pr: pr)
+        return TaskRow(
+            task: task, line: line.says.isEmpty ? filed(task) ?? "" : line.says, when: line.when, pr: pr)
     }
 
     private func spoken(_ task: TaskInfo) -> String {
