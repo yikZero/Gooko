@@ -831,7 +831,7 @@ enum ChatRowLayoutEngine {
             triggers: [SystemTriggerItem] = []
         ) -> Bool {
             // How it ended is said once it has: an answer that failed is asked for again while the turn goes on.
-            let stop = streaming || livePart != nil ? nil : stop
+            let stop = settled && !streaming ? stop : nil
             let isAborted: Bool = if case .aborted = stop { true } else { false }
             let isTruncated: Bool = if case .length = stop { true } else { false }
             let isError: Bool = if case .error = stop { true } else { false }

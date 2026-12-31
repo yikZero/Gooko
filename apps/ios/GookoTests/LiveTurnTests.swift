@@ -151,6 +151,8 @@ struct LiveTurnTests {
             let failed = EntryStop.error(message: "Out of service", raw: "")
             #expect(texts(rows(turn, retry: retry, stop: failed)) == ["处理中 5 秒", "First.", line])
             #expect(texts(rows(turn, stop: failed)) == ["处理中 5 秒", "First.", "运行 two"])
+            // Also with no steps to head, as the next try is written.
+            #expect(!texts(rows([said("Half")], draft: [said("Again")], stop: failed)).contains("Out of service"))
             #expect(texts(rows(turn, generating: false, stop: failed)).last == "Out of service")
         }
     }

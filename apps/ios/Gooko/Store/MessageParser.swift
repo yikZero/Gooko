@@ -245,7 +245,7 @@ public enum MessageParser {
             return (segments.filter { if case .process = $0 { false } else { true } }, false, false)
         }
         // One block of steps and the answer to it: they stand as they are.
-        if lastWork == 0, segments.count <= 2 { return (segments, false, false) }
+        if blocks.count == 1, lastWork == 0, segments.count <= 2 { return (segments, false, false) }
 
         let lastText = segments.lastIndex {
             if case .text(_, let markdown) = $0 { !markdown.allSatisfy(\.isWhitespace) } else { false }
