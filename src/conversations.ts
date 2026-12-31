@@ -14,7 +14,7 @@ import type { AgentEvent } from "./agent/channel.ts";
 import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { answerError, clientError, type LocalText, pick } from "./client-errors.ts";
-import { failedAck, REFUSALS, RoomFull, refusalError, restartingError } from "./command-refusals.ts";
+import { failedAck, REFUSALS, refusalError, restartingError } from "./command-refusals.ts";
 import { contain, containIn } from "./contain.ts";
 import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
@@ -54,6 +54,7 @@ import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { log } from "./log.ts";
 import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
+import { defaultMaxProcesses, ProcessRoom } from "./process-room.ts";
 import type {
   ClientContext,
   Command,
@@ -65,7 +66,6 @@ import type {
   QueuedMessage,
   ServerMessage,
 } from "./protocol.ts";
-import { SessionTurns } from "./sessions/turns.ts";
 import { loadPersonSettings } from "./settings.ts";
 import { runningParts } from "./shared/draft-parts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
@@ -90,16 +90,11 @@ export class ConversationHost {
   /** Commands recorded during this server run and not yet handed to Pi. */
   readonly #inFlight = new Set<string>();
   #draining = false;
-  /** Session messages waiting for one of their person's slots. */
-  readonly #turns: SessionTurns;
+  readonly #room: ProcessRoom;
   readonly #asks: InTurnAsks;
   #asksHeld = false;
   #hooks: HostHooks = {};
   readonly #listWatchers = new Set<(conversations: ConversationInfo[]) => void>();
-  /** Serializes process-slot decisions so concurrent starts cannot both pass the cap. */
-  #room: Promise<unknown> = Promise.resolve();
-  /** Conversation IDs explicitly granted a process slot by #makeRoom (prevents concurrent starting races). */
-  readonly #admitted = new Set<string>();
   readonly #liveCoalescer = new LiveDeltaCoalescer((id, event) =>
     this.#emitBroadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event })),
   );
@@ -116,8 +111,17 @@ export class ConversationHost {
       onFilesArchived: (convId, entryId) => store.indexEntryFiles(convId, entryId),
     });
     this.#options = options;
-    const waitChanged = () => this.#hooks.slotWaitChanged?.();
-    this.#turns = new SessionTurns(options.maxRunningSessions ?? 3, this.#runtimes, (id) => store.conversation(id), waitChanged);
+    this.#room = new ProcessRoom({
+      limit: options.maxProcesses ?? defaultMaxProcesses(),
+      runtimes: this.#runtimes,
+      conversation: (id) => store.conversation(id),
+      awaitsJob: (id) => this.#hooks.awaitsJob?.(id) ?? false,
+      reclaim: (id) => this.#reclaim(id),
+      waitChanged: (runtime) => {
+        this.#hooks.roomWaitChanged?.();
+        this.#sayState(runtime);
+      },
+    });
     const changed = (id: string) => {
       this.broadcastDock(id);
       this.#hooks.runningChanged?.(id);
@@ -168,8 +172,8 @@ export class ConversationHost {
     return row ? this.#toConversationInfo(row) : undefined;
   }
 
-  /** Whether what was sent to a session waits until one more of its person's sessions may run. */
-  readonly awaitsSlot = (id: string): boolean => this.#runtimes.get(id)?.awaitingSlot === true;
+  /** Whether it waits for room for its process (src/process-room.ts). */
+  readonly awaitsRoom = (id: string): boolean => this.#runtimes.get(id)?.awaitingRoom === true;
 
   /** Client context that most recently sent a message/command to this conversation. */
   lastClient(id: string): ClientContext | undefined {
@@ -201,7 +205,7 @@ export class ConversationHost {
   }
 
   listChanged(): void {
-    this.#turns.wake(); // a folder that was being set up may be there
+    this.#room.wake(); // a folder that was being set up may be there
     if (this.#listWatchers.size === 0) return;
     const list = this.list();
     for (const watcher of [...this.#listWatchers]) watcher(list);
@@ -306,12 +310,6 @@ export class ConversationHost {
     if (row?.kind !== "run") this.listChanged();
   }
 
-  /** Whether a message to this session would start a run now rather than wait for one of its person's slots. */
-  sessionSlotFree(id: string): boolean {
-    const row = this.#store.conversation(id);
-    return row?.kind !== "session" || this.#turns.free(id, row.userId);
-  }
-
   /** Whether the conversation is running a turn now (a run is `starting` or `streaming`). */
   isRunning(id: string): boolean {
     return runState.hasActiveRun(this.#runtimes.get(id)?.runs);
@@ -335,7 +333,6 @@ export class ConversationHost {
     if (this.#draining || !row || row.status === "archived" || !r?.agent?.running || r.process !== "ready" || this.isBusyForBackgroundClaim(id)) {
       return undefined;
     }
-    if (row.kind === "session" && !this.#turns.free(id, row.userId)) return undefined;
     const run = runState.beginStartingRun(r.runs, "background", this.#store.lastSeq(id));
     if (!run) return undefined;
     this.#turnChanged(r);
@@ -345,12 +342,7 @@ export class ConversationHost {
     const r = this.#runtimes.get(id);
     if (!r || rt.cancelOrClaimBackgroundRun(r, this.#store) !== "cancelled") return;
     this.#turnChanged(r);
-    this.#notifySlotFreed(id, true);
-  }
-  #notifySlotFreed(id: string, excludeSelf = false): void {
-    this.#turns.wake();
-    const row = this.#store.conversation(id);
-    if (row?.kind === "session") this.#hooks.slotFreed?.(row.userId, excludeSelf ? id : undefined);
+    this.#room.wake();
   }
 
   /** The environment the conversation's live Pi child was started with; undefined when none runs. */
@@ -377,13 +369,20 @@ export class ConversationHost {
     const job = runtime.dispatch
       .then(async () => {
         // Draining (or retired) may have begun while it waited behind a turn.
-        if (this.#draining || runtime.retired) return false;
-        const agent = await this.#ensure(id);
+        if (this.#closedTo(runtime)) return false;
+        const agent = await this.#ensure(id).catch((error) => {
+          if (this.#closedTo(runtime)) return undefined; // while it waited for room
+          throw error;
+        });
+        if (!agent) return false;
         this.#touch(id);
         await agent.call({ type: "prompt", message: slashCommand }, timeoutMs);
         return true;
       })
-      .finally(() => (runtime.pending -= 1));
+      .finally(() => {
+        runtime.pending -= 1;
+        this.#room.wake();
+      });
     runtime.dispatch = job.catch(() => undefined);
     return await job;
   }
@@ -498,7 +497,7 @@ export class ConversationHost {
 
   /**
    * Runs a client command once per idempotency key. `answerWhenHeld` (a device's send): answered "accepted" as soon as it
-   * waits out a compaction or for a session slot, so its composer is free; Gooko's own callers wait for the hand-off's
+   * waits out a compaction or for room, so its composer is free; Gooko's own callers wait for the hand-off's
    * answer unless they pass a function, which gets a failure that came after that early answer.
    */
   async command(
@@ -527,7 +526,7 @@ export class ConversationHost {
     const row = this.#store.conversation(id);
     const writes = row?.kind === "session" && command.type !== "abort" && command.type !== "answer" && !meta?.onlyIfRunning && !meta?.onlyIfOpen;
     if (!row || (row.status === "archived" && !(writes && this.#hooks.revive))) return refuse(REFUSALS.noConversation(id));
-    // A folder being set up again: what is sent waits for it (SessionTurns). A new session's first message goes first.
+    // A folder being set up again: what is sent waits for it (src/process-room.ts). A new session's first message goes first.
     if (row.status === "preparing" && !(writes && !this.#store.hasFirstMessage(id))) return refuse(REFUSALS.preparing);
     if (row.status === "failed") return refuse(REFUSALS.setupFailed(row.error ?? ""));
     const runtime = this.#runtime(id);
@@ -595,13 +594,14 @@ export class ConversationHost {
       }).finally(() => {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
+        this.#room.wake();
       });
       // Until every Stop is through: a second one may end before the first.
       const stopping = Promise.allSettled([runtime.stopping, over]).then(() => {
         if (runtime.stopping === stopping) runtime.stopping = undefined;
       });
       runtime.stopping = stopping;
-      this.#turns.wake(); // what waited here for a slot was given back by now
+      this.#room.wake(); // what waited here for room was given back by now
       return answerWhenHeld ? Promise.race([over, answered]) : over;
     }
     runtime.pending += 1;
@@ -610,6 +610,7 @@ export class ConversationHost {
     const tracked = Handoff.track(key, command, prepared!, fromPerson, midTurn);
     runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs));
     this.broadcastDock(id);
+    if (runtime.awaitingRoom) this.#room.wake(); // with a person's message it may go first
     const result = runtime.dispatch
       .then(() => this.#deliver(key, id, command, prepared!, tracked, epoch, client))
       .finally(() => {
@@ -617,15 +618,11 @@ export class ConversationHost {
         runtime.pending -= 1;
         if (runtime.handoff.release(key)) this.broadcastDock(id);
         if (command.type === "answer") this.#hooks.runningChanged?.(id); // its card needs nobody now, or is open again
-        // Handed over (a run it started counts as starting now) or not: either way its slot is let go.
-        const releasedSlot = runtime.slotHeld;
-        runtime.slotHeld = false;
-        this.#turns.wake();
-        if (releasedSlot && !runState.hasActiveRun(runtime.runs) && row.kind === "session") this.#hooks.slotFreed?.(row.userId);
+        this.#room.wake();
       });
     runtime.dispatch = result.catch(() => undefined);
     if (!answerWhenHeld) return result;
-    return runtime.handoff.answer(key, runtime.process === "compacting" || runtime.awaitingSlot || runtime.stopping !== undefined, result, (ack) => {
+    return runtime.handoff.answer(key, runtime.process === "compacting" || runtime.awaitingRoom || runtime.stopping !== undefined, result, (ack) => {
       if (typeof answerWhenHeld === "function" && ack.t === "ack" && ack.status === "failed") answerWhenHeld(ack);
     });
   }
@@ -645,7 +642,7 @@ export class ConversationHost {
     const runtime = this.#runtimes.get(id);
     if (!runtime) return true;
     runtime.retired = true;
-    this.#turns.wake(); // its message waiting for a slot gives up
+    this.#room.wake(); // what waits for room gives up
     if (!options.force) {
       await runtime.starting?.catch(() => undefined);
       await runtime.dispatch;
@@ -669,7 +666,7 @@ export class ConversationHost {
     rt.clearRuntimeForExit(runtime);
     if (active) this.#turnChanged(runtime);
     if (runtime.listeners.size === 0) this.#runtimes.delete(id);
-    this.#notifySlotFreed(id);
+    this.#room.leave(id);
     return true;
   }
 
@@ -706,7 +703,7 @@ export class ConversationHost {
     this.#draining = on;
     if (on) contain("conversation", "setting back the tries of the open turns", () => this.#store.openTurns.forgetTries());
     if (!on) this.resumeOpenTurns(); // of an agent that died meanwhile
-    if (on) this.#turns.wake(); // messages waiting for a session slot give up
+    if (on) this.#room.wake(); // what waits for room gives up
     if (on) this.#asks.park(); // a card waiting in its turn lets the turn end now, not at the drain's deadline
   }
 
@@ -776,33 +773,24 @@ export class ConversationHost {
     // Stop was pressed after this was queued and before its turn: it is not handed over.
     if (stopEpoch !== runtime.stopEpoch) return failCancelled();
     if (prepared.onlyIfRunning && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
-    // One that would start a session's run waits for a slot of its person's first (let go in `command`), unless one of these ends the wait.
     const row = this.#store.conversation(id);
-    const session = row?.kind === "session";
-    const userId = row?.userId ?? "";
-    const asked = { language: client?.language, what: command.type, user: userId, conversation: id };
-    const slot = async (): Promise<ServerMessage | undefined> => {
-      const why = await this.#turns.take(runtime, userId, () => {
-        if (stopEpoch !== runtime.stopEpoch) return REFUSALS.stopped;
-        if (this.#draining) return REFUSALS.restarting;
-        if (runtime.retired) return REFUSALS.archiving;
-        if (prepared.onlyIfOpen && this.#store.tasks.finishedByPerson(id)) return REFUSALS.finished;
-        return this.#store.accounts.user(userId)?.status === "disabled" ? REFUSALS.disabled : undefined;
-      });
-      if (!why) return undefined;
-      if (why === REFUSALS.stopped) return failCancelled();
-      releaseClaim();
-      return fail("failed", pick(why, client?.language));
+    const asked = { language: client?.language, what: command.type, user: row?.userId ?? "", conversation: id };
+    const gaveUp = () => {
+      if (stopEpoch !== runtime.stopEpoch) return REFUSALS.stopped;
+      if (prepared.onlyIfOpen && this.#store.tasks.finishedByPerson(id)) return REFUSALS.finished;
+      return this.#closedTo(runtime);
     };
-    const refused = session && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
-    if (refused) return refused;
     let agent: AgentProcess;
     try {
-      agent = await this.#ensure(id);
+      // One that would start a session's run: also when its process is there and nothing is waited for.
+      const why = row?.kind === "session" && !runState.hasActiveRun(runtime.runs) ? gaveUp() : undefined;
+      if (why) throw refusalError(why);
+      agent = await this.#ensure(id, true, gaveUp);
     } catch (error) {
+      if (stopEpoch !== runtime.stopEpoch) return failCancelled();
       // Pi never got it: nothing ran.
       releaseClaim();
-      return { ...fail("failed", answerError(error, asked).message), ...(error instanceof RoomFull ? { busy: true as const } : {}) };
+      return fail("failed", answerError(error, asked).message);
     }
     let promptRunId: string | undefined;
     const cancelPromptRun = () => {
@@ -813,9 +801,6 @@ export class ConversationHost {
     try {
       const { isStreaming: busy, restsOn } = await agent.getState();
       if (prepared.onlyIfRunning && !busy && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
-      // Its run settled while this got here: it starts one after all, so it needs a slot too.
-      const late = session && !busy && !runtime.slotHeld && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
-      if (late) return late;
       const goesOnSince = goesOnFrom(this.#store.attention, restsOn, command);
       if (!runState.hasActiveRun(runtime.runs)) {
         const opened = runState.beginStartingRun(runtime.runs, "prompt", this.#store.lastSeq(id), undefined, goesOnSince);
@@ -926,28 +911,6 @@ export class ConversationHost {
     return true;
   }
 
-  /** Makes room for one more Pi process by stopping the least recently used idle one (one decision at a time). Subagents need none. */
-  #makeRoom(except: string): Promise<void> {
-    const decide = async () => {
-      const limit = this.#options.maxProcesses ?? 8;
-      const alive = rt.holdingRoom(this.#runtimes, this.#admitted, except).filter(([id]) => !isSubagent(this.#store, id));
-      if (alive.length < limit || isSubagent(this.#store, except)) {
-        this.#admitted.add(except);
-        return;
-      }
-      for (const id of rt.reclaimOrder(alive, (id) => this.#hooks.awaitsJob?.(id) ?? false)) {
-        if (await this.#reclaim(id)) {
-          this.#admitted.add(except);
-          return;
-        }
-      }
-      throw new RoomFull(limit);
-    };
-    const result = this.#room.then(decide);
-    this.#room = result.catch(() => undefined);
-    return result;
-  }
-
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
@@ -993,13 +956,32 @@ export class ConversationHost {
     this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_dock", dock } }));
   }
 
-  #ensure(id: string, refresh = true): Promise<AgentProcess> {
+  /** Why a conversation takes nothing new: what waits for room gives up. */
+  #closedTo(runtime: Runtime): LocalText | undefined {
+    if (this.#draining) return REFUSALS.restarting;
+    if (runtime.retired) return REFUSALS.archiving;
+    const userId = this.#store.conversation(runtime.id)?.userId ?? "";
+    return this.#store.accounts.user(userId)?.status === "disabled" ? REFUSALS.disabled : undefined;
+  }
+
+  /** Its process, started once there is room for it, unless `gaveUp` says why it is not wanted any more. */
+  #ensure(id: string, refresh = true, gaveUp = () => this.#closedTo(this.#runtime(id))): Promise<AgentProcess> {
     const runtime = this.#runtime(id);
-    if (refresh && rt.isOutdated(runtime)) return rt.stopOutdated(runtime).then((stopped) => this.#ensure(id, stopped));
+    if (refresh && rt.isOutdated(runtime)) return rt.stopOutdated(runtime).then((stopped) => this.#ensure(id, stopped, gaveUp));
     if (runState.isProcessReady(runtime.process) && runtime.agent?.running) return Promise.resolve(runtime.agent);
-    if (this.#draining) return Promise.reject(restartingError());
+    if (this.#draining) {
+      if (!runtime.starting) this.#room.leave(id); // let in just now
+      return Promise.reject(restartingError());
+    }
     // The old process is still stopping: never two children for one conversation.
-    if (runtime.closing !== undefined) return runtime.closing.then(() => this.#ensure(id));
+    if (runtime.closing !== undefined) return runtime.closing.then(() => this.#ensure(id, true, gaveUp));
+    // Subagents need no room (docs/architecture.md).
+    if (!runtime.starting && !this.#room.holds(id) && !isSubagent(this.#store, id)) {
+      return this.#room.take(runtime, gaveUp).then((why) => {
+        if (why) throw refusalError(why);
+        return this.#ensure(id, refresh, gaveUp);
+      });
+    }
     runtime.starting ??= this.#start(id).finally(() => {
       runtime.starting = undefined;
     });
@@ -1028,12 +1010,13 @@ export class ConversationHost {
     runtime.dispatch = runtime.dispatch
       .then(() =>
         resumeTurn({
-          ...{ runtime, run, store: this.#store, draining: () => this.#draining, agent: () => this.#ensure(id) },
+          ...{ runtime, run, store: this.#store, draining: () => this.#draining },
+          agent: () => this.#ensure(id, true, () => (run.abortedBy ? REFUSALS.stopped : this.#closedTo(runtime))),
           over: (finished, waiting) => {
             runState.takeActiveRunForExit(runtime.runs);
             containIn(id, "giving back what waited", () => dropQueued(runtime, this.#store, id, waiting).length > 0 && this.#sendSnapshot(id));
             containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));
-            this.#notifySlotFreed(id);
+            this.#room.wake();
             this.#hooks.runningChanged?.(id);
             containIn(id, "telling of the end of a turn", () => this.#runLost(id, run, finished));
             this.broadcastDock(id);
@@ -1065,9 +1048,11 @@ export class ConversationHost {
 
   async #start(id: string): Promise<AgentProcess> {
     const row = this.#store.conversation(id);
-    if (!row) throw refusalError(REFUSALS.noConversation(id), "not_found");
+    if (!row) {
+      this.#room.leave(id);
+      throw refusalError(REFUSALS.noConversation(id), "not_found");
+    }
     const runtime = this.#runtime(id);
-    await this.#makeRoom(id);
     const prevProcess = runtime.process;
     let sessionDir: string;
     let launch: Launch;
@@ -1095,7 +1080,7 @@ export class ConversationHost {
       appendFile = join(sessionDir, "append-system-prompt.md");
       writeFileSync(appendFile, launch.appendSystemPrompt);
     } catch (error) {
-      this.#admitted.delete(id);
+      this.#room.leave(id);
       runtime.process = runtime.agent?.running ? prevProcess : "none";
       throw error;
     }
@@ -1141,7 +1126,7 @@ export class ConversationHost {
         const run = resuming ? undefined : runState.takeActiveRunForExit(runtime.runs);
         // Died during a run it had begun (not stopped by Gooko): the next one goes on with it.
         const goesOn = run?.phase === "streaming" && cutOff && mayResume(this.#store, id, run);
-        this.#admitted.delete(id);
+        this.#room.leave(id);
         const isOver = !goesOn && !resuming;
         const hadQueue = runtime.queuedItems.length > 0 && isOver;
         // No turn is left for what waited: its person has it back now, not once the next agent finds it in its store.
@@ -1154,7 +1139,6 @@ export class ConversationHost {
         if (isOver) containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));
         if (goesOn) this.#resume(id, run);
         else if (isOver) {
-          this.#notifySlotFreed(id);
           this.#hooks.runningChanged?.(id);
           containIn(id, "telling of the end of a turn", () => {
             if (run && cutOff) this.#runLost(id, run, waitsForAnswer(this.#store, id, run.startedAt));
@@ -1216,7 +1200,7 @@ export class ConversationHost {
       this.#sayState(runtime);
       return agent;
     } catch (error) {
-      this.#admitted.delete(id);
+      this.#room.leave(id);
       if (current()) {
         runtime.agent = previous?.running ? previous : undefined;
         runtime.process = previous?.running ? prevProcess : "none";
@@ -1268,7 +1252,7 @@ export class ConversationHost {
       containIn(id, "taking up what was sent meanwhile", () => {
         if (settledRun && rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
       });
-      this.#turns.wake();
+      this.#room.wake();
       containIn(id, "ending a turn", () => {
         // Stop cancels any question/update created during the aborted turn before status/dock updates.
         if (event.aborted) this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
@@ -1313,7 +1297,6 @@ export class ConversationHost {
               );
             }
             this.#hooks.runningChanged?.(id);
-            if (row?.kind === "session") this.#hooks.slotFreed?.(row.userId);
             if (row && row.kind !== "run") this.listChanged();
             if (runtime.stale) await this.recycle(id);
           })
@@ -1322,7 +1305,6 @@ export class ConversationHost {
             // Whoever waits for it hears that it is over: nothing of it is left that could say so later.
             if (!isReported) containIn(id, "telling of the end of a turn", () => this.#runLost(id, settledRun));
             this.#turnChanged(runtime);
-            this.#notifySlotFreed(id);
             log.error("conversation", "ending its turn failed", { conversation: id, error });
           });
       }
@@ -1335,6 +1317,7 @@ export class ConversationHost {
     } else if (event.type === "compaction_end") {
       if (runtime.process === "compacting") runtime.process = "ready";
       runtime.compactionReason = undefined;
+      this.#room.wake();
       synced = true;
       // Sync the persisted compaction entry before clearing compacting=false so clients never flash blank.
       void this.#queueSync(id).then(() => this.#sayState(runtime));

@@ -10,7 +10,8 @@ extension ChatView {
             queue: viewModel.followUps,
             waiting: viewModel.queueing,
             waitingLabel: viewModel.state.isCompacting
-                ? L10n.t("queue.afterCompaction") : L10n.t("queue.sending"),
+                ? L10n.t("queue.afterCompaction")
+                : L10n.t(viewModel.state.isQueued ? "tasks.state.queued" : "queue.sending"),
             busyItemId: queueEditor.busyItemId,
             onSteerNow: { item in
                 Task {

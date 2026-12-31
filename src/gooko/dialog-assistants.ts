@@ -111,6 +111,10 @@ export async function handleAssistantDialog(
       ctx.store.setFollowUp(peer.conversationId, setFollow);
       if (setFollow) ctx.store.setOwnerConversation(peer.conversationId, row.id);
       const sender = resolveAssistantSender(ctx.home, ctx.store, row.id);
+      const undo = () => {
+        ctx.store.setFollowUp(peer.conversationId, prevFollowUp);
+        if (setFollow) ctx.store.setOwnerConversation(peer.conversationId, prevOwner);
+      };
       const onlyIfRunning = input.only_if_running === true;
       const ack = await ctx.host.command(
         `gooko-asst-${randomBytes(6).toString("hex")}`,
@@ -122,7 +126,8 @@ export async function handleAssistantDialog(
         },
         ctx.host.lastClient(row.id),
         { kind: "assistant", conversationId: row.id },
-        false,
+        // Waiting for room does not hold up the sender's turn, whose process may be what takes it.
+        onlyIfRunning ? false : undo,
         {
           origin: `assistant:${row.id}`,
           intent: "peer",
@@ -137,8 +142,7 @@ export async function handleAssistantDialog(
         ctx.onAssistantSent?.(row.id, peer.conversationId);
         return { sent: true, assistant: peer.id, disposition: ack.disposition ?? "queued" };
       }
-      ctx.store.setFollowUp(peer.conversationId, prevFollowUp);
-      if (setFollow) ctx.store.setOwnerConversation(peer.conversationId, prevOwner);
+      undo();
       if (onlyIfRunning && ack.t === "ack" && ack.error === "not_running") {
         return { sent: false, assistant: peer.id, reason: "not_running", note: "Assistant is not currently running a turn; nothing was sent." };
       }

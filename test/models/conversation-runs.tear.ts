@@ -1,13 +1,12 @@
 // Tear model F: Two-axis `ProcessPhase` + `Run[]` lifecycle model (zero `node:sqlite` imports).
 // Drives the real production `src/conversation-runs.ts` state machine + `computeConversationStatus` + `AttentionStore`
-// across overlapping Run N settling / Run N+1 starting, all `starting` exit paths, session slot caps,
+// across overlapping Run N settling / Run N+1 starting, all `starting` exit paths,
 // process startup/close failures, turns that wait for their next agent after one died, and conversation retirement.
 //
 // Invariants verified:
 //   #6  Run N settling NEVER modifies Run N+1's commands, `abortedBy`, `fromSeq`, `phase`, or started handoff items.
 //   #7  From accepting a turn-starting input (prompt or background wake) until its turn settles, status is NEVER `idle`.
 //   #8  After retirement, zero active runs, zero timers, and zero open attention items remain.
-//   #10 Per-person active sessions (`starting + streaming`) <= MAX_SESSION_SLOTS (even with concurrent `settling` runs).
 //   #11 Every `starting` run always exits (never leaked when Pi did not start a run); post-quiesce zero runs & zero leaked handoffs.
 //   +   Structural run invariant: at most 1 run in `starting | streaming` per conversation at any moment.
 import { assert, type Choice, choice, host, test } from "@anomaly/tear/mbt";
@@ -41,7 +40,6 @@ import type { InputIntent, InputOrigin } from "../../src/protocol.ts";
 
 export const BUG = "run-n-settle-clobbers-run-n1";
 
-const MAX_SESSION_SLOTS = 2;
 const SESSIONS = ["s1", "s2", "s3"] as const;
 type ConvId = (typeof SESSIONS)[number];
 
@@ -98,8 +96,6 @@ export type Act =
   | { op: "quiesce" };
 
 interface Snap {
-  readonly activeSessions: number;
-  readonly maxActiveSessionsSeen: number;
   readonly maxConcurrentActiveRunsPerConv: number;
   readonly inv6Violation: string | undefined;
   readonly inv7IdleFlash: string | undefined;
@@ -126,7 +122,6 @@ class ConversationRunsModelApp {
   readonly commands: CommandRow[] = [];
   seq = 0;
 
-  maxActiveSessionsSeen = 0;
   maxConcurrentActiveRunsPerConv = 0;
   inv6Violation: string | undefined;
   inv7IdleFlash: string | undefined;
@@ -147,19 +142,6 @@ class ConversationRunsModelApp {
         acceptedUnsettledCmds: new Map(),
       });
     }
-  }
-
-  #activeSessions(): number {
-    let n = 0;
-    for (const c of SESSIONS) {
-      if (hasActiveRun(this.convs.get(c)!.runs)) n += 1;
-    }
-    return n;
-  }
-
-  #slotFree(conv: ConvId): boolean {
-    if (hasActiveRun(this.convs.get(conv)!.runs)) return true;
-    return this.#activeSessions() < MAX_SESSION_SLOTS;
   }
 
   #commandsForRun(runId: string): CommandRow[] {
@@ -186,9 +168,6 @@ class ConversationRunsModelApp {
   }
 
   #checkInvariants(): void {
-    const activeSessions = this.#activeSessions();
-    if (activeSessions > this.maxActiveSessionsSeen) this.maxActiveSessionsSeen = activeSessions;
-
     for (const conv of SESSIONS) {
       const st = this.convs.get(conv)!;
       const activeCount = st.runs.filter((r) => r.phase === "starting" || r.phase === "streaming").length;
@@ -257,7 +236,6 @@ class ConversationRunsModelApp {
       case "begin_prompt": {
         const st = this.convs.get(act.conv)!;
         if (st.retired || st.inFlightPrompt || !isProcessReady(st.process)) return;
-        if (!this.#slotFree(act.conv)) return;
         const key = `cmd-${++this.seq}`;
         this.commands.push({ key, conv: act.conv, origin: act.origin, intent: act.intent, state: "pending", runId: null });
         let tempRunId: string | undefined;
@@ -329,9 +307,8 @@ class ConversationRunsModelApp {
 
       case "begin_bg_wake": {
         const st = this.convs.get(act.conv)!;
-        // Mirrors `beginBackgroundRun` + `isBusyForBackgroundClaim`: blocks on active OR settling runs, compaction, attention, or slot cap.
+        // Mirrors `beginBackgroundRun` + `isBusyForBackgroundClaim`: blocks on active OR settling runs, compaction or attention.
         if (st.retired || st.process !== "ready" || this.attention.hasOpen(act.conv) || hasActiveRun(st.runs) || hasSettlingRun(st.runs)) return;
-        if (!this.#slotFree(act.conv)) return;
         const run = beginStartingRun(st.runs, "background", st.seq, `run-${++this.seq}`);
         if (!run) return;
         const key = `bg-${++this.seq}`;
@@ -345,7 +322,7 @@ class ConversationRunsModelApp {
         const st = this.convs.get(act.conv)!;
         const bgRun = startingRunOf(st.runs);
         if (bgRun?.kind !== "background") return;
-        // Clear the failed background command's acceptance regardless of whether an in-flight prompt claims the slot.
+        // Clear the failed background command's acceptance regardless of whether an in-flight prompt claims the run.
         for (const cmd of this.#commandsForRun(bgRun.id)) {
           if (cmd.origin === "system") {
             cmd.state = "cancelled";
@@ -353,7 +330,7 @@ class ConversationRunsModelApp {
             st.acceptedUnsettledCmds.delete(cmd.key);
           }
         }
-        // Mirrors `cancelOrClaimBackgroundRun`: if a user prompt is already in flight without a run, hand the slot over!
+        // Mirrors `cancelOrClaimBackgroundRun`: if a user prompt is already in flight without a run, hand the run over!
         if (st.inFlightPrompt && !st.inFlightPrompt.tempRunId) {
           bgRun.kind = "prompt";
           st.inFlightPrompt.tempRunId = bgRun.id;
@@ -370,7 +347,6 @@ class ConversationRunsModelApp {
       case "agent_start": {
         const st = this.convs.get(act.conv)!;
         if (st.retired || !isProcessReady(st.process)) return;
-        if (!hasActiveRun(st.runs) && !this.#slotFree(act.conv)) return;
         const { run } = onRunAgentStart(st.runs, st.seq, undefined, `run-${++this.seq}`);
         st.piExpectedRunId = run.id;
         break;
@@ -555,8 +531,6 @@ class ConversationRunsModelApp {
       }
     }
     return {
-      activeSessions: this.#activeSessions(),
-      maxActiveSessionsSeen: this.maxActiveSessionsSeen,
       maxConcurrentActiveRunsPerConv: this.maxConcurrentActiveRunsPerConv,
       inv6Violation: this.inv6Violation,
       inv7IdleFlash: this.inv7IdleFlash,
@@ -585,7 +559,7 @@ const runsHost = host<ConversationRunsModelApp, Act, void, Snap>({
 
 export default test<Act, RefState, { runs: typeof runsHost }>({
   id: "conversation-runs",
-  description: "ProcessPhase + Run[] lifecycle: overlap isolation, no idle flash, retire cleanup, slot cap, starting exit",
+  description: "ProcessPhase + Run[] lifecycle: overlap isolation, no idle flash, retire cleanup, starting exit",
   maxSteps: 36,
   bug: BUG,
   hosts: { runs: runsHost },
@@ -658,11 +632,6 @@ export default test<Act, RefState, { runs: typeof runsHost }>({
     assert(snap.inv6Violation === undefined, "inv6-settle-never-clobbers-next-run", snap.inv6Violation ?? "");
     assert(snap.inv7IdleFlash === undefined, "inv7-no-idle-flash-until-settled", snap.inv7IdleFlash ?? "");
     assert(snap.inv8RetireLeak === undefined, "inv8-retire-leaves-zero-leaks", snap.inv8RetireLeak ?? "");
-    assert(
-      snap.maxActiveSessionsSeen <= MAX_SESSION_SLOTS,
-      "inv10-session-slot-cap",
-      `active sessions ${snap.maxActiveSessionsSeen} exceeded cap ${MAX_SESSION_SLOTS}`,
-    );
     assert(snap.inv11StuckStarting === undefined, "inv11-starting-always-exits", snap.inv11StuckStarting ?? "");
     assert(snap.postQuiesceLeak === undefined, "post-quiesce-zero-leaks", snap.postQuiesceLeak ?? "");
   },

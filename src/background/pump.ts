@@ -30,8 +30,7 @@ export interface BackgroundPumpDeps {
    */
   readonly isBusyForClaim: (conversationId: string) => boolean;
   /**
-   * Synchronously marks `conversationId` as starting a background turn (and reserves a session concurrency slot with
-   * zero await gap between check and occupy). Returns the `runId` (or `true`), or `false` if refused.
+   * Synchronously marks `conversationId` as starting a background turn, with no await between check and mark. Returns the `runId` (or `true`), or `false` if refused.
    */
   readonly beginBackgroundRun: (conversationId: string) => string | boolean;
   /** Clears the `starting` state set by `beginBackgroundRun` when turn startup fails before `agent_start`. */
@@ -44,8 +43,6 @@ export interface BackgroundPumpDeps {
   readonly markCommandCancelled?: (commandKey: string) => void;
   /** Dispatches `/gooko-wake` to the conversation's Pi child (`host.internal(id, "/gooko-wake")`). */
   readonly wakePi: (conversationId: string) => Promise<boolean>;
-  /** Returns owner `userId` and whether `conversationId` is a coding session (for `slotFreed` scan). */
-  readonly sessionOwnerOf: (conversationId: string) => string | undefined;
   readonly isStopped: () => boolean;
   readonly retryMs?: number;
   readonly nextCommandKey?: (intent: BackgroundIntent) => string;
@@ -90,8 +87,8 @@ export class BackgroundPump {
   }
 
   /**
-   * Notifies the pump that `conversationId` may have background work ready (new source item, turn settled,
-   * attention resolved, or session slot freed). Never spins when blocked by awaiting/running/no_slot.
+   * Notifies the pump that `conversationId` may have background work ready (new source item, turn settled
+   * or attention resolved). Never spins when blocked by awaiting/running.
    */
   poke(conversationId: string, options?: { readonly delayMs?: number }): void {
     if (this.#disposed || this.#deps.isStopped()) return;
@@ -114,15 +111,6 @@ export class BackgroundPump {
     this.#attempt(conversationId);
   }
 
-  /** Called whenever a session of `userId` gives up a concurrency slot: scans `userId`'s other pending sessions. */
-  slotFreed(userId: string, excludeConversationId?: string): void {
-    if (this.#disposed || this.#deps.isStopped()) return;
-    for (const convId of this.#allPendingConversations()) {
-      if (convId === excludeConversationId || this.#deps.sessionOwnerOf(convId) !== userId) continue;
-      this.poke(convId);
-    }
-  }
-
   /** Scans every conversation with pending background items across all registered sources (called after boot reconciliation). */
   pokeAllPending(): void {
     if (this.#disposed || this.#deps.isStopped()) return;
@@ -131,8 +119,8 @@ export class BackgroundPump {
 
   /**
    * Synchronous claim handler invoked by `/gooko-wake` (`wake_claim` bridge dialog).
-   * Zero awaits between checking the 5-question gate (including slot), claiming all ready sources, recording commands,
-   * and marking the conversation `starting` (occupying the session slot atomically).
+   * Zero awaits between checking the gate, claiming all ready sources, recording commands,
+   * and marking the conversation `starting`.
    */
   handleWakeClaim(conversationId: string, piIdle: boolean): WakeClaimResponse {
     if (this.#disposed || this.#deps.isStopped() || !piIdle) return { messages: [] };
@@ -152,7 +140,7 @@ export class BackgroundPump {
       }
       if (claimed.length === 0) return { messages: [] };
 
-      // Synchronously mark the conversation `starting` (reserving a session slot) before handing messages to Pi.
+      // Synchronously mark the conversation `starting` before handing messages to Pi.
       const runResult = this.#deps.beginBackgroundRun(conversationId);
       if (!runResult) {
         for (const { source, claim } of claimed) source.release(conversationId, claim.ids);
@@ -348,7 +336,7 @@ export class BackgroundPump {
     if (!status.ok) {
       if (status.reason === "archived") this.#clearTimer(conversationId);
       else if (status.reason === "transient_busy") this.#schedule(conversationId, status.retryAfterMs);
-      // `awaiting`, `running`, `no_slot`: wait passively until unblock / settle / slotFreed pokes us.
+      // `awaiting`, `running`: wait passively until unblock / settle pokes us.
       return;
     }
     this.#waking.add(conversationId);
@@ -447,10 +435,6 @@ export function createHostBackgroundPump(
     markCommandDelivered: (key) => store.setCommandState(key, "delivered"),
     markCommandCancelled: (key) => store.setCommandState(key, "cancelled"),
     wakePi: (id) => host.internal(id, "/gooko-wake"),
-    sessionOwnerOf: (id) => {
-      const row = store.conversation(id);
-      return row?.kind === "session" ? row.userId : undefined;
-    },
     isStopped: options.isStopped,
     retryMs: options.retryMs,
   });

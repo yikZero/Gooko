@@ -39,7 +39,6 @@ async function lab(name: string, env: Record<string, string> = {}) {
     isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
     awaitingOwnerInput: (id) => store.attention.hasBlocking(id),
     isRunning: (id) => host.isRunning(id),
-    sessionSlotFree: (id) => host.sessionSlotFree(id),
     isBusy: (id) => host.isBusy(id),
     busyRetryMs: 100,
   });
@@ -57,7 +56,6 @@ async function lab(name: string, env: Record<string, string> = {}) {
     stored: (row, persisted) => pump.onEntriesPersisted(row.id, persisted),
     settled: (row) => pump.poke(row.id),
     backgroundRelease: (id, reason) => pump.releaseUnpersisted(id, reason),
-    slotFreed: (userId) => pump.slotFreed(userId),
   });
   const conv = `e2e-${name}-conv`;
   const owner = store.accounts.owner().id;

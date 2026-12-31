@@ -309,6 +309,8 @@ public struct ConversationState: Codable, Sendable, Equatable {
     public let streaming: Bool
     /// When the turn going on began (ms, the server's clock); nil when none is.
     public let turnStartedAt: Double?
+    /// What was sent waits until the host has room for one more process: it goes on by itself.
+    public let queued: Bool?
     public let compacting: Bool?
     public let compactionReason: String?
     public let retry: RetryStatus?
@@ -316,6 +318,7 @@ public struct ConversationState: Codable, Sendable, Equatable {
     public let thinkingLevel: String?
 
     public var isCompacting: Bool { compacting == true }
+    public var isQueued: Bool { queued == true }
     /// A turn is going on: from the message being taken until the reply is done. `running` is only its process.
     public var isTurnGoing: Bool { turnStartedAt != nil || streaming }
 
@@ -323,6 +326,7 @@ public struct ConversationState: Codable, Sendable, Equatable {
         running: Bool,
         streaming: Bool,
         turnStartedAt: Double? = nil,
+        queued: Bool? = nil,
         compacting: Bool? = nil,
         compactionReason: String? = nil,
         retry: RetryStatus? = nil,
@@ -332,6 +336,7 @@ public struct ConversationState: Codable, Sendable, Equatable {
         self.running = running
         self.streaming = streaming
         self.turnStartedAt = turnStartedAt
+        self.queued = queued
         self.compacting = compacting
         self.compactionReason = compactionReason
         self.retry = retry

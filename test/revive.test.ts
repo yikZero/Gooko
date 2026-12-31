@@ -5,13 +5,13 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, w
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Runtime } from "../src/conversation-runtime.ts";
+import { createRuntime } from "../src/conversation-runtime.ts";
+import { ProcessRoom } from "../src/process-room.ts";
 import { loadProjects, saveProject } from "../src/projects.ts";
 import { archiveSession } from "../src/sessions/archive.ts";
 import { runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { loadFollowState, writeFollowState } from "../src/sessions/pr-follow-state.ts";
 import { reviveSession, setupAction } from "../src/sessions/revive.ts";
-import { SessionTurns } from "../src/sessions/turns.ts";
 import type { ConversationRow } from "../src/store.ts";
 import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 import { fakeSessionCtx } from "./session-ctx.ts";
@@ -330,26 +330,30 @@ test("a removed project: it says so at once and stays finished", async () => {
   }
 });
 
-test("a message waiting for its session's folder does not hold up the person's other sessions", async () => {
+test("a message waiting for its session's folder does not hold up other conversations", async () => {
   const status = new Map<string, ConversationRow["status"]>([
     ["reviving", "preparing"],
     ["other", "ready"],
   ]);
-  const runtime = (id: string) => ({ id, runs: [], slotHeld: false, awaitingSlot: false, handoff: { holdAll: () => undefined } }) as unknown as Runtime;
-  const runtimes = new Map(["reviving", "other"].map((id) => [id, runtime(id)]));
-  const turns = new SessionTurns(1, runtimes, (id) => ({ kind: "session", userId: TEST_USER, status: status.get(id)!, error: null }));
+  const runtimes = new Map(["reviving", "other"].map((id) => [id, createRuntime(id, false)]));
+  const room = new ProcessRoom({
+    limit: 1,
+    runtimes,
+    conversation: (id) => ({ status: status.get(id)!, error: null }),
+    awaitsJob: () => false,
+    reclaim: async () => false,
+    waitChanged: () => undefined,
+  });
   let went = false;
-  const waiting = turns
-    .take(runtimes.get("reviving")!, TEST_USER, () => undefined)
+  const waiting = room
+    .take(runtimes.get("reviving")!, () => undefined)
     .then(() => {
       went = true;
     });
-  assert.equal(turns.free("other", TEST_USER), true);
-  await turns.take(runtimes.get("other")!, TEST_USER, () => undefined);
+  await room.take(runtimes.get("other")!, () => undefined);
   assert.equal(went, false);
   status.set("reviving", "ready");
-  runtimes.get("other")!.slotHeld = false;
-  turns.wake();
+  room.leave("other");
   await waiting;
 });
 

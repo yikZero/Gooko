@@ -1815,6 +1815,8 @@ export interface ConversationState {
    * been since then (ms, the server's clock): the one word on whether the conversation is at work (protocol 19).
    */
   readonly turnStartedAt?: number;
+  /** What was sent to it waits until the computer has room for one more agent process: it goes on by itself. */
+  readonly queued?: boolean;
   readonly compacting?: boolean;
   readonly compactionReason?: CompactionReason;
   readonly retry?: RetryStatus;
@@ -2030,8 +2032,6 @@ export type ServerMessage =
       readonly status: "accepted" | "duplicate" | "failed" | "restarting";
       readonly error?: string;
       readonly restarting?: true;
-      /** Refused for now because too many conversations or sessions are running: worth sending again later. */
-      readonly busy?: true;
       /** How Pi handled a message command (`started` a new turn, `queued` after current, or `steered` into current). */
       readonly disposition?: "started" | "queued" | "steered";
       /**

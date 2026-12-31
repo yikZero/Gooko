@@ -4,7 +4,7 @@ import type { ServerMessage } from "./protocol.ts";
 import type { ErrorCode } from "./shared/error-codes.ts";
 
 /** A command's answer when it was not handed over. */
-export const failedAck = (key: string, error: string, extra?: { readonly restarting?: true; readonly busy?: true }): ServerMessage => ({
+export const failedAck = (key: string, error: string, extra?: { readonly restarting?: true }): ServerMessage => ({
   t: "ack",
   key,
   status: "failed",
@@ -43,14 +43,3 @@ export const refusalError = (text: LocalText, code?: ErrorCode): ClientError => 
 
 /** The server is about to restart and takes nothing new. */
 export const restartingError = (): ClientError => refusalError(REFUSALS.restarting, "restarting");
-
-/** No room for one more running Pi child: worth trying again once one stops. */
-export class RoomFull extends ClientError {
-  constructor(limit: number) {
-    super(
-      `${limit} conversations are already running. Wait for one to finish before starting another.`,
-      `已有 ${limit} 个对话正在运行，请等其中一个结束后再开始新对话`,
-      "rate_limited",
-    );
-  }
-}

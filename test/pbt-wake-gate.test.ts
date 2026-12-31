@@ -16,13 +16,12 @@ import { PrFollower } from "../src/sessions/pr-follow.ts";
 import { noSubagents, scratch, TEST_MAIN, TEST_USER, testHome, testStore, until } from "./helpers.ts";
 
 propTest(
-  "WakeGate.check strictly enforces archived > awaiting > running > no_slot > transient_busy > ok",
-  property(gen.bool(), gen.bool(), gen.bool(), gen.bool(), gen.bool(), gen.int(50, 2_000), (archived, awaiting, slotFree, busy, running, busyRetryMs) => {
+  "WakeGate.check strictly enforces archived > awaiting > running > transient_busy > ok",
+  property(gen.bool(), gen.bool(), gen.bool(), gen.bool(), gen.int(50, 2_000), (archived, awaiting, busy, running, busyRetryMs) => {
     const gate = new WakeGate({
       isArchived: () => archived,
       awaitingOwnerInput: () => awaiting,
       isRunning: () => running,
-      sessionSlotFree: () => slotFree,
       isBusy: () => busy,
       busyRetryMs,
     });
@@ -34,8 +33,6 @@ propTest(
       assert.deepEqual(status, { ok: false, reason: "awaiting" });
     } else if (running) {
       assert.deepEqual(status, { ok: false, reason: "running" });
-    } else if (!slotFree) {
-      assert.deepEqual(status, { ok: false, reason: "no_slot" });
     } else if (busy) {
       assert.deepEqual(status, { ok: false, reason: "transient_busy", retryAfterMs: busyRetryMs });
     } else {
@@ -131,7 +128,6 @@ test("BackgroundPump delivers a deferred job wake on unblock without polling", a
       );
       return true;
     },
-    sessionOwnerOf: () => TEST_USER,
     isStopped: () => false,
   });
 
@@ -215,7 +211,6 @@ test("BackgroundPump delivers a deferred PrFollower wake once unblocked", async 
       );
       return true;
     },
-    sessionOwnerOf: () => TEST_USER,
     isStopped: () => false,
   });
 
@@ -403,7 +398,6 @@ test("NotesBackgroundSource preserves urgency across deferrals and BackgroundPum
         }
         return true;
       },
-      sessionOwnerOf: () => undefined,
       isStopped: () => false,
       retryMs: 60,
     }).register(notesSource);
@@ -462,7 +456,6 @@ test("BackgroundPump does not wake Pi when conversation is busy mid-turn", async
       wakeCalls += 1;
       return true;
     },
-    sessionOwnerOf: () => TEST_USER,
     isStopped: () => false,
   });
   const follower = new PrFollower({
