@@ -43,7 +43,6 @@ const TO_CLEAR = {
     'subtitle: subParts.join(" · "),',
     "subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,",
   ],
-  "apps/desktop/src/components/DecisionCard.tsx": ["·"],
   "apps/desktop/src/components/FilePreview.tsx": ['description={facts.join(" · ")}'],
   "apps/desktop/src/components/TurnProcess.tsx": [
     '? `${triggerPrefix} · ${t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) })}`',
@@ -59,9 +58,6 @@ const TO_CLEAR = {
   ],
   "apps/desktop/src/components/stepWords.ts": [
     'return label.risks?.length ? `${text} · ${label.risks.map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"))}` : text;',
-  ],
-  "apps/desktop/src/decisions.ts": [
-    'facts.push({ label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` });',
   ],
   "apps/desktop/src/views/Onboarding.tsx": ['{localNote && clipLink && <span aria-hidden="true"> · </span>}'],
   "apps/desktop/src/views/ProjectSettingsView.tsx": ['{detail.folders.length > 1 ? ` · ${t("project.folderCount", { count: detail.folders.length })}` : ""}'],
@@ -128,7 +124,6 @@ const TO_CLEAR = {
   ],
   "apps/ios/Gooko/Features/Tasks/TasksView.swift": ['return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")'],
   "apps/ios/Gooko/Network/JobModels.swift": ['return "\\(outcome) · \\(elapsed)"'],
-  "apps/ios/Gooko/Store/DecisionParser.swift": ['value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \\($0)" } ?? "")))'],
   "apps/ios/Gooko/Store/TimelinePolicy.swift": [
     'self.turnTitle = lines.map { $0.map(\\.words).joined(separator: " · ") } ?? title',
     'self.turnNamed = (lines ?? [line]).map(\\.named).joined(separator: " · ")',
