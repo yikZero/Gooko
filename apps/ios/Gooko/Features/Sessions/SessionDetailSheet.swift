@@ -223,7 +223,7 @@ public struct SessionDetailSheet: View {
     }
 
     private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(spacing: 12) {
             Text(label)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)
