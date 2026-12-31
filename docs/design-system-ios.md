@@ -183,7 +183,9 @@ page:
 - What is written in stands on gray (`sheetField`), alone or in a form: rows without cards or lines would not show where.
 - What is under way turns in the button that asked for it (`busy`).
 - Whatever draws its own button dims while a finger is on it: `.pressable`, or `.pressableFading` if it also fades while it
-  cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too.
+  cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too. In a chat what shows
+  dims, not all that a finger can hit: a file's chip, the words and the chevron of a line. A finger that begins to scroll
+  lets go of it.
 
 **A card that asks** (`DecisionSheetView`). One question with one answer is answered by the tap on it, with nothing to
 submit after: a second tap would confirm nothing that the first did not say.

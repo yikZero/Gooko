@@ -42,7 +42,7 @@ struct ChatStepsTests {
             rows[0],
             context: ChatLayoutContext(
                 width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: expanded))
-        return layout.nodes.compactMap { if case .tap(_, .openSteps(let ref)) = $0 { ref } else { nil } }
+        return layout.nodes.compactMap { if case .tap(_, .openSteps(let ref), _) = $0 { ref } else { nil } }
     }
 
     @Test("Every line that can be tapped finds its steps, and a line of several calls all of them")

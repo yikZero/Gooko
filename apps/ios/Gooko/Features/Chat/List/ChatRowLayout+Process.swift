@@ -447,11 +447,10 @@ extension ChatRowLayoutEngine.Builder {
         guard let steps else { return height }
         out.append(
             chevron(.chevronRightMedium, after: x, midY: origin.y + height / 2, beside: \.secondary))
+        let line = CGRect(x: origin.x, y: origin.y, width: width, height: height)
         out.append(
             .tap(
-                CGRect(x: origin.x, y: origin.y, width: width, height: height)
-                    .inset(by: isUnderHead ? Self.firstLineReach : Self.lineReach),
-                .openSteps(steps)))
+                line.inset(by: isUnderHead ? Self.firstLineReach : Self.lineReach), .openSteps(steps), drawn: line))
         return height
     }
 
@@ -493,11 +492,8 @@ extension ChatRowLayoutEngine.Builder {
             chevron(
                 open ? .chevronDownMedium : .chevronRightMedium, after: x, midY: y + height / 2,
                 beside: \.secondaryMedium))
-        nodes.append(
-            .tap(
-                CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
-                    .inset(by: Self.headerReach),
-                .toggle(key)))
+        let line = CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
+        nodes.append(.tap(line.inset(by: Self.headerReach), .toggle(key), drawn: line))
     }
 
     /// The mark of a turn at work, before its words.

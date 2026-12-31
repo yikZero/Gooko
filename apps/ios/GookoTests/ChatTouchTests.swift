@@ -24,7 +24,7 @@ struct ChatTouchTests {
     private func targets(_ layout: ChatRowLayout) -> [CGRect] {
         layout.nodes.compactMap {
             switch $0 {
-            case .tap(let frame, _): frame
+            case .tap(let frame, _, _): frame
             case .button(let frame, _, _, _): frame.reach()
             default: nil
             }
@@ -121,6 +121,126 @@ struct ChatTouchTests {
             drawn.nodes.compactMap { if case .button(let frame, _, _, _) = $0 { frame } else { nil } }.first)
         #expect(view.reach(at: CGPoint(x: button.midX, y: button.maxY + 5)) is ChatActionButton)
         #expect(view.reach(at: CGPoint(x: button.midX, y: button.maxY + 10)) == nil)
+    }
+
+    /// A finger at a place on the screen.
+    private final class Finger: UITouch {
+        var at: CGPoint
+        init(at: CGPoint) {
+            self.at = at
+            super.init()
+        }
+        override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
+    }
+
+    /// The words, icons and grounds of a row.
+    private func pieces(_ row: ChatRowView) -> [UIView] { row.subviews.flatMap { $0.subviews } }
+
+    /// Those that are fainter than they are drawn.
+    private func dimmed(_ row: ChatRowView) -> [CGRect] {
+        pieces(row).filter { !$0.isHidden && $0.alpha < 1 }.map { $0.frame }
+    }
+
+    @Test("A finger on a file, a line of steps, a head, a quote or Expand dims what shows of it, and nothing else")
+    func dimsUnderAFinger() throws {
+        let call = ProcessStep.tool(
+            id: "1", name: "bash", summary: "make", isError: false, output: "ok", isRunning: false,
+            detail: ToolStepDetail(label: ToolStepLabel(verb: .run, target: "make", activity: .command), input: "make"))
+        let message = ChatRow(
+            id: "u",
+            kind: .user(
+                text: (1...30).map { "Line \($0)" }.joined(separator: "\n"),
+                files: [file("a", "plan.pdf"), file("b", "budget.pdf")], answers: [],
+                quote: MessageQuote(text: "Ship it?", seq: 4)), gapAbove: 0)
+        let turn = ChatRow(
+            id: "t",
+            kind: .assistant(
+                segments: [
+                    .process(id: "p", steps: [call]), .text(id: "x", markdown: "First."),
+                    .process(id: "q", steps: [call]),
+                    .text(id: "y", markdown: "Done."),
+                ], toolImages: [], stop: .error(message: "Overloaded", raw: "529 overloaded"), files: [:],
+                streaming: false), gapAbove: 0)
+        let results = ChatRow(
+            id: "r",
+            kind: .runResultCards(
+                cards: [card("a"), card("b", .error)], closed: closed([card("a"), card("b", .error)])),
+            gapAbove: 0)
+        let host = Host()
+        let cases: [(ChatRow, Set<String>)] = [
+            (message, []), (message, ["user:u"]), (turn, ["proc:p", "err:t"]), (results, ["notice:r"]),
+        ]
+        var seen = 0
+        for size in Self.sizes {
+            for (row, expanded) in cases {
+                let drawn = layout(row, size, expanded: expanded)
+                let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 393, height: drawn.height))
+                view.apply(drawn, rowId: row.id, host: host)
+                let before = pieces(view).map { $0.frame }
+                // What stands in the row, by the frames it is drawn in.
+                let parts: [CGRect] = drawn.nodes.compactMap {
+                    switch $0 {
+                    case .fill(let frame, _, _, _), .text(let frame, _), .symbol(let frame, _, _, _, _),
+                        .fileMark(let frame, _):
+                        frame
+                    default: nil
+                    }
+                }
+                for case .tap(let area, let action, let shown) in drawn.nodes {
+                    seen += 1
+                    #expect(area.insetBy(dx: -0.01, dy: -4).contains(shown), "\(action)")
+                    let tap = try #require(view.reach(at: CGPoint(x: area.midX, y: area.midY)) as? ChatTapView)
+                    let finger = Finger(at: CGPoint(x: area.midX, y: area.midY))
+                    tap.touchesBegan([finger], with: nil)
+                    // Its words and its icon, whole; nothing that stands beside, above or below them.
+                    let its = parts.filter { shown.contains(CGPoint(x: $0.midX, y: $0.midY)) && $0.height < 60 }
+                    #expect(its.count >= 2, "\(action)")
+                    #expect(
+                        Set(dimmed(view).map { "\($0.integral)" }) == Set(its.map { "\($0.integral)" }), "\(action)")
+                    #expect(pieces(view).map { $0.frame } == before)
+
+                    // It begins to move away, as a scroll does.
+                    finger.at.y += 11
+                    tap.touchesMoved([finger], with: nil)
+                    #expect(dimmed(view).isEmpty, "\(action)")
+                    tap.touchesEnded([finger], with: nil)
+
+                    // The list scrolls and takes the finger.
+                    tap.touchesBegan([finger], with: nil)
+                    #expect(!dimmed(view).isEmpty)
+                    tap.touchesCancelled([finger], with: nil)
+                    #expect(dimmed(view).isEmpty)
+                }
+            }
+        }
+        #expect(seen >= 3 * 10)
+    }
+
+    @Test("A row that changes under the finger stays dim, and one its view is used for next does not")
+    func dimsWhileTheRowChanges() throws {
+        func quoting(_ words: String) -> ChatRow {
+            ChatRow(
+                id: "u",
+                kind: .user(text: "Yes", files: [], answers: [], quote: MessageQuote(text: words, seq: 4)), gapAbove: 0)
+        }
+        let host = Host()
+        let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 393, height: 200))
+        let first = layout(quoting("Ship it?"), .large)
+        view.apply(first, rowId: "u", host: host)
+        guard case .tap(let area, _, _)? = first.nodes.first(where: { if case .tap = $0 { true } else { false } })
+        else {
+            return #expect(Bool(false))
+        }
+        let finger = Finger(at: CGPoint(x: area.midX, y: area.midY))
+        let tap = try #require(view.reach(at: finger.at) as? ChatTapView)
+        tap.touchesBegan([finger], with: nil)
+        #expect(dimmed(view).count == 2)
+        view.apply(layout(quoting("Ship it today, or not?"), .large), rowId: "u", host: host)
+        #expect(dimmed(view).count == 2)
+        view.apply(layout(quoting("Another"), .large), rowId: "v", host: host)
+        #expect(dimmed(view).isEmpty)
+        tap.touchesEnded([finger], with: nil)
+        #expect(dimmed(view).isEmpty)
     }
 
     @Test("The button that copies code reaches below the head, and leaves the code beside it to be scrolled")

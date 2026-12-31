@@ -184,7 +184,7 @@ extension ChatHistoryController {
 extension ChatRowLayout {
     /// The file whose chip is at `point`.
     func file(at point: CGPoint) -> HostFile? {
-        for case .tap(let frame, .openFile(let file)) in nodes where frame.contains(point) { return file }
+        for case .tap(let frame, .openFile(let file), _) in nodes where frame.contains(point) { return file }
         return nil
     }
 }
