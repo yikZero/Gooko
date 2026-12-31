@@ -41,18 +41,7 @@ import { Browsers, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
 import { createGreeting, type FirstModel } from "./gooko/first-model.ts";
 import type { Greeter } from "./gooko/greeter.ts";
-import {
-  type ActiveRoutineRun,
-  type CreateSession,
-  isAutomationAllowed,
-  loadPrSummaries,
-  MAIN,
-  prBadgeIn,
-  prSummaryFromInfo,
-  resolveExtraDirs,
-  shouldAutoGreetConversation,
-  updatePrSummary,
-} from "./gooko/helpers.ts";
+import { type ActiveRoutineRun, type CreateSession, isAutomationAllowed, MAIN, resolveExtraDirs, shouldAutoGreetConversation } from "./gooko/helpers.ts";
 import { buildLaunch } from "./gooko/launch.ts";
 import { listedExtras } from "./gooko/listed.ts";
 import { ensureEveryonesGooko } from "./gooko/person.ts";
@@ -96,17 +85,7 @@ import {
   sweepOrphanWarmSlots,
   sweepTrash,
 } from "./projects.ts";
-import type {
-  AssistantInfo,
-  AutomationStatusResponse,
-  ClientContext,
-  ConversationPrSummary,
-  OnlineDeviceInfo,
-  PrInfo,
-  ProjectInfo,
-  RequestMethod,
-  ScheduleInfo,
-} from "./protocol.ts";
+import type { AssistantInfo, AutomationStatusResponse, ClientContext, OnlineDeviceInfo, ProjectInfo, RequestMethod, ScheduleInfo } from "./protocol.ts";
 import { createReadGate } from "./push/reads.ts";
 import type { PushClientPresence, PushService } from "./push/service.ts";
 import { createPushService, notifyPushForFailureStreak, notifyPushForInTurnAsk, notifyPushForSettled, notifyPushForStored } from "./push/triggers.ts";
@@ -136,7 +115,8 @@ import {
   type SessionLifecycleContext,
   type SetupTracker,
 } from "./sessions/lifecycle.ts";
-import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
+import { PrFollower } from "./sessions/pr-follow.ts";
+import { PrLook } from "./sessions/pr-look.ts";
 import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
@@ -158,6 +138,7 @@ export class Gooko {
   readonly #runner = new SessionRunner();
   readonly #scheduler: RoutineScheduler;
   readonly #prFollow: PrFollower;
+  readonly #prLook: PrLook;
   readonly #background: Jobs;
   readonly #mcp: McpLive;
   readonly #modelAuth: ModelAuthLive;
@@ -178,7 +159,6 @@ export class Gooko {
   readonly #activeRuns = new Map<string, ActiveRoutineRun>();
   readonly #setupTrackers = new Map<string, SetupTracker>();
   #setupAttemptSeq = 0;
-  readonly #prCache = new Map<string, ConversationPrSummary>();
   readonly #warm: WarmPool;
   readonly #syncingSessions = new Set<string>();
   readonly #archivingSessions = new Set<string>();
@@ -305,6 +285,7 @@ export class Gooko {
         this.#pump.cancel(id);
         this.#notesSource.forget(id);
         this.#prFollow.clearConversation(id);
+        this.#prLook.forget(id);
       })
       .addSync("batches", (id) => {
         this.#batches.woken(id);
@@ -339,7 +320,6 @@ export class Gooko {
     this.#keepAwake.setMode(startupSettings.keepAwake);
     ensureSharedGit(home);
     ensureProjectsGit(home);
-    loadPrSummaries(store, this.#prCache);
     // Everyone's own Gooko (src/gooko/person.ts), on the model the settings give it.
     const people = ensureEveryonesGooko(home, store, host);
     const mains = people.map(mainOf);
@@ -419,7 +399,7 @@ export class Gooko {
       stored: (row, entries) => during("what follows stored entries", () => this.#stored(row, entries)),
       enrich: (row) =>
         listedExtras(row, {
-          ...{ home, jobs: this.#background, prCache: this.#prCache, setupTrackers: this.#setupTrackers },
+          ...{ home, jobs: this.#background, prs: store.prs, setupTrackers: this.#setupTrackers },
           statusInput: (id) => this.#statusInput(id),
         }),
       dockNotices: (id) => [
@@ -480,10 +460,11 @@ export class Gooko {
       onWatchResult: (schedule, summary) => this.tasks.followUpCame(schedule, summary),
     });
     this.#prFollow = new PrFollower({
-      ...{ home, store, host, prSummary: (id: string) => this.#prCache.get(id), onPoke: (id: string) => this.#pump.poke(id) },
-      setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
+      ...{ home, store, host, look: (id: string) => this.#prLook.look(id), onPoke: (id: string) => this.#pump.poke(id) },
     });
-    this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
+    this.#prLook = new PrLook({ home, store, host, onLooked: () => this.tasks.later() });
+    this.tasks.prs = this.#prLook;
+    store.prs.onChange = () => host.listChanged();
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#room = roomOnHost(host, this.#background, options.maxLoadPerCore);
@@ -506,6 +487,7 @@ export class Gooko {
       this.#background.start(this.#stopController.signal, { deferInitialPoke: true });
       this.#scheduler.start();
       this.#prFollow.start();
+      this.#prLook.start();
       this.#modelAuth.start();
       for (const target of store.pendingScheduleRunTargets()) this.#flushDeliveries(target);
       this.#upkeep.start(() => this.#draining, this.#stopController.signal);
@@ -559,11 +541,6 @@ export class Gooko {
     this.#trackJob(settleModels({ home: this.#home, store: this.#store, host: this.#host, assistants: () => this.assistants() }));
   }
 
-  #updatePrCache(id: string, pr?: PrInfo): void {
-    if (pr) this.#store.upsertConversationPrEntity(id, pr);
-    if (updatePrSummary(this.#store, this.#prCache, id, pr && prSummaryFromInfo(pr))) this.#host.listChanged();
-  }
-
   #trackJob(job: Promise<void>): void {
     this.#jobs.add(job);
     void job.finally(() => this.#jobs.delete(job));
@@ -613,7 +590,6 @@ export class Gooko {
       leases: this.#leases,
       computer: this.#computer,
       setupTrackers: this.#setupTrackers,
-      prCache: this.#prCache,
       syncingSessions: this.#syncingSessions,
       archivingSessions: this.#archivingSessions,
       stopSignal: this.#stopController.signal,
@@ -624,7 +600,6 @@ export class Gooko {
       revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.takenUp(id, false)),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
-      updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
       wakeOwnerIfUnblocked: (ownerConversation, excludeId) => this.#wakeOwnerIfUnblocked(ownerConversation, excludeId),
       noteTo: (targetConversationId, subject, text, options) => this.#noteTo(targetConversationId, subject, text, options),
     };
@@ -664,8 +639,7 @@ export class Gooko {
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
-        updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
-        prSummary: (id) => prBadgeIn(this.#prCache, id),
+        prLook: this.#prLook,
         prFollow: this.#prFollow,
         buildSetupProgress: (row, project, log) => buildSetupProgress(this.#setupTrackers, row, project, log),
         handleSetupAction: (id, action) => setupAction(this.#sessionCtx(), id, action),
@@ -831,6 +805,7 @@ export class Gooko {
     this.#stopController.abort();
     this.#clearWakeTimers();
     this.#prFollow.stop();
+    this.#prLook.stop();
     this.#warm.stop();
     for (const tracker of this.#setupTrackers.values()) tracker.controller?.abort();
     this.#mcp.login.stop();
@@ -1109,7 +1084,7 @@ export class Gooko {
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);
     }
-    if (!this.#draining) refreshPrBadge(this.#home, this.#store, row, (id, pr) => this.#updatePrCache(id, pr));
+    if (!this.#draining) this.#prLook.turnEnded(row.id);
     reportSessionSettlement(this.#reportDeps(), row, run, { intentionalAbort, pendingSecret });
   }
 
@@ -1139,7 +1114,15 @@ export class Gooko {
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         saveSchedule: (input) => this.#saveSchedule(input),
-        ...{ mcp: this.#mcp, jobs: this.#background, room: this.#room, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
+        ...{
+          mcp: this.#mcp,
+          jobs: this.#background,
+          room: this.#room,
+          tasks: this.tasks.tasks,
+          push: this.push,
+          prFollow: this.#prFollow,
+          prLook: this.#prLook,
+        },
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,

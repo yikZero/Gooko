@@ -147,7 +147,7 @@ struct TaskRows: View {
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
-        let prTones = appState.conversations.reduce(into: [String: PrTone]()) { $0[$1.id] = $1.pr?.tone }
+        let prTones = appState.conversations.reduce(into: [String: PrTone]()) { $0[$1.id] = $1.pr?.shownTone }
         ForEach(tasks) { task in
             NavigationLink(value: HomeRoute.conversation(task.id, title: task.title)) {
                 // How long it has waited moves on by itself.

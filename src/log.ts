@@ -22,6 +22,7 @@ export type LogArea =
   | "models"
   | "pairing"
   | "pr-follow"
+  | "pr-look"
   | "project"
   | "push"
   | "request"

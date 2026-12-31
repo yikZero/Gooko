@@ -11,7 +11,7 @@ import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import { type JobWait, waitedFor } from "../jobs/wait.ts";
-import { say } from "../local-text.ts";
+import { type ClientLanguage, say } from "../local-text.ts";
 import { log } from "../log.ts";
 import { mainOf } from "../people.ts";
 import { inboxEvent } from "../push/inbox.ts";
@@ -19,10 +19,13 @@ import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
+import type { PrLook } from "../sessions/pr-look.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { badgeTone } from "../shared/pr-tone.ts";
 import type { ConversationRow, Kind, Store } from "../store.ts";
 import { extractPreview } from "../store-format.ts";
-import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
+import { cleanupCandidates, hasDraft, weekOldTasks } from "./cleanup.ts";
+import type { PrsMerged } from "./prs.ts";
 import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
@@ -64,7 +67,7 @@ export function sessionFactsOf(
 ): SessionFacts {
   const row = store.conversation(id);
   if (!row || row.status === "archived") return { phase: "none" };
-  const info = host.conversationInfo(id);
+  const tone = badgeTone(host.conversationInfo(id)?.pr);
   // A turn that is settling has not said where it stopped yet (its to-do line is written once it has settled): still
   // running, not idle, so nothing reads it as stopped with nothing open (a merged pull request would mark it ready).
   // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
@@ -104,8 +107,8 @@ export function sessionFactsOf(
     ...(last?.error ? { lastError: last.error } : {}),
     pendingQuestions,
     unread: row.unread,
-    checksPending: info?.pr?.tone === "pending",
-    prOpen: info?.pr?.tone === "open",
+    checksPending: tone === "pending",
+    prOpen: tone === "open",
     followUp: store.tasks.followUpOf(id),
     handingBack: reportsBack(store, row.ownerConversation, id),
   });
@@ -162,6 +165,13 @@ type AppBadge = {
   onTasksChanged(userId: string, yours: ReadonlySet<string>): void;
 };
 
+/** What became of a task's pull requests, as the note it is finished with. */
+export function mergedNote(language: ClientLanguage | undefined, { merged, closed }: Pick<PrsMerged, "merged" | "closed">): string {
+  const list = (numbers: readonly number[], between: string) => numbers.map((n) => `#${n}`).join(between);
+  const en = `${merged.length > 1 ? "PRs" : "PR"} ${list(merged, ", ")} merged${closed.length ? `, ${list(closed, ", ")} closed` : ""}`;
+  return say(language, en, `PR ${list(merged, "、")} 已合并${closed.length ? `，${list(closed, "、")} 已关闭` : ""}`);
+}
+
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
 
 const yoursIn = (tasks: readonly TaskView[]): ReadonlySet<string> => new Set(tasks.filter((task) => task.status.attention === "yours").map((task) => task.id));
@@ -172,8 +182,8 @@ export class TaskWatch {
   readonly #store: Store;
   readonly #host: Host;
   readonly #notify: (event: PushNotifyEvent) => void;
-  /** Whether a session has a pull request open that its badge does not show (PrFollower.hasOpenPr): the cleanup leaves it then. */
-  hasOpenPr?: (sessionId: string) => Promise<boolean>;
+  /** Looks for the sessions' pull requests on GitHub: nothing is finished or deleted for a merge it is not sure of. */
+  prs?: Pick<PrLook, "sure" | "want" | "look" | "turnStarted">;
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
   /** The background commands, for the one a session waits for (`waitedFor`). */
@@ -234,6 +244,7 @@ export class TaskWatch {
         host.listChanged?.();
       },
       reopened: () => host.listChanged?.(),
+      mergedPr: (id) => store.prs.merged(id)?.number,
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
     host.watchList((conversations) => this.listChanged(conversations));
@@ -281,6 +292,7 @@ export class TaskWatch {
   /** A turn of a task's session began: what its last stop concluded no longer stands. */
   turnStarted(conversationId: string): void {
     this.#says.delete(conversationId);
+    this.prs?.turnStarted(conversationId);
     this.tasks.turnStarted(conversationId);
   }
 
@@ -348,17 +360,17 @@ export class TaskWatch {
   }
 
   /**
-   * Puts a finished session's folder away by the usual rules, once nothing runs in it (a turn, its setup). Its local
-   * branch goes too when its pull request was merged, unless another of its is still open.
+   * Puts a finished session's folder away by the usual rules, once nothing runs in it (a turn, its setup). The local
+   * branches of its merged pull requests go too, when GitHub just said that none of its is open.
    */
-  #putAway(sessionId: string, merged: boolean): void {
+  #putAway(sessionId: string): void {
     if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || this.#factsOf(sessionId).phase === "running") return;
     this.#puttingAway.add(sessionId);
-    void (merged && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
-      .then(async (open) => {
+    void (this.prs?.look(sessionId) ?? Promise.resolve(false))
+      .then(async (answered) => {
         // Taken up again, or being written in, while its pull requests were asked about or its process was let go: it stays.
         const still = () => Boolean(this.#store.tasks.get(sessionId)?.doneAt) && !hasDraft(this.#store, sessionId);
-        const done = still() ? await this.#archive?.(sessionId, { still, ...(merged && !open ? { deleteBranch: true } : {}) }) : undefined;
+        const done = still() ? await this.#archive?.(sessionId, { still, deleteBranch: answered && this.#store.prs.standing(sessionId).merged }) : undefined;
         if (done) log.info("session", "put away", { conversation: sessionId, note: done.note });
         this.#puttingAway.delete(sessionId);
       })
@@ -468,18 +480,17 @@ export class TaskWatch {
   /** Brings tasks up to date with their sessions and notifies what newly needs its person. */
   sync(): void {
     const now = Date.now();
-    const prOf = (sessionId: string) => this.#host.conversationInfo(sessionId)?.pr;
     for (const userId of new Set([...this.tasks.owners(), ...this.#store.suggestions.owners()])) {
-      for (const { id } of this.#store.tasks.list(userId)) {
-        const pr = prOf(id);
-        // Another pull request of the session is still open: the work goes on there.
-        if (!pr || !sessionPrs(this.#store, id, pr).merged) continue;
-        const note = say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`);
-        this.tasks.prMerged(id, pr.number, note, this.#store.tasks.followedUp(id));
+      for (const { id, autoDonePr } of this.#store.tasks.list(userId)) {
+        const prs = this.#store.prs.merged(id);
+        if (!prs || prs.number === autoDonePr) continue;
+        // The turn that just ended may have opened another: the work goes on there.
+        if (!this.prs?.sure(id)) this.prs?.want(id);
+        else this.tasks.prMerged(id, prs.number, mergedNote(clientUiLanguage(this.#store, userId), prs), this.#store.tasks.followedUp(id));
       }
       // A week with nothing moving on a task that is ready finishes it for its person: silently, since finishing deletes
       // nothing and writing in it takes it up again. Any other is asked about instead.
-      for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
+      for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, now)) {
         if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
         else {
           const language = clientUiLanguage(this.#store, userId);
@@ -527,7 +538,7 @@ export class TaskWatch {
       const [only] = together;
       if (only) this.#notify(together.length > 1 ? inboxEvent(userId, together) : only);
     }
-    for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
+    for (const session of cleanupCandidates(this.#store, now)) this.#putAway(session.id);
     this.#armParkTimer();
   }
 

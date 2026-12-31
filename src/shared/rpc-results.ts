@@ -39,6 +39,15 @@ export interface HostFolder {
   readonly git: boolean;
 }
 
+/** One of a task's pull requests, with what can be done about it by itself. */
+export interface SessionPr extends PrInfo {
+  readonly tone: PrTone;
+  readonly followed: boolean;
+  /** As `SessionInfo.steps` and `next`, for this one. */
+  readonly steps: readonly SessionStep[];
+  readonly next?: SessionStepKind;
+}
+
 export interface SessionInfo {
   /** The workspace shown; `primaryCwd`: the session's own. */
   readonly cwd: string;
@@ -66,6 +75,9 @@ export interface SessionInfo {
   /** What the work can go on with, the most pressing first, and the one to put forward. */
   readonly steps: readonly SessionStep[];
   readonly next?: SessionStepKind;
+  /** All of the task's: the open ones first, the newest first; then the merged, then the closed. */
+  readonly prs?: readonly SessionPr[];
+  /** `pr`: the one of the branch the workspace is on. */
   readonly git?: {
     readonly branch?: string;
     readonly head?: string;

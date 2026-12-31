@@ -13,7 +13,7 @@ import { useTaskListName, useTaskText } from "../views/tasks/taskText.ts";
 import { InlineMark, InlineTaskMark } from "./LinkBrandIcon.tsx";
 import { useMentions } from "./MentionChip.tsx";
 import { mediaStyles } from "./media.styles.ts";
-import { PrMark } from "./PrMark.tsx";
+import { PrMark, prMark } from "./PrMark.tsx";
 
 /**
  * `words` are the link's own. A task that is not among the ones the client has was finished a while ago if the server
@@ -89,13 +89,13 @@ function TaskGlance({ client, id, task }: { client: GookoClient; id: string; tas
   const { label, detail } = useTaskText(useTaskListName(assistants, homeId));
   const line = task && detail(task);
   const pr = conversation?.pr;
-  const named = pr && line && new RegExp(`#${pr.number}\\b`).test(line);
+  const named = pr && !pr.open && line && new RegExp(`#${pr.number}\\b`).test(line);
   const moved = task ? (task.doneAt ?? task.updatedAt) : conversation?.updatedAt;
   return (
     <div {...stylex.props(styles.glance)}>
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(styles.stands)}>{task ? label(task) : t("tasks.reason.done")}</span>
-        {pr && !named && <PrMark number={pr.number} tone={pr.tone} />}
+        {pr && !named && <PrMark {...prMark(pr)} />}
         {moved && <span {...stylex.props(styles.ago)}>{ago(moved)}</span>}
       </div>
       {line && (

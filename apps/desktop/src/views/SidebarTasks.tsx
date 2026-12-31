@@ -10,11 +10,11 @@ import { IconFolder1, IconFolderAddRight, IconFolderOpen } from "@/icons/central
 import { folderHoverMarker, projectsSectionMarker, sessionRowMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
 import type { TaskInfo } from "../../../../src/protocol.ts";
+import { badgeTone } from "../../../../src/shared/pr-tone.ts";
 import type { AssistantInfo, ConversationInfo, ProjectInfo } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
-import { PrMark } from "../components/PrMark.tsx";
+import { PrMark, prMark, prWords } from "../components/PrMark.tsx";
 import { draftStore } from "../drafts.ts";
-import { prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
@@ -85,7 +85,7 @@ const SidebarTaskRow = memo(function SidebarTaskRow({
 }) {
   const t = useT();
   const settled = session?.setup !== "preparing" && session?.setup !== "failed";
-  const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
+  const pr = settled && badgeTone(session?.pr) === "failed" ? session?.pr : undefined;
 
   // One thing at the end of the row, where "…" takes its place under the pointer: its mark, before what can wait.
   const end = task.mark ? (
@@ -93,8 +93,8 @@ const SidebarTaskRow = memo(function SidebarTaskRow({
   ) : hasDraft ? (
     <span {...stylex.props(styles.navDraftMeta)}>{t("nav.draft")}</span>
   ) : pr ? (
-    <span title={[`PR #${pr.number}`, t(prStateKey(pr.tone))].join(t("common.factJoin"))}>
-      <PrMark number={pr.number} tone={pr.tone} iconOnly />
+    <span title={prWords(t, pr)}>
+      <PrMark {...prMark(pr)} iconOnly />
     </span>
   ) : null;
   const meta = end && <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)}>{end}</span>;

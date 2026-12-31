@@ -78,6 +78,8 @@ export interface TasksDeps {
   readonly ended?: (id: string) => void;
   /** A finished task was opened again. */
   readonly reopened?: () => void;
+  /** The merged pull request that would finish the task now, if one would (src/tasks/prs.ts). */
+  readonly mergedPr?: (id: string) => number | undefined;
 }
 
 /** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
@@ -119,6 +121,7 @@ export class Tasks {
   readonly #changed: () => void;
   readonly #ended: (id: string) => void;
   readonly #reopened: () => void;
+  readonly #mergedPr: (id: string) => number | undefined;
   /** After what a person did to a task or a suggestion themselves: their apps have it before the answer, not at the next look. */
   readonly show: (userId: string) => void;
   /** What a card shows of each of a person's tasks, as last looked at (`shown`). */
@@ -149,6 +152,7 @@ export class Tasks {
     this.show = deps.show ?? (() => undefined);
     this.#ended = deps.ended ?? (() => undefined);
     this.#reopened = deps.reopened ?? (() => undefined);
+    this.#mergedPr = deps.mergedPr ?? (() => undefined);
   }
 
   view(row: TaskRow): TaskView {
@@ -308,7 +312,7 @@ export class Tasks {
   }
 
   /**
-   * The pull request of the task's session is merged (and no other of it is open): the work is finished, and so is the
+   * The task's pull requests are over: none is open, `pr` was merged last. The work is finished, and so is the
    * task, for its person, unless it is stopped on them or its session is doing something. Once for a pull request: when
    * its person takes it back or asks for more, the same merge does not finish it again. Nor does one that came while they
    * had it set aside (they said when they look at it), or while a follow-up looks after it (`followedUp`) or just
@@ -369,7 +373,10 @@ export class Tasks {
     this.#forget(id);
     if (byPerson) this.#movedByPerson.add(id);
     this.#changed();
-    const open = this.#store.update(id, { doneAt: null, doneBy: null, ...MARKS_OFF, ...PARK_OFF }, this.#now())!;
+    // What was merged by now is behind it: only another merge finishes it again.
+    const merged = this.#mergedPr(id);
+    const heard = merged === undefined ? {} : { autoDonePr: merged };
+    const open = this.#store.update(id, { doneAt: null, doneBy: null, ...heard, ...MARKS_OFF, ...PARK_OFF }, this.#now())!;
     this.#reopened();
     return this.view(open);
   }

@@ -220,6 +220,7 @@ export interface MessageParams {
   "session.checksPassed": { readonly count: string | number };
   "session.checksFailed": { readonly count: string | number };
   "session.checksPending": { readonly count: string | number };
+  "session.prCount": { readonly count: number };
   "session.prComments": { readonly count: number };
   "session.commitFiles": { readonly count: number };
   "session.runnerExited": { readonly code: string | number };

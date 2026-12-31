@@ -40,6 +40,9 @@ const asked = (question: string) => ({
   message: { role: "assistant", content: [{ type: "toolCall", id: "ask-1", name: "ask_user", arguments: { questions: [{ question }] } }] },
 });
 
+/** GitHub answered a look at every session's pull requests: what the list says is all of them. */
+const answered = { sure: () => true, want: () => undefined, turnStarted: () => undefined, look: async () => true };
+
 /** A store with the owner's Gooko and one assistant, a host whose facts the test sets, and the tasks over them. */
 function setup(name: string) {
   const root = scratch(name);
@@ -70,6 +73,7 @@ function setup(name: string) {
   store.upsertConversation({ id: work.conversationId, kind: "assistant", cwd: root, title: "Biscuit", userId: TEST_USER, ownerConversation: TEST_MAIN });
   const sent: PushNotifyEvent[] = [];
   const watch = new TaskWatch(home, store, host, (event) => sent.push(event));
+  watch.prs = answered;
   let n = 0;
   let seq = 0;
   const session = (owner: string, options: { project?: string; followUp?: boolean; title?: string } = {}) => {
@@ -623,7 +627,7 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
 });
 
 test("a task that newly needs its person is notified once; a session about to wake its assistant is not", async () => {
-  const { home, tasks, watch, sent, running, info, session, add, store, biscuit } = setup("task-notify");
+  const { home, tasks, watch, sent, running, session, add, store, biscuit } = setup("task-notify");
   const id = session(biscuit.id);
   const task = tasks.update(id, { title: "修登录" });
   running.add(id);
@@ -659,7 +663,7 @@ test("a task that newly needs its person is notified once; a session about to wa
 
   // The pull request is merged while it sits idle: finished, without a sound.
   add(id, person("合并"), said("合并了。"));
-  info.set(id, { pr: prBadgeOf({ number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false }) });
+  store.prs.record(id, { number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false, endedAt: Date.now() + 1000 }, "worked");
   watch.sync();
   watch.sync();
   assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line, sent.length], ["done", "PR #9 merged", 1]);
@@ -946,7 +950,7 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
 });
 
 test("what else tells the person: an assistant's question on a task, a turn that stops where the last did, a result on its way, the first change after a start", async () => {
-  const { home, tasks, watch, sent, running, info, session, add, store, host, biscuit } = setup("task-notify-more");
+  const { home, tasks, watch, sent, running, session, add, store, host, biscuit } = setup("task-notify-more");
   noteClientLanguage(store, TEST_USER, "zh-CN");
   const stopTurn = (id: string, ...entries: Record<string, unknown>[]) => {
     running.add(id);
@@ -1015,7 +1019,8 @@ test("what else tells the person: an assistant's question on a task, a turn that
   add(merged, person("发"), said("PR 开好了。"));
   const told: PushNotifyEvent[] = [];
   const restarted = new TaskWatch(home, store, host, (event) => told.push(event));
-  info.set(merged, { pr: prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false }) });
+  restarted.prs = answered;
+  store.prs.record(merged, { number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false, endedAt: Date.now() + 1000 }, "worked");
   restarted.sync();
   // The server's own words for it are in the person's language.
   assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, restarted.tasks.get(shipping.id)?.status.line, told.length], ["done", "PR #7 已合并", 0]);

@@ -14,8 +14,10 @@ export interface StepFacts {
   readonly worktree: boolean;
   /** What git says of the folder (none: it is not there, or not a repository). */
   readonly git?: { readonly dirty?: number; readonly ahead?: number };
+  /** The branch the folder is on. */
+  readonly branch?: string;
   readonly pr?: PrInfo;
-  /** The session's pull request was merged, as last seen (also when the folder no longer finds it), and no other is open. */
+  /** None of the task's pull requests is open, and one was merged. */
   readonly merged: boolean;
   /** Its task: finished already, or proposed as finished with this line. */
   readonly done: boolean;
@@ -26,7 +28,9 @@ export interface StepFacts {
 export function nextSteps(facts: StepFacts, language: ClientLanguage | undefined): { readonly steps: readonly SessionStep[]; readonly next?: SessionStepKind } {
   const { pr, git } = facts;
   const say = localizer(language);
-  if (facts.merged) return facts.done ? { steps: [] } : { steps: [{ kind: "finish" }], next: "finish" };
+  const committed = facts.worktree && (git?.ahead ?? 0) > 0;
+  // Commits on a branch without a pull request yet are work that goes on, whatever was merged before it.
+  if (facts.merged && (pr || !committed)) return facts.done ? { steps: [] } : { steps: [{ kind: "finish" }], next: "finish" };
   if (pr) {
     if (pr.state !== "OPEN") return { steps: [] };
     const conflicting = pr.mergeable === "CONFLICTING";
@@ -43,15 +47,18 @@ export function nextSteps(facts: StepFacts, language: ClientLanguage | undefined
     const next = steps.find((step) => step.kind !== "address_reviews" || changesRequested)?.kind;
     return { steps, ...(next ? { next } : {}) };
   }
-  if (facts.worktree && git && ((git.dirty ?? 0) > 0 || (git.ahead ?? 0) > 0))
-    return { steps: [{ kind: "open_pr", prompt: openPrPrompt(facts, say) }], next: "open_pr" };
+  if (committed || (facts.worktree && (git?.dirty ?? 0) > 0)) return { steps: [{ kind: "open_pr", prompt: openPrPrompt(facts, say) }], next: "open_pr" };
   if (facts.ready && !facts.done) return { steps: [{ kind: "finish", ...(facts.ready.line ? { note: facts.ready.line } : {}) }], next: "finish" };
   return { steps: [] };
 }
 
-/** Which folder it is about, when it is not the session's own. */
-const folderNote = ({ cwd, primaryCwd }: StepFacts, say: Localizer): string =>
-  !cwd || !primaryCwd || cwd === primaryCwd ? "" : say(` (working folder: ${cwd})`, `（工作区目录：${cwd}）`);
+/** Which folder it is about, when it is not the session's own; and which branch, when the folder is on another. */
+function folderNote({ cwd, primaryCwd, branch, pr }: StepFacts, say: Localizer): string {
+  const folder = !cwd || !primaryCwd || cwd === primaryCwd ? "" : say(` (working folder: ${cwd})`, `（工作区目录：${cwd}）`);
+  return otherBranch(branch, pr) ? `${folder}${say(` (branch: ${pr!.headRef})`, `（分支：${pr!.headRef}）`)}` : folder;
+}
+
+const otherBranch = (branch: string | undefined, pr: PrInfo | undefined): boolean => Boolean(branch && pr?.headRef && pr.headRef !== branch);
 
 function openPrPrompt(facts: StepFacts, say: Localizer): string {
   const folder = folderNote(facts, say);
@@ -83,8 +90,9 @@ function reviewsPrompt(pr: PrInfo, facts: StepFacts, say: Localizer): string {
 function conflictsPrompt(pr: PrInfo, facts: StepFacts, say: Localizer): string {
   const folder = folderNote(facts, say);
   const base = facts.base || pr.baseRef || say("the base branch", "基础分支");
+  const into = otherBranch(facts.branch, pr) ? say("that branch", "该分支") : say("the current branch", "当前分支");
   return say(
-    `PR #${pr.number} (${pr.url})${folder} conflicts with ${base}. Pull the latest ${base} into the current branch, resolve every conflict, run the checks, and push once it is right.`,
-    `PR #${pr.number} (${pr.url})${folder} 与 ${base} 存在合并冲突。请拉取最新 ${base} 并同步到当前分支，妥善解决所有冲突后运行验证/类型检查，确认无误后推送更新。`,
+    `PR #${pr.number} (${pr.url})${folder} conflicts with ${base}. Pull the latest ${base} into ${into}, resolve every conflict, run the checks, and push once it is right.`,
+    `PR #${pr.number} (${pr.url})${folder} 与 ${base} 存在合并冲突。请拉取最新 ${base} 并同步到${into}，妥善解决所有冲突后运行验证/类型检查，确认无误后推送更新。`,
   );
 }

@@ -1,16 +1,18 @@
-// Compact session header PR pill with rich HoverCard (status badge, title, CI/review/conflict health, copyable branch).
+// Compact session header PR pill with rich HoverCard (status badge, title, CI/review/conflict health, copyable branch); of
+// several open ones how many, over a list of all of them.
 import * as stylex from "@stylexjs/stylex";
+import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconBranch, IconCheckmark1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
-import type { ConversationPrSummary, PrInfo, PrTone } from "../../../../../src/protocol.ts";
 import { openPr, PrMark } from "../../components/PrMark.tsx";
 import { PR_BADGE_TONE, prRepoLabel, prStateKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import type { ShownPrs } from "../session/shownPrs.ts";
 
 const styles = stylex.create({
   prPill: {
@@ -81,6 +83,21 @@ const styles = stylex.create({
     WebkitLineClamp: 2,
     overflowWrap: "anywhere",
   },
+  list: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, marginBlock: -6 },
+  listRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+    paddingBlock: 6,
+    paddingInline: 8,
+    marginInline: -8,
+    borderRadius: radii.sm,
+    textDecorationLine: "none",
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+  },
+  listTitle: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: colors.ink },
+  listOver: { color: colors.muted },
   health: {
     display: "flex",
     flexWrap: "wrap",
@@ -140,19 +157,52 @@ const styles = stylex.create({
   },
 });
 
-export function HeaderPrPill({
-  pr,
-  livePr,
-  tone,
-  branch,
-  base,
-}: {
-  pr: Pick<ConversationPrSummary, "number" | "url">;
-  livePr?: PrInfo;
-  tone: PrTone;
+interface PillProps {
+  pr: ShownPrs;
   branch?: string;
   base?: string;
-}) {
+  /** Where all of them are. */
+  onOpenDetails: () => void;
+}
+
+export function HeaderPrPill(props: PillProps) {
+  return props.pr.several ? <SeveralPrsPill {...props} several={props.pr.several} /> : <OnePrPill {...props} />;
+}
+
+/** The pill itself, as the trigger of its card. */
+function Pill(props: ComponentProps<"button">) {
+  return <button type="button" {...props} {...stylex.props(styles.prPill)} />;
+}
+
+function SeveralPrsPill({ pr, several, onOpenDetails }: PillProps & { several: number }) {
+  const t = useT();
+  return (
+    <HoverCard
+      side="bottom"
+      align="start"
+      openDelay={180}
+      closeDelay={160}
+      width={340}
+      content={
+        <span {...stylex.props(styles.list)}>
+          {pr.all.map((one) => (
+            <a key={one.url} {...stylex.props(styles.listRow)} href={one.url} target="_blank" rel="noreferrer">
+              <PrMark number={one.number} tone={one.tone} />
+              <span {...stylex.props(styles.listTitle, (one.tone === "merged" || one.tone === "closed") && styles.listOver)}>{one.title}</span>
+            </a>
+          ))}
+        </span>
+      }
+    >
+      <Pill aria-label={[t("session.prCount", { count: several }), t(prStateKey(pr.tone))].join(t("common.factJoin"))} onClick={onOpenDetails}>
+        <PrMark number={pr.number} tone={pr.tone} several={several} />
+      </Pill>
+    </HoverCard>
+  );
+}
+
+function OnePrPill({ pr, branch, base }: PillProps) {
+  const { tone, live: livePr } = pr;
   const t = useT();
   const branchCopy = useCopyFeedback();
   const healthItems: { key: string; text: string; tone?: "ok" | "warn" }[] = [];
@@ -229,14 +279,9 @@ export function HeaderPrPill({
         </span>
       }
     >
-      <button
-        type="button"
-        {...stylex.props(styles.prPill)}
-        aria-label={t("session.openPr", { number: pr.number, state: t(prStateKey(tone)) })}
-        onClick={() => openPr(pr.url)}
-      >
+      <Pill aria-label={t("session.openPr", { number: pr.number, state: t(prStateKey(tone)) })} onClick={() => openPr(pr.url)}>
         <PrMark number={pr.number} tone={tone} />
-      </button>
+      </Pill>
     </HoverCard>
   );
 }

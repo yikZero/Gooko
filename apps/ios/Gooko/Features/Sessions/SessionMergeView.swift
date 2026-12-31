@@ -5,7 +5,7 @@ import SwiftUI
 struct SessionMergeView: View {
     let appState: AppState
     let conversation: ConversationInfo
-    let pr: SessionPullRequest?
+    let pr: SessionPullRequest
     let onMerged: () async -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -29,7 +29,7 @@ struct SessionMergeView: View {
 
     var body: some View {
         GookoForm {
-            Section { SessionHeading(conversation: conversation, pr: pr) }
+            Section { SessionHeading(title: pr.title ?? conversation.title, pr: pr) }
             Section {
                 Picker(L10n.t("session.detail.merge"), selection: $method) {
                     ForEach(Method.allCases, id: \.self) { Text($0.title).font(GookoFont.body) }
@@ -60,14 +60,16 @@ struct SessionMergeView: View {
     private func merge() async {
         isMerging = true
         errorText = nil
+        var params: [String: JSONValue] = [
+            "id": .string(conversation.id),
+            "method": .string(method.rawValue),
+            "deleteBranch": .bool(deletesBranch),
+        ]
+        if let url = pr.url { params["pr"] = .string(url) }
         do {
             _ = try await appState.request(
                 method: .sessionsPrMerge,
-                params: [
-                    "id": .string(conversation.id),
-                    "method": .string(method.rawValue),
-                    "deleteBranch": .bool(deletesBranch),
-                ],
+                params: params,
                 timeout: .seconds(60)
             )
             isMerging = false

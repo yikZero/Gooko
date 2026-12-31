@@ -189,11 +189,12 @@ export interface RpcContracts {
   "sessions.script.get": { params: ById; result: { readonly runner: SessionRunnerState } };
   "sessions.script.start": { params: ById; result: { readonly runner: SessionRunnerState } };
   "sessions.script.stop": { params: ById; result: { readonly runner: SessionRunnerState } };
+  /** `pr`: which of the task's pull requests, by its address; left out, the one of the workspace's branch. */
   "sessions.pr.merge": {
-    params: InWorkspace & { readonly method?: "squash" | "merge" | "rebase"; readonly deleteBranch?: boolean };
+    params: InWorkspace & { readonly pr?: string; readonly method?: "squash" | "merge" | "rebase"; readonly deleteBranch?: boolean };
     result: { readonly merged: true; readonly pr?: PrInfo };
   };
-  /** `pr`: the pull request shown beside the switch; left out, the session's own. */
+  /** `pr`: the pull request shown beside the switch; left out, the one of the branch the task's folder is on. */
   "sessions.pr.setFollowed": { params: ById & { readonly enabled: boolean; readonly pr?: string }; result: { readonly prFollow: boolean } };
   "sessions.base.sync": { params: InWorkspace & { readonly mode?: "rebase" | "merge" }; result: { readonly ok: true; readonly summary: string } };
   "sessions.worktrees.add": {

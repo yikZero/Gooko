@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
-import { serverEnv } from "../home.ts";
 import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
@@ -155,6 +154,8 @@ export async function handleSessionDialog(
       const pendingQuestions = ctx.host.isRunning(found.id) ? [] : ctx.store.attention.questionSummaries(found.id);
       const task = ctx.tasks.get(found.id);
       const pendingSecret = found.status === "archived" ? undefined : ctx.store.attention.firstOpenSecret(found.id);
+      if (found.status === "ready") await ctx.prLook?.recent(found.id);
+      const prs = ctx.store.prs.of(found.id);
       const worktreeList = found.workspaces.filter((w) => w.worktree);
       const workspaceFacts =
         found.status === "ready" && (worktreeList.length > 1 || worktreeList.some((w) => w.path !== found.cwd))
@@ -165,10 +166,7 @@ export async function handleSessionDialog(
                 path: w.path,
                 branch: w.branch,
                 base: w.base,
-                git: await gitFacts(w.path, w.base, {
-                  pr: Boolean(w.branch),
-                  env: serverEnv(ctx.home),
-                }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) })),
+                git: await gitFacts(w.path, w.base).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) })),
               })),
             )
           : undefined;
@@ -176,10 +174,10 @@ export async function handleSessionDialog(
         found.status !== "ready"
           ? undefined
           : (workspaceFacts?.find((w) => w.path === found.cwd)?.git ??
-            (await gitFacts(found.cwd, found.branch ? (found.base ?? project?.base) : undefined, {
-              pr: Boolean(found.branch),
-              env: serverEnv(ctx.home),
-            }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) }))));
+            (await gitFacts(found.cwd, found.branch ? (found.base ?? project?.base) : undefined).then((facts) => ({
+              ...facts,
+              files: facts.files?.slice(0, 30),
+            }))));
       return {
         // Where it stands, in the words of list_tasks, and what the list shortens or leaves out.
         ...(task ? taskForModel(task) : {}),
@@ -196,6 +194,7 @@ export async function handleSessionDialog(
         ...yourPersonSaid(ctx.store, row, found.id),
         git: primaryGit,
         ...(workspaceFacts ? { workspace_git: workspaceFacts } : {}),
+        ...(prs.length ? { pull_requests: prs } : {}),
         ...(found.status === "archived"
           ? {
               archived:

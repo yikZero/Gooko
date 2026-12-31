@@ -76,15 +76,32 @@ worktrees), or for every PR, which the person chooses once.
   stands, since what its task waits on is a free line only an agent can judge: usually a to-do to merge. It merges only
   when its person asked for that. An approval lost (a push dismissed it) and given again is told again.
 - **Cost**: only followed sessions are looked at: every 3 minutes, and a followed session without a known open PR is
-  asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
-  but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
-  merge on GitHub still shows and still finishes its task; nothing is done about that PR.
-- **After the merge** (`src/tasks/tasks.ts` `prMerged`, `src/tasks/cleanup.ts`): once the session's PR is merged and no
-  other it follows is open, its task is finished by the server, without a notification, a to-do left on it
+  asked for one every 15 minutes and after each of its turns. For a session nobody chose to follow, nothing is done about
+  its PRs; which it has, and where they stand, is still kept (below).
+- **Which PRs a task has** (`src/tasks/prs.ts`, table `task_prs`): one list, which the title, the task list, the
+  details, finishing the task and deleting its branches all read, and nobody keeps a PR of their own. A PR is one
+  task's: the one that chose to follow it, before the one whose worktree its branch was committed in, before one that
+  only names it among its pages (which counts only for a PR opened since the task began, by the person's own account).
+  An open PR of a finished task goes on with the task that commits on its branch next.
+  - Found by `src/sessions/pr-look.ts`: the branches committed on in the session's worktrees, and in those its agent
+    made beside them, are read from git's reflog (`src/projects/worked-branches.ts`), and GitHub is asked for all of them in one query (`src/projects/pr-lookup.ts`):
+    after each turn, when the details are opened, and before a task is finished or its branches deleted. During a turn,
+    every 3 minutes for a session that pushed a branch without a known PR. PRs known to be open are read again every
+    15 minutes (one batched query, `refreshOpen`), so a merge on GitHub shows and finishes its task.
+  - A look GitHub did not answer in full (offline, no `gh`, not signed in, a repository it may not read) changes nothing
+    on the list, finishes nothing, and is tried again 15 minutes later.
+  - Until this list, a session had one PR, in the kv entry `pr-summaries`. It is taken over at the first start and left
+    as it was, so a server rolled back finds its own again; the table means nothing to it. Every open task is
+    looked at once after a start, two seconds apart, for the others. A PR merged before the list was begun
+    (`task-prs-since`) is shown but finishes nothing (`past`), so an update closes no old tasks; no task is ever
+    opened again by this.
+- **After the merge** (`src/tasks/tasks.ts` `prMerged`, `src/tasks/watch.ts`): once no PR of the task is open and at least one was merged (the
+  others closed), its task is finished by the server, without a notification, a to-do left on it
   (most often the ask to merge) included. Not one that asks its person for an answer, that they set aside for later, or
-  that a follow-up looks after or just wrote its finding on. Another turn in the session opens the task again. Its folder is put away a day after its last word and
-  its end; the local branch goes too, unless another PR of it is open, followed or not (`hasOpenPr` asks GitHub for its
-  other worktrees). Nothing is followed while a task is finished.
+  that a follow-up looks after or just wrote its finding on. Nor before GitHub answered a look begun 10 seconds after its last
+  turn ended (`PrLook.sure`): that turn may have opened another. Another turn in the session opens the task again. Its folder is put away a day after its last word and
+  its end; the local branches of its merged PRs go too, each only when the PR holds its last commit, and none while a PR
+  of the task is open or GitHub does not answer. Nothing is followed while a task is finished.
 - **When it ends**: `unfollow_pr` (named, that PR alone), the switch, or the PR found merged or closed with no other
   followed PR open or still to be looked at (one chosen a moment ago).
   A round not yet sent is dropped then. A chosen PR that none of the session's folders is on any more is read by its

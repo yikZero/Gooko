@@ -462,24 +462,22 @@ test("conversation preview strips markdown links and images before truncating", 
   assert.equal(store.conversation("c")?.lastPreview, "PR #12345 已经处理到只差人工审批，截图 详情见 CI。");
 });
 
-test("session PR summaries survive a restart, archived sessions excepted", async () => {
-  const { loadPrSummaries, updatePrSummary } = await import("../src/gooko/helpers.ts");
+test("a task's pull requests survive a restart", () => {
   const file = join(scratch("pr-summaries"), "app.sqlite");
   const store = testStore(file);
   for (const id of ["s1", "s2"]) store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: "/tmp", title: id });
-  const cache = new Map();
   const pr = { number: 7, url: "https://github.com/o/r/pull/7", state: "OPEN", draft: false };
-  assert.equal(updatePrSummary(store, cache, "s1", pr), true);
-  assert.equal(updatePrSummary(store, cache, "s1", pr), false);
-  updatePrSummary(store, cache, "s2", { ...pr, number: 8 });
-  store.setStatus("s2", "archived");
-  const restarted = new Map();
-  loadPrSummaries(testStore(file), restarted);
-  assert.deepEqual([...restarted.keys()], ["s1"]);
-  assert.equal(updatePrSummary(store, cache, "s1", undefined), true);
-  const again = new Map();
-  loadPrSummaries(testStore(file), again);
-  assert.equal(again.size, 0);
+  let changes = 0;
+  store.prs.onChange = () => (changes += 1);
+  store.prs.record("s1", pr, "worked");
+  store.prs.record("s1", pr, "worked");
+  assert.equal(changes, 1, "the same again is no change");
+  store.prs.record("s2", { ...pr, number: 8, url: "https://github.com/o/r/pull/8" }, "worked");
+  const restarted = testStore(file).prs;
+  assert.deepEqual(
+    ["s1", "s2"].map((id) => restarted.badge(id)?.number),
+    [7, 8],
+  );
 });
 
 test("whether the model read a result is known at once in a conversation of years", () => {

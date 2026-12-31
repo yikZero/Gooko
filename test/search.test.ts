@@ -168,7 +168,7 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     assert.ok(resJira.conversations.some((c) => c.id === "sess-1"));
 
     // PR search (both pasted URL and session PR fact)
-    store.upsertConversationPrEntity("sess-1", {
+    store.searchIndex.upsertConversationPr("sess-1", {
       number: 88,
       url: "https://github.com/acme/app/pull/88",
       title: "Fix OAuth refresh",
@@ -188,7 +188,7 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     const resFile = store.search({ query: "auth.ts" });
     assert.ok(resFile.entities.some((e) => e.kind === "file" && e.title === "auth.ts"));
     // A term inside a word is found beside words it starts: "app" begins a word of #88's URL and sits inside "webapp".
-    store.upsertConversationPrEntity("sess-1", {
+    store.searchIndex.upsertConversationPr("sess-1", {
       number: 89,
       url: "https://github.com/acme/site/pull/89",
       title: "Refactor the webapp shell",
@@ -351,7 +351,7 @@ describe("SearchIndex (FTS5 + structured entities + conversations.history.getAro
     const store = testStore(":memory:");
     store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "sess-1", kind: "session", cwd: "/tmp/repo", title: "Auth" });
     store.appendEntries("sess-1", [makeMessage("e1", "user", "修复OAuth登录问题")]);
-    store.upsertConversationPrEntity("sess-1", {
+    store.searchIndex.upsertConversationPr("sess-1", {
       number: 77,
       url: "https://github.com/acme/app/pull/77",
       title: "OAuth PR",

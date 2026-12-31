@@ -25,7 +25,7 @@ import {
 import { colors, fontSize, layout, lineHeight, motion } from "@/theme/tokens.stylex";
 import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
-import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
+import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, type PrInfo, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
 import { useT } from "../../i18n.ts";
@@ -35,7 +35,8 @@ import { ConnectionBadge } from "../ConnectionBadge.tsx";
 import { HeaderText } from "../HeaderText.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
-import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
+import { runStep, STEP_LABEL } from "../session/sessionSteps.ts";
+import { headerStep, shownPrs } from "../session/shownPrs.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { copyLinkItem } from "../tasks/sidebarMenus.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
@@ -145,7 +146,7 @@ export interface ConversationHeaderProps {
   onToggleHistory: () => void;
   onOpenDetailsOn: (tab: SessionDetailsTab) => void;
   onSendPrompt: (text: string) => void;
-  onOpenMerge: () => void;
+  onOpenMerge: (pr: PrInfo) => void;
   onDone: () => void;
   onReopen: () => void;
   onRename: (id: string, title: string) => void;
@@ -266,19 +267,19 @@ export const ConversationHeader = memo(function ConversationHeader({
   }, [client, activeCwd, activeBranch, isLocal, serverHost, openInApps, t, copyText]);
 
   const git = sessionInfo?.git;
-  const livePr = sessionInfoStale ? undefined : git?.pr;
-  const summaryPr = !sessionInfoStale && isPrimaryWorkspace ? info?.pr : undefined;
-  const pr = livePr ?? summaryPr;
-  const tone = livePr?.tone ?? summaryPr?.tone;
+  // Listed, they are the task's whatever workspace is shown; a server that does not list them has the shown one's.
+  const ofTask = Boolean(sessionInfo?.prs) || (!sessionInfoStale && isPrimaryWorkspace);
+  const pr = shownPrs(ofTask ? info?.pr : undefined, sessionInfoStale && !sessionInfo?.prs ? undefined : sessionInfo);
 
   const pageTitleText = info?.title ?? title ?? "";
 
   // Nothing while it runs: what comes next is known once it stops.
   const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
-  const next = ready ? stepsLeft(sessionInfo, finished).find((step) => step.kind === sessionInfo?.next) : undefined;
+  const forward = ready ? headerStep(sessionInfo, finished) : undefined;
+  const next = forward?.step;
 
   // Until the server's first answer about this session, the room of the button it is likely to bring.
-  const awaited = ready && !sessionInfo && !finished && !readOnly ? (info?.pr ? STEP_LABEL.merge : STEP_LABEL.open_pr) : undefined;
+  const awaited = ready && !sessionInfo && !finished && !readOnly && !info?.pr?.open ? (info?.pr ? STEP_LABEL.merge : STEP_LABEL.open_pr) : undefined;
 
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
@@ -337,8 +338,6 @@ export const ConversationHeader = memo(function ConversationHeader({
     );
   }
 
-  const prBranch = livePr?.headRef ?? activeBranch;
-  const prBase = livePr?.baseRef ?? sessionInfo?.base;
   const dirtyCount = git?.dirty ?? 0;
   const runningJobs = info?.runningJobs ?? 0;
   const pendingJobs = info?.pendingJobs ?? 0;
@@ -374,7 +373,14 @@ export const ConversationHeader = memo(function ConversationHeader({
             </span>
           </Tooltip>
         )}
-        {pr && tone && !readOnly && <HeaderPrPill pr={pr} livePr={livePr} tone={tone} branch={prBranch} base={prBase} />}
+        {pr && !readOnly && (
+          <HeaderPrPill
+            pr={pr}
+            branch={pr.live?.headRef ?? activeBranch}
+            base={pr.live?.baseRef ?? sessionInfo?.base}
+            onOpenDetails={() => onOpenDetailsOn("branch")}
+          />
+        )}
       </div>
       {readOnly && <div {...stylex.props(shellStyles.pageActions)}>{historyButton}</div>}
       {info && !readOnly && (
@@ -410,7 +416,7 @@ export const ConversationHeader = memo(function ConversationHeader({
                     icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} /> : undefined}
                     loading={actionBusy}
                     disabled={actionBusy}
-                    onClick={() => runStep(next, { onSendPrompt, onOpenMerge, onDone })}
+                    onClick={() => runStep(next, { onSendPrompt, onOpenMerge, onDone }, forward?.pr)}
                   >
                     {t(STEP_LABEL[next.kind])}
                   </Button>

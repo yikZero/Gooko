@@ -150,6 +150,16 @@ public struct ConversationPrSummary: Codable, Sendable, Equatable {
     public let url: String
     /// The one state it shows, worked out by the server (src/shared/pr-tone.ts).
     public var tone: PrTone? = nil
+    /// Only when the task has more than one open: how many, and the state they show together.
+    public var open: OpenPrs? = nil
+
+    public struct OpenPrs: Codable, Sendable, Equatable {
+        public let count: Int
+        public let tone: PrTone
+    }
+
+    /// The state of the task's pull requests: of several open ones that of all of them, else of the one named here.
+    public var shownTone: PrTone { open?.tone ?? tone ?? .open }
 }
 
 /// What a pull request shows (src/protocol.ts `PrTone`): one color and one word wherever it does. One from a newer server

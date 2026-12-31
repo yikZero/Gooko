@@ -24,19 +24,22 @@ extension PrTone {
     }
 }
 
-/// "#123" in the PR's status color.
+/// "#123" in the PR's status color; of several open ones how many there are.
 struct PrNumberLabel: View {
     let pr: ConversationPrSummary
     var font: Font = GookoFont.badgeDigits.weight(.medium)
 
     var body: some View {
-        let tone = pr.tone ?? .open
-        Text("#\(String(pr.number))")
+        let tone = pr.shownTone
+        let several = pr.open.map { L10n.plural("session.pr.several", count: $0.count) }
+        Text(several ?? "#\(String(pr.number))")
             .font(font)
             .strikethrough(tone == .closed)
             .foregroundStyle(tone.color)
             .lineLimit(1)
             .fixedSize()
-            .accessibilityLabel(L10n.t("session.pr.accessibility", String(pr.number), tone.label))
+            .accessibilityLabel(
+                several.map { L10n.t("session.pr.severalAccessibility", $0, tone.label) }
+                    ?? L10n.t("session.pr.accessibility", String(pr.number), tone.label))
     }
 }

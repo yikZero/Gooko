@@ -3,6 +3,7 @@
 import { basename } from "node:path";
 import type { Project } from "../projects.ts";
 import type { PrInfo } from "../protocol.ts";
+import { prAddress, samePr } from "../shared/pr-address.ts";
 import type { ConversationRow } from "../store.ts";
 import { sessionWorktreeList } from "./lifecycle.ts";
 
@@ -23,14 +24,6 @@ export interface AdoptedFolder {
   readonly base?: string;
 }
 
-/** A PR's address without what a browser adds (`/files`, `#discussion…`, a query): host, repository and number. */
-const PR_ADDRESS = /^https?:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i;
-const prKey = (url: string) => {
-  const match = PR_ADDRESS.exec(url.trim());
-  return (match ? `${match[1]}/${match[2]}/${match[3]}/${match[4]}` : url.trim()).toLowerCase();
-};
-export const samePr = (a: string, b: string) => prKey(a) === prKey(b);
-
 /** The session's worktrees with a branch: each may have a PR of its own. */
 export function sessionPrFolders(row: ConversationRow, project?: Project): PrFolder[] {
   return sessionWorktreeList(row).flatMap((ws) => {
@@ -43,7 +36,7 @@ export function sessionPrFolders(row: ConversationRow, project?: Project): PrFol
 
 /**
  * The folders a session's PRs are looked for in: its own, then (while it is followed) those of PRs chosen outside them.
- * The first of those is the session's primary folder when it has none of its own: its PR is the session's badge.
+ * The first of those is the session's primary folder when it has none of its own.
  */
 export function prFolders(
   row: ConversationRow,
@@ -91,9 +84,8 @@ export async function findPrCheckout(
   lookups: CheckoutLookups,
 ): Promise<{ readonly number: number; readonly folder?: AdoptedFolder; readonly closed?: { number: number; url: string; state: string } } | undefined> {
   // What a browser adds (`/files`, `#discussion…`) is not part of the address `gh` takes.
-  const match = PR_ADDRESS.exec(url.trim());
-  if (!match) return undefined;
-  const address = `https://${match[1]}/${match[2]}/${match[3]}/pull/${match[4]}`;
+  const address = prAddress(url)?.url;
+  if (!address) return undefined;
   const info = await lookups.prByUrl(address, env).catch(() => undefined);
   if (!info?.headRef) return undefined;
   if (info.state !== "OPEN") return { number: info.number, closed: { number: info.number, url: info.url, state: info.state } };

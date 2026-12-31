@@ -39,10 +39,13 @@ export async function listBranches(repo: string, limit = 200): Promise<{ current
   return { current, branches: branches.slice(0, limit) };
 }
 
-export type DeleteBranchResult = "deleted" | "missing" | "checked_out" | "unmerged" | "error";
+export type DeleteBranchResult = "deleted" | "missing" | "checked_out" | "error";
 
-/** Deletes a local branch in `repo` (uses `-D` when forced, e.g. after a squash-merged PR). */
-export async function deleteLocalBranch(repo: string, branch: string, force: boolean): Promise<DeleteBranchResult> {
+/**
+ * Deletes a local branch in `repo`, merged or not: that its commits are elsewhere is the caller's to know. Git's own
+ * check (`-d`) says nothing of that: it takes a branch as merged once it was pushed.
+ */
+export async function deleteLocalBranch(repo: string, branch: string): Promise<DeleteBranchResult> {
   if (!branch || branch === "HEAD") return "missing";
   let safeBranch: string;
   try {
@@ -52,12 +55,11 @@ export async function deleteLocalBranch(repo: string, branch: string, force: boo
   }
   if (!(await branchExists(repo, safeBranch))) return "missing";
   try {
-    await run("git", ["-C", repo, "branch", force ? "-D" : "-d", "--", safeBranch], { timeout: 30_000 });
+    await run("git", ["-C", repo, "branch", "-D", "--", safeBranch], { timeout: 30_000 });
     return "deleted";
   } catch (error) {
     const stderr = (error as { stderr?: string })?.stderr ?? (error instanceof Error ? error.message : "");
     if (/used by worktree|checked out at/i.test(stderr)) return "checked_out";
-    if (/not fully merged/i.test(stderr)) return "unmerged";
     return "error";
   }
 }
