@@ -20,7 +20,7 @@ import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
-import type { Kind, Store } from "../store.ts";
+import type { ConversationRow, Kind, Store } from "../store.ts";
 import { extractPreview } from "../store-format.ts";
 import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
@@ -330,6 +330,13 @@ export class TaskWatch {
     if (this.tasks.turnEnded(conversationId, concluded?.todo, by, goesOn)) this.#ranSince.delete(conversationId);
     // A queued message began the next turn before this one was seen to stop: it begins from what this one left.
     if (runsAgain) this.turnStarted(conversationId);
+  }
+
+  /** Whether nothing runs in a session, no command it left in the background either, and it waits for no answer. */
+  atRest(row: ConversationRow): boolean {
+    const { phase } = this.#factsOf(row.id);
+    if (phase !== "idle" && phase !== "failed") return false;
+    return this.#store.tasks.get(row.id)?.needsKind !== "input" && !this.commands?.list(row).some((job) => job.state === "running");
   }
 
   #factsOf(sessionId: string): SessionFacts {

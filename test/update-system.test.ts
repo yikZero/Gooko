@@ -2,7 +2,7 @@
 // git in a real checkout, the server's hold, and how the service is discovered.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -106,6 +106,22 @@ test("prune keeps the newest reports and the last two database backups", () => {
     [1, 2, 3, 4].map((i) => existsSync(join(p.backups, `r${i}.sqlite`))),
     [false, false, true, true],
   );
+});
+
+test("prune removes the logs no report goes with, but not one of a run that may still be waiting", () => {
+  const p = paths();
+  saveReport(p, report("r1", { status: "succeeded", startedAt: 1 }));
+  const log = (id: string, daysAgo: number) => {
+    const file = join(p.logs, `${id}.log`);
+    writeFileSync(file, "x");
+    const at = new Date(Date.now() - daysAgo * 86_400_000);
+    utimesSync(file, at, at);
+  };
+  log("r1", 30);
+  log("looked", 2);
+  log("waiting", 0);
+  pruneUpdateFiles(p);
+  assert.deepEqual(readdirSync(p.logs).sort(), ["r1.log", "waiting.log"]);
 });
 
 test("database: a consistent backup of a live WAL database", () => {

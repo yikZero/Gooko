@@ -5,8 +5,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { storedBlobPath, thumbPath, writeBlobBufferSync } from "../src/files/blobs.ts";
-import { runFilesGc, sweepFilesDaily } from "../src/files/gc.ts";
+import { runFilesGc } from "../src/files/gc.ts";
 import { queryUserStagedStats } from "../src/files/store.ts";
+import { cleanUpDaily } from "../src/gooko/cleanup.ts";
 import { UpkeepCoordinator } from "../src/gooko/upkeep.ts";
 import type { FileObject } from "../src/protocol.ts";
 import type { Store } from "../src/store.ts";
@@ -39,6 +40,9 @@ function uploaded(home: { root: string }, store: Store, name: string, daysAgo: n
   utimesSync(thumb, new Date(at), new Date(at));
   return { id, name, mediaType: "image/png", size };
 }
+
+/** What the daily cleanup looks at besides these files. */
+const others = (home: { root: string }) => ({ atRest: () => true, trashLedger: join(home.root, "trash.json") });
 
 const sweep = (home: { root: string }, store: Store, now = Date.now()) => runFilesGc(home, store.files.db, { apply: true, now });
 
@@ -152,7 +156,13 @@ test("the server sweeps once a day by itself, a restart in between or not", asyn
   const start = () => {
     const stop = new AbortController();
     const host = { command: () => undefined, retire: () => undefined, isBusy: () => false, isRunning: () => false, internal: async () => undefined };
-    const upkeep = new UpkeepCoordinator({ home, store, host: { ...host, listChanged: () => undefined } as never, noteTo: () => undefined });
+    const upkeep = new UpkeepCoordinator({
+      home,
+      store,
+      host: { ...host, listChanged: () => undefined } as never,
+      noteTo: () => undefined,
+      cleanup: others(home),
+    });
     upkeep.start(() => false, stop.signal);
     return stop;
   };
@@ -168,9 +178,9 @@ test("the server sweeps once a day by itself, a restart in between or not", asyn
     const next = uploaded(home, store, "next.png", 8);
     stop = start();
     t.mock.timers.tick(10 * 60_000);
-    await sweepFilesDaily(home, store, never);
+    await cleanUpDaily({ home, store, ...others(home) }, never);
     assert.ok(storedBlobPath(home, next.id), "swept already today");
-    await sweepFilesDaily(home, store, never, Date.now() + DAY);
+    await cleanUpDaily({ home, store, ...others(home) }, never, Date.now() + DAY);
     assert.equal(storedBlobPath(home, next.id), undefined);
     stop.abort();
   } finally {
@@ -182,10 +192,10 @@ test("a sweep the server's end cuts short leaves the closed store alone, and one
   const { home, store } = setup();
   const old = uploaded(home, store, "old.png", 8);
   const stop = new AbortController();
-  const running = sweepFilesDaily(home, store, stop.signal);
+  const running = cleanUpDaily({ home, store, ...others(home) }, stop.signal);
   stop.abort();
   store.close();
   await running;
   assert.ok(storedBlobPath(home, old.id));
-  await sweepFilesDaily(home, store, never);
+  await cleanUpDaily({ home, store, ...others(home) }, never);
 });

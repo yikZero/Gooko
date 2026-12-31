@@ -140,7 +140,8 @@ One run at a time (the lock), but a newer one does not queue behind an older one
   `flock` on Linux). A second update waits for it, or asks the
   holder to give way (above).
 - **Report**: `server/update/runs/<id>.json` (steps with timings and errors, from → to, requester, pid), saved after
-  every step; command output in `server/update/logs/<id>.log`. A report still `running` whose updater is gone (the
+  every step; command output in `server/update/logs/<id>.log`. A look for updates writes a log
+  too, with no report; the next update removes those older than a day. A report still `running` whose updater is gone (the
   lock free, or its pid no longer alive: the server usually starts while the run that restarted it still holds the
   lock) is an updater that crashed or was killed: the next server start, or the app reading the state, marks it
   `interrupted` and says whether the checkout had moved.

@@ -124,7 +124,6 @@ import {
 } from "./routines/run.ts";
 import { RoutineScheduler, type ScheduleInput } from "./routines/scheduler.ts";
 import { routineSecretNotices } from "./routines/secrets.ts";
-import { keepScratchPruned } from "./scratch.ts";
 import { archiveSession, type PutAwayOptions } from "./sessions/archive.ts";
 import { DelegationBatches } from "./sessions/delegation-batches.ts";
 import { planSessionWorktrees } from "./sessions/layout.ts";
@@ -293,6 +292,10 @@ export class Gooko {
       host,
       noteTo: (id, subject, text) => this.#noteTo(id, subject, text, false),
       sweepPushOrphans: () => this.push.sweepOrphans(),
+      cleanup: {
+        trashLedger: this.#trashLedger(),
+        atRest: (row) => this.tasks.atRest(row) && !host.isBusy(row.id) && !this.#runner.isRunning(row.id) && !store.attention.hasOpen(row.id),
+      },
     });
     // Ordered conversation retirement cleanup shared by session archival and assistant deletion.
     this.#teardown
@@ -389,7 +392,6 @@ export class Gooko {
       store.releaseClaims(id);
     }
     sweepTrash(this.#trashLedger());
-    keepScratchPruned(home, (id) => store.conversation(id), this.#stopController.signal);
     for (const p of loadProjects(home)) {
       if (p.git) void sweepOrphanWarmSlots(p).catch(() => undefined);
     }
