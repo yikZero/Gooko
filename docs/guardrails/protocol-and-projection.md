@@ -70,8 +70,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
-- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 8`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 9`, `defaultMaxBytes` 50 MiB. A cache whose
+- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 9`, `DEFAULT_MAX_BYTES` 100 MiB,
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 10`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.
@@ -97,7 +97,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back
   to the newest entry that begins a turn (`alignedEntries` in `src/conversation-runtime.ts`; `turnStartBetween` in
   `src/store-windows.ts` matches `opensTurn` in `src/shared/turn-start.ts`: an owner's user message, or a trigger stored
-  as a user message or as a shown custom message such as a job's), at most `TURN_REACH_MAX` (192)
+  as a user message or as a shown custom message such as a job's, or results of runs handed back), at most `TURN_REACH_MAX` (192)
   entries from their newest one and always one contiguous run of `seq`. `TURN_REACH_MAX` stays within the desktop's
   `WINDOW_OPEN_OVER`. A longer turn is cut where the page is; never leave a hole inside a turn to reach its start.
 - **I11 A request for older history is never dropped.** Both apps keep one request per conversation
@@ -112,7 +112,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
-  wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
+  wake-up says (`line`, `lines`; results handed back too) or how a result card stands (`expanded`, `preview`): it only words and draws them.
 - **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`) and
   its one mark (`mark`: `rowMark`; a session's is on its task, an assistant's on its conversation; an app only says which of the marks of rows out of sight shows), the
   numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they

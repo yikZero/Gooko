@@ -3,6 +3,16 @@ import Foundation
 // The turn still running: how its stored part and the live draft share one timeline (Desktop `AssistantTurnItem`).
 
 extension ChatRow {
+    /// A stored turn's segments as they are drawn: whole while it is `live` or stays `open`, else folded.
+    static func shown(
+        _ segments: [TurnSegment], stop: EntryStop?, live: [TurnSegment]?, open: Bool
+    ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
+        if let live { return (live, false, false) }
+        if open { return (segments, false, false) }
+        let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: false)
+        return MessageParser.foldFinishedSegments(segments, stopped: stop != nil || isCut)
+    }
+
     /// The turn still running, as Desktop draws it. A stored tool call without a result is running, not cut; the draft's
     /// run of it (`draft-tool-<callId>`, with its output line) takes the stored call's place instead of a row of its own,
     /// under the thought the stored call followed. A call whose result is stored is over, whatever the draft still says.

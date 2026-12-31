@@ -81,12 +81,13 @@ struct TimelinePolicyTests {
                                 questions: ["选方案 A 还是 B？"],
                                 expanded: true
                             ),
-                        ]
+                        ],
+                        line: .results(ofTasks: false, count: 1, name: "Pip", errors: 0, stopped: 0)
                     ))
             ))
         let items = MessageParser.buildDisplayItems(from: [projected])
         #expect(items.count == 1)
-        guard case .runResultCards(let id, let cards, let rest, _) = items[0] else {
+        guard case .runResultCards(let id, let cards, let closed, let rest, _) = items[0] else {
             Issue.record("Expected .runResultCards")
             return
         }
@@ -97,6 +98,9 @@ struct TimelinePolicyTests {
         #expect(cards[0].preview == "改好了。 SOUL.md：更新规则")
         #expect(cards[1].isExpanded == true)
         #expect(cards[1].questions == ["选方案 A 还是 B？"])
+        // The one that waits stands on its own, and keeps the turn from taking the line in.
+        #expect(closed?.cards.map(\.title) == ["Pip"])
+        #expect(closed?.absorbable == false)
         #expect(rest == nil)
     }
 
@@ -226,17 +230,30 @@ struct TimelinePolicyTests {
             conversationId: "session_img", title: "Build report", state: .done, reply: "Built.",
             at: 1_797_211_200_000, files: [shown: files[0], left: files[1]], embeddedFileIds: [shown],
             galleryIds: [left], preview: "Built.")
-        let row = ChatRow(id: "n", kind: .runResultCards(cards: [card], rest: nil, time: "10:00"), gapAbove: 0)
+        let closed = SystemTriggerItem(
+            id: "n", line: .results(ofTasks: true, count: 1, name: card.title, errors: 0, stopped: 0), cards: [card],
+            body: "", absorbable: true)
+        let alone = ChatRow(id: "n", kind: .runResultCards(cards: [card], closed: closed), gapAbove: 0)
+        let taken = ChatRow(
+            id: "a",
+            kind: .assistant(
+                segments: [.text(id: "t", markdown: "Built.")], toolImages: [], stop: nil, files: [:],
+                streaming: false, folded: true, triggers: [closed]),
+            gapAbove: 0)
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-        func strips(expanded: Set<String>) -> [[String]] {
+        func strips(_ row: ChatRow, expanded: Set<String>) -> [[String]] {
             let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
             return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap { node in
                 guard case .imageStrip(_, let images, _) = node else { return nil }
                 return images.compactMap { if case .file(let file) = $0.source { file.id } else { nil } }
             }
         }
-        #expect(strips(expanded: []) == [[shown]])
-        #expect(strips(expanded: ["card:n:0"]).isEmpty)
+        // On its own line and in the head of the turn that took it in.
+        for row in [alone, taken] {
+            #expect(strips(row, expanded: []) == [[shown]])
+            #expect(strips(row, expanded: Set(row.expansionKeys)).isEmpty)
+            #expect(row.markdownTexts.contains("Built."))
+        }
     }
 
     @Test("Projects server-supplied notes rest section beneath run result cards")
@@ -271,7 +288,7 @@ struct TimelinePolicyTests {
                     ))
             ))
         let items = MessageParser.buildDisplayItems(from: [projected])
-        guard case .runResultCards(_, _, let rest, _) = items.first else {
+        guard case .runResultCards(_, _, _, let rest, _) = items.first else {
             Issue.record("Expected .runResultCards")
             return
         }

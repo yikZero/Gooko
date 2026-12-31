@@ -59,7 +59,6 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
   highlighted,
   fallback,
   gap,
-  answered,
   onOpenRun,
 }: {
   entry: ProjectedNoticeEntry;
@@ -67,7 +66,6 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
   highlighted?: boolean;
   fallback: ReactNode;
   gap?: number;
-  answered?: boolean;
   onOpenRun?: (conversationId: string) => void;
 }) {
   const notice = entry.notice;
@@ -107,7 +105,7 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
   } else if (notice.cards && notice.cards.length > 0) {
     node = (
       <div {...stylex.props(styles.withCards)}>
-        <RunResultCards client={client} cards={notice.cards} itemId={entry.id} highlighted={highlighted} answered={answered} onOpen={onOpenRun} />
+        <RunResultCards client={client} cards={notice.cards} line={notice.line} itemId={entry.id} highlighted={highlighted} />
         {notice.rest && (
           <NotesBlock
             headline={notice.rest}

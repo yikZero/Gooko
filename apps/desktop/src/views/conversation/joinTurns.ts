@@ -2,6 +2,7 @@
 // "Worked for 10s" between their two messages. Its steps go under the reply that came. iOS: `ChatRow.joinWordlessTurns`.
 // Pure, for test/join-turns.test.ts.
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";
+import { wakeUpOf } from "./triggerLinking.ts";
 
 type AssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
@@ -41,7 +42,8 @@ export function joinWordlessTurns<T extends { readonly kind: string }>(
     }
     members.set(turn.id, ids);
     // One that something other than its person woke says so over its steps: it stays there with them.
-    const woken = out.at(-1)?.kind === "trigger";
+    const above = out.at(-1);
+    const woken = above !== undefined && (above.kind === "trigger" || wakeUpOf(above) !== undefined);
     waiting = !woken && saidNothing(turn, results) ? { at: out.length, place } : undefined;
     out.push(turn);
   }

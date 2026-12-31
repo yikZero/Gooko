@@ -2,7 +2,7 @@
 // so an app reads it off the turn's last entry instead of working it out: how long the turn has taken (`turnMs`), what
 // its calls changed for good (`tool_result.receipt`, joined with what the turn changed of the same thing before),
 // which calls a stop broke off (`EntryStop.brokenOff`) and what the wake-ups that began it say together
-// (`trigger.lines`). A turn here is what the apps show as one: the messages and results after the last thing shown that
+// (`lines` of a trigger or of results handed back). A turn here is what the apps show as one: the messages and results after the last thing shown that
 // is neither (a message, a wake-up, a notice, a compaction).
 
 import type { ProjectedEntry } from "../protocol.ts";
@@ -76,6 +76,17 @@ function withReceipt(receipts: TurnTally["receipts"], receipt: ToolReceipt): Tur
   return next;
 }
 
+/** What an entry says as a wake-up, when the turn after it takes it into its head. */
+function wakeUpLine(entry: ProjectedEntry): TriggerLine | undefined {
+  if (entry.kind === "trigger") return entry.absorb ? entry.line : undefined;
+  return entry.kind === "notice" && entry.notice.kind === "notes" && entry.notice.absorb ? entry.notice.line : undefined;
+}
+
+function withLines(entry: ProjectedEntry, lines: readonly TriggerLine[]): ProjectedEntry {
+  if (entry.kind === "trigger") return { ...entry, lines };
+  return entry.kind === "notice" && entry.notice.kind === "notes" ? { ...entry, notice: { ...entry.notice, lines } } : entry;
+}
+
 /** One entry counted into its turn's tally, and the entry with what the turn has come to at it. */
 function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   switch (entry.kind) {
@@ -85,10 +96,11 @@ function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: 
     case "user":
     case "notice": {
       const asked: TurnTally = { ...NEW_TURN, ...(isTime(entry.timestamp) ? { askedAt: entry.timestamp } : {}) };
-      if (entry.kind !== "trigger" || !entry.absorb) return { tally: asked, entry };
-      if (!tally.said) return { tally: { ...asked, said: [entry.line] }, entry };
-      const said = joinTriggerLines(tally.said, entry.line);
-      return { tally: { ...tally, said }, entry: { ...entry, lines: said } };
+      const line = wakeUpLine(entry);
+      if (!line) return { tally: asked, entry };
+      if (!tally.said) return { tally: { ...asked, said: [line] }, entry };
+      const said = joinTriggerLines(tally.said, line);
+      return { tally: { ...tally, said }, entry: withLines(entry, said) };
     }
     case "compaction": {
       // Before the first reply it is part of what the person waits for; after one, what follows is a turn of its own.
@@ -146,14 +158,14 @@ export function tallyEntries(
 
 /**
  * Where the last turn of a run of entries begins, when that is certain without the entries before the run: at a message
- * or a notice, or at the first of the wake-ups and compactions right after a turn's work.
+ * or a notice of its own, or at the first of the wake-ups and compactions right after a turn's work.
  */
 export function lastTurnStart(entries: readonly ProjectedEntry[]): number | undefined {
   let opening: number | undefined;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i]!;
-    if (entry.kind === "user" || entry.kind === "notice" || (entry.kind === "trigger" && !entry.absorb)) return i;
-    if (entry.kind === "trigger" || entry.kind === "compaction") opening = i;
+    if (wakeUpLine(entry) || entry.kind === "compaction") opening = i;
+    else if (entry.kind === "user" || entry.kind === "notice" || entry.kind === "trigger") return i;
     else if (entry.kind !== "hidden" && opening !== undefined) return opening;
   }
   return undefined;

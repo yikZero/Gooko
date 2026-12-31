@@ -301,6 +301,12 @@ export const turnProcessStyles = stylex.create({
     lineHeight: lineHeight.body,
     color: colors.text,
   },
+  // On the edge of the rows' words, and apart from the first of them.
+  reports: {
+    paddingInline: 6,
+    paddingTop: 2,
+    paddingBottom: 10,
+  },
   narrationThought: {
     // The window clips what is outside it: the focus ring goes inside.
     outlineOffset: focusRing.inside,

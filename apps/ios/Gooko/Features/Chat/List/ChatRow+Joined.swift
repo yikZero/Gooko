@@ -35,7 +35,7 @@ extension ChatRow {
                 id: id, segments: segments, toolImages: images, stop: stop, files: files, durationMs: took, todo: todo,
                 timestampMs: at, asks: asks)
             // One that something other than its person woke says so over its steps: it stays there with them.
-            let woken = if case .trigger = out.last { true } else { false }
+            let woken = if case .trigger = out.last { true } else { out.last.flatMap(wakeUp) != nil }
             waiting = !woken && saidNothing(turn) ? out.count : nil
             waitingPlace = places[id]
             out.append(turn)

@@ -487,6 +487,36 @@ const notesNoticeEntry = {
       count: 1,
       time: "08:00",
     },
+    line: { label: "results", of: "tasks", count: 1, name: "Tidy docs", errors: 1 },
+  },
+} satisfies ProjectedEntry;
+const resultsNoticeEntry = {
+  seq: 17,
+  id: "n5",
+  timestamp: 1_765_440_050_000,
+  kind: "notice",
+  notice: {
+    kind: "notes",
+    count: 1,
+    preview: "",
+    body: "",
+    cards: [
+      {
+        kind: "assistant",
+        conversationId: "a-1",
+        title: "Nova",
+        state: "stopped",
+        at: 1_765_440_050_000,
+        reply: "Half of it is done.",
+        preview: "Half of it is done.",
+      },
+    ],
+    line: { label: "results", of: "results", count: 1, name: "Nova", stopped: 1 },
+    absorb: true,
+    lines: [
+      { label: "job", name: "Run tests" },
+      { label: "results", of: "results", count: 1, name: "Nova", stopped: 1 },
+    ],
   },
 } satisfies ProjectedEntry;
 const routineNoticeEntry = {
@@ -796,8 +826,9 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         extensionErrorNoticeEntry,
         dreamNoticeEntry,
         compactionEntry,
+        resultsNoticeEntry,
       ],
-      total: 16,
+      total: 17,
       state: {
         running: true,
         streaming: true,

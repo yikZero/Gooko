@@ -1,24 +1,29 @@
 import UIKit
 
 // Mirrors Desktop `RunResultCards.tsx` on iOS:
-// - A run that ended sits as a quiet, borderless single line (`title › snippet`), the pictures its report shows small
-//   under it, that expands into a 2pt left-rail Markdown quote with a link to open the original session.
+// - Runs that ended are one quiet line, the pictures their reports show small under it, and open on a report each. A turn
+//   that follows takes that line into its head (`ChatRow.linkSystemTriggers`).
 // - One awaiting a decision (`asking` / `questions`) stands open as a 2pt left-rail card.
-// Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
+// Which one a card is, and the line, are the server's (src/run-card-view.ts, src/shared/system-trigger.ts).
 
 extension ChatRowLayoutEngine.Builder {
     mutating func runResultCards(
-        rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?, answered: Bool = false
+        rowId: String, cards: [RunResultCardItem], closed: SystemTriggerItem?, rest: RunResultCardsRest?
     ) {
-        for (index, card) in cards.enumerated() {
-            // The lines of two are as far apart as a finger needs.
-            if index > 0 { y += 20 }
-            let key = "card:\(rowId):\(index)"
-            if card.isExpanded {
-                expandedRunCard(card: card)
-            } else {
-                compactRunCard(key: key, card: card, answered: answered)
-            }
+        if let closed {
+            let key = "notice:\(rowId)"
+            let open = isOpen(key)
+            disclosureHeader(key: key, title: closed.title, open: open, dotColor: closed.failed ? .tertiaryLabel : nil)
+            if open { runReports(closed.cards) } else { reportPictures(closed.cards) }
+        }
+        for card in cards where card.isExpanded {
+            if y > 0 { y += 20 }
+            let top = y
+            runReport(card, from: contentLeft + 14)
+            nodes.append(
+                .fill(
+                    CGRect(x: contentLeft, y: top, width: 2, height: max(4, y - top)), color: UIColor.separator,
+                    radius: 1))
         }
         if let rest, !rest.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             y += 20
@@ -26,147 +31,43 @@ extension ChatRowLayoutEngine.Builder {
         }
     }
 
-    private mutating func compactRunCard(key: String, card: RunResultCardItem, answered: Bool) {
-        let trimmedReply = card.reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasDetail = !trimmedReply.isEmpty
-        let open = hasDetail && isOpen(key)
-        let liveTitle = context.names.session[card.conversationId] ?? card.title
-        let opens = !card.conversationId.isEmpty
-        let height = Self.headerHeight(for: palette)
-
-        var x = contentLeft
-        if card.state != .done {
-            nodes.append(
-                .fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: .tertiaryLabel, radius: 3))
-            x += 12
+    /// What each run said last, under its task's name: what a line that says they came back opens on. Along the rule of a
+    /// turn's steps.
+    mutating func runReports(_ cards: [RunResultCardItem]) {
+        // As far under the line, and from each other, as a finger needs.
+        y += 19
+        let top = y
+        for (index, card) in cards.enumerated() {
+            if index > 0 { y += 20 }
+            runReport(card, from: contentLeft + 15)
         }
+        nodes.append(
+            .fill(CGRect(x: contentLeft + 4, y: top, width: 1, height: y - top), color: .separator, radius: 0))
+        y += 8
+    }
 
-        // The state and the chevron are measured before the title, so that a long one never clips them.
-        let chevronW: CGFloat = hasDetail ? chevronSpace(\.secondary) : 0
-        let rightBound = contentRight - chevronW
-
-        let stateWord = Self.stateLabel(card.state)
-        let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.secondary) } ?? 0
-        let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
-
-        let snippet = card.preview
-        let showSnippet = !snippet.isEmpty && !open && !answered
-        let availForTitle = max(1, rightBound - x - stateReserve)
-        let titleMaxW = showSnippet ? min(availForTitle, max(44, availForTitle * 0.42)) : availForTitle
-        let titleNode = labelNode(
-            CGRect(x: x, y: y, width: titleMaxW, height: height), liveTitle, .secondary)
-        nodes.append(titleNode)
-        if case .text(let frame, _) = titleNode {
-            x = frame.maxX
-        } else {
-            x += min(titleMaxW, Self.measureWidth(liveTitle, font: palette.typography.secondary))
-        }
-
-        if let stateWord, stateW > 0 {
-            x += 6
-            let stateBoxW = max(1, min(stateW, rightBound - x))
-            nodes.append(
-                labelNode(
-                    CGRect(x: x, y: y, width: stateBoxW, height: height), stateWord,
-                    card.state == .error ? .secondary : .secondaryGray))
-            x += stateBoxW
-        }
-
-        if hasDetail {
-            let chevronName: AppIcon = open ? .chevronDownMedium : .chevronRightMedium
-            nodes.append(
-                chevron(chevronName, after: x, midY: y + height / 2, beside: \.secondary))
-            x += chevronW
-            nodes.append(
-                .tap(
-                    // Up, as the head of a turn: its pictures or its report begin right under it.
-                    CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height).reach(below: 3),
-                    .toggle(key)))
-        }
-        if showSnippet, contentRight - x > 30 {
-            nodes.append(
-                labelNode(
-                    CGRect(x: x + 6, y: y, width: contentRight - x - 6, height: height), snippet, .secondaryGray))
-        }
-        y += height
-
-        if !open {
-            var seen: Set<String> = []
-            let pictures = card.embeddedFileIds.compactMap { id -> ChatImageNode? in
+    /// The pictures their reports show, small and on one row.
+    mutating func reportPictures(_ cards: [RunResultCardItem]) {
+        var seen: Set<String> = []
+        let pictures = cards.flatMap { card in
+            card.embeddedFileIds.compactMap { id -> ChatImageNode? in
                 guard seen.insert(id).inserted, let file = card.files[id], file.isRenderableInlineImage || file.isVideo
                 else { return nil }
                 return makeMarkdownImageNode(
                     alt: file.name, source: "gooko://files/\(id)", files: card.files, streaming: false,
                     imageMaxPixelSize: 480, fill: true)
             }
-            if !pictures.isEmpty {
-                let side: CGFloat = 72
-                y += 6
-                nodes.append(
-                    .imageStrip(
-                        CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: side), pictures,
-                        side: side))
-                y += side + 8
-            }
-            return
         }
-        let bodyX = contentLeft + 14
-        let bodyWidth = contentRight - bodyX
-        let top = y + 8
-        var mdStyle = style(text: palette.label)
-        mdStyle.files = card.files
-        let bottom = appendMarkdownBlocks(
-            ChatMarkdown.blocks(card.reply, style: mdStyle),
-            at: CGPoint(x: bodyX, y: top), width: bodyWidth, spacing: 8, rulePad: 4, files: card.files,
-            imageMaxPixelSize: 960, imageMaxSize: CGSize(width: min(bodyWidth, 240), height: 240),
-            imageFallbackSize: CGSize(width: min(bodyWidth, 200), height: 150),
-            showUnknownImageFallback: true, into: &nodes
-        )
-        var endY = bottom
-        if card.cut {
-            endY += 4
-            let cutH = ceil(palette.typography.caption.lineHeight)
-            nodes.append(
-                labelNode(
-                    CGRect(x: bodyX, y: endY, width: bodyWidth, height: cutH),
-                    L10n.t("chat.result.cut"), .captionSecondary))
-            endY += cutH
-        }
-        if opens {
-            endY += 14
-            let openTitle = L10n.t("chat.result.openSession")
-            let openW = Self.measureWidth(openTitle, font: palette.typography.secondaryMedium)
-            let linkH = max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
-            let arrow = 12 * palette.typography.scale(\.secondaryMedium)
-            let labelW = min(bodyWidth - arrow - 4, openW)
-            nodes.append(
-                labelNode(
-                    CGRect(x: bodyX, y: endY, width: labelW, height: linkH),
-                    openTitle, .secondaryMediumSecondary))
-            nodes.append(
-                .symbol(
-                    CGRect(x: bodyX + labelW + 4, y: endY + (linkH - arrow) / 2, width: arrow, height: arrow),
-                    name: .arrowUpRight, size: arrow * 0.85, weight: .medium, color: .tertiaryLabel))
-            nodes.append(
-                .tap(
-                    CGRect(x: bodyX, y: endY, width: min(bodyWidth, labelW + arrow + 12), height: linkH).reach(),
-                    .openConversation(card.conversationId)))
-            endY += linkH + 4
-        }
+        guard !pictures.isEmpty else { return }
+        let side: CGFloat = 72
+        y += 6
         nodes.append(
-            .fill(
-                CGRect(x: contentLeft, y: top, width: 2, height: max(4, endY - top)), color: UIColor.separator,
-                radius: 1))
-        regions.append(
-            .init(
-                rect: CGRect(x: bodyX, y: top, width: bodyWidth, height: max(4, bottom - top)),
-                title: liveTitle, text: GookoURI.humanize(card.reply, files: card.files)))
-        y = endY + 4
+            .imageStrip(
+                CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: side), pictures, side: side))
+        y += side + 8
     }
 
-    private mutating func expandedRunCard(card: RunResultCardItem) {
-        let top = y
-        let bodyX = contentLeft + 14
+    private mutating func runReport(_ card: RunResultCardItem, from bodyX: CGFloat) {
         let bodyWidth = contentRight - bodyX
         let liveTitle = context.names.session[card.conversationId] ?? card.title
         let opens = !card.conversationId.isEmpty
@@ -256,7 +157,8 @@ extension ChatRowLayoutEngine.Builder {
             )
         }
 
-        let galleryFiles = card.galleryFiles
+        // The screenshots its report does not show stay in its task, unless the person has to decide on them.
+        let galleryFiles = card.isExpanded ? card.galleryFiles : []
         if !galleryFiles.isEmpty {
             let toolImgs = galleryFiles.map { file in
                 AssistantToolImage(id: file.id, name: file.name, file: file, source: "path", callId: nil)
@@ -264,10 +166,6 @@ extension ChatRowLayoutEngine.Builder {
             let imgH = toolImageNodes(toolImgs, at: CGPoint(x: bodyX, y: y + 6), width: bodyWidth, into: &nodes)
             if imgH > 0 { y += 6 + imgH }
         }
-
-        nodes.append(
-            .fill(
-                CGRect(x: contentLeft, y: top, width: 2, height: max(4, y - top)), color: UIColor.separator, radius: 1))
     }
 
     /// One that is done says nothing of it.

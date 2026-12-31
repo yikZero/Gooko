@@ -19,7 +19,6 @@ struct ChatLayoutKey: Sendable, Equatable {
     let isLatestTurn: Bool
     let settled: Bool
     let endsInSteps: Bool
-    let answered: Bool
     let pendingNote: String?
     let said: [String]
     let indicatorBelow: Bool
@@ -50,8 +49,8 @@ extension ChatRow {
     /// knows, or the id.
     func refNames(_ names: StepNames) -> [String] {
         switch kind {
-        case .assistant(let segments, _, _, _, _, _, _, _):
-            var shown: [String] = []
+        case .assistant(let segments, _, _, _, _, _, _, let triggers):
+            var shown = triggers.flatMap(\.cards).map { names.session[$0.conversationId] ?? "" }
             for case .process(_, let steps) in segments {
                 for case .tool(_, _, _, _, _, _, let detail?) in steps where detail.label.ref != nil {
                     shown.append(detail.label.shownTarget(names))
@@ -62,7 +61,7 @@ extension ChatRow {
                 if let name = receipt.shownProject(names) { shown.append(name) }
             }
             return shown
-        case .runResultCards(let cards, _, _):
+        case .runResultCards(let cards, _, _, _):
             return cards.map { names.session[$0.conversationId] ?? "" }
         default:
             return []
@@ -73,9 +72,9 @@ extension ChatRow {
     /// whose trailing segment is a `.process` block).
     var isLiveWorking: Bool {
         switch kind {
-        case .assistant(let segments, _, _, _, true, _, _, _):
+        case .assistant(let segments, _, _, _, true, _, _, let triggers):
             if case .process = segments.last { return true }
-            return false
+            return segments.isEmpty && !triggers.isEmpty
         case .thinking:
             return id == "live-thinking"
         default:
@@ -92,10 +91,8 @@ extension ChatRow {
         case .user: return ["user:\(id)"] + (said.isEmpty ? [] : [Self.saidKey(id)])
         case .notice: return ["notice:\(id)"]
         case .trigger: return ["notice:\(id)"]
-        case .runResultCards(let cards, let rest, _):
-            var keys = cards.indices.map { "card:\(id):\($0)" }
-            if rest != nil { keys.append("notice:\(id):rest") }
-            return keys
+        case .runResultCards(_, let closed, let rest, _):
+            return (closed == nil ? [] : ["notice:\(id)"]) + (rest == nil ? [] : ["notice:\(id):rest"])
         case .compaction: return ["compaction:\(id)"]
         case .routineResult: return []
         case .thinking: return []
