@@ -619,7 +619,7 @@ export class Gooko {
       nextSetupAttemptId: () => ++this.#setupAttemptSeq,
       trackJob: (job) => this.#trackJob(job),
       trashLedger: () => this.#trashLedger(),
-      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.reopen(id, false)),
+      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.takenUp(id, false)),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
       updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
@@ -1103,7 +1103,7 @@ export class Gooko {
     if (row.kind !== "session") return;
     if (!continuing) {
       // The to-do line it ended on is its task's mark from now on, before anything reads the task below.
-      this.tasks.turnEnded(row.id, run.actors.some((actor) => actor.kind === "owner") ? "session_person" : "session", run.fromSeq);
+      this.tasks.settled(row.id, run);
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);
     }
@@ -1114,7 +1114,7 @@ export class Gooko {
   /** Notes and routine results count as delivered once stored in the conversation. */
   #stored(row: ConversationRow, entries: readonly unknown[]): void {
     this.#pump.onEntriesPersisted(row.id, entries);
-    for (const signIns of [this.#mcp, this.#modelAuth]) signIns.stored(row, entries);
+    for (const part of [this.#mcp, this.#modelAuth, this.tasks]) part.stored(row, entries);
     const runs = this.#upkeep.stored(row, entries);
     if (runs.length > 0) notifyPushForStored({ home: this.#home, store: this.#store, push: this.push, row, runs });
   }

@@ -21,6 +21,7 @@ import { noteClientLanguage } from "../src/reply-language.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { loadPersonSettings, savePersonSettings } from "../src/settings.ts";
 import { prBadgeOf } from "../src/shared/pr-tone.ts";
+import { taskInfoOf } from "../src/tasks/requests.ts";
 import { sessionFactsOf, TaskWatch } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
@@ -285,14 +286,14 @@ test("a session that ends without a word on its task: its closing message is ask
   assert.deepEqual(await call(row, "own_task_standing"), { unsaid: true, title: "Pick a tool" });
   // It is not over: a command will start its next turn; or it said so itself.
   awaited.add(id);
-  assert.equal(await asks(), false);
+  assert.deepEqual(await call(row, "own_task_standing"), { unsaid: false, title: "Pick a tool" });
   awaited.delete(id);
   tasks.update(id, { waitingOn: "Dana" }, "session");
   assert.equal(await asks(), false);
   tasks.update(id, { waitingOn: null }, "session");
 
   add(id, person("Which one?"), said("Take B, once you have confirmed its price."));
-  await call(row, "own_task_standing", { stands: "person", line: "Confirm the price of B" });
+  await call(row, "own_task_standing", { stands: "person", line: "Confirm the price of B", summary: "B is the pick; its price is open." });
   watch.sync();
   assert.equal(sent.length, 0);
   running.delete(id);
@@ -303,12 +304,107 @@ test("a session that ends without a word on its task: its closing message is ask
     sent.map((event) => event.body),
     ["Ready to review: Confirm the price of B"],
   );
-  // The next turn asks; a question on a card is its own reason.
+  // The next turn only answers a question on the side. It is asked for with how the task stood, goes back to that, and
+  // its person, who was told of it once, is not told again.
+  running.add(id);
   watch.turnStarted(id);
-  assert.equal(await asks(), true);
+  assert.deepEqual(await call(row, "own_task_standing"), {
+    unsaid: true,
+    title: "Pick a tool",
+    summary: "B is the pick; its price is open.",
+    before: { stands: "person", line: "Confirm the price of B" },
+  });
+  watch.sync();
+  add(id, person("Is B open source?"), said("Yes, MIT."));
+  await call(row, "own_task_standing", { stands: "same" });
+  running.delete(id);
+  watch.turnEnded(id);
+  watch.sync();
+  assert.deepEqual(taskInfoOf(tasks.get(id)!).row, { line: "Confirm the price of B" });
+  assert.equal(sent.length, 1);
+
+  // Stopped just after it was read: what was read is not taken for what the turn came to.
+  running.add(id);
+  watch.turnStarted(id);
+  add(id, person("And the docs?"), said("They are fine."));
+  await call(row, "own_task_standing", { stands: "done", line: "The docs are fine" });
+  running.delete(id);
+  watch.turnEnded(id, "session_person", 0, true);
+  assert.deepEqual(taskInfoOf(tasks.get(id)!).row, { word: "idle" });
+
+  // The next message is stored before this turn is seen to end: what this one ended on is how that one finds the task,
+  // and a line that is new after it is told.
+  running.add(id);
+  watch.turnStarted(id);
+  add(id, person("Go"), said("PR #12 is open.", { todo: "Merge PR #12" }), person("Is it big?"));
+  watch.turnEnded(id);
+  assert.deepEqual(tasks.stoodBefore(id), { stands: "person", line: "Merge PR #12" });
+  add(id, said("40 lines."));
+  await call(row, "own_task_standing", { stands: "same" });
+  running.delete(id);
+  watch.turnEnded(id);
+  assert.equal(tasks.get(id)?.status.line, "Merge PR #12");
+  tasks.update(id, { needsKind: "input", needsText: "Which branch?" });
+  watch.sync();
+  assert.equal(sent.at(-1)?.body, "Needs your answer: Which branch?");
+
+  // A question on a card is its own reason.
+  tasks.update(id, { needsKind: null });
+  watch.turnStarted(id);
   add(id, asked("B or C?"));
   assert.equal(await asks(), false);
   await assert.rejects(() => call(row, "own_task_standing", { stands: "someone", line: "x" }), /stands is one of/);
+  watch.stop();
+  store.close();
+});
+
+test("the row of a task at work says what its session last said in this turn, and the apps get that once in a while", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 1) });
+  const { tasks, watch, session, add, store, running } = setup("task-says");
+  const id = session(TEST_MAIN);
+  const says = (text: string) =>
+    watch.stored({ id, kind: "session" }, [{ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } }]);
+  const row = () => taskInfoOf(tasks.get(id)!).row;
+  const sent: unknown[] = [];
+  /** In steps: a timer set by another one is due after it. */
+  const pass = (ms: number) => {
+    for (let left = ms; left > 0; left -= 100) t.mock.timers.tick(100);
+  };
+  watch.sync();
+  watch.watch((_user, list) => sent.push(taskInfoOf(list.find((task) => task.id === id)!).row));
+  running.add(id);
+  watch.turnStarted(id);
+  assert.deepEqual(row(), { word: "running" }, "nothing said yet, and never stopped");
+
+  says("The cause is **found**.\nNow the fix.");
+  watch.stored({ id, kind: "session" }, [person("Hurry")]);
+  watch.stored({ id, kind: "session" }, [
+    { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "b", name: "bash", arguments: {} }] } },
+  ]);
+  assert.deepEqual(row(), { line: "The cause is found. Now the fix." });
+  pass(500);
+  assert.deepEqual(sent, [{ line: "The cause is found. Now the fix." }]);
+  for (const step of ["Tests pass.", "Pushing.", "PR #12 is open."]) says(step);
+  pass(1_000);
+  assert.equal(sent.length, 1, "a session that talks a lot does not send every device its list each time");
+  pass(15_000);
+  assert.deepEqual(sent.slice(1), [{ line: "PR #12 is open." }]);
+
+  // Stopped, its row is not its last words any more; at work again, they are those of the new turn.
+  add(id, person("Go"), said("Done."));
+  running.delete(id);
+  tasks.standingRead(id, { summary: "PR #12 is open; the docs are still to do." });
+  watch.turnEnded(id);
+  assert.deepEqual(row(), { line: "PR #12 is open; the docs are still to do." });
+  running.add(id);
+  watch.turnStarted(id);
+  assert.deepEqual(row(), { line: "PR #12 is open; the docs are still to do." });
+
+  // A queued message began the next turn before this one was seen to stop: nothing of this one is taken for that one's.
+  says("The docs are done.");
+  tasks.update(id, { summary: "All done", waitingOn: "Dana" }, "session");
+  watch.turnEnded(id);
+  assert.deepEqual([row(), tasks.unsaid(id), tasks.stoodBefore(id)], [{ line: "All done" }, true, { stands: "others", line: "Dana" }]);
   watch.stop();
   store.close();
 });
@@ -337,7 +433,7 @@ test("a session an assistant opens is a task on its list; one goal, one task", a
     message: "Fix the login crash. Then open a PR.",
   });
   const task = tasks.get(first.id)!;
-  assert.deepEqual([task.title, task.summary, task.list, task.projectId], ["Fix login", "Fix the login crash.", biscuit.id, "app"]);
+  assert.deepEqual([task.title, task.summary, task.list, task.projectId], ["Fix login", "", biscuit.id, "app"]);
 
   // Looking first: the project's open tasks, and only those (not another project's, not a finished one).
   const old = await call<{ id: string }>(biscuit, "create_task", { project: "app", title: "Old", message: "Something else.", separate: true });
@@ -939,11 +1035,16 @@ test("a task that waits for a command says which and since when; a server it kee
   add(id, person("发版"), said("开发服务器开着，页面可以看了。"));
   watch.turnEnded(id);
   store.setUnread(id, true);
-  watch.commands = { waits: new Map(), list: () => [{ id: "job_1", state: "running", notify: "none", description: "开发服务器", startedAt: 1 } as JobRecord] };
+  watch.commands = {
+    waits: new Map(),
+    list: () => [{ id: "job_1", state: "running", notify: "none", description: "开发服务器", startedAt: 1 } as JobRecord],
+    awaited: () => false,
+  };
   assert.equal(tasks.get(id)?.status.attention, "news");
   watch.commands = {
     waits: new Map(),
     list: () => [{ id: "job_2", state: "running", notify: "on_complete", description: "编译 iOS", startedAt: 5 } as JobRecord],
+    awaited: () => true,
   };
   const { attention, activity, line, since } = tasks.get(id)!.status;
   assert.deepEqual({ attention, activity, line, since }, { attention: "running", activity: "jobs", line: "编译 iOS", since: 5 });

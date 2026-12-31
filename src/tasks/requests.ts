@@ -122,13 +122,11 @@ export function suggestionBrief(s: SuggestionRow, now: number): string {
   ].join("\n");
 }
 
-/** What a task keeps of the suggestion a session started on: its line, its source and the page behind it. */
+/** What a task keeps of the suggestion a session started on: its source and the page behind it. Why it was suggested is in its first message. */
 export function takenFrom(s: SuggestionRow): TaskFieldsInput {
-  const about = s.noticed || s.why;
   const kind = RESOURCE_KIND.get(s.sourceApp ?? "") ?? "other";
   const name = safeSlice(s.sourceKey?.replace(/^[a-z0-9._-]+:/, "") ?? s.title, 0, 60);
   return {
-    ...(about ? { summary: about } : {}),
     ...(s.sourceKey ? { sourceKey: s.sourceKey } : {}),
     ...(s.sourceLink ? { sourceLink: s.sourceLink, resources: [{ kind, name, link: s.sourceLink }] } : {}),
   };

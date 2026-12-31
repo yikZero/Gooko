@@ -353,6 +353,28 @@ were delivered, two waited for a review. The session's tools ask for that word, 
 
 Not measured with a real model.
 
+### 2026-12-31: a task's summary says where the work stands
+
+A task began with the opening of its assignment as its summary, and kept it unless the session wrote one: in one
+person's data 84 of 514 finished turns did. Of 20 open tasks, 7 still showed their assignment.
+
+- The request that reads whose move it is (`STANDING_SYSTEM_PROMPT`) also gives the summary, in the same turns as
+  before and no others. It is given the earlier summary, to keep what still holds of it or to answer `same`. Making it
+  too when the session had said whose move it is would have been a request in nearly every turn (21 of 84 made one in a
+  day and a half), for a task whose row already shows what was said: there the older summary is taken off instead.
+- `STANDS: same`: a question on the side was read as `done` with its answer as the line, so a task that waited for a
+  merge read as ready to finish. The request is given how the task stood before the run, and may leave it so.
+- Not the opening of the closing message, which would cost nothing: in the same data many turns only answer a question on
+  the side ("Yes, both are in"), and that would replace a summary that still held.
+- `list_tasks` says what `summary` and a running task's `line` are, and where else to look when there is no summary.
+
+Read with Claude Opus 5.6 on 26 closing messages of 7 real tasks, each given the summary before it: every answer was in
+form and in the closing message's language, and open points were carried from one to the next. Then on 34 turns that
+followed another in real tasks, each given what was read of the one before. 18 were read as `same`, each of them an
+answer that changed nothing. 16 were read as a new state: 11 had changed, pushed or settled something, 5 answered a
+question and had done or found something new with it (is CI through? It still runs). A request of this kind cost
+about $0.009 before (the median of 21); the longer prompt and answer add some $0.003.
+
 ### 2026-12-28: one list of tasks
 
 `list_sessions` and `list_tasks` told of the same things in two sets of words; in one person's data 19 of 42 turns that

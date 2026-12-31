@@ -18,6 +18,8 @@ export interface SessionFacts {
   readonly activity?: "running" | "queued" | "preparing" | "jobs";
   /** `jobs`: the command it waits for. */
   readonly waitsFor?: JobWait;
+  /** At work: what it last said in this turn. */
+  readonly says?: string;
   /** `asking`: the first question of its card. */
   readonly question?: string;
   /** `failed`: what went wrong. */
@@ -103,7 +105,7 @@ export interface TaskMarks {
 export interface TaskStatus {
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
-  /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note, the command it waits for. */
+  /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note, the command it waits for, what a running one last said it is doing. */
   readonly line?: string;
   /** `running`: what keeps it busy. `idle`: what the server sees it wait for (`waitsFor`). */
   readonly activity?: TaskActivity;
@@ -165,12 +167,12 @@ function placeOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus 
   if (task.proposedDone) return { attention: "yours", reason: "ready", ...withLine(task.doneNote) };
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
   if (facts.phase === "running") {
-    const { waitsFor: command } = facts;
+    const { waitsFor: command, says } = facts;
     return {
       attention: "running",
       reason: "running",
       activity: facts.activity ?? "running",
-      ...(command ? { line: command.description, since: command.startedAt } : {}),
+      ...(command ? { line: command.description, since: command.startedAt } : withLine(says)),
     };
   }
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };

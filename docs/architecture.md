@@ -178,11 +178,21 @@ of asking a model.
   failed or ended on a tool that waits for the person. It fails open: a timeout, an error or an answer it cannot read
   settles the run as before. The bridge asks the server (`settle_check`) at each settle, so the switch reaches running
   sessions; the request's cost is a `usage` entry of kind `settle-check`.
-- **Whose move it is** (`extensions/task-standing.ts`): a session says why it stops with `ask_user`, `wrap_up`'s todo or
-  `update_task`. When it said nothing, one small request without tools reads its closing message as the run settles, and
-  the server writes the answer on the task once the turn has ended (`Tasks.standingRead`, `turnEnded`): something for
-  its person to do, who it waits on, or what came out. An answer that is unclear or does not come in 20 seconds changes
-  nothing; the cost is a `usage` entry of kind `task-standing`.
+- **Whose move it is, and where the work stands** (`extensions/task-standing.ts`): a session says why it stops with
+  `ask_user`, `wrap_up`'s todo or `update_task`. When it said nothing, one small request without tools reads its closing
+  message as the run settles, and the server writes the answer on the task once the turn has ended (`Tasks.standingRead`,
+  `turnEnded`): something for its person to do, who it waits on, or what came out; and the task's summary, where the work
+  stands. A summary the session wrote in the last five minutes of the turn goes before the one read. A stop that leaves
+  neither (it said itself whose move it is, it asks something, it was cut off, or the reading failed, took over 20
+  seconds or cannot tell) takes the summary off: an older one may be wrong by then. It stays while a command or a waiting
+  message is sure to start the next turn. A new task has none. While the session works, its row shows what it last said
+  in the turn (`TaskWatch.stored`), from memory and without a request. The cost is a `usage` entry of kind
+  `task-standing`.
+- **A question on the side** changes nothing: the same request may answer that the turn moved none of the work, and the
+  task goes back to how it stood when the turn began (`Tasks.#before`: its marks, its park, its summary), without telling
+  its person again. What the session said in that turn, or anyone changed on the task, goes before. A finished task comes
+  back as ready to finish. Kept in memory: of a turn that a restart cut in two, the marks are gone, as after any other
+  turn nobody could read.
 - **Teardown**: archiving a session and deleting an assistant invoke the same ordered subsystem cleanup list
   (`src/gooko/teardown.ts`).
 
