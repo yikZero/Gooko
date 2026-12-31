@@ -9,6 +9,7 @@ struct ToolStepLabelTests {
         let args: JSONValue
         let verb: String
         let target: String?
+        let `where`: String?
         let ref: String?
         let quote: Bool?
         let subject: String?
@@ -30,6 +31,7 @@ struct ToolStepLabelTests {
         for (item, label) in zip(cases, labels) {
             #expect(label.verb.rawValue == item.verb, "\(item.name) \(item.args)")
             #expect(label.target == item.target, "\(item.name) \(item.args)")
+            #expect(label.place == item.where, "\(item.name) \(item.args)")
             #expect(label.ref?.rawValue == item.ref, "\(item.name) \(item.args)")
             #expect(label.quote == (item.quote ?? false), "\(item.name) \(item.args)")
             #expect(label.subject == item.subject, "\(item.name) \(item.args)")
@@ -48,19 +50,17 @@ struct ToolStepLabelTests {
             #expect(ToolStepLabel(verb: .run, target: "pnpm test", activity: .test).text == "运行 pnpm test")
             #expect(ToolStepLabel.rawInput(args) == "cd ~/x && pnpm test")
             #expect(ToolStepLabel(verb: .script).text == "运行脚本")
-            #expect(
-                ToolStepLabel(verb: .say, target: "清理并重新出图", risks: [.kill], activity: .command).text
-                    == "清理并重新出图 · 结束进程")
-            #expect(ToolStepLabel(verb: .startJob, target: "出图并上传", risks: [.push]).text == "后台运行 出图并上传 · 推送代码")
+            let cleanUp = ToolStepLabel(verb: .say, target: "清理并重新出图", risks: [.kill], activity: .command)
+            #expect([cleanUp.text, cleanUp.riskWords] == ["清理并重新出图", "结束进程"])
         }
         L10n.withLanguage(.en) {
             let run = ToolStepLabel(verb: .run, target: "pnpm test", activity: .test)
             #expect(run.text == "Run pnpm test")
             #expect(run.text(running: true) == "Running pnpm test")
             #expect(ToolStepLabel(verb: .script).text == "Run script")
+            let ship = ToolStepLabel(verb: .startJob, target: "Build and ship", risks: [.delete, .push])
             #expect(
-                ToolStepLabel(verb: .startJob, target: "Build and ship", risks: [.push]).text
-                    == "Start background job Build and ship · Pushes code")
+                [ship.text, ship.riskWords] == ["Start background job Build and ship", "Deletes files, Pushes code"])
         }
     }
 
@@ -92,7 +92,10 @@ struct ToolStepLabelTests {
     }
 
     private struct Rows: Decodable {
-        struct Row: Decodable { let name: String; let args: JSONValue; let step: ToolStepLabel; let zh: [String] }
+        struct Row: Decodable {
+            let name: String; let args: JSONValue; let step: ToolStepLabel; let zh: [String]; let risks: Risks?
+        }
+        struct Risks: Decodable { let zh: String }
         let names: [String: [String: String]]
         let cases: [Row]
     }
@@ -112,6 +115,7 @@ struct ToolStepLabelTests {
                 #expect(
                     [label.text(running: true, names: names), label.text(running: false, names: names)] == row.zh,
                     "\(row.name) \(row.args)")
+                #expect(label.riskWords == row.risks?.zh ?? "", "\(row.name) \(row.args)")
             }
         }
     }

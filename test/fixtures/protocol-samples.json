@@ -2223,6 +2223,22 @@
           {
             "type": "tool_call",
             "callId": "step-4",
+            "name": "grep",
+            "args": {
+              "pattern": "login",
+              "path": "src/auth"
+            },
+            "step": {
+              "verb": "search",
+              "target": "login",
+              "where": "src/auth",
+              "group": "search",
+              "activity": "search"
+            }
+          },
+          {
+            "type": "tool_call",
+            "callId": "step-5",
             "name": "mcp__acme__search_issues",
             "args": {
               "query": "login"

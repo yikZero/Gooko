@@ -362,6 +362,7 @@ struct ProtocolSamplesTests {
                 ToolStepLabel(verb: .read, target: "src/index.ts", group: .read, activity: .read),
                 ToolStepLabel(verb: .write, target: "acme-app", ref: .project, activity: .config),
                 ToolStepLabel(verb: .findTool, target: "issue tracker", minor: true, activity: .search),
+                ToolStepLabel(verb: .search, target: "login", place: "src/auth", group: .search, activity: .search),
                 ToolStepLabel(
                     verb: .mcp, target: "login", quote: true, subject: "Acme · search issues", activity: .search),
             ])

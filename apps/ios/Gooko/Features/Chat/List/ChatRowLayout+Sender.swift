@@ -6,7 +6,7 @@ extension ChatRowLayoutEngine.Builder {
     mutating func senderLine(_ sender: QueuedSender, said: [String], key: String, maxWidth: CGFloat) {
         let height = ceil(palette.typography.caption.lineHeight)
         let from = L10n.t("queue.fromSender", sender.name)
-        let label = said.isEmpty ? from : "\(from) · \(L10n.t("chat.ownWords"))"
+        let label = said.isEmpty ? from : Facts.line([from, L10n.t("chat.ownWords")])
         let icon = height + 4
         let chevronWidth = said.isEmpty ? 0 : chevronSpace(\.caption)
         let width = min(

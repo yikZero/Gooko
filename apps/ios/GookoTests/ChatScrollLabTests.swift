@@ -70,7 +70,7 @@ enum LabFixture {
                 .toolCall(
                     callId: c1, name: "bash", args: .object(["command": .string("rg -n contentOffset apps/ios")]),
                     step: ToolStepLabel(
-                        verb: .search, target: "contentOffset · apps/ios", group: .search, activity: .search)),
+                        verb: .search, target: "contentOffset", place: "apps/ios", group: .search, activity: .search)),
                 .toolCall(
                     callId: c2, name: "read", args: .object(["path": .string("ChatHistoryController.swift")]),
                     step: ToolStepLabel(

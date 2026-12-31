@@ -12,7 +12,7 @@ import { formatMessageTime } from "../../time.ts";
 import { formatMinutes } from "../../turnFolding.ts";
 import { getRelativeClockTick, subscribeRelativeClock } from "../../visibility.ts";
 import { finishBlocked } from "./taskFinish.ts";
-import { markWord, rowText, wordText } from "./taskReasons.ts";
+import { markWord, rowParts, rowText, wordText } from "./taskReasons.ts";
 
 export type DismissReason = "irrelevant" | "handled" | "later";
 
@@ -25,6 +25,8 @@ export function useTaskText(listName: (list: string) => string) {
   const label = (task: TaskInfo): string => wordText(task, task.word, t, opts);
   /** The one muted line of its row: the question, the to-do, the reply, why it is set aside. */
   const rowLine = (task: TaskInfo): string => rowText(task, t, opts);
+  /** The same for a row, which has a place for each. */
+  const parts = (task: TaskInfo) => rowParts(task, t, opts);
   /** That line without the words of `label`, for a place that shows them itself. */
   const detail = (task: TaskInfo): string => rowText({ list: task.list, row: { ...task.row, word: undefined } }, t, opts);
   /** What its mark says, in words. */
@@ -34,7 +36,7 @@ export function useTaskText(listName: (list: string) => string) {
   };
   /** The same line, led by what its mark says where a row has only the mark. */
   const markedLine = (task: TaskInfo): string => rowText(task, t, opts, markWord(task));
-  return { label, rowLine, detail, markLabel, markedLine };
+  return { label, rowLine, parts, detail, markLabel, markedLine };
 }
 
 /** Resolves a task/suggestion list id to its assistant name, the person's Gooko, or "Removed assistant". */

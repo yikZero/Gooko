@@ -89,7 +89,7 @@ describe("summarizeToolCall", () => {
     assert.equal(summarizeToolCall("read", { path: "/Users/me/Code/gooko/src/gooko.ts", offset: 10, limit: 20 }), "src/gooko.ts:10-29");
     assert.equal(
       summarizeToolCall("grep", { pattern: "TurnProcess", path: "apps/desktop/src/components/TurnProcess.tsx" }),
-      "TurnProcess · components/TurnProcess.tsx",
+      "TurnProcess in components/TurnProcess.tsx",
     );
     assert.equal(summarizeToolCall("web_fetch", { url: "https://example.com/docs" }), "https://example.com/docs");
     assert.equal(summarizeToolCall("jira_get_issue", { issueKey: "ENG-42" }), "ENG-42");

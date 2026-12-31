@@ -223,14 +223,17 @@ export const styles = stylex.create({
     overflow: "hidden",
     wordBreak: "break-word",
   },
+  // The room of a narrow window goes to the title, then to the time and the buttons: the note gives way first.
   rowTrail: {
-    flexShrink: 0,
+    minWidth: 0,
+    maxWidth: "50%",
     display: "flex",
     alignItems: "center",
     gap: 4,
     marginLeft: 6,
   },
   rowActions: {
+    flexShrink: 0,
     display: "inline-flex",
     alignItems: "center",
     gap: 2,
@@ -243,6 +246,10 @@ export const styles = stylex.create({
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
   },
+  // As wide as most of them are, so that what stands before it ends at one edge.
+  rowTime: { flexShrink: 0, minWidth: 56, textAlign: "end" },
+  // With the row's own 4 px, 12 before the time.
+  rowNote: { minWidth: 0, maxWidth: 180, marginInlineEnd: 8, overflow: "hidden", textOverflow: "ellipsis" },
   footer: {
     flexShrink: 0,
     display: "flex",

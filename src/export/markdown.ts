@@ -66,8 +66,8 @@ export class Transcript {
         at,
         part.questions.map((q) => [q.question, ...q.options.map((o) => `- ${o.title}`)].join("\n\n")),
       );
-    const { subject, target } = part.step;
-    const about = oneLine([subject, target].filter(Boolean).join(" · ")).replace(/[`*_[\]<>\\]/g, "\\$&");
+    const { subject, target, where } = part.step;
+    const about = oneLine([subject, target, where].filter(Boolean).join(" · ")).replace(/[`*_[\]<>\\]/g, "\\$&");
     const heading = this.#inSteps ? "" : this.#heading(assistant, at);
     this.#inSteps = true;
     return `${heading}> - ${part.name}${about ? `: ${about}` : ""}\n`;

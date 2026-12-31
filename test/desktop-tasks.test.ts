@@ -22,7 +22,7 @@ import {
   timeForDay,
   waitingSections,
 } from "../apps/desktop/src/views/tasks/taskList.ts";
-import { markWord, rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
+import { markWord, rowParts, rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
 import type { TaskAttention, TaskInfo, TaskReason, TaskWord } from "../src/protocol.ts";
 import { linkLabel } from "../src/shared/link-label.ts";
 import { byPlace, type TaskFacts, taskView } from "../src/shared/task-view.ts";
@@ -267,14 +267,14 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
 
 test("a task a follow-up looks after says when it looks next", () => {
   const line = rowText({ list: "main_u1", row: { word: "watching", next: 9 } }, t, say);
-  assert.equal(line, "Waiting for a result · Next check @9");
+  assert.equal(line, "Waiting for a result, Next check @9");
 });
 
 test("a task that waits for a command says which one, and how long once that is a minute", () => {
   const line = (since: number) => rowText({ list: "main_u1", row: { word: "jobs", line: "Build the app", since } }, t, say);
   const now = Date.now();
-  assert.equal(line(now - 14.9 * 60_000), "Waiting for a background job: Build the app · 14m");
-  assert.equal(line(now - 125 * 60_000), "Waiting for a background job: Build the app · 2h 5m");
+  assert.equal(line(now - 14.9 * 60_000), "Waiting for a background job: Build the app, 14m");
+  assert.equal(line(now - 125 * 60_000), "Waiting for a background job: Build the app, 2h 5m");
   assert.equal(line(now - 59_000), "Waiting for a background job: Build the app");
 });
 
@@ -310,8 +310,12 @@ test("a row puts together what the server says of it: the word before the line, 
   assert.equal(says({ line: "Which timeout?" }), "Which timeout?");
   assert.equal(says({ word: "question" }), "Needs your answer");
   assert.equal(says({ word: "woke", line: "waiting on the invoice" }), "Time’s up: waiting on the invoice");
-  assert.equal(says({ line: "after lunch", until: 5 }), "after lunch · Until @5");
+  assert.equal(says({ line: "after lunch", until: 5 }), "after lunch, Until @5");
   assert.equal(says({ until: 5 }), "Until @5");
+  // On the inbox page until when has a place of its own; alone it is the line.
+  const parts = (row: TaskInfo["row"]) => rowParts({ ...task("quiet"), row }, t, say);
+  assert.deepEqual(parts({ line: "after lunch", until: 5 }), { says: "after lunch", when: "Until @5" });
+  assert.deepEqual(parts({ until: 5 }), { says: "Until @5", when: "" });
   assert.equal(says({}), "");
 });
 
