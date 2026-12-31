@@ -182,6 +182,10 @@ struct SecretValueField: View {
     let placeholder: String
     @Binding var text: String
     var onGlass = false
+    var focus: FocusState<Bool>.Binding? = nil
+    /// Said in it while it is empty (`View.missing`).
+    var missing: String? = nil
+    @FocusState private var ownFocus: Bool
     @State private var revealed = false
 
     var body: some View {
@@ -196,6 +200,8 @@ struct SecretValueField: View {
             .font(GookoFont.bodyMono)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .focused(focus ?? $ownFocus)
+            .missing(missing, focus: focus ?? $ownFocus)
 
             IconButton(
                 icon: revealed ? .eyeSlash : .eyeOpen,
@@ -203,7 +209,28 @@ struct SecretValueField: View {
                 font: GookoFont.secondaryMedium,
                 onGlass: onGlass
             ) { revealed.toggle() }
+            // Its frame stays as large as it is.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(-8)
+        }
+    }
+}
+
+extension View {
+    /// Says inside an empty field, at its end, that something has to be written there: nothing around it moves, and the
+    /// words go with the first letter; a tap on them is one on the field. At the accessibility sizes they stay as large
+    /// as leaves the field its own.
+    func missing(_ text: String?, focus: FocusState<Bool>.Binding) -> some View {
+        HStack(spacing: 8) {
+            self
+            if let text {
+                Text(text)
+                    .font(GookoFont.meta)
+                    .foregroundStyle(Color.primary)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .fixedSize()
+                    .onTapGesture { focus.wrappedValue = true }
+            }
         }
     }
 }

@@ -670,6 +670,8 @@
 "secrets.card.showA11y" = "显示密钥";
 "secrets.card.keep" = "长期保存";
 "secrets.card.scope" = "保存方式";
+"secrets.nameRequired" = "输入名称";
+"secrets.valueRequired" = "输入密钥值";
 "secrets.inject.title" = "授权密钥";
 "secrets.inject.updateTitle" = "更新密钥值";
 "secrets.inject.addTitle" = "添加密钥";

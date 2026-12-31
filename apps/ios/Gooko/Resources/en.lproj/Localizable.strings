@@ -670,6 +670,8 @@
 "secrets.card.showA11y" = "Show secret";
 "secrets.card.keep" = "Save permanently";
 "secrets.card.scope" = "Save for";
+"secrets.nameRequired" = "Enter a name";
+"secrets.valueRequired" = "Enter a secret value";
 "secrets.inject.title" = "Authorize secret";
 "secrets.inject.updateTitle" = "Update secret";
 "secrets.inject.addTitle" = "Add secret";
