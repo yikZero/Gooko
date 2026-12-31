@@ -5,7 +5,7 @@
 
 import { describeGookoTool, describeMcp, isGookoTool, mcpTitle, readableTarget } from "./gooko-steps.ts";
 import { cut, cutLine } from "./message-format.ts";
-import { commandOf, describeShell, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
+import { commandOf, describeShell, elsewhere, type ShellRisk, shellCommands, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
 
@@ -103,7 +103,7 @@ export function summarizeToolCall(name: string, args: unknown): string | undefin
   const path = stringField(record, ["path", "file_path", "filePath", "file", "target", "dir", "directory", "cwd"]);
   const pattern = stringField(record, ["pattern", "query", "q", "regex", "glob"]);
 
-  if (pattern && path) return `${firstLine(pattern, 64)} · ${shortPath(path)}`;
+  if (pattern && path) return `${firstLine(pattern, 64)} in ${shortPath(path)}`;
   if (pattern) return firstLine(pattern);
   if (path) {
     const offset = typeof record.offset === "number" ? record.offset : typeof record.start_line === "number" ? record.start_line : undefined;
@@ -333,6 +333,8 @@ export type StepGroup = "read" | "search" | "list";
 export interface ToolStepLabel {
   readonly verb: StepVerb;
   readonly target?: string;
+  /** Where it was done, said around the target ("Searched docs for tileUrl"): what a search went through, the computer a command ran on. */
+  readonly where?: string;
   /** The target is an id of this kind. */
   readonly ref?: StepRef;
   /** The target is a name or a query, shown in quotes. */
@@ -375,7 +377,12 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   }
   if (lower === "read") return { verb: "read", target: summarizeToolCall(name, args), group: "read" };
   if (lower === "ls") return { verb: "list", target: path ? shortPath(path) : ".", group: "list" };
-  if (lower === "grep" || lower === "find" || lower === "glob") return { verb: "search", target: summarizeToolCall(name, args), group: "search" };
+  if (lower === "grep" || lower === "find" || lower === "glob") {
+    const pattern = record && stringField(record, ["pattern", "query", "q", "regex", "glob"]);
+    const where = shortPath(path ?? (record && stringField(record, ["target", "cwd"])) ?? "");
+    if (pattern) return { verb: "search", target: firstLine(pattern, 64), ...(elsewhere(where) ? { where } : {}), group: "search" };
+    return { verb: "search", target: summarizeToolCall(name, args), group: "search" };
+  }
   if (lower === "edit") return { verb: "edit", target: path ? shortPath(path) : undefined };
   if (lower === "write") return { verb: "write", target: path ? shortPath(path) : undefined };
 
@@ -399,6 +406,8 @@ function describeMachineStep(name: string, record: Record<string, unknown>): Too
     return { verb: "say", target: record.direction === "from_machine" ? `${machine}: ${from} → ${to}` : `${from} → ${machine}: ${to}` };
   }
   const { group: _group, target, ...label } = describeToolStep(localTool(name), record);
+  // What says where already says it of this computer.
+  if (label.where) return { ...label, target, where: `${machine}: ${label.where}` };
   return { ...label, target: target ? `${machine}: ${target}` : machine };
 }
 
@@ -425,6 +434,7 @@ export function toolStepOf(name: string, args: unknown): ToolStep {
   return {
     verb: label.verb,
     ...(label.target ? { target: cut(label.target, MAX_STEP_TEXT) } : {}),
+    ...(label.where ? { where: cut(label.where, MAX_STEP_TEXT) } : {}),
     ...(label.ref ? { ref: label.ref } : {}),
     ...(label.quote ? { quote: true } : {}),
     ...(label.subject ? { subject: cut(label.subject, MAX_STEP_TEXT) } : {}),

@@ -9,6 +9,8 @@ export type ShellGroup = "read" | "search" | "list";
 export interface ShellStep {
   readonly verb: ShellVerb;
   readonly target?: string;
+  /** Where it was done, which the apps word: what a search went through, the computer a command ran on over ssh. */
+  readonly where?: string;
   readonly group?: ShellGroup;
 }
 
@@ -48,6 +50,9 @@ export function shortPath(raw: string): string {
   const parts = cleaned.split("/").filter(Boolean);
   return parts.length <= 2 ? cleaned : `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
 }
+
+/** A place worth saying: not the folder a command runs in anyway. */
+export const elsewhere = (path: string): boolean => path !== "" && path !== ".";
 
 /** Here-document bodies removed, leaving a marker on the command that reads them. */
 function withoutHeredocs(raw: string): string {
@@ -254,9 +259,17 @@ function describeCommand(stage: string, depth: number): Segment[] {
     const remote = at >= 0 ? rest.slice(at + 1).join(" ") : "";
     if (remote) {
       const inner = meaningful(describeChain(remote, depth + 1));
-      const shown = cut(`ssh ${rest[at]} · ${chainText(inner)}`, 96);
+      const ran = chainText(inner);
       const risk = inner.find((segment) => segment.risk)?.risk;
-      return [{ step: { verb: "run", target: shown }, text: shown, minor: false, risky: inner.some((segment) => segment.risky), ...(risk ? { risk } : {}) }];
+      return [
+        {
+          step: { verb: "run", target: cut(ran, 96), where: rest[at]! },
+          text: cut(`ssh ${rest[at]} ${ran}`, 96),
+          minor: false,
+          risky: inner.some((segment) => segment.risky),
+          ...(risk ? { risk } : {}),
+        },
+      ];
     }
   }
   if (into && WRITERS.has(head)) return plain({ verb: "write", target: shortPath(into) });
@@ -275,15 +288,14 @@ function describeCommand(stage: string, depth: number): Segment[] {
     if (range) return plain({ verb: "read", target: `${file}:${range[1]}${range[2] ? `-${range[2]}` : ""}`, group: "read" });
   }
   if (SEARCH.has(head) && names.length > 0) {
-    const where = names.slice(1).map(shortPath).filter(Boolean);
-    const pattern = cut(names[0]!, 48);
-    return plain({ verb: "search", target: where.length > 0 ? `${pattern} · ${cut(where.join(" "), 48)}` : pattern, group: "search" });
+    const where = [...new Set(names.slice(1).map(shortPath).filter(elsewhere))];
+    return plain({ verb: "search", target: cut(names[0]!, 48), ...(where.length > 0 ? { where: cut(where.join("、"), 48) } : {}), group: "search" });
   }
   if (head === "find" || head === "fd") {
     const at = rest.findIndex((word) => word === "-name" || word === "-iname" || word === "-path" || word === "-regex");
     const pattern = head === "fd" ? names[0] : at >= 0 ? rest[at + 1] : undefined;
     const where = shortPath((head === "fd" ? names[1] : rest[0]?.startsWith("-") ? undefined : rest[0]) ?? ".");
-    return plain({ verb: "search", target: pattern ? `${cut(pattern, 48)} · ${where}` : where, group: "search" });
+    return plain({ verb: "search", ...(pattern ? { target: cut(pattern, 48), ...(elsewhere(where) ? { where } : {}) } : { target: where }), group: "search" });
   }
   if (LIST.has(head)) return plain({ verb: "list", target: names.map(shortPath).join("、") || ".", group: "list" });
   const minor = MINOR.has(head) || (head === "git" && rest[0] === "add");
@@ -319,7 +331,7 @@ function chainText(segments: readonly Segment[], first = segments[0]?.text ?? ""
     .filter((segment) => segment.risky)
     .slice(0, 3);
   const more = segments.length - 1 - risky.length;
-  return [first, ...risky.map((segment) => cut(segment.text, 40))].join(" · ") + (more > 0 ? ` +${more}` : "");
+  return [first, ...risky.map((segment) => cut(segment.text, 40))].join("; ") + (more > 0 ? ` +${more}` : "");
 }
 
 /** One step for a whole command line. */
@@ -330,10 +342,21 @@ export function describeShell(raw: string): ShellStep {
   if (segments.length === 1) return first.step;
   const group = first.step.group;
   if (group && segments.every((segment) => segment.step.group === group)) {
-    return { verb: first.step.verb, target: cut(segments.map((segment) => segment.step.target).join("、"), 96), group };
+    // Said of all of them, so only where each has one.
+    const places = segments.map((segment) => segment.step.where);
+    const where = places.every((place) => place !== undefined) ? [...new Set(places.flatMap((place) => place.split("、")))] : [];
+    return {
+      verb: first.step.verb,
+      target: cut([...new Set(segments.map((segment) => segment.step.target))].join("、"), 96),
+      ...(where.length > 0 ? { where: cut(where.join("、"), 96) } : {}),
+      group,
+    };
   }
-  // Mixed: worded after the first command, never folded into a neighbouring row.
-  return { verb: first.step.verb, target: cut(chainText(segments, first.step.target ?? first.text), 96) };
+  // Mixed: worded after the first command, never folded into a neighbouring row. Where that one was done is not where the
+  // others were: then all of them as they were written.
+  const { verb, target = first.text, where } = first.step;
+  if (verb === "run" || where) return { verb: "run", target: cut(chainText(segments), 96) };
+  return { verb, target: cut(chainText(segments, target), 96) };
 }
 
 /** What the risky commands of a line do, for saying beside a description the model wrote (the commands themselves are

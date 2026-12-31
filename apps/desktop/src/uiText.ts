@@ -26,6 +26,7 @@ const buildUi = () => ({
   resize: t("common.resize"),
   previous: t("common.previous"),
   next: t("common.next"),
+  factJoin: t("common.factJoin"),
 });
 
 export type UiLabels = ReturnType<typeof buildUi>;
