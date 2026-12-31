@@ -143,6 +143,39 @@ struct ChatStepsTests {
         #expect(words(model) == ["tools"] && !look.isRunning && look.output == "two")
     }
 
+    @Test(
+        "What stands at the end of a step is in line with its arrow however many lines the name takes",
+        arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge])
+    func endOfARow(size: UIContentSizeCategory) async throws {
+        /// Its name is in its own words, whatever language the simulator has.
+        func step(
+            _ id: String, _ name: String, ms: Int? = nil, running: Bool = false, interrupted: Bool = false
+        ) -> ProcessStep {
+            .tool(
+                id: id, name: "bash", summary: name, isError: false, output: nil, isRunning: running,
+                detail: ToolStepDetail(
+                    label: ToolStepLabel(verb: .say, target: name), input: "pnpm test", durationMs: ms,
+                    interrupted: interrupted))
+        }
+        let long = "Run the new test without the fix, then once more with it and with the others"
+        let model = try opened(
+            turn(
+                [
+                    step("a", "Run tests", ms: 2400), step("b", long, ms: 45200), step("c", long, interrupted: true),
+                    step("d", long, running: true), step("e", "Run tests", running: true),
+                ], streaming: true))
+        let screen = try RowsOnScreen(
+            ChatStepsSheet(model: model, appState: AppState(historyCache: HistoryCacheStore(databaseURL: nil))),
+            size: size)
+        let rows = await screen.rows(5)
+        screen.close()
+        try #require(rows.count == 5)
+        for row in rows { #expect(abs(row.value.midY - row.chevron.midY) <= 1) }
+        // The long names did take a second line; beside a name of one, the time is still on its baseline.
+        for row in rows[1...3] { #expect(row.height > rows[0].height + 10) }
+        #expect(abs(rows[0].value.maxY - rows[0].name.maxY) <= 0.5)
+    }
+
     private func thought(_ model: ChatStepsModel) -> String? {
         if case .thought(_, let text) = model.steps.first, model.steps.count == 1 { text } else { nil }
     }

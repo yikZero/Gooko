@@ -68,6 +68,10 @@ What is tapped is 15 or more: iOS itself has 17 in a medium or large button and 
 and 15 for the line under a name (`UIButton.Configuration`, `UIListContentConfiguration`). A page of rows has two sizes, 17
 and 13 for headings and hints, and 15 where a row has a second line.
 
+**The end of a row.** A value or a state at the end of a row is in the middle of its height, in line with the arrow after it,
+however many lines the name takes. Only where a line about the name stands under it does a time or a state stay on the
+name's own line.
+
 17 is the default of iOS, and the sizes are HIG's (Typography). `largeTitle` and `title2` elsewhere are for pairing
 only. Nothing is smaller than 12.
 

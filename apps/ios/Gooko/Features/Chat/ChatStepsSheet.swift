@@ -45,7 +45,7 @@ private struct ChatStepRow: View {
     let tool: ChatToolRow
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(spacing: 12) {
             Text(tool.words.isEmpty ? tool.name : tool.words)
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)
