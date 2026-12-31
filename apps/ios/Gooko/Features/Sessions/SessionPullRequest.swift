@@ -1,7 +1,9 @@
 import Foundation
 
 /// A pull request in a task's details (one of `prs` of `sessions.get`), and the one line that says where it stands.
-struct SessionPullRequest: Equatable {
+struct SessionPullRequest: Equatable, Identifiable {
+    /// Its address: two repositories of a task may both have a #12.
+    var id: String { url ?? String(number) }
     let number: Int
     let title: String?
     let url: String?

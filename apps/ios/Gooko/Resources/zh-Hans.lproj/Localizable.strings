@@ -306,7 +306,7 @@
 "session.pr.accessibility" = "PR %@，%@";
 "session.pr.several.one" = "%lld 个 PR";
 "session.pr.several.other" = "%lld 个 PR";
-"session.pr.severalAccessibility" = "%@ 待合并，%@";
+"session.pr.severalAccessibility" = "%@，%@";
 "session.detail.title" = "任务详情";
 "session.detail.checksPending.one" = "%lld 项检查运行中";
 "session.detail.checksPending.other" = "%lld 项检查运行中";

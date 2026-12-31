@@ -20,7 +20,7 @@ public struct SessionDetailSheet: View {
     @State private var running: RpcMethod?
     @State private var problem = ScreenProblem()
     /// Bridges a pull request's switch, by its number, while the request runs; then `sessions.get` is the truth again.
-    @State private var prFollow: [Int: Bool] = [:]
+    @State private var prFollow: [SessionPullRequest.ID: Bool] = [:]
     @State private var prFollowBusy = false
     @State private var showsMerge = false
 
@@ -61,7 +61,7 @@ public struct SessionDetailSheet: View {
                     leadButton(action, pr) { showsMerge = true }
                 }
                 if prs.count > 1 {
-                    Section { ForEach(prs, id: \.number) { prRow($0) } }
+                    Section { ForEach(prs) { prRow($0) } }
                 }
                 setupSection
                 Section {
@@ -316,7 +316,7 @@ public struct SessionDetailSheet: View {
     private func followToggle(_ pr: SessionPullRequest) -> some View {
         Toggle(
             isOn: Binding(
-                get: { prFollow[pr.number] ?? pr.isFollowed },
+                get: { prFollow[pr.id] ?? pr.isFollowed },
                 set: { on in Task { await setPrFollow(pr, on) } })
         ) {
             RowText(title: L10n.t("session.detail.autoFollowUp"), hint: L10n.t("session.detail.autoFollowUpDesc"))
@@ -375,7 +375,7 @@ public struct SessionDetailSheet: View {
     private func setPrFollow(_ pr: SessionPullRequest, _ enabled: Bool) async {
         prFollowBusy = true
         defer { prFollowBusy = false }
-        prFollow[pr.number] = enabled
+        prFollow[pr.id] = enabled
         var params: [String: JSONValue] = ["id": .string(conversation.id), "enabled": .bool(enabled)]
         if let url = pr.url { params["pr"] = .string(url) }
         do {
@@ -385,9 +385,9 @@ public struct SessionDetailSheet: View {
                 timeout: .seconds(15)
             )
             // The server's answer stands until the next `sessions.get` says otherwise.
-            prFollow[pr.number] = res?["prFollow"]?.boolValue ?? enabled
+            prFollow[pr.id] = res?["prFollow"]?.boolValue ?? enabled
         } catch {
-            prFollow[pr.number] = nil
+            prFollow[pr.id] = nil
             problem.changeFailed(error.textUnlessCancelled)
         }
     }

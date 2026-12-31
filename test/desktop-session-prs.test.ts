@@ -22,6 +22,8 @@ test("several open: how many and their state together, also before the details a
   for (const known of [undefined, info]) {
     const shown = shownPrs(several, known);
     assert.deepEqual([shown?.several, shown?.tone], [2, "failed"]);
+    // The state they show together is not that of the one named.
+    assert.deepEqual([shown?.all[0]?.number, shown?.all[0]?.tone], [3, "open"]);
   }
   assert.equal(headerStep(info, false), undefined);
   // New commits without a pull request are about none of them.

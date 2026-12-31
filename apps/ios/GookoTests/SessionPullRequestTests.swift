@@ -49,4 +49,36 @@ struct SessionPullRequestTests {
         #expect(SessionPullRequest(.object(["git": .object([:])])) == nil)
         #expect(pr()?.title == nil)
     }
+
+    @Test("A task's pull requests are told apart by address, and counted by what became of them")
+    func several() {
+        func one(_ repo: String, _ state: String, _ tone: String) -> JSONValue {
+            .object([
+                "number": .number(12), "url": .string("https://github.com/acme/\(repo)/pull/12"),
+                "state": .string(state), "tone": .string(tone), "followed": .bool(repo == "web"),
+            ])
+        }
+        let prs = SessionPullRequest.all(
+            .object([
+                "prs": .array([
+                    one("app", "OPEN", "open"), one("web", "OPEN", "failed"), one("site", "MERGED", "merged"),
+                ])
+            ]))
+        #expect(Set(prs.map(\.id)).count == 3)
+        #expect(prs.map(\.isFollowed) == [false, true, false])
+        L10n.withLanguage(.zhHans) {
+            #expect(SessionPullRequest.summary(prs) == "2 个 PR 待合并，1 个已合并")
+            #expect(SessionPullRequest.summary(Array(prs.suffix(1))) == "1 个 PR 已合并")
+        }
+    }
+
+    @Test("A server that lists none has the one of its branch")
+    func olderServer() {
+        let info: JSONValue = .object([
+            "git": .object(["pr": .object(["number": .number(7), "state": .string("OPEN")])]), "prFollow": .bool(true),
+        ])
+        #expect(SessionPullRequest.all(info).map(\.number) == [7])
+        #expect(SessionPullRequest.all(info).first?.isFollowed == true)
+        #expect(SessionPullRequest.all(nil).isEmpty)
+    }
 }

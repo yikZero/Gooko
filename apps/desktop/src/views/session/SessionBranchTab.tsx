@@ -142,7 +142,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
               <CardHeader
                 xstyle={sessionStyles.prCardEmptyHead}
                 icon={<Icon icon={IconPullRequest} />}
-                title={<span {...stylex.props(sessionStyles.prCardEmptyTitle)}>{t("session.noPr")}</span>}
+                title={<span {...stylex.props(sessionStyles.prCardEmptyTitle)}>{(prs.length > 0 && git?.branch) || t("session.noPr")}</span>}
                 description={
                   aheadCount > 0
                     ? t("session.ahead", { count: aheadCount })

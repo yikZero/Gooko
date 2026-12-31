@@ -24,7 +24,8 @@ export interface ShownPrs {
   readonly several?: number;
   /** All that is known of the one to show. */
   readonly live?: SessionPr;
-  readonly all: readonly SessionPr[];
+  /** The ones to list, the open ones first; before the details are there, the one the badge names. */
+  readonly all: readonly (Pick<SessionPr, "number" | "url" | "tone"> & { readonly title?: string })[];
 }
 
 /** `badge`: the task's own as the list has it, which is there first and newest; not given where it may be another workspace's. */
@@ -34,7 +35,14 @@ export function shownPrs(badge: PrBadge | undefined, data: SessionInfo | undefin
   const tone = data && !data.prs ? (live?.tone ?? badge?.tone) : badgeTone(badge);
   const shown = live ?? badge;
   if (!shown || !tone) return undefined;
-  return { number: shown.number, url: shown.url, tone, ...(badge?.open ? { several: badge.open.count } : {}), ...(live ? { live } : {}), all };
+  return {
+    number: shown.number,
+    url: shown.url,
+    tone,
+    ...(badge?.open ? { several: badge.open.count } : {}),
+    ...(live ? { live } : {}),
+    all: all.length || !badge ? all : [badge],
+  };
 }
 
 /** What is not about one pull request: opening one for new commits, and finishing the task. */

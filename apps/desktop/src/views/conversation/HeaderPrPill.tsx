@@ -184,9 +184,8 @@ function SeveralPrsPill({ pr, several, onOpenDetails }: PillProps & { several: n
       closeDelay={160}
       width={340}
       content={
-        // Until its details are there, the one that is known.
         <span {...stylex.props(styles.list)}>
-          {(pr.all.length > 0 ? pr.all : [{ ...pr, title: undefined }]).map((one) => (
+          {pr.all.map((one) => (
             <a key={one.url} {...stylex.props(styles.listRow)} href={one.url} target="_blank" rel="noreferrer">
               <PrMark number={one.number} tone={one.tone} />
               <span {...stylex.props(styles.listTitle, (one.tone === "merged" || one.tone === "closed") && styles.listOver)}>{one.title}</span>

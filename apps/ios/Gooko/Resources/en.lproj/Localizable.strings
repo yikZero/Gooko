@@ -306,7 +306,7 @@
 "session.pr.accessibility" = "PR %@, %@";
 "session.pr.several.one" = "%lld PR";
 "session.pr.several.other" = "%lld PRs";
-"session.pr.severalAccessibility" = "%@ open, %@";
+"session.pr.severalAccessibility" = "%@, %@";
 "session.detail.title" = "Task details";
 "session.detail.checksPending.one" = "%lld check running";
 "session.detail.checksPending.other" = "%lld checks running";
