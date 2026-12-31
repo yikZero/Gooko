@@ -245,7 +245,7 @@ public enum MessageParser {
             return (segments.filter { if case .process = $0 { false } else { true } }, false, false)
         }
         // One block of steps and the answer to it: they stand as they are.
-        if blocks.count == 1, lastWork == 0 { return (segments, false, false) }
+        if lastWork == 0, segments.count <= 2 { return (segments, false, false) }
 
         let lastText = segments.lastIndex {
             if case .text(_, let markdown) = $0 { !markdown.allSatisfy(\.isWhitespace) } else { false }
@@ -597,6 +597,8 @@ public enum MessageParser {
         var stop: EntryStop?
         var todo: String?
         var asks = TurnAsks()
+        // The turn waited for an answer since the last text: what it says next is another thing said.
+        var hasWaited = false
         var turnFiles: [String: FileObject] = [:]
         var embeddedFileIds = Set<String>()
         var embeddedSourcePaths = Set<String>()
@@ -664,6 +666,7 @@ public enum MessageParser {
                         asks.asked = true
                         if let result, !result.answers.isEmpty {
                             asks.answered += result.answers
+                            hasWaited = true
                         }
                         continue
                     }
@@ -717,13 +720,14 @@ public enum MessageParser {
                 case .text(let text):
                     if text.contains(where: { !$0.isWhitespace }) {
                         flushProcess()
-                        // Text with no step between is one piece of the answer, within a message and across messages:
-                        // each a paragraph of its own (a single line break would run it into the last one's).
-                        if case .text(let previousId, let previous) = segments.last {
+                        // Text with no step or answer between is one piece of the answer, within a message and across
+                        // messages: each a paragraph of its own (a single line break would run it into the last one's).
+                        if case .text(let previousId, let previous) = segments.last, !hasWaited {
                             segments[segments.count - 1] = .text(id: previousId, markdown: previous + "\n\n" + text)
                         } else {
                             segments.append(.text(id: "text-\(blockKey)", markdown: text))
                         }
+                        hasWaited = false
                         if let entryFiles = entry.files {
                             for (fid, obj) in entryFiles { turnFiles[fid] = obj }
                         }

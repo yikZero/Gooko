@@ -30,6 +30,15 @@ extension ChatRow {
         return MessageParser.foldFinishedSegments(segments, stopped: stop != nil || isCut)
     }
 
+    /// The draft without the calls that ask its person something.
+    static func withoutAsking(_ draft: [TurnSegment]) -> [TurnSegment] {
+        draft.compactMap { segment in
+            guard case .process(let id, let steps) = segment else { return segment }
+            let rest = steps.filter { if case .tool(_, "ask_user", _, _, _, _, _) = $0 { false } else { true } }
+            return rest.isEmpty ? nil : .process(id: id, steps: rest)
+        }
+    }
+
     /// The turn still running, as Desktop draws it. A stored tool call without a result is running, not cut; the draft's
     /// run of it (`draft-tool-<callId>`, with its output line) takes the stored call's place instead of a row of its own,
     /// under the thought the stored call followed. A call whose result is stored is over, whatever the draft still says.

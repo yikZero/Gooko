@@ -147,6 +147,8 @@ struct ChatRow: Sendable, Equatable {
         // its draft as one). What follows those steps stays the draft's row, under the head of the stored one.
         var liveStored: [TurnSegment]?
         var draft = draft
+        // That it waits is said by its head and the card, not by a step as well.
+        if waitingForAnswer { draft = Self.withoutAsking(draft) }
         let steers = atLatest ? steers : []
         let givesWay =
             isGenerating && !isCompacting && retry == nil && !waitingForAnswer

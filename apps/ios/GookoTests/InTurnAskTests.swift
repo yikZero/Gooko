@@ -56,12 +56,17 @@ struct InTurnAskTests {
             if case .assistant(let a) = entry { a } else { nil }
         }
         let turn = try #require(MessageParser.buildAssistantTurn(from: assistants, toolResults: results))
-        guard case .assistant(_, _, _, _, _, let durationMs, _, _, let asks) = turn else {
+        guard case .assistant(_, let segments, _, _, _, let durationMs, _, _, let asks) = turn else {
             Issue.record("no turn")
             return
         }
         let dev = [AnsweredItem(question: "Which branch?", answer: "dev")]
         #expect(asks == TurnAsks(asked: true, answered: dev))
+        // What it said before it asked is not the answer: with steps in the turn it goes under the head with them.
+        #expect(segments.map(\.id) == ["text-1-0", "text-3-0"])
+        let folded = MessageParser.foldFinishedSegments(
+            [.process(id: "p", steps: [.thinking(id: "t", text: "Hm")])] + segments)
+        #expect(folded.segments.map(\.id) == ["p", "text-3-0"])
         // As the server counted it on the last message: less the minute it waited on its person.
         #expect(durationMs == 3_000)
 
@@ -94,6 +99,13 @@ struct InTurnAskTests {
                 }
             }
             #expect(said(waiting[0]) == ["等你回答", "想一下"])
+            // The call that asks is no step beside it.
+            let call = ProcessStep.tool(
+                id: "draft-tool-c", name: "ask_user", summary: "", isError: false, output: nil, isRunning: true,
+                detail: ToolStepDetail(label: ToolStepLabel(verb: .ask, target: "Branch", activity: .ask), input: ""))
+            let running = ChatRow.rows(
+                items: [asking], draft: [.process(id: "d", steps: [call])], isGenerating: true, waitingForAnswer: true)
+            #expect(running.flatMap(said) == ["等你回答", "想一下"])
             let working = ChatRow.rows(items: [asking], draft: [], isGenerating: true)
             #expect(working.count == 1 && said(working[0]).first == "处理中 5 秒")
             // One that asked and did nothing else has no row: the line below says it.
