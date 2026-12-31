@@ -43,6 +43,12 @@ export function insertCommandRow(db: DatabaseSync, key: string, conversationId: 
   }
 }
 
+/** A command that ends without its message stored lets go of its files. */
+export function releaseCommandFiles(db: DatabaseSync, key: string): void {
+  const row = db.prepare("SELECT conversation_id AS id FROM commands WHERE key = ?").get(key) as { id: string } | undefined;
+  if (row) deleteCommandFileRefs(db, row.id, key);
+}
+
 export function setCommandRunIdRow(db: DatabaseSync, key: string, runId: string | null): void {
   if (!key) return;
   db.prepare("UPDATE commands SET run_id = ? WHERE key = ?").run(runId, key);

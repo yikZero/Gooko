@@ -12,6 +12,7 @@ export type LogArea =
   | "console"
   | "conversation"
   | "export"
+  | "files"
   | "github-app"
   | "inbox"
   | "job"

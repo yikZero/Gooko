@@ -54,6 +54,7 @@ import {
   queryToolResultRead,
   queryUndeliveredCommands,
   queryUnsentMessages,
+  releaseCommandFiles,
   setCommandRunIdRow,
   updateQueuedCommandRow,
 } from "./store-commands.ts";
@@ -1058,7 +1059,7 @@ export class Store {
       key,
     );
     if (state === "failed" || state === "cancelled" || state === "dismissed" || state === "unconfirmed") {
-      this.#stmt("DELETE FROM file_refs WHERE entry_id = ?").run(`__cmd:${key}`);
+      releaseCommandFiles(this.#db, key);
     }
   }
   setCommandRunId = (key: string, runId: string | null): void => setCommandRunIdRow(this.#db, key, runId);
