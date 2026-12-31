@@ -27,6 +27,13 @@ what came back), several their list, and each call its details from there. Nothi
 thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
 on, and it is as high whatever it says: the list does not move while it changes. A tap on the head brings the rest.
 
+**The bar of a chat.** Back, what the chat is called, and one button. In a task's chat that is a check: one tap finishes the
+task, without a question since nothing is deleted, and once the server has it finished the chat is left for the page it was
+opened from. Refused, or without the computer, it stays and says why. Only who finished it here is led away, never who
+reads a task that was finished elsewhere. The whole title opens the task's details, where everything else about it is. While
+the task works, and once it is done, the check stays where it is, faded: the title does not move, and nothing else is there
+to be tapped by who reached for it. In an assistant's chat the button is the search.
+
 ## 2. Type
 
 Every size is one of Apple's text styles and grows with Dynamic Type. Pages use `GookoFont`, the chat's Core Text

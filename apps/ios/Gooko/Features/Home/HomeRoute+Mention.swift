@@ -25,6 +25,13 @@ extension HomeRoute {
         return path
     }
 
+    /// A tab's stack once the person finished a task from its chat: back to where they opened it, the list or another
+    /// chat. As it is when that chat is not the page on top any more: they have gone on, and are not taken from there.
+    static func leavingFinished(_ path: [HomeRoute], task: String) -> [HomeRoute] {
+        guard case .conversation(task, _, _) = path.last else { return path }
+        return path.dropLast()
+    }
+
     /// Home's stack for a conversation opened from outside (a notification, a link, a task just started): a session
     /// under its project's page, so Back lands where it lives; an assistant straight off Home.
     static func home(

@@ -64,12 +64,14 @@ struct ChatAssistantTitle: View {
     }
 }
 
-/// A task's chat in the bar: its title, and a single crisp subtitle (done, PR number, or branch). Tapping opens the
-/// task's details so the top-right toolbar stays uncluttered.
+/// A task's chat in the bar: its title, and a single crisp subtitle (done, PR number, or branch). All of it opens the
+/// task's details, and nothing else in the bar does.
 struct ChatHeaderTitlePill: View {
     let info: ConversationInfo?
     /// What it is called until its own title is known.
     let title: String?
+    /// What the buttons beside it leave (`ChatTitleRoom`).
+    let maxWidth: CGFloat
     var onTap: (() -> Void)? = nil
     /// Over a second line, and smaller than any other name for it: the two leave air in the height of the bar's buttons.
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
@@ -80,7 +82,7 @@ struct ChatHeaderTitlePill: View {
         let pr = info?.pr
         let hasSubtitle = isDone || pr != nil || branch != nil
 
-        let pill = VStack(spacing: 0) {
+        let words = VStack(spacing: 0) {
             Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
                 .font(hasSubtitle ? .system(size: titleSize, weight: .semibold) : GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
@@ -102,6 +104,11 @@ struct ChatHeaderTitlePill: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 44)
+
+        let pill = AtMost(width: maxWidth) {
+            words
+        }
+        .contentShape(Capsule())
         .glassEffect(onTap != nil ? .regular.interactive() : .regular, in: .capsule)
         .overlay(
             Capsule()
@@ -123,6 +130,8 @@ struct ChatHeaderTitlePill: View {
 /// Back, with how many other conversations have something unread.
 struct ChatBackButton: View {
     let unread: Int
+    /// Where on the screen its count ends.
+    let onEdge: (CGFloat) -> Void
     let action: () -> Void
 
     var body: some View {
@@ -139,7 +148,54 @@ struct ChatBackButton: View {
                     .frame(minWidth: 20, minHeight: 20)
                     .background(AlertTone.new.color, in: Capsule())
             }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxX
+            } action: {
+                onEdge($0)
+            }
         }
         .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
+    }
+}
+
+/// As wide as what is in it, but never wider than `width`, whoever asks: the bar goes on using an answer it got for more
+/// room than there is now, so the title cannot leave its limit to the bar.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(within(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+            proposal: within(ProposedViewSize(bounds.size)))
+    }
+
+    private func within(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
+    }
+}
+
+/// The room for a task's title between the buttons of the bar, from where they are on the screen. It reaches as far to
+/// the one side of the middle as to the other: the title stays in the middle whatever comes, goes or grows beside it.
+struct ChatTitleRoom: Equatable {
+    /// The middle of the page.
+    var middle: CGFloat = 0
+    /// Where the count on Back ends.
+    var back: CGFloat?
+    /// Where the icon at the end begins.
+    var end: CGFloat?
+
+    /// From the icon or the count to the title: some 11 of the button's glass, and the 12 the bar has between two.
+    private static let gap: CGFloat = 24
+
+    /// `besideCount`: Back has a count. Without one it is the system's, and as wide as the button at the end.
+    func width(besideCount: Bool) -> CGFloat {
+        // Not known until the bar has been laid out once.
+        guard let end, middle > 0 else { return 0 }
+        let side = min(end - middle, besideCount ? middle - (back ?? 0) : .infinity)
+        return max(0, 2 * (side - Self.gap))
     }
 }

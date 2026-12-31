@@ -10,6 +10,8 @@ public struct ChatView: View {
     let initialJumpSeq: Int?
     /// What it is called until its own title is known (`HomeRoute.conversation`).
     let title: String?
+    /// The person finished the task from here, or from its details: the page that opened this chat takes it away.
+    let onFinished: () -> Void
 
     @State var draftText: String
     @State var attachNotice: String?
@@ -49,6 +51,8 @@ public struct ChatView: View {
     @State private var isSendingContinue = false
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
+    @State private var desk = TaskDesk()
+    @State private var titleRoom = ChatTitleRoom()
     /// The search was asked for in the details: it opens when they are away.
     @State private var searchAfterDetail = false
     @State private var showDecisionSheet = false
@@ -70,12 +74,14 @@ public struct ChatView: View {
         appState: AppState,
         conversationId: String,
         initialJumpSeq: Int? = nil,
-        title: String? = nil
+        title: String? = nil,
+        onFinished: @escaping () -> Void
     ) {
         self.appState = appState
         self.conversationId = conversationId
         self.initialJumpSeq = initialJumpSeq
         self.title = title
+        self.onFinished = onFinished
         _draftText = State(initialValue: appState.draftStore.text(for: conversationId))
         _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
@@ -105,6 +111,9 @@ public struct ChatView: View {
     private var headerAssistant: ConversationInfo? {
         conversationInfo.flatMap { ["main", "assistant"].contains($0.kind) ? $0 : nil }
     }
+
+    /// Known from the id until its conversation is here: the bar does not start with another button than it keeps.
+    private var isTask: Bool { (conversationInfo?.kind ?? ConversationIds.kind(of: conversationId)) == "session" }
 
     private var tone: ChatBubbleTone {
         .resolve(conversationId: conversationId, kind: conversationInfo?.kind, tint: assistantInfo?.tint)
@@ -173,6 +182,7 @@ public struct ChatView: View {
                 $0.frame(in: .global)
             } action: {
                 safeFrame = $0
+                titleRoom.middle = $0.midX
             }
             .overlay {
                 ChatHistoryList(
@@ -523,7 +533,7 @@ public struct ChatView: View {
             .toolbar {
                 if otherUnreadCount > 0 {
                     ToolbarItem(placement: .topBarLeading) {
-                        ChatBackButton(unread: otherUnreadCount) { dismiss() }
+                        ChatBackButton(unread: otherUnreadCount, onEdge: { titleRoom.back = $0 }) { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .principal) {
@@ -533,6 +543,7 @@ public struct ChatView: View {
                         ChatHeaderTitlePill(
                             info: conversationInfo,
                             title: title,
+                            maxWidth: titleRoom.width(besideCount: otherUnreadCount > 0),
                             onTap: conversationInfo?.kind == "session"
                                 ? {
                                     isInputFocused = false
@@ -543,17 +554,10 @@ public struct ChatView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    // Quieter than Back: it is there on every chat and seldom needed.
-                    if conversationInfo?.kind == "session" {
-                        // Its search is in there.
-                        Button {
-                            isInputFocused = false
-                            showSessionDetail = true
-                        } label: {
-                            Image(icon: .circleInfo).foregroundStyle(Color(uiColor: .secondaryLabel))
-                        }
-                        .accessibilityLabel(L10n.t("session.detail.open"))
+                    if isTask {
+                        finishButton
                     } else {
+                        // Quieter than Back: it is there on every chat and seldom needed.
                         Button(action: openHistory) {
                             Image(icon: .magnifyingGlass).foregroundStyle(Color(uiColor: .secondaryLabel))
                         }
@@ -575,10 +579,12 @@ public struct ChatView: View {
                         onSendPrompt: { prompt in
                             Task { await sendQuickPrompt(prompt) }
                         },
-                        onSearch: { searchAfterDetail = true }
+                        onSearch: { searchAfterDetail = true },
+                        onFinished: leaveFinished
                     )
                 }
             }
+            .taskDesk(desk, appState: appState)
             .sheet(isPresented: $showDecisionSheet, onDismiss: decisionSheetClosed) {
                 if let batch = activePendingDecisions {
                     DecisionSheetView(
@@ -706,6 +712,33 @@ public struct ChatView: View {
         isInputFocused = false
         dictation.stop()
         showDecisionSheet = true
+    }
+
+    /// Finishes the task and leaves its chat. It keeps its place, faded, while the task works and once it is done: another
+    /// button there would be tapped by who reached for this one, and none would move the title.
+    private var finishButton: some View {
+        let isFinishing = desk.isWaiting(conversationId)
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            isInputFocused = false
+            desk.done(appState, conversationId, then: leaveFinished)
+        } label: {
+            Image(icon: .checkmark1)
+                .opacity(isFinishing ? 0 : 1)
+                .overlay { if isFinishing { ProgressView() } }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minX
+                } action: {
+                    titleRoom.end = $0
+                }
+        }
+        .disabled(!isFinishing && !appState.canCheckOff(conversationId, isWorking: isGenerating || isSending))
+        .accessibilityLabel(L10n.t("tasks.markDone"))
+    }
+
+    private func leaveFinished() {
+        showSessionDetail = false
+        onFinished()
     }
 
     private func openHistory() {
