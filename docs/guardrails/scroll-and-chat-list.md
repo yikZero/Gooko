@@ -105,6 +105,13 @@ Read this before changing how a conversation scrolls or lays out its rows:
   of a list that is past its new end (`scrollViewDidEndScrollingAnimation`), also while the list is being sent elsewhere.
   A new way to go somewhere tells `ChatReader` before it moves the list (`go(to:row:ended:)`), and adds itself to `ways`
   in `ChatReaderTests.onlyThePersonDecides`.
+- **I17 iOS shows no text before it is drawn.** Texts are bitmaps, and what a change puts on screen is there in the frame
+  that shows it. What to draw first follows from where the commit will put the list: `landing` asks the reader and the
+  anchor as `commit` does, never a rule of its own (one that took a list at the bottom to stay there drew the end of a
+  message just opened, and its top showed blank). What the cache let go since, or a jump met undrawn, `drawOnScreen` draws
+  in the same frame, and `drawNow` as a glide brings a row in, with what shows of it by the glide's end; neither does under
+  a finger or a fling. A text of many strips takes the place of what showed before it
+  once every strip on screen is drawn, not the first one anywhere (`ChatBitmapView.replaceWithStrips`).
 - **I18 iOS updates the list once at a time, commit included.** What a commit gives UIKit is the difference between `rows`
   and the new ones, so nothing may replace `rows` from where that is worked out until UIKit has it, or it stops the app
   ("invalid batch updates"). `ChatUpdateGate` is taken from building the rows until the commit is over: `scheduleUpdate`
@@ -141,6 +148,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **A test that sends in another order than the app.** The composer adds the message and asks for the bottom before React
   has drawn it. A lab that drew it first passed while a message sent at the bottom popped up, and one sent from far up
   left the picture stuck. `sendEcho` does it in the app's order.
+- **Asking whether a text has anything drawn.** Of a long one, a strip far off the screen is something. The lab asks
+  `ChatBitmapView.isFilled(in:)` for the part on screen.
 - **Cutting the render window at any entry.** A window that starts mid-turn shows steps without the message that
   asked for them. Go through `initialRenderFrom` and `revealOlder`; do not slice the entries yourself.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the

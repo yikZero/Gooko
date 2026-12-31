@@ -276,7 +276,7 @@ final class ChatLab {
             guard cell.frame.intersects(viewport) else { continue }
             for text in cell.rowView.visibleTextViews where text.bounds.height > 1 && text.bounds.width > 1 {
                 let rect = text.convert(text.bounds, to: cv)
-                if rect.intersects(viewport), !text.hasRenderedContent {
+                if rect.intersects(viewport), !text.isFilled(in: text.convert(viewport, from: cv)) {
                     blank.append(cell.rowView.currentRowId)
                     break
                 }
@@ -351,6 +351,12 @@ final class ChatLab {
             sampleIfRecording()
         }
         await settle()
+    }
+
+    /// The very next frame: whatever was not drawn by now is blank in it.
+    func nextFrame() {
+        clock.advance()
+        sampleIfRecording()
     }
 
     /// Real time, for what runs on its own clock: UIKit's animated scrolls and the view model's own delays.
@@ -789,6 +795,145 @@ struct ChatScrollLabTests {
         lab.stopRecording()
         lab.expectHeld(rowId, at: before, "toggling steps")
         lab.expectCleanFrames("toggling steps")
+    }
+
+    /// A conversation whose turn 99 asks with `paragraphs` of text, too long to show unopened, and its row.
+    private func withLongMessage(_ name: String, paragraphs: Int, last: Bool) throws -> (lab: ChatLab, id: String) {
+        let (base, seq) = LabFixture.turn(99, seq: 10_000)
+        let text = (1...paragraphs).map { "\($0). 第 \($0) 点：打开和收起的时候，原来的几行字不动，新露出来的文字要和气泡一起出现，不能先空一下。" }
+            .joined(separator: "\n")
+        let asked = ProjectedUserEntry(
+            seq: base.user.seq, id: base.user.id, key: base.user.key, timestamp: base.user.timestamp, text: text)
+        let turn = LabFixture.Turn(
+            user: asked, rounds: [],
+            answer: ProjectedAssistantEntry(seq: seq, id: "lab-short", parts: [.text(text: "好的。")]))
+        let after = last ? [] : (100..<112).flatMap { LabFixture.turn($0, seq: 10_000 + ($0 - 98) * 20).0.entries }
+        return (try ChatLab(name, history: fixture.history + turn.entries + after), asked.id)
+    }
+
+    // 12 paragraphs are one bitmap, 90 are many strips. At the bottom the list follows its end, but not when a message
+    // there is opened: drawn for its end and shown from its top, it was blank for a few frames.
+    @Test(
+        "A long message opened and folded: its lines stay, what comes with them is there at once",
+        arguments: [12, 90], [true, false])
+    func longMessageOpensAndFolds(paragraphs: Int, last: Bool) async throws {
+        let (lab, id) = try withLongMessage("long-message", paragraphs: paragraphs, last: last)
+        defer { lab.close() }
+        await lab.pass(800)
+        if !last { await lab.scroll(toTop: try #require(lab.rowFrame(id)).minY - 300) }
+        let folded = try #require(lab.rowFrame(id)).height
+        let before = try #require(lab.top(of: id))
+        lab.tracked = [id]
+        lab.record()
+        lab.controller.perform(.toggle("user:\(id)"), rowId: id)
+        await lab.pass(300)
+        #expect(try #require(lab.rowFrame(id)).height > folded * 2, "it opened")
+        lab.shot("opened")
+        lab.controller.perform(.toggle("user:\(id)"), rowId: id)
+        await lab.pass(300)
+        lab.expectHeld(id, at: before, "opening and folding")
+        // Folded from its end, where the button is: the screen goes back up to its top, past all of it.
+        lab.controller.perform(.toggle("user:\(id)"), rowId: id)
+        await lab.pass(300)
+        let end = try #require(lab.rowFrame(id)).maxY - 500
+        for y in stride(from: lab.cv.contentOffset.y, through: end, by: 500) + [end] { await lab.scroll(toTop: y) }
+        lab.controller.perform(.toggle("user:\(id)"), rowId: id)
+        await lab.pass(600)
+        lab.stopRecording()
+        lab.shot("folded")
+        #expect(try #require(lab.rowFrame(id)).height == folded)
+        let top = try #require(lab.top(of: id))
+        #expect(top >= lab.cv.contentInset.top && top < lab.cv.bounds.height, "its top is on screen (at \(top))")
+        lab.expectCleanFrames("opening and folding")
+    }
+
+    @Test("A long message opened and folded fast while a reply comes in: never blank, and it ends as last tapped")
+    func longMessageToggledWhileStreaming() async throws {
+        let (lab, id) = try withLongMessage("long-message-live", paragraphs: 90, last: true)
+        defer { lab.close() }
+        await lab.pass(800)
+        let folded = try #require(lab.rowFrame(id)).height
+        lab.record()
+        lab.send(fixture.next)
+        let toggle: @MainActor (ChatLab) async -> Void = { lab in
+            for _ in 0..<3 {
+                lab.controller.perform(.toggle("user:\(id)"), rowId: id)
+                lab.nextFrame()
+            }
+        }
+        try await lab.replay(fixture.next, at: ["thinking1": toggle, "answer2": toggle, "answer3": toggle])
+        lab.stopRecording()
+        let open = lab.controller.expanded.contains("user:\(id)")
+        #expect((try #require(lab.rowFrame(id)).height > folded * 2) == open, "as last tapped (open: \(open))")
+        lab.expectCleanFrames("toggling while a reply comes in")
+    }
+
+    @Test("Gliding down after the text drawn ahead was let go: what comes in from below is not blank")
+    func glideAfterMemoryWarning() async throws {
+        // Short rows at the end: a little further up, the last ones are off the screen and hold no bitmap.
+        let short = (100..<120).flatMap { n -> [ProjectedEntry] in
+            let (base, seq) = LabFixture.turn(n, seq: 10_000 + (n - 100) * 20)
+            let text = "第 \(n) 句：这一句刚好长到要折成两行，滑下来的时候从屏幕下边进来，一露出来就要有字。"
+            let answer = ProjectedAssistantEntry(seq: seq, id: "lab-s\(n)", parts: [.text(text: text)])
+            return [.user(base.user), .assistant(answer)]
+        }
+        let lab = try ChatLab("glide-memory", history: fixture.history + short)
+        defer { lab.close() }
+        await lab.pass(800)
+        // From several places: how fast it still goes as a row comes in is what decides.
+        for up in stride(from: CGFloat(120), through: 480, by: 20) {
+            await lab.scroll(by: -up)
+            NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+            for _ in 0..<4 { ChatTextRenderer.shared.render(SlowText(), scale: 3) }
+            lab.record()
+            lab.controller.scrollToBottom()
+            // Frame after frame: nothing drawn in the background gets to be shown in between.
+            for _ in 0..<60 { lab.nextFrame() }
+            lab.stopRecording()
+            #expect(lab.frames.contains { $0.gliding }, "it glides")
+            #expect(abs(lab.dist) <= ChatLab.pixel)
+            lab.expectCleanFrames("gliding down \(up)")
+            await lab.settle()
+        }
+    }
+
+    /// Keeps one of the renderer's two workers busy for a moment.
+    private final class SlowText: ChatDrawable, @unchecked Sendable {
+        let size = CGSize(width: 10, height: 10)
+        let overflow: CGFloat = 0
+        func draw(in _: CGContext, clip _: CGRect?) { Thread.sleep(forTimeInterval: 0.05) }
+    }
+
+    @Test("Going far at once, to a very long answer and back to the bottom: nothing there is blank")
+    func farAndBackIsNeverBlank() async throws {
+        let (base, seq) = LabFixture.turn(99, seq: 10_000)
+        // One paragraph, so one text of many strips.
+        let long = (1...140).map { "第 \($0) 句：很长的一段会分成多条位图来画，一下子跳过去的时候也要先画好。" }.joined()
+        let turn = LabFixture.Turn(
+            user: base.user, rounds: base.rounds,
+            answer: ProjectedAssistantEntry(seq: seq, id: "lab-long", parts: [.text(text: long)]))
+        let after = (100..<112).flatMap { LabFixture.turn($0, seq: 10_100 + ($0 - 98) * 20).0.entries }
+        let lab = try ChatLab("far", history: fixture.history + turn.entries + after)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.record()
+        let answer = try #require(
+            lab.controller.rows.map(\.id).max { lab.rowFrame($0)?.height ?? 0 < lab.rowFrame($1)?.height ?? 0 })
+        // As while much is drawn ahead: what the screen needs cannot count on the workers.
+        for _ in 0..<4 { ChatTextRenderer.shared.render(SlowText(), scale: 3) }
+        lab.controller.jumpToRow(id: answer)
+        lab.nextFrame()
+        #expect(try #require(lab.top(of: answer)) < 200, "the answer is on screen")
+        await lab.pass(300)
+        lab.shot("answer")
+        lab.controller.scrollToBottom()
+        lab.nextFrame()
+        await lab.pass(300)
+        lab.controller.jumpToRow(id: "lab-1")
+        lab.nextFrame()
+        await lab.pass(300)
+        lab.stopRecording()
+        lab.expectCleanFrames("going far")
     }
 
     @Test("Reading the latest reply when another turn begins: it stays, and so does the line of its steps")

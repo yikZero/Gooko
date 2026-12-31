@@ -345,6 +345,15 @@ final class ChatRowView: UIView {
         }
     }
 
+    /// Draws what would be blank of its texts in `rect` (row coordinates), at once.
+    func drawNow(in rect: CGRect) {
+        for view in texts where !view.isHidden { view.drawNow(in: view.convert(rect, from: self)) }
+        for view in codes where !view.isHidden { view.drawNow(in: rect, from: self) }
+        for view in tables where !view.isHidden {
+            view.grid.drawNow(in: view.grid.convert(rect.intersection(view.frame), from: self))
+        }
+    }
+
     /// The row left the screen (kept for reuse): its texts let go of their bitmaps until it shows again.
     func leftScreen() {
         updateVisibleRect(CGRect(x: 0, y: -1_000_000, width: bounds.width, height: 0))
@@ -671,6 +680,10 @@ final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
 
     func updateVisibleRect(_ rect: CGRect, from view: UIView) {
         textView.updateVisibleRect(textView.convert(rect, from: view))
+    }
+
+    func drawNow(in rect: CGRect, from view: UIView) {
+        textView.drawNow(in: textView.convert(rect.intersection(frame), from: view))
     }
 
     func scrollViewDidScroll(_: UIScrollView) {
