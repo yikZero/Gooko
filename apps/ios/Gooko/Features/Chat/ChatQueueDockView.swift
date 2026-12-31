@@ -47,6 +47,7 @@ public struct ChatQueueDockView: View {
     @ScaledMetric(relativeTo: .footnote) private var maxRowsHeight: CGFloat = 220
     private static let hitTarget: CGFloat = 44
     @State private var rowsHeight: CGFloat = hitTarget
+    @State private var imageSources = ImageViewerSources()
 
     private var ownQueueCount: Int {
         queue.reduce(0) { $0 + ($1.sender == nil ? 1 : 0) }
@@ -244,8 +245,15 @@ public struct ChatQueueDockView: View {
                     HStack(spacing: 6) {
                         ForEach(Array(imageAttachments.enumerated()), id: \.element.id) { idx, file in
                             QueueThumbButton(appState: appState, file: file) {
-                                onPreviewImages(imageAttachments.map { ChatGalleryItem(source: .file($0)) }, idx)
+                                onPreviewImages(
+                                    imageAttachments.map { file in
+                                        ChatGalleryItem(source: .file(file)) { [imageSources] in
+                                            imageSources.view("\(item.id) \(file.id)")
+                                        }
+                                    }, idx)
                             }
+                            .imageViewerSource(
+                                "\(item.id) \(file.id)", in: imageSources, cornerRadius: Radius.small)
                         }
                         ForEach(otherAttachments, id: \.id) { file in
                             HStack(spacing: 4) {

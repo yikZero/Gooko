@@ -97,6 +97,7 @@ struct ChatHistoryMediaGrid: View {
     let appState: AppState
     let records: [ConversationRecord]
     let onGoTo: (Int) -> Void
+    @State private var sources = ImageViewerSources()
 
     private static let columns = [GridItem(.adaptive(minimum: 104), spacing: 2)]
 
@@ -106,7 +107,8 @@ struct ChatHistoryMediaGrid: View {
                 Section {
                     ForEach(group.records) { record in
                         if case .media(let file) = record.content {
-                            ChatHistoryMediaCell(appState: appState, file: file) { open(file) }
+                            ChatHistoryMediaCell(appState: appState, file: file) { open(record) }
+                                .imageViewerSource(record.id, in: sources)
                                 .contextMenu {
                                     Button {
                                         onGoTo(record.seq)
@@ -129,26 +131,22 @@ struct ChatHistoryMediaGrid: View {
         }
     }
 
-    private func open(_ file: FileObject) {
-        guard let presenter = UIViewController.topMost else { return }
+    private func open(_ opened: ConversationRecord) {
+        guard case .media(let file) = opened.content else { return }
         if file.isVideo {
+            guard let presenter = UIViewController.topMost else { return }
             ChatVideoPlayer.present(ChatVideoInfo(file), appState: appState, from: presenter.view)
             return
         }
-        let pictures = records.compactMap { record -> FileObject? in
-            guard case .media(let file) = record.content, !file.isVideo else { return nil }
-            return file
+        var items: [ChatGalleryItem] = []
+        var index = 0
+        for record in records {
+            guard case .media(let file) = record.content, !file.isVideo else { continue }
+            if record.id == opened.id { index = items.count }
+            items.append(
+                ChatGalleryItem(source: .file(file)) { [sources] in sources.view(record.id) })
         }
-        let viewer = ChatImageViewerController(
-            appState: appState,
-            items: pictures.enumerated().map {
-                ChatGalleryItem(rowId: "", indexInRow: $0.offset, source: .file($0.element))
-            },
-            initialIndex: pictures.firstIndex { $0.id == file.id } ?? 0,
-            initialImage: appState.fileCache.anyCachedImage(for: "file:\(file.id)"),
-            sourceViewProvider: { _ in nil }
-        )
-        presenter.present(viewer, animated: false)
+        ChatImageViewerController.present(items, at: index, appState: appState)
     }
 }
 
@@ -191,8 +189,8 @@ private struct ChatHistoryMediaCell: View {
         .accessibilityLabel(file.name)
         .task(id: file.id) {
             let fileId = file.id
-            // A size the viewer looks for (`anyCachedImage`), so it opens on the picture tapped.
-            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 640) { _ in
+            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 640, topOnly: true) {
+                _ in
                 try await appState.readFileData(fileId: fileId, thumb: true)
             }
         }

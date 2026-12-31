@@ -453,7 +453,6 @@ final class ChatRowView: UIView {
         case .openSteps: L10n.t("chat.a11y.openSteps")
         case .continueAfterError: L10n.t("common.continue")
         case .copy: L10n.t("common.copy")
-        case .openImage: L10n.t("chat.a11y.openImage")
         case .openFile(let file): L10n.t("chat.a11y.openFile", file.name)
         case .openConversation: L10n.t("chat.result.openSession")
         case .quickReply(_, let label): label
@@ -883,7 +882,7 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
 }
 
 /// An image node: loads through the shared `FileCache`, keeps its laid-out box while loading.
-final class ChatImageNodeView: UIView, ChatReleasable {
+final class ChatImageNodeView: UIView, ChatReleasable, ImageViewerSource {
     private let imageView = UIImageView()
     private let placeholder = UIActivityIndicatorView(style: .medium)
     private let failedIcon = UIImageView(image: UIImage(icon: .imageAlert))
@@ -942,6 +941,12 @@ final class ChatImageNodeView: UIView, ChatReleasable {
 
     /// The decoded thumbnail on screen, if any (the full-screen viewer starts from it); a tall picture's top.
     var currentImage: UIImage? { imageView.image }
+
+    /// By its alpha: `isHidden` says that a view of the row's pool is free.
+    var presence: CGFloat {
+        get { alpha }
+        set { alpha = newValue }
+    }
 
     /// The picture or the video's poster shown, for its menu; nil while the host still writes it.
     var shownNode: ChatImageNode? { node.flatMap { $0.source.isPending ? nil : $0 } }

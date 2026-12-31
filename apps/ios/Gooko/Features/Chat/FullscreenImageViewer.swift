@@ -1,18 +1,20 @@
 import UIKit
 
-/// One image entry in the conversation's horizontal full-screen gallery.
-struct ChatGalleryItem: Sendable {
-    /// Where in the conversation it is; empty for one that is not in a message (yet).
-    var rowId = ""
-    var indexInRow = 0
+/// One picture of the full-screen viewer.
+struct ChatGalleryItem {
     let source: ChatImageSource
-    /// What is here of a picture the host may not have yet (one still being sent), shown until its file is in.
+    /// What is here of it, shown until its file is in: the small one tapped, or all there is of one still being sent.
     var preview: UIImage?
+    /// The small picture it opens out of and closes into; nil while that is not there (its message scrolled away).
+    /// Asked whenever it is needed, not once: lists use their views again for other pictures. Has no default, so that
+    /// whatever opens pictures says where they are.
+    let place: @MainActor () -> (any ImageViewerSource)?
 }
 
 /// Telegram / Apple Photos style full-screen horizontal gallery viewer presented directly from UIKit with:
 /// - Horizontal paging across all images in the conversation with a 20 pt inter-page gutter and `i / N` glass pill
-/// - Hero zoom transition out of the tapped thumbnail and dynamically back into whichever image is active on dismiss
+/// - Opens out of the small picture tapped and closes into that of the picture shown then, wherever it is by the end
+///   (`ImageViewerMotion`); without one in sight, or with Reduce Motion, it fades
 /// - Guaranteed `.lightContent` status bar over the dark backdrop (never black-on-black)
 /// - A tap goes one step back: out of a zoom, else out of the viewer; also a vertical drag or pinching the picture small
 /// - Per-page double tap & 5x pinch zoom, with the buttons out of the way while zoomed in
@@ -28,9 +30,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let appState: AppState
     private let items: [ChatGalleryItem]
     private var currentIndex: Int
-    private let initialIndex: Int
-    private let initialImage: UIImage?
-    private let sourceViewProvider: (ChatGalleryItem) -> ChatImageNodeView?
+    private let clock: ChatFrameClock
 
     private let backdropView = UIView()
     private let flowLayout = UICollectionViewFlowLayout()
@@ -47,47 +47,72 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     /// Whole pictures, of the current page and the ones beside it.
     private var loadedImages: [Int: UIImage] = [:]
 
-    /// Thumbnail currently hidden via `alpha = 0` during hero open, vertical drag, or hero close.
-    /// Never uses `isHidden` because `ChatRowView`'s view pool tracks reuse via `isHidden`.
-    private weak var hiddenSourceView: ChatImageNodeView?
+    private enum Phase {
+        /// The picture is on its way to its page: out of its place, or back after a drag that did not close.
+        case arriving
+        /// It rests on its page, which has its fingers.
+        case open
+        /// It is under a finger that found it in this pose.
+        case dragged(from: ImageViewerPose)
+        /// On its way out: nothing turns that around.
+        case leaving
+    }
+
+    private var phase = Phase.arriving
+    /// The one picture there is on screen while it is not at rest. Its page and its place in the chat stay empty then.
+    private let movingPicture = ImageViewerPictureView()
+    private var pose = ImageViewerPose(picture: .zero, box: .zero, clip: .zero)
+    private var motion: ImageViewerMotion?
+    private var stopFrames: (() -> Void)?
+    /// The last known place of a picture on its way back: its message can be gone from the screen before it is there.
+    private var lastPlace: ImageViewerPose?
+    /// The small picture whose place stands empty.
+    private weak var takenOut: (any ImageViewerSource)?
+    /// What had the keyboard, which steps aside for the viewer and comes back as it leaves.
+    private weak var typing: UIView?
 
     private var lastLaidOutSize: CGSize = .zero
     private var isRelayouting = false
-    private var hasAnimatedIn = false
-    private var isDismissing = false
+    private var hasOpened = false
+    /// Until the picture has been on its page once.
+    private var isOpening = true
     /// While zoomed in, the picture has the screen to itself.
     private var chromeHidden = false
     /// When the pages last moved under a finger or by their own momentum.
     private var lastPagedAt: CFTimeInterval = 0
     private var darkStatusBar = true
-    private var dragStartFrame: CGRect = .zero
+
+    private var isLeaving: Bool { if case .leaving = phase { true } else { false } }
 
     init(
-        appState: AppState,
-        items: [ChatGalleryItem],
-        initialIndex: Int,
-        initialImage: UIImage? = nil,
-        sourceViewProvider: @escaping (ChatGalleryItem) -> ChatImageNodeView? = { _ in nil }
+        appState: AppState, items: [ChatGalleryItem], initialIndex: Int, clock: ChatFrameClock = DisplayFrameClock()
     ) {
         self.appState = appState
         self.items = items
-        let clampedIndex = max(0, min(initialIndex, max(0, items.count - 1)))
-        self.currentIndex = clampedIndex
-        self.initialIndex = clampedIndex
-        self.initialImage = initialImage
-        self.sourceViewProvider = sourceViewProvider
+        self.currentIndex = max(0, min(initialIndex, max(0, items.count - 1)))
+        self.clock = clock
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
         overrideUserInterfaceStyle = .dark
     }
 
-    /// Shows pictures that are not in a message yet (staged or queued) from SwiftUI, over the keyboard's place.
+    /// Shows `items` over whatever is on screen, from the one at `index`.
     static func present(_ items: [ChatGalleryItem], at index: Int, appState: AppState) {
-        guard let window = UIWindow.current, let presenter = window.topPresenter else { return }
+        guard let window = UIWindow.current, let presenter = window.topPresenter,
+            !(presenter is ChatImageViewerController)
+        else { return }
+        let viewer = ChatImageViewerController(appState: appState, items: items, initialIndex: index)
+        viewer.setOut(from: window)
+        presenter.present(viewer, animated: false)
+    }
+
+    /// Notes where the picture is before anything moves, then sends the keyboard away. Left to UIKit, the keyboard would
+    /// go and come back in one frame, and the chat jump with it.
+    func setOut(from window: UIWindow) {
+        if let place = placePose(in: window) { pose = place }
+        typing = window.firstResponder
         window.endEditing(true)
-        presenter.present(
-            ChatImageViewerController(appState: appState, items: items, initialIndex: index), animated: false)
     }
 
     @available(*, unavailable)
@@ -117,7 +142,6 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     /// What there is of a picture until the whole one is in.
     private func preview(at index: Int) -> UIImage? {
         guard items.indices.contains(index) else { return nil }
-        if index == initialIndex, let initialImage { return initialImage }
         return items[index].preview ?? appState.fileCache.anyCachedImage(for: items[index].source.cacheKey)
     }
 
@@ -147,6 +171,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         pagerView.register(ImageGalleryPageCell.self, forCellWithReuseIdentifier: ImageGalleryPageCell.reuseId)
         pagerView.alpha = 0
         view.addSubview(pagerView)
+        movingPicture.isHidden = true
+        view.addSubview(movingPicture)
 
         dismissPan.delegate = self
         view.addGestureRecognizer(dismissPan)
@@ -186,9 +212,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard !hasAnimatedIn else { return }
-        hasAnimatedIn = true
-        animateIn()
+        if !hasOpened { open() }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -198,7 +222,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         appState.fileCache.clearPinned()
-        restoreHiddenSourceView()
+        stopMoving()
+        giveBack()
     }
 
     // MARK: - Chrome setup
@@ -275,157 +300,178 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         }
     }
 
-    // MARK: - Hero open & close transitions
+    // MARK: - Opening, closing and what is between
 
-    private func setHiddenSourceView(_ view: ChatImageNodeView?) {
-        guard hiddenSourceView !== view else { return }
-        hiddenSourceView?.alpha = 1
-        hiddenSourceView = view
-        hiddenSourceView?.alpha = 0
-    }
-
-    private func restoreHiddenSourceView() {
-        hiddenSourceView?.alpha = 1
-        hiddenSourceView = nil
-    }
-
-    private func sourceFrameInView(for item: ChatGalleryItem) -> (view: ChatImageNodeView, frame: CGRect)? {
-        guard let sourceView = sourceViewProvider(item),
-            sourceView.window != nil,
-            sourceView.bounds.width > 1,
-            sourceView.bounds.height > 1
-        else { return nil }
-        return (sourceView, sourceView.convert(sourceView.bounds, to: view))
-    }
-
-    private func animateIn() {
+    private func open() {
+        hasOpened = true
         view.layoutIfNeeded()
-        let startImage = initialImage ?? currentImage
-        let targetFrame = restFrame(for: startImage)
-
-        guard let image = startImage,
-            let item = currentItem,
-            let sourceInfo = sourceFrameInView(for: item)
-        else {
-            pagerView.alpha = 1
+        pagerView.alpha = 1
+        guard !UIAccessibility.isReduceMotionEnabled, currentImage != nil, pose.box.width > 1 else {
+            phase = .open
+            pagerView.alpha = 0
             UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-                self.backdropView.alpha = 1
-                self.topBar.alpha = 1
-                self.topScrim.alpha = 1
-                self.counterPill.alpha = 1
-                self.setNeedsStatusBarAppearanceUpdate()
+                self.pagerView.alpha = 1
+                self.showSurroundings(self.pagePose)
+            } completion: { _ in
+                self.isOpening = false
             }
             return
         }
-
-        setHiddenSourceView(sourceInfo.view)
-
-        let hero = UIImageView(image: image)
-        hero.contentMode = .scaleAspectFill
-        hero.clipsToBounds = true
-        hero.frame = sourceInfo.frame
-        hero.layer.cornerRadius = Radius.small
-        hero.layer.cornerCurve = .continuous
-        view.insertSubview(hero, belowSubview: topScrim)
-
-        let animator = UIViewPropertyAnimator(duration: 0.34, dampingRatio: 0.86) {
-            hero.frame = targetFrame
-            hero.layer.cornerRadius = 0
-            self.backdropView.alpha = 1
-            self.topBar.alpha = 1
-            self.topScrim.alpha = 1
-            self.counterPill.alpha = 1
-            self.setNeedsStatusBarAppearanceUpdate()
-        }
-        animator.addCompletion { [weak self] _ in
-            guard let self else { return }
-            self.pagerView.alpha = 1
-            // The opaque black backdrop covers the list; restore source alpha now so swiping away leaves nothing hidden.
-            self.restoreHiddenSourceView()
-            hero.removeFromSuperview()
-        }
-        animator.startAnimation()
+        lift(from: pose)
+        arrive()
     }
 
-    private func dismissAnimated(
-        from currentRect: CGRect? = nil, currentCornerRadius: CGFloat = 0, velocity: CGPoint = .zero
-    ) {
-        guard !isDismissing else { return }
-        isDismissing = true
+    /// Takes the picture off its page, or out of its place in the chat, to be moved.
+    private func lift(from start: ImageViewerPose) {
+        movingPicture.image = currentImage
+        movingPicture.isHidden = false
+        activePageCell()?.hidesPicture = true
+        if let place = currentItem?.place(), place.place(in: view) != nil { takeOut(place) }
+        show(start)
+    }
+
+    private func show(_ pose: ImageViewerPose) {
+        self.pose = pose
+        movingPicture.show(pose, isTall: isTall)
+        showSurroundings(pose)
+    }
+
+    private func showSurroundings(_ pose: ImageViewerPose) {
+        backdropView.alpha = pose.backdrop
+        for chrome in [topBar, topScrim, counterPill] { chrome.alpha = pose.chrome }
+    }
+
+    private func arrive(velocity: CGPoint = .zero) {
+        phase = .arriving
+        setDarkStatusBar(true)
+        move(velocity: velocity)
+    }
+
+    private func move(velocity: CGPoint) {
+        motion = ImageViewerMotion(from: pose, velocity: velocity, startedAt: clock.now)
+        if stopFrames == nil {
+            stopFrames = clock.frames { [weak self] now in self?.step(now) }
+        }
+    }
+
+    private func stopMoving() {
+        motion = nil
+        stopFrames?()
+        stopFrames = nil
+    }
+
+    private func step(_ now: CFTimeInterval) {
+        guard let motion else {
+            // It was in its place for a frame, over the small picture that is back there: nothing blinks.
+            stopMoving()
+            return dismiss(animated: false)
+        }
+        guard isLeaving else {
+            if motion.isOver(at: now) { settle() } else { show(motion.pose(at: now, toward: pagePose)) }
+            return
+        }
+        if let place = currentItem?.place(), let pose = placePose(in: view) {
+            takeOut(place)
+            lastPlace = pose
+        }
+        let end = lastPlace ?? pose
+        show(motion.pose(at: now, toward: end))
+        takenOut?.presence = pose.presence(at: end)
+        if motion.isOver(at: now) {
+            self.motion = nil
+            giveBack()
+        }
+    }
+
+    /// The picture is on its page: at the end of its way, or at once when a finger begins something else with the page.
+    private func settle() {
+        guard case .arriving = phase else { return }
+        stopMoving()
+        phase = .open
+        isOpening = false
+        showSurroundings(pagePose)
+        activePageCell()?.hidesPicture = false
+        movingPicture.isHidden = true
+        // Under the opaque backdrop: nothing is left empty however the page is left.
+        giveBack()
+    }
+
+    private func takeOut(_ place: any ImageViewerSource) {
+        guard takenOut !== place else { return }
+        giveBack()
+        place.presence = 0
+        takenOut = place
+    }
+
+    private func giveBack() {
+        takenOut?.presence = 1
+        takenOut = nil
+    }
+
+    private func close(from start: ImageViewerPose? = nil, velocity: CGPoint = .zero) {
+        guard !isLeaving else { return }
+        let isMoving = !movingPicture.isHidden
+        let start = start ?? (isMoving ? pose : pagePose)
+        phase = .leaving
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
-
-        // Ensure status bar returns to the underlying chat's style smoothly as the dark backdrop disappears.
         chromeHidden = false
-        darkStatusBar = false
+        setDarkStatusBar(false)
+        typing?.becomeFirstResponder()
 
-        let activeCell = activePageCell()
-        let startRect = currentRect ?? activeCell?.imageFrame(in: view) ?? restFrame(for: currentImage)
-        let sourceInfo = currentItem.flatMap { sourceFrameInView(for: $0) }
-
-        // A tall picture fades where it is: it may be scrolled far from the top that the thumbnail shows.
-        let isTall = currentItem?.source.isTall ?? false
-        guard !isTall, let image = currentImage, let sourceInfo, view.bounds.intersects(sourceInfo.frame) else {
-            let throwY: CGFloat = abs(velocity.y) > 80 ? max(-240, min(240, velocity.y * 0.16)) : 0
-            UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseIn) {
-                self.backdropView.alpha = 0
-                self.topBar.alpha = 0
-                self.topScrim.alpha = 0
-                self.counterPill.alpha = 0
-                self.pagerView.alpha = 0
-                self.pagerView.transform = CGAffineTransform(translationX: 0, y: throwY).scaledBy(x: 0.88, y: 0.88)
-                self.setNeedsStatusBarAppearanceUpdate()
-            } completion: { _ in
-                self.restoreHiddenSourceView()
-                self.dismiss(animated: false)
-            }
-            return
+        lastPlace = placePose(in: view)
+        guard !UIAccessibility.isReduceMotionEnabled, currentImage != nil, lastPlace != nil else {
+            return fadeAway(velocity: velocity)
         }
-
-        setHiddenSourceView(sourceInfo.view)
-
-        let hero = UIImageView(image: image)
-        hero.contentMode = .scaleAspectFill
-        hero.clipsToBounds = true
-        hero.frame = startRect
-        hero.layer.cornerRadius = currentCornerRadius
-        hero.layer.cornerCurve = .continuous
-        view.insertSubview(hero, belowSubview: topScrim)
-
-        pagerView.isHidden = true
-
-        let destination = sourceInfo.frame
-        let dy = destination.midY - startRect.midY
-        let dx = destination.midX - startRect.midX
-        let initialVel = CGVector(
-            dx: abs(dx) > 1 ? max(-8, min(8, velocity.x / dx)) : 0,
-            dy: abs(dy) > 1 ? max(-8, min(8, velocity.y / dy)) : 0
-        )
-        let timing = UISpringTimingParameters(dampingRatio: 0.88, initialVelocity: initialVel)
-        let animator = UIViewPropertyAnimator(duration: 0.32, timingParameters: timing)
-        animator.addAnimations {
-            hero.frame = destination
-            hero.layer.cornerRadius = Radius.small
-            self.backdropView.alpha = 0
-            self.topBar.alpha = 0
-            self.topScrim.alpha = 0
-            self.counterPill.alpha = 0
-            self.setNeedsStatusBarAppearanceUpdate()
-        }
-        animator.addCompletion { [weak self] _ in
-            guard let self else { return }
-            self.restoreHiddenSourceView()
-            hero.removeFromSuperview()
-            self.dismiss(animated: false)
-        }
-        animator.startAnimation()
+        lift(from: start)
+        move(velocity: velocity)
     }
 
-    /// Where the current picture is when its page opens.
-    private func restFrame(for image: UIImage?) -> CGRect {
-        ImageViewerLayout(
-            page: view.bounds.size, safeArea: view.safeAreaInsets, isTall: currentItem?.source.isTall ?? false
-        ).frame(of: image?.size ?? .zero)
+    /// Without a place to go to the picture goes from where it is.
+    private func fadeAway(velocity: CGPoint) {
+        stopMoving()
+        giveBack()
+        var away = CGAffineTransform.identity
+        if !UIAccessibility.isReduceMotionEnabled {
+            let throwY: CGFloat = abs(velocity.y) > 80 ? max(-240, min(240, velocity.y * 0.16)) : 0
+            away = CGAffineTransform(translationX: 0, y: throwY).scaledBy(x: 0.88, y: 0.88)
+        }
+        UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseIn) {
+            self.showSurroundings(ImageViewerPose(picture: .zero, box: .zero, clip: .zero))
+            for picture in [self.pagerView, self.movingPicture] {
+                picture.alpha = 0
+                picture.transform = away
+            }
+        } completion: { _ in
+            self.dismiss(animated: false)
+        }
+    }
+
+    private var isTall: Bool { activePageCell()?.isTall ?? currentItem?.source.isTall ?? false }
+
+    /// The current picture on its page, as it is scrolled and zoomed there.
+    private var pagePose: ImageViewerPose {
+        let picture =
+            activePageCell()?.imageFrame(in: view)
+            ?? ImageViewerLayout(page: view.bounds.size, safeArea: view.safeAreaInsets, isTall: isTall)
+            .frame(of: currentImage?.size ?? .zero)
+        return ImageViewerPose(
+            picture: picture, box: isTall ? picture.intersection(view.bounds) : picture, clip: view.bounds,
+            backdrop: 1, chrome: chromeHidden ? 0 : 1)
+    }
+
+    /// The current picture in its place in the chat, as far as that shows.
+    private func placePose(in target: UIView) -> ImageViewerPose? {
+        guard let source = currentItem?.place(), let place = source.place(in: target) else { return nil }
+        return ImageViewerPose(
+            picture: ImageViewerPose.filling(place.box, with: currentImage?.size ?? .zero, isTall: isTall),
+            box: place.box,
+            clip: place.visible, cornerRadius: source.layer.cornerRadius)
+    }
+
+    private func setDarkStatusBar(_ dark: Bool) {
+        darkStatusBar = dark
+        UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
     }
 
     // MARK: - Pager DataSource & Delegate
@@ -453,9 +499,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             isWhole: whole != nil,
             horizontalInset: Self.pageGap / 2,
             pagerIsStill: { [weak self] in
-                self.map { CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
+                // Nor a tap while it opens: that is the second one of a double tap on the small picture.
+                self.map { !$0.isOpening && CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
             },
-            onClose: { [weak self] in self?.dismissAnimated() },
+            onClose: { [weak self] in self?.close() },
+            onPinchedAway: { [weak self] in self?.closePinched(at: $0) },
             onZoomedChange: { [weak self] zoomed in self?.setChromeHidden(zoomed) },
             onImageReady: { [weak self] image in
                 guard let self else { return }
@@ -463,11 +511,16 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                     self.loadedImages[index] = image
                 }
                 if index == self.currentIndex {
+                    if !self.movingPicture.isHidden { self.movingPicture.image = image }
                     self.updateCounterAndActions()
                 }
             }
         )
         return cell
+    }
+
+    func scrollViewWillBeginDragging(_: UIScrollView) {
+        settle()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -486,6 +539,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         updateCounterAndActions()
         evictDistantLoadedImages(keepingAround: page)
         prefetchNeighbors(around: page)
+        // Behind the backdrop, where nobody sees the row move.
+        currentItem?.place()?.revealSideways()
     }
 
     private func evictDistantLoadedImages(keepingAround index: Int) {
@@ -534,7 +589,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     // MARK: - Gestures & Actions
 
     private func setChromeHidden(_ hidden: Bool) {
-        guard !isDismissing, hidden != chromeHidden else { return }
+        guard !isLeaving, hidden != chromeHidden else { return }
+        settle()
         chromeHidden = hidden
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
             let alpha: CGFloat = self.chromeHidden ? 0 : 1
@@ -547,7 +603,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === dismissPan else { return true }
-        guard !isDismissing,
+        guard !isLeaving, hasOpened,
             !pagerView.isDragging,
             !pagerView.isDecelerating,
             let active = activePageCell(),
@@ -566,81 +622,44 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     @objc private func handleDismissPan(_ gesture: UIPanGestureRecognizer) {
-        guard !isDismissing, let active = activePageCell() else { return }
-        let translation = gesture.translation(in: view)
-        switch gesture.state {
-        case .began:
-            dragStartFrame = active.imageFrameInScrollView()
-            if !active.isTall, let item = currentItem, let sourceInfo = sourceFrameInView(for: item) {
-                setHiddenSourceView(sourceInfo.view)
-            }
-            if !chromeHidden {
-                UIView.animate(withDuration: 0.14) {
-                    self.topBar.alpha = 0
-                    self.topScrim.alpha = 0
-                    self.counterPill.alpha = 0
-                }
-            }
-        case .changed:
-            let progress = min(1, abs(translation.y) / 260)
-            let scale = 1 - progress * 0.20
-            if active.isTall {
-                active.applyDrag(CGPoint(x: translation.x * 0.55, y: translation.y), scale: scale)
-            } else {
-                let w = dragStartFrame.width * scale
-                let h = dragStartFrame.height * scale
-                let cx = dragStartFrame.midX + translation.x * 0.55
-                let cy = dragStartFrame.midY + translation.y
-                active.applyDragFrame(
-                    CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h),
-                    cornerRadius: progress * 12
-                )
-            }
-            let backdropAlpha = max(0, 1 - progress * 0.95)
-            backdropView.alpha = backdropAlpha
-            let wantDarkStatus = backdropAlpha > 0.35
-            if wantDarkStatus != darkStatusBar {
-                darkStatusBar = wantDarkStatus
-                UIView.animate(withDuration: 0.16) {
-                    self.setNeedsStatusBarAppearanceUpdate()
-                }
-            }
-        case .ended, .cancelled:
-            let velocity = gesture.velocity(in: view)
-            if gesture.state == .ended, abs(translation.y) > 95 || abs(velocity.y) > 800 {
-                let currentRect = active.imageFrame(in: view)
-                dismissAnimated(from: currentRect, currentCornerRadius: active.imageCornerRadius, velocity: velocity)
-            } else {
-                darkStatusBar = true
-                let animator = UIViewPropertyAnimator(duration: 0.34, dampingRatio: 0.84) {
-                    if active.isTall {
-                        active.applyDrag(.zero, scale: 1)
-                    } else {
-                        active.applyDragFrame(self.dragStartFrame, cornerRadius: 0)
-                    }
-                    self.backdropView.alpha = 1
-                    let chromeAlpha: CGFloat = self.chromeHidden ? 0 : 1
-                    self.topBar.alpha = chromeAlpha
-                    self.topScrim.alpha = chromeAlpha
-                    self.counterPill.alpha = chromeAlpha
-                    self.setNeedsStatusBarAppearanceUpdate()
-                }
-                animator.addCompletion { [weak self] _ in
-                    self?.restoreHiddenSourceView()
-                }
-                animator.startAnimation()
-            }
+        drag(
+            gesture.state, by: gesture.translation(in: view), velocity: gesture.velocity(in: view))
+    }
+
+    func drag(_ state: UIGestureRecognizer.State, by translation: CGPoint, velocity: CGPoint) {
+        switch (state, phase) {
+        case (.began, .open), (.began, .arriving):
+            let start = movingPicture.isHidden ? pagePose : pose
+            stopMoving()
+            phase = .dragged(from: start)
+            lift(from: start)
+        case (.changed, .dragged(let start)):
+            show(start.dragged(by: translation))
+            let wantsDark = pose.backdrop > 0.35
+            if wantsDark != darkStatusBar { setDarkStatusBar(wantsDark) }
+        case (.ended, .dragged) where ImageViewerPose.closes(translation: translation.y, velocity: velocity.y):
+            close(velocity: velocity)
+        case (.ended, .dragged), (.cancelled, .dragged):
+            arrive(velocity: velocity)
         default:
             break
         }
     }
 
+    /// `frame`: where in the window the fingers let go of it.
+    private func closePinched(at frame: CGRect) {
+        var start = pagePose
+        start.picture = view.convert(frame, from: nil)
+        start.box = isTall ? start.picture.intersection(view.bounds) : start.picture
+        close(from: start)
+    }
+
     @objc private func closeTapped() {
-        dismissAnimated()
+        close()
     }
 
     override func accessibilityPerformEscape() -> Bool {
-        dismissAnimated()
+        close()
         return true
     }
 
@@ -670,6 +689,16 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         guard var config = moreButton.configuration else { return }
         config.image = Self.buttonSymbol(done ? .checkmark1 : .dotGrid1x3Horizontal)
         moreButton.configuration = config
+    }
+}
+
+extension UIView {
+    fileprivate var firstResponder: UIView? {
+        if isFirstResponder { return self }
+        for view in subviews {
+            if let found = view.firstResponder { return found }
+        }
+        return nil
     }
 }
 

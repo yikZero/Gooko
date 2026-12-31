@@ -145,6 +145,7 @@ private struct ChatStepPictures: View {
     let files: [FileObject]
     let appState: AppState
     @State private var width: CGFloat = 0
+    @State private var sources = ImageViewerSources()
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -152,8 +153,11 @@ private struct ChatStepPictures: View {
                 ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
                     ChatStepPicture(file: file, appState: appState, maxWidth: width - 2 * PageMetrics.sheetMargin) {
                         ChatImageViewerController.present(
-                            files.map { ChatGalleryItem(source: .file($0)) }, at: index, appState: appState)
+                            files.map { file in
+                                ChatGalleryItem(source: .file(file)) { [sources] in sources.view(file.id) }
+                            }, at: index, appState: appState)
                     }
+                    .imageViewerSource(file.id, in: sources, cornerRadius: Radius.small)
                 }
             }
         }
