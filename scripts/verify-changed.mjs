@@ -91,7 +91,7 @@ export const SCENARIOS = {
   background: ["src/agent/tool-calls.ts"],
   compaction: ["src/agent/compaction.ts", "src/agent/compactor.ts"],
   delegation: ["src/agent/announce.ts", "src/agent/notes.ts"],
-  files: ["src/agent/images.ts"],
+  files: ["src/agent/grep.ts", "src/agent/images.ts"],
   isolation: ["src/agent/process.ts", "src/agent/start.ts"],
   mcp: ["src/agent/coming-tools.ts", "src/agent/durable-tools.ts", "src/agent/loadout.ts", "src/agent/output-schema.ts", "src/agent/toolbox.ts"],
   memory: ["src/agent/compaction.ts", "src/agent/notes.ts"],
