@@ -25,6 +25,8 @@ interface Words {
   readonly question: string;
   readonly replies: readonly [string, string];
   readonly sending: string;
+  readonly thought: string;
+  readonly thinking: string;
 }
 
 const CODE = "```ts\nconst shift = row.top - top;\nif (Math.abs(shift) >= 0.5) box.scrollTop += shift;\n```";
@@ -50,6 +52,8 @@ const CHINESE: Words = {
   question: "要现在提交，还是先跑一遍完整的测试？",
   replies: ["先跑测试", "直接提交"],
   sending: "先跑测试，过了再提交",
+  thought: "先弄清是哪一行在动，再看它的行高。",
+  thinking: "行高带小数，锚点取整后就差了一个像素。接着看",
 };
 
 const ENGLISH: Words = {
@@ -73,6 +77,8 @@ const ENGLISH: Words = {
   question: "Commit it now, or run all the tests first?",
   replies: ["Run the tests", "Commit it"],
   sending: "Run the tests, then commit",
+  thought: "First find the line that moves, then its height.",
+  thinking: "The line height has a fraction, so the anchor is a pixel off. Next I look at",
 };
 
 function sample(words: Words): ConversationView {
@@ -112,14 +118,42 @@ function sample(words: Words): ConversationView {
   };
 }
 
+/** The same conversation with a turn at work: a step and a thought, what it says, a step, and the next thought coming in. */
+function thinkingSample(words: Words): ConversationView {
+  const view = sample(words);
+  const seq = view.entries.at(-1)!.seq;
+  const start = Date.now() - 14_000;
+  const args = { command: "pnpm test:scroll" };
+  const at = (n: number) => ({ seq: seq + n, id: `thinking-${n}`, timestamp: start + n * 1_000 });
+  const call = (callId: string) => ({ type: "tool_call" as const, callId, name: "bash", args, step: toolStepOf("bash", args) });
+  const result = (callId: string) => ({ kind: "tool_result" as const, callId, toolName: "bash", isError: false, output: "ok" });
+  return {
+    ...view,
+    entries: [
+      ...view.entries,
+      { ...at(1), kind: "user", text: words.replies[0] },
+      { ...at(2), kind: "assistant", parts: [call("thinking-a")] },
+      { ...at(3), ...result("thinking-a") },
+      {
+        ...at(4),
+        kind: "assistant",
+        parts: [{ type: "thinking", text: words.thought }, { type: "text", text: words.working }, call("thinking-b")],
+      },
+      { ...at(5), ...result("thinking-b") },
+    ],
+    state: { running: true, streaming: true },
+    draft: { parts: [{ type: "thinking", text: words.thinking }], dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] } },
+  };
+}
+
 /** Never connects: the conversation reads it, and nothing it sends goes anywhere. */
 const client = new GookoClient();
 
 function ConversationSample() {
   const [language, setLanguage] = useState<"zh" | "en">("zh");
-  const [sending, setSending] = useState<"latest" | "sending">("latest");
+  const [sending, setSending] = useState<"latest" | "sending" | "thinking">("latest");
   const words = language === "zh" ? CHINESE : ENGLISH;
-  const view = useMemo(() => sample(words), [words]);
+  const view = useMemo(() => (sending === "thinking" ? thinkingSample(words) : sample(words)), [sending, words]);
   const id = `sample-${language}`;
   return (
     <div {...stylex.props(styles.stack)}>
@@ -142,6 +176,7 @@ function ConversationSample() {
           options={[
             { value: "latest", label: "Latest reply" },
             { value: "sending", label: "Message on its way" },
+            { value: "thinking", label: "Thinking" },
           ]}
         />
       </div>

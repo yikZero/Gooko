@@ -121,8 +121,6 @@ export const turnProcessStyles = stylex.create({
     whiteSpace: "nowrap",
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
-    // As a thought's own row is.
-    fontStyle: "italic",
     color: colors.muted,
   },
   row: {
@@ -154,9 +152,6 @@ export const turnProcessStyles = stylex.create({
   },
   rowRunning: {
     color: colors.text,
-  },
-  rowThought: {
-    fontStyle: "italic",
   },
   // Of a line that is too long the words before it are cut first.
   rowRisks: {

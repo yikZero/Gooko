@@ -201,6 +201,8 @@ the scale, whose count may only shrink.
 Weights: 400, 500 for a name, a title or a button, 600 for the title of a page and headings in a document, nothing
 else: in Chinese 600 is hardly heavier than 500. Next to its description a name differs by color (`colors.strong`,
 `colors.muted`) before it differs by size, and never by 600.
+The interface's own words are never in italics: Chinese has none, and a slant the system makes up is hard to read. What
+a person or a model wrote as emphasis keeps them.
 
 **Icons.** Size and line are worked out from the text beside the icon, not chosen:
 
@@ -431,7 +433,7 @@ and open there: one place for it, and nothing moves when a newer turn begins.
 
 **What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with
 its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the command
-stays in sight. A turn that only thought opens on the whole of it. While it is thought, one line in italics says what
+stays in sight. A turn that only thought opens on the whole of it. While it is thought, one muted line says what
 about, in the column of the steps under the last of them. The timeline changes its height when a step is added or a person
 opens something, and for nothing else: not for what a command prints, nor for its wait for room on the computer, which is
 said on the step's own line.

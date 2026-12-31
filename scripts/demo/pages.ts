@@ -54,6 +54,20 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.screenshot({ path: join(dir, `${name}-${colorScheme}-${language}.png`) });
     }
   };
+  // Chinese has no italics, and what the system slants instead is hard to read: only emphasis somebody wrote, a formula,
+  // and Git's own lines in a diff may have them.
+  const noItalics = async () => {
+    const slanted = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("body *")].find(
+          (el) =>
+            [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim()) &&
+            getComputedStyle(el).fontStyle !== "normal" &&
+            !el.closest("em, i, pre, code, .katex, [data-diff]"),
+        )?.textContent,
+    );
+    if (slanted) throw new Error(`words of the interface in italics: ${slanted.slice(0, 80)}`);
+  };
   /** `picture`: not of a page that another visit shows too, nor of the design page, longer than the window. */
   const visit = async (name: string, go: () => Promise<unknown>, { picture = true } = {}) => {
     at = name;
@@ -61,6 +75,7 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     try {
       await go();
       await sleep(SETTLE_MS);
+      await noItalics();
       if (options.shots && picture) await shoot(options.shots);
     } catch (error) {
       fail(error instanceof Error ? error.message.split("\n")[0]! : String(error));
@@ -248,6 +263,15 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     await page.locator("[id=Receipts] button").first().waitFor(WAIT);
   };
   await visit("design system", designSystem, { picture: false });
+  await visit("a turn that thinks", async () => {
+    const sample = page.locator("[id=Conversation]");
+    await sample.getByText("Thinking", { exact: true }).click(WAIT);
+    const turn = sample.locator("article").last();
+    // The thought before what it says, in the first steps, and the one still coming in, under the last.
+    await turn.locator("button[aria-expanded=false]").first().click(WAIT);
+    await turn.getByText("先弄清是哪一行在动", { exact: false }).waitFor(WAIT);
+    await turn.getByText("行高带小数", { exact: false }).waitFor(WAIT);
+  });
   return { seen, failures };
 }
 
