@@ -8,7 +8,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `chatScroll.ts`, `glide.ts`, `readerPlace.ts`, `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`,
   `renderWindow.ts`, `scrollMemory.ts`, `turnMemo.ts`.
 - iOS: under `apps/ios/Gooko/Features/Chat/List/`, `ChatHistoryController.swift`, `ChatReader.swift`,
-  `ChatListLayout.swift`, `ChatScroll.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
+  `ChatListLayout.swift`, `ChatScroll.swift`, `ChatUpdateGate.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
 
 ## Vocabulary
 
@@ -105,6 +105,11 @@ Read this before changing how a conversation scrolls or lays out its rows:
   of a list that is past its new end (`scrollViewDidEndScrollingAnimation`), also while the list is being sent elsewhere.
   A new way to go somewhere tells `ChatReader` before it moves the list (`go(to:row:ended:)`), and adds itself to `ways`
   in `ChatReaderTests.onlyThePersonDecides`.
+- **I18 iOS updates the list once at a time, commit included.** What a commit gives UIKit is the difference between `rows`
+  and the new ones, so nothing may replace `rows` from where that is worked out until UIKit has it, or it stops the app
+  ("invalid batch updates"). `ChatUpdateGate` is taken from building the rows until the commit is over: `scheduleUpdate`
+  in between is noted, and one more update follows. `commit` is only ever the last step of an update, and the only place
+  that sets `rows`. A callback needs no check of its own.
 
 ## Before you change it
 
@@ -127,6 +132,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   the reader off the bottom whenever a picture decodes or a code block grows during streaming.
 - **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,
   a jump). Everywhere else, move `bounds.origin.y`.
+- **Taking a call to UIKit for silent.** `setContentOffset(_:animated: false)`, also to where the list is, ends a fling or
+  a scroll animation, and `scrollViewDidEndDecelerating` or `scrollViewDidEndScrollingAnimation` runs before it returns.
+  A lab that calls the delegate by hand never meets that: `LabFling` flings the list for real.
 - **Looking at the model instead of the screen.** On iOS an offset inside `UIView.animate` is at its end at once, while
   the screen is on its way. A new animation of the list's insets or offset needs the check for other movers
   (`LabFrame.otherMovers`), which every scenario of the iOS lab makes through `expectCleanFrames`.

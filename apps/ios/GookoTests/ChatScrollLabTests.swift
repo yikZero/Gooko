@@ -1118,6 +1118,58 @@ struct ChatScrollLabTests {
         lab.expectHeld(was.id, at: was.top, "a reply after the content got shorter")
     }
 
+    @Test("Flung back to the bottom, and new rows come before the fling is over: they go in, and it follows on")
+    func rowsArriveAsFlingEnds() async throws {
+        let lab = try ChatLab("fling-end", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        try await lab.replay(fixture.next, until: "text")
+        await lab.scroll(by: -4000)
+        #expect(lab.controller.reader.mode == .reading)
+
+        // On UIKit's time, not the lab's: from far enough up that each moment lasts.
+        await LabFling(lab.cv).throwDown(speed: 10_000)
+        // Below what they read: put off until the fling ends.
+        lab.vm.applyEntry(.assistant(fixture.next.rounds[0].assistant))
+        while !lab.controller.reader.waiting || lab.controller.reader.mode != .following, lab.cv.isDecelerating {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(lab.controller.reader.waiting && lab.cv.isDecelerating, "at the bottom, the fling not over yet")
+        let rows = lab.controller.rows.count
+        lab.vm.applyEntry(.user(fixture.after.user))
+        await lab.settle()
+        #expect(!lab.cv.isDecelerating, "going to the new rows ended the fling")
+        #expect(lab.controller.rows.count > rows)
+        #expect(lab.cv.numberOfItems(inSection: 0) == lab.controller.rows.count)
+        await lab.pass(1000)
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
+    @Test(
+        "What is called back in the middle of a commit asks for an update: it goes in after that commit, not inside it")
+    func updateAskedForInsideCommit() async throws {
+        let lab = try ChatLab("inside-commit", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        let controller = lab.controller
+        var asked = false
+        var changedInside = false
+        controller.onCommit = {
+            guard !asked else { return }
+            asked = true
+            let rows = controller.rows.map(\.id)
+            // Laid out in the same call, so nothing but the commit under way keeps it out.
+            lab.vm.addSending(key: "k-inside", text: "还有一件事", files: [])
+            controller.scheduleUpdate()
+            changedInside = controller.rows.map(\.id) != rows
+        }
+        lab.vm.applyEntry(.user(fixture.next.user))
+        await lab.settle()
+        #expect(asked && !changedInside)
+        #expect(controller.rows.last?.id == "sending-k-inside", "\(controller.rows.suffix(2).map(\.id))")
+        #expect(lab.cv.numberOfItems(inSection: 0) == controller.rows.count)
+    }
+
     @Test("The reply starts and streams while the message sent still glides in: one way, to the bottom")
     func replyWhileGliding() async throws {
         let lab = try ChatLab("reply-gliding", history: fixture.history)

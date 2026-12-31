@@ -67,9 +67,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var palette = ChatPalette.resolve(UITraitCollection.current)
 
     private let elapsedWake = ChatElapsedWake()
-    private var computing = false
-    private var dirty = false
-    private var settleWaiters: [CheckedContinuation<Void, Never>] = []
+    private let updates = ChatUpdateGate()
     /// After each commit, once rows, heights and offset are final for it (the scroll lab checks the screen there).
     var onCommit: (() -> Void)?
     var contextMenuPreview: (indexPath: IndexPath, press: ChatPress)?
@@ -444,32 +442,15 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         return rows
     }
 
-    /// Resolves once the view model's latest change is on screen: no layout pass running or queued. Changes waiting for
-    /// the reader's scroll to end count as settled.
-    func settled() async {
-        while true {
-            // Observation reaches `scheduleUpdate` through a main-actor task: let a change just made get there first.
-            for _ in 0..<4 { await Task.yield() }
-            if !computing, !dirty { return }
-            await withCheckedContinuation { settleWaiters.append($0) }
-        }
-    }
-
-    private func resumeSettled() {
-        guard !computing, !dirty, !settleWaiters.isEmpty else { return }
-        let waiters = settleWaiters
-        settleWaiters = []
-        for waiter in waiters { waiter.resume() }
-    }
+    /// Resolves once the view model's latest change is on screen: no update running or asked for. Changes waiting for the
+    /// reader's scroll to end count as settled.
+    func settled() async { await updates.idle() }
 
     /// Builds rows (cheap, main thread), lays out the ones that changed in the background, then commits them while
-    /// keeping the reader's position. One computation at a time; changes during it coalesce into one more pass.
+    /// keeping the reader's position. One update at a time, its commit included; changes during it, and what its commit
+    /// makes UIKit call back, coalesce into one more.
     func scheduleUpdate() {
-        guard isViewLoaded, collectionView.bounds.width > 0 else { return }
-        if computing {
-            dirty = true
-            return
-        }
+        guard isViewLoaded, collectionView.bounds.width > 0, updates.begin() else { return }
         let signpost = Self.signposter.beginInterval("prepare")
         defer { Self.signposter.endInterval("prepare", signpost) }
         let width = collectionView.bounds.width
@@ -510,11 +491,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
         if missing.isEmpty {
             commit(showing, partial: partial, keep: keep)
-            if partial { scheduleUpdate() }
-            return
+            return updates.end(again: partial, next: scheduleUpdate)
         }
 
-        computing = true
         let palette = palette
         let expanded = expanded
         let names = stepNames
@@ -559,13 +538,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             let result = computed
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.computing = false
                 let arrivedImageKeys = self.pendingImageKeys
                 self.pendingImageKeys.removeAll(keepingCapacity: true)
                 for (layout, key) in result {
                     self.prepared[key.id] = (key.showing(layout.tasks(tasks)), layout)
                     if arrivedImageKeys.contains(where: { layout.containsImage(cacheKey: $0) }) {
-                        self.rowImageVersions[key.id, default: 0] += 1; self.dirty = true
+                        self.rowImageVersions[key.id, default: 0] += 1; self.updates.askAgain()
                     }
                 }
                 // Commit what was computed only if it still matches (width, appearance, expansion, image sizes):
@@ -575,11 +553,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 if current.commit {
                     self.commit(showing, partial: partial, keep: keep)
                 }
-                if self.dirty || partial || !current.exact {
-                    self.dirty = false
-                    self.scheduleUpdate()
-                }
-                self.resumeSettled()
+                self.updates.end(again: partial || !current.exact, next: self.scheduleUpdate)
             }
         }
     }
@@ -622,6 +596,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
+    /// The last step of an update, and only that: no other can replace `rows` before UIKit has the change (`updates`).
     private func commit(_ newRows: [ChatRow], partial: Bool, keep: Set<String>) {
         let signpost = Self.signposter.beginInterval("commit")
         let latestArrives = goesToLatest && !viewModel.showsOlderPart
@@ -643,10 +618,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 moving: collectionView.isDragging || collectionView.isDecelerating)
         // Reading mid-fling: changes below the reader (a streaming answer) wait for the fling to end, so the offset is
         // never corrected under a moving finger. Older history at the top goes in at once.
-        if intent == .wait {
-            resumeSettled()
-            return
-        }
+        if intent == .wait { return }
         // Something is held where it is (a finger on the list, a disclosure tapped): the way to the bottom ends here.
         if intent != .followBottom, scroll.isGoingDown { stopGlide() }
         var anchor = snapshot(intent)
@@ -732,7 +704,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             onShown?()
             onShown = nil
         }
-        resumeSettled()
     }
 
     /// Distance from bottom before showing the floating scroll-to-bottom button (avoids popping up on small nudges).
@@ -866,7 +837,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // A search finds the words folded over an assistant's message too.
         let opens =
             expanded.insert(ChatRow.saidKey(id)).inserted && rows.contains { $0.id == id && !$0.said.isEmpty }
-        if !opens, !computing, !showingPartial, let resolved = resolvedRowId(for: id) {
+        if !opens, !updates.isUpdating, !showingPartial, let resolved = resolvedRowId(for: id) {
             scrollToRowAndPulse(id: resolved)
         } else {
             reader.jump(to: id)
@@ -1212,7 +1183,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     func imageLoaded(_ size: CGSize, for source: ChatImageSource) {
         guard ChatImageSizes.shared.record(size, for: source.cacheKey) else { return }
-        if computing { pendingImageKeys.insert(source.cacheKey) }
+        if updates.isUpdating { pendingImageKeys.insert(source.cacheKey) }
         var affected = false
         for (rowId, entry) in prepared where entry.layout.containsImage(cacheKey: source.cacheKey) {
             rowImageVersions[rowId, default: 0] += 1; affected = true
