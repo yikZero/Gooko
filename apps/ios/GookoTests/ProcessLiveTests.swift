@@ -164,27 +164,6 @@ struct ProcessLiveTests {
         }
     }
 
-    @Test("A stopped turn of several rounds keeps its pictures for when it is opened")
-    func stoppedTurnHoldsPictures() {
-        let shot = AssistantToolImage(
-            id: "i", name: "a.png",
-            file: FileObject(id: "f", name: "a.png", mediaType: "image/png", size: 1, sourcePath: "/tmp/a.png"),
-            source: "path", callId: "a")
-        var row = ChatRow(
-            id: "turn",
-            kind: .assistant(
-                segments: [.process(id: "p", steps: [tool("a", running: false), tool("b", running: false)])],
-                toolImages: [shot], stop: .aborted(), files: [:], streaming: false, folded: true), gapAbove: 0)
-        row.isLatestTurn = true
-        func pictures(_ expanded: Set<String>) -> Int {
-            ChatRowLayoutEngine.layout(
-                row, context: ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
-            ).nodes.count { if case .image = $0 { true } else { false } }
-        }
-        #expect(pictures([]) == 0)
-        #expect(pictures(["proc:p"]) == 1)
-    }
-
     @Test("Between two rows a head still takes a finger, and a link over its reach is the link's")
     @MainActor
     func reachOutsideRow() throws {

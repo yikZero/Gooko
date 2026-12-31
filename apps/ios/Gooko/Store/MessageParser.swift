@@ -25,6 +25,12 @@ public struct AssistantToolImage: Sendable, Equatable, Identifiable {
         self.sourcePath = sourcePath ?? file.sourcePath
         self.callId = callId
     }
+
+    /// Whether what embeds these files shows this picture already: always by `file.id`; an `inline` one (Pi resizes what
+    /// `read` returns) also by the file it was read from.
+    func isShown(byFiles ids: Set<String>, from paths: Set<String>) -> Bool {
+        ids.contains(file.id) || (source == "inline" && sourcePath.map(paths.contains) == true)
+    }
 }
 
 public enum ProcessStep: Sendable, Equatable, Identifiable {
@@ -645,13 +651,8 @@ public enum MessageParser {
         }
 
         flushProcess()
-        // Hide a tool image the answer's Markdown already embeds: always match by `file.id`;
-        // for `inline` (resized Pi `read` images), also deduplicate by `sourcePath`.
-        let toolImages = rawToolImages.filter { img in
-            if embeddedFileIds.contains(img.file.id) { return false }
-            if img.source == "inline", let path = img.sourcePath, embeddedSourcePaths.contains(path) { return false }
-            return true
-        }
+        // One that the answer's Markdown embeds is in the answer.
+        let toolImages = rawToolImages.filter { !$0.isShown(byFiles: embeddedFileIds, from: embeddedSourcePaths) }
         guard !segments.isEmpty || !toolImages.isEmpty || stop != nil || todo != nil || asks.asked
         else { return nil }
         return .assistant(

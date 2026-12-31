@@ -681,7 +681,7 @@ public struct ChatView: View {
             .sheet(
                 item: $steps,
                 onDismiss: { if let batch = activePendingDecisions { presentDecisions(batch) } },
-                content: { ChatStepsSheet(model: $0) }
+                content: { ChatStepsSheet(model: $0, appState: appState) }
             )
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }

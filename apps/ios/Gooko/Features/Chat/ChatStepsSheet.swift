@@ -3,6 +3,7 @@ import SwiftUI
 /// What a line of a turn's timeline stands for: its steps, and in each what it was given and what came back.
 struct ChatStepsSheet: View {
     let model: ChatStepsModel
+    let appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -10,7 +11,9 @@ struct ChatStepsSheet: View {
             root
                 .sheetClose { dismiss() }
                 .navigationDestination(for: String.self) { id in
-                    if let step = model.steps.first(where: { $0.id == id }) { ChatStepDetail(step: step) }
+                    if let step = model.steps.first(where: { $0.id == id }) {
+                        ChatStepDetail(step: step, appState: appState)
+                    }
                 }
         }
         .presentationDetents([.medium, .large])
@@ -33,7 +36,7 @@ struct ChatStepsSheet: View {
             .navigationTitle(L10n.plural("process.steps", count: model.steps.count))
             .navigationBarTitleDisplayMode(.inline)
         } else if let step = model.steps.first {
-            ChatStepDetail(step: step)
+            ChatStepDetail(step: step, appState: appState)
         }
     }
 }
@@ -62,6 +65,7 @@ private struct ChatStepRow: View {
 
 private struct ChatStepDetail: View {
     let step: ChatStep
+    let appState: AppState
     /// A log's lines are long: a size smaller than code, as in the background commands, more of them stay whole.
     private static let outputFont = GookoFont.metaMono
 
@@ -101,6 +105,7 @@ private struct ChatStepDetail: View {
             }
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
+        if !tool.images.isEmpty { ChatStepPictures(files: tool.images.map(\.file), appState: appState) }
         if !tool.thought.isEmpty {
             ChatStepPart(title: ProcessLive.thoughtTitle(tool.detail?.thoughtMs)) { ThoughtText(text: tool.thought) }
         }
@@ -132,6 +137,81 @@ private struct ChatStepDetail: View {
         if !tool.after.isEmpty {
             ChatStepPart(title: L10n.t("process.thought")) { ThoughtText(text: tool.after) }
         }
+    }
+}
+
+/// The pictures a call returned, beside each other. A tap opens them in the viewer.
+private struct ChatStepPictures: View {
+    let files: [FileObject]
+    let appState: AppState
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
+                    ChatStepPicture(file: file, appState: appState, maxWidth: width - 2 * PageMetrics.sheetMargin) {
+                        ChatImageViewerController.present(
+                            files.map { ChatGalleryItem(source: .file($0)) }, at: index, appState: appState)
+                    }
+                }
+            }
+        }
+        .contentMargins(.horizontal, PageMetrics.sheetMargin, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
+}
+
+private struct ChatStepPicture: View {
+    let file: FileObject
+    let appState: AppState
+    let maxWidth: CGFloat
+    let onTap: () -> Void
+    @State private var image: UIImage?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        Button(action: onTap) {
+            Color(.tertiarySystemFill)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .allowsHitTesting(false)
+                    } else {
+                        Image(icon: .images).foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5) }
+                .contentShape(shape)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(L10n.t("chat.a11y.openImage"))
+        .task(id: file.id) {
+            let fileId = file.id
+            // As the chat's, so one it has loaded is there at once.
+            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 960, topOnly: true) {
+                _ in
+                try await appState.readFileData(fileId: fileId, thumb: true)
+            }
+        }
+    }
+
+    /// Its own shape in a box; a tall one is cut to its top, as in the chat.
+    private var size: CGSize {
+        let box = CGSize(width: max(1, maxWidth), height: 280)
+        let aspect = file.aspectRatio ?? image.map { $0.size.width / $0.size.height } ?? 4 / 3
+        if FilePreviewRules.isTall(aspect: aspect) {
+            let side = min(FilePreviewRules.tallImageBox, box.width)
+            return CGSize(width: side, height: side)
+        }
+        let height = min(box.height, box.width / aspect)
+        return CGSize(width: height * aspect, height: height)
     }
 }
 
@@ -266,7 +346,7 @@ extension ChatToolRow {
 
     /// Whether a tap has more to show than the line itself.
     var hasDetail: Bool {
-        !thought.isEmpty || !after.isEmpty || detail?.input.isEmpty == false
+        !thought.isEmpty || !after.isEmpty || !images.isEmpty || detail?.input.isEmpty == false
             || detail?.nestedCalls.isEmpty == false || output != nil
             || (isRunning && detail?.tail?.isEmpty == false)
     }
