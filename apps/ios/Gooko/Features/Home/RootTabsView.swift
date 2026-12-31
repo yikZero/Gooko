@@ -221,7 +221,8 @@ struct HomeDestination: View {
                 conversationId: conversationId,
                 initialJumpSeq: jumpSeq,
                 title: title,
-                place: place
+                place: place,
+                onFinished: { path = HomeRoute.leavingFinished(path, task: conversationId) }
             )
             // Inside the id: another chat in its place is one coming on screen.
             .onAppear { appState.noteOpened(conversationId) }

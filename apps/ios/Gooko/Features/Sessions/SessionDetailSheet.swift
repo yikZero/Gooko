@@ -8,6 +8,8 @@ public struct SessionDetailSheet: View {
     let onSendPrompt: ((String) -> Void)?
     /// Opens the search of its conversation, once this sheet is away.
     let onSearch: (() -> Void)?
+    /// The person finished the task from here.
+    let onFinished: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     @State private var info: JSONValue?
@@ -33,12 +35,13 @@ public struct SessionDetailSheet: View {
 
     public init(
         appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
-        onSearch: (() -> Void)? = nil
+        onSearch: (() -> Void)? = nil, onFinished: (() -> Void)? = nil
     ) {
         self.appState = appState
         self.conversation = conversation
         self.onSendPrompt = onSendPrompt
         self.onSearch = onSearch
+        self.onFinished = onFinished
     }
 
     public var body: some View {
@@ -119,7 +122,7 @@ public struct SessionDetailSheet: View {
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose { dismiss() }
+            .sheetClose(busy: desk.isWaiting(conversation.id)) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
@@ -147,7 +150,7 @@ public struct SessionDetailSheet: View {
             }
             if conversation.doneAt == nil {
                 Button {
-                    desk.done(appState, conversation.id)
+                    desk.done(appState, conversation.id, then: onFinished)
                 } label: {
                     Label(L10n.t("tasks.markDone"), icon: .checkmark1)
                 }
@@ -159,10 +162,14 @@ public struct SessionDetailSheet: View {
                 }
             }
         } label: {
-            Image(icon: .dotGrid1x3Horizontal)
+            if desk.isWaiting(conversation.id) {
+                ProgressView()
+            } else {
+                Image(icon: .dotGrid1x3Horizontal)
+            }
         }
         .accessibilityLabel(L10n.t("common.more"))
-        .disabled(!isConnected)
+        .disabled(!isConnected || desk.isWaiting(conversation.id))
     }
 
     private func mergePage(_ pr: SessionPullRequest?) -> some View {

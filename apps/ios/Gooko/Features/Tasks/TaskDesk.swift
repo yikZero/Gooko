@@ -62,13 +62,13 @@ final class TaskDesk {
     }
 
     /// Done: off the open list. In the middle of a turn or of its setup it is stopped by the person first: said, rather
-    /// than sent and refused.
-    func done(_ appState: AppState, _ id: String) {
+    /// than sent and refused. `then`: once the server has it finished, for the person who asked; not when it was refused.
+    func done(_ appState: AppState, _ id: String, then: (() -> Void)? = nil) {
         guard appState.conversations.first(where: { $0.id == id })?.isBusy != true else {
             errorText = L10n.t("tasks.stopFirst")
             return
         }
-        act(appState, .tasksComplete, id)
+        request(appState, .tasksComplete, ["id": .string(id)]) { _ in then?() }
     }
 
     /// Set aside until `until` with the person's one line on why.
@@ -239,7 +239,23 @@ struct TaskParkButton: View {
     }
 }
 
+extension TaskInfo {
+    /// Whether the check in its chat's bar finishes it now: it has stopped, and is not finished. What still works for it
+    /// after its turn (a command, a message that waits, a result on its way back) would be stopped with it, so not then:
+    /// its mark says so also when the task stands in the inbox for something else.
+    var canBeCheckedOff: Bool { attention != .running && mark != .running && !isDone }
+}
+
 extension AppState {
+    /// Whether the check in the bar of this chat can be tapped: `isWorking` is what the chat itself shows, which is ahead
+    /// of the lists for a moment.
+    func canCheckOff(_ id: String, isWorking: Bool) -> Bool {
+        guard !isWorking, let conversation = conversations.first(where: { $0.id == id }),
+            conversation.kind == "session", conversation.doneAt == nil, !conversation.isBusy
+        else { return false }
+        return tasks.first { $0.id == id }?.canBeCheckedOff == true
+    }
+
     /// A finished task that is not in the lists any more has its name from the snapshot or from `tasks.history.list`, which do
     /// not come again for a new one.
     func renamed(conversation id: String, to title: String) {

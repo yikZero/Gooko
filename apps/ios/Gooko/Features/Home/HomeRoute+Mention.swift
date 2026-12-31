@@ -16,6 +16,13 @@ extension HomeRoute {
         guard pendingDeepLink == nil, let assistantId else { return [] }
         return [.conversation(assistantId)]
     }
+
+    /// A tab's stack once the person finished a task from its chat: back to where they opened it, the list or another
+    /// chat. As it is when that chat is not the page on top any more: they have gone on, and are not taken from there.
+    static func leavingFinished(_ path: [HomeRoute], task: String) -> [HomeRoute] {
+        guard case .conversation(task, _, _) = path.last else { return path }
+        return path.dropLast()
+    }
 }
 
 extension [ConversationInfo] {
