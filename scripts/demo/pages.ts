@@ -91,6 +91,19 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.locator("[data-chat-scroll] article").first().waitFor(WAIT);
     });
   }
+  // Beside the link instead of under its middle, a tip seems to belong to the words next to it.
+  await visit("tip of a link", async () => {
+    const changelog = story(language).sessions.find((session) => session.id.startsWith("changelog"))!;
+    await page.locator(`button[data-conversation-id="${changelog.id}"]`).click(WAIT);
+    const link = page.locator("[data-chat-scroll] article [role=link]").filter({ hasText: ".md" });
+    await link.hover(WAIT);
+    const tip = page.locator("[data-base-ui-portal] > [data-side][data-open]").filter({ hasText: (await link.innerText()).trim() });
+    await tip.waitFor(WAIT);
+    await sleep(SETTLE_MS);
+    const [over, under] = [(await link.boundingBox())!, (await tip.boundingBox())!];
+    const off = under.x + under.width / 2 - (over.x + over.width / 2);
+    if (Math.abs(off) > 1) throw new Error(`the tip stands ${off.toFixed(1)} px beside the middle of its link`);
+  });
   // The server lets go of the message as it comes back: were the composition written over it, it would be nowhere.
   await visit("queued message taken back while an input method composes", async () => {
     const working = story(language).sessions.find((session) => session.runs)!;
