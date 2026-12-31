@@ -30,7 +30,7 @@ export const REFUSALS = {
   stopped: { en: "Stopped. This message wasn’t sent.", zh: "已停止，这条消息未发出" },
   disabled: { en: "This member is disabled", zh: "该成员已停用" },
   answerSubmitting: { en: "Your answer is already being submitted.", zh: "回答正在提交中" },
-  answerNotOpen: { en: "This question has already been answered or closed.", zh: "这个问题已经处理过了" },
+  answerNotOpen: { en: "This question has already been answered or closed", zh: "这个问题已经处理过了" },
   nextGone: { en: "This has already been answered.", zh: "这里已经回复过了" },
   startExited: (id: string): LocalText => ({ en: `The assistant exited while starting (${id})`, zh: `助手启动时意外退出了（${id}）` }),
   lostAgent: (detail: string): LocalText => ({

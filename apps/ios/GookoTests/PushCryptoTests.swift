@@ -71,6 +71,20 @@ struct PushCryptoTests {
         #expect(payload.opensOnly == true)
     }
 
+    @Test("Learns from the Node server which card a notification asks, and keeps it with the notification")
+    func decryptsNodeQuestionVector() throws {
+        let key = Self.hexData("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        let nodeCiphertext =
+            "oKGio6SlpqeoqaqrnToKD3/6Lp0WDPO/Ylj6/DfDNnv9lW5O/mFC/12RV1a6HySXj0AhXDH/bPdVFLLXZ3YnIQyMdExvfm870lKpktfT6xlV15eBgIuQdsaq7oDvZsrNq57sS8xZHOnU9Cnx/c1PiTmM4vr3tSR8p+OERkByW4y/RvBjWry71pZ50DywdMMLui3uNQ0i3Pl3O+Sz+62PUZyzm+CRkozXg+VcTqd8esOUUGJR634JDk2jw4QEUpT3bESUHNXqH1o0on0lVVgvoV/zl8+cLTSmJkpBl2iyxoVeCraaweM8gCvkhxoVleIGAANjIcoVKWiH+E0Y6g=="
+        let payload = try PushCrypto.decrypt(encBase64: nodeCiphertext, kv: 1, key: key, deviceId: "dev_test_1")
+        let question = PushQuestion(
+            request: "call_1", header: "Git", question: "Which branch?", options: ["main", "dev"])
+        #expect(payload.question == question)
+        #expect(payload.takesReply)
+        #expect(PushQuestion(userInfo: [PushQuestion.userInfoKey: payload.question?.userInfoValue as Any]) == question)
+        #expect(PushQuestion(userInfo: ["conversationId": "main_u1"]) == nil, "from an older server: a message")
+    }
+
     @Test("Dual-slot PushKeyRecord decrypts both current and previous key versions during rotation")
     func dualSlotKeyRotation() throws {
         let key1 = PushCrypto.generateKey()

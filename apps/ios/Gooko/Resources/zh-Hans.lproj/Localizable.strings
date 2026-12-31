@@ -137,6 +137,7 @@
 "push.replyPlaceholder" = "消息";
 "push.replyNotSent" = "回复没有发出";
 "push.replyNotSentHint" = "已放进输入框，打开 Gooko 查看并发送";
+"push.replyKept" = "已放进输入框";
 "push.enable" = "推送通知";
 "push.alwaysPushToPhone" = "正在用电脑时也推送";
 "push.sessionAskUser" = "任务需要处理时推送";
@@ -610,6 +611,7 @@
 "serverUpdate.current" = "当前";
 "serverUpdate.target" = "目标";
 "serverUpdate.changes" = "改动";
+"serverUpdate.latestCommit" = "最新提交";
 "serverUpdate.commitCount" = "%lld 个提交";
 "serverUpdate.commitCountOne" = "1 个提交";
 "serverUpdate.notStarted" = "更新没有开始：%@";

@@ -203,7 +203,7 @@ public final class GookoAppDelegate: NSObject, UIApplicationDelegate, UNUserNoti
                 PushBridge.shared.didTapNotification(conversationId: conversationId)
             }
         } else if action == NotificationCategory.reply, let written {
-            await NotificationReply.deliver(written, to: conversationId)
+            await NotificationReply.deliver(written, to: conversationId, answering: PushQuestion(userInfo: userInfo))
         }
     }
 }
