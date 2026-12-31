@@ -64,10 +64,11 @@ export function queryCommandsForRun(
   }));
 }
 
+/** Only what a run took: a message still waiting, or a slash command, asked for no reply yet. */
 export function queryLastWrittenBy(db: DatabaseSync, conversationId: string): InputOrigin | undefined {
   const row = db
     .prepare(
-      "SELECT origin FROM commands WHERE conversation_id = ? AND intent IN ('chat', 'handover', 'peer') AND state NOT IN ('cancelled', 'failed', 'dismissed', 'interrupted') ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      "SELECT origin FROM commands WHERE conversation_id = ? AND run_id IS NOT NULL AND intent IN ('chat', 'handover', 'peer') AND COALESCE(disposition, '') != 'handled' AND state NOT IN ('cancelled', 'failed', 'dismissed', 'interrupted') ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .get(conversationId) as { origin: InputOrigin | null } | undefined;
   return row?.origin ?? undefined;

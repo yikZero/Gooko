@@ -7,7 +7,7 @@
 //   node evals/phone-replies.ts table <before.json> <after.json> [...]
 //   GOOKO_P0_MODEL=<provider/model> and GOOKO_EVAL_THINKING=<level> pick the model, as for the other measurements.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -233,9 +233,11 @@ const textOf = (content: unknown): string =>
 
 async function play(name: string, run: number): Promise<Scored[]> {
   const root = mkdtempSync(join(tmpdir(), "gooko-phone-"));
-  const home: GookoHome = { root, piDir: real.piDir, sessionsDir: join(root, "sessions"), ...(proxy ? { httpProxy: proxy } : {}) };
+  const home: GookoHome = { root, piDir: join(root, "pi"), sessionsDir: join(root, "sessions"), ...(proxy ? { httpProxy: proxy } : {}) };
   const files = join(root, "files");
-  for (const dir of [home.sessionsDir, files, join(root, "home-dir")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [home.sessionsDir, home.piDir, files, join(root, "home-dir")]) mkdirSync(dir, { recursive: true });
+  symlinkSync(join(real.piDir, "auth.json"), join(home.piDir, "auth.json"));
+  for (const file of ["models.json", "models-store.json"]) if (existsSync(join(real.piDir, file))) copyFileSync(join(real.piDir, file), join(home.piDir, file));
   // Only what the case names: a model looks around, and reports on what it finds.
   const asked = CASES[name]!.turns.map((turn) => turn.say).join("\n");
   if (asked.includes("migration.log")) writeFileSync(join(files, "migration.log"), MIGRATION);
@@ -245,7 +247,7 @@ async function play(name: string, run: number): Promise<Scored[]> {
   const store = new Store(join(root, "app.sqlite"));
   const owner = store.accounts.owner().id;
   const host = new ConversationHost(home, store, { model, env: { HOME: join(root, "home-dir") } });
-  const gooko = new Gooko(home, store, host, { autoGreet: false });
+  const gooko = new Gooko(home, store, host, { autoGreet: false, scheduler: CASES[name]!.turns.some((turn) => turn.wakes) });
   const main = mainOf(owner);
   saveUserContext(home, owner, "# About Alice\n\n- Alice works on web apps in a small team.\n");
   const device = (platform: Device): ClientContext => ({

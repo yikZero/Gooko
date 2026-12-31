@@ -447,8 +447,8 @@ assistant that handed the work out from its person's phone.
 
 `node evals/phone-replies.ts`, made-up questions, a thinking level of `high`, medians. A screen is an iPhone's of 393 pt at
 the default text size: about 20 Chinese characters a line, 25 lines, so 400 characters with the gaps between paragraphs.
-Opus 5.6 has 6 runs of each question (4 before of the longest chat), Sonnet 5.5 has 3 (its wake 5); the return to the
-Mac has 7 of both.
+Opus 5.6 has 6 runs of each question (4 before of the longest chat), Sonnet 5.5 has 3 (its wake 5) of two of the three
+simple questions and comparisons; the return to the Mac has 7 of both.
 
 | | Opus 5.6 before | after | Sonnet 5.5 before | after |
 |---|---|---|---|---|
@@ -461,7 +461,7 @@ Mac has 7 of both.
 | A table asked for | 591, 6/6 | 589, 6/6 | 895, 3/3 | 736, 3/3 |
 | "In detail, do not save space" | 7,195 | 6,343 | 7,816 | 6,982 |
 | A file it writes | 10,893 | 10,713 | 13,026 | 12,170 |
-| Back on the Mac after three turns | 749, 14/14 | 822, 14/14 | 1,037, 14/14 | 1,139, 12/14 |
+| Back on the Mac after three turns | 749, 14/14 | 809, 14/14 | 1,037, 14/14 | 1,049, 10/14 |
 | On the Mac all along: comparison | 724, 6/6 | 713, 6/6 | 828, 3/3 | 822, 3/3 |
 
 - **Reports barely shorten** on Opus (11%): they were near one screen, and most of it is what may not be left out.
@@ -471,11 +471,11 @@ Mac has 7 of both.
 - **Every turn, not once.** Length alone does not call for it: given once, replies were as short after 8 turns (552) and
   little longer after 16 (630 against 586). But a line given once stays in force for whatever comes next in the
   conversation, a report to an assistant included. It costs about 120 tokens a turn, on a first request of 31,000.
-- **Back on a computer it is said once** (`offPhoneLine`). Without it Sonnet went on as on the phone: 777 characters against
-  1,037, tables in 7 of 14 against 14. Opus did not.
+- **Back on a computer it is said once** that this is over. Without it Sonnet went on as on the phone: 777 characters
+  against 1,037, tables in 7 of 14 against 14. Opus did not. With it the length is back, and most of the tables.
 - Blind, Gemini Neon preferred the new reply in 15 of 20 pairs, the old one in 3, and named a point the new one lacked
   in 4: twice the two-hour limit for rice left out of the fridge (the replies had it, less plainly), a setting's default,
   and what a certificate's last day means for a release.
 
-Not covered: an `ask_user` card answered on the phone while the turn waits (the turn goes on as it began), and models of
-other providers.
+Not covered: what arrives while a turn runs (a message queued or steered in, an `ask_user` card answered) is answered as
+that turn began, as with the reply language; and models of other providers were not measured.

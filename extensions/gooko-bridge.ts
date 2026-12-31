@@ -14,7 +14,7 @@ import {
   delegatedFollowUpLine,
   formatClientContext,
   lastClientSignature,
-  offPhoneLine,
+  lastOnPhone,
   phoneReplyLine,
   replyLanguageLine,
 } from "./client-context.ts";
@@ -816,6 +816,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   }
 
   let lastClientSig: string | undefined;
+  let onPhone: boolean | undefined;
   // Re-inject client context after compaction since compaction drops older hidden custom messages.
   pi.on("session_compact", () => {
     lastClientSig = undefined;
@@ -838,17 +839,20 @@ export default function gookoBridge(pi: ExtensionAPI) {
         // A restarted conversation reads back what it was last given (the signature rides in the message's details).
         lastClientSig ??= lastClientSignature(ctx.sessionManager.getBranch());
         if (sig !== lastClientSig) {
-          client = [formatClientContext(info), offPhoneLine(lastClientSig, info)].filter(Boolean).join("\n");
           lastClientSig = sig;
+          client = formatClientContext(info);
         }
       }
       const language = replyLanguageLine(info.replyLanguage);
       const delegation = event.messageType === "user" ? delegatedFollowUpLine(info.delegatedFollowUp) : undefined;
-      const tail = [client, language, phoneReplyLine(info.readsOnPhone), delegation].filter(Boolean).join("\n");
+      // A new server does not know the device until they write: it is still the one of the last turn.
+      const wasOnPhone = onPhone ?? lastOnPhone(ctx.sessionManager.getBranch());
+      onPhone = info.readsOnPhone ?? wasOnPhone;
+      const tail = [client, language, phoneReplyLine(onPhone, wasOnPhone), delegation].filter(Boolean).join("\n");
       return {
         message: client
-          ? { customType: "gooko-client-context", content: tail, display: false, details: { sig } }
-          : { customType: "gooko-reply-language", content: tail, display: false },
+          ? { customType: "gooko-client-context", content: tail, display: false, details: { sig, onPhone } }
+          : { customType: "gooko-reply-language", content: tail, display: false, details: { onPhone } },
       };
     }
     return undefined;

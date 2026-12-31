@@ -18,7 +18,8 @@ export function clientContext(ctx: Pick<GookoDialogContext, "home" | "store" | "
       ? resolveAssistantSender(ctx.home, ctx.store, row.ownerConversation).name
       : undefined;
   // An assistant's message carries the device its person wrote to that assistant from, but the reply goes to the assistant.
-  const readsOnPhone = (sender?.platform === "ios" || sender?.platform === "android") && ctx.store.lastWrittenBy(row.id) === "owner";
+  const onPhone = sender && (sender.platform === "ios" || sender.platform === "android");
+  const readsOnPhone = ctx.store.lastWrittenBy(row.id) === "owner" ? onPhone : false;
   return {
     host: {
       name: hostDisplayName(),
@@ -28,7 +29,7 @@ export function clientContext(ctx: Pick<GookoDialogContext, "home" | "store" | "
     ...(sender ? { sender: { deviceId: sender.deviceId, deviceName: sender.deviceName, isLocal: sender.isLocal, platform: sender.platform } } : {}),
     onlineDevices: online.map((d) => ({ deviceId: d.deviceId, deviceName: d.deviceName, isLocal: d.isLocal, platform: d.platform })),
     ...(replyLanguage ? { replyLanguage } : {}),
-    ...(readsOnPhone ? { readsOnPhone } : {}),
+    ...(readsOnPhone === undefined ? {} : { readsOnPhone }),
     ...(delegatedFollowUp ? { delegatedFollowUp } : {}),
   };
 }

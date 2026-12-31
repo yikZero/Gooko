@@ -14,21 +14,25 @@ test("a reply is for a phone when its person last wrote from one, not when an as
   store.upsertConversation({ id, kind: "session", cwd: root, title: "Work", userId: TEST_USER, origin: "gooko", ownerConversation: TEST_MAIN });
   let platform: DevicePlatform = "ios";
   let n = 0;
-  const lastClient = () => ({
-    deviceId: platform,
-    userId: TEST_USER,
-    role: "owner" as const,
-    deviceName: platform,
-    isLocal: false,
-    platform,
-    remoteAddress: "192.168.1.20",
-    connectedAt: 0,
-    lastActiveAt: 0,
-  });
-  const onPhone = () => clientContext({ home, store, host: { lastClient }, onlineDevices: () => [] } as never, store.conversation(id)!).readsOnPhone === true;
-  const input = (origin: InputOrigin, intent: InputIntent) => {
+  let isKnown = true;
+  const lastClient = () =>
+    isKnown
+      ? {
+          deviceId: platform,
+          userId: TEST_USER,
+          role: "owner" as const,
+          deviceName: platform,
+          isLocal: false,
+          platform,
+          remoteAddress: "192.168.1.20",
+          connectedAt: 0,
+          lastActiveAt: 0,
+        }
+      : undefined;
+  const onPhone = () => clientContext({ home, store, host: { lastClient }, onlineDevices: () => [] } as never, store.conversation(id)!).readsOnPhone;
+  const input = (origin: InputOrigin, intent: InputIntent, runId: string | undefined = "run") => {
     n += 1;
-    store.recordCommand(`c${n}`, id, { type: "prompt", message: "hello" }, { origin, intent });
+    store.recordCommand(`c${n}`, id, { type: "prompt", message: "hello" }, { origin, intent, runId });
     return `c${n}`;
   };
 
@@ -55,8 +59,21 @@ test("a reply is for a phone when its person last wrote from one, not when an as
     assert.equal(onPhone(), expected, device);
   }
   platform = "ios";
-  // An assistant's message that was withdrawn does not take the conversation over.
-  store.setCommandState(input(`assistant:${TEST_MAIN}`, "peer"), "cancelled");
-  assert.equal(onPhone(), true);
+  // An assistant's message that came to nothing, or still waits, does not take the conversation over.
+  for (const state of ["cancelled", "failed", "interrupted", "dismissed"] as const) {
+    store.setCommandState(input(`assistant:${TEST_MAIN}`, "peer"), state);
+    assert.equal(onPhone(), true, state);
+  }
+  store.setCommandRunId(input(`assistant:${TEST_MAIN}`, "peer"), null);
+  assert.equal(onPhone(), true, "waiting");
+  // A new server knows no device until they write: not said, rather than "not on a phone".
+  isKnown = false;
+  assert.equal(onPhone(), undefined);
+  // An assistant's turn is not for a phone whatever the device; a slash command of its person is not a question.
+  input(`assistant:${TEST_MAIN}`, "peer");
+  assert.equal(onPhone(), false);
+  isKnown = true;
+  store.setCommandState(input("owner", "chat"), "sent", undefined, "handled");
+  assert.equal(onPhone(), false);
   store.close();
 });
