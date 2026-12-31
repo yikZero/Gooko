@@ -530,7 +530,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             // that did not change (a long message folds, and what was far below it comes up).
             let coming = await MainActor.run { [weak self] in
                 self?.coming(
-                    showing, laidOut: Dictionary(result.map { ($0.1.id, $0.0) }, uniquingKeysWith: { $1 }))
+                    showing, partial: partial,
+                    laidOut: Dictionary(result.map { ($0.1.id, $0.0) }, uniquingKeysWith: { $1 }))
             }
             for bitmap in coming ?? [] { _ = ChatTextRenderer.shared.renderNow(bitmap, scale: scale) }
             await MainActor.run { [weak self] in
@@ -601,30 +602,37 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// What the change to these rows keeps still. The latest messages take the place of an older part at their end, also
     /// under a finger: what it held is gone.
     private func intent(_ change: ChatRowChange, _ reader: inout ChatReader) -> ChatReader.Intent {
-        if goesToLatest, !viewModel.showsOlderPart { return .followBottom }
+        if goesToLatest, !viewModel.showsOlderPart {
+            _ = reader.toBottom()
+            return .followBottom
+        }
         return reader.intent(
             topOnly: change.topOnly, fingerDown: collectionView.isTracking,
             moving: collectionView.isDragging || collectionView.isDecelerating)
     }
 
     /// Where the list will be once `newRows` are in: by the rules `commit` goes by, on a copy of the reader.
-    private func landing(_ newRows: [ChatRow], heights: [CGFloat], gaps: [CGFloat]) -> CGFloat {
+    private func landing(_ newRows: [ChatRow], partial: Bool, heights: [CGFloat], gaps: [CGFloat]) -> CGFloat {
         var reader = reader
         var intent = intent(ChatRowChange(rows.map(\.id), newRows.map(\.id)), &reader)
         // It goes in later, where the reader is then.
         if intent == .wait { intent = .hold(nil) }
         let tops = ChatListLayout.tops(heights: heights, gaps: gaps)
-        let y = target(for: snapshot(intent), in: newRows, tops: tops) ?? scroll.place
-        let goes = placeAfter(&reader, rows: newRows, tops: tops.rows, heights: heights, at: y)
+        // On its way to the bottom, it stops where it shows.
+        let stops = intent != .followBottom && scroll.isGoingDown
+        let y =
+            target(for: snapshot(intent, asShown: stops), in: newRows, tops: tops)
+            ?? (stops ? collectionView.contentOffset.y : scroll.place)
+        let goes = placeAfter(&reader, rows: newRows, partial: partial, tops: tops.rows, heights: heights, at: y)
         return max(min(goes, scroll.maxY(content: tops.content)), scroll.minY)
     }
 
     /// The bitmaps on screen or within `prerenderMargin` of it once `newRows` are in, but for those already drawn.
-    private func coming(_ newRows: [ChatRow], laidOut: [String: ChatRowLayout]) -> [ChatDrawable] {
+    private func coming(_ newRows: [ChatRow], partial: Bool, laidOut: [String: ChatRowLayout]) -> [ChatDrawable] {
         let layouts = newRows.map { laidOut[$0.id] ?? prepared[$0.id]?.layout }
         let heights = layouts.map { $0?.height ?? 0 }
         let gaps = newRows.map(\.gapAbove)
-        let y = landing(newRows, heights: heights, gaps: gaps)
+        let y = landing(newRows, partial: partial, heights: heights, gaps: gaps)
         return undrawn(layouts, tops: ChatListLayout.tops(heights: heights, gaps: gaps).rows, at: y)
     }
 

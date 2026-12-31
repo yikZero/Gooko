@@ -464,7 +464,7 @@ final class ChatTextRenderer: @unchecked Sendable {
         queue.qualityOfService = .userInitiated
         return queue
     }()
-    private let lock = NSLock()
+    private let lock = NSCondition()  // Signalled whenever a render is over.
     private var inFlight: [ObjectIdentifier: [@Sendable (CGImage?) -> Void]] = [:]
     /// Renders queued and not started yet: a drawable drawn ahead at low priority and then needed on screen moves up,
     /// or is drawn at once (`renderNow`), instead of waiting behind everything drawn ahead.
@@ -567,6 +567,7 @@ final class ChatTextRenderer: @unchecked Sendable {
             if let image { cache.setObject(image, forKey: drawable, cost: image.bytesPerRow * image.height) }
             lock.lock()
             let waiters = inFlight.removeValue(forKey: id) ?? []
+            lock.broadcast()
             if !waiters.isEmpty { delivering += 1 }
             lock.unlock()
             if !waiters.isEmpty { post(waiters, image) }
@@ -578,7 +579,7 @@ final class ChatTextRenderer: @unchecked Sendable {
 
     /// On the calling thread: tiny labels (cheaper than a round trip) and a first open's first screenful (drawn on the
     /// layout task before it is shown), what else would be blank on screen. One only queued is taken over; one being drawn
-    /// this moment is drawn here too, for the caller cannot wait for it.
+    /// this moment is waited for, which is sooner than drawing it again.
     func renderNow(_ drawable: ChatDrawable, scale: CGFloat) -> CGImage? {
         if let image = cache.object(forKey: drawable) { return image }
         guard Self.fitsBitmap(drawable, scale: scale) else { return nil }
@@ -591,8 +592,9 @@ final class ChatTextRenderer: @unchecked Sendable {
         if inFlight[id] != nil {
             // Only queued: taken over here (the queued operation then does nothing).
             guard let op = queued.removeValue(forKey: id) else {
+                while inFlight[id] != nil { lock.wait() }
                 lock.unlock()
-                return Self.bitmap(drawable, scale: scale)
+                return cache.object(forKey: drawable) ?? Self.bitmap(drawable, scale: scale)
             }
             op.cancel()
         } else {
@@ -603,6 +605,7 @@ final class ChatTextRenderer: @unchecked Sendable {
         if let image { cache.setObject(image, forKey: drawable, cost: image.bytesPerRow * image.height) }
         lock.lock()
         let waiters = inFlight.removeValue(forKey: id) ?? []
+        lock.broadcast()
         if !waiters.isEmpty { delivering += 1 }
         lock.unlock()
         if !waiters.isEmpty { post(waiters, image) }

@@ -96,7 +96,8 @@ class ChatBitmapView: UIView {
             if let image = renderer.renderNow(drawable, scale: scale) { show(image) }
             return
         }
-        for (index, strip) in strips.enumerated() where strip.rect.intersects(part) {
+        for (index, strip) in strips.enumerated()
+        where strip.rect.intersects(part) && renderedStripIds[index] != ObjectIdentifier(strip) {
             if let image = renderer.renderNow(strip, scale: scale) { show(image, inStrip: index) }
         }
         replaceWithStrips(in: part)
@@ -272,7 +273,7 @@ class ChatBitmapView: UIView {
             if shown != ObjectIdentifier(drawable) {
                 draw(drawable, scale: contentLayer.contentsScale, keepStale: true)
             }
-        } else if !isNear(Self.margin), contentLayer.contents != nil {
+        } else if hasRenderedContent {
             clearContent()
         }
     }

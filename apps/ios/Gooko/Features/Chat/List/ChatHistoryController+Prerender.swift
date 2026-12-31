@@ -50,27 +50,31 @@ extension ChatHistoryController {
     }
 
     /// The bitmaps on screen or within `prerenderMargin` of it with the list at `y`, but for those already drawn. `tops`:
-    /// where each of `layouts` starts.
+    /// where each of `layouts` starts. Those on screen come last: drawn last, they are the last the cache lets go.
     func undrawn(_ layouts: [ChatRowLayout?], tops: [CGFloat], at y: CGFloat) -> [ChatDrawable] {
-        let near = (y - Self.prerenderMargin)...(y + collectionView.bounds.height + Self.prerenderMargin)
+        let bottom = y + collectionView.bounds.height
         let scale = traitCollection.displayScale
-        return zip(layouts, tops).flatMap { layout, top in
-            guard let layout, top <= near.upperBound, top + layout.height >= near.lowerBound else {
-                return [ChatDrawable]()
-            }
-            return Self.bitmaps(in: layout, scale: scale, region: (near.lowerBound - top)...(near.upperBound - top))
-        }.filter { ChatTextRenderer.shared.cached($0) == nil }
+        let within = { (low: CGFloat, high: CGFloat) -> [ChatDrawable] in
+            zip(layouts, tops).flatMap { layout, top -> [ChatDrawable] in
+                guard let layout, top <= high, top + layout.height >= low else { return [] }
+                return Self.bitmaps(in: layout, scale: scale, region: (low - top)...(high - top))
+            }.filter { ChatTextRenderer.shared.cached($0) == nil }
+        }
+        let shown = within(y, bottom)
+        let ids = Set(shown.map { ObjectIdentifier($0) })
+        return within(y - Self.prerenderMargin, bottom + Self.prerenderMargin)
+            .filter { !ids.contains(ObjectIdentifier($0)) } + shown
     }
 
     /// Where a commit that put the list at `y` takes it next: to the row of a jump, or back to the top of a message folded
     /// from its end.
     func placeAfter(
-        _ reader: inout ChatReader, rows: [ChatRow], tops: [CGFloat], heights: [CGFloat], at y: CGFloat
+        _ reader: inout ChatReader, rows: [ChatRow], partial: Bool, tops: [CGFloat], heights: [CGFloat], at y: CGFloat
     ) -> CGFloat {
         let frame = { (id: String) -> CGRect? in
             rows.firstIndex { $0.id == id }.map { CGRect(x: 0, y: tops[$0], width: 0, height: heights[$0]) }
         }
-        if let id = reader.jumpTarget.flatMap({ resolvedRowId(for: $0, in: rows) }), let row = frame(id) {
+        if !partial, let id = reader.jumpTarget.flatMap({ resolvedRowId(for: $0, in: rows) }), let row = frame(id) {
             return jumpPlace(of: row)
         }
         return reader.committed().flatMap(frame).flatMap { revealPlace(of: $0, from: y) } ?? y
