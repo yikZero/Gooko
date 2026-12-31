@@ -817,6 +817,7 @@ struct ChatListTests {
         // without flickering the floating scroll-to-bottom button.
         var reportedNearBottom = true
         controller.onNearBottomChange = { reportedNearBottom = $0 }
+        controller.scrollViewWillBeginDragging(cv)
         cv.contentOffset.y = maxY() - 40
         controller.scrollViewDidEndDecelerating(cv)
         #expect(reportedNearBottom, "scroll-to-bottom button should stay quiet for a small 40pt nudge")
@@ -914,6 +915,7 @@ struct ChatListTests {
         let layout = try #require(cv.collectionViewLayout as? ChatListLayout)
         // Scroll up to ~1200pt from top (well above the 120pt spinner edge, inside the 4-screen prefetch runway).
         let targetOffset = -cv.contentInset.top + 1200
+        controller.scrollViewWillBeginDragging(cv)
         cv.contentOffset.y = targetOffset
         controller.scrollViewDidEndDecelerating(cv)
         #expect(needOlderCount >= 1, "prefetch should trigger well ahead of the top edge")
@@ -1036,6 +1038,7 @@ struct ChatListTests {
         let maxY = max(-cv.contentInset.top, cv.contentSize.height + cv.contentInset.bottom - cv.bounds.height)
 
         // Simulate user scrolling far up from the bottom so the floating scroll-to-bottom button appears.
+        controller.scrollViewWillBeginDragging(cv)
         cv.contentOffset.y = max(-cv.contentInset.top, maxY - 400)
         controller.scrollViewDidEndDecelerating(cv)
         controller.scrollViewDidScroll(cv)

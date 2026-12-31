@@ -94,7 +94,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Moves the list, and knows where it belongs.
     private(set) lazy var scroll: ChatScroll = {
         let scroll = ChatScroll(list: collectionView, layout: listLayout, clock: clock)
-        scroll.onArrived = { [weak self] in self?.scrollEnded() }
+        scroll.onArrived = { [weak self] in self?.moveEnded() }
         scroll.onPut = { [weak self] in
             self?.updateStrips(force: true)
             self?.drawOnScreen()
@@ -106,16 +106,24 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// and then they fade in at their end.
     private var goesToLatest = false
 
-    /// A glide stops short (a finger, a jump, the status bar): the reader is where they see the list.
+    /// A glide stops short (a finger, a jump, a menu): the reader is where they see the list.
     private func stopGlide() {
         guard scroll.isGliding else { return }
         scroll.stop()
-        reader.scrolled(nearBottom: scroll.isNearBottom)
+        reader.tookOver(nearBottom: scroll.isNearBottom)
     }
 
-    /// A drag, a fling or a glide came to its end.
+    /// The reader's drag or fling came to its end.
     private func scrollEnded() {
-        let flush = reader.scrollEnded(nearBottom: scroll.isNearBottom)
+        cameToRest(flush: reader.scrollEnded(nearBottom: scroll.isNearBottom))
+    }
+
+    /// A glide arrived, or UIKit ended a scroll of its own (it also takes a list that is past its end back there).
+    private func moveEnded() {
+        cameToRest(flush: reader.moveEnded())
+    }
+
+    private func cameToRest(flush: Bool) {
         reportEdges()
         floatingDatePill.scheduleHide()
         if flush { scheduleUpdate() }
@@ -859,9 +867,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             if !viewModel.anchorHasNewer { goesToLatest = true }
             return
         }
-        // On its way before what was put off goes in: that would put it there at once.
-        scroll.endAnimations()
         let flush = reader.toBottom()
+        // On its way before what was put off goes in: that would put it there at once.
         scroll.toBottom()
         if flush { scheduleUpdate() }
         reportEdges()
@@ -886,8 +893,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         guard let index = rows.firstIndex(where: { $0.id == id }),
             let frame = listLayout.frame(at: index)
         else { return }
-        reader.jumpLanded()
-        scroll.go(to: jumpPlace(of: frame), row: id) { [weak self] in
+        go(to: jumpPlace(of: frame), row: id) { [weak self] in
             guard let self else { return }
             // Look up the live cell by row ID (not captured index) so concurrent history prepends never highlight the wrong cell.
             if let cell = self.collectionView.visibleCells.compactMap({ $0 as? ChatRowCell }).first(where: {
@@ -897,6 +903,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             }
         }
         reportEdges()
+    }
+
+    /// Takes the reader to a row. At the bottom, they follow what comes next.
+    func go(to y: CGFloat, row: String, ended: (() -> Void)? = nil) {
+        // Said before the list moves: what it ends to go there (a fling, UIKit taking it back to its end) is over then.
+        let flush = reader.landed(atBottom: scroll.isNearBottom(scroll.clamped(y)))
+        scroll.go(to: y, row: row, ended: ended)
+        if flush { scheduleUpdate() }
     }
 
     // MARK: Data source
@@ -938,6 +952,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
         stopGlide()
+        reader.dragBegan()
         textSelection.scrollBegan()
         updateFloatingDatePill(show: true)
     }
@@ -946,12 +961,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // A commit moving the offset before the collection view has laid out the new rows (the content size is still
         // the old one): the commit settles the reader and the edges itself once it has.
         guard !committing else { return }
-        if collectionView.isTracking || collectionView.isDragging {
-            scroll.stop()
-            reader.scrolled(nearBottom: scroll.isNearBottom)
-            updateFloatingDatePill(show: true)
-        } else if !scroll.isGliding, collectionView.isDecelerating {
-            reader.scrolled(nearBottom: scroll.isNearBottom, byFinger: false)
+        // A finger that only rests on the list stops a glide, but does not scroll.
+        if collectionView.isTracking { stopGlide() }
+        // Not `isTracking`: the scroll indicator and a trackpad drag the list without a finger on it.
+        let byFinger = collectionView.isDragging && !collectionView.isDecelerating
+        if byFinger || (collectionView.isDecelerating && !scroll.isGliding) {
+            reader.scrolled(nearBottom: scroll.isNearBottom, byFinger: byFinger)
             updateFloatingDatePill(show: true)
         }
         reportEdges()
@@ -1015,22 +1030,20 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     func scrollViewDidEndScrollingAnimation(_: UIScrollView) {
-        scrollEnded()
+        moveEnded()
     }
 
     func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
         // UIKit moves it now, and what arrives on the way does not take it back down.
         scroll.stop()
-        reader.scrolled(nearBottom: scroll.maxY <= scroll.minY + 1)
+        reader.toTop(atBottom: scroll.isNearBottom(scroll.minY))
         return true
     }
 
     func scrollViewDidScrollToTop(_: UIScrollView) {
         scroll.stop()
-        reader.scrolled(nearBottom: scroll.isNearBottom)
-        reportEdges()
         updateFloatingDatePill(show: true)
-        floatingDatePill.scheduleHide()
+        moveEnded()
     }
 
     private func reportEdges() {

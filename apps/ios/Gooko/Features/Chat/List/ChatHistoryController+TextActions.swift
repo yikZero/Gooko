@@ -134,8 +134,7 @@ extension ChatHistoryController {
             return
         }
         guard let target = revealPlace(of: frame, from: scroll.place) else { return }
-        reader.scrolled(nearBottom: false)
-        scroll.go(to: target, row: id)
+        go(to: target, row: id)
     }
 
     /// Where a row jumped to is read. Tall messages land near their top so the reader isn't dropped into the middle of a long

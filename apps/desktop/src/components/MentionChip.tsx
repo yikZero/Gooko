@@ -8,6 +8,7 @@ import { useT } from "../i18n.ts";
 import type { MentionTarget } from "../mentions.ts";
 import { isGookoId } from "../navigation.ts";
 import { useGookoIdentity } from "./GookoIdentity.tsx";
+import { InlineMark } from "./LinkBrandIcon.tsx";
 import { mediaStyles } from "./media.styles.ts";
 import { assistantAvatarSrc } from "./StatusMark.tsx";
 
@@ -45,11 +46,15 @@ export function MentionChip({ target, onOpen, typed }: { target: MentionTarget; 
       data-mention={target.id}
       {...(open ? { role: "link", tabIndex: 0, title: t("chat.openAssistant", { name: target.name }), onClick: open, onKeyDown } : {})}
     >
-      {typed ? null : src ? (
-        <img src={src} alt="" {...stylex.props(styles.avatar, styles.picture)} />
-      ) : (
-        // The avatar's tint for this name; the initial is generated content, so it is never selected or copied.
-        <span data-initial={initialsOf(target.name)} aria-hidden="true" {...monogram} style={{ ...monogram.style, ...avatarTint(target.id) }} />
+      {!typed && (
+        <InlineMark>
+          {src ? (
+            <img src={src} alt="" {...stylex.props(styles.avatar, styles.picture)} />
+          ) : (
+            // The avatar's tint for this name; the initial is generated content, so it is never selected or copied.
+            <span data-initial={initialsOf(target.name)} aria-hidden="true" {...monogram} style={{ ...monogram.style, ...avatarTint(target.id) }} />
+          )}
+        </InlineMark>
       )}
       {/* Not shown beside the avatar, which stands for it, but part of the selection and of what is copied. */}
       {!typed && <span {...stylex.props(styles.at)}>@</span>}
@@ -62,7 +67,6 @@ const styles = stylex.create({
   chip: {
     whiteSpace: "nowrap",
     borderRadius: radii.xs,
-    fontWeight: 500,
   },
   chipLink: {
     backgroundColor: {
@@ -75,16 +79,15 @@ const styles = stylex.create({
     },
     outlineOffset: 1,
   },
-  // An inline box with nothing selectable inside: block-level content here would copy as a line break.
+  // In the middle of its box (`InlineMark`), a little smaller: a square looks larger than the circle of a site's mark.
   avatar: {
-    display: "inline-block",
+    position: "absolute",
+    top: "calc(0.5em / 14)",
+    left: "calc(0.5em / 14)",
     boxSizing: "border-box",
-    width: "1.1em",
-    height: "1.1em",
-    marginInlineEnd: "0.22em",
-    // Centered on the capitals of the text beside it.
-    verticalAlign: "-0.2em",
-    borderRadius: "0.28em",
+    width: "calc(12em / 14)",
+    height: "calc(12em / 14)",
+    borderRadius: "calc(3em / 14)",
     userSelect: "none",
   },
   picture: {
@@ -92,14 +95,14 @@ const styles = stylex.create({
   },
   monogram: {
     overflow: "hidden",
-    lineHeight: "1.1em",
+    lineHeight: "calc(12em / 14)",
     textAlign: "center",
     "::before": {
       content: "attr(data-initial)",
       display: "block",
-      fontSize: "0.55em",
+      fontSize: "calc(7.5em / 14)",
       fontWeight: 500,
-      lineHeight: 2,
+      lineHeight: "calc(12em / 7.5)",
     },
   },
   // Takes no room, yet stays in the text flow: out-of-flow text would copy on a line of its own.

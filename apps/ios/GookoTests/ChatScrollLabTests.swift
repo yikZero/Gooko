@@ -1161,6 +1161,79 @@ struct ChatScrollLabTests {
         lab.expectCleanFrames("jump while messages arrive")
     }
 
+    /// Goes to a message that is not loaded, as a search result does: a part of the conversation takes the place of what is
+    /// loaded, and the list is told to go there before it shows it.
+    private func jump(_ lab: ChatLab, to id: String, in part: ArraySlice<ProjectedEntry>, of total: Int) async {
+        await lab.vm.applyAnchorWindowOffMain(
+            HistoryAroundResponse(
+                conversation: lab.vm.id, epoch: 1, entries: Array(part), total: total, hasOlder: true, hasNewer: true,
+                info: nil))
+        lab.controller.jumpToRow(id: id)
+    }
+
+    /// A message of the person's in `part`: 0 is its first, 1 its last.
+    private func message(at place: Double, of part: ArraySlice<ProjectedEntry>) -> String {
+        let ids = part.compactMap { if case .user(let user) = $0 { user.id } else { nil } }
+        return ids[Int(Double(ids.count - 1) * place)]
+    }
+
+    private func expectOnScreen(_ id: String, _ lab: ChatLab, sourceLocation: SourceLocation = #_sourceLocation) throws
+    {
+        let top = try #require(lab.top(of: id), sourceLocation: sourceLocation)
+        let end = top + (try #require(lab.rowFrame(id), sourceLocation: sourceLocation).height)
+        let room = lab.cv.contentInset.top...(lab.cv.bounds.height - lab.cv.contentInset.bottom)
+        #expect(room.contains(top) && room.contains(end), "at \(top)...\(end)", sourceLocation: sourceLocation)
+    }
+
+    @Test(
+        "Jumping to a message in a part of the conversation shorter than what was loaded: it lands there, not at the end",
+        arguments: [0, 0.5, 1])
+    func jumpIntoOlderPart(place: Double) async throws {
+        let all = LabFixture.conversation(turns: 40).history
+        let lab = try ChatLab("jump-part", history: Array(all.suffix(140)), total: all.count)
+        defer { lab.close() }
+        await lab.pass(800)
+        let part = all[35..<91]
+        let target = message(at: place, of: part)
+        await jump(lab, to: target, in: part, of: all.count)
+        await lab.pass(1000)
+        try expectOnScreen(target, lab)
+    }
+
+    @Test("Jumping to a message in a conversation that fits on the screen: the reply that comes is still followed")
+    func jumpInShortConversation() async throws {
+        let short = Array(fixture.history.prefix(1))
+        let lab = try ChatLab("jump-short", history: short)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.controller.jumpToRow(id: message(at: 0, of: short[...]))
+        await lab.pass(500)
+        try await lab.replay(fixture.next)
+        #expect(lab.maxY > 200, "it no longer fits")
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
+    @Test("What is above the end gets shorter, so the reader is at it: the next reply does not take them along")
+    func contentShrinksWhileReading() async throws {
+        let lab = try ChatLab("shrink", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -300)
+        // The last answer is another one now, a line long.
+        guard case .assistant(let last) = fixture.history.last else { return #expect(Bool(false)) }
+        let short = ProjectedAssistantEntry(
+            seq: last.seq, id: last.id, timestamp: last.timestamp, parts: [.text(text: "看完了，没有问题。")])
+        lab.vm.applyEntryUpdate(.assistant(short), mediaRev: 0)
+        await lab.pass(500)
+        #expect(lab.dist < 24, "the end is on screen now (dist \(lab.dist))")
+        let was = try lab.firstVisible()
+        lab.tracked = [was.id]
+        lab.record()
+        try await lab.replay(fixture.next)
+        lab.stopRecording()
+        lab.expectHeld(was.id, at: was.top, "a reply after the content got shorter")
+    }
+
     @Test("The reply starts and streams while the message sent still glides in: one way, to the bottom")
     func replyWhileGliding() async throws {
         let lab = try ChatLab("reply-gliding", history: fixture.history)

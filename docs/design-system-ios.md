@@ -99,6 +99,19 @@ bubble and what is as large. A capsule is `Capsule()`, or half of its height. An
 container's; next to the edge of a sheet or the screen use the system's concentric shape. The ends of
 lines and dots, under 4, need no name.
 
+**One inside another.** What stands in a corner turns around the same point as it: its corner is the outer one less the
+room between the two, the same at the side and above. What is not in a corner takes a name from `Radius`.
+
+**The composer** (`ComposerMetrics`) has no number of its own; its corners come from its bottom row, 44 for a finger with 2
+around it.
+
+| Corner | From |
+|---|---|
+| 24, the card | half of 48, its height with one line: a capsule then, and the same corner when it grows |
+| 24, the queue docked over it | the card's: they are as wide as each other, one above the other |
+| 17, the quote, a staged picture or file | 24 less the 7 around them. A round button is 34 and has the same 7, so all of them end on one line and the quote is a capsule |
+| 8, a picture or a file in the queue | `Radius.small`: they stand among the words, not in a corner |
+
 ## 6. What a finger can hit
 
 - At least 44 pt high, however small it is drawn (HIG, Buttons). An icon button is 44 × 44.
@@ -112,6 +125,8 @@ lines and dots, under 4, need no name.
 
 The icons and the formula for one beside text are the desktop's (`design-system.md` §4). A chevron is 10 in a box of 12.
 A mark beside words grows with them: in the chat `ChatTypography.scale` says by how much.
+A mark in a reply's text, an assistant's picture included, stands in the box of `ChatInlineMark`
+(`design-system.md` §8 has the rule).
 An icon alone in a button is 20. One that copies stands at the end of the heading over what it copies, 16 and with no word
 beside it; it turns into a check.
 
@@ -146,7 +161,7 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 ## 9. Not there yet
 
 - Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
-- Corners with a number of their own, most of them around the composer, inside one another: the guard counts them for
-  each file.
+- Corners with a number of their own, in the chat's list and its video player, in pairing and in a task's details: the
+  guard counts them for each file.
 - A task marked done by a swipe is gone at once: a pill takes it back for a moment.
 

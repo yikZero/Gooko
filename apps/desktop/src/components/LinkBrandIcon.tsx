@@ -33,14 +33,17 @@ interface IconSpec {
   readonly line?: string;
   /** StyleX token tone; omit to follow the parent link color (`currentColor`). */
   readonly tone?: BrandTone;
-  /** Where it is drawn from left to right on the 24 grid, if that is not all of it: in text the empty sides are cut. */
-  readonly span?: readonly [from: number, to: number];
+  /** The part of the 24 grid that fills the box in text, from its middle, if that is not all of it: less is a larger mark. */
+  readonly frame?: number;
 }
+
+/** What a circle of the outlines takes with its line. Their squares and pages are drawn to look as large as that circle. */
+const OUTLINE_FRAME = 18.5 + FILE_ICONS.textStrokeWidth;
 
 /** A file's mark, or a task's: an outline in the kind's color. The iOS app draws the same shapes. */
 const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone?: BrandTone): IconSpec => {
-  const shape: { line: string; fill?: string; span: number[] } = FILE_ICONS.marks[mark];
-  return { line: shape.line, path: shape.fill, tone, span: [shape.span[0] ?? 0, shape.span[1] ?? 24] };
+  const shape: { line: string; fill?: string } = FILE_ICONS.marks[mark];
+  return { line: shape.line, path: shape.fill, tone, frame: OUTLINE_FRAME };
 };
 
 const ICONS: Record<LinkIconKind, IconSpec> = {
@@ -65,10 +68,10 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   },
   figma: {
     tone: "figma",
-    span: [3.5, 20.5],
     path: "M15.852 8.981h-4.588V0h4.588c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.491-4.49 4.491zM12.735 7.51h3.117c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-3.117V7.51zm0 1.471H8.148c-2.476 0-4.49-2.014-4.49-4.49S5.672 0 8.148 0h4.588v8.981zm-4.587-7.51c-1.665 0-3.019 1.355-3.019 3.019s1.354 3.02 3.019 3.02h3.117V1.471H8.148zm4.587 15.019H8.148c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h4.588v8.98zM8.148 8.981c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h3.117V8.981H8.148zM8.172 24c-2.489 0-4.515-2.014-4.515-4.49s2.014-4.49 4.49-4.49h4.588v4.441c0 2.503-2.047 4.539-4.563 4.539zm-.024-7.51a3.023 3.023 0 0 0-3.019 3.019c0 1.665 1.365 3.019 3.044 3.019 1.705 0 3.093-1.376 3.093-3.068v-2.97H8.148zm7.704 0h-.098c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h.098c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.49-4.49 4.49zm-.097-7.509c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h.098c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-.098z",
   },
   notion: {
+    frame: 25.5,
     path: "M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z",
   },
   slack: {
@@ -104,11 +107,11 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   },
   trello: {
     tone: "atlassian",
+    frame: 27,
     path: "M21.147 0H2.853A2.86 2.86 0 000 2.853v18.294A2.86 2.86 0 002.853 24h18.294A2.86 2.86 0 0024 21.147V2.853A2.86 2.86 0 0021.147 0zM10.34 17.287a.953.953 0 01-.953.953h-4a.954.954 0 01-.954-.953V5.38a.953.953 0 01.954-.953h4a.954.954 0 01.953.953zm9.233-5.467a.944.944 0 01-.953.947h-4a.947.947 0 01-.953-.947V5.38a.953.953 0 01.953-.953h4a.954.954 0 01.953.953z",
   },
   stripe: {
     tone: "linear",
-    span: [3.5, 20.5],
     path: "M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z",
   },
   supabase: {
@@ -146,14 +149,11 @@ const LARGE_STROKE = 1;
 
 function Mark({ spec, className, size }: { spec: IconSpec; className?: string; size?: number }) {
   const inline = !className && size === undefined;
-  const [from, to] = (inline && spec.span) || [0, 24];
+  const frame = (inline && spec.frame) || 24;
   return (
     <svg
-      {...mergeStylexClass(
-        className,
-        stylex.props(inline && (spec.line ? inlineMark.file : inlineMark.brand), size !== undefined && styles.block, spec.tone && toneStyles[spec.tone]),
-      )}
-      viewBox={`${from} 0 ${to - from} 24`}
+      {...mergeStylexClass(className, stylex.props(inline && styles.inBox, size !== undefined && styles.block, spec.tone && toneStyles[spec.tone]))}
+      viewBox={`${(24 - frame) / 2} ${(24 - frame) / 2} ${frame} ${frame}`}
       width={size}
       height={size}
       aria-hidden="true"
@@ -174,12 +174,17 @@ function Mark({ spec, className, size }: { spec: IconSpec; className?: string; s
 }
 
 /**
- * What stands before a link in text: its mark, on the middle of the letters and kept on their line. The space before it
- * is one of the text's own, so there is none at the start of a line and no second one after a written space; it goes
- * before the link (`MarkGap`), or the underline would run under it.
+ * What stands before words in text: a mark or an assistant's picture, in the middle of a box. The box is the same for all
+ * of them, on the middle of the letters, so that words under one another begin in one column; it is kept on the line of
+ * the words. The space before it is one of the text's own, so there is none at the start of a line and no second one after
+ * a written space; it goes before the link (`MarkGap`), or the underline would run under it.
  */
 export function InlineMark({ children }: { children: ReactNode }) {
-  return <span {...stylex.props(styles.mark)}>{children}</span>;
+  return (
+    <span {...stylex.props(styles.mark)}>
+      <span {...stylex.props(styles.box)}>{children}</span>
+    </span>
+  );
 }
 
 export const MarkGap = () => <span aria-hidden="true" {...stylex.props(styles.gap)} />;
@@ -206,31 +211,14 @@ const fileSpec = (name: string, mediaType?: string): IconSpec => {
   return kind ? ICONS[kind] : PLAIN_PAGE;
 };
 
-/**
- * The marks in text (`InlineMark`), in the text's own size: each on the middle of the letters. A site's fills its box,
- * a file's and an icon are outlines with room around them; these sizes make them about equally tall.
- */
 export const inlineMark = stylex.create({
-  brand: {
-    display: "inline-block",
-    height: "calc(13em / 14)",
-    verticalAlign: "calc(-1.5em / 14)",
-  },
-  file: {
-    display: "inline-block",
-    height: "calc(16em / 14)",
-    // Its line ends on the edge of the cut box.
-    overflow: "visible",
-    verticalAlign: "calc(-3em / 14)",
-  },
+  /** One of the app's icons in the box: as large and as thick as the outline of a file (`OUTLINE_FRAME`). */
   icon: {
-    // As thick at 18 px as a file's mark is in its size.
-    "--gooko-icon-stroke": 1.75,
-    display: "inline-block",
-    width: "calc(18em / 14)",
-    height: "calc(18em / 14)",
-    marginInline: "calc(-1.5em / 14)",
-    verticalAlign: "calc(-4em / 14)",
+    "--gooko-icon-stroke": 2.25,
+    display: "block",
+    width: "calc(100% * 24 / 20.75)",
+    height: "calc(100% * 24 / 20.75)",
+    margin: "calc(-50% * 3.25 / 20.75)",
   },
 });
 
@@ -240,6 +228,20 @@ const styles = stylex.create({
     marginInlineEnd: "0.28em",
     whiteSpace: "nowrap",
     "::after": { content: '"\\2060"' },
+  },
+  // Nothing in it makes a line, so its bottom edge is what stands on the baseline.
+  box: {
+    display: "inline-block",
+    position: "relative",
+    width: "calc(13em / 14)",
+    height: "calc(13em / 14)",
+    verticalAlign: "calc(-1.5em / 14)",
+  },
+  inBox: {
+    display: "block",
+    width: "100%",
+    height: "100%",
+    overflow: "visible",
   },
   gap: {
     wordSpacing: "0.06em",

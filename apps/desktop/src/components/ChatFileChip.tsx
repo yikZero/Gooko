@@ -57,16 +57,14 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
   const glyph = inline ? (
     <InlineMark>
       {/* The mark keeps its place under the spinner, or the text after it would move. */}
-      <span {...stylex.props(styles.inlineGlyph)}>
-        <span {...stylex.props(preview.busy && styles.hidden)}>
-          {isDir ? (
-            <Icon icon={IconFolderOpen} size={18} className={stylex.props(inlineMark.icon, styles.folder).className} />
-          ) : (
-            <InlineFileMark name={displayName} mediaType={mediaType} />
-          )}
-        </span>
-        {preview.busy && <Spinner size={12} xstyle={styles.inlineSpinner} />}
+      <span {...stylex.props(styles.inlineGlyph, preview.busy && styles.hidden)}>
+        {isDir ? (
+          <Icon icon={IconFolderOpen} size={18} className={stylex.props(inlineMark.icon, styles.folder).className} />
+        ) : (
+          <InlineFileMark name={displayName} mediaType={mediaType} />
+        )}
       </span>
+      {preview.busy && <Spinner size={12} xstyle={styles.inlineSpinner} />}
     </InlineMark>
   ) : (
     <span {...stylex.props(styles.glyph)}>
@@ -120,7 +118,7 @@ const styles = stylex.create({
     color: colors.muted,
   },
   inlineGlyph: {
-    position: "relative",
+    display: "contents",
   },
   hidden: {
     visibility: "hidden",
