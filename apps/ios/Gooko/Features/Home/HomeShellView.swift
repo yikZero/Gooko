@@ -271,11 +271,11 @@ struct AssistantRow: View {
     static let insets = EdgeInsets(top: 10, leading: PageMetrics.margin, bottom: 10, trailing: PageMetrics.margin)
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             AssistantAvatar(conversation: conversation, spec: avatar)
                 .frame(width: Self.pictureSize, height: Self.pictureSize)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(conversation.title)
                         .font(GookoFont.bodySemibold)
                         .foregroundStyle(.primary)
@@ -293,7 +293,7 @@ struct AssistantRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if let mark = conversation.shownMark { RowMarkView(mark: mark) }
+            if let mark = conversation.shownMark { RowMarkView(mark: mark, alignment: .trailing) }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

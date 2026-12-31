@@ -55,7 +55,7 @@ struct ListRowIcon: View {
 
     var body: some View {
         Image(icon: icon)
-            .font(GookoFont.row)
+            .font(GookoFont.body)
             .foregroundStyle(.muted)
             // The column stays as wide as it is.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -70,7 +70,7 @@ struct ListRowMark: View {
 
     var body: some View {
         Text(verbatim: " ")
-            .font(GookoFont.row)
+            .font(GookoFont.body)
             .frame(width: GookoList.markWidth)
             .overlay {
                 if let mark {
@@ -95,9 +95,9 @@ struct ListRowText: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(GookoFont.row)
+                .font(GookoFont.body)
                 .foregroundStyle(isDone ? Color.muted : .primary)
             if !line.isEmpty || pr != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {

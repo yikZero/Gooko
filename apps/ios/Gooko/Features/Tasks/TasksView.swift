@@ -171,7 +171,7 @@ struct TasksView: View {
             HStack(spacing: GookoList.markGap) {
                 ListRowIcon(icon: .chevronDownMedium)
                 Text(L10n.plural("tasks.moreReplies", count: count))
-                    .font(GookoFont.row)
+                    .font(GookoFont.body)
                     .foregroundStyle(.muted)
                 Spacer(minLength: 0)
             }
@@ -195,16 +195,15 @@ struct TasksView: View {
             HStack(spacing: GookoList.markGap) {
                 ListRowIcon(icon: icon)
                 Text(title)
-                    .font(GookoFont.row)
+                    .font(GookoFont.body)
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 if count > 0 {
                     Text(verbatim: "\(count)")
-                        .font(GookoFont.secondary)
+                        .font(GookoFont.bodyDigits)
                         .foregroundStyle(.muted)
                 }
             }
-            .frame(minHeight: 28)
         }
         .gookoLinedRow()
     }
