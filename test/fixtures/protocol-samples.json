@@ -63,6 +63,7 @@
             "tone": "pending"
           },
           "runningJobs": 1,
+          "runningJob": "Run the page tests",
           "pendingJobs": 2
         },
         {
@@ -411,6 +412,7 @@
             "tone": "pending"
           },
           "runningJobs": 1,
+          "runningJob": "Run the page tests",
           "pendingJobs": 2
         },
         {
@@ -1177,7 +1179,8 @@
           "id": "c1",
           "timestamp": 1765440050000,
           "kind": "compaction",
-          "summary": "Earlier discussion summarized."
+          "summary": "Earlier discussion summarized.",
+          "asked": true
         },
         {
           "seq": 17,

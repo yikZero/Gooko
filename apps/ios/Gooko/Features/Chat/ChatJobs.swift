@@ -1,13 +1,20 @@
 import SwiftUI
 
-/// Over the composer while the conversation has background commands running, and gone with the last one: how many, and
-/// a tap for which. Not while the person types: the keyboard leaves no room to spare.
+/// Over the composer while the conversation has background commands running, and gone with the last one: what the only
+/// one does or how many there are, and a tap for the rest. Not while the person types: the keyboard leaves no room to spare.
 struct ChatJobsPill: View {
     let appState: AppState
     let conversationId: String
     let running: Int
+    /// What the one that runs does; nil while several do.
+    let name: String?
     let isTyping: Bool
     @State private var showJobs = false
+
+    private var label: String {
+        if running == 1, let name { return name }
+        return running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title")
+    }
 
     var body: some View {
         // Kept while its sheet is open: the last command may end under it.
@@ -18,7 +25,8 @@ struct ChatJobsPill: View {
                 HStack(spacing: 7) {
                     // The gray that `.secondary` beside it has on glass.
                     if running > 0 { RunningSpinner(color: .label.withAlphaComponent(0.4)) }
-                    Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
+                    Text(label)
+                        .lineLimit(1)
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())

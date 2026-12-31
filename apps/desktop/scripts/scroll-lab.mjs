@@ -3,13 +3,12 @@
 // Conversation, a made-up history, turns replayed the way the host streams them) and runs every scenario in a hidden
 // Electron window; fails when one moves what the reader looks at or loses the bottom.
 //   pnpm test:scroll [scenario ...] [--shots <dir>]   (screenshots: a scenario asks with request({ snap }))
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { startElectron } from "./start-electron.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -27,9 +26,9 @@ try {
     // Named `index`: StyleX puts its CSS into the `index` stylesheet.
     build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(root, "scroll-lab.html") } } },
   });
-  const electron = createRequire(import.meta.url)("electron");
-  const child = spawn(electron, [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), join(root, "scripts", "scroll-lab-runner.cjs")], {
-    env: { ...process.env, LAB_DIST: out, LAB_SCENARIOS: only, ...(shots ? { LAB_SHOTS: shots } : {}) },
+  const child = startElectron([join(root, "scripts", "scroll-lab-runner.cjs")], {
+    home: join(out, "home"),
+    env: { LAB_DIST: out, LAB_SCENARIOS: only, ...(shots ? { LAB_SHOTS: shots } : {}) },
     // Chromium logs noise on stderr; LAB_VERBOSE=1 shows it.
     stdio: ["ignore", "pipe", process.env.LAB_VERBOSE ? "inherit" : "ignore"],
   });
@@ -59,5 +58,5 @@ try {
   console.log(`\n${total - failed}/${total} scenarios passed`);
   process.exitCode = failed > 0 || code !== 0 || total === 0 ? 1 : 0;
 } finally {
-  rmSync(out, { recursive: true, force: true });
+  rmSync(out, { recursive: true, force: true, maxRetries: 2 });
 }

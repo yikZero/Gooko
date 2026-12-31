@@ -29,6 +29,14 @@ extension ChatRow {
         return !runsTool && steers.prefix(while: { !$0.isCompaction }).contains(where: \.ownWords)
     }
 
+    /// `step` after all the draft has so far.
+    static func adding(_ step: ProcessStep, to draft: [TurnSegment]) -> [TurnSegment] {
+        if case .process(let id, let steps) = draft.last {
+            return draft.dropLast() + [.process(id: id, steps: steps + [step])]
+        }
+        return draft + [.process(id: "draft-proc-doing", steps: [step])]
+    }
+
     /// What stays of an answer that gives way: up to its last words, with the thought before them.
     static func lastWords(of draft: [TurnSegment]) -> [TurnSegment] {
         let last = draft.lastIndex { if case .text(_, let words) = $0 { !words.isEmpty } else { false } }

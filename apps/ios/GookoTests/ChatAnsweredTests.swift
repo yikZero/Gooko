@@ -97,8 +97,21 @@ struct ChatAnsweredTests {
             let retrying = ChatRow.rows(
                 items: [results("n", ["Offline maps"])], draft: [], isGenerating: true, isCompacting: false,
                 retry: RetryStatus(attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "overloaded"))
-            #expect(words(retrying[0]) == ["Task “Offline maps” reported back"], "its turn has no head yet")
+            #expect(retrying.count == 1)
+            #expect(
+                words(retrying[0]) == [
+                    Facts.line(["Task reported back", L10n.t("process.working")]), "Retrying (1/3)…",
+                ])
         }
+    }
+
+    @Test("A turn that results began stands as far from the reply before it at work as once it is stored")
+    func resultsBeginATurn() {
+        let before = [message("u"), reply("a"), results("n", ["Offline maps"])]
+        let live = ChatRow.rows(items: before, draft: [], isGenerating: true)
+        let stored = ChatRow.rows(items: before + [reply("b")], draft: [], isGenerating: true)
+        #expect(live.last?.id == "live-draft" && stored.last?.id == "b")
+        #expect(live.last?.gapAbove == stored.last?.gapAbove)
     }
 
     @Test("A result with a long title keeps its chevron on the line")

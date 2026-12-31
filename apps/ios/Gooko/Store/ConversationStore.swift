@@ -68,11 +68,14 @@ public final class ConversationViewModel {
         return DecisionDraft(callId: callId)
     }
 
-    /// Stop ends the turn or a compaction, and drops what waits. A long-term conversation's compaction (after its run)
-    /// shows only while something waits on it, and so does Stop.
+    /// Stop ends the turn or a compaction, and drops what waits. A compaction that came by itself after a turn shows only
+    /// while something waits on it, and so does Stop.
     var canStop: Bool {
-        state.isTurnGoing || !handoff.isEmpty || (state.isCompacting && !isLongTerm)
+        state.isTurnGoing || !handoff.isEmpty || isCompactingByHand
     }
+
+    /// The person asked for the compaction going on. A long-term conversation's never shows by itself (docs/memory.md).
+    var isCompactingByHand: Bool { state.isCompacting && state.compactionReason == "manual" && !isLongTerm }
 
     /// The turn stopped from here, by its `turnStartedAt` (0: something else that Stop ends).
     private var stoppingTurn: Double?
@@ -100,6 +103,18 @@ public final class ConversationViewModel {
         loaded && rawState.entries.count < total && (earliestSeq ?? 0) > 1
     }
 
+    /// What was stored last is that the memory was organized.
+    var endsInCompaction: Bool {
+        for entry in rawState.entries.reversed() {
+            switch entry {
+            case .hidden: continue
+            case .compaction: return true
+            default: return false
+            }
+        }
+        return false
+    }
+
     /// When the live turn began (ms since 1970), for its elapsed count, as the server says.
     /// Nothing counts while the turn waits on a card (its person is the one to act), and the time it waited on one is
     /// not the turn's: the count starts that much later.
@@ -120,6 +135,8 @@ public final class ConversationViewModel {
     @ObservationIgnored var rawState: ConversationViewState = .empty
     @ObservationIgnored private var toolResults: [String: ToolResultSummary] = [:]
     @ObservationIgnored private var trailingAssistantEntries: [ProjectedAssistantEntry] = []
+    /// The compactions that came by themselves while that turn went on, or before the first reply of the next.
+    @ObservationIgnored private var trailingCompactions: [ProjectedCompactionEntry] = []
     @ObservationIgnored private var trailingAssistantItemIndex: Int?
     @ObservationIgnored private var pendingDraftFlush: Task<Void, Never>?
     @ObservationIgnored private var pendingDraftClearTask: Task<Void, Never>?
@@ -374,38 +391,6 @@ public final class ConversationViewModel {
         compactionError = nil
     }
 
-    /// Maps any stored entry `seq` to the `DisplayItem.id` containing (or nearest to) it for search jump scrolling.
-    public func displayItemId(containingSeq targetSeq: Int) -> String? {
-        guard !displayItems.isEmpty, !rawState.entries.isEmpty else { return nil }
-        let seqByEntryId = seqByItemId
-        var itemMinSeqs: [(id: String, minSeq: Int)] = []
-        itemMinSeqs.reserveCapacity(displayItems.count)
-        for item in displayItems {
-            let baseId = item.id
-            if let seq = seqByEntryId[baseId] {
-                itemMinSeqs.append((item.id, seq))
-            }
-        }
-        guard !itemMinSeqs.isEmpty else { return displayItems.last?.id }
-        var bestId = itemMinSeqs[0].id
-        var bestDist = abs(targetSeq - itemMinSeqs[0].minSeq)
-        for i in itemMinSeqs.indices {
-            let cur = itemMinSeqs[i]
-            let nextStart = i + 1 < itemMinSeqs.count ? itemMinSeqs[i + 1].minSeq : Int.max
-            if targetSeq >= cur.minSeq && targetSeq < nextStart {
-                return cur.id
-            }
-            let dist = abs(targetSeq - cur.minSeq)
-            if dist < bestDist {
-                bestDist = dist
-                bestId = cur.id
-            }
-        }
-        return bestId
-    }
-
-    /// Hydrates an unloaded conversation immediately from local SQLite cache off the main thread.
-    /// Ignored if a live snapshot already arrived first.
     /// Shows the streamed draft now rather than at the next cadence tick (the scroll lab steps a reply token by token).
     func flushPendingDraft() {
         pendingDraftFlush?.cancel()
@@ -417,6 +402,8 @@ public final class ConversationViewModel {
         }
     }
 
+    /// Hydrates an unloaded conversation immediately from local SQLite cache off the main thread.
+    /// Ignored if a live snapshot already arrived first.
     public func applyCachedSnapshot(_ slice: CachedHistorySlice) async {
         guard !loaded, !slice.entries.isEmpty else { return }
         let gen = mutationGeneration
@@ -496,8 +483,12 @@ public final class ConversationViewModel {
         case .assistant(let assistantEntry):
             trailingAssistantEntries.append(assistantEntry)
             refreshTrailingAssistantTurn()
+        case .compaction(let compaction) where !compaction.asked:
+            trailingCompactions.append(compaction)
+            refreshTrailingAssistantTurn()
         case .compaction, .notice, .trigger, .user:
             // The turn before ends here, also when the entry itself has nothing to show.
+            if !trailingAssistantEntries.isEmpty || entry.isUser { trailingCompactions.removeAll() }
             trailingAssistantEntries.removeAll(keepingCapacity: true)
             trailingAssistantItemIndex = nil
             if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
@@ -648,30 +639,20 @@ public final class ConversationViewModel {
         let existingToolResults = toolResults
         let freshSlice = Array(nextState.entries.prefix(freshCount))
 
-        // Find the first turn-starting entry in `existingEntries` so an assistant turn split across the page boundary
-        // is rebuilt cleanly while every subsequent settled DisplayItem is reused untouched.
-        var boundaryEntryCount = 0
-        var droppedExistingItems = 0
-        if case .assistant = existingItems.first {
-            while boundaryEntryCount < existingEntries.count {
-                switch existingEntries[boundaryEntryCount] {
-                case .compaction, .notice, .trigger, .user:
-                    break
-                case .hidden, .assistant, .toolResult:
-                    boundaryEntryCount += 1
-                    continue
-                }
-                break
-            }
-            if boundaryEntryCount > 0 {
-                droppedExistingItems = 1
+        // What the page before can still change is built again, every later item is kept: up to the end of the first
+        // turn, or the person's first message. No compaction is carried past either (`MessageParser.buildDisplayItems`).
+        var hasReply = false
+        let boundary = existingEntries.prefix { entry in
+            switch entry {
+            case .compaction(let compaction) where !compaction.asked: return true
+            case .hidden, .toolResult: return true
+            case .assistant:
+                hasReply = true
+                return true
+            case .compaction, .notice, .trigger: return !hasReply
+            case .user: return false
             }
         }
-        let sliceToParse =
-            boundaryEntryCount > 0
-            ? freshSlice + Array(existingEntries.prefix(boundaryEntryCount))
-            : freshSlice
-        let tailItems = droppedExistingItems > 0 ? Array(existingItems.dropFirst(droppedExistingItems)) : existingItems
 
         let parsed = await Task.detached(priority: .userInitiated) {
             () -> (items: [DisplayItem], toolResults: [String: ToolResultSummary]) in
@@ -681,8 +662,11 @@ public final class ConversationViewModel {
                     results[extracted.callId] = extracted.summary
                 }
             }
-            let headItems = MessageParser.buildDisplayItems(from: sliceToParse, precomputedToolResults: results)
-            return (headItems + tailItems, results)
+            let rebuilt = MessageParser.buildDisplayItems(
+                from: Array(boundary), precomputedToolResults: existingToolResults)
+            let headItems = MessageParser.buildDisplayItems(
+                from: freshSlice + boundary, precomputedToolResults: results)
+            return (headItems + existingItems.dropFirst(rebuilt.count), results)
         }.value
 
         if mutationGeneration == gen {
@@ -718,7 +702,8 @@ public final class ConversationViewModel {
     private func refreshTrailingAssistantTurn() {
         guard !trailingAssistantEntries.isEmpty else { return }
         guard
-            let built = MessageParser.buildAssistantTurn(from: trailingAssistantEntries, toolResults: toolResults)
+            let built = MessageParser.buildAssistantTurn(
+                from: trailingAssistantEntries, toolResults: toolResults, compactions: trailingCompactions)
         else {
             return
         }
@@ -771,19 +756,33 @@ public final class ConversationViewModel {
     /// Rebuilds the trailing assistant index so subsequent incremental `applyEntry` calls stay O(1).
     private func rebuildTrailingAssistantIndex() {
         trailingAssistantEntries.removeAll(keepingCapacity: true)
-        for projected in rawState.entries.reversed() {
+        trailingCompactions.removeAll()
+        // Past the start of the turn, compactions with no reply before them are still its own.
+        var isPastStart = false
+        var earlier: [ProjectedCompactionEntry] = []
+        scan: for projected in rawState.entries.reversed() {
             switch projected {
             case .hidden, .toolResult:
                 continue
+            case .compaction(let compaction) where !compaction.asked:
+                if isPastStart { earlier.append(compaction) } else { trailingCompactions.append(compaction) }
             case .compaction, .notice, .trigger, .user:
-                break
+                isPastStart = true
+                trailingCompactions += earlier
+                earlier.removeAll()
+                if projected.isUser { break scan }
             case .assistant(let a):
+                // Those after the turn before are that turn's.
+                if isPastStart {
+                    earlier.removeAll()
+                    break scan
+                }
                 trailingAssistantEntries.append(a)
-                continue
             }
-            break
         }
+        trailingCompactions += earlier
         trailingAssistantEntries.reverse()
+        trailingCompactions.reverse()
         if !trailingAssistantEntries.isEmpty,
             case .assistant = displayItems.last
         {

@@ -257,7 +257,13 @@ const wakeUp = (id: string, ms: number) => ({
   timestamp: at(ms),
   content: "A command ended.",
 });
-const compaction = (id: string, ms: number) => ({ id, type: "compaction", timestamp: at(ms), summary: "So far." });
+const compaction = (id: string, ms: number, asked = false) => ({
+  id,
+  type: "compaction",
+  timestamp: at(ms),
+  summary: "So far.",
+  ...(asked ? { asked } : {}),
+});
 const call =
   (id: string, ...callIds: string[]) =>
   (ms: number) =>
@@ -346,11 +352,11 @@ test("the last wake-up of a turn says what all of them do; one alone, or the nex
   assert.deepEqual(linesOf(page, "w1", "w2", "w3", "w4"), [undefined, [{ label: "jobs", count: 2 }], [{ label: "jobs", count: 3 }], undefined]);
 });
 
-test("a compaction shown between two wake-ups leaves the first on its own line, so the turn does not say it again", (t) => {
+test("a compaction its person asked for between two wake-ups leaves the first on its own line, so the turn does not say it again", (t) => {
   const page = everyWay(t, "tally-lines-compaction", "s-facts", [
     user("u1", 0, "Go."),
     wakeUp("w1", 1000),
-    compaction("k1", 2000),
+    compaction("k1", 2000, true),
     wakeUp("w2", 3000),
     wakeUp("w3", 4000),
     assistant("a1", 9000, [{ type: "text", text: "Both ended." }], "stop"),
@@ -359,22 +365,52 @@ test("a compaction shown between two wake-ups leaves the first on its own line, 
   assert.deepEqual(turnMsOf(page, "a1"), [6000]);
 });
 
-test("a session compacted before its reply still counts from the message; compacted after work, what follows is a turn of its own", (t) => {
+test("a session compacted before its reply still counts from the message; one its person asked for after work begins a turn of its own", (t) => {
   const page = everyWay(t, "tally-compaction", "s-facts", [
     user("u1", 0, "Go."),
-    compaction("k1", 8000),
+    compaction("k1", 8000, true),
     call("a1", "c1")(10_000),
     result("r1", 12_000, "c1", "bash"),
-    compaction("k2", 20_000),
+    compaction("k2", 20_000, true),
     call("a2", "c2")(30_000),
     result("r2", 32_000, "c2", "bash"),
     // Compacted between two wake-ups: the apps fold only the second into the turn after it.
     wakeUp("w1", 40_000),
-    compaction("k3", 50_000),
+    compaction("k3", 50_000, true),
     wakeUp("w2", 60_000),
     assistant("a3", 65_000, [{ type: "text", text: "Both ended." }], "stop"),
   ]);
   assert.deepEqual(turnMsOf(page, "a1", "r1", "a2", "r2", "a3"), [10_000, 12_000, undefined, 2000, 5000]);
+});
+
+test("a turn compacted once, twice or right at its end takes as long as all of it did, however far back it began", (t) => {
+  const early = Array.from({ length: 40 }, (_, i) => call(`e${i}`, `x${i}`)(2000 + i));
+  const page = everyWay(t, "tally-compacted-turn", "s-facts", [
+    user("u1", 0, "Go."),
+    ...early,
+    compaction("k1", 20_000),
+    call("a2", "c2")(30_000),
+    result("r2", 32_000, "c2", "bash"),
+    compaction("k2", 50_000),
+    assistant("a3", 65_000, [{ type: "text", text: "Done." }], "stop"),
+    compaction("k3", 80_000),
+    // They write once it is over: a turn of its own, whatever stands between.
+    user("u2", 100_000, "And now?"),
+    compaction("k4", 101_000),
+    assistant("a4", 104_000, [{ type: "text", text: "Now this." }], "stop"),
+  ]);
+  assert.deepEqual(turnMsOf(page, "a2", "r2", "a3", "a4"), [30_000, 32_000, 65_000, 4000]);
+});
+
+test("a compaction that came by itself does not part two wake-ups: the last says what both do", (t) => {
+  const page = everyWay(t, "tally-lines-automatic", "s-facts", [
+    user("u1", 0, "Go."),
+    wakeUp("w1", 1000),
+    compaction("k1", 2000),
+    wakeUp("w2", 3000),
+    assistant("a1", 9000, [{ type: "text", text: "Both ended." }], "stop"),
+  ]);
+  assert.deepEqual(linesOf(page, "w1", "w2"), [undefined, [{ label: "jobs", count: 2 }]]);
 });
 
 test("the wait for an answer to a card is not the turn's time", (t) => {

@@ -50,17 +50,24 @@ struct ChatListTests {
         try L10n.withLanguage(.zhHans) {
             let item = try #require(MessageParser.buildSingleNonAssistantItem(from: entry))
             let rows = ChatRow.rows(items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry)
-            #expect(rows.map(\.id) == ["ext", "live-retrying"])
+            #expect(rows.map(\.id) == ["ext", "live-draft"])
             #expect(
                 rows.first?.kind
                     == .notice(
                         title: "扩展出错", preview: "Hook failed", body: "/plugins/example.ts / agent_start\n\nHook failed")
             )
-            #expect(rows.last?.kind == .thinking(label: "第 2/3 次重试，4 秒后继续", detail: "Service unavailable"))
-            #expect(
-                !ChatRow.rows(
-                    items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry, atLatest: false
-                ).contains { $0.id == "live-retrying" })
+            // Which one it is, in place of the step; the error only once it gave up.
+            func said(atLatest: Bool) -> [String] {
+                let rows = ChatRow.rows(
+                    items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry, atLatest: atLatest)
+                let context = ChatLayoutContext(
+                    width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: [])
+                return rows.dropFirst().flatMap { ChatRowLayoutEngine.layout($0, context: context).nodes }.compactMap {
+                    if case .text(_, let text) = $0 { text.attributed.string } else { nil }
+                }
+            }
+            #expect(said(atLatest: true) == ["处理中…", "正在重试（2/3）…"])
+            #expect(!said(atLatest: false).contains { $0.contains("重试") })
         }
         try L10n.withLanguage(.en) {
             let item = try #require(MessageParser.buildSingleNonAssistantItem(from: entry))
@@ -70,7 +77,6 @@ struct ChatListTests {
                     == .notice(
                         title: "Extension error", preview: "Hook failed",
                         body: "/plugins/example.ts / agent_start\n\nHook failed"))
-            #expect(rows.last?.kind == .thinking(label: "Retrying (2/3) in 4s", detail: "Service unavailable"))
         }
     }
 
@@ -167,41 +173,6 @@ struct ChatListTests {
             isGenerating: true
         )
         #expect(continuedAfterText.last?.gapAbove == 8)
-    }
-
-    /// Which activity a call has is the server's to say (`classifyRunningToolActivity`, test/tool-summary.test.ts);
-    /// here: every activity it can name has words, and a call of no known kind is said by its name.
-    @Test("Running tool labels replace raw technical names like bash with human-friendly actions")
-    func runningToolLabels() {
-        func headline(_ activity: ToolStepLabel.Activity, _ name: String = "bash") -> String {
-            ToolStepLabel(verb: .run, activity: activity).runningHeadline(name: name)
-        }
-        L10n.withLanguage(.zhHans) {
-            #expect(headline(.command) == "正在执行命令…")
-            #expect(headline(.git) == "正在操作 Git…")
-            #expect(headline(.test) == "正在运行测试…")
-            #expect(headline(.search) == "正在查找内容…")
-            #expect(headline(.read) == "正在查看文件…")
-            #expect(headline(.network) == "正在获取网络数据…")
-            #expect(headline(.script) == "正在运行脚本…")
-            #expect(headline(.read, "read") == "正在查看文件…")
-            #expect(headline(.edit, "edit") == "正在修改文件…")
-            #expect(headline(.search, "grep") == "正在查找内容…")
-            #expect(headline(.browser, "browser_call") == "正在操作浏览器…")
-            #expect(headline(.computer, "computer_call") == "正在操作电脑…")
-            #expect(headline(.generic, "jira_get_issue") == "正在调用 jira_get_issue…")
-            // No activity says another's words, and none falls back to the tool's raw name.
-            let named = ToolStepLabel.Activity.allCases.filter { $0 != .generic }.map { headline($0, "raw_tool") }
-            #expect(Set(named).count == named.count)
-            #expect(named.allSatisfy { !$0.contains("raw_tool") && $0.hasSuffix("…") })
-        }
-        L10n.withLanguage(.en) {
-            #expect(headline(.command) == "Running command…")
-            #expect(headline(.test) == "Running tests…")
-            #expect(headline(.read, "read") == "Reading files…")
-            #expect(headline(.generic, "jira_get_issue") == "Calling jira_get_issue…")
-            #expect(headline(.generic, " ") == "Running tool…")
-        }
     }
 
     @Test("An assistant's chat has the server's colors, or without them its own; a session and Gooko never do")
@@ -416,6 +387,7 @@ struct ChatListTests {
             .process(id: "p2", steps: [lookup, read("c2")]),
         ]
         if answered { segments.append(.text(id: "t2", markdown: "好了")) }
+        if !streaming { segments = MessageParser.foldFinishedSegments(segments, stopped: stop != nil).segments }
         func layout(_ images: [AssistantToolImage], expanded: Set<String> = []) -> ChatRowLayout {
             var row = ChatRow(
                 id: "a",
@@ -427,8 +399,8 @@ struct ChatListTests {
         let images = [shot("a", of: "c1"), shot("b", of: "c2"), shot("c", of: "c3")]
         #expect(pictures(layout(images)).isEmpty)
         #expect(layout(images).height == layout([]).height)
-        #expect(pictures(layout(images, expanded: ["proc:p1"])) == ["a"])
-        #expect(pictures(layout(images, expanded: ["proc:p1", "proc:p2"])) == ["a", "c", "b"])
+        // At work the head holds what came before the latest words; the steps since are one line, with a sheet.
+        #expect(pictures(layout(images, expanded: ["proc:p1"])) == (streaming ? ["a"] : ["a", "c", "b"]))
     }
 
     @Test("A picture that a task's report shows is not shown again among the steps that looked at it")

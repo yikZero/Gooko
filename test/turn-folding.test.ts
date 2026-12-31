@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   attachThoughtsToNarration,
+  foldedWhileLive,
   foldThoughts,
   foldTurnSegments,
   formatSeconds,
@@ -18,16 +19,32 @@ import {
 } from "../apps/desktop/src/turnFolding.ts";
 
 describe("Codex-style turn folding and duration helpers", () => {
-  it("never folds while streaming or when a turn has no process steps", () => {
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["t1"] },
-      { kind: "text", key: "x0", text: "checking..." },
-      { kind: "process", key: "p1", steps: ["t2"] },
-    ];
-    assert.equal(foldTurnSegments(segs, true).folded, false);
+  it("while a turn runs, folds all but the latest thing said and the steps since", () => {
+    const turn = [
+      { kind: "process", key: "p0" },
+      { kind: "text", key: "x1" },
+      { kind: "process", key: "p2" },
+      { kind: "text", key: "x3" },
+      { kind: "process", key: "p4" },
+      { kind: "text", key: "x5" },
+    ] as const;
+    const under = (count: number, writes = true) => [...foldedWhileLive(turn.slice(0, count), writes)];
+    assert.deepEqual(under(0), []);
+    assert.deepEqual(under(1), [], "nothing said yet: the steps stand under the head");
+    assert.deepEqual(under(2), ["p0"]);
+    assert.deepEqual(under(3), ["p0"]);
+    // The next thing said is still being written: the one before it stays until it is whole.
+    assert.deepEqual(under(4), ["p0", "p2"]);
+    // With no step after it, as before a question to its person.
+    assert.deepEqual(under(4, false), ["p0", "x1", "p2"]);
+    assert.deepEqual(under(5), ["p0", "x1", "p2"]);
+    assert.deepEqual(under(6), ["p0", "x1", "p2", "p4"]);
+    assert.deepEqual([...foldedWhileLive([{ kind: "text", key: "x0" }], true)], []);
+  });
 
+  it("folds nothing when a turn has no steps", () => {
     const pureText: RawTurnSegment<string, undefined>[] = [{ kind: "text", key: "x0", text: "Hello!" }];
-    assert.equal(foldTurnSegments(pureText, false).folded, false);
+    assert.equal(foldTurnSegments(pureText).folded, false);
   });
 
   it("folds multi-round narration and tools into one timeline above the final answer", () => {
@@ -37,7 +54,7 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "process", key: "p1", steps: ["tool1"] },
       { kind: "text", key: "x1", text: "All checks pass and the PR is ready." },
     ];
-    const res = foldTurnSegments(segs, false);
+    const res = foldTurnSegments(segs);
     assert.equal(res.folded, true);
     assert.equal(res.finalText?.text, "All checks pass and the PR is ready.");
     assert.deepEqual(res.processTimeline, [
@@ -54,7 +71,7 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "text", key: "x0", text: "Waiting for CI..." },
       { kind: "process", key: "p1", steps: ["tool1-fail"] },
     ];
-    const res = foldTurnSegments(segs, false, true);
+    const res = foldTurnSegments(segs, true);
     assert.equal(res.folded, true);
     assert.equal(res.finalText, undefined);
     assert.equal(res.processTimeline.length, 3);
@@ -68,7 +85,7 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "text", key: "x1", text: "Setting up the browser." },
       { kind: "process", key: "p2", steps: ["start_job"] },
     ];
-    const res = foldTurnSegments(segs, false);
+    const res = foldTurnSegments(segs);
     assert.equal(res.finalText?.text, "Setting up the browser.");
     assert.equal(res.answered, false);
     assert.deepEqual(
@@ -77,13 +94,31 @@ describe("Codex-style turn folding and duration helpers", () => {
     );
   });
 
+  it("keeps the answer the answer when the conversation was organized into memory after it, and heads no turn for that alone", () => {
+    const isAside = (step: string) => step === "organized";
+    const segs: RawTurnSegment<string, undefined>[] = [
+      { kind: "process", key: "p0", steps: ["bash"] },
+      { kind: "text", key: "x1", text: "All green." },
+      { kind: "process", key: "p2", steps: ["organized"] },
+    ];
+    const res = foldTurnSegments(segs, false, isAside);
+    assert.deepEqual([res.finalText?.text, res.answered], ["All green.", true]);
+    assert.deepEqual(res.processTimeline, [
+      { kind: "step", step: "bash" },
+      { kind: "step", step: "organized" },
+    ]);
+    // Stopped or not: the answer was there before.
+    assert.equal(foldTurnSegments(segs, true, isAside).finalText?.text, "All green.");
+    assert.equal(foldTurnSegments(segs.slice(1), false, isAside).folded, false);
+  });
+
   it("ignores trailing whitespace-only text segments when determining finalText", () => {
     const segs: RawTurnSegment<string, undefined>[] = [
       { kind: "process", key: "p0", steps: ["tool0"] },
       { kind: "text", key: "x0", text: "Real answer" },
       { kind: "text", key: "x1", text: "   \n  " },
     ];
-    const res = foldTurnSegments(segs, false);
+    const res = foldTurnSegments(segs);
     assert.equal(res.folded, true);
     assert.equal(res.finalText?.text, "Real answer");
   });

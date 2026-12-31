@@ -31,9 +31,13 @@ const FIXTURE = new URL("./fixtures/turn-assembly.json", import.meta.url);
 
 type AssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
+type CompactionEntry = Extract<ProjectedEntry, { readonly kind: "compaction" }>;
+type TurnEntry = AssistantEntry | ToolResultEntry | CompactionEntry;
 
 type TurnStep =
   | { readonly kind: "thinking"; readonly text: string; readonly durationMs?: number }
+  /** The conversation was organized into memory. */
+  | { readonly kind: "organized"; readonly id: string }
   | {
       readonly kind: "tool";
       readonly id: string;
@@ -63,8 +67,8 @@ interface TurnCase {
   /** What must hold, in a sentence. */
   readonly rule: string;
   readonly input: {
-    /** The turn's assistant entries and the results of their tool calls, in stored order. */
-    readonly entries: readonly (AssistantEntry | ToolResultEntry)[];
+    /** The turn's assistant entries, the results of their tool calls and the compactions on the way, in stored order. */
+    readonly entries: readonly TurnEntry[];
     /** The conversation streams this turn now. */
     readonly streaming: boolean;
     /** What streams now (`LiveDraft.parts`). */
@@ -84,7 +88,10 @@ function counted({ name, rule, input: { triggerAt, entries, ...input }, turn }: 
   return {
     name,
     rule,
-    input: { entries: sent.filter((entry): entry is AssistantEntry | ToolResultEntry => entry.kind === "assistant" || entry.kind === "tool_result"), ...input },
+    input: {
+      entries: sent.filter((entry): entry is TurnEntry => entry.kind === "assistant" || entry.kind === "tool_result" || entry.kind === "compaction"),
+      ...input,
+    },
     turn,
   };
 }
@@ -100,6 +107,10 @@ const assistant = (at: number, parts: readonly AssistantPart[], extra: Partial<O
 const result = (at: number, callId: string, extra: Partial<Omit<ToolResultEntry, "kind" | "callId">> = {}): ToolResultEntry => {
   seq += 1;
   return { seq, id: `r${seq}`, timestamp: at, kind: "tool_result", callId, isError: false, ...extra };
+};
+const compaction = (at: number, id: string): CompactionEntry => {
+  seq += 1;
+  return { seq, id, timestamp: at, kind: "compaction", summary: "What was said before." };
 };
 const thinking = (text: string): AssistantPart => ({ type: "thinking", text });
 const text = (value: string): AssistantPart => ({ type: "text", text: value });
@@ -654,6 +665,66 @@ const written: readonly WrittenCase[] = [
     },
   },
   {
+    name: "organized into memory on the way",
+    rule: "A compaction that came by itself is a step where it came and does not end the turn, however often it happens: one head, and the time of all of it.",
+    input: {
+      streaming: false,
+      triggerAt: T,
+      entries: [
+        assistant(T + 2000, [call("c1")], { expectingTools: true }),
+        result(T + 3000, "c1", { durationMs: 900 }),
+        compaction(T + 90_000, "k1"),
+        assistant(T + 95_000, [text("The tests are next."), call("c2")], { expectingTools: true }),
+        result(T + 96_000, "c2", { durationMs: 800 }),
+        compaction(T + 190_000, "k2"),
+        assistant(T + 200_000, [text("All green.")]),
+      ],
+    },
+    turn: {
+      segments: [
+        {
+          kind: "process",
+          steps: [
+            { kind: "tool", id: "c1", status: "success", durationMs: 900 },
+            { kind: "organized", id: "k1" },
+          ],
+        },
+        { kind: "text", text: "The tests are next." },
+        {
+          kind: "process",
+          steps: [
+            { kind: "tool", id: "c2", status: "success", durationMs: 800 },
+            { kind: "organized", id: "k2" },
+          ],
+        },
+        { kind: "text", text: "All green." },
+      ],
+      durationMs: 200_000,
+    },
+  },
+  {
+    name: "organized into memory right at the end",
+    rule: "A compaction after the last answer is that turn's too, and the turn took no longer for it.",
+    input: {
+      streaming: false,
+      triggerAt: T,
+      entries: [
+        assistant(T + 2000, [call("c1")], { expectingTools: true }),
+        result(T + 3000, "c1", { durationMs: 900 }),
+        assistant(T + 5000, [text("All green.")]),
+        compaction(T + 60_000, "k1"),
+      ],
+    },
+    turn: {
+      segments: [
+        { kind: "process", steps: [{ kind: "tool", id: "c1", status: "success", durationMs: 900 }] },
+        { kind: "text", text: "All green." },
+        { kind: "process", steps: [{ kind: "organized", id: "k1" }] },
+      ],
+      durationMs: 5000,
+    },
+  },
+  {
     name: "how long a turn took",
     rule: "From the message it answers when that is at most 15 minutes before its first message, otherwise from its first message, to its last message or tool result; under a second is no duration.",
     input: {
@@ -798,7 +869,8 @@ function desktopTurn(input: TurnCase["input"]): Turn {
   const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
   const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
   const runningTools = runningToolsOf(input.draft?.parts);
-  const base = assembleTurnBase({ entries, results, runningTools, streaming: input.streaming });
+  const compactions = input.entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction");
+  const base = assembleTurnBase({ entries, compactions, results, runningTools, streaming: input.streaming });
   const merged = mergeTurnDraft(base, { streaming: input.streaming, draftParts: input.draft?.parts });
   const shown = visibleTurnSegments(base, merged.segments);
   const segments = shown.flatMap((segment: TurnSegment): Turn["segments"] => {
@@ -806,6 +878,7 @@ function desktopTurn(input: TurnCase["input"]): Turn {
     const steps = segment.steps.flatMap((step): TurnStep[] => {
       if (step.kind === "thinking")
         return [{ kind: "thinking", text: step.text.trim(), ...(step.duration !== undefined ? { durationMs: step.duration } : {}) }];
+      if (step.kind === "organized") return [{ kind: "organized", id: step.key }];
       if (step.kind !== "tool") return [];
       return [
         {
@@ -879,8 +952,9 @@ test("an older page that begins the turn earlier leaves every segment on screen 
   for (const { name, input } of cases) {
     const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
     const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
+    const compactions = (after: number) => input.entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction" && entry.seq > after);
     const keys = (from: number, turnId: string) => {
-      const base = assembleTurnBase({ turnId, entries: entries.slice(from), results, streaming: false });
+      const base = assembleTurnBase({ turnId, entries: entries.slice(from), compactions: compactions(entries[from]!.seq), results, streaming: false });
       return mergeTurnDraft(base, { streaming: false }).segments.map((segment) => segment.key);
     };
     for (let from = 1; from < entries.length; from++) {

@@ -33,8 +33,9 @@ the others first, and what is risky stays longest; no number is cut. Calls witho
 by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
 what came back), several their list, and each call its details from there. How long a call took is said from a full second
 on; under one nothing stands in its place. Nothing opens in the chat itself, so a command never pushes what is being read. A
-thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
-on, and it is as high whatever it says: the list does not move while it changes. While it thinks, a tap on that line opens
+thought has no line; it is in the details of the call beside it. At work there is one line under the latest thing
+said (under the head before that), the step it is on, and it is as high whatever it says: the list does not move while it
+changes. The rest is in the head, one for the whole turn ([`design-system.md`](design-system.md) §10). While it thinks, a tap on that line opens
 the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap
 on the head brings the rest. What a call returned to look at (a picture it read, a screenshot) is one of the steps: under the
 line of its call once they are open, and in the call's details, never beside or below closed steps, whether the turn is at
@@ -48,8 +49,9 @@ opened from. Refused, or without the computer, it stays and says why. Only who f
 reads a task that was finished elsewhere. The whole title opens the task's details, where everything else about it is. While
 the task works, and once it is done, the check stays where it is, faded: the title does not move, and nothing else is there
 to be tapped by who reached for it. In an assistant's chat the button is the search. The title stays in the middle and gives
-both sides the room of the wider button (`ChatTitleRoom`): what does not fit is cut, a branch in its middle, and no
-length of it reaches a button.
+both sides the room of the wider button (`ChatTitleRoom`): what does not fit is cut, and no length of it reaches a button. Of a
+task it is the title alone, on two lines where one is too short, and under it on one that it is done or its pull request.
+The branch is in the details. Background work is a pill over the composer: one is called by its name, more are counted.
 
 ## 2. Type
 

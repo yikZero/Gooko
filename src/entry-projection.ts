@@ -397,7 +397,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
 
   if (type === "compaction") {
     if (ctx.longTerm) return hidden();
-    return { ...base, kind: "compaction", summary: linked((strField(raw, "summary") ?? "").trim()) };
+    const summary = linked((strField(raw, "summary") ?? "").trim());
+    return { ...base, kind: "compaction", summary, ...(raw?.asked === true ? { asked: true as const } : {}) };
   }
 
   if (type === "custom_message") {
@@ -456,7 +457,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (cards.length > 0) {
       const restObj = asRecord(details?.rest);
       const rawRest = strField(restObj, "text");
-      const showRest = isVisibleNotesRest({ type, customType, display: true, details }, ctx.longTerm);
+      const showRest = isVisibleNotesRest({ type, customType, display: true, details });
       const rest = showRest && rawRest ? buildNotesBody(linked(rawRest), numField(restObj, "count"), timestamp, readHeadline(restObj)) : undefined;
       const closed = cards.filter((card) => !card.expanded);
       const line = resultsLine(closed);

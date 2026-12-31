@@ -153,7 +153,7 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     };
     await page.getByRole("tab", { name: words["session.tabBranch"]!, exact: true }).click(WAIT);
     await endInView(page.getByText(new RegExp(`^~/.*/${working.id}$`)), new RegExp(`^~/\\S+/${working.id}$`));
-    await button(words["chat.runningJobsActiveOne"]!).click(WAIT);
+    await button(story(language).working.job).click(WAIT);
     await endInView(page.getByText(/^\/.*\/job_\w+\.log$/), /^\/\S+\/job_\w+\.log$/);
     await page.keyboard.press("Escape");
   });

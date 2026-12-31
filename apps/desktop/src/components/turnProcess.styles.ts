@@ -15,6 +15,8 @@ export const turnProcessStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
+  // Folded with no head over it, it takes back the room the turn leaves between its parts.
+  rootGone: { marginTop: -6 },
   head: {
     display: "inline-flex",
     alignItems: "center",

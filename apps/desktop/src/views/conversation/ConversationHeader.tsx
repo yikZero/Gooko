@@ -321,7 +321,16 @@ export const ConversationHeader = memo(function ConversationHeader({
           <HeaderText heading text={assistantName} tip={specialist?.description} xstyle={shellStyles.pageTitleHeading} />
         </div>
         <div {...stylex.props(shellStyles.pageActions)}>
-          {info && <HeaderJobsPill key={info.id} client={client} conversationId={info.id} count={info.runningJobs ?? 0} pendingCount={info.pendingJobs ?? 0} />}
+          {info && (
+            <HeaderJobsPill
+              key={info.id}
+              client={client}
+              conversationId={info.id}
+              count={info.runningJobs ?? 0}
+              name={info.runningJob}
+              pendingCount={info.pendingJobs ?? 0}
+            />
+          )}
           {historyButton}
           {detailsButton}
         </div>
@@ -384,6 +393,7 @@ export const ConversationHeader = memo(function ConversationHeader({
                   client={client}
                   conversationId={info.id}
                   count={runningJobs}
+                  name={info.runningJob}
                   pendingCount={pendingJobs}
                   onOpenChange={handleJobsOpenChange}
                 />

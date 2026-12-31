@@ -300,6 +300,8 @@ export type ProjectedEntry =
   | (ProjectedEntryBase & {
       readonly kind: "compaction";
       readonly summary: string;
+      /** Its person asked for it (`/compact`): it stands on its own. Without this it is a step of the turn around it. */
+      readonly asked?: true;
     });
 
 export interface ConversationPrSummary {
@@ -488,6 +490,8 @@ export interface ConversationInfo {
   readonly mark?: RowMark;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
+  /** What that command does, in the few words it was started with: there while one alone runs. */
+  readonly runningJob?: string;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
   readonly pendingJobs?: number;
   readonly createdAt: number;

@@ -24,8 +24,9 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
 - The person does not notice any of it: the interface still shows every message and leaves no mark where a
   compaction happened (the summary is for the assistant). The summary is written while they go on talking (see When to
   compact); the compacting state appears only when someone is waiting for it (the turn is still running, or a message
-  was sent during the compaction). Coding sessions still show the mark and
-  the state.
+  was sent during the compaction). A coding session shows the state by the same rule, and also when the person asked for
+  the compaction (`/compact`), whose line stays in the conversation. One that came by itself is a step of the turn it
+  came in, on a line of its own once the steps are opened: it ends no turn, and the turn's time goes on across it.
 
 ## Layers
 

@@ -35,6 +35,8 @@ const badge = (lab: Stage, id: string) => {
   const info = lab.host.conversationInfo(id) as { runningJobs?: number; pendingJobs?: number } | undefined;
   return { running: info?.runningJobs ?? 0, pending: info?.pendingJobs ?? 0 };
 };
+/** What the apps call the background work by: the one that runs, none of several. */
+const named = (lab: Stage, id: string) => lab.host.conversationInfo(id)?.runningJob;
 /** Waits until every background command ended (as its record says) and nothing is on its way to the model. */
 const over = (lab: Stage, id: string) =>
   lab.until(() => {
@@ -63,7 +65,9 @@ scenario("background/bash-that-takes-long", SHORT, async (lab) => {
   assert.deepEqual([job?.state, job?.description, badge(lab, id)], ["running", "Slow check", { running: 1, pending: 0 }]);
   assert.equal(existsSync(join(lab.store.conversation(id)!.cwd, "early.txt")), false, "what was written for its result ran without it");
   assert.equal(job?.tail, "begun");
+  assert.equal(named(lab, id), "Slow check");
   await lab.settles(id, async () => release(lab, id, "go"));
+  assert.equal(named(lab, id), undefined);
   assert.equal(told(lab, id).length, 1);
   assert.match(told(lab, id)[0]!, /"Slow check"[\s\S]*exited with code 6[\s\S]*finished/);
   const [ended] = await jobs(lab, id);
@@ -102,6 +106,7 @@ scenario("background/the-same-command-again", { ...SHORT }, async (lab) => {
   ]);
   await ask(lab, id, "twice please");
   assert.equal(readFileSync(join(lab.store.conversation(id)!.cwd, "runs.txt"), "utf8"), "x\nx\n", "the very same command ran twice");
+  assert.deepEqual([badge(lab, id).running, named(lab, id)], [2, undefined]);
   await lab.settles(id, async () => release(lab, id, "go"));
   assert.equal(told(lab, id).length, 1);
   // Over, it may run again.

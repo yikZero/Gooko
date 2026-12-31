@@ -10,10 +10,9 @@ import { Fold, FoldChevron } from "@/components/ui/Fold";
 import type { XStyle } from "@/components/ui/sx";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { mergeStylexClass } from "@/theme/shared.styles";
-import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
 import { useClock } from "../clock.ts";
-import { language, type PlainMessageKey, useT } from "../i18n.ts";
+import { language, useT } from "../i18n.ts";
 import { processStatus, statusSlot } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
@@ -34,35 +33,12 @@ const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];
 
 export type { ProcessImage, ProcessStep } from "../turnAssembly.ts";
 
-const RUNNING_ACTIVITY_KEY: Record<Exclude<RunningToolActivity, "generic">, PlainMessageKey> = {
-  git: "chat.runningActivity.git",
-  github: "chat.runningActivity.github",
-  test: "chat.runningActivity.test",
-  build: "chat.runningActivity.build",
-  network: "chat.runningActivity.network",
-  script: "chat.runningActivity.script",
-  search: "chat.runningActivity.search",
-  research: "chat.runningActivity.research",
-  read: "chat.runningActivity.read",
-  browse: "chat.runningActivity.browse",
-  edit: "chat.runningActivity.edit",
-  command: "chat.runningActivity.command",
-  browser: "chat.runningActivity.browser",
-  computer: "chat.runningActivity.computer",
-  web: "chat.runningActivity.web",
-  session: "chat.runningActivity.session",
-  schedule: "chat.runningActivity.schedule",
-  task: "chat.runningActivity.task",
-  skill: "chat.runningActivity.skill",
-  config: "chat.runningActivity.config",
-  notify: "chat.runningActivity.notify",
-  ask: "chat.runningActivity.ask",
-};
-
 /** What the head of a finished turn says of its steps: how long they took, else what they were. */
 function settledStepsLabel(steps: readonly ProcessStep[], durationMs: number | undefined, t: ReturnType<typeof useT>): string {
   if (durationMs !== undefined && durationMs >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
   const tools = steps.filter((step) => step.kind === "tool").length;
+  // Reading on from the middle of a turn whose memory was organized before its first step.
+  if (steps.every((step) => step.kind === "organized")) return t("chat.memoryOrganized");
   if (tools === 0) return t("chat.thought");
   return t(steps.some((step) => step.kind === "thinking") ? "chat.processBoth" : "chat.processTools", { count: tools });
 }
@@ -71,8 +47,10 @@ export const TurnProcess = memo(function TurnProcess({
   steps,
   durationMs,
   client,
-  active: forceActive = false,
+  active = false,
   activeLabel,
+  note,
+  headless = false,
   autoOpen = false,
   manualOpen,
   segmentKey,
@@ -86,8 +64,13 @@ export const TurnProcess = memo(function TurnProcess({
   durationMs?: number;
   client?: GookoClient;
   active?: boolean;
+  /** What the head says in place of how long the turn has been at work: that it waits on its person. */
   activeLabel?: string;
-  /** Automatically opens the live timeline while actively working and collapses smoothly once final prose streams or the turn settles. */
+  /** What the line under the steps says in place of what is thought: which retry it is. */
+  note?: string;
+  /** The steps since the latest thing said, under it: the turn's head stands over all of it, and `autoOpen` alone shows them. */
+  headless?: boolean;
+  /** Automatically opens the live timeline while actively working, and folds it once the agent says something. */
   autoOpen?: boolean;
   /** Optional externally managed manual toggle so user expansion survives streaming -> settled transitions. */
   manualOpen?: boolean;
@@ -109,10 +92,6 @@ export const TurnProcess = memo(function TurnProcess({
   const triggerFailed = unanswered && anyFailed(triggerLines);
   const triggerPrefix = triggerWords(triggerLines, t, { outcome: unanswered });
   const results = useMemo(() => steps.flatMap((step) => (step.kind === "trigger" ? (step.trigger.cards ?? []) : [])), [steps]);
-  const toolSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "tool" }> => s.kind === "tool");
-  const liveThinking = steps.some((s) => s.kind === "thinking" && s.streaming);
-  const runningTools = toolSteps.filter((s) => s.status === "running");
-  const active = forceActive || liveThinking || runningTools.length > 0;
   const expandable = steps.length > 0;
 
   // Auto-expands while actively working so users can follow live tool calls & progress;
@@ -121,8 +100,8 @@ export const TurnProcess = memo(function TurnProcess({
   const effectiveManualOpen = manualOpen !== undefined ? manualOpen : localManualOpen;
   const setManualOpen = onManualOpenChange ?? setLocalManualOpen;
   const autoOpenStopped = Boolean(stopped?.latest && stopped.kind !== "length");
-  const open = expandable && (effectiveManualOpen ?? (autoOpen || autoOpenStopped));
-  const liveAutoExpanded = (autoOpen || autoOpenStopped) && effectiveManualOpen === undefined;
+  const open = expandable && (headless ? autoOpen : (effectiveManualOpen ?? (autoOpen || autoOpenStopped)));
+  const liveAutoExpanded = headless ? autoOpen : (autoOpen || autoOpenStopped) && effectiveManualOpen === undefined;
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
 
@@ -213,29 +192,22 @@ export const TurnProcess = memo(function TurnProcess({
   }, [ticking, thoughtSince]);
   const elapsed = ticking && startedAt !== undefined ? now - startedAt : 0;
 
-  // The line under the window: what is being thought or worked on. A compaction label or stopped note stands alone.
+  // The line under the window: what is being thought or worked on. A turn that waits or stopped has none.
   const said = processStatus(steps, active, now, activeLabel !== undefined || stopped !== undefined);
   const status =
-    said?.kind === "thought"
+    note ??
+    (said?.kind === "thought"
       ? said.text
       : said?.kind === "thinking"
         ? said.forMs !== undefined
           ? t("chat.step.thinkingFor", { duration: formatTurnDuration(said.forMs, language()) })
           : t("chat.step.thinking")
-        : undefined;
+        : undefined);
 
   let label: string;
   if (ticking && elapsed >= 1000 && elapsed < 86_400_000) {
     label = t("chat.workingFor", { duration: formatTurnDuration(elapsed, language()) });
-  } else if (windowed && (runningTools.length > 0 || liveThinking)) {
-    label = activeLabel ?? t("chat.working");
-  } else if (runningTools.length === 1) {
-    const running = runningTools[0]!;
-    const activity = running.label.activity;
-    label = activity === "generic" ? t("chat.runningTool", { name: running.name }) : t(RUNNING_ACTIVITY_KEY[activity]);
-  } else if (runningTools.length > 1) {
-    label = t("chat.usingTools");
-  } else if (liveThinking || forceActive) {
+  } else if (active) {
     label = activeLabel ?? t("chat.working");
   } else if (triggerSteps.length > 0 && !hasOtherSteps) {
     label = typeof durationMs === "number" && durationMs >= 1000 ? t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) }) : "";
@@ -251,27 +223,29 @@ export const TurnProcess = memo(function TurnProcess({
       : undefined;
 
   return (
-    <div {...stylex.props(styles.root)} data-active={active || undefined}>
-      <button
-        type="button"
-        {...stylex.props(styles.head, !expandable && styles.headStatic, turnHeadMarker)}
-        aria-expanded={expandable ? open : undefined}
-        disabled={!expandable}
-        onClick={() => expandable && setManualOpen(!open, segmentKey)}
-      >
-        {active && (
-          <span {...stylex.props(styles.thinkingMark)} aria-hidden="true">
-            {PIXEL_DELAYS.map((delay, i) => (
-              <i key={i} {...stylex.props(styles.thinkingPixel, styles.thinkingPixelDelay(delay))} />
-            ))}
+    <div {...stylex.props(styles.root, headless && !open && note === undefined && styles.rootGone)} data-active={active || undefined}>
+      {!headless && (
+        <button
+          type="button"
+          {...stylex.props(styles.head, !expandable && styles.headStatic, turnHeadMarker)}
+          aria-expanded={expandable ? open : undefined}
+          disabled={!expandable}
+          onClick={() => expandable && setManualOpen(!open, segmentKey)}
+        >
+          {active && (
+            <span {...stylex.props(styles.thinkingMark)} aria-hidden="true">
+              {PIXEL_DELAYS.map((delay, i) => (
+                <i key={i} {...stylex.props(styles.thinkingPixel, styles.thinkingPixelDelay(delay))} />
+              ))}
+            </span>
+          )}
+          {!active && triggerFailed && <Dot tone="idle" />}
+          <span {...stylex.props(styles.label, active && styles.labelActive)}>
+            <Facts of={[triggerPrefix, label, broken]} />
           </span>
-        )}
-        {!active && triggerFailed && <Dot tone="idle" />}
-        <span {...stylex.props(styles.label, active && styles.labelActive)}>
-          <Facts of={[triggerPrefix, label, broken]} />
-        </span>
-        <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
-      </button>
+          <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
+        </button>
+      )}
       {/* Without a row yet, its line down the side would stand there alone. */}
       <Fold open={open && hasRows}>
         {everOpened && (
@@ -300,6 +274,7 @@ export const TurnProcess = memo(function TurnProcess({
                   <ThoughtRow key={step.key} stepKey={step.key} client={client} scopeKey={scopeKey} text={text} />
                 );
               }
+              if (step.kind === "organized") return <OrganizedRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
               const tools = run.items as readonly ToolStep[];
               const images = tools.flatMap((tool) => tool.images ?? []);
@@ -319,8 +294,8 @@ export const TurnProcess = memo(function TurnProcess({
           </div>
         )}
       </Fold>
-      {statusSlot(active, open, steps) && (
-        <div {...stylex.props(styles.status, hasRows && styles.statusRuled)}>
+      {(note !== undefined || statusSlot(active, open, steps)) && (
+        <div {...stylex.props(styles.status, open && hasRows && styles.statusRuled)}>
           <div {...stylex.props(styles.statusText)}>{line}</div>
         </div>
       )}
@@ -363,13 +338,21 @@ function Row({
   /** When it ran, shown while the row is hovered (its room is kept, so nothing moves). */
   time?: string;
   open: boolean;
-  onToggle: () => void;
+  /** None: there is nothing to open. */
+  onToggle?: () => void;
   children?: ReactNode;
 }) {
   const t = useT();
   return (
     <div>
-      <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
+      <button
+        type="button"
+        data-selectable=""
+        {...stylex.props(styles.row, turnHeadMarker)}
+        aria-expanded={onToggle ? open : undefined}
+        disabled={!onToggle}
+        onClick={onToggle}
+      >
         <span {...stylex.props(styles.rowText, running && styles.rowRunning)}>{text}</span>
         {risks && (
           <span {...stylex.props(styles.rowRisks)} data-full-text={risks}>
@@ -379,7 +362,7 @@ function Row({
         )}
         {waits && <span {...stylex.props(styles.rowTag)}>{t("chat.step.waitsForRoom")}</span>}
         {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
-        <FoldChevron open={open} xstyle={styles.rowChevron} />
+        <FoldChevron open={open} xstyle={[styles.rowChevron, !onToggle && styles.chevronHidden]} />
         {time && (
           <span {...stylex.props(styles.rowTime)} aria-hidden="true">
             {time}
@@ -658,6 +641,27 @@ const ThoughtRow = memo(function ThoughtRow({ stepKey, client, scopeKey, text }:
   return (
     <Row text={thoughtLine(text) || t("chat.step.thought")} open={open} onToggle={() => setOpen(!open)}>
       {open ? <ThoughtText text={text} client={client} /> : null}
+    </Row>
+  );
+});
+
+/** Where the memory was organized on the way, and while it is: one row all along, so nothing moves as it is done. */
+const OrganizedRow = memo(function OrganizedRow({
+  step,
+  client,
+  scopeKey,
+}: {
+  step: Extract<ProcessStep, { kind: "organized" }>;
+  client?: GookoClient;
+  scopeKey?: string;
+}) {
+  const t = useT();
+  const [open, setOpen] = usePersistedOpen(step.running ? undefined : scopedPersistKey(scopeKey, "organized", step.key));
+  const text = step.running ? t(step.running.overflow ? "chat.organizingMemoryOverflow" : "chat.organizingMemory") : t("chat.memoryOrganized");
+  const summary = step.summary.trim();
+  return (
+    <Row text={text} running={step.running !== undefined} open={open} onToggle={summary ? () => setOpen(!open) : undefined}>
+      {open && summary ? <ThoughtText text={summary} client={client} /> : null}
     </Row>
   );
 });

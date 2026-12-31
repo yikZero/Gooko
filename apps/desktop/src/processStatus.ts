@@ -6,6 +6,7 @@ import { thoughtLine } from "./turnFolding.ts";
 type StatusStep =
   | { readonly kind: "thinking"; readonly text: string; readonly streaming?: boolean; readonly startedAt?: number }
   | { readonly kind: "tool"; readonly status: "running" | "success" | "error"; readonly thought?: { readonly text: string } }
+  | { readonly kind: "organized"; readonly running?: object }
   | { readonly kind: "narration" | "trigger" };
 
 export type ProcessStatus =
@@ -37,7 +38,7 @@ function workingOn(steps: readonly StatusStep[]): string | undefined {
 /**
  * The line under the timeline, for the whole live turn: what is being thought, else what the tools are for (the
  * thought before them). Never a tool's label or output (those are its row), and never narration (already a row).
- * `indicator`: a retry, compaction or stopped note is shown instead, so the line is not.
+ * `indicator`: it is said instead that the turn waits or stopped, so the line is not.
  */
 export function processStatus(steps: readonly StatusStep[], active: boolean, now: number, indicator = false): ProcessStatus | undefined {
   if (indicator) return undefined;
@@ -62,8 +63,11 @@ export function processStatus(steps: readonly StatusStep[], active: boolean, now
 /**
  * Whether the line's slot is laid out under the timeline: while the turn is live and the timeline open, from the first
  * thought among its steps on. All the line says comes from a thought, so steps without one leave no empty line; and
- * once there is one the slot stays, so the conversation grows by that line once and never moves as its words change.
+ * once there is one the slot stays, so the conversation grows by that line once and never moves as its words change. While
+ * the memory is organized nothing is thought: that row stands in the slot's place.
  */
 export function statusSlot(live: boolean, open: boolean, steps: readonly StatusStep[]): boolean {
+  const last = steps.at(-1);
+  if (last?.kind === "organized" && last.running) return false;
   return live && open && steps.some((step) => step.kind === "thinking" || (step.kind === "tool" && step.thought !== undefined));
 }

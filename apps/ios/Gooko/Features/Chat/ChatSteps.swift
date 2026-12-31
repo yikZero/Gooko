@@ -4,12 +4,15 @@ import Foundation
 enum ChatStep: Equatable, Identifiable {
     case tool(ChatToolRow)
     case thought(id: String, text: String)
+    /// The memory was organized: what was carried forward.
+    case organized(id: String, summary: String)
 
     /// The same while the call runs in the draft and once it is stored.
     var id: String {
         switch self {
         case .tool(let tool): ChatStepsRef.key(callId: tool.id)
         case .thought(let id, _): "t:\(id)"
+        case .organized(let id, _): "k:\(id)"
         }
     }
 }
@@ -26,6 +29,8 @@ struct ChatStepsRef: Sendable, Hashable {
         (tools.first { $0.detail?.label.minor != true } ?? tools.first)
             .map { ChatStepsRef(key: key(callId: $0.id), isGroup: tools.count > 1) }
     }
+
+    static func organized(_ id: String) -> ChatStepsRef { ChatStepsRef(key: "k:\(id)", isGroup: false) }
 
     static func thought(_ text: String) -> ChatStepsRef { ChatStepsRef(key: "t:\(text)", isGroup: false) }
 
@@ -65,8 +70,8 @@ final class ChatStepsModel: Identifiable {
 
     func follow(_ rows: [ChatRow], names: StepNames) {
         if ref == .liveThought { return followThought(rows) }
-        // A thought is done once it has a line to tap.
-        guard !ref.key.hasPrefix("t:"), let found = Self.find(ref, in: rows, names: names) else { return }
+        // A thought is done once it has a line to tap, and so is the memory.
+        guard ref.key.hasPrefix("c:"), let found = Self.find(ref, in: rows, names: names) else { return }
         // A call that left the line may be the page that is open: the list only grows, in the order of the turn.
         let all = found.turn()
         let known = Set(all.map(\.id))
@@ -105,7 +110,9 @@ final class ChatStepsModel: Identifiable {
                 }
                 for line in lines {
                     switch line {
-                    case .narration: continue
+                    case .narration, .doing: continue
+                    case .organized(let id, let summary):
+                        if ref.key == "k:\(id)" { return ([.organized(id: id, summary: summary)], { [] }) }
                     case .thinking(let id, let text):
                         if ref.key == "t:\(text)" { return ([.thought(id: id, text: text)], { [] }) }
                     case .tools(let tools):
@@ -135,7 +142,11 @@ final class ChatStepsModel: Identifiable {
     private static func holds(_ ref: ChatStepsRef, _ steps: [ProcessStep]) -> Bool {
         if ref.key.hasPrefix("t:") { return true }
         return steps.contains { step in
-            if case .tool(let id, _, _, _, _, _, _) = step { ChatStepsRef.key(callId: id) == ref.key } else { false }
+            switch step {
+            case .tool(let id, _, _, _, _, _, _): ChatStepsRef.key(callId: id) == ref.key
+            case .organized(let id, _): ref.key == "k:\(id)"
+            default: false
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 // preserves unchanged assistant turn `entries` arrays and per-turn `results` maps across history prepends
 // and live appends so scrolling up to load earlier pages never re-renders already-mounted turns.
 
-import type { AssistantPart } from "../../../../../src/protocol.ts";
+import type { AssistantPart, ProjectedEntry } from "../../../../../src/protocol.ts";
 import { isTallImage, TALL_IMAGE_BOX } from "../../../../../src/shared/file-preview.ts";
 
 export interface TurnMemoEntry {
@@ -10,8 +10,12 @@ export interface TurnMemoEntry {
   readonly parts: readonly AssistantPart[];
 }
 
+type Compaction = Extract<ProjectedEntry, { readonly kind: "compaction" }>;
+
 export interface StableTurnSlice<TEntry extends TurnMemoEntry, TResult> {
   readonly entries: readonly TEntry[];
+  /** The compactions that came while it went on. */
+  readonly compactions: readonly Compaction[];
   readonly results: ReadonlyMap<string, TResult>;
 }
 
@@ -44,6 +48,7 @@ function collectTurnToolCallIds<TEntry extends TurnMemoEntry>(entries: readonly 
   return ids;
 }
 
+const NO_COMPACTIONS: readonly Compaction[] = [];
 const EMPTY_RESULTS_MAP: ReadonlyMap<string, never> = new Map<string, never>();
 
 /**
@@ -56,9 +61,11 @@ export function stabilizeTurnSlice<TEntry extends TurnMemoEntry, TResult>(
   rawEntries: readonly TEntry[],
   allResults: ReadonlyMap<string, TResult>,
   cache: TurnStabilizerCache<TEntry, TResult>,
+  rawCompactions: readonly Compaction[] = NO_COMPACTIONS,
 ): StableTurnSlice<TEntry, TResult> {
   const prev = cache.turns.get(turnId);
   const stableEntries = prev && sameEntryList(prev.entries, rawEntries) ? prev.entries : rawEntries;
+  const compactions = prev && sameEntryList(prev.compactions, rawCompactions) ? prev.compactions : rawCompactions;
   const callIds = collectTurnToolCallIds(stableEntries);
 
   let nextResults: ReadonlyMap<string, TResult>;
@@ -90,10 +97,10 @@ export function stabilizeTurnSlice<TEntry extends TurnMemoEntry, TResult>(
     }
   }
 
-  if (prev && prev.entries === stableEntries && prev.results === nextResults) {
+  if (prev && prev.entries === stableEntries && prev.compactions === compactions && prev.results === nextResults) {
     return prev;
   }
-  const slice: StableTurnSlice<TEntry, TResult> = { entries: stableEntries, results: nextResults };
+  const slice: StableTurnSlice<TEntry, TResult> = { entries: stableEntries, compactions, results: nextResults };
   cache.turns.set(turnId, slice);
   return slice;
 }

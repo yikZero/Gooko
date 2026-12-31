@@ -15,6 +15,8 @@ import type { TriggerView } from "./views/conversation/triggerWords.ts";
 
 type ProjectedAssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
+/** The conversation was organized into memory while the turn went on: a step of it. */
+export type TurnCompaction = Extract<ProjectedEntry, { readonly kind: "compaction" }>;
 
 export interface ProcessImage {
   readonly key: string;
@@ -23,6 +25,14 @@ export interface ProcessImage {
 }
 
 export type ProcessStep =
+  | {
+      kind: "organized";
+      key: string;
+      /** What was carried forward. */
+      summary: string;
+      /** It goes on, and why it could not wait: the conversation no longer fits the model. */
+      running?: { readonly overflow: boolean };
+    }
   | {
       kind: "trigger";
       key: string;
@@ -212,6 +222,8 @@ export interface TurnBaseInput {
   readonly streaming: boolean;
   /** System wake-ups folded into this turn's first process bar. */
   readonly triggers?: readonly TriggerTimelineItem[];
+  /** The compactions that came by themselves while it went on, in order. */
+  readonly compactions?: readonly TurnCompaction[];
 }
 
 /** A card its person answered while the turn waited on it (`tool_result.answers`); `at`: how many segments come before it. */
@@ -253,7 +265,7 @@ export interface TurnBase {
   readonly lastAt: number | undefined;
 }
 
-export function assembleTurnBase({ turnId, entries, results, runningTools, streaming, triggers }: TurnBaseInput): TurnBase {
+export function assembleTurnBase({ turnId, entries, results, runningTools, streaming, triggers, compactions = [] }: TurnBaseInput): TurnBase {
   const run = new TurnSegments();
   // Files embedded via `![](gooko://files/<id>)` in this turn's Markdown: tool images already shown there are hidden.
   const embeddedFileIds = new Set<string>();
@@ -276,7 +288,16 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
   // When the last stored step ended: a thought streaming now began then.
   let lastAt: number | undefined;
 
+  let organized = 0;
+  const organizedBefore = (seq: number) => {
+    for (; organized < compactions.length && compactions[organized]!.seq < seq; organized++) {
+      const { id, summary } = compactions[organized]!;
+      run.step({ kind: "organized", key: id, summary });
+    }
+  };
+
   for (const entry of entries) {
+    organizedBefore(entry.seq);
     if (entry.id === turnId && entry !== entries[0]) run.countFromNext();
     const storedAt = entry.timestamp;
     if (!last || entry.seq > last.seq) last = entry;
@@ -352,6 +373,8 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
     stopNote = resolveTurnStop(entry.stop, entry.expectingTools, unanswered && !streaming);
   }
 
+  organizedBefore(Number.POSITIVE_INFINITY);
+
   // What the stop or the cut-off broke off is not a failure of its own: the calls left without a result, and those the
   // server says so of (it knows which one the stop ended).
   if (stopNote?.kind === "aborted" || stopNote?.kind === "cut") {
@@ -382,36 +405,24 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
   };
 }
 
-/**
- * Whether a running turn shows that it works: the head of the steps at its end does, words at its end do not. A question
- * the turn goes on without is a card, not a step; one that was answered has the working line under it.
- */
-export function endsInSteps(
-  entries: readonly ProjectedAssistantEntry[],
-  results: ReadonlyMap<string, ProjectedToolResultEntry>,
-  draftParts: LiveDraft["parts"],
-): boolean {
-  const shows = (part: ProjectedAssistantEntry["parts"][number] | LiveDraft["parts"][number]) => {
-    if (part.type !== "tool_call") return part.text.trim() !== "";
-    const result = results.get(part.callId);
-    return !(part.name === "ask_user" && "questions" in part && part.questions?.length) || Boolean(result?.isError || result?.answers?.length);
-  };
-  return [...entries.flatMap((entry) => entry.parts), ...draftParts].findLast(shows)?.type !== "text";
-}
-
 export interface TurnDraftInput {
   readonly streaming: boolean;
   /** What is streaming now (`LiveDraft.parts`). */
   readonly draftParts?: LiveDraft["parts"];
   /** When the live turn began (`ConversationState.turnStartedAt`): a thought streaming now began no earlier. */
   readonly startedAt?: number;
+  /** Its memory is being organized: the step it is on. */
+  readonly organizing?: { readonly overflow: boolean };
 }
 
 /**
  * The turn's segments with what is streaming now after the stored ones, each draft part where it stands, and the
  * answer's text so far. A running tool the stored entries already hold is shown there (`TurnBaseInput.runningTools`).
  */
-export function mergeTurnDraft(base: TurnBase, { streaming, draftParts, startedAt }: TurnDraftInput): { segments: TurnSegment[]; assistantText: string } {
+export function mergeTurnDraft(
+  base: TurnBase,
+  { streaming, draftParts, startedAt, organizing }: TurnDraftInput,
+): { segments: TurnSegment[]; assistantText: string } {
   const run = new TurnSegments(base);
   const written: string[] = [];
   // Thoughts are keyed by their place among what the model writes, which a tool starting or ending does not move.
@@ -444,6 +455,7 @@ export function mergeTurnDraft(base: TurnBase, { streaming, draftParts, startedA
     }
     block += 1;
   }
+  if (organizing) run.step({ kind: "organized", key: "organizing", summary: "", running: organizing });
   const text = written.length === 0 ? base.baseText : base.baseText ? `${base.baseText}\n${written.join("\n")}` : written.join("\n");
   return { segments: run.all(), assistantText: text.trim() };
 }

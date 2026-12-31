@@ -45,7 +45,6 @@ import type {
   RetryStatus,
   ServerMessage,
 } from "./protocol.ts";
-import { isLongTermId } from "./shared/conversation-ids.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import { rowMark } from "./shared/task-view.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
@@ -330,7 +329,7 @@ export function buildConversationDock(
 ): Dock {
   const queue = runtime ? publicQueue(runtime) : [];
   const handoff = runtime ? runtime.handoff.toPublic(runtime.queuedItems) : [];
-  const notes = fitPendingNotes(store.pendingNotes(id), isLongTermId(id));
+  const notes = fitPendingNotes(store.pendingNotes(id));
   const rawAttention = store.attention.openItems(id);
   const starting = hasStartingRun(runtime?.runs);
   const attention =

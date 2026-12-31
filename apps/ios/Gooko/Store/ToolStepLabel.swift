@@ -225,38 +225,6 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         L10n.t("tool.verb.\(verb.rawValue).\(isRunning ? "running" : "done")")
     }
 
-    /// What the header of a closed process block says while this call runs alone: what it is busy with, or the
-    /// tool's name when the server knows no kind for it.
-    public func runningHeadline(name: String) -> String {
-        switch activity {
-        case .git: return L10n.t("tool.live.git")
-        case .github: return L10n.t("tool.live.github")
-        case .test: return L10n.t("tool.live.test")
-        case .build: return L10n.t("tool.live.build")
-        case .network: return L10n.t("tool.live.network")
-        case .script: return L10n.t("tool.live.script")
-        case .search: return L10n.t("tool.live.search")
-        case .research: return L10n.t("tool.live.research")
-        case .read: return L10n.t("tool.live.readFile")
-        case .browse: return L10n.t("tool.live.browseDir")
-        case .edit: return L10n.t("tool.live.editFile")
-        case .command: return L10n.t("tool.live.command")
-        case .browser: return L10n.t("tool.live.browser")
-        case .computer: return L10n.t("tool.live.computer")
-        case .web: return L10n.t("tool.live.web")
-        case .session: return L10n.t("tool.live.session")
-        case .schedule: return L10n.t("tool.live.routine")
-        case .task: return L10n.t("tool.live.task")
-        case .skill: return L10n.t("tool.live.skill")
-        case .config: return L10n.t("tool.live.config")
-        case .notify: return L10n.t("tool.live.notify")
-        case .ask: return L10n.t("tool.live.waitConfirm")
-        case .generic:
-            let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return cleaned.isEmpty ? L10n.t("tool.live.toolGeneric") : L10n.t("tool.live.toolNamed", cleaned)
-        }
-    }
-
     /// The raw input behind a row: the command for a shell call, the script for codemode, otherwise the arguments.
     public static func rawInput(_ args: JSONValue?) -> String {
         if let text = args?.stringValue { return text }

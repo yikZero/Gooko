@@ -194,8 +194,8 @@ export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessag
 }
 
 /** Filters, cleans (stripping internal slugs and image markup), and caps pending notes for `Dock.notes`. */
-export function fitPendingNotes(notes: readonly PendingNoteSummary[], longTerm = false): PendingNoteSummary[] {
-  return visiblePendingNotes(notes, longTerm)
+export function fitPendingNotes(notes: readonly PendingNoteSummary[]): PendingNoteSummary[] {
+  return visiblePendingNotes(notes)
     .slice(0, 20)
     .map((note) => {
       const cleaned = cleanPendingNoteText(note.text);

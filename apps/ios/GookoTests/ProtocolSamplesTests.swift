@@ -307,6 +307,7 @@ struct ProtocolSamplesTests {
         }
         if case .compaction(let c) = running.entries[15] {
             #expect(c.summary == "Earlier discussion summarized.")
+            #expect(c.asked)
         } else {
             Issue.record("expected .compaction entry")
         }
@@ -390,7 +391,6 @@ struct ProtocolSamplesTests {
         let running = try #require(view.draft.tool("call-1"))
         #expect(running.step == ToolStepLabel(verb: .say, target: "Run the tests", activity: .test))
         L10n.withLanguage(.en) {
-            #expect(running.step.runningHeadline(name: running.name) == "Running tests…")
             guard case .process(_, let steps) = MessageParser.buildDraftSegments(from: view.draft).first,
                 case .tool(_, _, let summary, _, _, true, let detail) = steps.first
             else {

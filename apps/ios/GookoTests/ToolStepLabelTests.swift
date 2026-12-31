@@ -217,6 +217,8 @@ struct ToolStepLabelTests {
             ChatProcessRow.rows(steps, streaming: streaming).map { row in
                 switch row {
                 case .narration(_, let text): "\"\(text)\""
+                case .organized(let id, _): id
+                case .doing(let words): words
                 case .thinking(_, let text): "(\(text))"
                 case .tools(let tools):
                     tools.map { tool in
