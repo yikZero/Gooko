@@ -139,7 +139,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         prs: prs.map((one) => ({
           ...toned(one),
           followed: ctx.prFollow.follows(row.id, one.url),
-          ...nextSteps({ ...facts, branch: git?.branch, pr: one, merged: false }, client.language),
+          // Without its folder nothing can be done about one but look at it.
+          ...(row.status === "ready" ? nextSteps({ ...facts, branch: git?.branch, pr: one, merged: false }, client.language) : { steps: [] }),
         })),
         git: git && { ...git, pr },
         setupLog,
