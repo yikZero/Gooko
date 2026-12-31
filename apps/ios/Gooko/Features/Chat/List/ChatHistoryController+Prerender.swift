@@ -6,6 +6,9 @@ import UIKit
 // own would draw one part of a long message and show another.
 
 extension ChatHistoryController {
+    /// How far beyond the screen rows' text is drawn ahead (texts let go beyond about this far, `ChatBitmapView`).
+    nonisolated static let prerenderMargin: CGFloat = 900
+
     nonisolated static func texts(in layout: ChatRowLayout) -> [ChatTextLayout] {
         layout.nodes.compactMap { node in
             switch node {

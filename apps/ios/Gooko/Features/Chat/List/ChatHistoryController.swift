@@ -982,9 +982,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    /// How far beyond the screen rows' text is drawn ahead (texts let go beyond about this far, `ChatBitmapView`).
-    nonisolated static let prerenderMargin: CGFloat = 900
-
     private var lastRenderAheadOffset: CGFloat?
 
     /// Draws the text of rows within 2.5 screens of the viewport, off the main thread, so a fast fling meets rows that
