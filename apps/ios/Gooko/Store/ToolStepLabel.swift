@@ -80,6 +80,8 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
 
     public let verb: Verb
     public let target: String?
+    /// Where it was done: what a search went through ("src、docs"), the computer a command ran on.
+    public let place: String?
     /// The target is an id of this kind.
     public let ref: Ref?
     /// The target is a name or a query, shown in quotes.
@@ -94,11 +96,13 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     public let activity: Activity
 
     public init(
-        verb: Verb, target: String? = nil, ref: Ref? = nil, quote: Bool = false, subject: String? = nil,
-        group: Group? = nil, minor: Bool = false, risks: [Risk] = [], activity: Activity = .generic
+        verb: Verb, target: String? = nil, place: String? = nil, ref: Ref? = nil, quote: Bool = false,
+        subject: String? = nil, group: Group? = nil, minor: Bool = false, risks: [Risk] = [],
+        activity: Activity = .generic
     ) {
         self.verb = verb
         self.target = target
+        self.place = place
         self.ref = ref
         self.quote = quote
         self.subject = subject
@@ -120,6 +124,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         self.init(
             verb: Verb(rawValue: verb) ?? .tool,
             target: record["target"]?.stringValue,
+            place: record["where"]?.stringValue,
             ref: record["ref"]?.stringValue.flatMap(Ref.init(rawValue:)),
             quote: record["quote"]?.boolValue ?? false,
             subject: record["subject"]?.stringValue,
@@ -134,6 +139,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     public var wire: JSONValue {
         var record: [String: JSONValue] = ["verb": .string(verb.rawValue), "activity": .string(activity.rawValue)]
         if let target { record["target"] = .string(target) }
+        if let place { record["where"] = .string(place) }
         if let ref { record["ref"] = .string(ref.rawValue) }
         if quote { record["quote"] = .bool(true) }
         if let subject { record["subject"] = .string(subject) }
@@ -155,14 +161,25 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
 
     public var text: String { text(running: false) }
 
-    /// The step's line: "正在运行 …" / "Running …" while running, "运行 …" / "Run …" once finished.
+    /// The step's line: "正在运行 …" / "Running …" while running, "运行 …" / "Run …" once finished. What it risks is said
+    /// beside it (`riskWords`).
     public func text(running: Bool, names: StepNames = StepNames()) -> String {
-        let text = verb == .say ? target ?? "" : Self.text(verb: verb, target: shownTarget(names), running: running)
-        guard !risks.isEmpty else { return text }
-        // Set apart as on the desktop: a comma would read as more of the description it is shown beside.
-        let joinedRisks = risks.map(\.words).joined(separator: L10n.t("tool.listSeparator"))
-        return "\(text) · \(joinedRisks)"
+        let shown = shownTarget(names)
+        if let place, !shown.isEmpty {
+            let places = place.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
+            switch verb {
+            case .search: return L10n.t(running ? "tool.searchIn.running" : "tool.searchIn.done", places, shown)
+            case .run: return L10n.t(running ? "tool.runIn.running" : "tool.runIn.done", places, shown)
+            default: break
+            }
+        }
+        return Self.text(verb: verb, target: shown, running: running)
     }
+
+    /// What a described command also does (deleting, pushing…), which its description must not hide; "" for none.
+    public var riskWords: String { Self.listed(risks.map(\.words)) }
+
+    static func listed(_ words: [String]) -> String { words.joined(separator: L10n.t("tool.listSeparator")) }
 
     /// The step's own target. Reads, listings, searches and scripts list what they acted on joined by "、"
     /// (src/shared/shell-steps.ts): said with the reader's joiner. Names and commands stay as written.

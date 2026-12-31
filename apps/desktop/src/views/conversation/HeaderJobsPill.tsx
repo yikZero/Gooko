@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
+import { Facts } from "@/components/ui/Facts";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -168,21 +169,22 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
   const elapsedMs = Math.max(0, (job.endedAt ?? now) - job.startedAt);
   const lang = language();
   const elapsed = elapsedMs >= 1000 ? formatTurnDuration(elapsedMs, lang) : formatSeconds(0, lang);
-  const baseStatus = running
-    ? elapsed
-    : job.state === "exited" && job.exitCode !== undefined
-      ? `${job.exitCode === 0 ? t("chat.resultDone") : t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`
-      : job.state === "stopped"
-        ? `${t("chat.resultStopped")} · ${elapsed}`
-        : `${t("chat.step.failed")} · ${elapsed}`;
-  const statusLabel = job.pendingDelivery ? `${t("chat.jobPendingDelivery")} · ${baseStatus}` : baseStatus;
+  // That the assistant has not read it yet is said once, in the head of the list.
+  const outcome =
+    job.state === "exited" && job.exitCode !== undefined
+      ? job.exitCode === 0
+        ? t("chat.resultDone")
+        : t("chat.jobExitCode", { code: job.exitCode })
+      : t(job.state === "stopped" ? "chat.resultStopped" : "chat.step.failed");
 
   return (
     <div {...stylex.props(styles.item)}>
       <div {...stylex.props(styles.itemTop)}>
         <Dot tone="idle" xstyle={running && styles.liveDot} />
         <span {...stylex.props(styles.desc)}>{job.description}</span>
-        <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
+        <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>
+          <Facts of={[!running && outcome, elapsed]} />
+        </span>
         {running && (
           <Button size="sm" variant="secondary" loading={stop.isPending} onClick={() => stop.mutate()}>
             {t("composer.stop")}
@@ -244,15 +246,9 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
 
   if (count <= 0 && pendingCount <= 0 && !open) return null;
 
-  const statusSummary =
-    count > 0 && pendingCount > 0
-      ? `${t("chat.runningJobsActive", { count })} · ${t("chat.pendingJobsActive", { count: pendingCount })}`
-      : count > 0
-        ? t("chat.runningJobsActive", { count })
-        : pendingCount > 0
-          ? t("chat.pendingJobsActive", { count: pendingCount })
-          : "";
-  const pillLabel = statusSummary || t("chat.fromJobs");
+  const running = count > 0 && t("chat.runningJobsActive", { count });
+  const waiting = pendingCount > 0 && t("chat.pendingJobsActive", { count: pendingCount });
+  const pillLabel = running || waiting || t("chat.fromJobs");
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
@@ -265,7 +261,9 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
       <Popover.Panel align="end" data-menu="" xstyle={styles.popup}>
         <div {...stylex.props(styles.popupHead)}>
           <span>{t("chat.fromJobs")}</span>
-          {statusSummary ? <span>{statusSummary}</span> : null}
+          <span>
+            <Facts of={[running, waiting]} />
+          </span>
         </div>
         <div {...stylex.props(styles.list)}>
           <JobList client={client} conversationId={conversationId} />

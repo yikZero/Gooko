@@ -43,10 +43,8 @@ function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
       return line.number !== undefined ? t("chat.triggerPrFollowNumber", { number: line.number }) : t("chat.fromPrFollow");
     case "prs":
       return t("chat.triggerPrFollowMany", { count: line.count });
-    case "handover": {
-      const said = t("chat.triggerTaskHandover", { title: line.name });
-      return line.project ? `${said} · ${line.project}` : said;
-    }
+    case "handover":
+      return line.project ? t("chat.triggerTaskHandoverIn", { title: line.name, project: line.project }) : t("chat.triggerTaskHandover", { title: line.name });
     case "secret":
       return t("chat.triggerSecretAuthorized", { name: line.name });
     case "secret_cancelled":
@@ -62,7 +60,7 @@ function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
 
 /** One wake-up's line, or what several say together. Without `outcome` it stands over a reply, which says how a command went and which task it is about. */
 export function triggerWords(lines: readonly TriggerLine[], t: Translate, { outcome = true } = {}): string {
-  return lines.map((line) => lineWords(line, t, outcome)).join(" · ");
+  return lines.map((line) => lineWords(line, t, outcome)).join(t("common.listJoin"));
 }
 
 /** What the wake-ups a turn began with say together: the server joined them on the last one. */

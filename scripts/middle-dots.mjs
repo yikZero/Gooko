@@ -15,7 +15,7 @@ const STAYS = {
   "apps/ios/Gooko/Store/MarkdownPlainText.swift": ['.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " · ")'],
   "src/export/archive.ts": ["yield { name: path, modifiedAt, content: markdown(`${assistant} · ${month}`, items, transcript(assistant)) };"],
   "src/export/markdown.ts": [
-    'const about = oneLine([subject, target].filter(Boolean).join(" · ")).replace(/[`*_[\\]<>\\\\]/g, "\\\\$&");',
+    'const about = oneLine([subject, target, where].filter(Boolean).join(" · ")).replace(/[`*_[\\]<>\\\\]/g, "\\\\$&");',
     'return `${closing}## ${oneLine(who)}${at === undefined ? "" : ` · ${this.#options.time(at)}`}\\n\\n`;',
   ],
   "src/gooko/browsers.ts": ["return person ? `${person} · ${title}` : title;"],
@@ -45,20 +45,8 @@ const TO_CLEAR = {
   ],
   "apps/desktop/src/components/DecisionCard.tsx": ["·"],
   "apps/desktop/src/components/FilePreview.tsx": ['description={facts.join(" · ")}'],
-  "apps/desktop/src/components/TurnProcess.tsx": [
-    '? `${triggerPrefix} · ${t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) })}`',
-    "label = `${triggerPrefix} · ${label}`;",
-    "label = `${label} · ${t(key)}`;",
-    '<span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : `${step.name} · ${t("chat.step.input")}`}</span>',
-    '{[t("chat.step.calls", { count: nested.calls.length }), nested.complete ? undefined : t("chat.step.callsIncomplete")].filter(Boolean).join(" · ")}',
-    '<span {...stylex.props(styles.detailTitleText)}>{[t("chat.step.output"), ...meta].join(" · ")}</span>',
-    '<div {...stylex.props(styles.detailTitle, styles.detailRule, styles.detailLast)}>{meta.join(" · ")}</div>',
-  ],
   "apps/desktop/src/components/VideoViewer.tsx": [
     'const meta = [state.width ? `${state.width} × ${state.height}` : undefined, source.size ? formatBytes(source.size) : undefined].filter(Boolean).join(" · ");',
-  ],
-  "apps/desktop/src/components/stepWords.ts": [
-    'return label.risks?.length ? `${text} · ${label.risks.map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"))}` : text;',
   ],
   "apps/desktop/src/decisions.ts": [
     'facts.push({ label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` });',
@@ -66,31 +54,7 @@ const TO_CLEAR = {
   "apps/desktop/src/views/Onboarding.tsx": ['{localNote && clipLink && <span aria-hidden="true"> · </span>}'],
   "apps/desktop/src/views/ProjectSettingsView.tsx": ['{detail.folders.length > 1 ? ` · ${t("project.folderCount", { count: detail.folders.length })}` : ""}'],
   "apps/desktop/src/views/SecretsSettingsView.tsx": ['.join(" · ") || t("secrets.updatedAt", { time: ago(item.updatedAt) });', "{` · ${ago(item.createdAt)}`}"],
-  "apps/desktop/src/views/conversation/ConversationStatuses.tsx": [
-    'const label = clipped ? `${t("chat.extensionFailed")} · ${clipped}` : t("chat.extensionFailed");',
-    'const source = [extensionPath, event].filter(Boolean).join(" · ");',
-  ],
-  "apps/desktop/src/views/conversation/HeaderJobsPill.tsx": [
-    '? `${job.exitCode === 0 ? t("chat.resultDone") : t("chat.jobExitCode", { code: job.exitCode })} · ${elapsed}`',
-    '? `${t("chat.resultStopped")} · ${elapsed}`',
-    ': `${t("chat.step.failed")} · ${elapsed}`;',
-    'const statusLabel = job.pendingDelivery ? `${t("chat.jobPendingDelivery")} · ${baseStatus}` : baseStatus;',
-    '? `${t("chat.runningJobsActive", { count })} · ${t("chat.pendingJobsActive", { count: pendingCount })}`',
-  ],
-  "apps/desktop/src/views/conversation/NotesLine.tsx": [
-    "return count > 1 ? `${line} · ${counted}` : line;",
-    "return count > 1 ? `${line} · ${counted}` : line;",
-    "return notes.length > 1 ? `${line} · ${counted}` : line;",
-    "{tag && <span {...stylex.props(styles.tag)}>· {tag}</span>}",
-  ],
   "apps/desktop/src/views/conversation/ReceiptChanges.tsx": ["const label = folder ? `${name} · ${folder}` : name;"],
-  "apps/desktop/src/views/conversation/RoutineResultItem.tsx": ['const title = [name || t("routines.resultFrom"), time].filter(Boolean).join(" · ");'],
-  "apps/desktop/src/views/conversation/UserItem.tsx": ['<span aria-hidden="true">·</span>'],
-  "apps/desktop/src/views/conversation/systemTriggers.tsx": ['const meta = [statusText, job.duration].filter(Boolean).join(" · ");'],
-  "apps/desktop/src/views/conversation/triggerWords.ts": [
-    "return line.project ? `${said} · ${line.project}` : said;",
-    'return lines.map((line) => lineWords(line, t, outcome)).join(" · ");',
-  ],
   "apps/desktop/src/views/history/HistoryRows.tsx": ["{detail} · {formatMessageTime(at)}"],
   "apps/desktop/src/views/mcp/McpServerCard.tsx": ['.join(" · ");'],
   "apps/desktop/src/views/routines/RoutineDetail.tsx": [
@@ -115,26 +79,9 @@ const TO_CLEAR = {
   ],
   "apps/desktop/src/views/tasks/taskReasons.ts": ['return [says, when].filter(Boolean).join(" · ");'],
   "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": ['return failed.contains(where: \\.canRetry) ? "\\(text) · \\(L10n.t("composer.tapToRetry"))" : text'],
-  "apps/ios/Gooko/Features/Chat/ChatQueueDockView.swift": ['Text("·")'],
-  "apps/ios/Gooko/Features/Chat/ChatStepsSheet.swift": ['title: detail.nestedCallsComplete ? count : "\\(count) · \\(L10n.t("process.callsIncomplete"))"'],
   "apps/ios/Gooko/Features/Chat/History/ChatHistoryRows.swift": ['Text("\\(detail) · \\(TaskText.time(timestampMs))")'],
-  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Process.swift": [
-    'if let woke { label = "\\(woke) · \\(label)" }',
-    'if !spinning, let stoppedSuffix { label += " · \\(stoppedSuffix)" }',
-  ],
-  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout+Sender.swift": ['let label = said.isEmpty ? from : "\\(from) · \\(L10n.t("chat.ownWords"))"'],
-  "apps/ios/Gooko/Features/Chat/List/ChatStepsTally.swift": [
-    'let marked = [first, risks.isEmpty ? "" : "· \\(risks)"].filter { !$0.isEmpty }.joined(separator: " ")',
-  ],
   "apps/ios/Gooko/Features/Tasks/TasksView.swift": ['return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")'],
-  "apps/ios/Gooko/Network/JobModels.swift": ['return "\\(outcome) · \\(elapsed)"'],
   "apps/ios/Gooko/Store/DecisionParser.swift": ['value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \\($0)" } ?? "")))'],
-  "apps/ios/Gooko/Store/TimelinePolicy.swift": [
-    'self.turnTitle = lines.map { $0.map(\\.words).joined(separator: " · ") } ?? title',
-    'self.turnNamed = (lines ?? [line]).map(\\.named).joined(separator: " · ")',
-  ],
-  "apps/ios/Gooko/Store/ToolStepLabel.swift": ['return "\\(text) · \\(joinedRisks)"'],
-  "apps/ios/Gooko/Store/TriggerLine.swift": ['return project.map { "\\(said) · \\($0)" } ?? said'],
   "src/entry-projection.ts": [
     ".replace(MEMBER_WRAPPER_RE, (_, person: string, assistant: string) => `${person.trim()} · ${assistant.trim()}: `)",
     '.replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\\n` : ""))',
@@ -145,13 +92,6 @@ const TO_CLEAR = {
     "title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} · ${cleanLabel}` : ticketKey,",
   ],
   "src/shared/plain-preview.ts": ['return withoutRules.replace(/^[ \\t]*\\||\\|[ \\t]*$/gm, "").replace(/(?:[ \\t]*\\|)+[ \\t]*/g, " · ");'],
-  "src/shared/shell-steps.ts": [
-    "const shown = cut(`ssh ${rest[at]} · ${chainText(inner)}`, 96);",
-    'return plain({ verb: "search", target: where.length > 0 ? `${pattern} · ${cut(where.join(" "), 48)}` : pattern, group: "search" });',
-    'return plain({ verb: "search", target: pattern ? `${cut(pattern, 48)} · ${where}` : where, group: "search" });',
-    'return [first, ...risky.map((segment) => cut(segment.text, 40))].join(" · ") + (more > 0 ? ` +${more}` : "");',
-  ],
-  "src/shared/tool-step.ts": ["if (pattern && path) return `${firstLine(pattern, 64)} · ${shortPath(path)}`;"],
 };
 
 /** Code and words of the apps, and what the server says to them. Tests and the design page may show what they like. */

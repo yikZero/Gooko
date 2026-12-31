@@ -144,9 +144,12 @@ private struct ChatJobStatus: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: job.isRunning ? 1 : 3600)) { context in
-            Text(job.status(now: context.date))
-                .font(font)
-                .foregroundStyle(job.failed ? Color.primary : .muted)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if let outcome = job.outcome { Text(outcome) }
+                Text(job.elapsed(now: context.date))
+            }
+            .font(font)
+            .foregroundStyle(job.failed ? Color.primary : .muted)
         }
     }
 }

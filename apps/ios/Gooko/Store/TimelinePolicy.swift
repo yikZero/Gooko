@@ -27,8 +27,8 @@ public struct SystemTriggerItem: Sendable, Equatable {
     ) {
         self.id = id
         self.title = line.words
-        self.turnTitle = lines.map { $0.map(\.words).joined(separator: " · ") } ?? title
-        self.turnNamed = (lines ?? [line]).map(\.named).joined(separator: " · ")
+        self.turnTitle = lines.map { ToolStepLabel.listed($0.map(\.words)) } ?? title
+        self.turnNamed = ToolStepLabel.listed((lines ?? [line]).map(\.named))
         self.body = jobs.isEmpty ? body : jobs.map(Self.detail).joined(separator: "\n\n")
         self.cards = cards
         self.failed = line.failed

@@ -480,6 +480,7 @@
 "chat.trigger.prFollowNumber" = "Work on PR #%lld";
 "chat.trigger.prFollowMany" = "Work on %lld PRs";
 "chat.trigger.taskHandover" = "Handed over “%@”";
+"chat.trigger.taskHandoverIn" = "Handed over “%1$@” (%2$@)";
 "chat.trigger.secretAuthorized" = "Authorized secret “%@”";
 "chat.trigger.secretCancelled" = "Canceled secret “%@”";
 "chat.trigger.secretsUpdated" = "%lld secrets updated";
@@ -564,6 +565,7 @@
 "process.nestedCalls.one" = "Called %lld tool";
 "process.nestedCalls.other" = "Called %lld tools";
 "process.callsIncomplete" = "record incomplete";
+"process.callsNoted" = "%1$@ (%2$@)";
 "process.command" = "Command";
 "process.input" = "Input";
 "duration.seconds" = "%llds";
@@ -679,6 +681,10 @@
 "tool.listSeparator" = ", ";
 "tool.pairSeparator" = ", ";
 "tool.quoteFormat" = "“%@”";
+"tool.searchIn.running" = "Searching %1$@ for %2$@";
+"tool.searchIn.done" = "Search %1$@ for %2$@";
+"tool.runIn.running" = "Running on %1$@: %2$@";
+"tool.runIn.done" = "Run on %1$@: %2$@";
 "tool.live.readFile" = "Reading files…";
 "tool.live.browseDir" = "Browsing directory…";
 "tool.live.editFile" = "Editing files…";

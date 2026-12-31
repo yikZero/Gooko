@@ -1,7 +1,24 @@
-import Foundation
+import UIKit
+
+/// What stands after the words of a line of steps and is never cut, each apart from the one before it.
+struct ChatStepRest: Equatable {
+    /// How many steps the words stand for, or which of them they are.
+    var count = ""
+    /// What they delete, push or publish: as dark as text, the words before it are not.
+    var risks = ""
+    var isInterrupted = false
+
+    var parts: [(text: String, gap: CGFloat, style: ChatLabelStyle)] {
+        [
+            // One phrase with the words ("查看任务 等 2 步").
+            (count, 6, .secondaryGray), (risks, 12, .secondary),
+            (isInterrupted ? L10n.t("process.stepInterrupted") : "", 12, .secondaryGray),
+        ].filter { !$0.0.isEmpty }
+    }
+}
 
 /// Several finished calls as one line: how many of each kind there were, then what among them deletes, pushes or
-/// publishes, then that one was broken off ("改了 2 个文件，运行 3 条命令 · 推送代码"). It says only what is certain: a file
+/// publishes, then that one was broken off ("改了 2 个文件，运行 3 条命令   推送代码"). It says only what is certain: a file
 /// changed three times is one file, and a call that fits no kind is one of the others.
 struct ChatStepsTally {
     /// In the order they are said, whatever came first: what was changed, what was run, what was looked at. The front of
@@ -26,35 +43,35 @@ struct ChatStepsTally {
 
     /// The line in the room there is: what does not fit joins the other steps, the last kind first, so that no number is
     /// ever cut. `rest` is what `words` gives way to.
-    func line(fits: (_ words: String, _ rest: String) -> Bool) -> (words: String, rest: String) {
+    func line(fits: (_ words: String, _ rest: ChatStepRest) -> Bool) -> (words: String, rest: ChatStepRest) {
         // Nothing but others would say nothing: the first by its words, and how many they are.
         if said.isEmpty, let first = tools.first {
             let words = first.words.isEmpty ? first.name : first.words
             // Its own words say what it deletes.
-            let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.risks))
+            let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.allRisks))
             // Cut to less than this they say nothing.
-            if fits("\(first.risks.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
+            if fits("\(first.allRisks.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
         }
         let risks = risks()
-        let rest = rest("", risks: risks)
+        let rest = rest(risks: risks)
         for kept in stride(from: min(said.count, Self.maxKinds), through: 0, by: -1) {
             let words = words(kept)
             if fits(words, rest) { return (words, rest) }
         }
-        return (risks.isEmpty ? words(0) : risks, self.rest("", risks: ""))
+        return (risks.isEmpty ? words(0) : risks, self.rest())
     }
 
     /// What must not go unsaid, once each, in the order it happened.
     private func risks(but named: [String] = []) -> String {
         var risks: [String] = []
-        for risk in tools.flatMap(\.risks) where !risks.contains(risk) && !named.contains(risk) { risks.append(risk) }
-        return risks.joined(separator: L10n.t("tool.listSeparator"))
+        for risk in tools.flatMap(\.allRisks) where !risks.contains(risk) && !named.contains(risk) {
+            risks.append(risk)
+        }
+        return ToolStepLabel.listed(risks)
     }
 
-    private func rest(_ first: String, risks: String) -> String {
-        let marked = [first, risks.isEmpty ? "" : "· \(risks)"].filter { !$0.isEmpty }.joined(separator: " ")
-        let broken = tools.contains(where: \.isInterrupted) ? L10n.t("process.stepInterrupted") : ""
-        return [marked, broken].filter { !$0.isEmpty }.joined(separator: "  ")
+    private func rest(_ count: String = "", risks: String = "") -> ChatStepRest {
+        ChatStepRest(count: count, risks: risks, isInterrupted: tools.contains(where: \.isInterrupted))
     }
 
     /// The first `kept` kinds and how many other steps there were; of none, how many steps in all.
@@ -151,7 +168,7 @@ extension ChatToolRow {
     }
 
     /// What it does that a count must not hide: the risks of its command, or that it deletes something of the person's.
-    fileprivate var risks: [String] {
+    fileprivate var allRisks: [String] {
         guard let label = detail?.label else { return [] }
         switch label.verb {
         case .deleteRoutine, .deleteSkill, .deleteReminder, .deleteEvent:

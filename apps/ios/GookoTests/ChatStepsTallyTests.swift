@@ -170,11 +170,11 @@ struct ChatStepsTallyTests {
             .command("再推一次", risks: [.push, .publish]),
         ]
         L10n.withLanguage(.zhHans) {
-            #expect(line(calls) == "改了 1 个文件，运行 3 条命令 · 推送代码、发布包")
-            #expect(line([.command("看日志"), .call(.deleteRoutine, "早报")]) == "运行 1 条命令，其他 1 步 · 删除定时任务")
+            #expect(line(calls) == "改了 1 个文件，运行 3 条命令 推送代码、发布包")
+            #expect(line([.command("看日志"), .call(.deleteRoutine, "早报")]) == "运行 1 条命令，其他 1 步 删除定时任务")
         }
         L10n.withLanguage(.en) {
-            #expect(line(calls) == "Edited 1 file, ran 3 commands · Pushes code, Publishes packages")
+            #expect(line(calls) == "Edited 1 file, ran 3 commands Pushes code, Publishes packages")
         }
     }
 
@@ -182,7 +182,7 @@ struct ChatStepsTallyTests {
     func noKind() {
         L10n.withLanguage(.zhHans) {
             #expect(line([.call(.listTasks), .call(.closeTask)]) == "查看任务 等 2 步")
-            #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 · 删除技能")
+            #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 删除技能")
             #expect(line([.call(.deleteSkill, "旧的"), .call(.deleteSkill, "更旧的")]) == "删除技能 旧的 等 2 步")
         }
     }
@@ -217,9 +217,9 @@ struct ChatStepsTallyTests {
         L10n.withLanguage(.zhHans) {
             #expect(
                 line([.command("看日志"), .command("推分支", risks: [.push], interrupted: true)])
-                    == "运行 2 条命令 · 推送代码  已中断")
+                    == "运行 2 条命令 推送代码 已中断")
             #expect(line([.edit("/a/x.ts"), .edit("/a/y.ts", interrupted: true)]) == "改了 1 个文件，其他 1 步 已中断")
-            #expect(line([.command("推分支", risks: [.push])]) == "推分支 · 推送代码")
+            #expect(line([.command("推分支", risks: [.push])]) == "推分支 推送代码")
         }
     }
 
@@ -254,7 +254,7 @@ struct ChatStepsTallyTests {
             }
         }
         L10n.withLanguage(.zhHans) {
-            #expect(line(calls, width: 393) == "改了 2 个文件，其他 4 步 · 推送代码  已中断")
+            #expect(line(calls, width: 393) == "改了 2 个文件，其他 4 步 推送代码 已中断")
         }
     }
 

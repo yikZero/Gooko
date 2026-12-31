@@ -59,9 +59,10 @@ export function stepKey(verb: Verb, running: boolean): `chat.step.${"running" | 
   return `chat.step.${running ? "running" : "done"}.${verb}`;
 }
 
-/** A verb with a plain target, as the merged rows say it ("Read a.ts, b.ts"). */
-export function stepText(t: T, verb: StepVerb, target: string | undefined, running = false): string {
+/** A verb with a plain target, as the merged rows say it ("Read a.ts, b.ts"), and where it was done. */
+export function stepText(t: T, verb: StepVerb, target: string | undefined, running = false, where?: string): string {
   if (verb === "say") return target ?? "";
+  if (where && target && (verb === "search" || verb === "run")) return t(`chat.step.${verb}In.${running ? "running" : "done"}`, { where, target });
   const key = stepKey(verb, running);
   const own = isBareVerb(verb) ? t(stepKey(verb, running)) : t(stepKey(verb, running), { target: target ?? "" });
   // A verb this app has no words for, from a server of another version, is said as any other tool's.
@@ -79,6 +80,10 @@ export function listedTarget(t: T, label: ToolStepLabel): string {
   const raw = label.target ?? "";
   return !label.ref && !label.quote && LISTS.has(label.verb) ? raw.replaceAll("、", t("common.listJoin")) : raw;
 }
+
+/** Where steps were done, each place once, said with the reader's joiner. */
+export const stepPlaces = (t: T, labels: readonly ToolStepLabel[]): string =>
+  [...new Set(labels.flatMap((label) => label.where?.split("、") ?? []))].join(t("common.listJoin"));
 
 /** Names the client knows for the ids a tool was given, by kind. */
 export type StepNames = Partial<Record<StepRef, Readonly<Record<string, string>>>>;
@@ -118,8 +123,9 @@ const RISK_KEY: Record<ShellRisk, PlainMessageKey> = {
   system: "chat.step.risk.system",
 };
 
-/** A step's line, with what a described command also does (deleting, pushing…) said after it. */
-export function labelText(t: T, label: ToolStepLabel, running = false, names: StepNames = {}): string {
-  const text = label.verb === "say" ? (label.target ?? "") : stepText(t, label.verb, stepTarget(t, label, names), running);
-  return label.risks?.length ? `${text} · ${label.risks.map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"))}` : text;
-}
+/** A step's line. What it risks is said beside it (`riskText`). */
+export const labelText = (t: T, label: ToolStepLabel, running = false, names: StepNames = {}): string =>
+  stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
+
+/** What a described command also does (deleting, pushing…), which its description must not hide; "" for none. */
+export const riskText = (t: T, label: ToolStepLabel): string => (label.risks ?? []).map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"));

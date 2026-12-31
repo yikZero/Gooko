@@ -158,6 +158,16 @@ export const turnProcessStyles = stylex.create({
   rowThought: {
     fontStyle: "italic",
   },
+  // Of a line that is too long the words before it are cut first.
+  rowRisks: {
+    flexShrink: 0,
+    maxWidth: "60%",
+    marginInlineStart: 8,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: colors.ink,
+  },
   rowTag: {
     flexShrink: 0,
     fontSize: fontSize.small,

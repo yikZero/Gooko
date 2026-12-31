@@ -7,6 +7,8 @@ struct ChatToolRow: Equatable {
     let id: String
     let name: String
     let words: String
+    /// What it deletes, pushes or publishes that its words do not say.
+    var risks = ""
     let isError: Bool
     let output: String?
     let isRunning: Bool
@@ -68,7 +70,8 @@ enum ChatProcessRow {
                 // Worded here, not when the step was parsed: the names of the ids it was given may arrive later.
                 let words = detail?.label.text(running: isRunning, names: names) ?? summary
                 let tool = ChatToolRow(
-                    id: id, name: name, words: words, isError: isError, output: output, isRunning: isRunning,
+                    id: id, name: name, words: words, risks: detail?.label.riskWords ?? "", isError: isError,
+                    output: output, isRunning: isRunning,
                     detail: detail, images: imagesByCall[id] ?? [])
                 if case .tools(let previous) = rows.last {
                     rows[rows.count - 1] = .tools(previous + [tool])
@@ -148,9 +151,9 @@ extension ChatRowLayoutEngine.Builder {
             } else {
                 label = L10n.t("process.thought")
             }
-            if let woke { label = "\(woke) · \(label)" }
+            label = Facts.line([woke, label])
         }
-        if !spinning, let stoppedSuffix { label += " · \(stoppedSuffix)" }
+        if !spinning { label = Facts.line([label, stoppedSuffix]) }
         let triggerFailedDot: UIColor? =
             unanswered && !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
         // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
@@ -338,25 +341,25 @@ extension ChatRowLayoutEngine.Builder {
         }
         let at = running ?? tools.count - 1
         let said = tools[at]
-        let rest = [
-            tools.count > 1 ? L10n.t("process.atStep", at + 1) : nil,
-            said.isInterrupted ? L10n.t("process.stepInterrupted") : nil,
-        ].compactMap { $0 }
+        let rest = ChatStepRest(
+            count: tools.count > 1 ? L10n.t("process.atStep", at + 1) : "", risks: said.risks,
+            isInterrupted: said.isInterrupted)
         return stepLine(
-            said.words.isEmpty ? said.name : said.words, rest: rest.joined(separator: "  "), isRunning: said.isRunning,
+            said.words.isEmpty ? said.name : said.words, rest: rest, isRunning: said.isRunning,
             at: origin, width: width, opens: steps, into: &out)
     }
 
     /// The room a line has for its words beside `rest` and the chevron.
-    private func stepWordsWidth(_ width: CGFloat, rest: String, opens: Bool) -> CGFloat {
-        width - (rest.isEmpty ? 0 : Self.measureWidth(rest, font: palette.typography.secondary) + 6)
+    private func stepWordsWidth(_ width: CGFloat, rest: ChatStepRest, opens: Bool) -> CGFloat {
+        rest.parts.reduce(width) { $0 - $1.gap - Self.measureWidth($1.text, font: palette.typography.secondary) }
             - (opens ? chevronSpace(\.secondary) : 0)
     }
 
     /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. Of words that do not fit,
     /// `rest` stays whole. Returns its height.
     private func stepLine(
-        _ words: String, rest: String = "", isRunning: Bool = false, at origin: CGPoint, width: CGFloat,
+        _ words: String, rest: ChatStepRest = ChatStepRest(), isRunning: Bool = false, at origin: CGPoint,
+        width: CGFloat,
         opens steps: ChatStepsRef?, into out: inout [ChatNode]
     ) -> CGFloat {
         let height = Self.stepLineHeight(for: palette)
@@ -377,9 +380,9 @@ extension ChatRowLayoutEngine.Builder {
         say(
             words, width: stepWordsWidth(width, rest: rest, opens: steps != nil),
             isRunning ? .secondary : .secondaryGray)
-        if !rest.isEmpty {
-            x += 6
-            say(rest, width: Self.measureWidth(rest, font: palette.typography.secondary) + 6, .secondaryGray)
+        for part in rest.parts {
+            x += part.gap
+            say(part.text, width: Self.measureWidth(part.text, font: palette.typography.secondary) + 6, part.style)
         }
         guard let steps else { return height }
         out.append(

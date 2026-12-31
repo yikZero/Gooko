@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
+import { Facts } from "@/components/ui/Facts";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpRight } from "@/icons/central";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
@@ -35,13 +36,13 @@ export const RoutineResultItem = memo(function RoutineResultItem({
   const t = useT();
   const clock = useClock();
   const time = timestamp !== undefined && Number.isFinite(timestamp) ? clock.time(timestamp) : undefined;
-  const title = [name || t("routines.resultFrom"), time].filter(Boolean).join(" · ");
+  const title = <Facts of={[name || t("routines.resultFrom"), time]} />;
   return (
     <div {...stylex.props(styles.item, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={id}>
       {conversationId && onOpenRun ? (
         <Tooltip content={t("routines.openRun")}>
           <button type="button" data-selectable="" {...stylex.props(styles.title, styles.titleLink)} onClick={() => onOpenRun(conversationId)}>
-            {title}
+            <span>{title}</span>
             <Icon icon={IconArrowUpRight} size={12} />
           </button>
         </Tooltip>

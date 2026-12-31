@@ -45,8 +45,12 @@ private struct ChatStepRow: View {
     let tool: ChatToolRow
 
     var body: some View {
+        let words = tool.words.isEmpty ? tool.name : tool.words
+        let line = Facts.line([words, tool.risks])
         HStack(spacing: 12) {
-            Text(tool.words.isEmpty ? tool.name : tool.words)
+            // Heavier, as the line may break between the two, where no room is seen.
+            Text("\(words)\(Text(line.dropFirst(words.count)).fontWeight(.medium))")
+                .accessibilityLabel(Facts.spoken(line))
                 .font(GookoFont.body)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
@@ -98,11 +102,11 @@ private struct ChatStepDetail: View {
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
-            if let status = tool.statusLine {
-                Text(status)
-                    .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if !tool.risks.isEmpty { Text(tool.risks).foregroundStyle(.primary) }
+                if let status = tool.statusLine { Text(status).foregroundStyle(.muted) }
             }
+            .font(GookoFont.secondaryDigits)
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
         if !tool.images.isEmpty { ChatStepPictures(files: tool.images.map(\.file), appState: appState) }
@@ -117,7 +121,8 @@ private struct ChatStepDetail: View {
         if let detail = tool.detail, !detail.nestedCalls.isEmpty {
             let count = L10n.plural("process.nestedCalls", count: detail.nestedCalls.count)
             ChatStepPart(
-                title: detail.nestedCallsComplete ? count : "\(count) · \(L10n.t("process.callsIncomplete"))"
+                title: detail.nestedCallsComplete
+                    ? count : L10n.t("process.callsNoted", count, L10n.t("process.callsIncomplete"))
             ) {
                 VStack(alignment: .leading, spacing: 12) {
                     // A call has no id of its own; they only ever come after one another.

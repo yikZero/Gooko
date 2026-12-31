@@ -57,7 +57,8 @@
       "command": "grep -rn \"worked for\" apps/ios/Gooko | head -5"
     },
     "verb": "search",
-    "target": "worked for · ios/Gooko",
+    "target": "worked for",
+    "where": "ios/Gooko",
     "group": "search"
   },
   {
@@ -113,7 +114,8 @@
       "path": "/a/b/models.rs"
     },
     "verb": "search",
-    "target": "MessagePhase · b/models.rs",
+    "target": "MessagePhase",
+    "where": "b/models.rs",
     "group": "search"
   },
   {
@@ -181,7 +183,7 @@
       "command": "cd ~/x && pnpm verify 2>&1 | grep -E \"^ℹ (pass|fail)|✗\" | head -5; git add -A apps && git commit -q -m \"feat: step details\"; git push -q"
     },
     "verb": "run",
-    "target": "pnpm verify · git push -q +1"
+    "target": "pnpm verify; git push -q +1"
   },
   {
     "name": "bash",
@@ -197,7 +199,7 @@
       "command": "agent-browser --session gk close >/dev/null 2>&1; kill $(lsof -t -nP -iTCP:4911 -sTCP:LISTEN) 2>/dev/null; pkill -f \"user-data-dir=/tmp/gooko-ui/profile\"; rm -rf /tmp/gooko-ui"
     },
     "verb": "run",
-    "target": "agent-browser --session gk close · kill $(…) · pkill -f \"…\" · rm -rf /tmp/gooko-ui"
+    "target": "agent-browser --session gk close; kill $(…); pkill -f \"…\"; rm -rf /tmp/gooko-ui"
   },
   {
     "name": "bash",
@@ -221,7 +223,8 @@
       "command": "grep -n \"toolResultTimestamps\\|runningTools\" apps/desktop/src/views/Conversation.tsx | head -20 | cut -c1-200"
     },
     "verb": "search",
-    "target": "toolResultTimestamps|runningTools · views/Conversation.tsx",
+    "target": "toolResultTimestamps|runningTools",
+    "where": "views/Conversation.tsx",
     "group": "search"
   },
   {
@@ -230,7 +233,8 @@
       "command": "grep -rn \"a\" src; grep -rn \"b\" apps"
     },
     "verb": "search",
-    "target": "a · src、b · apps",
+    "target": "a、b",
+    "where": "src、apps",
     "group": "search"
   },
   {
@@ -279,7 +283,8 @@
       "command": "ssh host \"zsh -lc 'cd ~/Code/app && git pull --ff-only && scripts/deploy.sh restart'\""
     },
     "verb": "run",
-    "target": "ssh host · git pull --ff-only +1"
+    "target": "git pull --ff-only +1",
+    "where": "host"
   },
   {
     "name": "bash",
@@ -297,7 +302,7 @@
       "command": "find . -name '*.swift' -newer x | xargs wc -l | sort -n | tail"
     },
     "verb": "search",
-    "target": "*.swift · .",
+    "target": "*.swift",
     "group": "search"
   },
   {
@@ -381,7 +386,7 @@
       "command": "cat files.txt | xargs rm"
     },
     "verb": "read",
-    "target": "files.txt · xargs rm"
+    "target": "files.txt; xargs rm"
   },
   {
     "name": "bash",
@@ -660,5 +665,13 @@
     },
     "verb": "startJob",
     "target": "Check release channel"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "ssh deploy@host \"systemctl restart tiles\" && rm -rf /tmp/tiles"
+    },
+    "verb": "run",
+    "target": "ssh deploy@host systemctl restart tiles; rm -rf /tmp/tiles"
   }
 ]

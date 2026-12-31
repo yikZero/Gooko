@@ -480,6 +480,7 @@
 "chat.trigger.prFollowNumber" = "处理 PR #%lld";
 "chat.trigger.prFollowMany" = "处理 %lld 个 PR";
 "chat.trigger.taskHandover" = "交办任务「%@」";
+"chat.trigger.taskHandoverIn" = "交办任务「%1$@」（%2$@）";
 "chat.trigger.secretAuthorized" = "已授权密钥「%@」";
 "chat.trigger.secretCancelled" = "已取消提供密钥「%@」";
 "chat.trigger.secretsUpdated" = "已处理 %lld 项密钥授权";
@@ -564,6 +565,7 @@
 "process.nestedCalls.one" = "调用了 %lld 个工具";
 "process.nestedCalls.other" = "调用了 %lld 个工具";
 "process.callsIncomplete" = "记录不完整";
+"process.callsNoted" = "%1$@（%2$@）";
 "process.command" = "命令";
 "process.input" = "参数";
 "duration.seconds" = "%lld 秒";
@@ -679,6 +681,10 @@
 "tool.listSeparator" = "、";
 "tool.pairSeparator" = "，";
 "tool.quoteFormat" = "「%@」";
+"tool.searchIn.running" = "正在 %1$@ 搜索 %2$@";
+"tool.searchIn.done" = "在 %1$@ 搜索 %2$@";
+"tool.runIn.running" = "正在 %1$@ 运行 %2$@";
+"tool.runIn.done" = "在 %1$@ 运行 %2$@";
 "tool.live.readFile" = "正在查看文件…";
 "tool.live.browseDir" = "正在浏览目录…";
 "tool.live.editFile" = "正在修改文件…";
