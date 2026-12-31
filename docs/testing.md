@@ -181,6 +181,12 @@ after every run.
 | `wallMs` | From the prompt to the end |
 | `tokens`, `cost`, `sideCost` | The session's assistant messages plus what extensions recorded with `pi.appendUsage` in its Pi session file (the settle check), by kind in `sideUsage`; `sideCost` is that part |
 
+**Replies on a phone** (`evals/phone-replies.ts`) is a measurement of its own beside the probes: a whole Gooko in a
+throwaway home, written to from a made-up iPhone or Mac, with questions of its own. It counts each reply's length (also
+in screens of an iPhone), whether it holds a table, and whether what must not be lost is in it. Run it in two checkouts
+and compare: `node evals/phone-replies.ts run <out.json> [--runs 5] [--only simple-zh,long]`, then
+`node evals/phone-replies.ts table <before.json> <after.json>`.
+
 Not measured: whether the closing reply claims a check that never ran. Telling a claim from a plan or a hedge means
 reading prose; the reply is stored (`finalText`) for people to read.
 

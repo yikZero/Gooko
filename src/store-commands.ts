@@ -64,6 +64,15 @@ export function queryCommandsForRun(
   }));
 }
 
+export function queryLastWrittenBy(db: DatabaseSync, conversationId: string): InputOrigin | undefined {
+  const row = db
+    .prepare(
+      "SELECT origin FROM commands WHERE conversation_id = ? AND intent IN ('chat', 'handover', 'peer') AND state NOT IN ('cancelled', 'failed', 'dismissed', 'interrupted') ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    )
+    .get(conversationId) as { origin: InputOrigin | null } | undefined;
+  return row?.origin ?? undefined;
+}
+
 export function queryCommandMetaBatch(db: DatabaseSync, keys: readonly string[]): Map<string, CommandMetaRow> {
   const out = new Map<string, CommandMetaRow>();
   const unique = [...new Set(keys.filter(Boolean))];

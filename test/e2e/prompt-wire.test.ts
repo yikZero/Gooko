@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { offPhoneLine, phoneReplyLine } from "../../extensions/client-context.ts";
 import { saveUserContext } from "../../src/assistant.ts";
 import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
@@ -279,6 +280,36 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   hasTools(run, ["read", "bash", "report_problem"], ["create_task", "save_schedule", "save_user_context"]);
   assert.ok(!toolNames(run).some((tool) => tool.startsWith("mcp__")), toolNames(run).join(", "));
   cacheMarkers(run, "5m");
+});
+
+test("prompt wire: a reply read on a phone is asked for short on each of its turns, one read elsewhere is not", { timeout: 180_000 }, async () => {
+  const own = await promptLab("wire-phone", { mcp: false });
+  try {
+    const phone = { deviceId: "lab-phone", deviceName: "Lab iPhone", isLocal: false, platform: "ios" } as const;
+    /** How many turns so far were told, as the newest request of a conversation has them. */
+    const told = (request: WireRequest | undefined) => times(conversationText(request!), phoneReplyLine(true)!);
+    const offPhone = offPhoneLine("lab-phone|0|ios", {})!;
+    const [atFirst] = await own.say(own.main, "from the Mac");
+    assert.equal(told(atFirst), 0);
+    assert.equal(times(conversationText(atFirst!), offPhone), 0, "on a computer from the start: nothing is said about phones");
+    assert.equal(told((await own.say(own.main, "from the phone", undefined, phone)).at(-1)), 1);
+    // Work handed out from the phone reports to Gooko; Gooko, woken for the report, tells the person on the phone.
+    const open = { project: own.project, title: "Phone work", message: "do it", follow_up_on_complete: true };
+    const session = await own.started("session", () => own.say(own.main, `have it done [TOOLJSON:create_task:${JSON.stringify(open)}]`, undefined, phone));
+    assert.equal(told(session), 0, "the report to an assistant is not cut down");
+    const woken = own.api.requests.filter((request) => request.conversation === own.main).at(-1);
+    assert.match(conversationText(woken!), /\[Gooko notes\]/);
+    assert.equal(told(woken), 3, "twice written from the phone, once woken");
+    // In that session themselves, they are the reader.
+    assert.equal(told((await own.say(session.conversation!, "and this?", undefined, phone)).at(-1)), 1);
+    // Back at the Mac it says so once: what was asked for on the phone is still in the conversation.
+    await own.say(own.main, "back at the Mac");
+    const [later] = await own.say(own.main, "still at the Mac");
+    assert.equal(told(later), 3);
+    assert.equal(times(conversationText(later!), offPhone), 1);
+  } finally {
+    await own.close();
+  }
 });
 
 test("prompt wire: after a compaction the tools and the system prompt are still read from the cache", { timeout: 240_000 }, async () => {

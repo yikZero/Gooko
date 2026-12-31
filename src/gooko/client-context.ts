@@ -1,5 +1,5 @@
 // What a conversation's bridge is told at the start of a turn (`client_context`): the host, the device the person
-// writes from, their other devices online, and the language they are answered in.
+// writes from, their other devices online, the language they are answered in, and whether they read the reply on a phone.
 
 import { hostDisplayName } from "../hostname.ts";
 import { collectHostLanAddresses } from "../pairing.ts";
@@ -17,6 +17,8 @@ export function clientContext(ctx: Pick<GookoDialogContext, "home" | "store" | "
     (row.kind === "main" || row.kind === "assistant") && row.followUp && row.ownerConversation !== row.id
       ? resolveAssistantSender(ctx.home, ctx.store, row.ownerConversation).name
       : undefined;
+  // An assistant's message carries the device its person wrote to that assistant from, but the reply goes to the assistant.
+  const readsOnPhone = (sender?.platform === "ios" || sender?.platform === "android") && ctx.store.lastWrittenBy(row.id) === "owner";
   return {
     host: {
       name: hostDisplayName(),
@@ -26,6 +28,7 @@ export function clientContext(ctx: Pick<GookoDialogContext, "home" | "store" | "
     ...(sender ? { sender: { deviceId: sender.deviceId, deviceName: sender.deviceName, isLocal: sender.isLocal, platform: sender.platform } } : {}),
     onlineDevices: online.map((d) => ({ deviceId: d.deviceId, deviceName: d.deviceName, isLocal: d.isLocal, platform: d.platform })),
     ...(replyLanguage ? { replyLanguage } : {}),
+    ...(readsOnPhone ? { readsOnPhone } : {}),
     ...(delegatedFollowUp ? { delegatedFollowUp } : {}),
   };
 }

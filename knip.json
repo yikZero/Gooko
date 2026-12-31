@@ -12,6 +12,7 @@
       "entry": [
         "extensions/*.ts",
         "spikes/*.ts",
+        "evals/phone-replies.ts",
         "scripts/*.mjs",
         "scripts/demo/gh.mjs",
         "scripts/demo/pages.ts",

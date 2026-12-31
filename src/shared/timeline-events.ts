@@ -41,7 +41,7 @@ export const CUSTOM_MESSAGE_POLICIES = {
   "gooko-reply-language": {
     inAssistant: "hidden",
     inSession: "hidden",
-    why: "Per-turn reply language reminder for the model only",
+    why: "Per-turn reminder of the reply language, and of a phone the reply is read on, for the model only",
   },
   "gooko-memory-recall": {
     inAssistant: "hidden",

@@ -7,6 +7,8 @@ import { REPORTED_CHARS } from "../src/shared/reported-reply.ts";
 export interface ClientContextSnapshot {
   /** The language the person is answered in (src/reply-language.ts), when known. */
   readonly replyLanguage?: string;
+  /** The person reads this turn's reply on a phone (src/gooko/client-context.ts); not set when it goes to an assistant. */
+  readonly readsOnPhone?: boolean;
   /** Name of the peer assistant that delegated this turn with automatic completion receipt (`follow_up_on_complete`). */
   readonly delegatedFollowUp?: string;
   readonly host?: {
@@ -65,6 +67,29 @@ export function replyLanguageLine(language: string | undefined): string {
   return language
     ? `Reply language (what you write to your person): ${language}, unless they ask for another. Tool output, notes, reports and summaries don't change it.`
     : "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it.";
+}
+
+/**
+ * The line at the end of a turn whose reply is read on a phone. Every such turn, about 120 tokens: it is about that reply
+ * only, so a turn an assistant asks for in the same conversation is not cut down by what was said for the person's own
+ * before it. Measured with evals/phone-replies.ts (docs/prompt-audit.md, 2026-12-31): change the words there first.
+ */
+export function phoneReplyLine(readsOnPhone: boolean | undefined): string | undefined {
+  return readsOnPhone
+    ? "This reply is read on a phone. Lead with the answer: two or three sentences for a simple question, about six for most, twelve for something complex. Instead of a table, give each option a line with what decides. Keep risks, what is not verified and what they have to decide; leave the rest until they ask. If they ask for detail, a table or a long text, give it in full. This is only about your reply, not files, code or messages to others."
+    : undefined;
+}
+
+const isPhone = (platform: string | undefined) => platform === "ios" || platform === "android";
+
+/**
+ * Said once, with the client context that tells of the new device, when the person moves from their phone to a computer:
+ * the lines and the short replies of before are still in the conversation. `previous`: the signature it was last given.
+ */
+export function offPhoneLine(previous: string | undefined, info: ClientContextSnapshot): string | undefined {
+  return isPhone(previous?.split("|")[2]) && !isPhone(info.sender?.platform)
+    ? "They are no longer on a phone: what was said about short replies and tables for it no longer applies."
+    : undefined;
 }
 
 /** Tells a delegated assistant that its final reply automatically returns to the delegator, avoiding a redundant `send_to_assistant` call. */
