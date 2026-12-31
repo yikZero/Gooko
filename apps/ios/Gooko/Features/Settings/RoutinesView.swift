@@ -76,7 +76,7 @@ struct RoutinesView: View {
         }
         .navigationTitle(L10n.t("routines.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .pullToRefresh { await load() }
         // Also on the way back from one (its switch may have moved there), and when the connection is back.
         .loads(appState, isLoaded: routines != nil) { await load() }
     }
@@ -211,7 +211,7 @@ private struct RoutineDetailView: View {
         }
         .navigationTitle(routine.name)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .pullToRefresh { await load() }
         // Follows a run while one is going.
         .task(id: [isRunning, appState.connectionStatus == .connected]) {
             // What was asked for may be lost with the host; its list says when the connection is back.

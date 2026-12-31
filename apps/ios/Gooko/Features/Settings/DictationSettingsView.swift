@@ -52,7 +52,7 @@ struct DictationSettingsView: View {
                 .accessibilityLabel(L10n.t("dictation.add"))
             }
         }
-        .refreshable { await load() }
+        .pullToRefresh { await load() }
         .loads(appState, isLoaded: corrections != nil) { await load() }
         .alert(L10n.t("dictation.add"), isPresented: $showAdd) {
             TextField(L10n.t("dictation.heard"), text: $heard)

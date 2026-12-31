@@ -37,7 +37,7 @@ struct AutomaticSettingsView: View {
         }
         .navigationTitle(L10n.t("automatic.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await askAgain() }
+        .pullToRefresh { await askAgain() }
         .loads(appState, isLoaded: loaded) { await reload() }
     }
 

@@ -73,7 +73,7 @@ struct NotificationSettingsView: View {
             }
         }
         .sensoryFeedback(.success, trigger: testPushSuccessTick)
-        .refreshable { await askAgain() }
+        .pullToRefresh { await askAgain() }
         .loads(appState, isLoaded: loaded) { await reload() }
         .onDisappear { testPushResetTask?.cancel() }
     }

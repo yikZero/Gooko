@@ -133,7 +133,7 @@ struct TasksView: View {
             shelves(tasks)
         }
         .gookoList()
-        .refreshable { await appState.refresh() }
+        .pullToRefresh { await appState.refresh() }
         .onAppear { appState.showInbox(true) }
         .onDisappear { appState.showInbox(false) }
         .navigationTitle(L10n.t("tasks.title"))
@@ -325,7 +325,7 @@ struct ToStartView: View {
                 ContentUnavailableView(L10n.t("tasks.toStartEmpty"), icon: .checkCircle2)
             }
         }
-        .refreshable { await appState.refresh() }
+        .pullToRefresh { await appState.refresh() }
         .navigationTitle(L10n.t("tasks.section.asked"))
         .navigationBarTitleDisplayMode(.inline)
         .taskDesk(desk, appState: appState)
@@ -371,7 +371,7 @@ struct TaskShelfView: View {
                         }
                     }
                 }
-                .refreshable { await appState.refresh() }
+                .pullToRefresh { await appState.refresh() }
             }
         }
         .navigationTitle(TaskText.shelfTitle(shelf))
@@ -442,7 +442,7 @@ private struct DoneTasksList: View {
         }
         // From the start on every connection, and on the way back from a task: what was finished meanwhile.
         .task(id: isConnected) { if isConnected { await load(fromStart: true) } }
-        .refreshable {
+        .pullToRefresh {
             await appState.refresh()
             await load(fromStart: true)
         }

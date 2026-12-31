@@ -53,6 +53,7 @@ read it first. This is how to write them.
   | A row of a plain list: a name over one line about it | `ListRowText` (`App/Rows.swift`) |
   | A swipe that asks before it removes its row | `AskFirstSwipeButton` (`App/Controls.swift`) |
   | A dot beside a state's words | `StatusDot` (`App/Rows.swift`); what asks for the person: `AlertDot` |
+  | Pull to refresh | `.pullToRefresh`, never `.refreshable`: the system can leave its spinner over the first row (`App/PullToRefresh.swift`) |
   | Loading, not loaded, what went wrong | `LoadingRow`, `LoadRetryRow`, `ProblemText` (`App/ScreenLoading.swift`) |
 
 - Use `GookoButton` (`apps/ios/Gooko/App/Interaction.swift`) for consistent heights: `heroMinHeight` (36pt in

@@ -64,7 +64,7 @@ struct ProjectSessionsView: View {
                 ContentUnavailableView(L10n.t("home.project.empty"), icon: .folder1)
             }
         }
-        .refreshable { await appState.refresh() }
+        .pullToRefresh { await appState.refresh() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
