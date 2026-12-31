@@ -899,7 +899,6 @@
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.requestFailed" = "That didn’t go through";
 "tool.live.task" = "Updating tasks…";
-"home.section.projects" = "Projects";
 "home.section.assistants" = "Assistants";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.doneEmpty" = "No completed tasks yet";

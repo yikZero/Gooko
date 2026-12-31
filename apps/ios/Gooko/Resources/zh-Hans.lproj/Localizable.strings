@@ -899,7 +899,6 @@
 "tasks.goneAssistant" = "已移除的助手";
 "tasks.requestFailed" = "没能完成";
 "tool.live.task" = "正在更新任务…";
-"home.section.projects" = "项目";
 "home.section.assistants" = "助手";
 "tasks.inboxEmpty" = "都处理完了";
 "tasks.doneEmpty" = "还没有已完成的任务";

@@ -185,6 +185,16 @@ struct TaskTests {
             noProjectTitle: "No project")
         #expect(resting.map(\.id) == ["app", "blog", "docs", "web"])
         #expect(resting[2].tasks.isEmpty && resting[2].count == 1)
+        // What waits on the person is nowhere else in this list: its project is not left below busier ones, nor is what is in
+        // no project.
+        let asking = HomeProjectItem.build(
+            projects: projects,
+            tasks: [
+                task("busy", .running, updatedAt: 9, project: "app"),
+                task("ask", .blocked, updatedAt: 2, project: "web"),
+                task("loose", .blocked, updatedAt: 1),
+            ], conversations: [], noProjectTitle: "No project")
+        #expect(asking.map(\.id) == ["web", TaskMap.noProjectId, "app", "blog", "docs"])
     }
 
     @Test("A place or a reason from a newer server reads as quiet, not as a failure to read the list")

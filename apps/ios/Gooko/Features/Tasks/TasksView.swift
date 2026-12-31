@@ -104,8 +104,9 @@ enum TaskText {
     }
 }
 
-/// Every open task of the person, by where it stands or by project; which of the two is kept on this iPhone. What waits on
-/// them is first in both, and what needs nothing from them now is one tap away at the end, a row each.
+/// Every open task of the person, by where it stands (what to do now) or by project (how each one is); which of the two is
+/// kept on this iPhone. A task is in one place in either: by project it is in its project's page, and the projects with
+/// something that waits on the person come first. At the end a row each for what is in none of the rows above.
 struct TasksView: View {
     enum Grouping: String { case status, project }
 
@@ -201,16 +202,10 @@ struct TasksView: View {
 
     @ViewBuilder
     private func byProject(_ tasks: [TaskInfo]) -> some View {
-        let waiting = tasks.filter { TaskInbox.Zone($0) == .waiting }
         let projects = HomeProjectItem.build(
             projects: appState.projects.map { ($0.id, $0.title) }, tasks: tasks,
             conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
         let isConnected = appState.connectionStatus == .connected
-        if !waiting.isEmpty {
-            group(
-                TaskText.zoneTitle(.waiting), id: TaskInbox.Zone.waiting.rawValue, tasks: waiting, isCut: true,
-                isFirst: true, lead: appState.filedUnder)
-        }
         Section {
             ForEach(projects) { item in
                 NavigationLink(value: HomeRoute.project(item.id)) { HomeProjectRow(item: item) }
@@ -228,23 +223,20 @@ struct TasksView: View {
                         }
                     }
             }
-        } header: {
-            gookoListHeader(L10n.t("home.section.projects"))
         }
-        .gookoListSection(isFirst: waiting.isEmpty)
+        .gookoListSection(isFirst: true)
     }
 
     // MARK: Parts
 
-    /// `isCut`: only the first few of many until the rest is asked for. `lead`: said before each row's line.
+    /// `isCut`: only the first few of many until the rest is asked for.
     private func group(
-        _ title: String, id: String, tasks: [TaskInfo], isCut: Bool, isFirst: Bool, heading: TaskWord? = nil,
-        lead: ((TaskInfo) -> String?)? = nil
+        _ title: String, id: String, tasks: [TaskInfo], isCut: Bool, isFirst: Bool, heading: TaskWord? = nil
     ) -> some View {
         let shown = isCut && !opened.contains(id) ? TaskInbox.firstFew(tasks) : tasks
         return Section {
             TaskRows(
-                tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder, lead: lead, heading: heading)
+                tasks: shown, appState: appState, desk: desk, filed: appState.filedUnder, heading: heading)
             if shown.count < tasks.count { moreRow(tasks.count - shown.count, of: id) }
         } header: {
             gookoListHeader(title)
@@ -276,12 +268,12 @@ struct TasksView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .accessibilityHidden(true)
-            // By project they are in theirs.
+            // By project, what is open or set aside is in its own and only there.
             if grouping == .status { shelfRow(.quiet, icon: .circleDashed, count: TaskInbox.quiet(tasks).count) }
             if !appState.suggestions.isEmpty {
                 row(L10n.t("tasks.section.asked"), icon: .play, count: appState.suggestions.count, opens: .toStart)
             }
-            shelfRow(.parked, icon: .clock, count: TaskInbox.parked(tasks).count)
+            if grouping == .status { shelfRow(.parked, icon: .clock, count: TaskInbox.parked(tasks).count) }
             row(TaskText.shelfTitle(.done), icon: .checkCircle2, count: 0, opens: .tasks(.done))
         }
         .listSectionSeparator(.hidden)
