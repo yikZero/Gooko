@@ -5,10 +5,9 @@ import { access, lstat, open as openFile, readFile, readlink, realpath, stat } f
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { type ClientLanguage, clientError, clientFailure, pick } from "../client-errors.ts";
-import type { PrInfo, SessionCommitInfo, SessionDiffFile, SessionDiffResponse } from "../protocol.ts";
+import type { SessionCommitInfo, SessionDiffFile, SessionDiffResponse } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import { git, run, validateGitRef } from "./common.ts";
-import { fetchPrInfo } from "./github.ts";
 import { changedFiles } from "./worktrees.ts";
 
 export interface GitFacts {
@@ -23,7 +22,6 @@ export interface GitFacts {
   readonly deletions?: number;
   readonly ahead?: number;
   readonly behind?: number;
-  readonly pr?: PrInfo;
   readonly commits?: readonly SessionCommitInfo[];
 }
 
@@ -284,12 +282,8 @@ function parseStatusV2Z(raw: string): {
 }
 
 /** Branch, changes and position against the base; with `pr`, fork-aware PR health (gh); with `commits`, branch log. */
-export async function gitFacts(
-  cwd: string,
-  base: string | undefined,
-  options: { pr?: boolean; commits?: boolean; env?: NodeJS.ProcessEnv } = {},
-): Promise<GitFacts> {
-  const flightKey = `${cwd}\0${base ?? ""}\0${options.pr ? 1 : 0}\0${options.commits ? 1 : 0}`;
+export async function gitFacts(cwd: string, base: string | undefined, options: { commits?: boolean } = {}): Promise<GitFacts> {
+  const flightKey = `${cwd}\0${base ?? ""}\0${options.commits ? 1 : 0}`;
   const existingFlight = gitFactsInFlight.get(flightKey);
   if (existingFlight !== undefined) return existingFlight;
 
@@ -310,9 +304,6 @@ export async function gitFacts(
         parseStatusV2Z(r.stdout),
       ),
     );
-    const prPromise = options.pr
-      ? statusV2Promise.then((s) => (s?.branch && s.branch !== "HEAD" ? safe(fetchPrInfo(cwd, s.branch, safeBase, options.env)) : undefined))
-      : Promise.resolve(undefined);
     const statusV2 = await statusV2Promise;
     const hasHead = statusV2?.hasHead ?? false;
     const diffTarget = hasHead ? "HEAD" : EMPTY_TREE_SHA;
@@ -356,7 +347,6 @@ export async function gitFacts(
       }
       return { status: item.status, path: item.path };
     });
-    const pr = await prPromise;
     return {
       branch: statusV2?.branch,
       head: statusV2?.head,
@@ -367,7 +357,6 @@ export async function gitFacts(
       deletions,
       ahead,
       behind,
-      pr,
       commits,
     };
   })().finally(() => {

@@ -316,9 +316,14 @@ export interface ConversationPrSummary {
  */
 export type PrTone = "open" | "draft" | "closed" | "merged" | "failed" | "pending";
 
-/** A session's pull request as the apps get it. */
+/**
+ * A session's pull request as the apps get it. Of several it is the newest open one, else the last merged, else the last
+ * closed (src/tasks/prs.ts).
+ */
 export interface PrBadge extends ConversationPrSummary {
   readonly tone: PrTone;
+  /** Only when more than one is open: how many, and the state they show together. */
+  readonly open?: { readonly count: number; readonly tone: PrTone };
 }
 
 export type SetupStepId = "fetch" | "worktree" | "copy" | "setup";
@@ -377,6 +382,9 @@ export interface PrInfo {
   readonly headSha?: string;
   readonly additions?: number;
   readonly deletions?: number;
+  /** When it was opened, and when it was merged or closed (ms). */
+  readonly createdAt?: number;
+  readonly endedAt?: number;
   readonly checks?: {
     readonly total: number;
     readonly passed: number;

@@ -37,7 +37,7 @@ import {
   slugify,
   toolPath,
 } from "../projects.ts";
-import type { ConversationPrSummary, PrInfo, SessionWorkspace, SetupProgress, SetupStepId, SetupStepProgress, SetupStepState } from "../protocol.ts";
+import type { SessionWorkspace, SetupProgress, SetupStepId, SetupStepProgress, SetupStepState } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
@@ -81,7 +81,6 @@ export interface SessionLifecycleContext {
   readonly leases: LeaseManager;
   readonly computer: ComputerController;
   readonly setupTrackers: Map<string, SetupTracker>;
-  readonly prCache: Map<string, ConversationPrSummary>;
   readonly syncingSessions: ReadonlySet<string>;
   readonly archivingSessions: Set<string>;
   readonly stopSignal: AbortSignal;
@@ -93,7 +92,6 @@ export interface SessionLifecycleContext {
   readonly revived: (row: ConversationRow) => void;
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
-  readonly updatePrCache: (id: string, pr?: PrInfo) => void;
   readonly wakeOwnerIfUnblocked: (ownerConversation: string, excludeId: string) => void;
   readonly noteTo: (
     targetConversationId: string,

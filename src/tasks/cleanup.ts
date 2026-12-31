@@ -3,8 +3,6 @@
 // finished task's folder is put away a day after it was done with. Its conversation stays, and so do a folder with uncommitted changes and a branch that was not merged
 // (src/sessions/revive.ts makes the folder again). The rules are pure functions here; src/tasks/watch.ts acts on them.
 
-import type { ConversationPrSummary } from "../protocol.ts";
-import { followsAnother } from "../sessions/pr-follow-state.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { TaskStatus } from "./state.ts";
 import type { TaskRow } from "./store.ts";
@@ -16,15 +14,12 @@ export const WEEK_OLD_MS = 7 * DAY;
 /** A finished task's folder stays this long after its end and its last word, to go on in it as it is. */
 export const FOLDER_KEEP_MS = DAY;
 
-/** A pull request still waiting on review or merge (an open or a draft one). */
-export const prOpen = (pr: Pick<ConversationPrSummary, "state"> | undefined): boolean => pr?.state === "OPEN" || pr?.state === "DRAFT";
-
 /** When anyone last wrote in a session (its person, its assistant, itself): its newest entry, or when it was made. */
 const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" | "createdAt">): number => row.lastActivityAt ?? row.createdAt;
 
 /** What auto-completing a task looks at beyond the task's own marks. */
 export interface AutoDoneSession {
-  /** Its pull request waits on review or merge. */
+  /** One of its pull requests waits on review or merge. */
   readonly prOpen: boolean;
   /** A follow-up about it still looks for something. */
   readonly followedUp?: boolean;
@@ -62,24 +57,8 @@ export function weekOld(
 export const folderCleanup = (task: { readonly doneAt: number | null; readonly lastActivity: number }, now: number): boolean =>
   task.doneAt !== null && now - Math.max(task.doneAt, task.lastActivity) >= FOLDER_KEEP_MS;
 
-/** A session's pull request as last seen. */
-export type PrOf = (sessionId: string) => Pick<ConversationPrSummary, "state" | "url"> | undefined;
-
-/** Where a session's pull requests stand together: its own one (`badge`), and any other of it that is followed. */
-export interface SessionPrs {
-  /** One of them still waits on review or merge. */
-  readonly open: boolean;
-  /** Its own one is merged, and no other is open. */
-  readonly merged: boolean;
-}
-
-export function sessionPrs(store: Store, sessionId: string, badge: ReturnType<PrOf>): SessionPrs {
-  const another = followsAnother(store, sessionId, badge?.url);
-  return { open: prOpen(badge) || another, merged: badge?.state === "MERGED" && !another };
-}
-
 /** A person's tasks nothing moved on for a week, and what the server does with each now. */
-export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: PrOf, now: number): { task: TaskView; does: "finish" | "ask" }[] {
+export function weekOldTasks(store: Store, tasks: Tasks, userId: string, now: number): { task: TaskView; does: "finish" | "ask" }[] {
   return store.tasks.list(userId).flatMap((row) => {
     const session = store.conversation(row.id);
     if (!session) return [];
@@ -87,7 +66,7 @@ export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: P
     // Most moved within the week: where each of those stands need not be worked out.
     if (now - lastMoved(row, { lastActivity }) < WEEK_OLD_MS) return [];
     const task = tasks.view(row);
-    const does = weekOld(task, { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity }, now);
+    const does = weekOld(task, { prOpen: store.prs.standing(task.id).open, followedUp: store.tasks.followedUp(task.id), lastActivity }, now);
     return does ? [{ task, does }] : [];
   });
 }
@@ -99,11 +78,10 @@ export const hasDraft = (store: Store, id: string, now?: number): boolean =>
     id,
   );
 
-/** The finished sessions (everyone's) whose folder the server would put away now, and whether their pull request was merged. */
-export function cleanupCandidates(store: Store, prOf: PrOf, now: number): { session: ConversationRow; merged: boolean }[] {
+/** The finished sessions (everyone's) whose folder the server would put away now. */
+export function cleanupCandidates(store: Store, now: number): ConversationRow[] {
   return store
     .listActiveConversations()
     .filter((session) => session.kind === "session" && folderCleanup({ doneAt: session.doneAt, lastActivity: sessionLastActivity(session) }, now))
-    .filter((session) => !hasDraft(store, session.id, now))
-    .map((session) => ({ session, merged: sessionPrs(store, session.id, prOf(session.id)).merged }));
+    .filter((session) => !hasDraft(store, session.id, now));
 }

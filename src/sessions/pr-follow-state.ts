@@ -5,8 +5,9 @@ import type { PrSeen } from "../projects/pr-watch.ts";
 import type { Project } from "../projects.ts";
 import type { InputDetails } from "../protocol.ts";
 import { loadPersonSettings } from "../settings.ts";
+import { samePr } from "../shared/pr-address.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { type AdoptedFolder, samePr } from "./pr-folders.ts";
+import type { AdoptedFolder } from "./pr-folders.ts";
 
 export interface PendingPrRound {
   readonly id: string;
@@ -81,10 +82,4 @@ export function declinedPr(state: PrFollowState, url: string): boolean {
 export function markDeclined(state: PrFollowState, urls: readonly string[], declined: boolean): PrFollowState {
   const others = state.declined.filter((one) => !urls.some((url) => samePr(one, url)));
   return declined ? { ...state, declined: [...others, ...urls] } : { ...state, declined: others, declinedAll: undefined };
-}
-
-/** Whether the session follows a PR other than this one (its own, as its badge shows it): that one is still open. */
-export function followsAnother(store: Store, id: string, url: string | undefined): boolean {
-  const state = loadFollowState(store, id);
-  return state.on && (state.approved ?? []).some((one) => !url || !samePr(one, url));
 }

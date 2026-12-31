@@ -220,9 +220,12 @@ test("a week after its last word, a task that waits on someone comes back to its
 });
 
 test("cleanup: finished tasks' folders go, the branch only with a merged PR; an open task's never; one running or taken up again stays", async () => {
-  const { store, watch, tasks, info, running, archived, session, settle } = setup("cleanup-sessions");
+  const { store, watch, tasks, running, archived, session, settle } = setup("cleanup-sessions");
   const pr = (id: string, number: number, state: "MERGED" | "OPEN") =>
-    info.set(id, { pr: prBadgeOf({ number, url: `https://github.com/acme/app/pull/${number}`, state, draft: false }) });
+    store.prs.record(id, { number, url: `https://github.com/acme/app/pull/${number}`, state, draft: false }, "worked");
+  /** What GitHub is asked before a folder goes: whether it answered. */
+  let look: (id: string) => Promise<boolean> = async () => true;
+  watch.prs = { sure: () => true, want: () => undefined, turnStarted: () => undefined, look: (id) => look(id) };
   const finish = (id: string, ago = DAY) => {
     tasks.close(id, "person");
     store.tasks.update(id, { doneAt: Date.now() - ago });
@@ -232,9 +235,9 @@ test("cleanup: finished tasks' folders go, the branch only with a merged PR; an 
   pr("s-pr-open", 8, "OPEN");
   pr("s-busy", 9, "MERGED");
   running.add("s-busy");
-  // Its own is merged, another pull request it follows is not: the branch is kept.
+  // One is merged, another is not: the branch is kept.
   pr("s-another", 10, "MERGED");
-  store.kvSet("pr-follow:s-another", JSON.stringify({ on: true, approved: ["https://github.com/acme/app/pull/11"], prs: {}, wakes: [] }));
+  pr("s-another", 11, "OPEN");
   // Open, however long nobody wrote (it waits on its person).
   tasks.update("s-open", { needsKind: "review", needsText: "合并后看一眼线上" });
   for (const id of ["s-merged", "s-none", "s-pr-open", "s-busy", "s-another"]) finish(id);
@@ -253,27 +256,39 @@ test("cleanup: finished tasks' folders go, the branch only with a merged PR; an 
   // Its folder gone, it is a finished task all the same.
   assert.equal(tasks.finished(TEST_USER, 10).tasks.length, 6);
   running.delete("s-busy");
-  // Its other worktrees are asked about first; written in again meanwhile, it stays.
-  let answer: (open: boolean) => void = () => undefined;
-  watch.hasOpenPr = () => new Promise((resolve) => (answer = resolve));
+  // Its pull requests are asked about first; written in again meanwhile, it stays.
+  let answer: (answered: boolean) => void = () => undefined;
+  look = () => new Promise((resolve) => (answer = resolve));
   watch.sync();
   tasks.reopen("s-busy");
-  answer(false);
+  answer(true);
   await settle();
   assert.deepEqual([store.conversation("s-busy")?.status, archived.length], ["ready", 4]);
-  // One of them has a pull request open: its folder goes, its branch stays.
+  // GitHub does not answer: its folder goes, its branch stays, as one opened since may be open.
   finish("s-busy");
-  watch.hasOpenPr = async () => true;
+  look = async () => false;
   watch.sync();
   await settle();
   await settle();
   assert.deepEqual(archived.at(-1), { id: "s-busy", deleteBranch: false });
+  // It answers, and names one that is open.
+  session("s-late", 20 * DAY);
+  pr("s-late", 12, "MERGED");
+  finish("s-late");
+  look = async () => {
+    pr("s-late", 13, "OPEN");
+    return true;
+  };
+  watch.sync();
+  await settle();
+  await settle();
+  assert.deepEqual(archived.at(-1), { id: "s-late", deleteBranch: false });
   watch.stop();
   store.close();
 });
 
 test("cleanup: a finished task with something unsent in it stays, also when that was typed while its pull requests were asked about", async () => {
-  const { store, watch, tasks, info, archived, session, settle } = setup("cleanup-drafts");
+  const { store, watch, tasks, archived, session, settle } = setup("cleanup-drafts");
   const finish = (id: string) => {
     tasks.close(session(id, 20 * DAY), "person");
     store.tasks.update(id, { doneAt: Date.now() - DAY });
@@ -283,11 +298,11 @@ test("cleanup: a finished task with something unsent in it stays, also when that
   // Many newer ones elsewhere do not crowd it out.
   for (let i = 0; i < 60; i++) store.setDraft(session(`other-${i}`), "hi", Date.now());
   finish("s-typing");
-  info.set("s-typing", { pr: prBadgeOf({ number: 7, url: "https://github.com/acme/app/pull/7", state: "MERGED", draft: false }) });
-  watch.hasOpenPr = async () => {
+  const look = async () => {
     store.setDraft("s-typing", "wait");
-    return false;
+    return true;
   };
+  watch.prs = { sure: () => true, want: () => undefined, turnStarted: () => undefined, look };
   watch.sync();
   await settle();
   await settle();
