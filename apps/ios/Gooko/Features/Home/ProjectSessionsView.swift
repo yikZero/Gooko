@@ -41,7 +41,7 @@ struct ProjectSessionsView: View {
                         HStack(spacing: GookoList.markGap) {
                             ListRowIcon(icon: .clock)
                             Text(L10n.plural("home.project.parked", count: item.parked.count))
-                                .font(GookoFont.row)
+                                .font(GookoFont.body)
                                 .foregroundStyle(.muted)
                             Spacer(minLength: 4)
                             Image(icon: showParked ? .chevronDownMedium : .chevronRightMedium)

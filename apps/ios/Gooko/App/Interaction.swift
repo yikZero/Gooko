@@ -164,7 +164,7 @@ enum GookoList {
     static let markWidth: CGFloat = 24
     static let markGap: CGFloat = 12
     /// Above and below the words of a row with a line under it.
-    static let linedPadding: CGFloat = 13
+    static let linedPadding: CGFloat = 12
     /// The system adds 22 of its own over a header.
     static let headerInsets = EdgeInsets(top: 6, leading: PageMetrics.margin, bottom: 2, trailing: PageMetrics.margin)
 }
@@ -198,7 +198,9 @@ extension View {
 
     /// A row of tasks or projects: what stands for it in the column of marks, its words, a hairline from where they begin.
     func gookoLinedRow() -> some View {
-        navigationLinkIndicatorVisibility(.hidden)
+        // At the smallest text sizes a line and its padding are less than a finger needs.
+        frame(minHeight: 44 - 2 * GookoList.linedPadding)
+            .navigationLinkIndicatorVisibility(.hidden)
             .listRowInsets(
                 EdgeInsets(
                     top: GookoList.linedPadding, leading: PageMetrics.margin, bottom: GookoList.linedPadding,

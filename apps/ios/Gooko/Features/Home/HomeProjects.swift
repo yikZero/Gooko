@@ -66,15 +66,15 @@ struct HomeProjectRow: View {
             // "No project" is not the inbox (a tray): loose things, stacked.
             ListRowIcon(icon: item.isProject ? .folder1 : .layersTwo)
             Text(item.title)
-                .font(GookoFont.row)
+                .font(GookoFont.body)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 0)
             if let mark = item.mark {
-                RowMarkView(mark: mark)
+                RowMarkView(mark: mark, alignment: .trailing)
             } else if !item.tasks.isEmpty {
                 Text(item.tasks.count, format: .number)
-                    .font(GookoFont.secondary)
+                    .font(GookoFont.bodyDigits)
                     .foregroundStyle(.muted)
             }
         }

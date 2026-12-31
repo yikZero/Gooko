@@ -171,7 +171,6 @@ trailing side and a grabber on what can be resized are HIG's (Sheets, Toolbars).
 
 ## 9. Not there yet
 
-- Home, project and task lists: names are 16 (`GookoFont.row`). They become 17 when Home is redesigned.
 - Corners with a number of their own, in the chat's list and its video player, in pairing and in a task's details: the
   guard counts them for each file.
 - A task marked done by a swipe is gone at once: a pill takes it back for a moment.

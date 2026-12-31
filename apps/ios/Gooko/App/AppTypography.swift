@@ -5,9 +5,9 @@ import SwiftUI
 ///
 /// - `bodySemibold` (17)     what a page or a card is about, once at its top; the one button across a page
 /// - `bodyMedium` (17)       a name with a second line under it
-/// - `body` (17)             a row of one line, a field, prose
-/// - `row` (16)              what a task or a project is called in a list
-/// - `secondary` (15)        the line under a name, the value or count at the end of a row; `secondaryMedium` for a choice,
+/// - `body` (17)             a row of one line, what a task or a project is called in a list, the value or count at
+///                           its end, a field, prose
+/// - `secondary` (15)        the line under a name; `secondaryMedium` for a choice,
 ///                           `secondarySemibold` for a button in a sheet and a name in a chat's bar
 /// - `meta` (13)             a hint, a footer, an error; `metaDigits` a time; `metaMedium` a section's heading, a small button
 /// - `badge` (12)            a tag, a counter, what stands under a name in a chat's bar; never prose
@@ -28,9 +28,6 @@ public enum GookoFont {
     public static let bodyDigits = Font.body.monospacedDigit()
     public static let bodyMono = Font.body.monospaced()
     public static let bodyMonoMedium = Font.body.monospaced().weight(.medium)
-
-    // A list of tasks or projects (16pt — `.callout`)
-    public static let row = Font.callout
 
     // 3. Secondary (15pt — `.subheadline`)
     public static let secondary = Font.subheadline

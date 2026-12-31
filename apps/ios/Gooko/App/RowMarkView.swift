@@ -6,6 +6,8 @@ struct RowMarkView: View {
     nonisolated static let width: CGFloat = 12
 
     let mark: RowMark
+    /// Where it stands in its width: at the end of a row its edge is the row's.
+    var alignment: Alignment = .center
 
     var body: some View {
         ZStack {
@@ -15,7 +17,7 @@ struct RowMarkView: View {
                 RunningSpinner()
             }
         }
-        .frame(width: Self.width)
+        .frame(width: Self.width, alignment: alignment)
         .accessibilityHidden(true)
     }
 }
