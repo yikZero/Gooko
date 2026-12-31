@@ -72,14 +72,13 @@ it("two development servers of one checkout run side by side, each with a cache 
     });
     t.after(() => vite.kill("SIGKILL"));
     const said = text(vite.stderr);
+    const answers = () =>
+      fetch(`http://localhost:${port}`).then(
+        ({ ok }) => ok,
+        () => false,
+      );
     const up = async () => {
-      while (
-        !(await fetch(`http://localhost:${port}`).then(
-          ({ ok }) => ok,
-          () => false,
-        ))
-      )
-        await sleep(50);
+      while (vite.exitCode === null && !(await answers())) await sleep(50);
       return "up";
     };
     // The second would end here, naming the first.

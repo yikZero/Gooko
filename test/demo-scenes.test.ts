@@ -62,7 +62,9 @@ describe("demo scenes", () => {
   });
 
   it("answers a session by its script: held back until the next, refused first, and again when it was cut off", { timeout: 20_000 }, async () => {
-    const { model, ask, words } = await playing([{ held: true, refused: 1, blocks: [{ text: "first" }] }, { blocks: [{ text: "a long second answer" }] }]);
+    // Long enough to still be on its way when it is cut off, also on a busy machine.
+    const second = "a long second answer ".repeat(10);
+    const { model, ask, words } = await playing([{ held: true, refused: 1, blocks: [{ text: "first" }] }, { blocks: [{ text: second }] }]);
     const held = ask();
     // Not one that is not there yet.
     while (model.next() === 0) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -72,7 +74,7 @@ describe("demo scenes", () => {
     const cut = await ask({ signal: stop.signal });
     stop.abort();
     await assert.rejects(cut.text());
-    assert.equal(await words(await ask()), "a long second answer");
+    assert.equal(await words(await ask()), second);
     assert.equal(await words(await ask()), plain.canned);
     assert.equal(model.next(), 0);
   });

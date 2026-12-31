@@ -7,8 +7,8 @@ import type { Answer, Story } from "./story.ts";
 
 /** The header Pi sends with the conversation it runs (seed.ts, models.json). */
 export const CONVERSATION_HEADER = "x-demo-conversation";
-/** How long tidying a conversation up takes: long enough to be seen. */
-const SUMMARY_MS = 8_000;
+/** How long one summary takes: long enough to be seen. Tidying a conversation up in the middle of a turn asks for two. */
+const SUMMARY_MS = 5_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -29,6 +29,7 @@ async function stream(res: ServerResponse, model: unknown, { blocks, open, token
     } else if ("text" in block) {
       send("content_block_start", { index, content_block: { type: "text", text: "" } });
       for (const text of block.text.match(/.{1,4}/gsu) ?? []) {
+        if (res.closed) return false;
         send("content_block_delta", { index, delta: { type: "text_delta", text } });
         await sleep(25);
       }
@@ -38,6 +39,7 @@ async function stream(res: ServerResponse, model: unknown, { blocks, open, token
     }
     // Still writing: the session stays at work until the demo is closed.
     if (open && index === blocks.length - 1) {
+      if (res.closed) return false;
       const beat = setInterval(() => send("ping", {}), 10_000);
       await new Promise((resolve) => res.once("close", resolve));
       clearInterval(beat);
@@ -93,7 +95,7 @@ export async function startModel(story: Story, port: number): Promise<DemoModel>
       return;
     }
     // One that was cut off on its way is asked for again.
-    if (await stream(res, model, now)) script.shift();
+    if ((await stream(res, model, now)) && script[0] === now) script.shift();
   };
 
   const server = createServer((req, res) => {

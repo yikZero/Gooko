@@ -6,7 +6,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const [file, command, action, ...rest] = process.argv.slice(2);
 const prs = JSON.parse(readFileSync(file, "utf8"));
-const option = (flag) => rest[rest.indexOf(flag) + 1];
+const option = (flag) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1] : undefined);
 const print = (value) => console.log(JSON.stringify(value));
 
 const graphqlPr = (pr) => ({
@@ -43,8 +43,9 @@ if (command === "auth") {
     const at = new Date().toISOString();
     Object.assign(pr, { state: "MERGED", mergedAt: at, closedAt: at });
     // Whole at once: the server may be reading it.
-    writeFileSync(`${file}.new`, JSON.stringify(prs));
-    renameSync(`${file}.new`, file);
+    const written = `${file}.${process.pid}`;
+    writeFileSync(written, JSON.stringify(prs));
+    renameSync(written, file);
   } else {
     console.error(pr ? `Pull request #${pr.number} is not mergeable` : "no pull requests found");
     process.exitCode = 1;

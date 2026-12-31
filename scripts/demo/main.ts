@@ -21,7 +21,7 @@
 //   pnpm demo next               # the model gives the answer a scene holds back
 //   pnpm demo offline            # its server ends and the apps stay, until
 //   pnpm demo online             # it is back
-import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -99,7 +99,8 @@ const answers = (port: number) =>
 /** Whether the demo of this folder runs, also one of a checkout from before it could be asked (control.ts). */
 async function runs(name: string): Promise<boolean> {
   const pid = Number(/-(\d+)$/.exec(name)?.[1]);
-  if (!pid) return answers(PLAIN_PORT);
+  // The model's port: that one is taken first, and kept while the server is offline.
+  if (!pid) return answers(PLAIN_PORT + 1);
   try {
     process.kill(pid, 0);
     return true;
@@ -110,13 +111,15 @@ async function runs(name: string): Promise<boolean> {
 
 if (options.clean) {
   const left: string[] = [];
+  // Asked before anything is deleted: a folder that is gone says nothing of its demo.
+  const running = await runningDemos(base);
   for (const name of existsSync(base) ? readdirSync(base) : []) {
     if (await runs(name)) left.push(name);
     else rmSync(join(base, name), { recursive: true, force: true });
   }
   const demo = process.platform === "darwin" ? (await simulators().catch(() => [])).find(({ name }) => name === SIMULATOR) : undefined;
-  const used = demo && (await runningDemos(base)).some(({ simulator }) => simulator === demo.udid);
-  if (demo && !used && !(await answers(PLAIN_PORT))) {
+  const used = demo && running.some(({ simulator }) => simulator === demo.udid);
+  if (demo && !used && !(await answers(PLAIN_PORT + 1))) {
     await shutDown(demo.udid);
     await simctl("delete", demo.udid);
   }
@@ -218,6 +221,19 @@ process.on("uncaughtException", (error) => {
   void stop(1);
 });
 
+/** Runs a build, which ends with the demo; one that fails ends the demo. */
+async function build(command: string, args: readonly string[]): Promise<void> {
+  const building = spawn(command, args, { cwd: repo, env: own, detached: true, stdio: ["ignore", "ignore", "inherit"] });
+  children.push(building);
+  const failed = await new Promise<unknown>((resolve) => building.once("error", resolve).once("exit", (code, signal) => resolve(code || signal)));
+  children.splice(children.indexOf(building), 1);
+  if (!failed && !stopping) return;
+  if (!stopping) console.error(`demo: ${[command, ...args].join(" ")} failed (${reason(failed)})`);
+  void stop(1);
+  // Nothing that comes after it is to begin while the demo ends.
+  await new Promise(() => {});
+}
+
 console.log("Making up the data…");
 // A demo that still runs holds the port: say so before its folder is taken away from under it.
 const model = await startModel(told, options.dev ? 0 : PORT + 1).catch(() => fail(`port ${PORT + 1} is taken; is another demo running?`));
@@ -252,7 +268,7 @@ async function goOnline(): Promise<void> {
 async function goOffline(): Promise<void> {
   const ending = server;
   server = undefined;
-  if (!ending || ending.exitCode !== null) return;
+  if (!ending || ending.exitCode !== null || ending.signalCode !== null) return;
   // At once: told to end, it would first wait for the turns at work, and one in the demo never ends.
   const ended = new Promise((resolve) => ending.once("exit", resolve));
   ending.kill("SIGKILL");
@@ -307,7 +323,7 @@ const systemLanguage = language === "zh-CN" ? "zh-Hans-CN" : "en-US";
 
 if (!options.dev) {
   console.log("Building the desktop app…");
-  execFileSync("pnpm", ["--silent", "--filter", "@gooko/desktop", "build"], { cwd: repo, env: own, stdio: ["ignore", "ignore", "inherit"] });
+  await build("pnpm", ["--silent", "--filter", "@gooko/desktop", "build"]);
 }
 mkdirSync(places.window, { recursive: true });
 writeFileSync(join(places.window, "window-state.json"), JSON.stringify({ width: 1280, height: 800 }));
@@ -377,14 +393,7 @@ if (simulator) {
     // Somebody's own, and what else is in it stays.
     install.push("--fresh", "--lang", systemLanguage);
   }
-  const building = spawn(join(repo, "scripts", "ios-sim.sh"), install, { cwd: repo, env: own, detached: true, stdio: ["ignore", "ignore", "inherit"] });
-  children.push(building);
-  const failed = await new Promise<unknown>((resolve) => building.once("error", resolve).once("exit", resolve));
-  children.splice(children.indexOf(building), 1);
-  if (failed && !stopping) {
-    console.error(`demo: the iOS app did not build or start (scripts/ios-sim.sh ${install.join(" ")})`);
-    await stop(1);
-  }
+  await build(join(repo, "scripts", "ios-sim.sh"), install);
   // Made last: a pairing link works for ten minutes.
   await simctl("openurl", simulator, await pair());
   console.log("The iOS app is open: confirm the pairing in the simulator.");

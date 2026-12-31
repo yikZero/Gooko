@@ -22,25 +22,28 @@ export async function buildElectron() {
   // Built elsewhere and put in place whole: another app of this checkout may be starting from these files.
   const fresh = join(root, "node_modules", `.electron-${process.pid}`);
   mkdirSync(out, { recursive: true });
-  await Promise.all([
-    build({
-      input: join(source, "main.ts"),
-      platform: "node",
-      logLevel: "warn",
-      external: ["electron", "original-fs", ...ELECTRON_MAIN_DEPS, /^node:/],
-      output: { file: join(fresh, "main.cjs"), format: "cjs" },
-    }),
-    build({
-      input: join(source, "preload.ts"),
-      platform: "node",
-      logLevel: "warn",
-      external: ["electron"],
-      output: { file: join(fresh, "preload.cjs"), format: "cjs" },
-    }),
-  ]);
-  assertSelfContainedPreload(join(fresh, "preload.cjs"));
-  for (const file of ["main.cjs", "preload.cjs"]) renameSync(join(fresh, file), join(out, file));
-  rmSync(fresh, { recursive: true, force: true });
+  try {
+    await Promise.all([
+      build({
+        input: join(source, "main.ts"),
+        platform: "node",
+        logLevel: "warn",
+        external: ["electron", "original-fs", ...ELECTRON_MAIN_DEPS, /^node:/],
+        output: { file: join(fresh, "main.cjs"), format: "cjs" },
+      }),
+      build({
+        input: join(source, "preload.ts"),
+        platform: "node",
+        logLevel: "warn",
+        external: ["electron"],
+        output: { file: join(fresh, "preload.cjs"), format: "cjs" },
+      }),
+    ]);
+    assertSelfContainedPreload(join(fresh, "preload.cjs"));
+    for (const file of ["main.cjs", "preload.cjs"]) renameSync(join(fresh, file), join(out, file));
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
   return out;
 }
 

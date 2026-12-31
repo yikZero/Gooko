@@ -19,8 +19,8 @@ state that is not there yet and will be looked at again is added in `apps/deskto
 The real app and server on made-up data, apart from `~/.gooko`:
 
 ```bash
-pnpm demo --dev --hidden > $TMPDIR/gooko-demo.log 2>&1 &     # --lang zh-CN for Chinese; without --hidden to show a person
-until grep -m1 '^{"cdp"' $TMPDIR/gooko-demo.log; do sleep 1; done
+pnpm demo --dev --hidden > ${TMPDIR:-/tmp}/gooko-demo.log 2>&1 &     # --lang zh-CN for Chinese; without --hidden to show a person
+until grep -m1 '^{"cdp"' ${TMPDIR:-/tmp}/gooko-demo.log; do sleep 1; done
 agent-browser connect <cdp>
 ```
 
@@ -53,8 +53,8 @@ With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, 
 ### On iOS
 
 ```bash
-pnpm demo --dev --hidden --lang zh-CN --udid <a simulator that is on> > $TMPDIR/gooko-demo.log 2>&1 &
-until grep -m1 'The iOS app is open' $TMPDIR/gooko-demo.log; do sleep 2; done     # after the build: minutes the first time
+pnpm demo --dev --hidden --lang zh-CN --udid <a simulator that is on> > ${TMPDIR:-/tmp}/gooko-demo.log 2>&1 &
+until grep -m1 'The iOS app is open' ${TMPDIR:-/tmp}/gooko-demo.log; do sleep 2; done     # after the build: minutes the first time
 ```
 
 - It builds the app of this checkout, installs it without the pairing it had, in the demo's language, and opens the
