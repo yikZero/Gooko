@@ -6,7 +6,8 @@ description: Build or change Gooko iOS interface code (apps/ios/Gooko) — scree
 # Gooko iOS UI
 
 `pnpm check:ios` runs `swift-format --strict`, `scripts/guard.mjs --scope ios`, `scripts/i18n.mjs check`, and
-`scripts/guard-tests.mjs` in under a second. `pnpm verify:ios` adds `xcodegen` and the simulator test suite.
+`scripts/guard-tests.mjs` in under a second. `pnpm verify:ios` adds `xcodegen` and the simulator test suite;
+`scripts/ios-test.sh "-only-testing:GookoTests/<suite>"` runs one. `pnpm ios:sim` puts a signed build on a simulator.
 
 Gooko targets **iOS 26.0+** (`apps/ios/project.yml`) and uses Liquid Glass natively (no `#available(iOS 26, *)`
 fallback scaffolding needed; this overrides generic SwiftUI skills).
@@ -15,19 +16,27 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
 
 - **UIKit / CoreText / Swift 6 hybrid rules** (`UIViewRepresentable`, `ChatHistoryController`, `ChatRowLayout`,
   `AppState` async cancellation/optimistic state): read `references/uikit-interop.md` beside this file.
-- **Apple official iOS 26 / Swift 6 Markdown docs** (bundled locally inside Xcode — read directly before guessing new
-  APIs; zero web latency):
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/SwiftUI-Implementing-Liquid-Glass-Design.md`
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/UIKit-Implementing-Liquid-Glass-Design.md`
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/SwiftUI-New-Toolbar-Features.md`
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/SwiftUI-Styled-Text-Editing.md`
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/Swift-Concurrency-Updates.md`
-  - `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation/Foundation-AttributedString-Updates.md`
+- **Apple's own docs of iOS 26 and Swift 6** (Liquid Glass, toolbars, styled text, concurrency, `AttributedString`), before
+  guessing a new API: the Markdown files in
+  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/AdditionalDocumentation`.
 - **Online Apple Developer docs**: replace `developer.apple.com` with `sosumi.ai` when fetching docs for older UIKit /
   CoreText / PhotoKit / UserNotifications APIs (plain Markdown instead of JS-rendered HTML).
+- Not Xcode's `swiftui-specialist` skill (`xcrun agent skills export`): it wants string catalogs and a type for every
+  section, against how this app is built, and says nothing of the chat list, where the bugs come back.
 
 The rules and their numbers (sizes of text, spacing, corners, what a finger can hit) are in `docs/design-system-ios.md`:
 read it first. This is how to write them.
+
+## Fixing what flashes, jumps, goes blank or fights a finger
+
+- These come back. `git log` the file first: what was fixed there before, and why that did not hold.
+- A fix comes with a test that fails without it: take the fix out once and see it fail. In the chat that is a scenario of
+  the scroll lab (`ChatScrollLabTests`), which looks at every frame: `expectHeld`, `expectFollowed`, `expectCleanFrames`.
+  Something new that opens in place is a case of `LabOpening`.
+- Where no test can see it, leave a rule in its place, a sentence or two: about the chat list in
+  `docs/guardrails/scroll-and-chat-list.md`, UIKit in `references/uikit-interop.md`, else here.
+- All tests run at once in one app, on one main thread. A sleep is no frame: `CATransaction.flush()` is. Nor is what they
+  share (a cache, a notification) yours: wait for the answer you asked for, and let go only of what is your own.
 
 ## Typography (Apple HIG Dynamic Type)
 
@@ -104,6 +113,8 @@ read it first. This is how to write them.
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size
   detents dynamically instead of tight fixed heights that clip under errors or large Dynamic Type.
+- What a sheet loads is laid out once it is known what there is, and stays while it loads again (`isReady` in
+  `SessionDetailSheet`): rows that come one by one push each other about while it slides up.
 - **Unified Liquid Glass grammar** (`scripts/guard.mjs` rejects legacy `.regularMaterial` / `.ultraThinMaterial` /
   `Material.bar`, `.presentationBackground` unless marked `// guard: solid-sheet`, and `.scaledToFill()` without
   `.allowsHitTesting(false)`):
@@ -115,10 +126,3 @@ read it first. This is how to write them.
 - All visible copy goes through `L10n.t` / `L10n.plural` with matching keys in
   `apps/ios/Gooko/Resources/en.lproj/Localizable.strings` and `zh-Hans.lproj/Localizable.strings` (follow
   `.agents/skills/gooko-i18n/SKILL.md`; no `·` between two facts, neither in `.strings` values nor joined in Swift: `docs/design-system.md` §3).
-
-## Dev Loop Commands
-
-- Fast static check (<1s): `pnpm check:ios`
-- Full verification (lint + guard + i18n + unit tests): `pnpm verify:ios`
-- Signed simulator refresh (keeps Keychain pairing): `pnpm ios:sim`
-- Guarded TestFlight dispatch: `pnpm ios:release` (supports `--dry-run`)
