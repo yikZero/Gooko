@@ -117,6 +117,21 @@ extension ChatScrollLabTests {
         await lab.vm.prependHistoryOffMain(Array(all.prefix(8)))
         await lab.pass(100)
         expectUp("an older page came in")
+        // The same rows, but one above the screen is higher now.
+        let y = lab.cv.contentOffset.y
+        let above = try #require(
+            lab.controller.picturesAhead.wanted.last { node in
+                lab.controller.rows.enumerated().contains { index, row in
+                    (lab.layout.frame(at: index)?.maxY ?? .infinity) < y
+                        && lab.controller.displayed[row.id]?.containsImage(cacheKey: node.source.cacheKey) == true
+                }
+            })
+        lab.controller.imageLoaded(CGSize(width: 400, height: 600), for: above.source)
+        await lab.pass(100)
+        try #require(lab.cv.contentOffset.y - y >= 120, "it moved the list by \(lab.cv.contentOffset.y - y)")
+        expectUp("a picture above learned its size")
+        await lab.scroll(toTop: lab.maxY)
+        expectUp("back at the bottom")
     }
 }
 

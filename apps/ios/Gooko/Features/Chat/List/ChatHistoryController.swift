@@ -739,7 +739,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         drawOnScreen()
         prepared = prepared.filter { keep.contains($0.key) }
         reportEdges()
-        renderAhead(force: oldIds != newIds)
+        renderAhead(force: oldIds != newIds, scrolled: false)
         // Still near the oldest message once a page is on screen: ask for the next one.
         if nearTop, !partial { onNeedOlder() }
         onCommit?()
@@ -1002,10 +1002,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// Draws the text of rows within 2.5 screens of the viewport, off the main thread, so a fast fling meets rows that
     /// are ready (UIKit's own prefetching runs too late for that). Cached layouts are skipped cheaply.
-    private func renderAhead(force: Bool = false) {
+    private func renderAhead(force: Bool = false, scrolled: Bool = true) {
         let offset = collectionView.contentOffset.y
         if !force, let last = lastRenderAheadOffset, abs(offset - last) < 120 { return }
-        loadPicturesAhead(offset, scrolled: !force)
+        loadPicturesAhead(offset, scrolled: scrolled)
         lastRenderAheadOffset = offset
         let height = collectionView.bounds.height
         let rect = CGRect(x: 0, y: offset - height * 2.5, width: collectionView.bounds.width, height: height * 6)

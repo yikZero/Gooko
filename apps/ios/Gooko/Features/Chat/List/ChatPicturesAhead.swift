@@ -88,7 +88,8 @@ extension ChatHistoryController {
     /// With the list at `y`, loads the pictures from a screen behind the reader to two screens ahead, the closest first. Less far than texts: a
     /// picture takes more memory.
     func loadPicturesAhead(_ y: CGFloat, scrolled: Bool = false) {
-        let goingUp = picturesAhead.goesUp(at: y, scrolled: scrolled)
+        // At the bottom there is nothing further down.
+        let goingUp = picturesAhead.goesUp(at: y, scrolled: scrolled) || scroll.isNearBottom
         // Another page covers the chat: once it is back (`viewDidAppear`).
         guard view.window != nil else { return }
         let height = collectionView.bounds.height
