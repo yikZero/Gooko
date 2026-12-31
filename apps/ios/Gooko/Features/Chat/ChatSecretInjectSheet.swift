@@ -19,6 +19,10 @@ struct ChatSecretInjectSheet: View {
     @State private var errorMessage: String?
     @State private var snapshot: SecretsSnapshot?
     @State private var loadingSnapshot = true
+    /// Save was pressed: what is still empty says so.
+    @State private var asked = false
+    @FocusState private var isNameFocused: Bool
+    @FocusState private var isValueFocused: Bool
 
     init(
         appState: AppState,
@@ -45,10 +49,7 @@ struct ChatSecretInjectSheet: View {
         normalizedName.range(of: #"^[A-Za-z_][A-Za-z0-9_]{1,63}$"#, options: .regularExpression) != nil
     }
 
-    private var canSubmit: Bool {
-        isValidName && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !busy && authorizingName == nil
-            && appState.connectionStatus == .connected
-    }
+    private var isValueMissing: Bool { value.allSatisfy(\.isWhitespace) }
 
     private var navigationTitle: String {
         if conversationId != nil { return L10n.t("secrets.inject.title") }
@@ -109,12 +110,20 @@ struct ChatSecretInjectSheet: View {
                         .font(GookoFont.bodyMono)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($isNameFocused)
                         .disabled(lockName || busy)
+                        .missing(
+                            asked && normalizedName.isEmpty ? L10n.t("secrets.nameRequired") : nil,
+                            focus: $isNameFocused
+                        )
                         .sheetField()
 
-                    SecretValueField(placeholder: L10n.t("secrets.inject.valuePlaceholder"), text: $value)
-                        .disabled(busy)
-                        .sheetField()
+                    SecretValueField(
+                        placeholder: L10n.t("secrets.inject.valuePlaceholder"), text: $value, focus: $isValueFocused,
+                        missing: asked && isValueMissing ? L10n.t("secrets.valueRequired") : nil
+                    )
+                    .disabled(busy)
+                    .sheetField()
 
                     TextField(L10n.t("secrets.inject.labelPlaceholder"), text: $label)
                         .font(GookoFont.body)
@@ -168,7 +177,7 @@ struct ChatSecretInjectSheet: View {
                     ) {
                         Task { await submitNewSecret() }
                     }
-                    .disabled(!canSubmit)
+                    .disabled(authorizingName != nil)
                 }
             }
             .loads(appState, isLoaded: snapshot != nil) { await loadSaved() }
@@ -210,7 +219,13 @@ struct ChatSecretInjectSheet: View {
     }
 
     private func submitNewSecret() async {
-        guard canSubmit else { return }
+        guard !busy, authorizingName == nil else { return }
+        // A name that will not do says why under the fields already.
+        guard isValidName, !isValueMissing else {
+            asked = true
+            if isValidName { isValueFocused = true } else { isNameFocused = true }
+            return
+        }
         let secretName = normalizedName
         let secretValue = value
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)

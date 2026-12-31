@@ -1,17 +1,54 @@
 import SwiftUI
 
-/// "+340 −20", in green and red.
+/// "+340 −20", in green and red; `stacked` under each other.
 struct DiffCounts: View {
     let added: Int
     let removed: Int
+    var stacked = false
 
     var body: some View {
-        HStack(spacing: 5) {
+        let layout =
+            stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
+        layout {
             if added > 0 { Text("+\(added)").foregroundStyle(Color(uiColor: Palette.ok)) }
             if removed > 0 { Text("−\(removed)").foregroundStyle(Color(uiColor: Palette.danger)) }
         }
         .font(GookoFont.bodyDigits)
         .fixedSize()
+    }
+}
+
+/// How many files changed and by how much; under each other where larger text leaves a line no room for both, as the lines
+/// never give way.
+struct ChangesCount: View {
+    let diff: SessionDiff
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                files
+                lines()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                files
+                lines()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                files
+                lines(stacked: true)
+            }
+        }
+    }
+
+    private var files: some View {
+        Text(L10n.plural("changes.files", count: diff.files.count))
+            .font(GookoFont.bodyDigits)
+            .foregroundStyle(.muted)
+    }
+
+    private func lines(stacked: Bool = false) -> some View {
+        DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved, stacked: stacked)
     }
 }
 

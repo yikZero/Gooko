@@ -58,7 +58,7 @@ struct IncomingFilesTests {
         refused.error = "too large"
         var retryable = StagedAttachment(name: "b.txt")
         retryable.error = "offline"
-        retryable.retryData = Data([1])
+        retryable.retryFile = URL(fileURLWithPath: "/tmp/b.txt")
         retryable.retryMimeType = "text/plain"
         #expect(UploadLimits(maxFileBytes: 100, maxFiles: 3).room(beside: [refused, retryable]) == 2)
 

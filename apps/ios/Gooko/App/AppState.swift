@@ -227,7 +227,7 @@ public final class AppState {
         await pair { try await self.connection.pair(digits: digits, at: url, deviceName: $0) }
     }
 
-    private func pair(_ redeem: @escaping @MainActor (_ deviceName: String) async throws -> StoredPairing) async {
+    func pair(_ redeem: @escaping @MainActor (_ deviceName: String) async throws -> StoredPairing) async {
         guard !isPairing else { return }
         pairingGeneration &+= 1
         let gen = pairingGeneration
@@ -250,6 +250,8 @@ public final class AppState {
                 try Task.checkCancellation()
                 guard self.pairingGeneration == gen else { return }
                 try self.storage.save(stored)
+                // What waits in the composers goes up by itself: not to another computer than it was meant for.
+                if let old = self.pairing, old.fp != stored.fp { self.draftStore.clearAll() }
                 self.unpairing = false
                 self.pairing = stored
                 self.pendingPairLink = nil

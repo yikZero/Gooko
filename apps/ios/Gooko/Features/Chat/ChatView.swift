@@ -525,15 +525,10 @@ public struct ChatView: View {
                                 isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
-                        .task(
-                            id: stagedAttachments.filter {
-                                $0.previewImage == nil
-                                    && ($0.uploadedFile?.isRenderableInlineImage == true
-                                        || $0.uploadedFile?.isVideo == true)
-                            }.map(\.id)
-                        ) {
-                            await ComposerHostPreviews.load(stagedAttachments, appState: appState)
-                        }
+                        .modifier(
+                            ComposerUploadUpkeep(
+                                appState: appState, conversationId: conversationId, staged: stagedAttachments)
+                        )
                     }
                 }
                 .padding(.top, 10)

@@ -292,16 +292,6 @@ public struct SessionDetailSheet: View {
         .disabled(actionBusy || !isConnected)
     }
 
-    private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(GookoFont.body)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            value()
-        }
-    }
-
     @ViewBuilder
     private var branchRow: some View {
         if let branch = info?["branch"]?.stringValue ?? conversation.branch, !branch.isEmpty {
@@ -330,7 +320,7 @@ public struct SessionDetailSheet: View {
     private var changesRows: some View {
         if conversation.setup == "ready" {
             if loadingDiff && changes.isEmpty {
-                infoRow(L10n.t("changes.title")) { SkeletonBar(width: 96, height: 13) }
+                NamedRow(title: L10n.t("changes.title"), minHeight: 0) { SkeletonBar(width: 96, height: 13) }
             } else if changes.count == 2, changes.values.allSatisfy(\.files.isEmpty) {
                 ValueRow(title: L10n.t("changes.title"), value: L10n.t("changes.none"))
             } else {
@@ -347,14 +337,8 @@ public struct SessionDetailSheet: View {
                 SessionChangesView(
                     appState: appState, conversationId: conversation.id, scope: scope, title: title, diff: diff)
             } label: {
-                infoRow(title) {
-                    HStack(spacing: 8) {
-                        Text(L10n.plural("changes.files", count: diff.files.count))
-                            .font(GookoFont.bodyDigits)
-                            .foregroundStyle(.muted)
-                        DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved)
-                    }
-                    .lineLimit(1)
+                NamedRow(title: title, minHeight: 0) {
+                    ChangesCount(diff: diff)
                 }
             }
         }

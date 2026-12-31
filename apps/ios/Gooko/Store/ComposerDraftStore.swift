@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import OSLog
-import SwiftUI
 
 /// Persists unsent composer text drafts across navigation & app restarts (14-day TTL, 50-entry LRU),
 /// syncs conversation drafts across devices through the Gooko server (LWW + offline dirty tombstones),
@@ -56,6 +55,8 @@ public final class ComposerDraftStore {
     @ObservationIgnored public var cloudPusher: (@MainActor (String, DraftRecord) async -> Bool)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let storageURL: URL?
+    /// Nil where drafts are not on disk either.
+    @ObservationIgnored private let pendingUploads: PendingUploads?
     @ObservationIgnored private let nowMs: () -> Double
     @ObservationIgnored private let cloudDebounceNs: UInt64
     @ObservationIgnored private var textDrafts: [String: StoredDraft] = [:]
@@ -64,6 +65,8 @@ public final class ComposerDraftStore {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var cloudTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var dirty = false
+    /// On the host, but not in the drafts on disk yet: their copies stay until they are.
+    @ObservationIgnored private var uploaded: [StagedAttachment] = []
 
     public init(
         defaults: UserDefaults = .standard,
@@ -74,7 +77,12 @@ public final class ComposerDraftStore {
         self.defaults = defaults
         // Production uses an atomic file in Application Support (avoiding multi-MB UserDefaults blobs in cfprefsd);
         // unit tests passing a custom UserDefaults suite stay isolated without touching disk unless storageURL is provided.
-        self.storageURL = storageURL ?? (defaults === UserDefaults.standard ? Self.defaultStorageURL() : nil)
+        let url = storageURL ?? (defaults === UserDefaults.standard ? Self.defaultStorageURL() : nil)
+        self.storageURL = url
+        self.pendingUploads = url.map {
+            PendingUploads(
+                folder: $0.deletingLastPathComponent().appendingPathComponent("composer-uploads", isDirectory: true))
+        }
         self.cloudDebounceNs = cloudDebounceMs * 1_000_000
         self.nowMs = nowMs
         hydrate()
@@ -286,6 +294,42 @@ public final class ComposerDraftStore {
 
     func holdsAttachment(_ id: UUID) -> Bool { draftKey(ofAttachment: id) != nil }
 
+    func attachment(_ id: UUID) -> StagedAttachment? {
+        draftKey(ofAttachment: id).flatMap { stagedAttachments[$0]?.first { $0.id == id } }
+    }
+
+    /// What goes up for an attachment: `file`, a temporary copy of ours, kept from now on until it is there.
+    func setUpload(_ file: URL, mimeType: String, for id: UUID) {
+        guard let key = draftKey(ofAttachment: id), let item = attachment(id) else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        let now = Date(timeIntervalSince1970: nowMs() / 1000)
+        let kept = pendingUploads?.keep(file, of: item, mimeType: mimeType, in: key, now: now)
+        updateAttachment(id: id) {
+            $0.retryFile = kept ?? file
+            $0.retryMimeType = mimeType
+        }
+    }
+
+    /// It is on the host. The draft says so on disk before our copy goes: closed in between, the app has one of the two.
+    func finishUpload(_ id: UUID, as file: FileObject) {
+        guard let item = attachment(id) else { return }
+        updateAttachment(id: id) {
+            $0.uploadedFile = file
+            $0.uploadProgress = 1
+            $0.retryFile = nil
+            $0.retryMimeType = nil
+        }
+        uploaded.append(item)
+        flush()
+    }
+
+    private func removeCopy(of item: StagedAttachment) {
+        pendingUploads?.remove(item.id)
+        if let file = item.retryFile { try? FileManager.default.removeItem(at: file) }
+    }
+
     public func updateAttachment(id: UUID, mutate: (inout StagedAttachment) -> Void) {
         guard let key = draftKey(ofAttachment: id), var list = stagedAttachments[key],
             let idx = list.firstIndex(where: { $0.id == id })
@@ -304,12 +348,12 @@ public final class ComposerDraftStore {
         revision &+= 1
     }
 
-    /// Attachments leave the tray: an upload still going stops, and the copy kept to send a failed file again goes too
-    /// (it can be as large as any attachment).
+    /// Attachments leave the tray: an upload still going stops, and our copy of what was not sent goes too (it can be as
+    /// large as any attachment).
     private func release(_ items: [StagedAttachment]) {
         for item in items {
             uploadTasks.removeValue(forKey: item.id)?.cancel()
-            if let file = item.retryFile { try? FileManager.default.removeItem(at: file) }
+            removeCopy(of: item)
         }
     }
 
@@ -446,6 +490,7 @@ public final class ComposerDraftStore {
         previewCache.removeAll()
         for removed in stagedAttachments.values { release(removed) }
         stagedAttachments.removeAll()
+        pendingUploads?.removeAll()
         dirty = true
         flush()
         if hadAny {
@@ -606,13 +651,16 @@ public final class ComposerDraftStore {
     public func flush() {
         saveTask?.cancel()
         saveTask = nil
-        guard dirty else { return }
-        dirty = false
-        listPreviewRevision &+= 1
-        persistNow()
+        if dirty {
+            listPreviewRevision &+= 1
+            dirty = !persistNow()
+        }
+        guard !dirty else { return }
+        uploaded.forEach(removeCopy)
+        uploaded = []
     }
 
-    private func persistNow() {
+    private func persistNow() -> Bool {
         if let storageURL {
             if textDrafts.isEmpty {
                 try? FileManager.default.removeItem(at: storageURL)
@@ -624,18 +672,28 @@ public final class ComposerDraftStore {
                         to: storageURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 } catch {
                     Self.logger.error("Failed to persist drafts file: \(error.localizedDescription, privacy: .public)")
+                    return false
                 }
             }
-            return
+            return true
         }
         if textDrafts.isEmpty {
             defaults.removeObject(forKey: Self.storageKey)
         } else if let data = try? JSONEncoder().encode(textDrafts) {
             defaults.set(data, forKey: Self.storageKey)
         }
+        return true
     }
 
     private func hydrate() {
+        hydrateDrafts()
+        let oldest = Date(timeIntervalSince1970: (nowMs() - Self.draftTTLMs) / 1000)
+        for (key, items) in pendingUploads?.restore(notBefore: oldest) ?? [:] {
+            stagedAttachments[key, default: []] += items
+        }
+    }
+
+    private func hydrateDrafts() {
         let data: Data? =
             if let storageURL { try? Data(contentsOf: storageURL) } else { defaults.data(forKey: Self.storageKey) }
         guard let data,
@@ -732,59 +790,5 @@ public final class ComposerDraftStore {
         }
         cloudTasks[key] = task
         return task
-    }
-}
-
-/// Syncs a chat composer's local bindings with `ComposerDraftStore` (including live cross-device cloud updates
-/// and background attachment upload completion without yanking the cursor while the user is actively typing).
-private struct ComposerDraftSyncModifier: ViewModifier {
-    let store: ComposerDraftStore
-    let conversationId: String
-    @Binding var text: String
-    @Binding var stagedAttachments: [StagedAttachment]
-    let isInputFocused: Bool
-    @State private var lastLocalEditAt: Date = .distantPast
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: text) { _, newValue in
-                if newValue != store.text(for: conversationId) { lastLocalEditAt = Date() }
-                store.setText(newValue, for: conversationId)
-            }
-            // Attachments change in the store alone. Written back from here, those of a page that was not on screen
-            // would come back after they were sent from another.
-            .onChange(of: store.revision) { _, _ in
-                let latestAttachments = store.attachments(for: conversationId)
-                if stagedAttachments != latestAttachments {
-                    stagedAttachments = latestAttachments
-                }
-            }
-            .onChange(of: store.textRevision(for: conversationId)) { _, _ in
-                text = store.current(text, for: conversationId)
-            }
-            .onChange(of: store.remoteRevision(for: conversationId)) { _, _ in
-                if isInputFocused && Date().timeIntervalSince(lastLocalEditAt) < 1.5 { return }
-                text = store.current(text, for: conversationId)
-            }
-    }
-}
-
-public extension View {
-    func syncComposerDraft(
-        store: ComposerDraftStore,
-        conversationId: String,
-        text: Binding<String>,
-        stagedAttachments: Binding<[StagedAttachment]>,
-        isInputFocused: Bool
-    ) -> some View {
-        modifier(
-            ComposerDraftSyncModifier(
-                store: store,
-                conversationId: conversationId,
-                text: text,
-                stagedAttachments: stagedAttachments,
-                isInputFocused: isInputFocused
-            )
-        )
     }
 }

@@ -76,7 +76,7 @@ extension ChatView {
         guard let prepared = await FileCache.preparePhotoForUpload(image: image, index: 0) else {
             return fail(id, L10n.t("error.photo.unreadable"))
         }
-        upload(id, prepared)
+        await upload(id, prepared)
     }
 
     func handlePickedFiles(_ urls: [URL]) async {
@@ -117,7 +117,7 @@ extension ChatView {
                     let prepared = await FileCache.preparePhotoForUpload(rawData: rawData, index: idx)
                 {
                     try? FileManager.default.removeItem(at: copy.file)
-                    upload(id, prepared)
+                    await upload(id, prepared)
                     continue
                 }
                 guard isStaged(id) else {
@@ -130,7 +130,7 @@ extension ChatView {
                     $0.byteSize = copy.size
                 }
                 refreshStaged()
-                startUploadTask(id: id, data: nil, file: copy.file, name: item.name, mimeType: mimeType)
+                startUpload(id, file: copy.file, mimeType: mimeType)
             }
         }
     }
@@ -172,10 +172,10 @@ extension ChatView {
         guard let prepared = await FileCache.preparePhotoForUpload(rawData: rawData, index: index) else {
             return fail(id, L10n.t("error.photo.unreadable"))
         }
-        upload(id, prepared)
+        await upload(id, prepared)
     }
 
-    private func upload(_ id: UUID, _ prepared: PreparedPhotoUpload) {
+    private func upload(_ id: UUID, _ prepared: PreparedPhotoUpload) async {
         guard isStaged(id) else { return }
         appState.draftStore.updateAttachment(id: id) {
             $0.name = prepared.fileName
@@ -183,8 +183,11 @@ extension ChatView {
             $0.byteSize = prepared.data.count
         }
         refreshStaged()
-        startUploadTask(
-            id: id, data: prepared.data, file: nil, name: prepared.fileName, mimeType: prepared.mimeType)
+        do {
+            startUpload(id, file: try await PickedFile.write(prepared.data), mimeType: prepared.mimeType)
+        } catch {
+            fail(id, error.localizedDescription)
+        }
     }
 
     private func finishVideo(_ id: UUID, _ result: Result<VideoAttachment.Prepared, Error>) {
@@ -200,72 +203,29 @@ extension ChatView {
                 $0.byteSize = video.size
             }
             refreshStaged()
-            startUploadTask(id: id, data: nil, file: video.file, name: video.name, mimeType: video.mimeType)
+            startUpload(id, file: video.file, mimeType: video.mimeType)
         case .failure(let error):
             fail(id, error.localizedDescription)
         }
     }
 
-    /// Retries a failed upload when the user taps its error chip.
+    /// A tap on a chip that failed: what did not go up is sent again, a picture that could not be read is read again.
     func retryStagedAttachment(id: UUID) {
-        guard let existing = appState.draftStore.attachments(for: conversationId).first(where: { $0.id == id }),
-            existing.canRetry, let mimeType = existing.retryMimeType
-        else { return }
+        guard let item = appState.draftStore.attachment(id) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        appState.draftStore.updateAttachment(id: id) {
-            $0.error = nil
-            $0.uploadProgress = 0
-            $0.retryData = nil
-            $0.retryFile = nil
-            $0.retryMimeType = nil
+        if item.canRetry {
+            ComposerUploads.send(id, from: conversationId, appState: appState)
+            refreshStaged()
+        } else if item.previewFailed {
+            appState.draftStore.updateAttachment(id: id) { $0.previewFailed = false }
+            refreshStaged()
+            Task { await ComposerUploads.loadPreviews([item], appState: appState) }
         }
-        refreshStaged()
-        startUploadTask(
-            id: id, data: existing.retryData, file: existing.retryFile, name: existing.name, mimeType: mimeType)
     }
 
-    /// Uploads `data`, or `file`: a temporary copy of ours, read chunk by chunk and removed afterwards, or kept to be
-    /// sent again when it failed.
-    private func startUploadTask(id: UUID, data: Data?, file: URL?, name: String, mimeType: String) {
-        let store = appState.draftStore
-        let convId = conversationId
-        let appState = appState
-        let task = Task { @MainActor in
-            var kept = false
-            defer {
-                store.finishUploadTask(id: id)
-                if let file, !kept { try? FileManager.default.removeItem(at: file) }
-            }
-            do {
-                let onProgress: @MainActor (Double) -> Void = { progress in
-                    store.updateAttachment(id: id) { $0.uploadProgress = progress }
-                }
-                let uploaded =
-                    if let file {
-                        try await appState.uploadFile(
-                            conversation: convId, file: file, name: name, mimeType: mimeType,
-                            onProgress: onProgress)
-                    } else {
-                        try await appState.uploadFile(
-                            conversation: convId, data: data ?? Data(), name: name, mimeType: mimeType,
-                            onProgress: onProgress)
-                    }
-                guard !Task.isCancelled else { return }
-                store.updateAttachment(id: id) {
-                    $0.uploadedFile = uploaded
-                    $0.uploadProgress = 1
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                kept = store.holdsAttachment(id)
-                store.updateAttachment(id: id) {
-                    $0.error = error.localizedDescription
-                    $0.retryData = data
-                    $0.retryFile = file
-                    $0.retryMimeType = mimeType
-                }
-            }
-        }
-        store.registerUploadTask(id: id, task: task)
+    /// Sends `file`, a temporary copy of ours.
+    private func startUpload(_ id: UUID, file: URL, mimeType: String) {
+        appState.draftStore.setUpload(file, mimeType: mimeType, for: id)
+        ComposerUploads.send(id, from: conversationId, appState: appState)
     }
 }

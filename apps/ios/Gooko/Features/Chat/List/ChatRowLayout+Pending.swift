@@ -19,25 +19,26 @@ extension ChatRowLayoutEngine.Builder {
     /// The quick replies the latest turn offers (`Dock.next`): small capsules under its reply, in place of its to-do
     /// line, the second below the first when both do not fit. The first, the one the agent recommends, is solid.
     mutating func quickReplies(_ next: DockNext) {
-        let font = palette.typography.secondaryMedium
-        let height = max(30, ceil(font.lineHeight) + 12)
         let left = contentLeft
         var x = left
+        var row: CGFloat = 0
         y += 16
         for (index, label) in next.replies.enumerated() {
-            let width = min(contentRight - left, max(56, ceil(Self.measureWidth(label, font: font)) + 24))
-            if x > left, x + width > contentRight {
+            let size = ChatButtonMetrics.size(
+                label, font: palette.typography.secondaryMedium, maxWidth: contentRight - left)
+            if x > left, x + size.width > contentRight {
                 x = left
                 // As far apart as a finger needs.
-                y += max(height + 8, 44)
+                y += max(row + 8, 44)
+                row = 0
             }
-            let frame = CGRect(x: x, y: y, width: width, height: height)
             nodes.append(
                 .button(
-                    frame, title: label, action: .quickReply(callId: next.callId, label: label),
-                    style: index == 0 ? .primary : .outline))
-            x += width + 8
+                    CGRect(origin: CGPoint(x: x, y: y), size: size), title: label,
+                    action: .quickReply(callId: next.callId, label: label), style: index == 0 ? .primary : .outline))
+            x += size.width + 8
+            row = max(row, size.height)
         }
-        y += height
+        y += row
     }
 }

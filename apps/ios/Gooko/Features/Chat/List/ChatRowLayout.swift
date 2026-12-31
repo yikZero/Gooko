@@ -923,15 +923,14 @@ enum ChatRowLayoutEngine {
                 let errKey = "err:\(rowId)"
                 let errOpen = hasRawDetails && isOpen(errKey)
                 let buttonTitle = L10n.t("common.continue")
-                let buttonFont = palette.typography.secondaryMedium
-                let buttonHeight = max(30, ceil(buttonFont.lineHeight) + 12)
-                let buttonWidth = max(56, ceil(Self.measureWidth(buttonTitle, font: buttonFont)) + 24)
+                let button = ChatButtonMetrics.size(
+                    buttonTitle, font: palette.typography.secondaryMedium, maxWidth: contentRight - contentLeft)
                 let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.secondary) : 0
-                let labelWidth = max(40, contentRight - contentLeft - 4 - buttonWidth - 8 - 15 - chevronWidth)
+                let labelWidth = max(40, contentRight - contentLeft - 4 - button.width - 8 - 15 - chevronWidth)
                 let text = ChatTextLayout(
                     ChatMarkdown.label(plain, font: palette.typography.secondary, color: palette.label),
                     maxWidth: labelWidth)
-                let rowHeight = max(buttonHeight, text.size.height)
+                let rowHeight = max(button.height, text.size.height)
                 nodes.append(
                     .fill(
                         CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: Palette.dotWait,
@@ -949,15 +948,15 @@ enum ChatRowLayoutEngine {
                     nodes.append(
                         .tap(
                             CGRect(
-                                x: contentLeft, y: y, width: contentRight - contentLeft - buttonWidth - 8,
+                                x: contentLeft, y: y, width: contentRight - contentLeft - button.width - 8,
                                 height: rowHeight
                             ).reach(), .toggle(errKey)))
                 }
                 nodes.append(
                     .button(
                         CGRect(
-                            x: contentRight - buttonWidth, y: y + (rowHeight - buttonHeight) / 2, width: buttonWidth,
-                            height: buttonHeight),
+                            x: contentRight - button.width, y: y + (rowHeight - button.height) / 2,
+                            width: button.width, height: button.height),
                         title: buttonTitle, action: .continueAfterError, style: .standard))
                 y += rowHeight
                 if errOpen {
