@@ -41,7 +41,7 @@ struct MentionNavigationTests {
     }
 }
 
-@Suite("Launch")
+@Suite("Launch, and leaving a finished task")
 struct LaunchNavigationTests {
     @Test(
         "A cold launch opens an assistant over Home, unless a notification or link is opening another, or there is none"
@@ -50,6 +50,26 @@ struct LaunchNavigationTests {
         #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: nil) == [.conversation("main")])
         #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: "s1").isEmpty)
         #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
+    }
+
+    @Test("A task finished from its chat leads back to where it was opened, wherever that was")
+    func leavingFinished() {
+        for list: [HomeRoute] in [
+            [], [.project("app")], [.tasks(.parked)], [.search(HomeSearch(query: "trip"))], [.conversation("main")],
+            [.project("app"), .conversation("s0")],
+        ] {
+            #expect(HomeRoute.leavingFinished(list + [.conversation("s1", title: "Trips")], task: "s1") == list)
+        }
+    }
+
+    @Test("Who has gone on while a task was being finished is not taken from where they are")
+    func goneOnMeanwhile() {
+        for path: [HomeRoute] in [
+            [], [.project("app")], [.conversation("s1"), .conversation("main")],
+            [.project("app"), .conversation("s2")],
+        ] {
+            #expect(HomeRoute.leavingFinished(path, task: "s1") == path)
+        }
     }
 }
 

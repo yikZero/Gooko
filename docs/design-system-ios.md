@@ -36,6 +36,15 @@ on, and it is as high whatever it says: the list does not move while it changes.
 the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap
 on the head brings the rest.
 
+**The bar of a chat.** Back, what the chat is called, and one button. In a task's chat that is a check: one tap finishes the
+task, without a question since nothing is deleted, and once the server has it finished the chat is left for the page it was
+opened from. Refused, or without the computer, it stays and says why. Only who finished it here is led away, never who
+reads a task that was finished elsewhere. The whole title opens the task's details, where everything else about it is. While
+the task works, and once it is done, the check stays where it is, faded: the title does not move, and nothing else is there
+to be tapped by who reached for it. In an assistant's chat the button is the search. The title stays in the middle and gives
+both sides the room of the wider button (`ChatTitleRoom`): what does not fit is cut, a branch in its middle, and no
+length of it reaches a button.
+
 ## 2. Type
 
 Every size is one of Apple's text styles and grows with Dynamic Type. Pages use `GookoFont`, the chat's Core Text

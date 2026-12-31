@@ -38,6 +38,11 @@ final class MockWebSocketHandle: WebSocketHandle, Sendable {
         }
     }
 
+    /// The server says `text` now.
+    func receive(_ text: String) {
+        state.withLock { $0.incoming.append(text) }
+    }
+
     func sendPing(timeout: Duration) async throws -> Duration {
         .milliseconds(15)
     }
