@@ -23,7 +23,7 @@ extension ChatRow {
     ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
         if let live { return (live, false, false) }
         if open {
-            let fold = MessageParser.LiveFold.due(segments)
+            let fold = MessageParser.LiveFold.due(segments, writes: false)
             return (MessageParser.liveView(stored: segments, draft: [], fold: fold).stored, false, false)
         }
         let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: false)
@@ -104,10 +104,11 @@ struct LiveTurnFold {
     private var fold: MessageParser.LiveFold?
 
     /// `turn`: the message the turn answers, or whatever comes before it.
-    mutating func next(_ segments: [TurnSegment], turn: String?, follows: Bool) -> MessageParser.LiveFold? {
+    mutating func next(_ segments: [TurnSegment], writes: Bool, turn: String?, follows: Bool) -> MessageParser.LiveFold?
+    {
         if follows || turn != self.turn {
             self.turn = turn
-            fold = .due(segments)
+            fold = .due(segments, writes: writes)
         }
         return fold
     }

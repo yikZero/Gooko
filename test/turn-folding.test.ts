@@ -28,16 +28,18 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "process", key: "p4" },
       { kind: "text", key: "x5" },
     ] as const;
-    const under = (count: number) => [...foldedWhileLive(turn.slice(0, count))];
+    const under = (count: number, writes = true) => [...foldedWhileLive(turn.slice(0, count), writes)];
     assert.deepEqual(under(0), []);
     assert.deepEqual(under(1), [], "nothing said yet: the steps stand under the head");
     assert.deepEqual(under(2), ["p0"]);
     assert.deepEqual(under(3), ["p0"]);
-    // The next thing said is still being written: the one before it stays until the step after it tells that it is whole.
+    // The next thing said is still being written: the one before it stays until it is whole.
     assert.deepEqual(under(4), ["p0", "p2"]);
+    // With no step after it, as before a question to its person.
+    assert.deepEqual(under(4, false), ["p0", "x1", "p2"]);
     assert.deepEqual(under(5), ["p0", "x1", "p2"]);
     assert.deepEqual(under(6), ["p0", "x1", "p2", "p4"]);
-    assert.deepEqual([...foldedWhileLive([{ kind: "text", key: "x0" }])], []);
+    assert.deepEqual([...foldedWhileLive([{ kind: "text", key: "x0" }], true)], []);
   });
 
   it("folds nothing when a turn has no steps", () => {

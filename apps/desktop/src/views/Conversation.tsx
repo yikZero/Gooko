@@ -223,7 +223,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const open = streaming || settled.staysOpen;
   const folded = useMemo(() => foldTurnSegments(filteredSegments, stopNote !== undefined, isAside), [filteredSegments, stopNote]);
   // At work, what was said before the latest folds into the head, and stays there. It waits for a reader who scrolled up.
-  const due = useMemo(() => foldedWhileLive(filteredSegments), [filteredSegments]);
+  const writes = Boolean(streaming && draftParts?.some((part) => part.type === "text" && part.text.trim()));
+  const due = useMemo(() => foldedWhileLive(filteredSegments, writes), [filteredSegments, writes]);
   const [underHead, setUnderHead] = useState(due);
   useLayoutEffect(() => {
     if (open && (due.size !== underHead.size || [...due].some((key) => !underHead.has(key))) && mayFold()) setUnderHead(due);

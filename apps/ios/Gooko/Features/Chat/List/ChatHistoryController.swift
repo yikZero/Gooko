@@ -430,9 +430,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
             isCompacting: isCompacting && (viewModel.isCompactingByHand || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
-            fold: { segments in
+            fold: { segments, writes in
                 let before = items.last { if case .assistant = $0 { false } else { true } }
-                return liveFold.next(segments, turn: before?.id, follows: reader.sticksToBottom)
+                return liveFold.next(segments, writes: writes, turn: before?.id, follows: reader.sticksToBottom)
             },
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.

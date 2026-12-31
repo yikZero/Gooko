@@ -434,7 +434,7 @@ and open there: one place for it, and nothing moves when a newer turn begins.
 **One head for a turn.** Over everything the agent wrote since the person's message stands one line: how long it has been
 at work, then how long it took, or that it waits for an answer. It stays while the answer is written. At work, under it
 stand the latest thing the agent said and the steps since (on the iPhone the one it is on); what it said and did before is
-in the head, a tap away. A new thing said takes the place of the one before once it is whole and a step follows, and only
+in the head, a tap away. A new thing said takes the place of the one before once it is whole, and only
 for who follows the latest: nothing folds under a reader who scrolled up. Words without a step have no head. That its
 memory is being organized, or which retry this is, is what the turn is on: it stands in the place of the step. What
 went wrong is said once it gave up. The person writing into the turn ends that part of it: the part above keeps what it

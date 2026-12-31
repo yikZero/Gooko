@@ -22,11 +22,12 @@ struct LiveTurnTests {
     private func rows(
         _ stored: [TurnSegment], draft: [TurnSegment] = [], generating: Bool = true, compacting: Bool = false,
         retry: RetryStatus? = nil, steers: [SendingMessage] = [], steered: Set<String> = [],
-        after: [DisplayItem] = [], fold: (([TurnSegment]) -> MessageParser.LiveFold?)? = nil
+        after: [DisplayItem] = [], stop: EntryStop? = nil,
+        fold: (([TurnSegment], Bool) -> MessageParser.LiveFold?)? = nil
     ) -> [ChatRow] {
         let turn: [DisplayItem] =
             stored.isEmpty
-            ? [] : [.assistant(id: "a", segments: stored, toolImages: [], files: [:], durationMs: 90_000)]
+            ? [] : [.assistant(id: "a", segments: stored, toolImages: [], stop: stop, files: [:], durationMs: 90_000)]
         return ChatRow.rows(
             items: [.user(id: "u", text: "Go", files: [], answers: [])] + turn + after, draft: draft,
             isGenerating: generating, isCompacting: compacting, retry: retry,
@@ -65,6 +66,8 @@ struct LiveTurnTests {
                 ])
             let second = first + [said("Second."), steps("three")]
             #expect(texts(rows(second)) == [head, "Second.", "运行 three"])
+            // Whole without a step after them, as before a question to its person: they take the place too.
+            #expect(texts(rows(first + [said("Second.")])) == [head, "Second."])
             // All of it is under the head.
             let opened = texts(rows(second), open: true)
             #expect(opened == [head, "运行 one", "First.", "运行 two", "Second.", "运行 three"])
@@ -144,6 +147,11 @@ struct LiveTurnTests {
             let turn = [steps("one"), said("First."), steps("two")]
             #expect(texts(rows(turn, retry: retry)) == ["处理中 5 秒", "First.", line])
             #expect(texts(rows(turn, draft: [said("Sec")], retry: retry)) == ["处理中 5 秒", "First.", "Sec", line])
+            // The answer that failed is stored with its error, which is said once no other try comes.
+            let failed = EntryStop.error(message: "Out of service", raw: "")
+            #expect(texts(rows(turn, retry: retry, stop: failed)) == ["处理中 5 秒", "First.", line])
+            #expect(texts(rows(turn, stop: failed)) == ["处理中 5 秒", "First.", "运行 two"])
+            #expect(texts(rows(turn, generating: false, stop: failed)).last == "Out of service")
         }
     }
 
@@ -154,7 +162,7 @@ struct LiveTurnTests {
             let first = [steps("one"), said("First."), steps("two")]
             let second = first + [said("Second."), steps("three")]
             func shown(_ segments: [TurnSegment], follows: Bool, turn: String = "u") -> [String] {
-                texts(rows(segments, fold: { fold.next($0, turn: turn, follows: follows) }))
+                texts(rows(segments, fold: { fold.next($0, writes: $1, turn: turn, follows: follows) }))
             }
             let head = "处理中 5 秒"
             #expect(shown(first, follows: true) == [head, "First.", "运行 two"])

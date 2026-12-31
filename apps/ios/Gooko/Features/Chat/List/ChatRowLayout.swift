@@ -121,7 +121,7 @@ struct ChatRow: Sendable, Equatable {
         compactionReason: String? = nil,
         retry: RetryStatus? = nil,
         /// Up to where the turn at work has folded (`LiveTurnFold`).
-        fold: ([TurnSegment]) -> MessageParser.LiveFold? = MessageParser.LiveFold.due,
+        fold: ([TurnSegment], _ writes: Bool) -> MessageParser.LiveFold? = MessageParser.LiveFold.due,
         atLatest: Bool = true,
         pendingNotes: [PendingNoteSummary] = [],
         assistantName: String? = "Gooko",
@@ -181,7 +181,7 @@ struct ChatRow: Sendable, Equatable {
                 Self.linkSystemTriggers(items, hasLiveDraft: false)
                 .triggersByAssistantIndex[items.count - 1] != nil
             let view = MessageParser.liveView(
-                stored: liveStored ?? [], draft: draft, fold: fold((liveStored ?? []) + draft),
+                stored: liveStored ?? [], draft: draft, fold: fold((liveStored ?? []) + draft, !draft.isEmpty),
                 inDraft: liveStored == nil, needsHead: liveStored != nil && (waitingForAnswer || isWoken),
                 doing: retry.map { L10n.t("chat.row.retrying", $0.attempt, $0.maxAttempts) })
             if liveStored != nil { liveStored = view.stored }
@@ -828,6 +828,8 @@ enum ChatRowLayoutEngine {
             livePart: ChatRow.LivePart? = nil,
             triggers: [SystemTriggerItem] = []
         ) -> Bool {
+            // How it ended is said once it has: an answer that failed is asked for again while the turn goes on.
+            let stop = streaming || livePart != nil ? nil : stop
             let isAborted: Bool = if case .aborted = stop { true } else { false }
             let isTruncated: Bool = if case .length = stop { true } else { false }
             let isError: Bool = if case .error = stop { true } else { false }

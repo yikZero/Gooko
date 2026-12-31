@@ -72,14 +72,15 @@ export function foldTurnSegments<TStep, TFiles>(
 
 /**
  * What a turn at work has under its head by now, by its segments' keys: all but the latest thing said and the steps
- * since. A new thing said takes the place of the one before it only once it is whole, which the step after it tells;
- * the steps between the two go as its first words come, in their room. iOS: `MessageParser.liveView`.
+ * since. A new thing said takes the place of the one before it only once it is whole: a step follows it, or it is no
+ * longer being written (`writes`: the turn's last words are). The steps between the two go as its first words come, in
+ * their room. iOS: `MessageParser.LiveFold`.
  */
-export function foldedWhileLive(segments: readonly { readonly kind: "process" | "text"; readonly key: string }[]): ReadonlySet<string> {
+export function foldedWhileLive(segments: readonly { readonly kind: "process" | "text"; readonly key: string }[], writes: boolean): ReadonlySet<string> {
   const said = segments.flatMap((seg, at) => (seg.kind === "text" ? [at] : []));
   const last = said.at(-1);
   if (last === undefined) return new Set();
-  const isWriting = last === segments.length - 1;
+  const isWriting = writes && last === segments.length - 1;
   const shown = isWriting ? (said.at(-2) ?? last) : last;
   return new Set(segments.filter((seg, at) => at < shown || (at < last && seg.kind === "process")).map((seg) => seg.key));
 }

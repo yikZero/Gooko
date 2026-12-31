@@ -278,12 +278,13 @@ public enum MessageParser {
         /// The steps up to here are under the head, also those that came after `shown`.
         let stepsUpTo: Int
 
-        /// A new thing said takes the place of the one before it only once it is whole, which the step after it tells;
-        /// the steps between the two go as its first words come, in their room. Desktop: `foldedWhileLive`.
-        static func due(_ segments: [TurnSegment]) -> LiveFold? {
+        /// A new thing said takes the place of the one before it only once it is whole: a step follows it, or it is no
+        /// longer being written (`writes`: the turn's last words are). The steps between the two go as its first words
+        /// come, in their room. Desktop: `foldedWhileLive`.
+        static func due(_ segments: [TurnSegment], writes: Bool) -> LiveFold? {
             let said = segments.indices.filter { if case .text = segments[$0] { true } else { false } }
             guard let last = said.last else { return nil }
-            let isWriting = last == segments.count - 1
+            let isWriting = writes && last == segments.count - 1
             return LiveFold(shown: isWriting ? said.dropLast().last ?? last : last, stepsUpTo: last)
         }
 
