@@ -107,6 +107,8 @@ lines and dots, under 4, need no name.
 
 The icons and the formula for one beside text are the desktop's (`design-system.md` §4). A chevron is 10 in a box of 12.
 A mark beside words grows with them: in the chat `ChatTypography.scale` says by how much.
+A mark in a reply's text, an assistant's picture included, takes its size, middle and gap from `ChatInlineMark`
+(`design-system.md` §8 has the rule).
 An icon alone in a button is 20. One that copies stands at the end of the heading over what it copies, 16 and with no word
 beside it; it turns into a check.
 

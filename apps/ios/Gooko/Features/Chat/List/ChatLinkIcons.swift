@@ -48,15 +48,13 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
 
     // MARK: - Sizing & Core Text Attachment
 
-    static let trailingGap: CGFloat = 4
-
     /// The space between the text and a mark right after it, where none is written.
     static func leadingGap(for font: UIFont) -> CGFloat { font.pointSize * 0.32 }
 
     /// The side of the grid the mark is drawn on. A site's mark fills it, a file's is an outline with room around it:
     /// these sizes make them about equally tall, as on the desktop (`LinkBrandIcon.tsx`).
     func glyphSize(for font: UIFont) -> CGFloat {
-        round(font.pointSize * (isFile ? 16 : 13) / 14 * 2) / 2
+        isFile ? round(font.pointSize * 16 / 14 * 2) / 2 : ChatInlineMark.side(for: font)
     }
 
     private var isFile: Bool { ChatFileMarkShapes.shared.marks[rawValue] != nil }
@@ -87,21 +85,6 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     ) -> NSAttributedString {
         let span = icon.span
         let width = icon.glyphSize(for: font) * (span.upperBound - span.lowerBound) / 24
-        let tenths = max(10, Int(round(width * 10)))
-        var callbacks = CTRunDelegateCallbacks(
-            version: kCTRunDelegateVersion1,
-            dealloc: { _ in },
-            getAscent: { refCon in
-                CGFloat(Int(bitPattern: refCon)) / 10.0 * 0.82
-            },
-            getDescent: { refCon in
-                CGFloat(Int(bitPattern: refCon)) / 10.0 * 0.18
-            },
-            getWidth: { refCon in
-                CGFloat(Int(bitPattern: refCon)) / 10.0 + ChatLinkIcon.trailingGap
-            }
-        )
-        let refCon = UnsafeMutableRawPointer(bitPattern: tenths)
         var iconAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .link: url,
@@ -109,13 +92,11 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
             .foregroundColor: UIColor(cgColor: color),
             .gookoLinkIcon: icon,
         ]
-        if let delegate = CTRunDelegateCreate(&callbacks, refCon) {
-            iconAttrs[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = delegate
-        }
         if let paragraphStyle {
             iconAttrs[.paragraphStyle] = paragraphStyle
         }
-        let result = NSMutableAttributedString(string: "\u{FFFC}", attributes: iconAttrs)
+        let result = NSMutableAttributedString(
+            attributedString: ChatInlineMark.placeholder(width: width, attributes: iconAttrs))
         var joinerAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .link: url,

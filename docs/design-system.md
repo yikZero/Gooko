@@ -339,6 +339,15 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
 - A link in a reply is medium, and a file's mark in text has a line of 2 (`textStrokeWidth`) to go with it; elsewhere
   its line is 1.5. The mark stands on the middle of the letters, with a space before it and never alone at a line's end.
+- An assistant named in a reply is its picture and its name, medium like a link (bold in bold text) and in the text's
+  color. Its picture is a mark like the others.
+- **Marks in text follow one rule**, whatever they stand for: `InlineMark` and `inlineMark` here, `ChatInlineMark` on iOS. Their
+  middle is the middle of the capitals and digits (half the cap height; Chinese characters have theirs 0.1 pt lower at 17
+  pt). What fills its box, a site's mark or a picture, is 13/14 of the text's size, so words under one another begin in one
+  column. A file's or a task's is an outline on a grid of 16/14, its empty sides cut (`span` in `file-icons.json`, for the
+  line of 2), so its line begins at the text's left edge. The gap to the words is the same after each: 0.28 em, 4 pt on iOS.
+  A mark that looks off is measured against these first; a correction for one shape belongs in that shape's path or `span`,
+  never where it is drawn. GitHub's needs none: it is a full circle, centered in its box.
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which
   is `src/shared/file-preview.json`.

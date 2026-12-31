@@ -276,12 +276,9 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                 }
                 if let icon = attrs[.gookoLinkIcon] as? ChatLinkIcon {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
-                    // Where the mark's own room starts: the caret position (`x`) is before the gap of the character
-                    // in front (`addMarkGap`).
-                    var position = CGPoint.zero
-                    CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
                     let iconRect = icon.textRect(
-                        x: origin.x + position.x, midY: origin.y - font.capHeight * 0.48, font: font)
+                        x: origin.x + ChatInlineMark.start(of: run),
+                        midY: ChatInlineMark.midY(baseline: origin.y, font: font), font: font)
                     let value = attrs[.ctForegroundColor] as CFTypeRef?
                     let fallback =
                         value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.link
@@ -291,9 +288,10 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                 }
                 if let avatar = attrs[.gookoMention] as? ChatMentionAvatar {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
-                    mentionAvatars.append(
-                        (ChatMentionAvatar.rect(x: x, baseline: origin.y, font: font), avatar, palette?.isDark ?? false)
-                    )
+                    let avatarRect = ChatMentionAvatar.textRect(
+                        x: origin.x + ChatInlineMark.start(of: run),
+                        midY: ChatInlineMark.midY(baseline: origin.y, font: font), font: font)
+                    mentionAvatars.append((avatarRect, avatar, palette?.isDark ?? false))
                 }
             }
         }
