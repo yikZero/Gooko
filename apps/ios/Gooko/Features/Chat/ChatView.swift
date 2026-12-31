@@ -61,6 +61,7 @@ public struct ChatView: View {
     @State private var submittingDecisionCallId: String?
     /// The answers were sent and the card's sheet slides away.
     @State private var isDecisionSheetClosing = false
+    /// The card whose sheet stays up while its answer is on its way.
     @State private var inFlightDecisionCallId: String?
 
     @State private var sendHapticTick = 0
@@ -148,9 +149,10 @@ public struct ChatView: View {
             conversationInfo?.setup != "preparing",
             conversationInfo?.setup != "failed",
             let batch = viewModel.pendingDecisions,
-            !isGenerating || batch.inTurn,
-            (!batch.submitting || inFlightDecisionCallId == batch.callId),
-            batch.callId != submittingDecisionCallId, batch.callId != viewModel.answeringCallId
+            batch.callId != submittingDecisionCallId,
+            batch.isShown(
+                isGenerating: isGenerating, sheetWaits: inFlightDecisionCallId == batch.callId,
+                isAnswering: viewModel.answeringCallId == batch.callId, draft: viewModel.decisionDraft)
         else { return nil }
         return batch
     }
@@ -598,10 +600,9 @@ public struct ChatView: View {
             .taskDesk(desk, appState: appState)
             .sheet(isPresented: $showDecisionSheet, onDismiss: decisionSheetClosed) {
                 if let batch = activePendingDecisions {
-                    DecisionSheetView(
-                        batch: batch, draft: decisionDraft(for: batch.callId),
-                        onSubmit: { sendDecisionAnswers($0, to: batch.callId) },
-                        onApproveUpdate: { await approveUpdate($0) })
+                    DecisionSheetView(batch: batch, draft: decisionDraft(for: batch.callId)) {
+                        sendDecision($0, to: batch)
+                    }
                 }
             }
             .onChange(
@@ -613,8 +614,11 @@ public struct ChatView: View {
                 }
                 // The card is gone: the answers did arrive.
                 if viewModel.pendingDecisions == nil, sendError == L10n.t("decision.unconfirmed") { sendError = nil }
+                if viewModel.pendingDecisions?.callId != viewModel.decisionDraft?.callId {
+                    viewModel.decisionDraft?.forgetFailure()
+                }
                 guard let batch = activePendingDecisions else {
-                    showDecisionSheet = false
+                    if showDecisionSheet { (showDecisionSheet, isDecisionSheetClosing) = (false, true) }
                     return
                 }
                 presentDecisions(batch)
@@ -717,7 +721,9 @@ public struct ChatView: View {
         // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
         if batch.keepsWorking && (isInputFocused || dictation.isOn) { return }
         // A step that is being read is not taken away either: the card comes once its sheet is closed.
-        guard isOnScreen, steps == nil, !viewModel.anchorHasNewer, viewModel.presentedDecisionCallId != batch.callId
+        // Nor does it open while the sheet of the one before slides away (`decisionSheetClosed`).
+        guard isOnScreen, steps == nil, !viewModel.anchorHasNewer, !isDecisionSheetClosing,
+            viewModel.presentedDecisionCallId != batch.callId
         else { return }
         viewModel.presentedDecisionCallId = batch.callId
         isInputFocused = false
@@ -941,14 +947,38 @@ public struct ChatView: View {
             get: { viewModel.decisionDraft(for: callId) }, set: { viewModel.decisionDraft = $0 })
     }
 
-    /// Sends the answers to a card, whose sheet closes meanwhile: they show in the conversation as a message does. The card
-    /// comes back with them if they did not go. False when they cannot be sent now.
-    private func sendDecisionAnswers(_ answers: [AnsweredItem], to request: String) -> Bool {
+    /// Sends what a card was answered with. The sheet of one question waits for the host: the button that was tapped turns,
+    /// and what went wrong is said there, to tap again. The sheet of several closes meanwhile and comes back filled in if
+    /// they did not go.
+    private func sendDecision(_ reply: DecisionReply, to batch: PendingDecisionBatch) {
+        let request = batch.callId
         guard appState.connectionStatus == .connected else {
             errorHapticTick += 1
-            viewModel.decisionDraft?.notSent = DecisionDraft.failure(of: .notSent(L10n.t("error.notConnected")))
-            return false
+            viewModel.decisionDraft?.settle(DecisionDraft.failure(of: .notSent(L10n.t("error.notConnected"))))
+            return
         }
+        sendError = nil
+        if batch.questions.count == 1 {
+            inFlightDecisionCallId = request
+        } else {
+            (submittingDecisionCallId, isDecisionSheetClosing) = (request, showDecisionSheet)
+        }
+        viewModel.answeringCallId = request
+        sendHapticTick += 1
+        isSending = true
+        Task {
+            defer { isSending = false }
+            let failure =
+                switch reply {
+                case .startUpdate(let update): await appState.startServerUpdate(request: update).failure
+                case .answers(let answers): await sendAnswers(answers, to: request)
+                }
+            decisionSettled(request, failure: failure)
+        }
+    }
+
+    /// They show in the conversation as a message does. Returns why they did not go.
+    private func sendAnswers(_ answers: [AnsweredItem], to request: String) async -> String? {
         // The same answers under the key they may have arrived with: the host takes them once.
         let signature = "\(request) \(answers)"
         let retryKey = viewModel.sends.answer.key(for: signature)
@@ -956,30 +986,39 @@ public struct ChatView: View {
         // An answer to a turn that runs is that turn's to take in: no message of its own.
         let startsTurn = viewModel.sendStartsTurn
         if viewModel.anchorHasNewer { appState.exitAnchorMode(conversation: conversationId) }
-        sendError = nil
-        viewModel.decisionDraft?.notSent = nil
-        (submittingDecisionCallId, isDecisionSheetClosing) = (request, showDecisionSheet)
-        viewModel.answeringCallId = request
         if startsTurn && retryKey == nil { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
-        sendHapticTick += 1
         scrollToBottomTick += 1
-        isSending = true
-        Task {
-            defer { isSending = false }
-            let result = await appState.sendCommand(
-                conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
-            viewModel.sends.answer.settle(signature, key: key, result)
-            viewModel.removeSending(key: key)
-            if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
-            guard let reason = DecisionDraft.failure(of: result) else { return }
-            errorHapticTick += 1
-            if submittingDecisionCallId == request { submittingDecisionCallId = nil }
-            guard viewModel.decisionDraft?.callId == request else { return sendError = reason }
-            viewModel.decisionDraft?.notSent = reason
-            // One sheet at a time: while the card's own still slides away, it opens again once that is done.
-            if !isDecisionSheetClosing { reopenDecisionSheet() }
+        let result = await appState.sendCommand(
+            conversation: conversationId, command: .answer(request: request, answers: answers), key: key)
+        viewModel.sends.answer.settle(signature, key: key, result)
+        viewModel.removeSending(key: key)
+        return DecisionDraft.failure(of: result)
+    }
+
+    private func decisionSettled(_ request: String, failure: String?) {
+        let sheetWaited = inFlightDecisionCallId == request
+        if viewModel.answeringCallId == request { viewModel.answeringCallId = nil }
+        let isItsDraft = viewModel.decisionDraft?.callId == request
+        if isItsDraft { viewModel.decisionDraft?.settle(failure) }
+        guard let failure else {
+            submittingDecisionCallId = request
+            if sheetWaited { inFlightDecisionCallId = nil }
+            return
         }
-        return true
+        errorHapticTick += 1
+        if submittingDecisionCallId == request { submittingDecisionCallId = nil }
+        if sheetWaited {
+            inFlightDecisionCallId = nil
+            // Said on the card, which is still up. Another may have taken its place there meanwhile.
+            if showDecisionSheet {
+                if activePendingDecisions?.callId != request { sendError = failure }
+                return
+            }
+            isDecisionSheetClosing = true
+        }
+        guard isItsDraft else { return sendError = failure }
+        // One sheet at a time: while the card's own still slides away, it opens again once that is done.
+        if !isDecisionSheetClosing { reopenDecisionSheet() }
     }
 
     /// The card again, as it was filled in, with why its answers did not go. Not over what is being written, nor when the
@@ -997,25 +1036,15 @@ public struct ChatView: View {
         if isDecisionSheetClosing {
             isDecisionSheetClosing = false
             reopenDecisionSheet()
+            // One that came while this one slid away.
+            if !showDecisionSheet, let batch = activePendingDecisions { presentDecisions(batch) }
+        } else if inFlightDecisionCallId != nil {
+            // Put away while its answer is on its way: it comes back if that does not go.
+            inFlightDecisionCallId = nil
         } else {
             // Put away by the person, who has read the reason.
-            viewModel.decisionDraft?.notSent = nil
+            viewModel.decisionDraft?.forgetFailure()
         }
-    }
-
-    /// The sheet waits for this one: an update may well not start, and that is said on the card.
-    private func approveUpdate(_ request: String) async -> String? {
-        (isSending, inFlightDecisionCallId, sendError) = (true, request, nil)
-        defer { (inFlightDecisionCallId, isSending) = (nil, false) }
-        let result = await appState.startServerUpdate(request: request)
-        if let reason = result.failure {
-            errorHapticTick += 1
-            if !showDecisionSheet { sendError = reason }
-            return reason
-        }
-        submittingDecisionCallId = request
-        sendHapticTick += 1
-        return nil
     }
 
     private func performAbort() async {

@@ -141,7 +141,7 @@ struct DecisionParserTests {
                     "id": "u-2",
                     "kind": "update",
                     "createdAt": 1000,
-                    "payload": { "request": "u-2", "from": "aaa", "to": "bbb", "behind": 1 }
+                    "payload": { "request": "u-2", "from": "aaaaaaaaaaaa", "to": "bbbbbbbbbbbb", "behind": 1 }
                   }
                 ],
                 "notices": []
@@ -161,6 +161,12 @@ struct DecisionParserTests {
                 request: "u-3", from: "aaaaaaaaaaaa", to: "bbbbbbbbbbbb", source: "", behind: 2, subject: ""))
         #expect(bare.questions.first?.facts[1].value == "bbbbbbbbb")
         #expect(bare.questions.first?.facts[2].value.contains("·") == false)
+        // From one version to another: each whole, with its build, and no count of commits.
+        let versions = PendingDecisionBatch.update(
+            callId: "u-4",
+            card: PendingUpdateCard(
+                request: "u-4", from: "0.12.10+260", to: "0.12.11+262", source: "v0.12.11", behind: 1))
+        #expect(versions.questions.first?.facts.map(\.value) == ["0.12.10+260", "0.12.11+262 (v0.12.11)"])
 
         // Re-set then explicitly clear with empty attention array.
         _ = ConversationReducer.applyLiveEventInPlace(setEvent, to: &view)

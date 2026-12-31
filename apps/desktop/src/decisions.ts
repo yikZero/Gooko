@@ -1,6 +1,7 @@
 // Pure helpers for structured `ask_user` decision cards and answer descriptions.
 // Kept DOM- and CSS-free so Node unit tests can import it directly.
 import type { AnswerItem, PendingDecisionFact, PendingDecisionQuestion, PendingUpdateCard } from "../../../src/protocol.ts";
+import { serverVersionHeadline } from "./views/settings/settingsRules.ts";
 
 export type AskFact = PendingDecisionFact;
 export type AskQuestion = PendingDecisionQuestion;
@@ -22,15 +23,19 @@ export interface UpdateCardLabels {
   readonly commitsLabel: string;
 }
 
-const shortSha = (value: unknown) => (typeof value === "string" ? value.slice(0, 9) : "");
+/** A version whole, with its build; a commit cut short. */
+const shortRelease = (release: string) => serverVersionHeadline(release) ?? release.slice(0, 9);
 
 /** Localizes a server-sent `PendingUpdateCard` into a docked approval batch in the window's current UI language. */
 export function formatUpdateDecisionCard(callId: string, update: PendingUpdateCard, labels: UpdateCardLabels): PendingDecisionBatch {
   const facts: AskFact[] = [
-    { label: labels.current, value: shortSha(update.from) },
-    { label: labels.target, value: `${shortSha(update.to)}${update.source ? ` (${update.source})` : ""}` },
-    { label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` },
+    { label: labels.current, value: shortRelease(update.from) },
+    { label: labels.target, value: `${shortRelease(update.to)}${update.source ? ` (${update.source})` : ""}` },
   ];
+  // From one version to another the commits between them say nothing to the person.
+  if (!serverVersionHeadline(update.to)) {
+    facts.push({ label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` });
+  }
   return {
     callId,
     updateRequest: update.request,

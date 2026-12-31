@@ -103,6 +103,15 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
     public let keepsWorking: Bool
     /// The running turn stands still until this is answered.
     public var holdsTurn: Bool { inTurn && !keepsWorking }
+    /// One question with one answer: the tap on it is the answer, without a second one to submit it.
+    var isAnsweredByOneTap: Bool { questions.count == 1 && !questions[0].multiSelect }
+
+    /// While its answer is on its way only the sheet that waits for it shows it. If it did not go the card stays with the
+    /// reason, also where the host has not let go of that answer yet.
+    func isShown(isGenerating: Bool, sheetWaits: Bool, isAnswering: Bool, draft: DecisionDraft?) -> Bool {
+        if sheetWaits || (draft?.callId == callId && draft?.notSent != nil) { return true }
+        return (!isGenerating || inTurn) && !submitting && !isAnswering
+    }
 
     private enum CodingKeys: String, CodingKey {
         case callId, questions, submitting
@@ -134,18 +143,21 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
     /// `formatUpdateDecisionCard`).
     public static func update(callId: String, card: PendingUpdateCard, submitting: Bool = false) -> PendingDecisionBatch
     {
-        let short = { (sha: String) in String(sha.prefix(9)) }
-        let commits =
-            card.behind == 1 ? L10n.t("serverUpdate.commitCountOne") : L10n.t("serverUpdate.commitCount", card.behind)
-        let facts = [
-            AskFact(label: L10n.t("serverUpdate.current"), value: short(card.from)),
-            AskFact(
-                label: L10n.t("serverUpdate.target"),
-                value: short(card.to) + (card.source.flatMap { $0.isEmpty ? nil : " (\($0))" } ?? "")),
-            AskFact(
-                label: L10n.t("serverUpdate.changes"),
-                value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")),
+        let source = card.source.flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""
+        var facts = [
+            AskFact(label: L10n.t("serverUpdate.current"), value: shortRelease(card.from)),
+            AskFact(label: L10n.t("serverUpdate.target"), value: shortRelease(card.to) + source),
         ]
+        // From one version to another the commits between them say nothing to the person.
+        if isCommit(card.to) {
+            let commits =
+                card.behind == 1
+                ? L10n.t("serverUpdate.commitCountOne") : L10n.t("serverUpdate.commitCount", card.behind)
+            facts.append(
+                AskFact(
+                    label: L10n.t("serverUpdate.changes"),
+                    value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")))
+        }
         let question = AskQuestion(
             id: "\(callId):0", callId: callId, index: 0, header: L10n.t("serverUpdate.cardHeader"),
             question: L10n.t("serverUpdate.cardQuestion"), context: nil, kind: .approval, multiSelect: false,
@@ -153,6 +165,15 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
             facts: facts)
         return PendingDecisionBatch(
             callId: callId, questions: [question], submitting: submitting, updateRequest: card.request)
+    }
+
+    /// A release is a commit where the server runs from a checkout, else a version with its build (`0.12.11+262`): the
+    /// desktop app's `serverVersionHeadline`.
+    private static func isCommit(_ release: String) -> Bool { release.wholeMatch(of: /[0-9a-f]{7,40}/) != nil }
+
+    /// A commit cut short, a version whole.
+    private static func shortRelease(_ release: String) -> String {
+        isCommit(release) ? String(release.prefix(9)) : release
     }
 }
 

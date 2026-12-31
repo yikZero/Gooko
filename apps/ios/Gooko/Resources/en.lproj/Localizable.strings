@@ -588,12 +588,14 @@
 "decision.progress" = "%lld / %lld";
 "decision.multiSelect" = "Multi-select";
 "decision.notePlaceholder" = "Additional note (optional)";
+"decision.ownWords" = "Add a note or write your own reply";
 "decision.defaultTitle" = "Decision needed";
 "decision.prev" = "Previous";
 "decision.next" = "Next";
 "decision.submit" = "Submit";
-"decision.submitFailed" = "Your answers weren’t sent: %@";
-"decision.unconfirmed" = "No confirmation came back, so your answers may have arrived. Submitting again won’t send them twice.";
+"decision.send" = "Send";
+"decision.submitFailed" = "Your reply wasn’t sent: %@";
+"decision.unconfirmed" = "No confirmation came back, but your reply may have arrived. Sending it again won’t deliver it twice.";
 "decision.approve" = "Approve";
 "decision.decline" = "Decline";
 "decision.skipped" = "Skipped";

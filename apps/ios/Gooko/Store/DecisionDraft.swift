@@ -1,5 +1,30 @@
 import Foundation
 
+/// A button of a question card.
+enum DecisionButton: Equatable {
+    case approve, decline, skip, submit
+    case option(String)
+}
+
+/// What an answered card asks the host for.
+enum DecisionReply: Equatable {
+    case answers([AnsweredItem])
+    /// An update card approved: the update starts (`PendingDecisionBatch.updateRequest`).
+    case startUpdate(String)
+}
+
+/// What stands at the bottom of a card, under what there is to read and choose.
+enum DecisionBar: Equatable {
+    /// Decline and Approve: either is the answer.
+    case approval
+    /// The options are the answer. Skip, quietly.
+    case skip
+    /// Own words are written: they go alone from here, or with the option that is tapped.
+    case send
+    /// Something is chosen first and sent after: Skip, and Next or Submit.
+    case steps
+}
+
 /// What the person has chosen and typed on a question card so far. The conversation keeps it, so that "Later", or a look
 /// at something else first, costs none of it.
 struct DecisionDraft: Equatable {
@@ -8,7 +33,9 @@ struct DecisionDraft: Equatable {
     /// The question it was left at.
     var index = 0
     /// What to say of the answers when they were last sent and the host did not confirm them (`failure(of:)`).
-    var notSent: String?
+    private(set) var notSent: String?
+    /// The button whose answer is on its way: it shows that, and until the host has answered no other tap counts.
+    private(set) var sending: DecisionButton?
     private var options: [String: Set<String>] = [:]
     private var approvals: [String: Bool] = [:]
     private var notes: [String: String] = [:]
@@ -20,6 +47,57 @@ struct DecisionDraft: Equatable {
     static func failure(of result: CommandAckResult) -> String? {
         if case .unknown = result { return L10n.t("decision.unconfirmed") }
         return result.failure.map { L10n.t("decision.submitFailed", $0) }
+    }
+
+    /// A tap on `button`. Returns what to send if it completes the answer, which is then on its way (`settle`).
+    mutating func press(
+        _ button: DecisionButton, on question: AskQuestion, of batch: PendingDecisionBatch
+    ) -> DecisionReply? {
+        guard sending == nil else { return nil }
+        let isLast: Bool
+        switch button {
+        case .approve, .decline:
+            approve(button == .approve, question)
+            isLast = batch.isAnsweredByOneTap
+        case .option(let id):
+            choose(id, in: question)
+            isLast = batch.isAnsweredByOneTap
+        case .skip:
+            skip(question)
+            isLast = question == batch.questions.last
+        case .submit:
+            // Own words alone: not with the option of a tap that did not go.
+            if batch.isAnsweredByOneTap { options[question.id] = nil }
+            isLast = true
+        }
+        guard isLast, let reply = reply(to: batch) else { return nil }
+        (sending, notSent) = (button, nil)
+        return reply
+    }
+
+    /// The host has the answer, or `failure` says why not: what was filled in is there to send again.
+    mutating func settle(_ failure: String?) { (sending, notSent) = (nil, failure) }
+
+    /// The reason was read and the card put away.
+    mutating func forgetFailure() { notSent = nil }
+
+    func bar(for question: AskQuestion, of batch: PendingDecisionBatch) -> DecisionBar {
+        guard batch.isAnsweredByOneTap else { return .steps }
+        if question.kind == .approval { return .approval }
+        return Self.trimmed(note(on: question)).isEmpty ? .skip : .send
+    }
+
+    /// Nil until every question has its answer.
+    func reply(to batch: PendingDecisionBatch) -> DecisionReply? {
+        let pairs = batch.questions.compactMap { question in
+            answer(to: question).map { (question: question, answer: $0) }
+        }
+        guard pairs.count == batch.questions.count else { return nil }
+        if let request = batch.updateRequest, pairs.contains(where: { $0.answer == .approve }) {
+            return .startUpdate(request)
+        }
+        let items = DecisionParser.buildAnswerItems(pairs: pairs)
+        return items.isEmpty ? nil : .answers(items)
     }
 
     func isSkipped(_ question: AskQuestion) -> Bool { skipped.contains(question.id) }

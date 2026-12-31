@@ -588,12 +588,14 @@
 "decision.progress" = "%lld / %lld";
 "decision.multiSelect" = "可多选";
 "decision.notePlaceholder" = "补充说明（可选）";
+"decision.ownWords" = "补充说明，或直接写回复";
 "decision.defaultTitle" = "等待你的决定";
 "decision.prev" = "上一题";
 "decision.next" = "下一题";
 "decision.submit" = "提交回复";
+"decision.send" = "发送";
 "decision.submitFailed" = "回复没发出去：%@";
-"decision.unconfirmed" = "没收到确认，回复可能已送达，再提交一次不会重复";
+"decision.unconfirmed" = "没收到确认，回复可能已送达，再发一次不会重复";
 "decision.approve" = "同意";
 "decision.decline" = "拒绝";
 "decision.skipped" = "已跳过";
