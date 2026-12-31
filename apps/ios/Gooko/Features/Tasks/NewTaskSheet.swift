@@ -17,6 +17,8 @@ struct NewTaskSheet: View {
     @State private var text: String
     @State private var projectId = ""
     @State private var worktree = false
+    /// It is being started: what is written goes no further, and nothing more goes in. Once started the page goes away as
+    /// it is, and leaves what is asked for meanwhile to the next one.
     @State private var busy = false
     @State private var errorText: String?
     /// The link whose project is still to be found: it may only come with the connection.
@@ -116,6 +118,7 @@ struct NewTaskSheet: View {
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 16)
+                .disabled(busy)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
@@ -182,9 +185,10 @@ struct NewTaskSheet: View {
 
     private func submit() async {
         guard !typed.isEmpty, !busy else { return }
+        // Before the words are read: the keyboard may write its own last one as it goes.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         busy = true
         errorText = nil
-        defer { busy = false }
         do {
             var params: [String: JSONValue] = ["message": .string(typed)]
             if let home = appState.homeConversationId { params["assistantConversationId"] = .string(home) }
@@ -195,15 +199,15 @@ struct NewTaskSheet: View {
             let answer = try await appState.request(method: .sessionsCreate, params: params, timeout: .seconds(45))
             guard let id = answer?["id"]?.stringValue, !id.isEmpty else {
                 errorText = L10n.t("error.newTaskNoId")
+                busy = false
                 return
             }
-            // Before the draft is emptied: the keyboard may write its own last word as it goes.
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
             dismiss()
             onStarted(id, project?.id)
         } catch {
             errorText = error.textUnlessCancelled
+            busy = false
         }
     }
 }

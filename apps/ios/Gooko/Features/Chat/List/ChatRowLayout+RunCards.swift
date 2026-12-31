@@ -112,10 +112,8 @@ extension ChatRowLayoutEngine.Builder {
 
         if opens {
             // It ends where `card.reply` begins, whose first line may hold a link.
-            nodes.append(
-                .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 4),
-                    .openConversation(card.conversationId)))
+            let line = CGRect(x: bodyX, y: y, width: bodyWidth, height: headH)
+            nodes.append(.tap(line.reach(below: 4), .openConversation(card.conversationId), drawn: line))
         }
         y += headH + 8
 

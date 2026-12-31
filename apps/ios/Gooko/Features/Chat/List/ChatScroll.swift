@@ -5,6 +5,8 @@ import UIKit
 struct ChatGlideSpring {
     /// How fast it closes in, per second.
     private static let pull: CGFloat = 18
+    /// As UIKit's springs have it, without bounce: for what moves beside the list.
+    static let duration: TimeInterval = 2 * .pi / pull
     /// A frame that took longer moves the list as one this long: after a commit that held the main thread, it does not leap.
     private static let longestFrame: CFTimeInterval = 0.034
 
@@ -216,9 +218,11 @@ final class ChatScroll {
     }
 
     /// The list's insets or its frame change (`resize`): a list that `sticks` keeps its bottom, else what is read stays
-    /// clear of the bars and the keyboard. `slide`: along with the keyboard or the composer.
+    /// clear of the bars and the keyboard. `bars`: so much of it is what came or went over the composer, which moves only
+    /// who follows, and `glides` there. `slide`: along with the keyboard or the composer.
     func resize(
-        sticks: Bool, slide: (duration: TimeInterval, options: UIView.AnimationOptions)?, _ resize: @escaping () -> Void
+        sticks: Bool, bars: CGFloat, glides: Bool,
+        slide: (duration: TimeInterval, options: UIView.AnimationOptions)?, _ resize: @escaping () -> Void
     ) {
         if let slide, let view = list.superview {
             // Also when nothing glides yet: a message sent just after goes on with it.
@@ -232,17 +236,21 @@ final class ChatScroll {
         let placed = { [self] (from: CGFloat) -> CGFloat in
             if sticks { return maxY }
             let top = list.contentInset.top - old.top
-            let bottom = list.contentInset.bottom - old.bottom
+            let bottom = list.contentInset.bottom - old.bottom - bars
             return min(max(from - (abs(top) > 1 ? top : 0) + (abs(bottom) > 1 ? bottom : 0), minY), maxY)
         }
-        if flight != nil {
+        let begins = flight == nil && glides && sticks && !UIAccessibility.isReduceMotionEnabled
+        if begins { endAnimations() }
+        if flight != nil || begins {
             // It stays where it is on screen, also where UIKit would take it to its new end, and glides on from there.
             let (shown, place) = (list.contentOffset, place)
             UIView.performWithoutAnimation {
                 resize()
                 list.contentOffset = shown
             }
-            fly(to: placed(place), from: shown.y, row: rowAhead)
+            let next = placed(place)
+            fly(to: next, from: shown.y, row: rowAhead)
+            if flight == nil { list.contentOffset.y = next }
             return
         }
         let change = {

@@ -118,6 +118,10 @@ Read this before changing how a conversation scrolls or lays out its rows:
   in between is noted, and one more update follows. `commit` is only ever the last step of an update, and the only place
   that sets `rows`. A callback needs no check of its own. An update whose commit is put off (`.wait`) does not ask for
   the next one: the end of the scroll does, or it would go round without end.
+- **I19 iOS moves by what changed under the messages, not by how much** (`ChatListCover`). One line more or less of what
+  is being written is there with the key. The keyboard, the composer and many lines at once take the messages along on
+  the system's curve. A bar over the composer moves only who follows, by the list's own glide, together with what
+  arrives with it. By size (over 40 pt slid), the 36 pt of a command's bar fell through.
 
 ## Before you change it
 

@@ -40,6 +40,7 @@ public struct ChatView: View {
     @State private var doneToast: String?
     @State private var jumpRowId: String?
     @State private var jumpNonce = 0
+    @State private var showJobs = false
     @State private var showHistory = false
     @State private var historySearch = ChatHistorySearch()
     @State private var keepsHistorySearch = false
@@ -48,6 +49,7 @@ public struct ChatView: View {
     @State private var isShown = false
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
+    @State private var dockHeights = ChatDockHeights()
     @State private var selectionText: ChatPresentedText?
     @State private var steps: ChatStepsModel?
     @State private var isSendingContinue = false
@@ -134,10 +136,17 @@ public struct ChatView: View {
     /// What a message sent while AI works does, as this person chose; an older server has it wait.
     private var midTurn: String { appState.selfInfo?.midTurn ?? "follow_up" }
 
+    private var runningJobs: Int { isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0 }
+
+    /// Not while the person types: the keyboard leaves no room to spare. Kept while its sheet is open: the last command may
+    /// end under it.
+    private var showsJobsPill: Bool { (runningJobs > 0 && !isInputFocused) || showJobs }
+
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
     private var barsOverComposer: [String] {
         [
-            viewModel.unsent.isEmpty ? nil : "unsent", (stopError ?? sendError) == nil ? nil : "error",
+            showsJobsPill ? "jobs" : nil, viewModel.unsent.isEmpty ? nil : "unsent",
+            (stopError ?? sendError) == nil ? nil : "error",
             showsQueue ? "queue" : nil, activePendingDecisions?.callId,
             viewModel.pendingSecretRequest?.id,
         ].compactMap { $0 } + viewModel.routineSecretNotices.map(\.id) + viewModel.mcpSignInNotices.map(\.id)
@@ -158,11 +167,11 @@ public struct ChatView: View {
     }
 
     /// What the bars, the composer and the keyboard cover of the full-screen list.
-    private var listInsets: EdgeInsets {
-        guard safeFrame.height > 0, listFrame.height > 0 else { return EdgeInsets() }
-        return EdgeInsets(
-            top: max(0, safeFrame.minY - listFrame.minY), leading: 0, bottom: max(0, listFrame.maxY - safeFrame.maxY),
-            trailing: 0)
+    private var listCover: ChatListCover {
+        guard safeFrame.height > 0, listFrame.height > 0 else { return ChatListCover() }
+        return ChatListCover(
+            top: max(0, safeFrame.minY - listFrame.minY), bottom: max(0, listFrame.maxY - safeFrame.maxY),
+            bars: dockHeights.dock - dockHeights.composer, written: dockHeights.written)
     }
 
     /// On the back button.
@@ -205,7 +214,7 @@ public struct ChatView: View {
                     scrollToBottomTick: scrollToBottomTick,
                     jumpRowId: jumpRowId,
                     jumpNonce: jumpNonce,
-                    insets: listInsets,
+                    cover: listCover,
                     onNearBottomChange: { near in
                         isNearBottom = near
                         if near {
@@ -398,10 +407,11 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 6) {
-                    ChatJobsPill(
-                        appState: appState, conversationId: conversationId,
-                        running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0,
-                        name: conversationInfo?.runningJob, isTyping: isInputFocused)
+                    if showsJobsPill {
+                        ChatJobsPill(
+                            appState: appState, conversationId: conversationId, running: runningJobs,
+                            name: conversationInfo?.runningJob, showJobs: $showJobs)
+                    }
                     if !viewModel.unsent.isEmpty {
                         ChatUnsentBanner(
                             messages: viewModel.unsent, onRestore: isReadOnly ? nil : { takeBack(viewModel.unsent) }
@@ -480,6 +490,7 @@ public struct ChatView: View {
                             textRevision: appState.draftStore.textRevision(for: conversationId),
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
+                            onTextHeight: { dockHeights.written = $0 },
                             maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
                             queuesMidTurn: midTurn != "steer",
@@ -522,9 +533,10 @@ public struct ChatView: View {
                         .modifier(
                             SharedContentReceiver(
                                 appState: appState, conversationId: conversationId,
-                                isInputFocused: $isInputFocused, paused: !isOnScreen,
+                                text: $draftText, isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
+                        .onHeight { dockHeights.composer = $0 }
                         .modifier(
                             ComposerUploadUpkeep(
                                 appState: appState, conversationId: conversationId, staged: stagedAttachments)
@@ -532,6 +544,7 @@ public struct ChatView: View {
                     }
                 }
                 .padding(.top, 10)
+                .onHeight { dockHeights.dock = $0 }
                 .animation(.snappy(duration: 0.22), value: barsOverComposer)
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -688,9 +701,12 @@ public struct ChatView: View {
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
-            .onChange(of: isGenerating) { wasGenerating, nowGenerating in
-                if isOnScreen && wasGenerating && !nowGenerating && viewModel.loaded {
-                    turnCompleteHapticTick += 1
+            .onChange(of: viewModel.state) { was, now in
+                guard isOnScreen, was.isTurnGoing, !now.isTurnGoing, viewModel.loaded else { return }
+                switch viewModel.feedback(atEndOf: was) {
+                case .success: turnCompleteHapticTick += 1
+                case .error: errorHapticTick += 1
+                default: break
                 }
             }
             .onChange(of: viewModel.pendingSecretRequest?.id) { oldId, newId in
@@ -920,12 +936,13 @@ public struct ChatView: View {
         if retryKey == nil {
             viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
         }
+        sendHapticTick += 1
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        if let reason = result.failure { fail(reason) } else { sendHapticTick += 1 }
+        if let reason = result.failure { fail(reason) }
     }
 
     private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {

@@ -1,15 +1,14 @@
 import SwiftUI
 
 /// Over the composer while the conversation has background commands running, and gone with the last one: what the only
-/// one does or how many there are, and a tap for the rest. Not while the person types: the keyboard leaves no room to spare.
+/// one does or how many there are, and a tap for the rest. The page says when it is there.
 struct ChatJobsPill: View {
     let appState: AppState
     let conversationId: String
     let running: Int
     /// What the one that runs does; nil while several do.
     let name: String?
-    let isTyping: Bool
-    @State private var showJobs = false
+    @Binding var showJobs: Bool
 
     private var label: String {
         if running == 1, let name { return name }
@@ -17,34 +16,31 @@ struct ChatJobsPill: View {
     }
 
     var body: some View {
-        // Kept while its sheet is open: the last command may end under it.
-        if (running > 0 && !isTyping) || showJobs {
-            Button {
-                showJobs = true
-            } label: {
-                HStack(spacing: 7) {
-                    // The gray that `.secondary` beside it has on glass.
-                    if running > 0 { RunningSpinner(color: .label.withAlphaComponent(0.4)) }
-                    Text(label)
-                        .lineLimit(1)
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: GookoButton.pillMinHeight)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        Button {
+            showJobs = true
+        } label: {
+            HStack(spacing: 7) {
+                // The gray that `.secondary` beside it has on glass.
+                if running > 0 { RunningSpinner(color: .label.withAlphaComponent(0.4)) }
+                Text(label)
+                    .lineLimit(1)
+                    .font(GookoFont.secondaryMedium)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, -7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, PageMetrics.margin)
-            .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
-            .sheet(isPresented: $showJobs) {
-                ChatJobsSheet(appState: appState, conversationId: conversationId)
-            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: GookoButton.pillMinHeight)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PageMetrics.margin)
+        .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
+        .sheet(isPresented: $showJobs) {
+            ChatJobsSheet(appState: appState, conversationId: conversationId)
         }
     }
 }

@@ -81,7 +81,7 @@ public final class ConversationViewModel {
     private var stoppingTurn: Double?
 
     /// Stop was pressed here and what it ends has not ended yet, which for a slow one is well after the host's answer.
-    var isStopping: Bool { stoppingTurn != nil && stoppingTurn == state.turnStartedAt ?? 0 }
+    var isStopping: Bool { stoppedHere(state) }
 
     /// Stop was pressed: shown until the turn has ended (`stopAnswered`).
     func beginStopping() {
@@ -91,6 +91,11 @@ public final class ConversationViewModel {
     /// The host answered a Stop. One that failed, or that ended no turn, has nothing more to wait for.
     func stopAnswered(failed: Bool) {
         if failed || stoppingTurn == 0 { stoppingTurn = nil }
+    }
+
+    /// Whether `turn`, as the state said it, was stopped from here.
+    func stoppedHere(_ turn: ConversationState) -> Bool {
+        stoppingTurn != nil && stoppingTurn == turn.turnStartedAt ?? 0
     }
 
     /// Whether the message at `seq` is among those in memory.

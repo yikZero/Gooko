@@ -193,7 +193,7 @@ struct ProcessLiveTests {
                 }
             }.first)
         let steps = try #require(
-            drawn.nodes.compactMap { if case .tap(let frame, .openSteps) = $0 { frame } else { nil } }.first)
+            drawn.nodes.compactMap { if case .tap(let frame, .openSteps, _) = $0 { frame } else { nil } }.first)
         let both = CGPoint(x: link.minX + 40, y: steps.maxY - 1)
         #expect(both.y > link.minY)
         #expect(cell.hitTest(both, with: nil) is ChatTextView)
@@ -221,7 +221,7 @@ struct ProcessLiveTests {
                 )
                 let drawn = ChatRowLayoutEngine.layout(
                     row, context: ChatLayoutContext(width: 393, palette: .resolve(traits), expanded: ["proc:p"]))
-                let taps = drawn.nodes.compactMap { if case .tap(let frame, _) = $0 { frame } else { nil } }
+                let taps = drawn.nodes.compactMap { if case .tap(let frame, _, _) = $0 { frame } else { nil } }
                 #expect(taps.count == 4)
                 #expect(taps.allSatisfy { $0.height >= 44 && $0.minY >= -17 && $0.maxY <= drawn.height + 11 })
                 for (above, below) in zip(taps, taps.dropFirst()) { #expect(above.maxY <= below.minY) }
@@ -246,7 +246,7 @@ struct ProcessLiveTests {
             return (
                 nodes.compactMap { if case .symbol(let frame, _, _, _, _) = $0 { frame } else { nil } },
                 nodes.compactMap { if case .spinner(let frame) = $0 { frame.width } else { nil } }.first ?? 0,
-                nodes.compactMap { if case .tap(let frame, _) = $0 { frame.maxX } else { nil } }.max() ?? 0
+                nodes.compactMap { if case .tap(let frame, _, _) = $0 { frame.maxX } else { nil } }.max() ?? 0
             )
         }
         let usual = marks(.large)

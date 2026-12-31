@@ -33,6 +33,9 @@ read it first. This is how to write them.
 - A fix comes with a test that fails without it: take the fix out once and see it fail. In the chat that is a scenario of
   the scroll lab (`ChatScrollLabTests`), which looks at every frame: `expectHeld`, `expectFollowed`, `expectCleanFrames`.
   Something new that opens in place is a case of `LabOpening`.
+- What moves only for a moment is where our bugs are. Do not wait until the screen is still and look then: say what must
+  hold in every frame, and check that. A recording's contact sheet can miss a flash of a few frames.
+- A simulator says nothing about dropped frames or 120 Hz. Write "not checked for smoothness" and leave it for an iPhone.
 - Where no test can see it, leave a rule in its place, a sentence or two: about the chat list in
   `docs/guardrails/scroll-and-chat-list.md`, UIKit in `references/uikit-interop.md`, else here.
 - All tests run at once in one app, on one main thread. A sleep is no frame: `CATransaction.flush()` is. Nor is what they
@@ -78,6 +81,10 @@ read it first. This is how to write them.
 - Cropped thumbnails (`Image(...).resizable().scaledToFill()`): `.clipShape` only clips drawing, not hit-testing — a
   wide landscape photo will silently steal taps from its left neighbor in an `HStack`. Always place the image inside a
   fixed-size base's `.overlay` with `.allowsHitTesting(false)`, followed by `.clipShape(shape).contentShape(shape)`.
+- What a tap reaches in the chat (`ChatNode.tap`) says what is `drawn` of it, and the row dims that under a finger.
+- A sheet that sends something stays up until the answer, its fields disabled (`TaskParkSheet`). A refusal is said on it
+  and leaves what was typed. Once it has its answer it stays `busy` while it slides away: what comes meanwhile (a link)
+  is for the next one, not for a page nobody sees any more.
 - Never swap font weight on tap/selection (e.g., filter pills stay `GookoFont.secondaryMedium` in both states so
   neighboring chips never jump sideways).
 - Put a `.confirmationDialog` on the button that opens it, or on the row for a swipe (a row is then a view with its own
@@ -97,6 +104,15 @@ read it first. This is how to write them.
   glass of a system segmented control (`HomeBarLens`), and the page changes only once the pill is there. Its room is part of the safe area, so a
   page does nothing for it; do not put a second bar or a `.tabBar` toolbar there.
 
+## Haptics
+
+No test and no simulator feels one: decide which in a function that a test can ask (`SensoryFeedback.turnEnded`), and try
+the rest on an iPhone.
+
+- A haptic says what happened: `.success` only for what succeeded, `.error` for what failed, nothing after a Stop that was
+  felt as it was pressed. One event has one haptic, and none where the system plays its own.
+- It plays in the frame that shows the result: a message sent is felt with its bubble, not when the server answers.
+
 ## Contrast, Motion, and Copy
 
 - Never put readable `Text(...)` in `.foregroundStyle(.tertiary)` (`scripts/guard.mjs` rejects it; dark-mode OLED
@@ -109,6 +125,8 @@ read it first. This is how to write them.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
   and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).
   Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
+- A `.transition` does nothing without an animation on the value that brings it. A new bar over the composer goes into
+  `barsOverComposer` (`ChatView`), or it is gone in one frame.
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size

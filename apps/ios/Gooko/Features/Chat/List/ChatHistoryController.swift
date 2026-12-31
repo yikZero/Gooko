@@ -78,7 +78,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private weak var steps: ChatStepsModel?
     private var menuOpen = false
     private var lastWidth: CGFloat = 0
-    private var insets = (top: CGFloat(0), bottom: CGFloat(0))
+    private var insets = ChatListCover()
+    /// What the list has made room for: `insets`, but while a message has its menu open.
+    private var applied = ChatListCover()
     /// The bars and the composer have been measured once. The first measure is set at once, not slid in like a keyboard:
     /// a chat swapped in place (the title menu, no push to hide it) would otherwise rise from below.
     private var insetsMeasured = false
@@ -271,13 +273,16 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private static let edgeFadeLength: CGFloat = 14
     private static let edgeRestInset: CGFloat = 16
+    /// The ground under the composer goes on below the screen: none is missing there while it slides up.
+    private static let groundOverhang: CGFloat = 400
 
     private func layoutBlurs() {
         let fade = Self.edgeFadeLength
         let topFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: insets.top + fade)
         // Down to the view's bottom edge, however tall the composer area grows (queue, notes, a decision bar).
         let bottomFrame = CGRect(
-            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width, height: insets.bottom + fade)
+            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width,
+            height: insets.bottom + fade + Self.groundOverhang)
         if topBlur.frame != topFrame { topBlur.frame = topFrame }
         if bottomBlur.frame != bottomFrame { bottomBlur.frame = bottomFrame }
         if topBlur.fadeLength != fade { topBlur.fadeLength = fade }
@@ -288,38 +293,48 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.center = CGPoint(x: view.bounds.midX, y: insets.top + 8 + pillSize.height / 2)
     }
 
-    /// Visual top (bars) and bottom (composer, keyboard) insets.
-    func setInsets(top: CGFloat, bottom: CGFloat) {
-        insets = (top, bottom)
-        layoutBlurs()
+    /// What covers the list now (`ChatListCover`).
+    func setInsets(top: CGFloat, bottom: CGFloat, bars: CGFloat = 0, written: CGFloat = 0) {
+        insets = ChatListCover(top: top, bottom: bottom, bars: bars, written: written)
+        if insetsMeasured, insets.move(from: applied) == .glide, !UIAccessibility.isReduceMotionEnabled {
+            // With the messages: there at once, it would cut off the last line until they have moved up.
+            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction) { layoutBlurs() }
+        } else {
+            layoutBlurs()
+        }
         // The keyboard steps aside for a message's menu and comes back after it: the list waits for that.
         if menuOpen { return }
         let animated = insetsMeasured
         if top > 0 || bottom > 0 { insetsMeasured = true }
-        // Keep the first and last messages clear of the stronger upper/lower blur zone without excess blank padding.
-        applyGeometry(
-            insets: UIEdgeInsets(
-                top: top + Self.edgeRestInset, left: 0, bottom: bottom + Self.edgeRestInset + 6, right: 0),
-            animated: animated)
+        applyGeometry(cover: insets, animated: animated)
     }
 
     /// Insets (bars, composer, keyboard, the queue dock) and the list's frame (rotation, split view) change here, and
     /// only here: a following reader keeps the bottom, a reader reading keeps the passage.
-    private func applyGeometry(insets newInsets: UIEdgeInsets? = nil, frame: CGRect? = nil, animated: Bool = true) {
-        let old = collectionView.contentInset
-        let inset = newInsets ?? old
+    private func applyGeometry(cover: ChatListCover? = nil, frame: CGRect? = nil, animated: Bool = true) {
+        let before = applied
+        // Keep the first and last messages clear of the stronger upper/lower blur zone without excess blank padding.
+        let inset =
+            cover.map {
+                UIEdgeInsets(
+                    top: $0.top + Self.edgeRestInset, left: 0, bottom: $0.bottom + Self.edgeRestInset + 6, right: 0)
+            } ?? collectionView.contentInset
         let newFrame = frame ?? collectionView.frame
-        guard inset != old || newFrame != collectionView.frame else { return }
+        guard inset != collectionView.contentInset || newFrame != collectionView.frame else { return }
+        applied = cover ?? before
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
-        // Sync large bottom inset changes with the actual keyboard curve, but never fight an active finger drag.
-        let slides =
-            animated && abs(inset.bottom - old.bottom) > 40 && view.window != nil && !collectionView.isTracking
+        // Never against an active finger drag.
+        let moves = animated && view.window != nil && !collectionView.isTracking
+        let move = moves ? applied.move(from: before) : .atOnce
+        // In step with the actual keyboard curve.
         let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
         let slide = (
             duration: kb?.duration ?? 0.25,
             options: kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
         )
-        scroll.resize(sticks: stick, slide: slides ? slide : nil) { [self] in
+        scroll.resize(
+            sticks: stick, bars: applied.bars - before.bars, glides: move == .glide, slide: move == .slide ? slide : nil
+        ) { [self] in
             if collectionView.frame != newFrame { collectionView.frame = newFrame }
             collectionView.contentInset = inset
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
@@ -1129,9 +1144,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         menuGate.ended()
         guard menuOpen else { return }
         menuOpen = false
-        setInsets(top: insets.top, bottom: insets.bottom)
+        // Who follows does so again first: a bar that went under the menu then moves the messages as at any other time.
+        let selects = textSelection.isActive || textSelection.isOpening
+        if !selects { holdStill(false, resume: resume) }
+        setInsets(top: insets.top, bottom: insets.bottom, bars: insets.bars, written: insets.written)
         if textSelection.isActive { return textSelection.menuEnded() }
-        holdStill(false, resume: resume && !textSelection.isOpening)
+        if selects { holdStill(false) }
     }
 
     /// Nothing on screen moves by itself while a message has its menu open or some of its text selected.
