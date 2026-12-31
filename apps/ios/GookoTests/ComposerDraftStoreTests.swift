@@ -121,8 +121,8 @@ struct ComposerDraftStoreTests {
 
         var body: some View {
             PasteableComposerTextView(
-                text: $composer.text, revision: store.textRevision(for: "s-1"), isFocused: $isFocused, placeholder: "",
-                canPasteImages: false, onPasteImages: { _ in }
+                text: $composer.text.typed(into: store, for: "s-1"), revision: store.textRevision(for: "s-1"),
+                isFocused: $isFocused, placeholder: "", canPasteImages: false, onPasteImages: { _ in }
             )
             .syncComposerDraft(
                 store: store, conversationId: "s-1", text: $composer.text, stagedAttachments: $composer.staged,
@@ -142,12 +142,7 @@ struct ComposerDraftStoreTests {
         let composer = Composer()
         let window = try show(Page(store: store, composer: composer))
         defer { window.isHidden = true }
-        func find(_ view: UIView) -> UITextView? {
-            view as? UITextView ?? view.subviews.lazy.compactMap { find($0) }.first
-        }
-        await waitUntil { find(window) != nil }
-        let input = try #require(find(window))
-        input.becomeFirstResponder()
+        let input = try await field(in: window)
         input.insertText("draft")
         await waitUntil { store.text(for: "s-1") == "draft" }
 
@@ -167,6 +162,45 @@ struct ComposerDraftStoreTests {
         await waitUntil { store.text(for: "s-1").contains("!") }
         #expect(store.text(for: "s-1") == "draftzhong\n\nqueued!")
         #expect(input.text == store.text(for: "s-1"))
+    }
+
+    @Test("What is typed as another device changes the draft stays, on screen and in the draft; sent there, it goes")
+    func typedWhileWrittenElsewhere() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clockMs: Double = 1_700_000_000_000
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
+        let composer = Composer()
+        let window = try show(Page(store: store, composer: composer))
+        defer { window.isHidden = true }
+        let input = try await field(in: window)
+        input.insertText("typed here")
+
+        let photo = FileObject(
+            id: String(repeating: "c", count: 64), name: "photo.png", mediaType: "image/png", size: 10)
+        store.applyRemoteDraft(conversation: "s-1", text: "typed", updatedAt: clockMs, files: [photo])
+        await waitUntil { composer.staged.count == 1 && store.text(for: "s-1") == "typed here" }
+        #expect(input.text == "typed here")
+
+        // Sent there before these words arrived, and then with them.
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        await waitUntil { composer.staged.isEmpty && store.text(for: "s-1") == "typed here" }
+        #expect(input.text == "typed here")
+        store.cloudPusher = { _, _ in true }
+        await store.flushCloud()
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        await waitUntil { input.text.isEmpty }
+        #expect(!store.hasDraft(for: "s-1"))
+    }
+
+    private func field(in window: UIWindow) async throws -> UITextView {
+        func find(_ view: UIView) -> UITextView? {
+            view as? UITextView ?? view.subviews.lazy.compactMap { find($0) }.first
+        }
+        await waitUntil { find(window) != nil }
+        let field = try #require(find(window))
+        field.becomeFirstResponder()
+        return field
     }
 
     private func show(_ pages: some View) throws -> UIWindow {

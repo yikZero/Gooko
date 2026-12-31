@@ -1,21 +1,38 @@
 import SwiftUI
 
-/// Syncs a chat composer's local bindings with `ComposerDraftStore` (including live cross-device cloud updates
-/// and background attachment upload completion without yanking the cursor while the user is actively typing).
+extension Binding<String> {
+    /// The text of an input whose draft is `key`. What is written through it, by the keyboard, a paste or dictation, is in
+    /// the draft at once. Not by an `onChange`: SwiftUI runs that only a few times before it draws again and leaves out the
+    /// changes after, so the last words were on screen and not in the draft.
+    @MainActor func typed(into store: ComposerDraftStore, for key: String) -> Binding<String> {
+        Binding(
+            get: { wrappedValue },
+            set: {
+                // A field that closes writes what it shows once more, maybe after that was sent.
+                guard $0 != wrappedValue else { return }
+                wrappedValue = $0
+                store.typedAt[key] = store.nowMs()
+                store.setText($0, for: key)
+            })
+    }
+}
+
+/// Shows in a chat's composer what changes its draft other than by typing in it (`typed(into:for:)`): sent, put back,
+/// shared, written on another device, an upload that is done.
 private struct ComposerDraftSyncModifier: ViewModifier {
     let store: ComposerDraftStore
     let conversationId: String
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     let isInputFocused: Bool
-    @State private var lastLocalEditAt: Date = .distantPast
+
+    /// What another device writes does not take the place of the words on screen then.
+    private var isBeingTyped: Bool {
+        isInputFocused && store.nowMs() - (store.typedAt[conversationId] ?? 0) < 1500
+    }
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: text) { _, newValue in
-                if newValue != store.text(for: conversationId) { lastLocalEditAt = Date() }
-                store.setText(newValue, for: conversationId)
-            }
             // Attachments change in the store alone. Written back from here, those of a page that was not on screen
             // would come back after they were sent from another.
             .onChange(of: store.revision) { _, _ in
@@ -28,8 +45,12 @@ private struct ComposerDraftSyncModifier: ViewModifier {
                 text = store.current(text, for: conversationId)
             }
             .onChange(of: store.remoteRevision(for: conversationId)) { _, _ in
-                if isInputFocused && Date().timeIntervalSince(lastLocalEditAt) < 1.5 { return }
-                text = store.current(text, for: conversationId)
+                if isBeingTyped {
+                    // The words stay on screen, and so in the draft: left now, they would be gone.
+                    store.setText(text, for: conversationId)
+                } else {
+                    text = store.current(text, for: conversationId)
+                }
             }
     }
 }
