@@ -69,9 +69,13 @@ click anywhere on it. A row that leads somewhere has a chevron instead of the "�
   Gooko's bubbles navy; an assistant's come from one hue, its avatar's or the one its person chose, made deep enough for
   white text in `src/shared/assistant-color.ts`. Nothing else in the window takes an assistant's color.
 - Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;
-  counts, paths and other details are plain muted text. Set them apart by their place first and by `·` only where they
-  must share a line: a page full of `·` reads as noise. Prefer a 6 px status dot and plain text
+  counts, paths and other details are plain muted text. Prefer a 6 px status dot and plain text
   (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge.
+- Two facts on one line are not joined with `·`: a page full of it reads as noise. Ask first whether the second is needed
+  there at all. Then give it a place of its own: the end of the row, a column, the second line, the details. What has to
+  follow the first is a word or a bracket away (`Extension failed: …`, `app (main folder)`), or a gap of 12 px. A gap is
+  nothing to a screen reader: the words it hears have a comma there. `·` stays between a source and the name of something
+  in it (`GitHub · acme/app#92`). `scripts/middle-dots.mjs` holds the lines that still have one, and refuses new ones.
 
 **One look, and what another may change.** The app has one, black and white, in light and in dark. Every CSS variable starts with `--gooko-`; `styles/tokens.css` names them by what they do:
 
@@ -405,7 +409,7 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | Surface | Where it sits | What belongs here |
 |---|---|---|
 | `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, automatic compaction in long-lived assistants, and idle-only internal notes with no cards or routine findings |
-| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests” · Worked for 9s ›`: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline. Results of delegated work that came back are one of them: `2 tasks reported back · Worked for 1m 20s ›` counts them and names none, since the reply does; one that failed or was stopped is said there all the same. With no reply the line names the task (`Task “Fix login” reported back`). Both open on each report and the way to its task; closed, the pictures the reports show are one row of small ones under the line |
+| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests”   Worked for 9s ›`, a gap between the two: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline. Results of delegated work that came back are one of them: `2 tasks reported back   Worked for 1m 20s ›` counts them and names none, since the reply does; one that failed or was stopped is said there all the same. With no reply the line names the task (`Task “Fix login” reported back`). Both open on each report and the way to its task; closed, the pictures the reports show are one row of small ones under the line |
 | `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
 | `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), a delegation result that waits on a decision (`RunResultCards`: it stands open, and no turn takes it in) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
@@ -413,11 +417,11 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 **Whose words they are.** A dark bubble is the person's, a grey one an assistant's. What stands right-aligned over a
 bubble says where it comes from: `From {name}` with the assistant's picture for what it wrote, the quoted passage for a
 reply. What an assistant hands on is one message: its brief shows, since that is what the agent works from, and the
-person's own words that led to it are folded into the same line (`From {name} · Your words ›`). They open under it as a
+person's own words that led to it are folded into the same line (`From {name}   Your words ›`). They open under it as a
 dark bubble, whole. Their files stand over the brief, open or not.
 
 **Each thing once.** The reply says which task it is about and what to make of it, the report’s pictures show the
-outcome. What began the turn and how the work went (`Task reported back · Worked for 52s ›`) stand over every reply
+outcome. What began the turn and how the work went (`Task reported back   Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
 
 **What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with

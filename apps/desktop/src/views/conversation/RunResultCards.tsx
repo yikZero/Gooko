@@ -149,7 +149,7 @@ function Report({ client, card, stateKey }: { client: GookoClient; card: RunResu
           </span>
         )}
         {pr && (
-          <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+          <span {...stylex.props(styles.meta)} title={[`PR #${pr.number}`, t(prStateKey(pr.tone))].join(t("common.factJoin"))}>
             <PrMark number={pr.number} tone={pr.tone} />
           </span>
         )}
