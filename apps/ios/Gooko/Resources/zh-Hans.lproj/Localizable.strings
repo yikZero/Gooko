@@ -294,7 +294,6 @@
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@，%@";
 "session.detail.title" = "任务详情";
-"session.detail.open" = "详情";
 "session.detail.checksPending.one" = "%lld 项检查运行中";
 "session.detail.checksPending.other" = "%lld 项检查运行中";
 "session.detail.checksFailed.one" = "%lld 项检查未通过";

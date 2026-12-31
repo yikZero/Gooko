@@ -52,6 +52,31 @@ struct LaunchNavigationTests {
         #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
     }
 
+    @Test("A task finished from its chat leads back to where it was opened, wherever that was")
+    func leavingFinished() {
+        for list: [HomeRoute] in [
+            [], [.project("app")], [.tasks(.parked)], [.search(HomeSearch(query: "trip"))], [.conversation("main")],
+            [.project("app"), .conversation("s0")],
+        ] {
+            #expect(HomeRoute.leavingFinished(list + [.conversation("s1", title: "Trips")], task: "s1") == list)
+        }
+        // From a notification or a link there is a page under it as well: its project's, or Home itself.
+        let project = HomeRoute.home(for: "s1", project: "app", isSession: true, projects: ["app"])
+        #expect(HomeRoute.leavingFinished(project, task: "s1") == [.project("app")])
+        let unknown = HomeRoute.home(for: "s1", project: nil, isSession: false, projects: [])
+        #expect(HomeRoute.leavingFinished(unknown, task: "s1").isEmpty)
+    }
+
+    @Test("Who has gone on while a task was being finished is not taken from where they are")
+    func goneOnMeanwhile() {
+        for path: [HomeRoute] in [
+            [], [.project("app")], [.conversation("s1"), .conversation("main")],
+            [.project("app"), .conversation("s2")],
+        ] {
+            #expect(HomeRoute.leavingFinished(path, task: "s1") == path)
+        }
+    }
+
     @Test("Leaving the chats for another tab: back on this one is its list, under any chain of mentions")
     func leavingConversations() {
         #expect(HomeRoute.leavingConversations([.conversation("main"), .conversation("pip")]).isEmpty)
