@@ -3,12 +3,17 @@ import { type Dirent, existsSync, readdirSync, rmSync, statSync } from "node:fs"
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
+import type { Store } from "../store.ts";
 import { blobPath, framesDir, framesRoot, listStoredBlobIds, thumbPath, thumbsRoot } from "./blobs.ts";
 import { queryReferencedFileIds } from "./store.ts";
 import { FILE_ID_RE } from "./types.ts";
 
 export const DEFAULT_GC_GRACE_MS = 7 * 86_400_000; // 7 days
+/** The server runs the sweep between everybody's requests: after this long at a stretch it lets them through. */
+const SLICE_MS = 10;
 
 export interface FilesStoreStats {
   readonly dbFiles: number;
@@ -91,36 +96,14 @@ export async function inspectFilesStore(home: Pick<GookoHome, "root">, db: Datab
   return { dbFiles, dbRefs, stagedRefs, diskBlobs: blobIds.length, diskBlobBytes, orphanBlobs, orphanBlobBytes, thumbsBytes, framesBytes };
 }
 
-function listDerivedIdsSync(
-  root: string,
-  stripExt: boolean,
-): { readonly id: string; readonly path: string; readonly mtimeMs: number; readonly size: number }[] {
-  if (!existsSync(root)) return [];
-  const out: { readonly id: string; readonly path: string; readonly mtimeMs: number; readonly size: number }[] = [];
-  let buckets: string[];
-  try {
-    buckets = readdirSync(root);
-  } catch {
-    return [];
-  }
-  for (const bucket of buckets) {
+/** The thumbnails or frame folders under `root`, by the file each was made from. */
+async function listDerived(root: string): Promise<{ readonly id: string; readonly path: string }[]> {
+  const out: { readonly id: string; readonly path: string }[] = [];
+  for (const bucket of await readdir(root).catch(() => [])) {
     if (!/^[0-9a-f]{2}$/.test(bucket)) continue;
-    let names: string[];
-    try {
-      names = readdirSync(join(root, bucket));
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      const id = stripExt ? name.replace(/\.(?:jpg|png)$/, "") : name;
-      if (!FILE_ID_RE.test(id) || !id.startsWith(bucket)) continue;
-      const full = join(root, bucket, name);
-      try {
-        const st = statSync(full);
-        out.push({ id, path: full, mtimeMs: st.mtimeMs, size: st.isDirectory() ? dirSizeBytesSync(full) : st.size });
-      } catch {
-        // ignore vanished file
-      }
+    for (const name of await readdir(join(root, bucket)).catch(() => [])) {
+      const id = name.replace(/\.(?:jpg|png)$/, "");
+      if (FILE_ID_RE.test(id) && id.startsWith(bucket)) out.push({ id, path: join(root, bucket, name) });
     }
   }
   return out;
@@ -130,18 +113,25 @@ function listDerivedIdsSync(
  * Sweeps expired `__staged__` refs (> grace window) and unreferenced orphan blobs/thumbs/frames (> grace window).
  * Runs in dry-run mode unless `options.apply === true`.
  * Uses `BEGIN IMMEDIATE` and synchronous pre-unlink re-checks to avoid live dedup/GC races and DB/disk split-brain.
+ * Requests are served between two files; once `signal` aborts it throws, and does not touch the database again.
  */
 export async function runFilesGc(
   home: Pick<GookoHome, "root">,
   db: DatabaseSync,
-  options?: { readonly apply?: boolean; readonly graceMs?: number; readonly now?: number },
+  options?: { readonly apply?: boolean; readonly graceMs?: number; readonly now?: number; readonly signal?: AbortSignal },
 ): Promise<FilesGcReport> {
   const apply = options?.apply ?? false;
   const graceMs = options?.graceMs ?? DEFAULT_GC_GRACE_MS;
   const now = options?.now ?? Date.now();
   const cutoff = now - graceMs;
+  const signal = options?.signal;
 
   const diskIds = await listStoredBlobIds(home);
+  const derived = {
+    thumbs: await listDerived(thumbsRoot(home)),
+    frames: await listDerived(framesRoot(home)),
+  };
+  signal?.throwIfAborted();
   const hasRefStmt = db.prepare("SELECT 1 FROM file_refs WHERE file_id = ? LIMIT 1");
   const delFileStmt = db.prepare("DELETE FROM files WHERE id = ? AND created_at < ? AND NOT EXISTS (SELECT 1 FROM file_refs WHERE file_id = files.id)");
 
@@ -205,9 +195,18 @@ export async function runFilesGc(
     throw error;
   }
 
-  // 4. Synchronous sweep of unreferenced disk blobs (+ their thumbs/frames) with no awaits between check and unlink.
+  let since = performance.now();
+  const letOthersIn = async () => {
+    if (performance.now() - since < SLICE_MS) return;
+    await nextTurn();
+    signal?.throwIfAborted();
+    since = performance.now();
+  };
+
+  // 4. Sweep of unreferenced disk blobs (+ their thumbs/frames) with no awaits between check and unlink.
   for (const id of diskIds) {
     if (referenced.has(id)) continue;
+    await letOthersIn();
     const p = blobPath(home, id);
     let st: ReturnType<typeof statSync>;
     try {
@@ -259,35 +258,28 @@ export async function runFilesGc(
   }
 
   // 5. Direct sweep of leftover orphan thumbs & frames whose blob was already absent.
-  for (const item of listDerivedIdsSync(thumbsRoot(home), true)) {
-    if (removedThumbPaths.has(item.path) || referenced.has(item.id) || item.mtimeMs >= cutoff) continue;
-    if (existsSync(blobPath(home, item.id))) continue;
-    if (apply && hasRefStmt.get(item.id)) continue;
-    if (apply) {
+  const sweepDerived = async (items: readonly { readonly id: string; readonly path: string }[], removed: ReadonlySet<string>): Promise<number> => {
+    let count = 0;
+    for (const { id, path } of items) {
+      if (referenced.has(id) || removed.has(path)) continue;
+      await letOthersIn();
+      if (existsSync(blobPath(home, id))) continue;
+      if (apply && hasRefStmt.get(id)) continue;
       try {
-        rmSync(item.path, { force: true });
+        const st = statSync(path);
+        if (st.mtimeMs >= cutoff) continue;
+        const size = st.isDirectory() ? dirSizeBytesSync(path) : st.size;
+        if (apply) rmSync(path, { recursive: true, force: true });
+        count += 1;
+        reclaimedBytes += size;
       } catch {
-        continue;
+        // ignore vanished file
       }
     }
-    removedThumbs += 1;
-    reclaimedBytes += item.size;
-  }
-
-  for (const item of listDerivedIdsSync(framesRoot(home), false)) {
-    if (removedFramePaths.has(item.path) || referenced.has(item.id) || item.mtimeMs >= cutoff) continue;
-    if (existsSync(blobPath(home, item.id))) continue;
-    if (apply && hasRefStmt.get(item.id)) continue;
-    if (apply) {
-      try {
-        rmSync(item.path, { recursive: true, force: true });
-      } catch {
-        continue;
-      }
-    }
-    removedFrameDirs += 1;
-    reclaimedBytes += item.size;
-  }
+    return count;
+  };
+  removedThumbs += await sweepDerived(derived.thumbs, removedThumbPaths);
+  removedFrameDirs += await sweepDerived(derived.frames, removedFramePaths);
 
   return {
     apply,
@@ -300,4 +292,29 @@ export async function runFilesGc(
     removedThumbs,
     removedFrameDirs,
   };
+}
+
+const LAST_SWEEP = "files:swept-at";
+const DAY_MS = 86_400_000;
+
+/**
+ * Runs the sweep when the last one was a day ago or more, also across restarts; for a timer to call more often than
+ * that. Never throws: one that fails is in the log, and the next is a day later.
+ */
+export async function sweepFilesDaily(home: Pick<GookoHome, "root">, store: Store, signal: AbortSignal, now = Date.now()): Promise<void> {
+  try {
+    const last = Number(store.kvGet(LAST_SWEEP) ?? 0);
+    // One in the future was written before the clock was put back.
+    if (last <= now && now - last < DAY_MS) return;
+    store.kvSet(LAST_SWEEP, String(now));
+    const { orphanBlobs, removedThumbs, removedFrameDirs, reclaimedBytes } = await runFilesGc(home, store.files.db, { apply: true, now, signal });
+    log.info("files", "removed files nothing refers to", {
+      files: orphanBlobs,
+      thumbnails: removedThumbs,
+      frames: removedFrameDirs,
+      mb: (reclaimedBytes / 2 ** 20).toFixed(1),
+    });
+  } catch (error) {
+    if (!signal.aborted) log.error("files", "removing files nothing refers to failed", { error });
+  }
 }

@@ -1,7 +1,8 @@
-// Unified background upkeep coordinator combining memory tidy-up (Dream), background memory capture
-// and idle compaction (`/gooko-tidy`) behind one lifecycle handle so `src/gooko.ts` stays lean.
+// Unified background upkeep coordinator combining memory tidy-up (Dream), background memory capture, the daily sweep of
+// files nothing refers to and idle compaction (`/gooko-tidy`) behind one lifecycle handle so `src/gooko.ts` stays lean.
 import { contain } from "../contain.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
+import { sweepFilesDaily } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { CaptureRunner } from "../memory/capture.ts";
 import { DreamRunner } from "../memory/dream.ts";
@@ -20,11 +21,13 @@ export interface UpkeepDeps {
 export class UpkeepCoordinator {
   readonly dreams: DreamRunner;
   readonly capture: CaptureRunner;
+  readonly #home: GookoHome;
   readonly #store: Store;
   readonly #host: UpkeepDeps["host"];
   readonly #sweepPushOrphans?: () => void;
 
   constructor(deps: UpkeepDeps) {
+    this.#home = deps.home;
     this.#store = deps.store;
     this.#host = deps.host;
     this.#sweepPushOrphans = deps.sweepPushOrphans;
@@ -52,6 +55,7 @@ export class UpkeepCoordinator {
     const timer = setInterval(() => {
       if (draining()) return;
       void runTidies();
+      void sweepFilesDaily(this.#home, this.#store, signal);
       contain("memory", "tidying up", () => this.dreams.tick());
       contain("memory", "capture", () => this.capture.tick());
       contain("push", "removing the tokens of revoked devices", () => this.#sweepPushOrphans?.());

@@ -156,6 +156,25 @@ export function replaceAvatarRef(db: DatabaseSync, conversationId: string, fileI
   });
 }
 
+/**
+ * Takes away a draft's or an unsent message's references. A file it lets go of that nothing else in the conversation
+ * holds counts as uploaded just now: its person may be sending it this moment (the iPhone empties the draft first) or
+ * putting it back into the composer, and only a reference makes a file theirs. The one of its upload may be long swept
+ * (src/files/gc.ts).
+ */
+function releaseRefs(db: DatabaseSync, conversationId: string, entryId: string, next: readonly { readonly id: string }[] = []): void {
+  const released = db
+    .prepare("SELECT file_id, name, media_type FROM file_refs WHERE conversation_id = ? AND entry_id = ? AND file_id IS NOT NULL")
+    .all(conversationId, entryId) as { file_id: string; name: string; media_type: string }[];
+  db.prepare("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = ?").run(conversationId, entryId);
+  for (const row of released) {
+    if (next.some((file) => file.id === row.file_id)) continue;
+    const held = db.prepare("SELECT 1 FROM file_refs WHERE file_id = ? AND conversation_id = ? AND entry_id != '__staged__' LIMIT 1");
+    if (held.get(row.file_id, conversationId)) continue;
+    insertFileRef(db, { fileId: row.file_id, conversationId, entryId: "__staged__", role: "upload", name: row.name, mediaType: row.media_type });
+  }
+}
+
 /** Synchronizes a conversation's `__draft__` file_refs rows inside the caller's draft transaction. */
 export function syncDraftFileRefs(
   db: DatabaseSync,
@@ -163,7 +182,7 @@ export function syncDraftFileRefs(
   files: readonly { readonly id: string; readonly name: string; readonly mediaType: string }[],
   now = Date.now(),
 ): void {
-  db.prepare("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = '__draft__'").run(conversationId);
+  releaseRefs(db, conversationId, "__draft__", files);
   for (const file of files) {
     insertFileRef(db, {
       fileId: file.id,
@@ -186,7 +205,7 @@ export function setCommandFileRefs(
   now = Date.now(),
 ): void {
   const entryId = `__cmd:${commandKey}`;
-  db.prepare("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = ?").run(conversationId, entryId);
+  releaseRefs(db, conversationId, entryId, files);
   for (const file of files) {
     insertFileRef(db, {
       fileId: file.id,
@@ -201,7 +220,7 @@ export function setCommandFileRefs(
 }
 
 export function deleteCommandFileRefs(db: DatabaseSync, conversationId: string, commandKey: string): void {
-  db.prepare("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = ?").run(conversationId, `__cmd:${commandKey}`);
+  releaseRefs(db, conversationId, `__cmd:${commandKey}`);
 }
 
 /** Copies `__cmd:<key>` refs onto the persisted Pi `entryId` and removes the temporary `__cmd:<key>` placeholders. */
@@ -231,7 +250,7 @@ export function setFirstAttachmentFileRefs(
   files: readonly { readonly id: string; readonly name: string; readonly mediaType: string }[],
   now = Date.now(),
 ): void {
-  db.prepare("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = '__first__'").run(conversationId);
+  releaseRefs(db, conversationId, "__first__", files);
   for (const file of files) {
     insertFileRef(db, {
       fileId: file.id,

@@ -56,9 +56,15 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   task of the reader's own gets the task's title for its words; one to any other id leaves the model's words and no
   link, the same whether that id is another person's task or none, so an id never gives a title away. A new place that
   sends a model's Markdown to an app goes through `rewriteAssistantMarkdown` or `linkTasks`.
-- **I6 The sweep.** Its grace is `DEFAULT_GC_GRACE_MS`, 7 days (`src/files/gc.ts`). Writing a blob that already
-  exists touches the existing file (`utimes`) so the sweep sees it as fresh; the temporary file is removed, never
-  moved over it.
+- **I6 The sweep.** Its grace is `DEFAULT_GC_GRACE_MS`, 7 days (`src/files/gc.ts`). The server runs it once a day
+  (`sweepFilesDaily`, from the ten-minute timer of `src/gooko/upkeep.ts`), `files gc --apply` by hand. Writing a blob
+  that already exists touches the existing file (`utimes`) so the sweep sees it as fresh; the temporary file is
+  removed, never moved over it. A file whose `__draft__`, `__cmd:` or `__first__` reference goes without a message
+  taking it gets a fresh `__staged__` one (`releaseRefs` in `src/files/store.ts`): the iPhone empties the draft before
+  it sends, and a message that failed goes back into the composer. Without it, a file that waited over 7 days belongs
+  to nobody by then. The copy of a picture made to fit the model (`src/agent/images.ts`) has no reference on purpose,
+  and goes: nothing reads it, and the message shows the original. A new reader of `fileId` in a stored entry needs a
+  reference for it first.
 - **I7 Desktop proxy and cache.** `apps/desktop/electron/pinned-https.ts` keeps one
   `https.Agent({ keepAlive: true, maxSockets: 8, maxCachedSessions: 0 })` per fingerprint, and sends nothing
   (`req.end()` or `req.flushHeaders()`) until the leaf fingerprint is verified. The disk cache
@@ -127,7 +133,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 
 ## Tests
 
-- `pnpm verify`: `test/files-core.test.ts`, `test/files-http.test.ts`, `test/files-markdown-rewrite.test.ts`,
+- `pnpm verify`: `test/files-core.test.ts`, `test/files-sweep.test.ts`, `test/files-http.test.ts`, `test/files-markdown-rewrite.test.ts`,
   `test/files-projection.test.ts`, `test/heic.test.ts`, `test/video.test.ts`, `test/avatar-store.test.ts`;
   pinned HTTPS and the desktop disk cache in `test/transport-perf.test.ts`; the "Open in" apps in
   `test/desktop-open-in.test.ts`; the file menu, "Open with", Quick Look and a drag out of the window in `test/desktop-file-actions.test.ts`; tall
