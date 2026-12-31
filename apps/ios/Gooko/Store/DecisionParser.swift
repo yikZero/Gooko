@@ -154,9 +154,10 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
                 card.behind == 1
                 ? L10n.t("serverUpdate.commitCountOne") : L10n.t("serverUpdate.commitCount", card.behind)
             facts.append(
-                AskFact(
-                    label: L10n.t("serverUpdate.changes"),
-                    value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")))
+                AskFact(label: L10n.t("serverUpdate.changes"), value: commits))
+            if let subject = card.subject, !subject.isEmpty {
+                facts.append(AskFact(label: L10n.t("serverUpdate.latestCommit"), value: subject))
+            }
         }
         let question = AskQuestion(
             id: "\(callId):0", callId: callId, index: 0, header: L10n.t("serverUpdate.cardHeader"),

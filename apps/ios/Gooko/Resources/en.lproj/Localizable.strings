@@ -610,6 +610,7 @@
 "serverUpdate.current" = "Current";
 "serverUpdate.target" = "Target";
 "serverUpdate.changes" = "Changes";
+"serverUpdate.latestCommit" = "Latest commit";
 "serverUpdate.commitCount" = "%lld commits";
 "serverUpdate.commitCountOne" = "1 commit";
 "serverUpdate.notStarted" = "Update didn’t start: %@";
