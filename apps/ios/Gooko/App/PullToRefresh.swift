@@ -19,7 +19,7 @@ enum PullToRefresh {
     static let limit: Duration = .seconds(10)
 
     /// Runs `action`, and returns after `limit` at the latest: the spinner goes, while what was asked for goes on and shows
-    /// once it is there. A page that is left stops it.
+    /// once it is there. A page that is left before that stops it.
     static func run(limit: Duration = limit, _ action: @escaping @MainActor @Sendable () async -> Void) async {
         let (over, end) = AsyncStream<Never>.makeStream()
         let work = Task {
@@ -58,11 +58,12 @@ private struct ListAtRest: UIViewRepresentable {
 
         override func willMove(toWindow window: UIWindow?) {
             super.willMove(toWindow: window)
-            if self.window != nil { putBack() }
+            if window == nil { putBack() }
         }
 
         @objc private func putBack() {
-            guard let list else { return }
+            // Off the screen already, its insets are not those it comes back to.
+            guard window != nil, let list else { return }
             // While a refresh is under way this has the spinner's room in it.
             let top = -list.adjustedContentInset.top
             if list.contentOffset.y < top {
@@ -70,13 +71,18 @@ private struct ListAtRest: UIViewRepresentable {
             }
         }
 
-        /// The list this stands behind: the nearest one with a refresh control.
+        /// The list this stands behind: the nearest one with a refresh control, on this page only.
         private var list: UIScrollView? {
             func find(in view: UIView) -> UIScrollView? {
                 if let list = view as? UIScrollView, list.refreshControl != nil { return list }
                 return view.subviews.lazy.compactMap { find(in: $0) }.first
             }
-            return sequence(first: self as UIView, next: \.superview).lazy.compactMap { find(in: $0) }.first
+            var above: UIView? = self
+            while let view = above {
+                if let list = find(in: view) { return list }
+                above = view.next is UIViewController ? nil : view.superview
+            }
+            return nil
         }
     }
 }

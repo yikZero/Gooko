@@ -41,6 +41,16 @@ struct PullToRefreshTests {
             name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
         #expect(list.contentOffset.y == top)
         #expect(spinner.isHidden)
+
+        // One under way keeps the room of its spinner, or that would stand over the first row again.
+        spinner.beginRefreshing()
+        let refreshing = -list.adjustedContentInset.top
+        #expect(refreshing < top)
+        list.contentOffset.y = refreshing
+        NotificationCenter.default.post(
+            name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        #expect(list.contentOffset.y == refreshing)
+        #expect(!spinner.isHidden)
     }
 
     @Test("A refresh that gets no answer lets the spinner go and still finishes")
@@ -59,14 +69,16 @@ struct PullToRefreshTests {
 
     @Test("A refresh stops with the page that asked for it")
     func pageLeft() async {
+        var started = false
         var stopped = false
         let page = Task {
             await PullToRefresh.run {
+                started = true
                 try? await Task.sleep(for: .seconds(60))
                 stopped = Task.isCancelled
             }
         }
-        await Task.yield()
+        await waitUntil { started }
         page.cancel()
         await page.value
         await waitUntil { stopped }
