@@ -152,7 +152,8 @@ export const conversationStyles = stylex.create({
   },
   // Who a message is from and the person's words that led to it, folded: what opens takes its own room with it.
   msgSender: { display: "flex", flexDirection: "column", alignItems: "flex-end", maxWidth: "100%" },
-  msgSenderLine: { display: "flex", alignItems: "center", color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small },
+  // With the 4 px beside the words of each, 12 between the two.
+  msgSenderLine: { display: "flex", alignItems: "center", gap: 4, color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small },
   // As much room and as tall as the name beside it.
   msgSaidToggle: { paddingBlock: 2, paddingInline: 4 },
   msgSaid: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, paddingBlockStart: 6 },

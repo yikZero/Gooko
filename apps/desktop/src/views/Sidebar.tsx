@@ -357,9 +357,7 @@ export const Sidebar = memo(function Sidebar({
   const inboxCounts = [
     taskCounts.waiting > 0 && t("nav.inboxWaiting", { count: taskCounts.waiting }),
     taskCounts.news > 0 && t("nav.inboxNews", { count: taskCounts.news }),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ].filter((count) => count !== false);
 
   const connectionLabel = t(connectionStatusKey(status, localPaused));
   const connBadge =
@@ -394,13 +392,13 @@ export const Sidebar = memo(function Sidebar({
                 <span {...stylex.props(styles.navTitle)}>{t("nav.searchField")}</span>
                 <Kbd keys={["mod", "K"]} xstyle={styles.searchKeys} />
               </button>
-              <Tooltip content={inboxCounts} side="right" disabled={!inboxCounts}>
+              <Tooltip content={inboxCounts.map((count) => <div key={count}>{count}</div>)} side="right" disabled={inboxCounts.length === 0}>
                 <button
                   type="button"
                   data-shot="nav-inbox"
                   {...stylex.props(styles.navItem, onInbox && styles.navItemCurrent)}
                   aria-current={onInbox ? "page" : undefined}
-                  aria-description={inboxCounts || undefined}
+                  aria-description={inboxCounts.join(t("common.factJoin")) || undefined}
                   onClick={() => onPage({ kind: "tasks" })}
                 >
                   <span {...stylex.props(styles.leadSlot)} aria-hidden="true">

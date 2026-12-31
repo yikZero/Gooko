@@ -41,8 +41,8 @@
   { "line": { "label": "handover", "name": "Compare prices" }, "zh": "交办任务「Compare prices」", "en": "Handed over “Compare prices”" },
   {
     "line": { "label": "handover", "name": "Compare prices", "project": "acme-app" },
-    "zh": "交办任务「Compare prices」 · acme-app",
-    "en": "Handed over “Compare prices” · acme-app"
+    "zh": "交办任务「Compare prices」（acme-app）",
+    "en": "Handed over “Compare prices” (acme-app)"
   },
   { "line": { "label": "secret", "name": "NPM_TOKEN" }, "zh": "已授权密钥「NPM_TOKEN」", "en": "Authorized secret “NPM_TOKEN”" },
   { "line": { "label": "secret_cancelled", "name": "NPM_TOKEN" }, "zh": "已取消提供密钥「NPM_TOKEN」", "en": "Canceled secret “NPM_TOKEN”" },

@@ -437,7 +437,7 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
         {pr.label}
       </>
     );
-    const name = known ? `${pr.label} · ${env.t(prStateKey(known.tone))}` : pr.label;
+    const name = known ? [pr.label, env.t(prStateKey(known.tone))].join(env.t("common.factJoin")) : pr.label;
     return (
       <>
         {gap}

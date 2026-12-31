@@ -88,11 +88,15 @@ struct ListRowMark: View {
 struct ListRowText: View {
     let title: String
     var line = ""
+    /// At the end of that line, whole ("Until 18:00"); under it where large text leaves no room for both.
+    var end = ""
     /// What is over: the name is as gray as the line.
     var isDone = false
     /// The pull request it became: its icon, in its state's color, before the line.
     var pr: PrTone?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isEndBelow: Bool { dynamicTypeSize >= .xxLarge }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -107,9 +111,16 @@ struct ListRowText: View {
                             .accessibilityHidden(true)
                     }
                     Text(line.isEmpty ? pr?.label ?? "" : line)
-                        .foregroundStyle(.muted)
+                    if !end.isEmpty && !isEndBelow {
+                        Spacer(minLength: 7)
+                        Text(end).font(GookoFont.secondaryDigits).fixedSize()
+                    }
                 }
                 .font(GookoFont.secondary)
+                .foregroundStyle(.muted)
+                if !end.isEmpty && isEndBelow {
+                    Text(end).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
+                }
             }
         }
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)

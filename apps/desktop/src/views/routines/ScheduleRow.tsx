@@ -48,7 +48,7 @@ export function ScheduleRow({
   const amiss = schedule.amiss && t(schedule.amiss === "blocked" ? "routines.lastBlocked" : "routines.lastFailed");
   const more = [
     next !== undefined && `${t("routines.nextLabel")} ${when(next, now)}`,
-    last && !running && `${t("routines.lastLabel")} ${when(last.at, now)} · ${outcome(last.outcome)}`,
+    last && !running && [`${t("routines.lastLabel")} ${when(last.at, now)}`, outcome(last.outcome)].join(t("common.factJoin")),
     schedule.project,
   ].filter(Boolean);
   return (

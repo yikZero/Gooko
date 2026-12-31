@@ -140,8 +140,8 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         case .prs(let count):
             return L10n.t("chat.trigger.prFollowMany", count)
         case .handover(let name, let project):
-            let said = L10n.t("chat.trigger.taskHandover", name)
-            return project.map { "\(said) · \($0)" } ?? said
+            return project.map { L10n.t("chat.trigger.taskHandoverIn", name, $0) }
+                ?? L10n.t("chat.trigger.taskHandover", name)
         case .secret(let name, let cancelled):
             return L10n.t(cancelled ? "chat.trigger.secretCancelled" : "chat.trigger.secretAuthorized", name)
         case .secrets(let count):

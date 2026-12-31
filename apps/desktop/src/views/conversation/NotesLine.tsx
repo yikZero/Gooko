@@ -5,6 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
+import { FactPause } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
@@ -20,11 +21,11 @@ export function useNotesHeadline() {
     const counted = t("chat.notesCount", { count });
     if (headline.finding) {
       const line = t("chat.findingLine", { title: headline.finding.title, text: headline.finding.text });
-      return count > 1 ? `${line} · ${counted}` : line;
+      return count > 1 ? t("chat.notesWithCount", { line, counted }) : line;
     }
     if (headline.member) {
       const line = t("chat.notesMemberFrom", { person: headline.member.person, assistant: headline.member.assistant });
-      return count > 1 ? `${line} · ${counted}` : line;
+      return count > 1 ? t("chat.notesWithCount", { line, counted }) : line;
     }
     return counted;
   };
@@ -42,7 +43,7 @@ export function usePendingNotesHeadline() {
         ?.trim();
       if (note.routine && text) {
         const line = t("chat.findingLine", { title: note.routine, text });
-        return notes.length > 1 ? `${line} · ${counted}` : line;
+        return notes.length > 1 ? t("chat.notesWithCount", { line, counted }) : line;
       }
     }
     return counted;
@@ -85,7 +86,12 @@ export function NotesLine({
       <button type="button" {...stylex.props(styles.head, turnHeadMarker)} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {mark}
         <span {...stylex.props(styles.label)}>{label}</span>
-        {tag && <span {...stylex.props(styles.tag)}>· {tag}</span>}
+        {tag && (
+          <span {...stylex.props(styles.tag)}>
+            <FactPause />
+            {tag}
+          </span>
+        )}
         <FoldChevron open={open} xstyle={styles.chevron} />
       </button>
       <Fold open={open} xstyle={styles.body}>
@@ -147,6 +153,7 @@ const styles = stylex.create({
   },
   tag: {
     flexShrink: 0,
+    marginInlineStart: 6,
   },
   body: { width: "100%" },
   content: {

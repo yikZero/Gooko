@@ -44,8 +44,13 @@ export const markText = (mark: RowMark, t: Translate): string => t(WORD_KEY[MARK
 export const markWord = ({ mark, attention, word }: Pick<TaskInfo, "mark" | "attention" | "word">): TaskWord | undefined =>
   mark && (attention === "blocked" || attention === "running" ? word : MARK_WORD[mark]);
 
-/** The one muted line of a task's row ("Time’s up: waiting on the invoice", "Needs the design · Until 18:00"). `lead`: the word it starts with. */
-export function rowText(task: Pick<TaskInfo, "list" | "row">, t: Translate, opts: RowTextOptions, lead: TaskWord | undefined = task.row.word): string {
+/** The one muted line of a task's row ("Time’s up: waiting on the invoice"), and what stands at its end: until when, or for how long ("Until 18:00"). `lead`: the word it starts with. */
+export function rowParts(
+  task: Pick<TaskInfo, "list" | "row">,
+  t: Translate,
+  opts: RowTextOptions,
+  lead: TaskWord | undefined = task.row.word,
+): { readonly says: string; readonly when: string } {
   const { line, until, next, since } = task.row;
   const word = lead && wordText(task, lead, t, opts);
   const says = word && line ? t("tasks.reason.withLine", { word, line }) : word || line;
@@ -56,5 +61,11 @@ export function rowText(task: Pick<TaskInfo, "list" | "row">, t: Translate, opts
       : since
         ? opts.sinceText(since)
         : "";
-  return [says, when].filter(Boolean).join(" · ");
+  return says ? { says, when } : { says: when, when: "" };
+}
+
+/** Both as one line, for a tooltip or a screen reader ("Needs the design, Until 18:00"). */
+export function rowText(...of: Parameters<typeof rowParts>): string {
+  const { says, when } = rowParts(...of);
+  return [says, when].filter(Boolean).join(of[1]("common.factJoin"));
 }

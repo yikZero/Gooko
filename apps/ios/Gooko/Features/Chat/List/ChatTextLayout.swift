@@ -719,7 +719,7 @@ final class ChatTextView: ChatBitmapView {
 
     override var accessibilityLabel: String? {
         get {
-            textLayout?.attributed.string
+            (textLayout?.attributed.string).map(Facts.spoken)?
                 .replacingOccurrences(of: "\u{FFFC}", with: "")
                 .replacingOccurrences(of: "\u{2060}", with: "")
                 .replacingOccurrences(of: "\u{200B}", with: "")

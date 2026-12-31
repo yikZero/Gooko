@@ -116,7 +116,6 @@ function SenderLine({
     <div {...stylex.props(styles.msgSender)}>
       <div {...stylex.props(styles.msgSenderLine)}>
         {eyebrow}
-        <span aria-hidden="true">·</span>
         <TextButton open={open} onClick={() => setOpen((v) => !v)} xstyle={styles.msgSaidToggle}>
           {t("chat.ownWords")}
         </TextButton>
