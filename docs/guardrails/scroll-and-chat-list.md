@@ -109,7 +109,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   that shows it. What to draw first follows from where the commit will put the list: `landing` asks the reader and the
   anchor as `commit` does, never a rule of its own (one that took a list at the bottom to stay there drew the end of a
   message just opened, and its top showed blank). What the cache let go since, or a jump met undrawn, `drawOnScreen` draws
-  in the same frame, but not under a finger or a fling. A text of many strips takes the place of what showed before it
+  in the same frame, and `drawNow` as a glide brings a row in, with what shows of it by the glide's end; neither does under
+  a finger or a fling. A text of many strips takes the place of what showed before it
   once every strip on screen is drawn, not the first one anywhere (`ChatBitmapView.replaceWithStrips`).
 
 ## Before you change it

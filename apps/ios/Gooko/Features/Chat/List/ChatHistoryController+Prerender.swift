@@ -98,12 +98,16 @@ extension ChatHistoryController {
     /// just changed or put somewhere. While a finger or a fling moves it, a dropped frame would be worse than a text
     /// that comes a moment later.
     func drawOnScreen() {
+        for case let cell as ChatRowCell in collectionView.visibleCells { drawNow(cell.rowView) }
+    }
+
+    /// The same for one row, also as a glide brings it on screen: with what shows of it by the end of the glide.
+    func drawNow(_ row: ChatRowView) {
         guard !collectionView.isDragging, !collectionView.isDecelerating else { return }
-        for cell in collectionView.visibleCells {
-            guard let row = (cell as? ChatRowCell)?.rowView else { continue }
-            // A message just sent fades in while its text is drawn.
-            if rows.contains(where: { $0.id == row.currentRowId && $0.isAtTail }) { continue }
-            row.drawNow(in: row.convert(collectionView.bounds, from: collectionView))
-        }
+        // A message just sent fades in while its text is drawn.
+        if rows.contains(where: { $0.id == row.currentRowId && $0.isAtTail }) { return }
+        let shown = collectionView.bounds
+        let way = shown.union(shown.offsetBy(dx: 0, dy: scroll.place - shown.minY))
+        row.drawNow(in: row.convert(way, from: collectionView))
     }
 }

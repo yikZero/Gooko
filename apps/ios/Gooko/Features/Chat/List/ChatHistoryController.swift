@@ -977,6 +977,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
         guard let cell = cell as? ChatRowCell else { return }
         cell.rowView.updateVisibleRect(cell.rowView.convert(collectionView.bounds, from: collectionView))
+        // A commit does so once it is over: it may lay out where the list does not stay.
+        if !committing { drawNow(cell.rowView) }
         textSelection.cellShown(cell.rowView)
     }
 

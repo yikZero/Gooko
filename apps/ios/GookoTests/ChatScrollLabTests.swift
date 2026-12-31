@@ -868,6 +868,35 @@ struct ChatScrollLabTests {
         lab.expectCleanFrames("toggling while a reply comes in")
     }
 
+    @Test("Gliding down after the text drawn ahead was let go: what comes in from below is not blank")
+    func glideAfterMemoryWarning() async throws {
+        // Short rows at the end: a little further up, the last ones are off the screen and hold no bitmap.
+        let short = (100..<120).flatMap { n -> [ProjectedEntry] in
+            let (base, seq) = LabFixture.turn(n, seq: 10_000 + (n - 100) * 20)
+            let text = "第 \(n) 句：这一句刚好长到要折成两行，滑下来的时候从屏幕下边进来，一露出来就要有字。"
+            let answer = ProjectedAssistantEntry(seq: seq, id: "lab-s\(n)", parts: [.text(text: text)])
+            return [.user(base.user), .assistant(answer)]
+        }
+        let lab = try ChatLab("glide-memory", history: fixture.history + short)
+        defer { lab.close() }
+        await lab.pass(800)
+        // From several places: how fast it still goes as a row comes in is what decides.
+        for up in stride(from: CGFloat(120), through: 480, by: 20) {
+            await lab.scroll(by: -up)
+            NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+            for _ in 0..<4 { ChatTextRenderer.shared.render(SlowText(), scale: 3) }
+            lab.record()
+            lab.controller.scrollToBottom()
+            // Frame after frame: nothing drawn in the background gets to be shown in between.
+            for _ in 0..<60 { lab.nextFrame() }
+            lab.stopRecording()
+            #expect(lab.frames.contains { $0.gliding }, "it glides")
+            #expect(abs(lab.dist) <= ChatLab.pixel)
+            lab.expectCleanFrames("gliding down \(up)")
+            await lab.settle()
+        }
+    }
+
     /// Keeps one of the renderer's two workers busy for a moment.
     private final class SlowText: ChatDrawable, @unchecked Sendable {
         let size = CGSize(width: 10, height: 10)
