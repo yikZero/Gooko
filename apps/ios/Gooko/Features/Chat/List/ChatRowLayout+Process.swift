@@ -356,7 +356,8 @@ extension ChatRowLayoutEngine.Builder {
     }
 
     /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. Of words that do not fit,
-    /// `rest` stays whole, and where they would be cut to nothing what is risky stands alone. Returns its height.
+    /// `rest` stays whole. Where they would be cut to nothing the count goes, and if that is not enough the words do:
+    /// what is risky and that it was broken off stand alone. Returns its height.
     private func stepLine(
         _ words: String, rest: ChatStepRest = ChatStepRest(), isRunning: Bool = false, at origin: CGPoint,
         width: CGFloat,
@@ -378,17 +379,25 @@ extension ChatRowLayoutEngine.Builder {
             x = frame.maxX
         }
         let right = origin.x + width - (steps != nil ? chevronSpace(\.secondary) : 0)
-        let room = stepWordsWidth(width, rest: rest, opens: steps != nil)
         let legible = font.pointSize * 3
-        if rest.risks.isEmpty || room >= min(legible, Self.measureWidth(words, font: font)) {
-            say(words, width: max(room, legible), isRunning ? .secondary : .secondaryGray)
+        // As little as `ChatStepsTally` takes for enough.
+        let least = min(
+            legible, Self.measureWidth(words, font: font), Self.measureWidth("\(words.prefix(4))…", font: font))
+        var rest = rest
+        var room = stepWordsWidth(width, rest: rest, opens: steps != nil)
+        if room < least {
+            rest.count = ""
+            room = stepWordsWidth(width, rest: rest, opens: steps != nil)
+        }
+        if room >= least || rest.parts.isEmpty {
+            say(words, width: room, isRunning ? .secondary : .secondaryGray)
         }
         for part in rest.parts {
             if x > origin.x { x += part.gap }
             let whole = Self.measureWidth(part.text, font: font)
             // One that fits is said however short it is; a hair less is the rounding of the sums before it.
             guard right - x >= min(legible, whole) - 0.01 else { break }
-            say(part.text, width: min(whole + 6, right - x), part.style)
+            say(part.text, width: right - x >= whole - 0.01 ? whole + 6 : right - x, part.style)
         }
         guard let steps else { return height }
         out.append(
