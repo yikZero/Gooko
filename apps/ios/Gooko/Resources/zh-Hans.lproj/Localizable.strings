@@ -456,7 +456,7 @@
 "chat.row.waitingForAnswer" = "等你回答";
 "chat.row.compactingOverflow" = "对话较长，正在整理记忆…";
 "chat.row.compacting" = "正在整理对话记忆…";
-"chat.row.retrying" = "正在重试（第 %lld/%lld 次）…";
+"chat.row.retrying" = "正在重试（%lld/%lld）…";
 "chat.row.collapse" = "收起";
 "chat.row.expandAll" = "展开全部";
 "chat.row.errorDetail" = "错误详情";
@@ -530,6 +530,7 @@
 "receipt.schedule" = "已保存定时任务 %@";
 "receipt.scheduleDelete" = "已删除定时任务 %@";
 "process.thinkingTitle" = "思考过程";
+"process.memoryTitle" = "对话记忆";
 "process.intermediateTitle" = "中间过程";
 "process.stepInterrupted" = "已中断";
 "process.steps.one" = "%lld 个步骤";

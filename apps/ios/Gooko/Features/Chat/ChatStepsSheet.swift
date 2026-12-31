@@ -110,7 +110,7 @@ private struct ChatStepDetail: View {
     private var title: String {
         switch step {
         case .thought: L10n.t("process.thinkingTitle")
-        case .organized: L10n.t("chat.row.compacted")
+        case .organized: L10n.t("process.memoryTitle")
         case .tool: L10n.t("process.stepDetail")
         }
     }

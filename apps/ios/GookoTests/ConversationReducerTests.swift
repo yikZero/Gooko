@@ -421,6 +421,40 @@ struct ConversationReducerTests {
         #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries))
     }
 
+    /// Every order of four kinds of entry: what is shown must not depend on where a page ended or what came live.
+    @Test("Items built from a page, live entries and an older page are those built from all at once")
+    @MainActor
+    func anyOrderOfEntriesBuildsTheSame() async {
+        func entry(_ kind: Int, _ seq: Int) -> ProjectedEntry {
+            switch kind {
+            case 0: .user(ProjectedUserEntry(seq: seq, id: "u\(seq)", text: "go"))
+            case 1: .assistant(ProjectedAssistantEntry(seq: seq, id: "a\(seq)", parts: [.text(text: "one")]))
+            case 2: .notice(ProjectedNoticeEntry(seq: seq, id: "n\(seq)", notice: .dream(body: "News")))
+            default:
+                .compaction(ProjectedCompactionEntry(seq: seq, id: "k\(seq)", summary: "so far", asked: kind == 4))
+            }
+        }
+        var wrong: [String] = []
+        for number in 0..<625 {
+            let kinds = [number / 125, number / 25 % 5, number / 5 % 5, number % 5]
+            let entries = kinds.enumerated().map { entry($1, $0 + 1) }
+            let whole = MessageParser.buildDisplayItems(from: entries)
+            for page in 0..<4 {
+                for cut in (page + 1)...4 {
+                    let vm = ConversationViewModel(id: "s1")
+                    vm.applySnapshot(
+                        SnapshotPayload(
+                            conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[page..<cut]), total: 4,
+                            state: .idle, draft: .empty, unsent: []))
+                    if page > 0 { await vm.prependHistoryOffMain(Array(entries[..<page])) }
+                    for entry in entries[cut...] { vm.applyEntry(entry) }
+                    if vm.displayItems != whole { wrong.append("\(kinds), page \(page), cut \(cut)") }
+                }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count): \(wrong.prefix(5))")
+    }
+
     @Test("An entry the snapshot had already is shown once, and the draft it was streamed in goes")
     @MainActor
     func entryAlreadyInSnapshotIsShownOnce() {

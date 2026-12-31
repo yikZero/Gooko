@@ -530,6 +530,7 @@
 "receipt.schedule" = "Saved scheduled task %@";
 "receipt.scheduleDelete" = "Deleted scheduled task %@";
 "process.thinkingTitle" = "Thinking";
+"process.memoryTitle" = "Conversation memory";
 "process.intermediateTitle" = "Working notes";
 "process.stepInterrupted" = "Interrupted";
 "process.steps.one" = "%lld step";

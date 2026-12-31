@@ -138,7 +138,7 @@ struct LiveTurnTests {
     func retries() {
         L10n.withLanguage(.zhHans) {
             let retry = RetryStatus(attempt: 2, maxAttempts: 3, delayMs: 4000, errorMessage: "Service unavailable")
-            let line = "正在重试（第 2/3 次）…"
+            let line = "正在重试（2/3）…"
             #expect(texts(rows([steps("one")], retry: retry)) == ["处理中 5 秒", line])
             #expect(texts(rows([], retry: retry)) == ["处理中 5 秒", line])
             let turn = [steps("one"), said("First."), steps("two")]

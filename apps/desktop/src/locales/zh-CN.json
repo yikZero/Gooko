@@ -351,7 +351,7 @@
   "chat.resultCut": "只显示了开头，打开可查看全文",
   "chat.organizingMemory": "正在整理对话记忆…",
   "chat.organizingMemoryOverflow": "对话较长，正在整理记忆…",
-  "chat.retrying": "正在重试（第 {attempt}/{maxAttempts} 次）…",
+  "chat.retrying": "正在重试（{attempt}/{maxAttempts}）…",
   "chat.extensionFailed": "扩展出错",
   "chat.memoryOrganized": "已整理对话记忆",
   "chat.organizeMemoryFailed": "整理对话记忆失败：{error}",

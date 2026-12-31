@@ -66,7 +66,7 @@ struct ChatListTests {
                     if case .text(_, let text) = $0 { text.attributed.string } else { nil }
                 }
             }
-            #expect(said(atLatest: true) == ["处理中…", "正在重试（第 2/3 次）…"])
+            #expect(said(atLatest: true) == ["处理中…", "正在重试（2/3）…"])
             #expect(!said(atLatest: false).contains { $0.contains("重试") })
         }
         try L10n.withLanguage(.en) {

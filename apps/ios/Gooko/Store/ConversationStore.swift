@@ -639,25 +639,20 @@ public final class ConversationViewModel {
         let existingToolResults = toolResults
         let freshSlice = Array(nextState.entries.prefix(freshCount))
 
-        // Find the first turn-starting entry in `existingEntries` so an assistant turn split across the page boundary
-        // is rebuilt cleanly while every subsequent settled DisplayItem is reused untouched.
-        var boundaryEntryCount = 0
-        var droppedExistingItems = 0
-        boundary: while boundaryEntryCount < existingEntries.count {
-            switch existingEntries[boundaryEntryCount] {
-            case .compaction(let compaction) where !compaction.asked: break
-            case .hidden, .toolResult: break
+        // What the page before can still change is built again, every later item is kept: up to the end of the first
+        // turn, or the person's first message. No compaction is carried past either (`MessageParser.buildDisplayItems`).
+        var hasReply = false
+        let boundary = existingEntries.prefix { entry in
+            switch entry {
+            case .compaction(let compaction) where !compaction.asked: return true
+            case .hidden, .toolResult: return true
             case .assistant:
-                if case .assistant = existingItems.first { droppedExistingItems = 1 }
-            case .compaction, .notice, .trigger, .user: break boundary
+                hasReply = true
+                return true
+            case .compaction, .notice, .trigger: return !hasReply
+            case .user: return false
             }
-            boundaryEntryCount += 1
         }
-        let sliceToParse =
-            boundaryEntryCount > 0
-            ? freshSlice + Array(existingEntries.prefix(boundaryEntryCount))
-            : freshSlice
-        let tailItems = droppedExistingItems > 0 ? Array(existingItems.dropFirst(droppedExistingItems)) : existingItems
 
         let parsed = await Task.detached(priority: .userInitiated) {
             () -> (items: [DisplayItem], toolResults: [String: ToolResultSummary]) in
@@ -667,8 +662,11 @@ public final class ConversationViewModel {
                     results[extracted.callId] = extracted.summary
                 }
             }
-            let headItems = MessageParser.buildDisplayItems(from: sliceToParse, precomputedToolResults: results)
-            return (headItems + tailItems, results)
+            let rebuilt = MessageParser.buildDisplayItems(
+                from: Array(boundary), precomputedToolResults: existingToolResults)
+            let headItems = MessageParser.buildDisplayItems(
+                from: freshSlice + boundary, precomputedToolResults: results)
+            return (headItems + existingItems.dropFirst(rebuilt.count), results)
         }.value
 
         if mutationGeneration == gen {
@@ -774,10 +772,15 @@ public final class ConversationViewModel {
                 earlier.removeAll()
                 if projected.isUser { break scan }
             case .assistant(let a):
-                if isPastStart { break scan }
+                // Those after the turn before are that turn's.
+                if isPastStart {
+                    earlier.removeAll()
+                    break scan
+                }
                 trailingAssistantEntries.append(a)
             }
         }
+        trailingCompactions += earlier
         trailingAssistantEntries.reverse()
         trailingCompactions.reverse()
         if !trailingAssistantEntries.isEmpty,
