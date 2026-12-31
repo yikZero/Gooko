@@ -122,7 +122,7 @@ public struct SessionDetailSheet: View {
             .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose { dismiss() }
+            .sheetClose(busy: desk.isWaiting(conversation.id)) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
@@ -169,7 +169,7 @@ public struct SessionDetailSheet: View {
             }
         }
         .accessibilityLabel(L10n.t("common.more"))
-        .disabled(!isConnected)
+        .disabled(!isConnected || desk.isWaiting(conversation.id))
     }
 
     private func mergePage(_ pr: SessionPullRequest?) -> some View {

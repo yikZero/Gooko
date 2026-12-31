@@ -108,6 +108,7 @@ struct ChatHeaderTitlePill: View {
         let pill = AtMost(width: maxWidth) {
             words
         }
+        .clipShape(Capsule())
         .contentShape(Capsule())
         .glassEffect(onTap != nil ? .regular.interactive() : .regular, in: .capsule)
         .overlay(
@@ -164,7 +165,9 @@ private struct AtMost: Layout {
     let width: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(within(proposal)) ?? .zero
+        let fit = subviews.first?.sizeThatFits(within(proposal)) ?? .zero
+        // The number of a pull request does not shrink: what is too wide is cut by the pill.
+        return CGSize(width: min(fit.width, width), height: fit.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

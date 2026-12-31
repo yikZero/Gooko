@@ -37,10 +37,12 @@ struct TaskFinishTests {
             doneAt: doneAt)
     }
 
-    private static func task(_ attention: TaskAttention = .news) -> TaskInfo {
-        TaskInfo(
+    private static func task(_ attention: TaskAttention = .news, mark: RowMark? = nil) -> TaskInfo {
+        var task = TaskInfo(
             id: "s-1", userId: "u1", list: "main_u1", title: "Trips", attention: attention, reason: .idle,
             doneAt: attention == .done ? 1 : nil, createdAt: 0, updatedAt: 0)
+        task.mark = mark
+        return task
     }
 
     private static func json(_ value: some Encodable) throws -> String {
@@ -94,15 +96,11 @@ struct TaskFinishTests {
             socket.receive(#"{"t":"tasks","tasks":[\#(try json(task))]}"#)
         }
 
-        /// The key of the request to finish the task, once it is sent; `after`: another than this one.
-        func asked(after last: String? = nil) async throws -> String {
-            func key() -> String? {
-                socket.sentTexts.lazy
-                    .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                    .last { $0["method"] as? String == "tasks.complete" }?["key"] as? String
-            }
-            await waitUntil { key() != last }
-            return try #require(key())
+        /// The keys of the requests to finish the task.
+        var asked: [String] {
+            socket.sentTexts
+                .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                .filter { $0["method"] as? String == "tasks.complete" }.compactMap { $0["key"] as? String }
         }
 
         func close() async {
@@ -119,7 +117,8 @@ struct TaskFinishTests {
         for (session, task) in [
             (Self.session(running: true), Self.task(.running)), (Self.session(setup: "preparing"), Self.task(.running)),
             // Its turn is over, and it still waits for a command of its own or hands its result back.
-            (Self.session(), Self.task(.running)), (Self.session(doneAt: 1), Self.task(.done)),
+            (Self.session(), Self.task(.running)), (Self.session(), Self.task(.yours, mark: .running)),
+            (Self.session(doneAt: 1), Self.task(.done)),
         ] {
             try phone.tell(session, task)
             await waitUntil { phone.check?.isEnabled == false }
@@ -153,9 +152,11 @@ struct TaskFinishTests {
             desk.done(app, "s-1") { place.path = HomeRoute.leavingFinished(place.path, task: "s-1") }
         }
         finish()
-        let refused = try await phone.asked()
+        await waitUntil { !phone.asked.isEmpty }
+        let refused = try #require(phone.asked.last)
         // The button turns meanwhile, and a second tap asks nothing more.
         #expect(desk.isWaiting("s-1"))
+        finish()
         #expect(place.path == before)
         phone.socket.receive(
             #"{"t":"response","key":"\#(refused)","error":{"code":"conflict","message":"Still running"}}"#)
@@ -165,13 +166,15 @@ struct TaskFinishTests {
         #expect(place.path == before)
 
         finish()
-        let key = try await phone.asked(after: refused)
+        await waitUntil { phone.asked.last != refused }
+        let key = try #require(phone.asked.last)
         // The list says so ahead of the answer.
         try phone.tell(Self.session(doneAt: 1), Self.task(.done))
         await waitUntil { app.tasks.first?.isDone == true }
         #expect(place.path == before)
         phone.socket.receive(#"{"t":"response","key":"\#(key)","result":{}}"#)
         await waitUntil { place.path == [.project("app")] }
+        #expect(phone.asked == [refused, key])
         await phone.close()
     }
 

@@ -242,8 +242,9 @@ struct TaskParkButton: View {
 
 extension TaskInfo {
     /// Whether the check in its chat's bar finishes it now: it has stopped, and is not finished. What still works for it
-    /// after its turn (a command, a message that waits, a result on its way back) would be stopped with it, so not then.
-    var canBeCheckedOff: Bool { attention != .running && !isDone }
+    /// after its turn (a command, a message that waits, a result on its way back) would be stopped with it, so not then:
+    /// its mark says so also when the task stands in the inbox for something else.
+    var canBeCheckedOff: Bool { attention != .running && mark != .running && !isDone }
 }
 
 extension AppState {

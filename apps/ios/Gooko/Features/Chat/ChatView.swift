@@ -727,7 +727,10 @@ public struct ChatView: View {
     /// button there would be tapped by who reached for this one, and none would move the title.
     private var finishButton: some View {
         let isFinishing = desk.isWaiting(conversationId)
+        let isWorking = isGenerating || isSending || isSendingContinue || isSendingQuickPrompt
         return Button {
+            // Not disabled meanwhile, which would fade what turns.
+            guard !isFinishing else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             isInputFocused = false
             desk.done(appState, conversationId, then: leaveFinished)
@@ -741,7 +744,7 @@ public struct ChatView: View {
                     titleRoom.end = $0
                 }
         }
-        .disabled(!isFinishing && !appState.canCheckOff(conversationId, isWorking: isGenerating || isSending))
+        .disabled(!isFinishing && !appState.canCheckOff(conversationId, isWorking: isWorking))
         .accessibilityLabel(L10n.t("tasks.markDone"))
     }
 
