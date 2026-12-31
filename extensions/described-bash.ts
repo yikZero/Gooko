@@ -1,6 +1,6 @@
 // Pi's own bash tool, re-registered with an optional `description` the apps show instead of the raw command, run in
 // order with the other calls of its message, and moved to the background when it takes long.
-import { createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type AgentToolUpdateCallback, createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type MoveCall, MovedToBackground, type MoveOptions, movingBashOperations, runningTwin } from "./bash-to-background.ts";
 import { waitForRoom } from "./command-room.ts";
@@ -67,7 +67,7 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
         );
       }
       const { steered } = moving;
-      await waitForRoom(moving.host, input.command, { signal, steered, onUpdate });
+      await waitForRoom(moving.host, input.command, { signal, steered, onUpdate: onUpdate as AgentToolUpdateCallback<unknown> | undefined });
       if (nested) return bash.execute(toolCallId, input, signal, onUpdate, ctx);
       const call: MoveCall = {
         steered,

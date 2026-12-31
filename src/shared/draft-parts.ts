@@ -12,8 +12,10 @@ export interface DraftToolCall {
   readonly args: unknown;
   readonly step: ToolStep;
   readonly startedAt: number;
-  /** Last line it printed so far. */
+  /** Last line it printed so far; why it waits, while it does. */
   readonly tail?: string;
+  /** It has not started: the computer has no room for it yet (`src/jobs/room.ts`). */
+  readonly waitsForRoom?: true;
 }
 
 export type DraftPart =
@@ -79,13 +81,24 @@ export function startedTool(parts: readonly DraftPart[], call: DraftToolCall): r
   return at < 0 ? [...parts, call] : parts.map((part, i) => (i === at ? call : part));
 }
 
-/** The parts with a running tool's last printed line; the same parts when the tool is not among them or printed nothing new. */
-export function tailedTool(parts: readonly DraftPart[], callId: string, tail: string | undefined): readonly DraftPart[] {
-  if (!tail) return parts;
+/**
+ * The parts with what a running tool's update says: its last printed line, or that it waits for room. An update with
+ * neither ends a wait, and what was said of it; else it changes nothing. The same parts when nothing is new.
+ */
+export function updatedTool(
+  parts: readonly DraftPart[],
+  callId: string,
+  { tail, waitsForRoom }: { readonly tail?: string | undefined; readonly waitsForRoom?: boolean | undefined },
+): readonly DraftPart[] {
   const at = parts.findIndex((part) => part.type === "tool_call" && part.callId === callId);
   const tool = parts[at];
-  if (tool?.type !== "tool_call" || tool.tail === tail) return parts;
-  return parts.map((part, i) => (i === at ? { ...tool, tail } : part));
+  if (tool?.type !== "tool_call") return parts;
+  const waits = waitsForRoom === true;
+  const waited = tool.waitsForRoom === true;
+  if (waits === waited && (!tail || tool.tail === tail)) return parts;
+  const { tail: _tail, waitsForRoom: _waits, ...call } = tool;
+  const next: DraftToolCall = { ...call, ...(tail ? { tail } : {}), ...(waits ? { waitsForRoom: true } : {}) };
+  return parts.map((part, i) => (i === at ? next : part));
 }
 
 /** The parts without a tool that ended. */

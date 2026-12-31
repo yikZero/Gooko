@@ -280,6 +280,7 @@
   "chat.step.risk.system": "改动系统",
   "chat.step.failed": "失败",
   "chat.step.interrupted": "已中断",
+  "chat.step.waitsForRoom": "电脑正忙，等待开始",
   "chat.step.command": "命令",
   "chat.step.input": "参数",
   "chat.step.output": "输出",

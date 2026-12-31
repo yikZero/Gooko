@@ -7,8 +7,9 @@ import { projectResources } from "./project.ts";
 import { BASE_RULES } from "./prompt.ts";
 import type { DraftToolCall, LiveDraft, LiveEvent, QueuedMessage, RetryStatus } from "./protocol.ts";
 import { withScratch } from "./scratch.ts";
-import { endedTool, isBlockIndex, runningParts, startedTool, streamedParts, tailedTool } from "./shared/draft-parts.ts";
+import { endedTool, isBlockIndex, runningParts, startedTool, streamedParts, updatedTool } from "./shared/draft-parts.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
+import { waitsForRoom } from "./shared/room-wait.ts";
 import { terminalText } from "./shared/terminal-text.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { WRAP_UP_TOOL } from "./shared/wrap-up.ts";
@@ -154,8 +155,13 @@ export function projectLiveEvent(event: AgentEvent): LiveEvent | undefined {
         step: toolStepOf(event.toolName, event.args),
       };
     case "tool_execution_update": {
-      const tail = toolOutputTail(event.partialResult);
-      return tail ? { type: "tool_execution_update", toolCallId: event.toolCallId, tail } : undefined;
+      // Only an update that changed the draft comes here: one without a line ended a wait.
+      return {
+        type: "tool_execution_update",
+        toolCallId: event.toolCallId,
+        tail: toolOutputTail(event.partialResult) ?? "",
+        ...(waitsForRoom(event.partialResult) ? { waitsForRoom: true } : {}),
+      };
     }
     case "tool_execution_end":
       return {
@@ -273,7 +279,8 @@ export function reduceLiveDraft(draft: LiveDraft, event: AgentEvent): LiveDraft 
     return { ...draft, parts: startedTool(draft.parts, call) };
   }
   if (event.type === "tool_execution_update") {
-    const parts = tailedTool(draft.parts, event.toolCallId, toolOutputTail(event.partialResult));
+    const { partialResult } = event;
+    const parts = updatedTool(draft.parts, event.toolCallId, { tail: toolOutputTail(partialResult), waitsForRoom: waitsForRoom(partialResult) });
     return parts === draft.parts ? draft : { ...draft, parts };
   }
   if (event.type === "tool_execution_end") {
@@ -327,6 +334,12 @@ export function toolTailDue(state: { readonly draft: LiveDraft; tailSentAt?: num
   if (next === state.draft || now - (state.tailSentAt ?? 0) < 400) return false;
   state.tailSentAt = now;
   return true;
+}
+
+/** Whether an update of the tool `callId` began or ended its wait for room. That is said once, so the throttle does not hold it back. */
+export function roomWaitChanged(before: LiveDraft, next: LiveDraft, callId: string): boolean {
+  const waits = (draft: LiveDraft) => draft.parts.some((part) => part.type === "tool_call" && part.callId === callId && part.waitsForRoom === true);
+  return waits(before) !== waits(next);
 }
 
 /**

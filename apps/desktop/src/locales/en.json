@@ -280,6 +280,7 @@
   "chat.step.risk.system": "Modifies system",
   "chat.step.failed": "Failed",
   "chat.step.interrupted": "Interrupted",
+  "chat.step.waitsForRoom": "Computer busy, waiting to start",
   "chat.step.command": "Command",
   "chat.step.input": "Input",
   "chat.step.output": "Output",

@@ -146,6 +146,8 @@ export const turnProcessStyles = stylex.create({
   rowTag: {
     flexShrink: 0,
     fontSize: fontSize.small,
+    // Its own line, not the row's: smaller letters on the same baseline would make the row half a pixel taller.
+    lineHeight: lineHeight.small,
     color: colors.muted,
   },
   rowChevron: {
@@ -168,15 +170,6 @@ export const turnProcessStyles = stylex.create({
     },
     transitionProperty: "opacity",
     transitionDuration: motion.fast,
-  },
-  rowTail: {
-    paddingInline: 6,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
   },
   nested: {
     display: "flex",

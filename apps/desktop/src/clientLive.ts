@@ -1,6 +1,6 @@
 // Pure live-event reducer for GookoClient's per-conversation ConversationView.
 import type { Dock, LiveEvent, McpSignInNotice, PendingDecision, PendingSecretRequest, RoutineSecretNotice } from "../../../src/protocol.ts";
-import { endedTool, runningParts, startedTool, streamedParts, tailedTool } from "../../../src/shared/draft-parts.ts";
+import { endedTool, runningParts, startedTool, streamedParts, updatedTool } from "../../../src/shared/draft-parts.ts";
 import type { ConversationView } from "./clientTypes.ts";
 
 /** What `reduceClientLiveEvent` takes: the protocol's `live` event. */
@@ -92,7 +92,7 @@ export function reduceClientLiveEvent(view: ConversationView, event: LiveEvent):
     return { ...view, draft: { ...draft, parts: startedTool(draft.parts, call) } };
   }
   if (event.type === "tool_execution_update") {
-    const parts = tailedTool(draft.parts, event.toolCallId, event.tail);
+    const parts = updatedTool(draft.parts, event.toolCallId, event);
     return parts === draft.parts ? view : { ...view, draft: { ...draft, parts } };
   }
   if (event.type === "tool_execution_end") {

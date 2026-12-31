@@ -287,6 +287,35 @@ test("running tool output keeps the last printed line and sends it only when cha
   assert.deepEqual(later.parts, [{ type: "tool_call", callId: "c", name: "bash", args: {}, step: toolStepOf("bash", {}), startedAt: 1, tail: "two" }]);
 });
 
+test("a tool that waits for room is told from one that prints, and the end of the wait is told before it prints", async () => {
+  const { projectLiveEvent, reduceLiveDraft, roomWaitChanged } = await import("../src/conversation-fit.ts");
+  const { WAITS_FOR_ROOM } = await import("../src/shared/room-wait.ts");
+  const event = (text: string, details?: unknown) =>
+    ({
+      type: "tool_execution_update",
+      toolCallId: "c",
+      toolName: "bash",
+      args: {},
+      partialResult: { content: text ? [{ type: "text", text }] : [], details },
+    }) as never;
+  const call = { type: "tool_call" as const, callId: "c", name: "bash", args: {}, step: toolStepOf("bash", {}), startedAt: 1 };
+  const idle: LiveDraft = { parts: [call] };
+  const why = "Waiting for other work";
+  const held = reduceLiveDraft(idle, event(why, WAITS_FOR_ROOM));
+  assert.deepEqual(held.parts, [{ ...call, tail: why, waitsForRoom: true }]);
+  assert.deepEqual(projectLiveEvent(event(why, WAITS_FOR_ROOM)), { type: "tool_execution_update", toolCallId: "c", tail: why, waitsForRoom: true });
+  // The same words, printed by a command, are output.
+  assert.deepEqual(reduceLiveDraft(idle, event(why)).parts, [{ ...call, tail: why }]);
+  // Started, and silent: no longer waiting, and the reason is not left behind as its output.
+  const started = reduceLiveDraft(held, event(""));
+  assert.deepEqual(started.parts, [call]);
+  assert.deepEqual(projectLiveEvent(event("")), { type: "tool_execution_update", toolCallId: "c", tail: "" });
+  assert.equal(reduceLiveDraft(started, event("")), started);
+  // Both ends pass the throttle that another tool's output may have closed; output does not.
+  assert.deepEqual([roomWaitChanged(idle, held, "c"), roomWaitChanged(held, started, "c")], [true, true]);
+  assert.equal(roomWaitChanged(started, reduceLiveDraft(started, event("ok 1")), "c"), false);
+});
+
 test("calls a codemode script makes are neither running tools nor sent to clients", async () => {
   const { projectLiveEvent, reduceLiveDraft } = await import("../src/conversation-fit.ts");
   const draft: LiveDraft = { parts: [{ type: "tool_call", callId: "c", name: "codemode", args: {}, step: toolStepOf("codemode", {}), startedAt: 1 }] };

@@ -23,6 +23,7 @@ import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
 import { sendingScenarios } from "./sending.ts";
 import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
+import { stepOutputScenarios } from "./stepOutput.ts";
 import { turnSteps, WORKING } from "./turnSteps.ts";
 
 type Entry = ProjectedEntry;
@@ -689,6 +690,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     atMost,
     hold: HOLD,
   }),
+  ...stepOutputScenarios({ history: LAB.history, turn: LAB.turn, working: WORKING, mount, apply, snap, sleep, box, truthy, atMost }),
   ...leavingScenarios({
     open: () => mount(LAB.history),
     lastReply: () => replyIn(lastRow(), boxTop),

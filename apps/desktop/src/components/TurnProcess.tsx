@@ -11,7 +11,7 @@ import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
 import { useClock } from "../clock.ts";
 import { language, type PlainMessageKey, useT } from "../i18n.ts";
-import { processStatus, statusSlot, toolTailLine } from "../processStatus.ts";
+import { processStatus, statusSlot } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
 import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
@@ -162,14 +162,13 @@ export const TurnProcess = memo(function TurnProcess({
     measure();
   };
   const [now, setNow] = useState(() => Date.now());
-  const tailCount = runningTools.reduce((n, step) => n + (toolTailLine(step, now) ? 1 : 0), 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows new steps, streamed text and output lines
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows new steps and streamed text
   useLayoutEffect(() => {
     const el = windowRef.current;
     if (!el || !capped) return;
     if (windowed && stick.current) el.scrollTop = el.scrollHeight;
     measure();
-  }, [steps, windowed, capped, tailCount]);
+  }, [steps, windowed, capped]);
   // Installed once per open window, not per streamed token. A picture loading keeps a followed window at its end; a
   // step opened inside, or the window resized, only changes which edges fade (no jump past what was just opened).
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure reads the ref; reinstalled when the window changes
@@ -201,14 +200,12 @@ export const TurnProcess = memo(function TurnProcess({
   const ticking = active && startedAt !== undefined && !activeLabel;
   const liveThought = steps.find((s): s is Extract<ProcessStep, { kind: "thinking" }> => s.kind === "thinking" && s.streaming === true);
   const thoughtSince = liveThought?.startedAt;
-  // Also ticks while a tool runs: its output line appears once it has run for a second, new output or not.
-  const toolRunning = runningTools.length > 0;
   useEffect(() => {
-    if (!ticking && thoughtSince === undefined && !toolRunning) return;
+    if (!ticking && thoughtSince === undefined) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [ticking, thoughtSince, toolRunning]);
+  }, [ticking, thoughtSince]);
   const elapsed = ticking && startedAt !== undefined ? now - startedAt : 0;
 
   // The line under the window: what is being thought or worked on. A compaction label or stopped note stands alone.
@@ -301,11 +298,7 @@ export const TurnProcess = memo(function TurnProcess({
               const images = tools.flatMap((tool) => tool.images ?? []);
               return (
                 <Fragment key={step.key}>
-                  {tools.length > 1 ? (
-                    <MergedRow steps={tools} scopeKey={scopeKey} />
-                  ) : (
-                    <ToolRow step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />
-                  )}
+                  {tools.length > 1 ? <MergedRow steps={tools} scopeKey={scopeKey} /> : <ToolRow step={step} scopeKey={scopeKey} />}
                   {client && images.length > 0 && (
                     <ToolImageStrip images={images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />
                   )}
@@ -335,7 +328,7 @@ function Row({
   text,
   running,
   thought,
-  tail,
+  waits,
   interrupted,
   time,
   open,
@@ -348,8 +341,8 @@ function Row({
   running?: boolean;
   /** Set in italics: what the agent thought, not what it did. */
   thought?: boolean;
-  /** Under the row: the last line a running tool printed. */
-  tail?: string;
+  /** Not started yet: the computer is overloaded. */
+  waits?: boolean;
   /** When it ran, shown while the row is hovered (its room is kept, so nothing moves). */
   time?: string;
   open: boolean;
@@ -361,6 +354,7 @@ function Row({
     <div>
       <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
+        {waits && <span {...stylex.props(styles.rowTag)}>{t("chat.step.waitsForRoom")}</span>}
         {interrupted && <span {...stylex.props(styles.rowTag)}>{t("chat.step.interrupted")}</span>}
         <FoldChevron open={open} xstyle={styles.rowChevron} />
         {time && (
@@ -369,7 +363,6 @@ function Row({
           </span>
         )}
       </button>
-      {tail && <div {...stylex.props(styles.rowTail)}>{tail}</div>}
       {open && children}
     </div>
   );
@@ -523,7 +516,7 @@ function nestedCallLine(t: T, call: NestedCall): string {
   return call.error ? `${head}\n    ${call.error.split("\n").join("\n    ")}` : head;
 }
 
-const ToolRow = memo(function ToolRow({ step, scopeKey, now }: { step: ToolStep; scopeKey?: string; now?: number }) {
+const ToolRow = memo(function ToolRow({ step, scopeKey }: { step: ToolStep; scopeKey?: string }) {
   const t = useT();
   const clock = useClock();
   const names = useContext(StepNamesContext);
@@ -533,7 +526,7 @@ const ToolRow = memo(function ToolRow({ step, scopeKey, now }: { step: ToolStep;
       text={labelText(t, step.label, step.status === "running", names) || step.name}
       interrupted={step.status === "error" && step.interrupted}
       running={step.status === "running"}
-      tail={now === undefined ? undefined : toolTailLine(step, now)}
+      waits={step.waitsForRoom}
       time={step.status !== "running" && step.startedAt !== undefined ? clock.time(step.startedAt) : undefined}
       open={open}
       onToggle={() => setOpen(!open)}
