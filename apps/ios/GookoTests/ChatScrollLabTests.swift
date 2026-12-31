@@ -263,6 +263,18 @@ final class ChatLab {
         return walk(cv)
     }
 
+    /// As the cache does when memory is short, but of this list only: the other tests, at work beside it, share the cache.
+    func letGoOfBitmaps() {
+        let all = -CGFloat.greatestFiniteMagnitude...CGFloat.greatestFiniteMagnitude
+        for layout in controller.displayed.values {
+            for bitmap in ChatHistoryController.bitmaps(
+                in: layout, scale: window.traitCollection.displayScale, region: all)
+            {
+                ChatTextRenderer.shared.evict(bitmap)
+            }
+        }
+    }
+
     func rowFrame(_ id: String) -> CGRect? {
         controller.rows.firstIndex(where: { $0.id == id }).flatMap { layout.frame(at: $0) }
     }
@@ -869,7 +881,7 @@ struct ChatScrollLabTests {
     }
 
     @Test("Gliding down after the text drawn ahead was let go: what comes in from below is not blank")
-    func glideAfterMemoryWarning() async throws {
+    func glideAfterBitmapsWereLetGo() async throws {
         // Short rows at the end: a little further up, the last ones are off the screen and hold no bitmap.
         let short = (100..<120).flatMap { n -> [ProjectedEntry] in
             let (base, seq) = LabFixture.turn(n, seq: 10_000 + (n - 100) * 20)
@@ -883,7 +895,7 @@ struct ChatScrollLabTests {
         // From several places: how fast it still goes as a row comes in is what decides.
         for up in stride(from: CGFloat(120), through: 480, by: 20) {
             await lab.scroll(by: -up)
-            NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+            lab.letGoOfBitmaps()
             for _ in 0..<4 { ChatTextRenderer.shared.render(SlowText(), scale: 3) }
             lab.record()
             lab.controller.scrollToBottom()
@@ -1119,6 +1131,29 @@ struct ChatScrollLabTests {
         #expect(
             abs(end - was.top) <= ChatLab.pixel, "back where it was once the keyboard is down (\(was.top) → \(end))")
         lab.expectCleanFrames("keyboard while reading")
+    }
+
+    @Test(
+        "A message's menu opened with the keyboard up: the page stays as the keyboard goes away for it and comes back")
+    func menuWithKeyboardUp() async throws {
+        let lab = try ChatLab("menu-keyboard", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.setBottomInset(390)
+        await lab.pass(400)
+        let was = try lab.firstVisible()
+        lab.tracked = [was.id]
+        let menu = UIContextMenuConfiguration()
+        lab.record()
+        lab.controller.collectionView(lab.cv, willDisplayContextMenu: menu, animator: nil)
+        lab.setBottomInset(90)
+        await lab.pass(300)
+        lab.setBottomInset(390)
+        lab.controller.collectionView(lab.cv, willEndContextMenuInteraction: menu, animator: nil)
+        await lab.pass(300)
+        lab.stopRecording()
+        lab.expectHeld(was.id, at: was.top, "a menu with the keyboard up")
+        #expect(abs(lab.dist) <= ChatLab.pixel, "still at the bottom (dist \(lab.dist))")
     }
 
     @Test("An older page arriving while reading near the top, and at the very top: the row read stays")

@@ -65,7 +65,7 @@ struct ChatEdgeBlurTests {
 
     @Test("Going from light to dark keeps the blur's gradient: the system does not put its even one back")
     @MainActor
-    func keepsGradientInDark() async throws {
+    func keepsGradientInDark() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
@@ -77,7 +77,9 @@ struct ChatEdgeBlurTests {
         window.rootViewController?.view.addSubview(blur)
         for style in [UIUserInterfaceStyle.dark, .light, .dark] {
             window.overrideUserInterfaceStyle = style
-            try await Task.sleep(for: .milliseconds(100))
+            // The frame that shows it, here and now: while the other tests keep the main thread busy, no time is long enough
+            // for one, and the blur was looked at before it was first laid out.
+            CATransaction.flush()
             let effect = try #require(blur.subviews.first { $0 is UIVisualEffectView })
             let filters = effect.subviews.flatMap { $0.layer.filters ?? [] }.map { "\($0)" }
             #expect(filters == ["variableBlur"])
