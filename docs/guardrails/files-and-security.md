@@ -57,7 +57,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   link, the same whether that id is another person's task or none, so an id never gives a title away. A new place that
   sends a model's Markdown to an app goes through `rewriteAssistantMarkdown` or `linkTasks`.
 - **I6 The sweep.** Its grace is `DEFAULT_GC_GRACE_MS`, 7 days (`src/files/gc.ts`). The server runs it once a day
-  (`sweepFilesDaily`, from the ten-minute timer of `src/gooko/upkeep.ts`), `files gc --apply` by hand. Writing a blob
+  (`cleanUpDaily`, from the ten-minute timer of `src/gooko/upkeep.ts`), `files gc --apply` by hand. Writing a blob
   that already exists touches the existing file (`utimes`) so the sweep sees it as fresh; the temporary file is
   removed, never moved over it. A file whose `__draft__`, `__cmd:` or `__first__` reference goes without a message
   taking it gets a fresh `__staged__` one (`releaseRefs` in `src/files/store.ts`): the iPhone empties the draft before
@@ -65,6 +65,13 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   to nobody by then. The copy of a picture made to fit the model (`src/agent/images.ts`) has no reference on purpose,
   and goes: nothing reads it, and the message shows the original. A new reader of `fileId` in a stored entry needs a
   reference for it first.
+- **I6a Scratch and evidence.** The same daily cleanup removes old files in the conversations' folders
+  (`src/scratch.ts`, `src/evidence.ts`), through `pruneOlder` (`src/prune.ts`) only: it removes a link as the link it
+  is, and looks again after every pause at whether the folder is still the one it began with and whether it may still
+  go on. An open task's scratch files go after 7 quiet days, never while something runs in it or a question waits. A
+  finished task's evidence goes 30 days after its end or its last word, except what a message links and the files store
+  has no copy of (a folder, a file over the limit, one the scan missed): those are read where they are. Whatever a
+  task lost it is told with its next message (`noteOnce`).
 - **I7 Desktop proxy and cache.** `apps/desktop/electron/pinned-https.ts` keeps one
   `https.Agent({ keepAlive: true, maxSockets: 8, maxCachedSessions: 0 })` per fingerprint, and sends nothing
   (`req.end()` or `req.flushHeaders()`) until the leaf fingerprint is verified. The disk cache

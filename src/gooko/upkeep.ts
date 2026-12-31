@@ -1,13 +1,13 @@
-// Unified background upkeep coordinator combining memory tidy-up (Dream), background memory capture, the daily sweep of
-// files nothing refers to and idle compaction (`/gooko-tidy`) behind one lifecycle handle so `src/gooko.ts` stays lean.
+// Unified background upkeep coordinator combining memory tidy-up (Dream), background memory capture, the daily cleanup
+// (src/gooko/cleanup.ts) and idle compaction (`/gooko-tidy`) behind one lifecycle handle so `src/gooko.ts` stays lean.
 import { contain } from "../contain.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
-import { sweepFilesDaily } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { CaptureRunner } from "../memory/capture.ts";
 import { DreamRunner } from "../memory/dream.ts";
 import { createTidyRunner } from "../memory/recall.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import { type CleanupDeps, cleanUpDaily } from "./cleanup.ts";
 import { deliveredBy } from "./helpers.ts";
 
 export interface UpkeepDeps {
@@ -16,18 +16,19 @@ export interface UpkeepDeps {
   readonly host: Pick<ConversationHost, "command" | "retire" | "isBusy" | "isRunning" | "internal" | "listChanged">;
   readonly noteTo: (conversationId: string, subject: string, text: string) => void;
   readonly sweepPushOrphans?: () => void;
+  readonly cleanup: Pick<CleanupDeps, "atRest" | "trashLedger">;
 }
 
 export class UpkeepCoordinator {
   readonly dreams: DreamRunner;
   readonly capture: CaptureRunner;
-  readonly #home: GookoHome;
+  readonly #cleanup: CleanupDeps;
   readonly #store: Store;
   readonly #host: UpkeepDeps["host"];
   readonly #sweepPushOrphans?: () => void;
 
   constructor(deps: UpkeepDeps) {
-    this.#home = deps.home;
+    this.#cleanup = { home: deps.home, store: deps.store, ...deps.cleanup };
     this.#store = deps.store;
     this.#host = deps.host;
     this.#sweepPushOrphans = deps.sweepPushOrphans;
@@ -55,7 +56,7 @@ export class UpkeepCoordinator {
     const timer = setInterval(() => {
       if (draining()) return;
       void runTidies();
-      void sweepFilesDaily(this.#home, this.#store, signal);
+      void cleanUpDaily(this.#cleanup, signal);
       contain("memory", "tidying up", () => this.dreams.tick());
       contain("memory", "capture", () => this.capture.tick());
       contain("push", "removing the tokens of revoked devices", () => this.#sweepPushOrphans?.());

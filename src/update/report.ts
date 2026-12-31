@@ -1,6 +1,6 @@
 // Where an update keeps its state under GOOKO_HOME/server/update: one JSON report per run, the update lock, database
 // backups, candidate worktrees and command logs.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
 import { tryLock } from "../lock.ts";
@@ -139,12 +139,22 @@ export function markInterrupted(paths: UpdatePaths, now = Date.now()): UpdateRep
 /** Where a rollback keeps the database that the failed release had changed (src/update/rollback-db.ts). */
 export const newerDatabase = (paths: UpdatePaths, id: string) => join(paths.backups, `${id}.newer.sqlite`);
 
+/** A log without a report stays this long: its run may be going on, waiting for another one to end. */
+const LONE_LOG_MS = 86_400_000;
+
 /** Keeps the newest `keepRuns` reports with their logs, and the databases of the newest `keepBackups` runs that made a backup. */
 export function pruneUpdateFiles(paths: UpdatePaths, keepRuns = 20, keepBackups = 2): void {
   const reports = listReports(paths);
   for (const report of reports.slice(keepRuns)) {
     rmSync(join(paths.runs, `${report.id}.json`), { force: true });
     rmSync(join(paths.logs, `${report.id}.log`), { force: true });
+  }
+  // A look for updates (the server's own, `update --check`) writes a log under an id of its own, and never a report.
+  const reported = new Set(reports.map((report) => `${report.id}.log`));
+  for (const name of existsSync(paths.logs) ? readdirSync(paths.logs) : []) {
+    const file = join(paths.logs, name);
+    const written = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (!reported.has(name) && written < Date.now() - LONE_LOG_MS) rmSync(file, { force: true });
   }
   if (!existsSync(paths.backups)) return;
   const keep = new Set(

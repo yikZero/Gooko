@@ -5,9 +5,9 @@ import { basename, dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic-write.ts";
 import { log } from "../log.ts";
 
-/** Archived worktrees wait here (next to the worktrees, same volume) for a week before they are deleted. */
+/** Archived worktrees wait here (next to the worktrees, same volume) for `TRASH_DAYS` before they are deleted. */
 export const TRASH_DIR = ".gooko-trash";
-export const TRASH_DAYS = 7;
+export const TRASH_DAYS = 3;
 
 /** No device number: macOS gives a volume another one after a restart. */
 type TrashEntry = { path: string; ino: number; at: number };
@@ -54,6 +54,7 @@ export function sweepTrash(ledger: string): void {
   const cutoff = Date.now() - TRASH_DAYS * 86_400_000;
   const entries = readLedger(ledger);
   const keep: TrashEntry[] = [];
+  let deleted = 0;
   for (const entry of entries) {
     let stat: ReturnType<typeof lstatSync> | undefined;
     try {
@@ -68,6 +69,8 @@ export function sweepTrash(ledger: string): void {
       continue;
     }
     spawn("/bin/rm", ["-rf", entry.path], { detached: true, stdio: "ignore" }).unref();
+    deleted += 1;
   }
   if (keep.length !== entries.length) writeLedger(ledger, keep);
+  if (deleted > 0) log.info("project", "removing worktrees put away days ago", { folders: deleted });
 }

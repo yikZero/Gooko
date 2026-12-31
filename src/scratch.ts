@@ -1,15 +1,18 @@
 // What every agent gets on top of its conversation's launch: a scratch directory of its own as TMPDIR. The directory sits in the conversation's session directory, so the sandbox rules and the image roots
 // that cover that directory cover it too.
-import { lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Launch } from "./conversation-hooks.ts";
 import { conversationSessionDir, type GookoHome } from "./home.ts";
+import { isRealDir, type Pruned, pruneOlder } from "./prune.ts";
+import type { Pause } from "./slices.ts";
+import type { ConversationRow, Store } from "./store.ts";
+
+const SCRATCH_DAYS = 7;
 
 /** Where a conversation's throwaway files go. Its path is spelled out: file tools take a path as given, `$TMPDIR` too. */
 export const scratchRule = (dir: string): string =>
-  `Scratch files: put throwaway scripts, downloads and intermediate outputs in $TMPDIR (this conversation's own scratch directory, ${dir}; give file tools that path, they do not expand $TMPDIR), not in the working directory or a repository.`;
-
-const SCRATCH_DAYS = 7;
+  `Scratch files: put throwaway scripts, downloads and intermediate outputs in $TMPDIR (this conversation's own scratch directory, ${dir}; give file tools that path, they do not expand $TMPDIR), not in the working directory or a repository. What has not changed there for ${SCRATCH_DAYS} days may be removed.`;
 
 export function scratchDir(home: GookoHome, conversationId: string): string {
   return join(home.sessionsDir, conversationId, "tmp");
@@ -39,62 +42,57 @@ export function withScratch<L extends Launch>(home: GookoHome, conversationId: s
 
 /** A session was archived or a routine run ended: its scratch files go. */
 export function removeScratch(home: GookoHome, conversationId: string): void {
-  // Best effort (a read-only folder inside cannot be emptied): what is left goes at the next start, in pruneScratch.
+  // Best effort (a read-only folder inside cannot be emptied): what is left goes within a day, in pruneScratch.
   try {
     rmSync(scratchDir(home, conversationId), { recursive: true, force: true });
   } catch {}
 }
 
-/** Removes what was last modified before `cutoff` under `dir` and the folders that empties; `dir` itself stays. */
-function pruneOlder(dir: string, cutoff: number): boolean {
-  let empty = true;
-  for (const name of readdirSync(dir)) {
-    const file = join(dir, name);
-    try {
-      const stat = lstatSync(file);
-      if (stat.isDirectory()) {
-        if (pruneOlder(file, cutoff) && stat.mtimeMs < cutoff) rmdirSync(file);
-        else empty = false;
-      } else if (stat.mtimeMs < cutoff) rmSync(file, { force: true });
-      else empty = false;
-    } catch {
-      empty = false;
-    }
-  }
-  return empty;
+export interface ScratchDeps {
+  readonly home: GookoHome;
+  readonly store: Pick<Store, "conversation" | "addNote" | "pendingNoteSubjects">;
+  /** Whether nothing runs in a session (a turn, a command, its start script) and it waits for no answer. */
+  readonly atRest: (row: ConversationRow) => boolean;
 }
-
-type Lookup = (conversationId: string) => { readonly kind: string; readonly status: string } | undefined;
 
 /**
- * The scratch directories' housekeeping. The main conversation and the assistants live long: they lose the files not
- * modified for 7 days and keep the directory, which a running child may be using. A conversation that is over
- * (archived, or unknown) loses the directory: a restart can cut a routine run off before it cleans up. Sessions that
- * are still open are left alone.
+ * The scratch directories' housekeeping. A conversation that is over (archived, or unknown) loses the directory: a
+ * restart can cut a routine run off before it cleans up. The others lose the files not modified for 7 days and keep the
+ * directory, which a running child may be using: the main conversation and the assistants, which live long, at any time,
+ * and a session once it has been quiet for as long and is at rest. It is told so, for when it is carried on.
  */
-export function pruneScratch(home: GookoHome, conversation: Lookup, now = Date.now()): void {
-  let ids: string[];
-  try {
-    ids = readdirSync(home.sessionsDir);
-  } catch {
-    return;
+export async function pruneScratch({ home, store, atRest }: ScratchDeps, pause: Pause, now = Date.now()): Promise<Pruned> {
+  const cutoff = now - SCRATCH_DAYS * 86_400_000;
+  const quiet = (id: string): boolean => {
+    const row = store.conversation(id);
+    if (!row || row.status === "archived") return false;
+    if (row.kind !== "session") return row.kind === "main" || row.kind === "assistant";
+    return (row.lastActivityAt ?? row.createdAt) < cutoff && atRest(row);
+  };
+  const total: Pruned = { files: 0, bytes: 0 };
+  for (const id of readdirSync(home.sessionsDir)) {
+    await pause();
+    // Never through a link: a conversation can replace its scratch directory with one to the owner's files.
+    if (!isRealDir(join(home.sessionsDir, id))) continue;
+    const row = store.conversation(id);
+    if (!row || row.status === "archived") removeScratch(home, id);
+    if (!quiet(id)) continue;
+    const { files, bytes } = await pruneOlder(scratchDir(home, id), cutoff, { pause, still: () => quiet(id) });
+    total.files += files;
+    total.bytes += bytes;
+    if (files > 0 && row?.kind === "session") {
+      noteOnce(
+        store,
+        id,
+        "Scratch files",
+        `Files in $TMPDIR that had not changed for ${SCRATCH_DAYS} days were removed while this task was quiet. Make again what you still need of them.`,
+      );
+    }
   }
-  for (const id of ids) {
-    const dir = scratchDir(home, id);
-    try {
-      // Never through a link: a conversation can replace its scratch directory with one to the owner's files.
-      if (!lstatSync(join(home.sessionsDir, id)).isDirectory()) continue;
-      const row = conversation(id);
-      if (!row || row.status === "archived") rmSync(dir, { recursive: true, force: true });
-      else if ((row.kind === "main" || row.kind === "assistant") && lstatSync(dir).isDirectory()) pruneOlder(dir, now - SCRATCH_DAYS * 86_400_000);
-    } catch {}
-  }
+  return total;
 }
 
-/** Prunes now and once a day until `signal` aborts. */
-export function keepScratchPruned(home: GookoHome, conversation: Lookup, signal: AbortSignal): void {
-  pruneScratch(home, conversation);
-  const timer = setInterval(() => pruneScratch(home, conversation), 86_400_000);
-  timer.unref();
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+/** For the model, with its next message; not again while it waits to be told. */
+export function noteOnce(store: Pick<Store, "addNote" | "pendingNoteSubjects">, id: string, subject: string, text: string): void {
+  if (!store.pendingNoteSubjects(id).includes(subject)) store.addNote(id, text, subject);
 }

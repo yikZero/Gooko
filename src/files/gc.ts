@@ -3,17 +3,13 @@ import { type Dirent, existsSync, readdirSync, rmSync, statSync } from "node:fs"
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { setImmediate as nextTurn } from "node:timers/promises";
 import type { GookoHome } from "../home.ts";
-import { log } from "../log.ts";
-import type { Store } from "../store.ts";
+import { inSlices } from "../slices.ts";
 import { blobPath, framesDir, framesRoot, listStoredBlobIds, thumbPath, thumbsRoot } from "./blobs.ts";
 import { queryReferencedFileIds } from "./store.ts";
 import { FILE_ID_RE } from "./types.ts";
 
 export const DEFAULT_GC_GRACE_MS = 7 * 86_400_000; // 7 days
-/** The server runs the sweep between everybody's requests: after this long at a stretch it lets them through. */
-const SLICE_MS = 10;
 
 export interface FilesStoreStats {
   readonly dbFiles: number;
@@ -195,13 +191,7 @@ export async function runFilesGc(
     throw error;
   }
 
-  let since = performance.now();
-  const letOthersIn = async () => {
-    if (performance.now() - since < SLICE_MS) return;
-    await nextTurn();
-    signal?.throwIfAborted();
-    since = performance.now();
-  };
+  const letOthersIn = inSlices(signal);
 
   // 4. Sweep of unreferenced disk blobs (+ their thumbs/frames) with no awaits between check and unlink.
   for (const id of diskIds) {
@@ -292,29 +282,4 @@ export async function runFilesGc(
     removedThumbs,
     removedFrameDirs,
   };
-}
-
-const LAST_SWEEP = "files:swept-at";
-const DAY_MS = 86_400_000;
-
-/**
- * Runs the sweep when the last one was a day ago or more, also across restarts; for a timer to call more often than
- * that. Never throws: one that fails is in the log, and the next is a day later.
- */
-export async function sweepFilesDaily(home: Pick<GookoHome, "root">, store: Store, signal: AbortSignal, now = Date.now()): Promise<void> {
-  try {
-    const last = Number(store.kvGet(LAST_SWEEP) ?? 0);
-    // One in the future was written before the clock was put back.
-    if (last <= now && now - last < DAY_MS) return;
-    store.kvSet(LAST_SWEEP, String(now));
-    const { orphanBlobs, removedThumbs, removedFrameDirs, reclaimedBytes } = await runFilesGc(home, store.files.db, { apply: true, now, signal });
-    log.info("files", "removed files nothing refers to", {
-      files: orphanBlobs,
-      thumbnails: removedThumbs,
-      frames: removedFrameDirs,
-      mb: (reclaimedBytes / 2 ** 20).toFixed(1),
-    });
-  } catch (error) {
-    if (!signal.aborted) log.error("files", "removing files nothing refers to failed", { error });
-  }
 }

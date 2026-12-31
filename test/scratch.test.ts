@@ -1,7 +1,7 @@
 // Pi's search tools and the per-conversation TMPDIR: what every child is started with, and when the scratch files go.
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,9 +11,12 @@ import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
+import { pruneOlder } from "../src/prune.ts";
 import { executeRoutineRun, type RoutineContext } from "../src/routines/run.ts";
 import { pruneScratch, removeScratch, scratchDir, scratchRule, withScratch } from "../src/scratch.ts";
-import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { inSlices } from "../src/slices.ts";
+import type { ConversationRow } from "../src/store.ts";
+import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 const DAY = 86_400_000;
@@ -122,7 +125,7 @@ test("a routine run's scratch directory goes when the run ends", async () => {
   assert.ok(scratchWhileRunning);
 });
 
-test("pruning drops files a long-lived conversation left 7 days ago, keeps its directory, and clears conversations that are over", () => {
+test("pruning drops files a long-lived conversation left 7 days ago, keeps its directory, and clears conversations that are over", async () => {
   const home = testHome(scratch("scratch-prune"));
   const now = Date.parse("2026-11-30T00:00:00Z");
   const file = (id: string, name: string, ageDays: number) => {
@@ -133,7 +136,7 @@ test("pruning drops files a long-lived conversation left 7 days ago, keeps its d
     utimesSync(path, at, at);
     return path;
   };
-  const rows: Record<string, { kind: string; status: string }> = {
+  const rows: Record<string, object> = {
     main: { kind: "main", status: "ready" },
     assistant_a: { kind: "assistant", status: "ready" },
     "sess-open": { kind: "session", status: "ready" },
@@ -175,7 +178,9 @@ test("pruning drops files a long-lived conversation left 7 days ago, keeps its d
   // Root, as in a container, empties it all the same.
   if (existsSync(locked)) chmodSync(locked, 0o755);
 
-  pruneScratch(home, (id) => rows[id], now);
+  const store = { conversation: (id: string) => rows[id] as ConversationRow | undefined, addNote: () => undefined, pendingNoteSubjects: () => [] };
+  const deps = { home, store, atRest: () => true };
+  await pruneScratch(deps, inSlices(), now);
 
   assert.ok(existsSync(ownedOld));
   assert.ok(existsSync(ownedNested));
@@ -193,7 +198,83 @@ test("pruning drops files a long-lived conversation left 7 days ago, keeps its d
   }
 
   // One day later the 6-day-old file is 7 days old.
-  pruneScratch(home, (id) => rows[id], now + 1.5 * DAY);
+  await pruneScratch(deps, inSlices(), now + 1.5 * DAY);
   assert.equal(existsSync(freshMain), false);
   assert.ok(existsSync(scratchDir(home, "main")));
+});
+
+test("an open task loses old scratch files only once it is quiet and at rest, and hears of it when it is carried on", async () => {
+  const home = testHome(scratch("scratch-tasks"));
+  const store = testStore(join(home.root, "app.sqlite"));
+  const outside = join(home.root, "outside");
+  mkdirSync(outside);
+  const age = (path: string, days: number) => {
+    const at = new Date(Date.now() - days * DAY);
+    utimesSync(path, at, at);
+  };
+  writeFileSync(join(outside, "old.txt"), "x");
+  age(join(outside, "old.txt"), 30);
+  const task = (id: string, quietDays: number) => {
+    store.upsertConversation({ id, kind: "session", cwd: home.root, title: id, userId: TEST_USER, ownerConversation: TEST_MAIN });
+    store.appendEntries(id, [
+      { id: `${id}-1`, type: "message", timestamp: new Date(Date.now() - quietDays * DAY).toISOString(), message: { role: "user", content: "go" } } as {
+        id: string;
+      },
+    ]);
+    const dir = join(scratchDir(home, id), "out");
+    mkdirSync(dir, { recursive: true });
+    for (const [name, days] of [
+      ["old.txt", quietDays],
+      ["new.txt", 1],
+    ] as const) {
+      writeFileSync(join(dir, name), "x");
+      age(join(dir, name), days);
+    }
+    symlinkSync(outside, join(dir, "link"));
+    lutimesSync(join(dir, "link"), new Date(0), new Date(0));
+    return join(dir, "old.txt");
+  };
+  const [quiet, recent, atWork, startsMeanwhile] = [task("quiet", 8), task("recent", 6), task("at-work", 8), task("starts-meanwhile", 8)];
+  let started = false;
+  const atRest = ({ id }: ConversationRow) => id !== "at-work" && !(id === "starts-meanwhile" && started);
+  const pause = async () => {
+    started = true;
+    return true;
+  };
+  try {
+    await pruneScratch({ home, store, atRest: (row) => (row.id === "starts-meanwhile" && !started ? true : atRest(row)) }, pause);
+    assert.deepEqual(
+      [quiet, recent, atWork, startsMeanwhile].map((path) => existsSync(path)),
+      [false, true, true, true],
+    );
+    assert.ok(existsSync(join(quiet, "..", "new.txt")));
+    assert.equal(lstatSync(join(quiet, "..", "link"), { throwIfNoEntry: false }), undefined);
+    assert.ok(existsSync(join(outside, "old.txt")), "a link goes, never what it leads to");
+    assert.deepEqual(
+      ["quiet", "recent", "at-work", "starts-meanwhile"].map((id) => store.pendingNotes(id).map((note) => note.subject)),
+      [["Scratch files"], [], [], []],
+    );
+    // More of it goes before the task is carried on: said once.
+    await pruneScratch({ home, store, atRest }, inSlices(), Date.now() + 7 * DAY);
+    assert.equal(store.pendingNotes("quiet").length, 1);
+    assert.equal(existsSync(join(quiet, "..", "new.txt")), false);
+    assert.ok(existsSync(scratchDir(home, "quiet")), "its TMPDIR is there when it goes on");
+  } finally {
+    store.close();
+  }
+});
+
+test("what starts between two files stops the pruning, without a pause of its own too", async () => {
+  const root = join(scratch("prune-between"), "tmp");
+  for (const name of ["a/1", "b/2"]) {
+    mkdirSync(join(root, name, ".."), { recursive: true });
+    writeFileSync(join(root, name), "x");
+    utimesSync(join(root, name), 0, 0);
+  }
+  let going = true;
+  queueMicrotask(() => {
+    going = false;
+  });
+  await pruneOlder(root, Date.now(), { pause: () => false, still: () => going });
+  assert.deepEqual([existsSync(join(root, "a/1")), existsSync(join(root, "b/2"))], [false, true]);
 });

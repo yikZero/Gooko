@@ -1052,6 +1052,32 @@ test("a task that waits for a command says which and since when; a server it kee
   store.close();
 });
 
+test("a task is at rest only when nothing runs in it, not a server it keeps open either, and no question of its waits", () => {
+  const { store, watch, tasks, session, add, running } = setup("task-at-rest");
+  const id = session(TEST_MAIN);
+  watch.sync();
+  add(id, person("go"), said("Done."));
+  watch.turnEnded(id);
+  const atRest = () => watch.atRest(store.conversation(id)!);
+  assert.equal(atRest(), true);
+  running.add(id);
+  assert.equal(atRest(), false);
+  running.delete(id);
+  const server = { id: "job_1", state: "running", notify: "none", description: "Dev server", startedAt: 1 } as JobRecord;
+  watch.commands = { waits: new Map(), list: () => [server], awaited: () => false };
+  assert.equal(atRest(), false);
+  watch.commands = { waits: new Map(), list: () => [], awaited: () => false };
+  tasks.update(id, { needsKind: "review", needsText: "Look at it" });
+  assert.equal(atRest(), true);
+  tasks.update(id, { needsKind: "input", needsText: "Which one?" });
+  assert.equal(atRest(), false);
+  tasks.update(id, { needsKind: null });
+  add(id, asked("Which one?"));
+  assert.equal(atRest(), false);
+  watch.stop();
+  store.close();
+});
+
 test("a session whose first message was not sent has stopped on its person, until a message reaches it", () => {
   const { store, host, tasks, watch, sent, running } = setup("task-unsent");
   const id = "session-unsent";
