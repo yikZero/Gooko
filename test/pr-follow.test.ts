@@ -20,7 +20,8 @@ import {
   QUIET_MS,
 } from "../src/projects/pr-watch.ts";
 import type { Project } from "../src/projects.ts";
-import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
+import type { InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
+import { sessionPrFolders } from "../src/sessions/pr-folders.ts";
 import { BADGE_REFRESH_MS, DISCOVER_MS, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
 import { autoFollows, loadFollowState } from "../src/sessions/pr-follow-state.ts";
 import { sessionAnswers } from "../src/sessions/requests.ts";
@@ -240,9 +241,6 @@ function follower(
   let current = snap();
   const sent: string[] = [];
   const sentDetails: (InputDetails | undefined)[] = [];
-  const summaries: (ConversationPrSummary | undefined)[] = [];
-  /** The server's PR cache, which the badge is and the task and cleanup rules read. */
-  const badges = new Map<string, ConversationPrSummary>();
   const state = { running: over.running ?? false };
   /** Every `gh` call the follower makes: looking for the PR, reading it. */
   const gh = { find: 0, snapshot: 0 };
@@ -279,26 +277,28 @@ function follower(
     isStopped: () => false,
     scheduleTimers: false,
   });
+  const findPr = async (cwd: string, branch: string): Promise<PrInfo | undefined> => {
+    gh.find += 1;
+    finds.push(`${cwd} ${branch}`);
+    return over.found ? over.found(cwd, branch) : { number: 7, url: URL, state: "OPEN", draft: false };
+  };
   const pf = new PrFollower({
     home,
     store,
     host: { lastTurnActor: () => undefined },
-    setPrSummary: (id, pr) => {
-      summaries.push(pr);
-      if (pr) badges.set(id, pr);
-      else badges.delete(id);
+    look: async (id) => {
+      for (const { path, branch } of sessionPrFolders(store.conversation(id)!)) {
+        const pr = await findPr(path, branch);
+        if (pr) store.prs.record(id, pr, "worked");
+      }
+      return true;
     },
-    prSummary: (id) => badges.get(id),
     onPoke: (id) => pump.poke(id),
     snapshot: async (url) => {
       gh.snapshot += 1;
       return over.snapshots?.get(url) ?? current;
     },
-    findPr: async (cwd, branch) => {
-      gh.find += 1;
-      finds.push(`${cwd} ${branch}`);
-      return over.found ? over.found(cwd, branch) : { number: 7, url: URL, state: "OPEN", draft: false };
-    },
+    findPr,
     ...(over.prByUrl ? { prByUrl: async (url: string) => over.prByUrl!(url) } : {}),
     ...(over.checkouts ? { checkouts: async (repo: string) => over.checkouts!(repo) } : {}),
     now: () => now,
@@ -313,8 +313,8 @@ function follower(
     finds,
     sent,
     sentDetails,
-    summaries,
-    badges,
+    /** What its task shows of its pull requests. */
+    badge: () => store.prs.badge("s1"),
     state,
     set: (pr: PrSnapshot) => {
       current = pr;
@@ -336,7 +336,7 @@ test("PR follow-up: the first look is a baseline, a ready round wakes once, then
   f.set(snap({ comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
   await f.check();
   assert.equal(f.sent.length, 0);
-  assert.equal(f.summaries.at(-1)?.checks, "pass");
+  assert.equal(f.badge()?.checks, "pass");
 
   f.at(T0 + 10 * MIN);
   f.set(failingAt("aaa", T0 + 2 * MIN));
@@ -420,7 +420,7 @@ test("PR follow-up: bots' threads get two rounds, a merged PR only updates the b
   f.at(T0 + 10 * MIN_GAP_MS);
   await f.check();
   assert.equal(f.sent.length, 2);
-  assert.equal(f.summaries.at(-1)?.state, "MERGED");
+  assert.equal(f.badge()?.state, "MERGED");
   // Merged: following ends by itself.
   assert.equal(f.pf.enabled("s1"), false);
 });
@@ -508,7 +508,7 @@ test("PR follow-up is off until turned on: a session nobody chose to follow cost
   f.set(failingAt("aaa", T0 + MIN));
   f.at(T0 + 30 * MIN);
   await f.pf.checkAll();
-  await f.pf.refreshBadges();
+  await f.pf.refreshOpen();
   await f.check();
   f.pf.settled("s1");
   // No PR known for it: not looked for, not read.
@@ -601,7 +601,7 @@ test("follow_pr finds a PR named whose branch is checked out in another worktree
   assert.deepEqual(loadFollowState(f.store, "s1").adopted, [{ url: URL, path: "/wt/app/prize", name: "prize", branch: "alice/prize", base: "upstream/x" }]);
   // The session's folders are as they were: archiving it never takes that worktree for one of Gooko's.
   assert.equal(f.store.conversation("s1")?.workspaces.length, 1);
-  assert.equal(f.badges.get("s1")?.url, URL);
+  assert.equal(f.badge()?.url, URL);
 
   // Followed from there: a failing check wakes the session.
   f.at(T0 + 30 * MIN);
@@ -673,8 +673,8 @@ test("a PR chosen from the session's own folder on another branch is followed ap
   assert.equal(f.sent.length, 1);
   assert.match(f.sent[0]!, /PR #8 /);
   assert.doesNotMatch(f.sent[0]!, /PR #7 /);
-  // The folder's own PR is still the badge.
-  assert.equal(f.badges.get("s1")?.url, URL);
+  // Both are the task's: it shows the newest, and that two are open.
+  assert.deepEqual([f.badge()?.url, f.badge()?.open?.count], [OTHER, 2]);
 
   // Unfollowed alone: where it was is forgotten, the other PR stays followed.
   f.pf.setEnabled("s1", false, OTHER);
@@ -684,8 +684,8 @@ test("a PR chosen from the session's own folder on another branch is followed ap
 });
 
 test("a session's details read from a folder without a branch of its own leave its PR badge alone", async () => {
-  // The badge of a PR followed from another worktree; the session's own folder is the main checkout, on no branch of
-  // its own: nothing there says the session has no PR.
+  // A PR followed from another worktree; the session's own folder is the main checkout, on no branch of its own: nothing
+  // there says the session has no PR.
   const root = scratch("pr-badge-info");
   const repo = repoWithUpstream(root);
   const store = testStore(join(root, "app.sqlite"));
@@ -699,37 +699,36 @@ test("a session's details read from a folder without a branch of its own leave i
     status: "ready",
     workspaces: [{ repo, name: "repo", path: repo, git: true, worktree: false, primary: true }],
   });
-  const updates: unknown[] = [];
+  store.prs.record("s1", { number: 7, url: URL, state: "OPEN", draft: false, headRef: "alice/elsewhere" }, "chosen");
   const ctx = {
     home: testHome(root),
     store,
-    updatePrCache: (_id: string, pr?: PrInfo) => updates.push(pr),
+    prLook: { recent: async () => true },
     buildSetupProgress: () => undefined,
     runner: { status: () => undefined },
     prFollow: { follows: () => false },
-    prSummary: () => undefined,
     tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
   const info = (await answer(sessionAnswers, ctx, "sessions.get", {
     params: { id: "s1" },
     key: "k1",
     client: { userId: TEST_USER } as never,
-  })) as { git?: unknown };
+  })) as { git?: { pr?: unknown }; prs?: { number: number }[] };
   assert.ok(info.git);
-  assert.deepEqual(updates, []);
+  assert.equal(info.git.pr, undefined);
+  assert.deepEqual([info.prs?.map((pr) => pr.number), store.prs.badge("s1")?.number], [[7], 7]);
 });
 
 test("a session whose own PR is merged is not put forward as finished while another PR of it is followed", async () => {
   const f = follower({ followed: false });
-  const badge = { number: 7, url: URL, state: "MERGED", draft: false, tone: "merged" };
+  f.store.prs.record("s1", { number: 7, url: URL, state: "MERGED", draft: false }, "worked");
   const ctx = {
     home: testHome(scratch("pr-merged-info")),
     store: f.store,
-    updatePrCache: () => undefined,
+    prLook: { recent: async () => true },
     buildSetupProgress: () => undefined,
     runner: { status: () => undefined },
     prFollow: { follows: () => false },
-    prSummary: () => badge,
     tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
   const next = async () =>
@@ -739,7 +738,7 @@ test("a session whose own PR is merged is not put forward as finished while anot
       }
     ).next;
   assert.equal(await next(), "finish");
-  f.pf.setEnabled("s1", true, "https://github.com/acme/lib/pull/12");
+  f.store.prs.record("s1", { number: 12, url: "https://github.com/acme/lib/pull/12", state: "OPEN", draft: false }, "chosen");
   assert.equal(await next(), undefined, "the work goes on in the other one, as its task has it");
   f.pf.stop();
 });
@@ -912,14 +911,23 @@ test("a PR not followed that merges frees its folder: a new PR there is found wh
   snapshots.set(URL, snap({ state: "MERGED" }));
   f.at(T0 + 2 * MIN);
   await f.check();
-  assert.equal(f.badges.get("s1")?.state, "MERGED");
+  assert.deepEqual(
+    [f.badge()?.number, f.store.prs.of("s1").map((pr) => [pr.number, pr.state])],
+    [
+      12,
+      [
+        [12, "OPEN"],
+        [7, "MERGED"],
+      ],
+    ],
+  );
   // #8 opened on that branch and chosen with the switch beside it: looked at on the next look, not missed for good.
   appPr = { number: 8, url: NEXT, state: "OPEN", draft: false };
   f.pf.setEnabled("s1", true, NEXT);
   f.at(T0 + 3 * MIN);
   await f.check();
   assert.ok(loadFollowState(f.store, "s1").prs[NEXT]);
-  assert.equal(f.badges.get("s1")?.url, NEXT);
+  assert.deepEqual([f.badge()?.open?.count, f.store.prs.of("s1").some((pr) => pr.url === NEXT)], [2, true]);
   f.pf.stop();
 });
 
@@ -950,33 +958,26 @@ test("a followed PR that is merged or closed ends following, and the round waiti
 
 test("an unfollowed session's open PR badge is read again now and then, and only the badge changes", async () => {
   const f = follower({ followed: false });
-  const open = { number: 7, url: URL, state: "OPEN", draft: false } as const;
-  f.badges.set("s1", open);
+  f.store.prs.record("s1", { number: 7, url: URL, state: "OPEN", draft: false }, "worked");
   const stateBefore = f.store.kvGet("pr-follow:s1");
   // Merged on GitHub while nobody followed it, with a failure on it that is nobody's to fix.
   f.set(snap({ state: "MERGED", checks: [check("ci / lint", "FAILURE", T0)] }));
   f.at(T0 + 30 * MIN);
-  assert.deepEqual(
-    cleanupCandidates(f.store, (id) => f.badges.get(id), T0 + 30 * MIN),
-    [],
-  );
-  await f.pf.refreshBadges();
+  assert.deepEqual(cleanupCandidates(f.store, T0 + 30 * MIN), []);
+  await f.pf.refreshOpen();
   assert.equal(f.gh.snapshot, 1);
   assert.equal(f.gh.find, 0);
-  assert.equal(f.badges.get("s1")?.state, "MERGED");
-  // What reads the badge sees the merge: the task's rule (`state === "MERGED"`) and the session cleanup, a day later.
+  assert.equal(f.badge()?.state, "MERGED");
+  // What reads the list sees the merge: the task's rule and the session cleanup, a day later.
   const dayLater = f.store.conversation("s1")!.createdAt + 24 * 60 * MIN;
   f.store.tasks.update("s1", { doneAt: T0, doneBy: "auto" });
   assert.deepEqual(
-    cleanupCandidates(f.store, (id) => f.badges.get(id), dayLater).map((c) => [c.session.id, c.merged]),
+    cleanupCandidates(f.store, dayLater).map((session) => [session.id, f.store.prs.standing(session.id).merged]),
     [["s1", true]],
   );
   // Not while its person has begun to write in it again: what they typed would go with it.
   f.store.setDraft("s1", "one more thing", dayLater);
-  assert.deepEqual(
-    cleanupCandidates(f.store, () => undefined, dayLater),
-    [],
-  );
+  assert.deepEqual(cleanupCandidates(f.store, dayLater), []);
   f.store.deleteDraft("s1");
   f.store.tasks.update("s1", { doneAt: null, doneBy: null });
   // Nothing else: no state, no round, no wake, not followed.
@@ -985,17 +986,17 @@ test("an unfollowed session's open PR badge is read again now and then, and only
   assert.equal(f.pf.pending("s1"), false);
   assert.deepEqual(f.pf.pendingConversations(), []);
   assert.equal(f.sent.length, 0);
-  // A merged badge is never read again, and an open one at most every BADGE_REFRESH_MS.
+  // A merged one is never read again, and an open one at most every BADGE_REFRESH_MS.
   f.at(T0 + 30 * MIN + BADGE_REFRESH_MS);
-  await f.pf.refreshBadges();
+  await f.pf.refreshOpen();
   assert.equal(f.gh.snapshot, 1);
-  f.badges.set("s1", open);
+  f.store.prs.record("s1", { number: 7, url: URL, state: "OPEN", draft: false }, "worked");
   f.set(snap());
   f.at(T0 + 31 * MIN + BADGE_REFRESH_MS);
-  await f.pf.refreshBadges();
+  await f.pf.refreshOpen();
   assert.equal(f.gh.snapshot, 1);
   f.at(T0 + 30 * MIN + 2 * BADGE_REFRESH_MS);
-  await f.pf.refreshBadges();
+  await f.pf.refreshOpen();
   assert.equal(f.gh.snapshot, 2);
   assert.equal(f.sent.length, 0);
   f.pf.stop();
@@ -1084,9 +1085,9 @@ test("a session whose person has a GitHub App knows the App's words and PRs for 
 test("PRs followed without asking: an older open PR is taken up by its badge, its old remarks not news", async () => {
   const f = follower({ followed: false });
   savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
-  f.badges.set("s1", { number: 7, url: URL, state: "OPEN", draft: false });
+  f.store.prs.record("s1", { number: 7, url: URL, state: "OPEN", draft: false }, "worked");
   f.set(snap({ createdAt: T0 - 5 * 24 * 60 * MIN, comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
-  await f.pf.refreshBadges();
+  await f.pf.refreshOpen();
   assert.equal(f.pf.follows("s1", URL), true);
   await f.check();
   assert.equal(f.sent.length, 0);
@@ -1197,14 +1198,15 @@ test("a second worktree's open PR nobody follows is known to the cleanup, and on
     workspaces: twoWorktrees,
     found: (cwd) => (cwd === "/w/app" ? { number: 7, url: URL, state: "OPEN", draft: true } : { number: 8, url: SECOND, state: second, draft: false }),
   });
-  assert.equal(await f.pf.hasOpenPr("s1"), true);
   await f.pf.follow("s1", SECOND);
   await f.check();
   assert.deepEqual([f.pf.follows("s1", URL), f.pf.follows("s1", SECOND)], [false, true]);
+  assert.deepEqual(f.store.prs.standing("s1"), { open: true, merged: false });
   savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
   await f.check();
   assert.equal(f.pf.follows("s1", URL), true);
   const merged = follower({ workspaces: twoWorktrees, found: () => ({ number: 8, url: SECOND, state: "MERGED", draft: false }) });
   second = "MERGED";
-  assert.equal(await merged.pf.hasOpenPr("s1"), false);
+  await merged.check();
+  assert.equal(merged.store.prs.standing("s1").open, false);
 });

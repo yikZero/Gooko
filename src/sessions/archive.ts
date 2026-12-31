@@ -7,10 +7,10 @@ import { promisify } from "node:util";
 import { restartingError } from "../command-refusals.ts";
 import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import { git } from "../projects/common.ts";
+import { workedBranches } from "../projects/worked-branches.ts";
 import {
   changedFiles,
   deleteLocalBranch,
-  fetchPrInfo,
   folderScriptEnv,
   inspectWorktree,
   loadProjects,
@@ -64,11 +64,24 @@ function assertCanArchive(ctx: SessionLifecycleContext, id: string): Conversatio
 export interface PutAwayOptions {
   /** Asked once nothing can be written in it any more: whether it may still go. */
   readonly still?: () => boolean;
+  /** The local branches of its merged pull requests go too. None does while one of its is open. */
   readonly deleteBranch?: boolean;
 }
 
 interface ArchiveSessionOptions extends PutAwayOptions {
   readonly onArchived?: (row: ConversationRow) => void;
+}
+
+/**
+ * The branch a worktree of a session is on. Its agent may have gone on to another one: the worktree is the session's all
+ * the same when git says it was moved there from the branch it was made on, and committed on. A folder taken by another
+ * worktree since is not, nor is one on no branch, whose commits only it has, or on one only looked at (`main`, someone else's).
+ */
+async function branchNow(ws: SessionWorkspace): Promise<string> {
+  const made = ws.branch!;
+  if (!existsSync(ws.path)) return made;
+  const { branches, current, left } = await workedBranches(ws.path, made, ws.base).catch(() => ({ branches: new Set(), current: undefined, left: false }));
+  return current && left && branches.has(current) ? current : made;
 }
 
 /**
@@ -94,7 +107,6 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
       }
       // Mark archived synchronously right after retire so no concurrent command/runner can reopen this session while start.sh stops.
       ctx.setupTrackers.delete(id);
-      ctx.prCache.delete(id);
       if (!ctx.store.archiveConversation(id)) throw new Error(`Task not found: ${id}`);
     } finally {
       ctx.archivingSessions.delete(id);
@@ -134,10 +146,13 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
   let anyKept = false;
   const notes: string[] = [];
   const multi = worktrees.length > 1;
+  // One of its pull requests waits on review or merge: whatever was merged, its branches stay for that work.
+  const deleteBranch = options.deleteBranch === true && !ctx.store.prs.standing(id).open;
+  const mergedWork = ctx.store.prs.mergedWork(id);
   const prefixOf = (ws: SessionWorkspace) => (multi ? `[${ws.name}] ` : "");
 
   for (const ws of worktrees) {
-    const branch = ws.branch!;
+    const branch = await branchNow(ws);
     const pfx = prefixOf(ws);
     const wt = await inspectWorktree(ws.repo, ws.path, branch);
     if (!wt.owned) {
@@ -223,12 +238,36 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
     }
     await promisify(execFile)("git", ["-C", ws.repo, "worktree", "prune"], { timeout: 60_000 }).catch(() => undefined);
 
+    // Written in again, it comes back on the branch it was on.
+    if (branch !== ws.branch) {
+      const kept = (ctx.store.conversation(id) ?? archivedRow).workspaces;
+      ctx.store.setWorkspaces(
+        id,
+        kept.map((one) => (one.path === ws.path ? { ...one, branch } : one)),
+      );
+    }
     let branchNote = `branch ${branch} kept`;
-    if (options.deleteBranch) {
-      // Never from the cached PR state: commits made after the merge would go with the branch.
-      const freshPr = await fetchPrInfo(ws.repo, branch, ws.base, serverEnv(ctx.home)).catch(() => undefined);
-      const tip = await git(ws.repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => undefined);
-      const outcome = await deleteLocalBranch(ws.repo, branch, mergedPrCoversBranch(freshPr, tip));
+    const others: string[] = [];
+    if (deleteBranch) {
+      // Only what a merged pull request holds to the last commit goes (one made after the merge would be lost with it),
+      // and a branch nothing was committed on.
+      const remove = async (name: string) => {
+        const tip = await git(ws.repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`]).catch(() => undefined);
+        if (!tip) return "missing";
+        const merged = mergedWork.some((pr) => pr.headRef === name && mergedPrCoversBranch(pr, tip));
+        const inBase = async () => {
+          if (!ws.base) return false;
+          return git(ws.repo, ["merge-base", "--is-ancestor", tip, ws.base]).then(
+            () => true,
+            () => false,
+          );
+        };
+        return merged || (await inBase()) ? deleteLocalBranch(ws.repo, name) : "unmerged";
+      };
+      const outcome = await remove(branch);
+      for (const name of new Set(mergedWork.flatMap((pr) => (pr.headRef && pr.headRef !== branch ? [pr.headRef] : [])))) {
+        if ((await remove(name)) === "deleted") others.push(name);
+      }
       branchNote =
         outcome === "deleted"
           ? `local branch ${branch} deleted`
@@ -240,6 +279,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
                 ? `branch ${branch} is not merged and was kept`
                 : `local branch ${branch} could not be deleted and was kept`;
     }
+    if (others.length) branchNote += `; local ${others.length > 1 ? "branches" : "branch"} ${others.join(", ")} deleted`;
     notes.push(`${pfx}the worktree moved to ${trash} (deleted after ${TRASH_DAYS} days; ${branchNote})${scriptWarning}`);
   }
 

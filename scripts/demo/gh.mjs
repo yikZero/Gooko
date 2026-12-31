@@ -23,6 +23,8 @@ const graphqlPr = (pr) => ({
   reviews: { nodes: [] },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: pr.statusCheckRollup } } } }] },
 });
+/** As the lookup of a session's branches reads one: all of it, its comments counted. */
+const wholePr = (pr) => ({ ...pr, ...graphqlPr(pr), comments: { totalCount: pr.comments.length } });
 
 if (command === "auth") {
   console.log("demo");
@@ -33,14 +35,17 @@ if (command === "auth") {
   if (pr) print(pr);
   else process.exitCode = 1;
 } else if (command === "api" && action === "graphql") {
-  // `n0=128 n1=131`: one alias for each pull request asked for; `number=128`: that one alone.
-  const asked = rest.flatMap((arg) => {
-    const match = /^(?:n(\d+)|number)=(\d+)$/.exec(arg);
-    return match ? [{ alias: match[1] === undefined ? "repository" : `p${match[1]}`, pr: prs.find((pr) => pr.number === Number(match[2])) }] : [];
+  const numbered = (number) => prs.find((pr) => pr.number === Number(number));
+  const answers = rest.flatMap((arg) => {
+    // `n0=128 n1=131`: one alias for each pull request asked for; `number=128`: that one alone.
+    const [, at, number] = /^(?:n(\d+)|number)=(\d+)$/.exec(arg) ?? [];
+    if (number) return [[at === undefined ? "repository" : `p${at}`, { pullRequest: numbered(number) ? graphqlPr(numbered(number)) : null }]];
+    // `head0=alice/fix number1=131`: those of a branch, and one by its number (src/projects/pr-lookup.ts).
+    const [, part, i, value] = /^(head|number)(\d+)=(.+)$/.exec(arg) ?? [];
+    if (part === "head") return [[`a${i}`, { pullRequests: { nodes: prs.filter((pr) => pr.headRefName === value).map(wholePr) } }]];
+    return part ? [[`a${i}`, { pullRequest: numbered(value) ? wholePr(numbered(value)) : null }]] : [];
   });
-  print({
-    data: { viewer: { login: "alice" }, ...Object.fromEntries(asked.map(({ alias, pr }) => [alias, { pullRequest: pr ? graphqlPr(pr) : null }])) },
-  });
+  print({ data: { viewer: { login: "alice" }, ...Object.fromEntries(answers) } });
 } else {
   console.error("the demo has no GitHub");
   process.exitCode = 1;

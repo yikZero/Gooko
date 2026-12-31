@@ -5,23 +5,13 @@ import { clientError, invalidParams } from "../client-errors.ts";
 import type { CommandActor } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { loadProjects } from "../projects.ts";
-import type {
-  AutomationControlSettings,
-  ClientContext,
-  ConversationPrSummary,
-  FileObject,
-  PrBadge,
-  PrInfo,
-  ScheduleInfo,
-  SessionFolderWorktreeInput,
-} from "../protocol.ts";
+import type { AutomationControlSettings, ClientContext, FileObject, ScheduleInfo, SessionFolderWorktreeInput } from "../protocol.ts";
 import { leakedToolCallName, stripLeakedToolCalls } from "../shared/leaked-tool-call.ts";
 import { cut } from "../shared/message-format.ts";
-import { prBadgeOf } from "../shared/pr-tone.ts";
 import { reportedReply } from "../shared/reported-reply.ts";
 import { terminalText } from "../shared/terminal-text.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
-import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
+import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails } from "../store.ts";
 
 /** What agents call their own Gooko in tool arguments (`send_to_assistant`); not a conversation id. */
 export const MAIN = "main";
@@ -439,40 +429,6 @@ export function resolveExtraDirs(home: GookoHome, dirs: readonly string[] | unde
     }
   }
   return out;
-}
-
-const PR_SUMMARIES = "pr-summaries";
-
-/** The last known PR of each unarchived session, kept across restarts so lists show it before the next GitHub check. */
-export function loadPrSummaries(store: Store, cache: Map<string, ConversationPrSummary>): void {
-  let saved: Record<string, ConversationPrSummary> = {};
-  try {
-    saved = JSON.parse(store.kvGet(PR_SUMMARIES) ?? "{}") as Record<string, ConversationPrSummary>;
-  } catch {}
-  for (const [id, pr] of Object.entries(saved)) {
-    const row = store.conversation(id);
-    if (row?.kind === "session" && row.status !== "archived" && typeof pr?.number === "number") cache.set(id, pr);
-  }
-}
-
-/** A session's PR as the apps get it. */
-export function prBadgeIn(cache: ReadonlyMap<string, ConversationPrSummary>, id: string): PrBadge | undefined {
-  const pr = cache.get(id);
-  return pr && prBadgeOf(pr);
-}
-
-/** Records a session's PR (none: removes it); true when it changed. */
-export function updatePrSummary(store: Store, cache: Map<string, ConversationPrSummary>, id: string, next?: ConversationPrSummary): boolean {
-  if (JSON.stringify(cache.get(id)) === JSON.stringify(next)) return false;
-  if (next) cache.set(id, next);
-  else cache.delete(id);
-  store.kvSet(PR_SUMMARIES, JSON.stringify(Object.fromEntries(cache)));
-  return true;
-}
-
-export function prSummaryFromInfo(pr: PrInfo): ConversationPrSummary {
-  const checks: ConversationPrSummary["checks"] = pr.checks ? (pr.checks.failed > 0 ? "fail" : pr.checks.pending > 0 ? "pending" : "pass") : undefined;
-  return { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, ...(checks ? { checks } : {}) };
 }
 
 export function lastAssistantFromEntries(

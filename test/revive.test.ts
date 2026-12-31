@@ -272,7 +272,8 @@ test("its branch was pushed and deleted here, not merged: it comes back with wha
   try {
     git(s.worktree, "push", "-q", "-u", "upstream", s.branch);
     await archiveSession(s.ctx, "s1", { deleteBranch: true });
-    assert.equal(git(s.repo, "branch", "--list", s.branch), "", "git lets a pushed branch go");
+    assert.notEqual(git(s.repo, "branch", "--list", s.branch), "", "pushed is not merged: it is its person's to delete");
+    git(s.repo, "branch", "-D", s.branch);
     assert.equal(reviveSession(s.ctx, "s1"), undefined);
     await s.done();
     assert.equal(s.row().status, "ready", s.row().error ?? "");

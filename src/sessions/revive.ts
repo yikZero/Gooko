@@ -196,8 +196,7 @@ async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: P
   // What a try before this one made is there now, but never was set up.
   const kept = revived.filter((one) => one.how === "kept" && (tried.kept.includes(real(one)) || !tried.told.includes(real(one)))).map(real);
   if (revived.some((one) => one.how !== "kept" && one.how !== "checked_out")) {
-    // The pull request of the branch before is not this one's: neither its badge nor whether it was followed.
-    ctx.updatePrCache(id, undefined);
+    // Whether the pull request of the branch before was followed says nothing of this one's.
     const { declined, declinedAll } = loadFollowState(ctx.store, id);
     writeFollowState(ctx.store, id, { on: false, declined, ...(declinedAll ? { declinedAll } : {}), prs: {}, wakes: [] });
   }

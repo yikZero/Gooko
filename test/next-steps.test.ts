@@ -45,6 +45,8 @@ test("an open pull request: what holds it up first, then merging; comments alone
 test("a merged pull request finishes the task, once; a closed one offers nothing", () => {
   assert.deepEqual(kinds({ pr: open({ state: "MERGED" }), merged: true }), [["finish"], "finish"]);
   assert.deepEqual(kinds({ merged: true, git: { dirty: 1 } }), [["finish"], "finish"]);
+  // Committed since on another branch, which has none yet.
+  assert.deepEqual(kinds({ merged: true, git: { ahead: 1 } }), [["open_pr"], "open_pr"]);
   assert.deepEqual(kinds({ merged: true, done: true }), [[], undefined]);
   assert.deepEqual(kinds({ pr: open({ state: "CLOSED" }), ready: {} }), [[], undefined]);
 });

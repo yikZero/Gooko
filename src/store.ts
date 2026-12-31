@@ -27,7 +27,6 @@ import type {
   InputIntent,
   InputOrigin,
   PrBadge,
-  PrInfo,
   QueuedMessage,
   ScheduleHistoryRun,
   ScheduleInfo,
@@ -86,6 +85,7 @@ import {
 import { applyMigrations, openableVersion } from "./store-migrations.ts";
 import * as noteStore from "./store-notes.ts";
 import * as windows from "./store-windows.ts";
+import { TaskPrs } from "./tasks/prs.ts";
 import { TASK_COLUMNS, TaskStore } from "./tasks/store.ts";
 import { Suggestions } from "./tasks/suggestions.ts";
 
@@ -193,6 +193,7 @@ export class Store {
   readonly push: PushStore;
   readonly methodUse: MethodUse;
   readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
+  readonly prs: TaskPrs; // which pull requests each of them has
   readonly suggestions: Suggestions;
   readonly openTurns: OpenTurns;
   readonly attention: AttentionStore;
@@ -384,6 +385,8 @@ export class Store {
     this.push = new PushStore(this.#db);
     this.methodUse = new MethodUse(this.#db);
     this.tasks = new TaskStore(this.#db);
+    this.prs = new TaskPrs(this.#db);
+    this.prs.onRecorded = (id, pr) => this.searchIndex.upsertConversationPr(id, pr);
     this.openTurns = new OpenTurns(this.#db);
     this.suggestions = new Suggestions({ db: this.#db, taskOfSource: (userId, key, since) => this.tasks.ofSource(userId, key, since) });
     this.attention = new AttentionStore(new SqliteAttentionBackend(this.#db));
@@ -1013,10 +1016,6 @@ export class Store {
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
   search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
     return this.searchIndex.search(input, prLookup);
-  }
-
-  upsertConversationPrEntity(conversationId: string, pr: PrInfo): void {
-    this.searchIndex.upsertConversationPr(conversationId, pr);
   }
 
   startSearchBackfill(signal?: AbortSignal): void {

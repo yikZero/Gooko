@@ -28,17 +28,7 @@ import type { ModelAuthManager } from "../model-auth/manager.ts";
 import { reachedProviders } from "../model-auth/reach.ts";
 import { projectAnswers } from "../projects/requests.ts";
 import type { Project } from "../projects.ts";
-import type {
-  AssistantInfo,
-  AutomationStatusResponse,
-  ClientContext,
-  PrBadge,
-  PrInfo,
-  RequestMethod,
-  ScheduleInfo,
-  SearchResultKind,
-  SetupProgress,
-} from "../protocol.ts";
+import type { AssistantInfo, AutomationStatusResponse, ClientContext, RequestMethod, ScheduleInfo, SearchResultKind, SetupProgress } from "../protocol.ts";
 import type { ReadGate } from "../push/reads.ts";
 import { pushAnswers } from "../push/requests.ts";
 import type { PushService } from "../push/service.ts";
@@ -46,6 +36,7 @@ import { routineAnswers } from "../routines/requests.ts";
 import type { RoutineScheduler, ScheduleInput } from "../routines/scheduler.ts";
 import type { AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
+import type { PrLook } from "../sessions/pr-look.ts";
 import { sessionAnswers } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
 import { assertUsable, assistantUses, loadSettings, offeredModels, savePersonSettings, settingsFor, supportedThinkingLevels } from "../settings.ts";
@@ -100,8 +91,7 @@ export interface GookoRequestContext {
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
-  readonly updatePrCache: (id: string, pr?: PrInfo) => void;
-  readonly prSummary: (id: string) => PrBadge | undefined;
+  readonly prLook: Pick<PrLook, "look" | "recent">;
   readonly prFollow: Pick<PrFollower, "follows" | "setEnabled">;
   readonly buildSetupProgress: (row: ConversationRow, project?: Project, log?: string) => SetupProgress | undefined;
   readonly handleSetupAction: (id: string, action: "retry" | "skip" | "cancel") => Promise<{ ok: true; setup: string }>;
@@ -283,7 +273,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
           ...(limit !== undefined ? { limit } : {}),
           userId: client.userId,
         },
-        ctx.prSummary,
+        (id) => (ctx.store.conversation(id)?.status === "archived" ? undefined : ctx.store.prs.badge(id)),
       );
     },
     "conversations.records.list": ({ str, need, params }) => {

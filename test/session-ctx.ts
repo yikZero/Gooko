@@ -31,7 +31,6 @@ export function fakeSessionCtx(home: ReturnType<typeof testHome>, store: Store):
     leases: { releaseAll: () => undefined } as unknown as SessionLifecycleContext["leases"],
     computer: { releaseConversation: () => undefined } as unknown as SessionLifecycleContext["computer"],
     setupTrackers: new Map(),
-    prCache: new Map(),
     syncingSessions: new Set(),
     archivingSessions: new Set(),
     stopSignal: new AbortController().signal,
@@ -42,7 +41,6 @@ export function fakeSessionCtx(home: ReturnType<typeof testHome>, store: Store):
     revived: () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
-    updatePrCache: () => undefined,
     wakeOwnerIfUnblocked: () => undefined,
     noteTo: () => undefined,
   };

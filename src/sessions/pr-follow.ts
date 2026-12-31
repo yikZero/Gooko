@@ -6,9 +6,9 @@
 // Opt-in: a follow-up acts on GitHub in the person's name, so nothing is followed until its person chose it: for one PR
 // (`approved`), by the agent's `follow_pr` (when they asked for it) or by the switch in the apps; or for every PR of
 // theirs, in a project's settings or their own (`autoFollows`), and then a PR is taken up by itself (`#takeUp`) unless
-// they turned that one down. Without either a session is never looked for a PR here and never woken; only a PR its badge
-// already shows as open is read now and then, so its badge (and what reads it: a merged PR finishes the task, the
-// session is put away) stays true (`refreshBadges`). Following ends with `unfollow_pr`, the switch, or the PR being
+// they turned that one down. Without either a session is never woken; only the open PRs on its task's list
+// (src/tasks/prs.ts) are read now and then, so the list (and what reads it: a merged PR finishes the task, the session
+// is put away) stays true (`refreshOpen`). Following ends with `unfollow_pr`, the switch, or the PR being
 // merged or closed.
 //
 // A wake-up costs a whole turn, and after the provider's prompt cache expired (minutes) it re-reads the session's
@@ -16,20 +16,19 @@
 // prompt, a session is woken at most once per MIN_GAP_MS and MAX_WAKES_PER_DAY times a day, and a round that becomes
 // ready while the session runs is delivered right after it settles, while its cache is still warm.
 import { randomBytes } from "node:crypto";
-import { access } from "node:fs/promises";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { botLogin, readApp } from "../github-app/saved.ts";
-import { prSummaryFromInfo } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { log } from "../log.ts";
 import { fetchPrSnapshot, fetchPrSnapshotsBatch, type PrSnapshot } from "../projects/pr-snapshot.ts";
 import {
   assessPr,
   botsOnly,
-  checksVerdict,
+  checkStatus,
   currentKeys,
   describeFeedback,
+  latestChecks,
   MAX_BOT_ROUNDS,
   openedBySession,
   type PrFeedback,
@@ -41,10 +40,11 @@ import {
   wakeMessage,
 } from "../projects/pr-watch.ts";
 import { fetchPrByUrl, fetchPrInfo, loadProjects, type Project, worktreeBranches } from "../projects.ts";
-import type { ConversationPrSummary, PrInfo } from "../protocol.ts";
+import type { PrCheckItem, PrInfo } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
+import { samePr } from "../shared/pr-address.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders, samePr, sessionPrFolders } from "./pr-folders.ts";
+import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders } from "./pr-folders.ts";
 import {
   autoFollows,
   declinedPr,
@@ -72,7 +72,7 @@ export const TICK_MS = 3 * 60_000;
 /** A followed session without a known open PR is asked for one this often (and after each of its turns). */
 export const DISCOVER_MS = 15 * 60_000;
 export const MIN_GAP_MS = 15 * 60_000;
-/** An unfollowed session's open PR badge is read again at most this often (`refreshBadges`). */
+/** An open PR nobody follows is read again at most this often (`refreshOpen`). */
 export const BADGE_REFRESH_MS = 15 * 60_000;
 export const MAX_WAKES_PER_DAY = 8;
 /** After a turn ends: soon enough to find the provider's cache warm, late enough for a push to reach GitHub. */
@@ -85,10 +85,8 @@ export interface PrFollowDeps {
   readonly home: GookoHome;
   readonly store: Store;
   readonly host: Pick<ConversationHost, "lastTurnActor"> & Partial<Pick<ConversationHost, "listChanged">>;
-  /** The sidebar badge of a session's primary PR. */
-  setPrSummary(id: string, pr: ConversationPrSummary | undefined): void;
-  /** The badge as last set (the server's PR cache): which unfollowed sessions have an open PR to keep true. */
-  readonly prSummary?: (id: string) => ConversationPrSummary | undefined;
+  /** Looks for the session's PRs and writes them on its task's list (`PrLook.look`). */
+  readonly look?: (id: string) => Promise<boolean>;
   readonly snapshot?: (url: string, env: NodeJS.ProcessEnv) => Promise<PrSnapshot>;
   readonly findPr?: (cwd: string, branch: string, base: string | undefined, env: NodeJS.ProcessEnv) => Promise<PrInfo | undefined>;
   /** A PR by its address, for its branch (`fetchPrByUrl`). */
@@ -127,7 +125,7 @@ export class PrFollower implements BackgroundSource {
   readonly #known = new Map<string, { url?: string; lookedAt: number }>();
   readonly #checking = new Set<string>();
   #scanning = false;
-  #badgesAt = Number.NEGATIVE_INFINITY;
+  #openReadAt = Number.NEGATIVE_INFINITY;
   readonly #timers = new Set<NodeJS.Timeout>();
   readonly #sessionTimers = new Map<string, NodeJS.Timeout>();
   #stopped = false;
@@ -141,7 +139,7 @@ export class PrFollower implements BackgroundSource {
     this.reconcileOnBoot();
     const tick = () => {
       void this.checkAll().catch((error) => log.warn("pr-follow", "looking at the followed PRs failed", { error: why(error) }));
-      void this.refreshBadges().catch((error) => log.warn("pr-follow", "looking at the PRs' badges failed", { error: why(error) }));
+      void this.refreshOpen().catch((error) => log.warn("pr-follow", "looking at the open PRs failed", { error: why(error) }));
     };
     const interval = setInterval(tick, TICK_MS);
     const first = setTimeout(tick, 60_000);
@@ -182,8 +180,7 @@ export class PrFollower implements BackgroundSource {
   }
 
   /**
-   * The switch (the apps, `unfollow_pr`), for the PR shown beside it (`pr`) or, without one, the session's own PR (its
-   * badge). Turned on, the next look is a first look again: what is on the PR by then is not handed over, only what
+   * The switch (the apps, `unfollow_pr`), for the PR shown beside it (`pr`) or, without one, the one its task shows. Turned on, the next look is a first look again: what is on the PR by then is not handed over, only what
    * comes after. Turned on while another PR of the session is followed, this one is followed too. Turned off for one of
    * several PRs followed, only that one stops; otherwise following ends, and a round not yet sent is dropped. What it
    * was turned off for stays off, also where PRs are followed by themselves: without a PR named, all of the session's,
@@ -191,7 +188,7 @@ export class PrFollower implements BackgroundSource {
    */
   setEnabled(id: string, enabled: boolean, pr?: string): void {
     const before = loadFollowState(this.#deps.store, id);
-    const own = this.#deps.prSummary?.(id)?.url;
+    const own = this.#deps.store.prs.badge(id)?.url;
     const about = pr ? [pr] : [...(enabled ? [] : (before.approved ?? [])), ...(own ? [own] : [])];
     const marked = markDeclined(before, about, !enabled);
     const state = enabled || pr ? marked : { ...marked, declinedAll: true };
@@ -218,7 +215,7 @@ export class PrFollower implements BackgroundSource {
     }
     if (enabled === (state.on === true)) return;
     if (enabled) {
-      const badge = this.#deps.prSummary?.(id);
+      const badge = this.#deps.store.prs.badge(id);
       const shown = pr ?? (badge?.state === "OPEN" ? badge.url : undefined);
       writeFollowState(this.#deps.store, id, {
         ...state,
@@ -259,13 +256,19 @@ export class PrFollower implements BackgroundSource {
     // Fresh: a PR opened a moment ago may not be in fetchPrInfo's short cache yet.
     const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
     const folders = prFolders(row, project, loadFollowState(this.#deps.store, id));
-    const open: { number: number; url: string; folder: PrFolder }[] = [];
+    const open: { number: number; url: string; folder?: PrFolder }[] = [];
     let closed: { number: number; url: string; state: string } | undefined;
     for (const folder of folders) {
       const found = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
+      if (found) this.#deps.store.prs.record(id, found, "worked");
       if (found?.state === "OPEN") open.push({ number: found.number, url: found.url, folder });
       // Named: only that one's state is news.
       else if (found && (!pr || samePr(found.url, pr))) closed ??= { number: found.number, url: found.url, state: found.state };
+    }
+    // Those of the branches it was on before, too.
+    await this.#deps.look?.(id);
+    for (const one of this.#deps.store.prs.of(id)) {
+      if (one.state === "OPEN" && !open.some((other) => samePr(other.url, one.url))) open.push({ number: one.number, url: one.url });
     }
     // Named: that PR alone, so another open one its person was asked about (and declined) is not taken along.
     let picked = pr ? open.filter((one) => samePr(one.url, pr)) : open;
@@ -314,7 +317,7 @@ export class PrFollower implements BackgroundSource {
     if (fresh) await this.checkSession(fresh, projects).catch(lookFailed(id));
     return {
       following: true,
-      prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 ? { folder: one.folder.name } : {}) })),
+      prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 && one.folder ? { folder: one.folder.name } : {}) })),
     };
   }
 
@@ -462,14 +465,13 @@ export class PrFollower implements BackgroundSource {
     return { ...(project?.prFollow ?? { ignoredChecks: [] }), ...(app ? { bot: botLogin(app.slug) } : {}) };
   }
 
-  /** After a turn, where PRs are followed by themselves: the open PRs of the session's branches not followed yet. */
+  /** After a turn, where PRs are followed by themselves: the open PRs of its task not followed yet. */
   async #followNew(row: ConversationRow, project: Project | undefined): Promise<void> {
     const env = serverEnv(this.#deps.home);
-    const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
-    for (const folder of prFolders(row, project, loadFollowState(this.#deps.store, row.id))) {
-      const found = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
+    await this.#deps.look?.(row.id);
+    for (const found of this.#deps.store.prs.of(row.id)) {
       const state = loadFollowState(this.#deps.store, row.id);
-      if (found?.state !== "OPEN" || followsPr(state, found.url) || declinedPr(state, found.url)) continue;
+      if (found.state !== "OPEN" || followsPr(state, found.url) || declinedPr(state, found.url)) continue;
       const pr = await (this.#deps.snapshot ?? fetchPrSnapshot)(found.url, env).catch(() => undefined);
       // Switched off, or archived, while GitHub answered.
       const still = this.#deps.store.conversation(row.id)?.status === "ready" && autoFollows(this.#deps.home, row, this.#projectOf(row));
@@ -496,21 +498,6 @@ export class PrFollower implements BackgroundSource {
     const project = this.#projectOf(row);
     if (row.status === "ready" && autoFollows(this.#deps.home, row, project)) await this.#followNew(row, project);
     await this.checkSession(row, project ? [project] : []);
-  }
-
-  /**
-   * Whether a session with several worktrees has an open PR (a draft too) on one of their branches, followed or not:
-   * asked before the cleanup archives it, as its badge shows only its own one.
-   */
-  async hasOpenPr(id: string): Promise<boolean> {
-    const row = this.#deps.store.conversation(id);
-    if (!row) return false;
-    const folders = sessionPrFolders(row, this.#projectOf(row));
-    if (folders.length < 2) return false;
-    const env = serverEnv(this.#deps.home);
-    const find = this.#deps.findPr ?? fetchPrInfo;
-    const found = await Promise.all(folders.map((folder) => find(folder.path, folder.branch, folder.base, env).catch(() => undefined)));
-    return found.some((pr) => pr?.state === "OPEN");
   }
 
   async checkAll(): Promise<void> {
@@ -551,38 +538,39 @@ export class PrFollower implements BackgroundSource {
   }
 
   /**
-   * Read-only, for sessions nobody follows: a badge that shows an open PR is read again (one batched query, at most
-   * every BADGE_REFRESH_MS), so a PR merged or closed on GitHub shows as such. Only the badge changes: no PR is looked
-   * for, nothing is queued or sent. A badge that is merged, closed or missing is never read. Where PRs are followed by
-   * themselves, an open one found here is taken up: one from before that was chosen.
+   * Read-only, for the open PRs nobody follows: read again (one batched query, at most every BADGE_REFRESH_MS), so one
+   * merged or closed on GitHub shows as such. Only the task's list changes: no PR is looked for, nothing is queued or
+   * sent. One that is merged or closed is never read. Where PRs are followed by themselves, an open one found here is
+   * taken up: one from before that was chosen.
    */
-  async refreshBadges(): Promise<void> {
+  async refreshOpen(): Promise<void> {
     const now = this.#now();
-    if (this.#stopped || !this.#deps.prSummary || now - this.#badgesAt < BADGE_REFRESH_MS) return;
-    this.#badgesAt = now;
+    if (this.#stopped || now - this.#openReadAt < BADGE_REFRESH_MS) return;
+    this.#openReadAt = now;
+    /** Whose each is, by its address. */
     const open = new Map<string, string>();
+    const followed = (id: string, url: string) => this.enabled(id) && followsPr(loadFollowState(this.#deps.store, id), url);
     for (const row of this.#deps.store.listActiveConversations()) {
-      if (row.kind !== "session" || row.status !== "ready" || row.doneAt || this.enabled(row.id)) continue;
-      const badge = this.#deps.prSummary(row.id);
-      if (badge?.state === "OPEN") open.set(row.id, badge.url);
+      if (row.kind !== "session" || row.status !== "ready" || row.doneAt) continue;
+      for (const pr of this.#deps.store.prs.of(row.id)) if (pr.state === "OPEN" && !followed(row.id, pr.url)) open.set(pr.url, row.id);
     }
     if (!open.size) return;
     const env = serverEnv(this.#deps.home);
     const read = this.#deps.snapshot;
     const snapshots = read
       ? new Map(
-          await Promise.all([...new Set(open.values())].map(async (url) => [url, await read(url, env).catch(() => undefined)] as const)).then((pairs) =>
+          await Promise.all([...open.keys()].map(async (url) => [url, await read(url, env).catch(() => undefined)] as const)).then((pairs) =>
             pairs.filter((pair): pair is readonly [string, PrSnapshot] => Boolean(pair[1])),
           ),
         )
-      : await fetchPrSnapshotsBatch([...open.values()], env);
+      : await fetchPrSnapshotsBatch([...open.keys()], env);
     const projects = loadProjects(this.#deps.home);
-    for (const [id, url] of open) {
+    for (const [url, id] of open) {
       const pr = snapshots.get(url);
-      // Followed, archived or changed meanwhile: that badge is someone else's to set now.
+      // Followed or archived meanwhile: that one is someone else's to write now.
       const row = this.#deps.store.conversation(id);
-      if (!pr || this.enabled(id) || row?.status !== "ready" || this.#deps.prSummary(id)?.url !== url) continue;
-      this.#deps.setPrSummary(id, prSummary(pr));
+      if (!pr || row?.status !== "ready" || followed(id, url)) continue;
+      this.#deps.store.prs.seen(infoOfSnapshot(pr));
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
       if (autoFollows(this.#deps.home, row, project)) this.#takeUp(id, pr, this.#rules(row, project));
     }
@@ -609,7 +597,7 @@ export class PrFollower implements BackgroundSource {
       const choosing = loadFollowState(store, row.id).approved === undefined;
       for (const folder of folders) {
         const key = folderKey(row.id, folder);
-        const found = await this.#openPr(key, folder, env, row.id);
+        const found = await this.#openPr(key, folder, env);
         // A PR its person did not choose to follow is not assessed or woken for (it was asked about on its own); the
         // session's own one is still read for its badge.
         const chosen = (url: string) => choosing || followsPr(loadFollowState(store, row.id), url);
@@ -630,7 +618,7 @@ export class PrFollower implements BackgroundSource {
         if (!pr) continue;
         // Archived while GitHub answered: its badge and state are gone and stay gone.
         if (store.conversation(row.id)?.status !== "ready") return;
-        if (folder.primary) this.#deps.setPrSummary(row.id, prSummary(pr));
+        store.prs.record(row.id, infoOfSnapshot(pr), loadFollowState(store, row.id).approved?.some((one) => samePr(one, url)) ? "chosen" : "worked");
         if (chosen(url)) fetched.push({ folder, key, url, pr });
         // Not followed and merged or closed: its folder is looked at again for a new PR.
         else if (pr.state === "MERGED" || pr.state === "CLOSED") this.#known.set(key, { lookedAt: this.#now() });
@@ -646,7 +634,9 @@ export class PrFollower implements BackgroundSource {
           return undefined;
         });
         if (store.conversation(row.id)?.status !== "ready") return;
-        if (pr) fetched.push({ url, pr });
+        if (!pr) continue;
+        store.prs.record(row.id, infoOfSnapshot(pr), "chosen");
+        fetched.push({ url, pr });
       }
       const latest = loadFollowState(store, row.id);
       if (latest.on !== true) return;
@@ -733,10 +723,10 @@ export class PrFollower implements BackgroundSource {
   }
 
   /**
-   * The folder's open PR: known, or looked for at most every DISCOVER_MS. A merged or closed one only updates the badge
-   * and says which (`ended`).
+   * The folder's open PR: known, or looked for at most every DISCOVER_MS. A merged or closed one is only written down,
+   * and said (`ended`).
    */
-  async #openPr(key: string, folder: PrFolder, env: NodeJS.ProcessEnv, id: string): Promise<{ readonly url?: string; readonly ended?: string }> {
+  async #openPr(key: string, folder: PrFolder, env: NodeJS.ProcessEnv): Promise<{ readonly url?: string; readonly ended?: string }> {
     const known = this.#known.get(key);
     if (known?.url) return { url: known.url };
     const now = this.#now();
@@ -744,7 +734,7 @@ export class PrFollower implements BackgroundSource {
     const find = this.#deps.findPr ?? fetchPrInfo;
     const pr = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
     const url = pr?.state === "OPEN" ? pr.url : undefined;
-    if (pr && !url && folder.primary) this.#deps.setPrSummary(id, prSummaryFromInfo(pr));
+    if (pr && !url) this.#deps.store.prs.seen(pr);
     this.#known.set(key, { lookedAt: now, ...(url ? { url } : {}) });
     return url ? { url } : pr && (pr.state === "MERGED" || pr.state === "CLOSED") ? { ended: pr.url } : {};
   }
@@ -758,24 +748,25 @@ export class PrFollower implements BackgroundSource {
   }
 }
 
-export function prSummary(pr: PrSnapshot): ConversationPrSummary {
-  const checks = checksVerdict(pr);
-  return { number: pr.number, url: pr.url, state: pr.state === "DRAFT" ? "OPEN" : pr.state, draft: pr.state === "DRAFT", ...(checks ? { checks } : {}) };
-}
-
-/**
- * A session that works on a branch finished a turn: its PR (the sidebar's badge) is looked up again, in the background.
- * Whether its worktree is still there is asked off the event loop: it may sit on a slow volume, and sessions settle
- * while that volume is busiest.
- */
-export function refreshPrBadge(home: GookoHome, store: Store, row: ConversationRow, update: (id: string, pr?: PrInfo) => void): void {
-  if (!row.branch || row.status !== "ready" || !row.cwd) return;
-  const project = row.project ? loadProjects(home).find((p) => p.id === row.project) : undefined;
-  const { id, cwd, branch } = row;
-  void access(cwd)
-    .then(() => fetchPrInfo(cwd, branch, row.base ?? project?.base, serverEnv(home)))
-    .then((pr) => {
-      if (store.conversation(id)?.status === "ready") update(id, pr);
-    })
-    .catch(() => undefined);
+/** What a task's list keeps of a PR as the follow-up reads it. */
+export function infoOfSnapshot(pr: PrSnapshot): PrInfo {
+  const items = latestChecks(pr).map(({ name, result, url }): PrCheckItem => ({ name, status: checkStatus(result), ...(url ? { url } : {}) }));
+  const count = (status: PrCheckItem["status"]) => items.filter((item) => item.status === status).length;
+  const known = <T extends string>(value: string | null, values: readonly T[]): T | undefined => values.find((one) => one === value);
+  return {
+    number: pr.number,
+    url: pr.url,
+    state: pr.state === "DRAFT" ? "OPEN" : pr.state,
+    draft: pr.state === "DRAFT",
+    headSha: pr.head,
+    mergeable: known(pr.mergeable, ["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+    reviewDecision: known(pr.reviewDecision, ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]),
+    createdAt: pr.createdAt,
+    ...(pr.endedAt ? { endedAt: pr.endedAt } : {}),
+    ...(pr.title ? { title: pr.title } : {}),
+    ...(pr.branch ? { headRef: pr.branch } : {}),
+    ...(items.length
+      ? { checks: { total: items.length, passed: count("pass"), failed: count("fail"), pending: count("pending"), items: items.slice(0, 30) } }
+      : {}),
+  };
 }

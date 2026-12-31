@@ -254,7 +254,11 @@ test("multi-folder sessions: worktrees side by side on one branch, per-folder se
 
   // A commit made after the PR was (by the cache) merged: deleting branches must not lose it.
   git(join(sessionDir, "repo"), "commit", "-q", "--allow-empty", "-m", "after merge");
-  ctx.prCache.set("sess-1", { number: 1, url: "https://github.com/o/r/pull/1", state: "MERGED", draft: false });
+  store.prs.record(
+    "sess-1",
+    { number: 1, url: "https://github.com/o/r/pull/1", state: "MERGED", draft: false, headRef: row.branch!, headSha: "0".repeat(40) },
+    "worked",
+  );
 
   // Archive runs each folder's archive script (repoC has none) and removes the emptied session folder.
   writeFileSync(order, "");

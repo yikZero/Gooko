@@ -255,7 +255,6 @@ describe("BackgroundPump delivery, release events & projection", () => {
         home,
         store,
         host: { lastTurnActor: () => undefined },
-        setPrSummary: () => undefined,
         now: () => T0,
         findPr: async () => ({ number: 77, url: prUrl, state: "OPEN", draft: false }),
         snapshot: async () => ({
@@ -306,7 +305,6 @@ describe("BackgroundPump delivery, release events & projection", () => {
         home,
         store,
         host: { lastTurnActor: () => undefined },
-        setPrSummary: () => undefined,
         now: () => T0 + 1_000,
       });
       pr2.reconcileOnBoot();
@@ -430,7 +428,6 @@ describe("BackgroundPump delivery, release events & projection", () => {
           home,
           store,
           host: { lastTurnActor: () => undefined },
-          setPrSummary: () => undefined,
           now: () => T0 + 20 * 60_000,
           findPr: async () => ({ number: 88, url: prUrl, state: "OPEN", draft: false }),
           snapshot: async () => {

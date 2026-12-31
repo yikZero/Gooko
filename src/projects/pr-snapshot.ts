@@ -36,6 +36,10 @@ export interface PrSnapshot {
   /** Who opened it. */
   readonly author: string;
   readonly createdAt: number;
+  /** When it was merged or closed. */
+  readonly endedAt?: number;
+  readonly title?: string;
+  readonly branch?: string;
   /** False when a list hit its page size: some checks or threads may be missing. */
   readonly complete: boolean;
   readonly checks: readonly PrCheckRun[];
@@ -97,6 +101,10 @@ interface RawPr {
   isDraft: boolean;
   author?: RawNote["author"];
   createdAt?: string;
+  mergedAt?: string | null;
+  closedAt?: string | null;
+  title?: string;
+  headRefName?: string;
   mergeable: string;
   reviewDecision?: string | null;
   headRefOid: string;
@@ -131,6 +139,7 @@ export function parsePrSnapshot(json: unknown): PrSnapshot {
 
 function rawToSnapshot(pr: RawPr, viewer: string): PrSnapshot {
   const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup;
+  const endedAt = Date.parse(pr.mergedAt ?? pr.closedAt ?? "");
   return {
     number: pr.number,
     url: pr.url,
@@ -141,6 +150,9 @@ function rawToSnapshot(pr: RawPr, viewer: string): PrSnapshot {
     viewer,
     author: loginOf(pr.author) ?? "",
     createdAt: Date.parse(pr.createdAt ?? "") || 0,
+    ...(endedAt ? { endedAt } : {}),
+    ...(pr.title ? { title: pr.title } : {}),
+    ...(pr.headRefName ? { branch: pr.headRefName } : {}),
     // The threads are read from the newest (last:100): older ones beyond them are what a partial answer misses.
     complete: !rollup?.contexts.pageInfo.hasNextPage && !pr.reviewThreads.pageInfo.hasPreviousPage,
     checks: (rollup?.contexts.nodes ?? []).map((node) => {
@@ -206,7 +218,7 @@ export async function fetchPrSnapshotsBatch(urls: readonly string[], env?: NodeJ
 
 const NOTE = "databaseId author{login __typename} authorAssociation body url";
 const PR_FIELDS = `
-  number url state isDraft author{login __typename} createdAt mergeable headRefOid reviewDecision
+  number url title state isDraft author{login __typename} createdAt mergedAt closedAt headRefName mergeable headRefOid reviewDecision
   reviewThreads(last:100){pageInfo{hasPreviousPage} nodes{id isResolved path line comments(last:10){nodes{${NOTE} createdAt}}}}
   comments(last:50){nodes{${NOTE} createdAt}}
   reviews(last:30){nodes{${NOTE} state submittedAt}}

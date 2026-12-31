@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { clientError } from "../client-errors.ts";
 import type { PrCheckItem, PrInfo } from "../protocol.ts";
+import { prAddress } from "../shared/pr-address.ts";
 import { git, run, validateGitRef } from "./common.ts";
 
 /** Parses `owner/repo` from SSH or HTTPS GitHub remote URLs (returns undefined for non-GitHub URLs). */
@@ -34,6 +35,9 @@ export interface RawGhPr {
   headRefOid?: string;
   additions?: number;
   deletions?: number;
+  createdAt?: string;
+  mergedAt?: string | null;
+  closedAt?: string | null;
   statusCheckRollup?: {
     __typename?: string;
     name?: string;
@@ -132,6 +136,8 @@ export function normalizePrData(raw: RawGhPr): PrInfo | undefined {
     raw.reviewDecision === "APPROVED" || raw.reviewDecision === "CHANGES_REQUESTED" || raw.reviewDecision === "REVIEW_REQUIRED" || raw.reviewDecision === ""
       ? raw.reviewDecision
       : undefined;
+  const createdAt = Date.parse(raw.createdAt ?? "");
+  const endedAt = Date.parse(raw.mergedAt ?? raw.closedAt ?? "");
   return {
     number: raw.number,
     url: raw.url,
@@ -148,6 +154,8 @@ export function normalizePrData(raw: RawGhPr): PrInfo | undefined {
     ...(raw.author?.login ? { author: raw.author.login.replace(/^app\/(.+)$/, "$1[bot]") } : {}),
     ...(raw.headRefOid ? { headSha: raw.headRefOid } : {}),
     ...(typeof raw.additions === "number" && typeof raw.deletions === "number" ? { additions: raw.additions, deletions: raw.deletions } : {}),
+    ...(createdAt > 0 ? { createdAt } : {}),
+    ...(endedAt > 0 ? { endedAt } : {}),
     ...(items.length > 0 ? { checks: { total: items.length, passed, failed, pending, items: items.slice(0, 30) } } : {}),
   };
 }
@@ -230,8 +238,8 @@ export async function resolveGitHubContext(cwd: string, base?: string): Promise<
   return ctx;
 }
 
-const GH_PR_FIELDS =
-  "number,url,title,state,isDraft,baseRefName,headRefName,headRepositoryOwner,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,comments,author,additions,deletions,headRefOid";
+export const GH_PR_FIELDS =
+  "number,url,title,state,isDraft,baseRefName,headRefName,headRepositoryOwner,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,comments,author,additions,deletions,headRefOid,createdAt,mergedAt,closedAt";
 
 const PR_INFO_TTL_MS = 15_000;
 const prInfoCache = new Map<string, { readonly at: number; readonly value: PrInfo | undefined }>();
@@ -320,19 +328,34 @@ export async function fetchPrByUrl(url: string, env?: NodeJS.ProcessEnv): Promis
   }
 }
 
-/** Merges the session's GitHub PR via `gh pr merge` using the resolved upstream/target repo. */
+/** The one to merge: a pull request by its address, or the branch's own in the repository its base is in. */
+export type PrToMerge = { readonly url: string } | { readonly branch: string; readonly base?: string };
+
+async function toMerge(cwd: string, target: PrToMerge, env?: NodeJS.ProcessEnv) {
+  if ("branch" in target) {
+    const branch = validateGitRef(target.branch, "branch");
+    const ctx = await resolveGitHubContext(cwd, target.base);
+    const read = (fresh = false) => fetchPrInfo(cwd, branch, target.base, env, ctx, fresh);
+    return { repo: ctx.targetRepo, branch, read };
+  }
+  const at = prAddress(target.url);
+  return { repo: at && `${at.host.toLowerCase() === "github.com" ? "" : `${at.host}/`}${at.owner}/${at.name}`, read: () => fetchPrByUrl(target.url, env) };
+}
+
+/** Merges a GitHub PR of a session via `gh pr merge`. */
 export async function mergeSessionPr(
   cwd: string,
-  branch: string,
-  base: string | undefined,
+  target: PrToMerge,
   method: "squash" | "merge" | "rebase",
   deleteRemoteBranch: boolean,
   env?: NodeJS.ProcessEnv,
 ): Promise<{ merged: true; pr?: PrInfo }> {
-  const safeBranch = validateGitRef(branch, "branch");
-  const ctx = await resolveGitHubContext(cwd, base);
-  const pr = await fetchPrInfo(cwd, safeBranch, base, env, ctx);
-  if (!pr) throw clientError("No pull request for the current branch", "没有找到当前分支对应的 PR", "conflict");
+  const { repo, branch, read } = await toMerge(cwd, target, env);
+  const pr = await read();
+  if (!pr)
+    throw branch
+      ? clientError("No pull request for the current branch", "没有找到当前分支对应的 PR", "conflict")
+      : clientError("Couldn’t read this PR from GitHub. Try again in a moment.", "没能从 GitHub 读到这个 PR，请稍后再试", "conflict");
   if (pr.state === "MERGED") return { merged: true, pr };
   if (pr.state !== "OPEN") {
     const stateEn = pr.state === "CLOSED" ? "closed" : pr.state.toLowerCase();
@@ -347,17 +370,17 @@ export async function mergeSessionPr(
     );
 
   const args = ["pr", "merge", String(pr.number), `--${method}`];
-  if (ctx.targetRepo) {
-    args.push("--repo", ctx.targetRepo);
+  if (repo) {
+    args.push("--repo", repo);
     if (deleteRemoteBranch) args.push("--delete-branch");
   }
   await run("gh", args, { cwd, timeout: 60_000, env });
   // When `--repo` was omitted, avoid `gh pr merge --delete-branch` mutating the local worktree; delete the remote branch directly.
-  if (!ctx.targetRepo && deleteRemoteBranch) {
-    await run("git", ["-C", cwd, "push", "origin", "--delete", "--", safeBranch], { timeout: 30_000, env }).catch(() => undefined);
+  if (!repo && branch && deleteRemoteBranch) {
+    await run("git", ["-C", cwd, "push", "origin", "--delete", "--", branch], { timeout: 30_000, env }).catch(() => undefined);
   }
-  const refreshed = await fetchPrInfo(cwd, safeBranch, base, env, ctx, true);
-  return { merged: true, pr: refreshed ?? { ...pr, state: "MERGED" } };
+  const refreshed = await read(true).catch(() => undefined);
+  return { merged: true, pr: refreshed?.state === "MERGED" ? refreshed : { ...pr, ...refreshed, state: "MERGED", endedAt: Date.now() } };
 }
 
 /**

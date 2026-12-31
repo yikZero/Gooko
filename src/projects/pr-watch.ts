@@ -2,6 +2,7 @@
 // an earlier orchestrator's PR follow-up: a round is handed over once the head's checks finished and nobody wrote for QUIET_MS, or
 // at the latest MAX_WAIT_MS after its first new item, everything at once. What a project adds (checks that are process
 // gates, how its team wants feedback handled) comes from its project.json (`prFollow`), never from code.
+import type { PrCheckItem } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { PrCheckRun, PrNote, PrSnapshot } from "./pr-snapshot.ts";
 
@@ -111,13 +112,8 @@ export function latestChecks(pr: PrSnapshot, ignoredChecks: readonly string[] = 
   return [...latest.values()];
 }
 
-/** The head's checks in one word, for the sidebar badge (process gates included, as GitHub shows them). */
-export function checksVerdict(pr: PrSnapshot): "pass" | "fail" | "pending" | undefined {
-  const checks = latestChecks(pr);
-  if (!checks.length) return undefined;
-  if (checks.some((check) => !GREEN.has(check.result) && !RUNNING.has(check.result))) return "fail";
-  return checks.some((check) => RUNNING.has(check.result)) ? "pending" : "pass";
-}
+/** A check's result in one word, as the apps show it. */
+export const checkStatus = (result: string): PrCheckItem["status"] => (GREEN.has(result) ? "pass" : RUNNING.has(result) ? "pending" : "fail");
 
 /**
  * Whether the PR has the reviews it needs: GitHub's own word where the repository requires reviews (it says nothing
