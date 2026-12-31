@@ -127,21 +127,63 @@ struct ListRowText: View {
     }
 }
 
-/// A name, and what it is now at the end of the row.
+/// A name, and what there is to say of it at the end of the row. It stands under the name at the sizes for accessibility,
+/// and at the larger ones before them where a line has no room for both. Up to the usual size it keeps to one line.
+struct NamedRow<Value: View>: View {
+    let title: String
+    /// What the name takes at least, as in `RowText`; 0 among rows that are words alone.
+    var minHeight: CGFloat = 24
+    @ViewBuilder let value: Value
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            row
+        } else if dynamicTypeSize > .large {
+            ViewThatFits(in: .horizontal) {
+                row.lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    value
+                }
+            }
+        } else {
+            LabeledContent {
+                value.lineLimit(1)
+            } label: {
+                name
+            }
+        }
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(GookoFont.body)
+            .foregroundStyle(.primary)
+            .frame(minHeight: minHeight)
+    }
+
+    private var row: some View {
+        LabeledContent {
+            value
+        } label: {
+            name
+        }
+    }
+}
+
+/// A name, and what it is now.
 struct ValueRow: View {
     let title: String
     let value: String
     var color: Color? = nil
 
     var body: some View {
-        LabeledContent {
+        NamedRow(title: title) {
             Text(value)
                 .font(GookoFont.bodyDigits)
                 .foregroundStyle(color ?? .muted)
-                .lineLimit(1)
                 .truncationMode(.middle)
-        } label: {
-            RowText(title: title)
         }
     }
 }

@@ -576,52 +576,6 @@ final class ChatTapView: UIView {
     @objc private func tapped() { action?() }
 }
 
-/// How a button in a row looks: `standard` for a row's own action, `primary` and `outline` for the quick replies (the
-/// one the agent recommends, and the other).
-enum ChatButtonStyle: Equatable {
-    case standard, primary, outline
-}
-
-final class ChatActionButton: UIButton {
-    private var handler: (() -> Void)?
-
-    override func point(inside point: CGPoint, with _: UIEvent?) -> Bool { bounds.reach().contains(point) }
-
-    func configure(title: String, style: ChatButtonStyle, handler: @escaping () -> Void) {
-        self.handler = handler
-        var config: UIButton.Configuration
-        switch style {
-        case .standard:
-            config = .bordered()
-        case .primary:
-            // Ink, like the desktop's primary button: black in light, white in dark.
-            config = .filled()
-            config.baseBackgroundColor = .label
-            config.baseForegroundColor = .systemBackground
-        case .outline:
-            config = .plain()
-            config.baseForegroundColor = .label
-            config.background.strokeColor = .separator
-            config.background.strokeWidth = 1
-        }
-        config.title = title
-        config.buttonSize = .small
-        config.cornerStyle = .capsule
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
-            var attrs = attrs
-            attrs.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
-                for: .systemFont(ofSize: 15, weight: .medium), maximumPointSize: 24)
-            return attrs
-        }
-        configuration = config
-        if allTargets.isEmpty {
-            addTarget(self, action: #selector(tapped), for: .touchUpInside)
-        }
-    }
-
-    @objc private func tapped() { handler?() }
-}
-
 final class ChatCodeView: UIView, ChatReleasable, UIScrollViewDelegate {
     private let header = UIView()
     private let languageLabel = UILabel()
