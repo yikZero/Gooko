@@ -65,6 +65,12 @@ public actor FileCache {
 
     private nonisolated let memoryCache = SendableImageCache()
     private nonisolated let pinnedEntry = Mutex<PinnedEntry?>(nil)
+    /// Every way a picture was decoded so far (a handful), for `anyCachedImage` to look for.
+    private struct Variant: Hashable {
+        let maxPixelSize: CGFloat
+        let topOnly: Bool
+    }
+    private nonisolated let variants = Mutex<Set<Variant>>([])
 
     private struct InFlightRaw {
         let id: UInt64
@@ -162,10 +168,13 @@ public actor FileCache {
         if let pinned = pinnedEntry.withLock({ $0 }), pinned.key == cacheKey {
             return pinned.image
         }
+        let ways = variants.withLock { $0 }.sorted { $0.maxPixelSize > $1.maxPixelSize }
         let keyVariants = cacheKey.hasPrefix("file:") ? ["\(cacheKey)#thumb", cacheKey] : [cacheKey]
         for variant in keyVariants {
-            for size in [1200, 960, 640] {
-                if let decoded = memoryCache.object(forKey: Self.variantKey(variant, CGFloat(size), topOnly: true)) {
+            for way in ways {
+                if let decoded = memoryCache.object(
+                    forKey: Self.variantKey(variant, way.maxPixelSize, topOnly: way.topOnly))
+                {
                     return decoded.image
                 }
             }
@@ -255,6 +264,7 @@ public actor FileCache {
         persistOnDisk: Bool = true,
         fetcher: @escaping @Sendable (String) async throws -> Data
     ) async throws -> DecodedImage {
+        _ = variants.withLock { $0.insert(Variant(maxPixelSize: maxPixelSize, topOnly: topOnly)) }
         let variantKey = Self.variantKey(key, maxPixelSize, topOnly: topOnly)
         if let cached = memoryCache.object(forKey: variantKey) {
             return cached

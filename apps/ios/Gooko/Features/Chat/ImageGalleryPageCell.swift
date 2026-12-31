@@ -8,18 +8,20 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     private let zoomScrollView = UIScrollView()
     private let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
-    private let failureStack = UIStackView()
+    private let failureStack = FailureStackView()
 
     private weak var appState: AppState?
     private var source: ChatImageSource?
     private var horizontalInset: CGFloat = 10
     private var loadTask: Task<Void, Never>?
     private var onClose: (() -> Void)?
+    private var onPinchedAway: ((CGRect) -> Void)?
     private var onZoomedChange: ((Bool) -> Void)?
     /// Whether the pager beside this page is at rest, asked when a finger lands.
     private var pagerIsStill: () -> Bool = { true }
     private var onImageReady: ((UIImage) -> Void)?
-    private var pinchDismissArmed = false
+    /// Where in the window two fingers have the picture, and how large.
+    private var pinched: (frame: CGRect, scale: CGFloat)?
     private var isZoomed = false
     /// When the picture last moved under a finger or by its own momentum.
     private var lastMovedAt: CFTimeInterval = 0
@@ -35,8 +37,9 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         zoomScrollView.zoomScale <= zoomScrollView.minimumZoomScale + 0.01
     }
 
-    var imageCornerRadius: CGFloat {
-        imageView.layer.cornerRadius
+    /// The viewer shows the picture itself, on its way or under a finger. The page still takes what fingers do.
+    var hidesPicture = false {
+        didSet { imageView.alpha = hidesPicture ? 0 : 1 }
     }
 
     override init(frame: CGRect) {
@@ -67,6 +70,8 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         singleTap.delegate = self
         zoomScrollView.addGestureRecognizer(singleTap)
 
+        zoomScrollView.pinchGestureRecognizer?.addTarget(self, action: #selector(handlePinch(_:)))
+
         spinner.color = .white
         spinner.hidesWhenStopped = true
         contentView.addSubview(spinner)
@@ -84,9 +89,8 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         source = nil
         currentImage = nil
         imageView.image = nil
-        imageView.layer.cornerRadius = 0
+        hidesPicture = false
         zoomScrollView.zoomScale = 1
-        zoomScrollView.transform = .identity
         spinner.stopAnimating()
         failureStack.isHidden = true
     }
@@ -101,7 +105,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         super.layoutSubviews()
         let viewport = contentView.bounds.insetBy(dx: horizontalInset, dy: 0)
         let sizeChanged = zoomScrollView.bounds.size != viewport.size
-        if zoomScrollView.transform.isIdentity { zoomScrollView.frame = viewport }
+        zoomScrollView.frame = viewport
         spinner.center = CGPoint(x: viewport.midX, y: viewport.midY)
         failureStack.center = CGPoint(x: viewport.midX, y: viewport.midY)
         if sizeChanged && !isAtMinimumZoom {
@@ -120,6 +124,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         horizontalInset: CGFloat,
         pagerIsStill: @escaping () -> Bool,
         onClose: @escaping () -> Void,
+        onPinchedAway: @escaping (CGRect) -> Void,
         onZoomedChange: @escaping (Bool) -> Void,
         onImageReady: @escaping (UIImage) -> Void
     ) {
@@ -129,16 +134,16 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         self.horizontalInset = horizontalInset
         self.pagerIsStill = pagerIsStill
         self.onClose = onClose
+        self.onPinchedAway = onPinchedAway
         self.onZoomedChange = onZoomedChange
         self.isZoomed = false
         self.onImageReady = onImageReady
-        self.pinchDismissArmed = false
+        self.pinched = nil
         self.isTall = source.isTall || (isWhole && initialImage.map(Self.isTall) == true)
         self.isAtOpening = true
         self.zoomScrollView.showsVerticalScrollIndicator = isTall
         self.currentImage = initialImage
         self.imageView.image = initialImage
-        self.imageView.layer.cornerRadius = 0
         self.zoomScrollView.zoomScale = 1
         self.failureStack.isHidden = true
 
@@ -166,16 +171,6 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         zoomScrollView.convert(imageView.frame, to: targetView)
     }
 
-    func imageFrameInScrollView() -> CGRect {
-        imageView.frame
-    }
-
-    func applyDragFrame(_ frame: CGRect, cornerRadius: CGFloat) {
-        imageView.frame = frame
-        imageView.layer.cornerRadius = cornerRadius
-        imageView.layer.cornerCurve = .continuous
-    }
-
     /// Whether a drag moving by `dy` (down is positive) has more of a tall picture to show.
     func scrolls(toward dy: CGFloat) -> Bool {
         guard isTall else { return false }
@@ -186,12 +181,6 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     }
 
     func owns(_ gesture: UIGestureRecognizer) -> Bool { gesture === zoomScrollView.panGestureRecognizer }
-
-    /// Moves the whole page with the finger: a tall picture is far longer than the screen, so it cannot shrink around
-    /// its own middle.
-    func applyDrag(_ offset: CGPoint, scale: CGFloat) {
-        zoomScrollView.transform = CGAffineTransform(translationX: offset.x, y: offset.y).scaledBy(x: scale, y: scale)
-    }
 
     private func startLoad() {
         loadTask?.cancel()
@@ -299,20 +288,27 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         if scrollView.isTracking || scrollView.isDecelerating { lastMovedAt = CACurrentMediaTime() }
     }
 
-    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+    func scrollViewDidZoom(_: UIScrollView) {
         lastMovedAt = CACurrentMediaTime()
         centerImage()
         if isZoomed == isAtMinimumZoom {
             isZoomed.toggle()
             onZoomedChange?(isZoomed)
         }
-        if scrollView.isZooming, scrollView.zoomScale < 0.78 { pinchDismissArmed = true }
     }
 
-    func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale scale: CGFloat) {
-        let shouldDismiss = pinchDismissArmed && scale <= 1.01
-        pinchDismissArmed = false
-        if shouldDismiss { onClose?() }
+    /// Let go of while small, the picture leaves from there. Asked of the gesture: the scroll view says that the zoom is
+    /// over only once it has sprung back to a whole page.
+    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began, .changed:
+            pinched = (zoomScrollView.convert(imageView.frame, to: nil), zoomScrollView.zoomScale)
+        case .ended:
+            if let pinched, pinched.scale < 0.78 { onPinchedAway?(pinched.frame) }
+            pinched = nil
+        default:
+            pinched = nil
+        }
     }
 
     /// A finger that lands on a moving picture stops it, and closes nothing.
@@ -344,5 +340,13 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
 
     @objc private func retryTapped() {
         startLoad()
+    }
+}
+
+/// Only its button takes a finger: a tap on the words is one on the page, which closes the viewer.
+private final class FailureStackView: UIStackView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
     }
 }
