@@ -13,6 +13,7 @@ import { safeSlice } from "./message-format.ts";
 export const MEMORY_WORTH =
   "Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). " +
   "Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. " +
+  "A go-ahead (to merge, close, delete, send, publish, pay) covers what it was given for: one for this time or for the items named then is not a rule, so leave it out and keep only what else was said. Keep a permission only when the person means it from now on, with what it covers. That they want to be asked or shown something first is always worth keeping. " +
   "Saving nothing is a normal outcome.";
 
 /**

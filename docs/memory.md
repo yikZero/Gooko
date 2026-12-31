@@ -13,10 +13,14 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
   stay in force, stable facts about people and systems, pitfalls met, and where to look (which ticket or document).
   Not kept: how far a task has got, a one-off decision inside one piece of work, snapshots that change (prices,
   statuses, which episode someone is on), what can be looked up, proposals that were not taken, and hearsay. Keeping
-  nothing is a normal outcome. Search `memory/` before writing; one thing lives in one place. The reminder before
-  compaction, `## To remember` and the tidy-up use the same standard (`MEMORY_WORTH`, `src/shared/memory-notes.ts`),
-  and the home templates (`templates/assistant/`) are written to it too (after Codex's bar for writing and Claude
-  Code's memory types, 2026-12-05).
+  nothing is a normal outcome. **A go-ahead given once is not a rule**: "merge it", "close these" covers that time or
+  those items. A permission is kept only when it is meant from now on, with what it covers; that someone wants to be
+  asked first is always kept. Until 2026-12-31 the capture turned such words into standing permissions (a list of
+  tickets to close became "old tickets may be closed"), and an assistant that trusts its notes acts on them later.
+  Search `memory/` before writing; one thing lives in one place. The reminder before compaction, `## To remember` and
+  the tidy-up use the same standard (`MEMORY_WORTH`, `src/shared/memory-notes.ts`), and the home templates
+  (`templates/assistant/`) are written to it too (after Codex's bar for writing and Claude Code's memory types,
+  2026-12-05).
 - The person does not notice any of it: the interface still shows every message and leaves no mark where a
   compaction happened (the summary is for the assistant). The summary is written while they go on talking (see When to
   compact); the compacting state appears only when someone is waiting for it (the turn is still running, or a message
