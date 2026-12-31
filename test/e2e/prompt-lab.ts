@@ -21,7 +21,7 @@ import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, sharedMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
 import { mainOf, personGookoDir } from "../../src/people.ts";
 import { saveProject } from "../../src/projects.ts";
-import type { ServerMessage } from "../../src/protocol.ts";
+import type { ClientContext, ServerMessage } from "../../src/protocol.ts";
 import { shutDown } from "../../src/shut-down.ts";
 import { type ConversationRow, Store } from "../../src/store.ts";
 import { CONVERSATION_HEADER, MockAnthropic, systemText, type WireRequest } from "../fixtures/mock-anthropic.ts";
@@ -61,8 +61,8 @@ export interface PromptLab {
   /** The lab's project (a git repository with an AGENTS.md and a skill of its own). */
   readonly project: string;
   readonly repo: string;
-  /** Sends the person's message and waits until the conversation settled; the requests that conversation made. */
-  say(conversation: string, message: string, ms?: number): Promise<WireRequest[]>;
+  /** Sends the person's message (`from`: another device than the lab's Mac) and waits until the conversation settled; the requests that conversation made. */
+  say(conversation: string, message: string, ms?: number, from?: Partial<ClientContext>): Promise<WireRequest[]>;
   /** Does `action` and waits for what it set going: the first request of the conversation of `kind` that was not there before. */
   started(kind: ConversationRow["kind"], action: () => Promise<unknown>): Promise<WireRequest>;
   /** Makes the conversation long enough for Gooko to compact it, and waits for that; the summary's request. */
@@ -212,7 +212,7 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
     lastActiveAt: 0,
   };
   let key = 0;
-  const say = async (conversation: string, message: string, ms = 60_000) => {
+  const say = async (conversation: string, message: string, ms = 60_000, from: Partial<ClientContext> = {}) => {
     const before = api.requests.length;
     let settled = false;
     const done = new Promise<void>((resolve, reject) => {
@@ -225,7 +225,7 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
         resolve();
       });
     });
-    const ack = await host.command(`lab-${name}-${++key}`, conversation, { type: "prompt", message }, client);
+    const ack = await host.command(`lab-${name}-${++key}`, conversation, { type: "prompt", message }, { ...client, ...from });
     if (ack.t === "ack" && ack.status !== "accepted") throw new Error(`refused: ${JSON.stringify(ack)}`);
     await done;
     return api.requests.slice(before).filter((request) => request.conversation === conversation);

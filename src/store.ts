@@ -48,6 +48,7 @@ import {
   queryCommandMetaBatch,
   queryCommandsForRun,
   queryConversationCommandMessage,
+  queryLastWrittenBy,
   queryOwnerWrote,
   queryPersistedBackgroundIds,
   queryToolResultRead,
@@ -1060,12 +1061,10 @@ export class Store {
       this.#stmt("DELETE FROM file_refs WHERE entry_id = ?").run(`__cmd:${key}`);
     }
   }
-  setCommandRunId(key: string, runId: string | null): void {
-    setCommandRunIdRow(this.#db, key, runId);
-  }
-  commandsForRun(runId: string) {
-    return queryCommandsForRun(this.#db, runId);
-  }
+  setCommandRunId = (key: string, runId: string | null): void => setCommandRunIdRow(this.#db, key, runId);
+  commandsForRun = (runId: string) => queryCommandsForRun(this.#db, runId);
+  /** Who last wrote to a conversation, its person or an assistant: an answer to a card or a wake-up goes on with what they asked. */
+  lastWrittenBy = (conversationId: string) => queryLastWrittenBy(this.#db, conversationId);
 
   /** Keeps a queued command's stored payload aligned with in-place edits or steer promotion so restarts and cancels match it. */
   updateQueuedCommand(key: string, next: { readonly type: "steer" | "follow_up"; readonly message: string; readonly files?: readonly FileObject[] }): void {

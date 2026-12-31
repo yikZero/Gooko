@@ -7,6 +7,8 @@ import { REPORTED_CHARS } from "../src/shared/reported-reply.ts";
 export interface ClientContextSnapshot {
   /** The language the person is answered in (src/reply-language.ts), when known. */
   readonly replyLanguage?: string;
+  /** Whether the person reads this turn's reply on a phone (src/gooko/client-context.ts); not set when their device is not known. */
+  readonly readsOnPhone?: boolean;
   /** Name of the peer assistant that delegated this turn with automatic completion receipt (`follow_up_on_complete`). */
   readonly delegatedFollowUp?: string;
   readonly host?: {
@@ -26,6 +28,12 @@ export interface ClientContextSnapshot {
     readonly isLocal: boolean;
     readonly platform: string;
   }[];
+}
+
+interface ContextEntry {
+  readonly type: string;
+  readonly customType?: string;
+  readonly details?: unknown;
 }
 
 /** Today on the host, as a person there would say it (the model has no clock of its own). */
@@ -67,6 +75,26 @@ export function replyLanguageLine(language: string | undefined): string {
     : "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it.";
 }
 
+/**
+ * What a turn is told about the phone its reply is read on. Every such turn, about 120 tokens: it is about that reply only,
+ * so a report an assistant asks for in the same conversation is not cut down by what was said for the person. The first
+ * reply after it that is read elsewhere (`was`) is told so once: the short replies of before are still in the conversation.
+ * Measured with evals/phone-replies.ts (docs/prompt-audit.md, 2026-12-31): change the words there first.
+ */
+export function phoneReplyLine(onPhone: boolean, was: boolean): string | undefined {
+  if (onPhone)
+    return "This reply is read on a phone. Lead with the answer: two or three sentences for a simple question, about six for most, twelve for something complex. Instead of a table, give each option a line with what decides. Keep risks, what is not verified and what they have to decide; leave the rest until they ask. If they ask for detail, a table or a long text, give it in full. This is only about your reply, not files, code or messages to others.";
+  return was ? "This reply is not read on a phone: what was said for one about short replies and tables no longer applies." : undefined;
+}
+
+/** Whether the last turn that was told anything had its reply read on a phone, read back from the conversation's entries. */
+export function lastOnPhone(entries: readonly ContextEntry[]): boolean {
+  const last = entries.findLast(
+    (entry) => entry.type === "custom_message" && (entry.customType === "gooko-client-context" || entry.customType === "gooko-reply-language"),
+  );
+  return (last?.details as { onPhone?: unknown } | undefined)?.onPhone === true;
+}
+
 /** Tells a delegated assistant that its final reply automatically returns to the delegator, avoiding a redundant `send_to_assistant` call. */
 export function delegatedFollowUpLine(delegator: string | undefined): string | undefined {
   if (!delegator) return undefined;
@@ -83,9 +111,7 @@ export function clientSignature(info: ClientContextSnapshot, now = new Date()): 
  * The signature of the client context this conversation was last given since its last compaction, read back from its
  * entries, so a conversation started again (an idle one is stopped after an hour) does not repeat what it already has.
  */
-export function lastClientSignature(
-  entries: readonly { readonly type: string; readonly customType?: string; readonly details?: unknown }[],
-): string | undefined {
+export function lastClientSignature(entries: readonly ContextEntry[]): string | undefined {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;
     if (entry.type === "compaction") return undefined;

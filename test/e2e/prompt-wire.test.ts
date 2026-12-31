@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { phoneReplyLine } from "../../extensions/client-context.ts";
 import { saveUserContext } from "../../src/assistant.ts";
 import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
@@ -279,6 +280,39 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   hasTools(run, ["read", "bash", "report_problem"], ["create_task", "save_schedule", "save_user_context"]);
   assert.ok(!toolNames(run).some((tool) => tool.startsWith("mcp__")), toolNames(run).join(", "));
   cacheMarkers(run, "5m");
+});
+
+test("prompt wire: a reply read on a phone is asked for short on each of its turns, one read elsewhere is not", { timeout: 180_000 }, async () => {
+  const own = await promptLab("wire-phone", { mcp: false });
+  try {
+    const phone = { deviceId: "lab-phone", deviceName: "Lab iPhone", isLocal: false, platform: "ios" } as const;
+    /** How many turns so far were asked for a short reply, and how many were told that this is over. */
+    const told = (request: WireRequest | undefined) =>
+      [phoneReplyLine(true, false)!, phoneReplyLine(false, true)!].map((line) => times(conversationText(request!), line));
+    const say = async (id: string, message: string, from?: typeof phone) => (await own.say(id, message, undefined, from)).at(-1)!;
+    const atFirst = await say(own.main, "from the Mac");
+    assert.deepEqual(told(atFirst), [0, 0], "on a computer from the start: nothing is said about phones");
+    const onPhone = await say(own.main, "from the phone", phone);
+    assert.deepEqual(told(onPhone), [1, 0]);
+    readsAllOf(atFirst, onPhone, "the first message from the phone");
+    // Work handed out from the phone reports to Gooko; Gooko, woken for the report, tells the person on the phone.
+    const open = { project: own.project, title: "Phone work", message: "do it", follow_up_on_complete: true };
+    const session = await own.started("session", () => say(own.main, `have it done [TOOLJSON:create_task:${JSON.stringify(open)}]`, phone));
+    assert.deepEqual(told(session), [0, 0], "the report to an assistant is not cut down");
+    const woken = own.api.requests.filter((request) => request.conversation === own.main).at(-1)!;
+    assert.match(conversationText(woken), /\[Gooko notes\]/);
+    assert.deepEqual(told(woken), [3, 0], "twice written from the phone, once woken");
+    // Its person never wrote there from a phone: nothing to take back.
+    assert.deepEqual(told(await say(session.conversation!, "and this, from the Mac?")), [0, 0]);
+    // Back at the Mac it is said at once and once, also by a new process.
+    await own.restart(own.main);
+    const back = await say(own.main, "back at the Mac");
+    assert.deepEqual(told(back), [3, 1]);
+    readsAllOf(woken, back, "back at the Mac");
+    assert.deepEqual(told(await say(own.main, "still at the Mac")), [3, 1]);
+  } finally {
+    await own.close();
+  }
 });
 
 test("prompt wire: after a compaction the tools and the system prompt are still read from the cache", { timeout: 240_000 }, async () => {
