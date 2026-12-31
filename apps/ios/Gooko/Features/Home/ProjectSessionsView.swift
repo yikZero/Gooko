@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Home's second level: the open tasks in one project, or in none, in the map's order (what has stopped on the person
+/// The open tasks in one project, or in none, in the map's order (what has stopped on the person
 /// first, the same as the desktop's folder); those set aside collected at the end under one row that opens them.
 struct ProjectSessionsView: View {
     @Bindable var appState: AppState

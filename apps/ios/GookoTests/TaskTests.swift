@@ -40,17 +40,35 @@ struct TaskTests {
         #expect(read.mark?.alert == nil)
     }
 
-    @Test("A project's mark: a task that needs the person before a new reply, and none for what only runs")
-    func projectMark() {
-        func mark(_ marks: [RowMark?]) -> RowMark? {
+    @Test("What stands for several marks: one that needs the person before a new reply, and none for what only runs")
+    func markOfMany() {
+        #expect(RowMark.of([.running, .new, .needs]) == .needs)
+        #expect(RowMark.of([.running, nil, .new]) == .new)
+        #expect(RowMark.of([.running, nil]) == nil)
+    }
+
+    @Test("A project says what goes on in it, what needs the person first; quiet, how many are open or set aside")
+    func projectLine() {
+        func line(_ tasks: [TaskInfo], parked: [TaskInfo] = []) -> String {
             HomeProjectItem(
-                id: "app", title: "App", isProject: true, tasks: marks.map { task("t", .quiet, mark: $0) }, parked: [],
-                unreadTaskIds: []
-            ).mark
+                id: "app", title: "App", isProject: true, tasks: tasks, parked: parked, unreadTaskIds: []
+            ).line
         }
-        #expect(mark([.running, .new, .needs]) == .needs)
-        #expect(mark([.running, nil, .new]) == .new)
-        #expect(mark([.running, nil]) == nil)
+        func said(_ keys: (String, Int)...) -> String {
+            keys.map { L10n.plural($0.0, count: $0.1) }.joined(separator: L10n.t("tool.pairSeparator"))
+        }
+        let busy = [
+            task("n", .news), task("r", .running), task("q", .quiet), task("a", .blocked), task("y", .yours),
+            task("f", .yours, .ready),
+        ]
+        #expect(
+            line(busy)
+                == said(
+                    ("home.project.waiting", 2), ("home.project.finished", 1), ("home.project.running", 1),
+                    ("home.project.news", 1)))
+        #expect(line([task("q", .quiet)], parked: [task("p", .parked)]) == said(("home.project.open", 1)))
+        #expect(line([], parked: [task("p", .parked)]) == said(("home.project.parked", 1)))
+        #expect(line([]) == L10n.t("home.project.empty"))
     }
 
     @Test("What a task's mark says: why it stopped, what keeps it busy, or that there is a new reply")
@@ -88,11 +106,11 @@ struct TaskTests {
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked, updatedAt: 9)]).map(\.id) == ["b", "a"])
     }
 
-    @Test("Many new replies are cut to the first few, never for the sake of one")
-    func firstNews() {
+    @Test("Many tasks are cut to the first few, never for the sake of one")
+    func firstFew() {
         let news = (1...5).map { task("n\($0)", .news) }
-        #expect(TaskInbox.firstNews(news).map(\.id) == ["n1", "n2", "n3"])
-        #expect(TaskInbox.firstNews(Array(news.prefix(4))).count == 4)
+        #expect(TaskInbox.firstFew(news).map(\.id) == ["n1", "n2", "n3"])
+        #expect(TaskInbox.firstFew(Array(news.prefix(4))).count == 4)
     }
 
     @Test("The list keeps what runs, what is set aside and what is done out of For you; done is off the map")
@@ -109,13 +127,18 @@ struct TaskTests {
         #expect(TaskInbox.sections(tasks).flatMap(\.tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["run", "checks"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
+        #expect(TaskInbox.quiet(tasks).map(\.id) == ["mine"])
+        // By where they stand, every open task has a place: none is only found in its project.
+        let placed =
+            TaskInbox.sections(tasks).flatMap(\.tasks) + TaskInbox.Shelf.allCases.flatMap { TaskInbox.on($0, tasks) }
+        #expect(Set((placed + TaskInbox.running(tasks)).map(\.id)) == Set(tasks.map(\.id)))
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
         // The map shows every open task but the set-aside ones, and no done one.
         #expect(TaskMap.open(tasks).map(\.id) == ["run", "ask", "err", "checks", "mine"])
     }
 
     @Test(
-        "Home's projects: the most recently active first, empty ones by name, what is in none last, and a session opened from outside under its own"
+        "The projects: the most recently active first, empty ones by name, what is in none last"
     )
     func homeProjects() {
         let projects = [
@@ -143,7 +166,6 @@ struct TaskTests {
         #expect(items.map(\.id) == ["app", "blog", "docs", "web", TaskMap.noProjectId])
         #expect(items[0].tasks.map(\.id) == ["ask", "news", "run"])
         #expect(items[0].parked.map(\.id) == ["later"])
-        #expect(items[0].lead?.id == "ask")
         // Not the 9 of the one set aside, which would put another task's time beside the title and move the project up.
         #expect(items[0].updatedAt == 5)
         #expect(items[0].unreadTaskIds == ["ask", "news"])
@@ -157,25 +179,12 @@ struct TaskTests {
             projects: projects, tasks: Array(tasks.prefix(4)), conversations: conversations,
             noProjectTitle: "No project")
         #expect(tidy.map(\.id) == ["app", "blog", "docs", "web"])
-        // All of it set aside: no task to speak for, but the project still holds it.
+        // All of it set aside: the project still holds it.
         let resting = HomeProjectItem.build(
             projects: projects, tasks: [task("p", .parked, updatedAt: 3, project: "docs")], conversations: [],
             noProjectTitle: "No project")
         #expect(resting.map(\.id) == ["app", "blog", "docs", "web"])
-        #expect(resting[2].lead == nil && resting[2].count == 1)
-
-        #expect(
-            HomeRoute.home(for: "s-run", project: "app", isSession: true, projects: ["app"]) == [
-                .project("app"), .conversation("s-run"),
-            ])
-        #expect(
-            HomeRoute.home(for: "stray", project: "deleted", isSession: true, projects: ["app"]) == [
-                .project(TaskMap.noProjectId), .conversation("stray"),
-            ])
-        #expect(
-            HomeRoute.home(for: "main_u1", project: nil, isSession: false, projects: ["app"]) == [
-                .conversation("main_u1")
-            ])
+        #expect(resting[2].tasks.isEmpty && resting[2].count == 1)
     }
 
     @Test("A place or a reason from a newer server reads as quiet, not as a failure to read the list")

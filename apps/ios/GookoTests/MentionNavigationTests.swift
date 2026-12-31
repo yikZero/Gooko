@@ -41,7 +41,7 @@ struct MentionNavigationTests {
     }
 }
 
-@Suite("Launch and leaving")
+@Suite("Launch")
 struct LaunchNavigationTests {
     @Test(
         "A cold launch opens an assistant over Home, unless a notification or link is opening another, or there is none"
@@ -51,16 +51,70 @@ struct LaunchNavigationTests {
         #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: "s1").isEmpty)
         #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
     }
+}
 
-    @Test("Leaving the chats for another tab: back on this one is its list, under any chain of mentions")
-    func leavingConversations() {
-        #expect(HomeRoute.leavingConversations([.conversation("main"), .conversation("pip")]).isEmpty)
-        #expect(HomeRoute.leavingConversations([.project("app"), .conversation("s1")]) == [.project("app")])
-        #expect(HomeRoute.leavingConversations([.project("site")]) == [.project("site")])
+@Suite("Where things open, and what the bar's icons say")
+struct TabTests {
+    private func conv(
+        _ id: String, kind: String, unread: Bool = false, mark: RowMark? = nil
+    ) -> ConversationInfo {
+        ConversationInfo(
+            id: id, kind: kind, title: id, cwd: "/tmp", project: nil, branch: nil, origin: "gooko",
+            setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 0, extraDirs: [],
+            workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: 0, preview: nil,
+            lastClientDeviceId: nil, pr: nil, mark: mark)
+    }
+
+    private func task(_ id: String, _ attention: TaskAttention, _ reason: TaskReason) -> TaskInfo {
+        TaskInfo(
+            id: id, userId: "u1", list: "main", title: id, attention: attention, reason: reason, createdAt: 0,
+            updatedAt: 0)
+    }
+
+    @Test(
+        "A notification or link opens a task among the tasks and an assistant among the assistants, known here or not")
+    func place() {
+        #expect(AppTab.place(of: "fix-login-797216") == .tasks)
+        #expect(AppTab.place(of: "main-fix-login-797216") == .tasks)
+        #expect(AppTab.place(of: "main_u1") == .assistants)
+        #expect(AppTab.place(of: "assistant_u1_pip") == .assistants)
+    }
+
+    @Test("The number on the back button is what is unread in the list it goes back to")
+    func unreadBeside() {
+        let list = [
+            conv("main_u1", kind: "main", unread: true), conv("assistant_u1_pip", kind: "assistant", unread: true),
+            conv("s1", kind: "session", unread: true), conv("s2", kind: "session", unread: true),
+            conv("s3", kind: "session", unread: true), conv("s4", kind: "session"),
+        ]
+        #expect(list.unread(beside: "main_u1", in: .assistants) == 1)
+        #expect(list.unread(beside: "s1", in: .tasks) == 2)
+        // A task a mention opened over an assistant's chat.
+        #expect(list.unread(beside: "s1", in: .assistants) == 2)
+    }
+
+    @Test("An icon has a dot for what asks behind it, not for what is on screen, nor for a task's new reply")
+    func asks() {
+        let assistants = [
+            conv("main", kind: "main", unread: true, mark: .new), conv("pip", kind: "assistant", mark: .needs),
+        ]
+        let tasks = [task("ask", .blocked, .question), task("news", .news, .reply)]
+        func asks(_ open: AppTab, _ path: [HomeRoute] = [], tasks: [TaskInfo] = tasks) -> [AppTab: AlertTone] {
+            AppTab.asks(open: open, path: path, assistants: assistants, tasks: tasks)
+        }
+        // A list on screen says it in its rows.
+        #expect(asks(.assistants) == [.tasks: .waiting])
+        #expect(asks(.tasks) == [.assistants: .waiting])
+        // In a chat, the others still ask; the one that is open does not.
+        #expect(asks(.assistants, [.conversation("main")]) == [.assistants: .waiting, .tasks: .waiting])
+        #expect(asks(.assistants, [.conversation("pip")]) == [.assistants: .new, .tasks: .waiting])
+        #expect(asks(.tasks, [.conversation("ask")]) == [.assistants: .waiting])
+        #expect(asks(.tasks, [.project("app")]) == [.assistants: .waiting, .tasks: .waiting])
+        #expect(asks(.assistants, tasks: [tasks[1]]).isEmpty)
     }
 }
 
-@Suite("Assistants at launch and on Home")
+@Suite("The assistants, at launch and in their list")
 struct HomeAssistantsTests {
     private func conv(
         _ id: String, kind: String, updatedAt: Double = 0, setup: String = "ready",
@@ -73,7 +127,7 @@ struct HomeAssistantsTests {
             lastClientDeviceId: nil, pr: nil, place: place, mark: mark)
     }
 
-    @Test("Home lists the assistants where the person put them, Gooko too, whichever was active last")
+    @Test("The assistants stand where the person put them, Gooko too, whichever was active last")
     func chosenOrder() {
         let list = [
             conv("main", kind: "main", updatedAt: 9, place: 2), conv("s1", kind: "session", updatedAt: 8),
@@ -83,11 +137,11 @@ struct HomeAssistantsTests {
             conv("biscuit", kind: "assistant", updatedAt: 3, place: 1),
         ]
         #expect(list.homeAssistants.map(\.id) == ["pip", "biscuit", "main", "new"])
-        // Folded, Home picks which of them to show: Gooko and those with news first. They keep their order.
+        // However they come.
         #expect([list[0], list[3], list[2]].inPlace.map(\.id) == ["pip", "main", "new"])
     }
 
-    @Test("Home lists Gooko first, then by latest activity, no sessions or archived")
+    @Test("Gooko is listed first, then the others by latest activity, no sessions or archived")
     func order() {
         let list = [
             conv("pip", kind: "assistant", updatedAt: 5), conv("s1", kind: "session", updatedAt: 9),

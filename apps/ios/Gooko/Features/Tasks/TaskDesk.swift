@@ -142,6 +142,8 @@ struct TaskRows: View {
     let desk: TaskDesk
     /// Where a row is filed (a project, an assistant), which it says when there is nothing else to say of it.
     var filed: (TaskInfo) -> String? = { _ in nil }
+    /// Said before a row's line, whatever that is: its project, in a list of all of them.
+    var lead: ((TaskInfo) -> String?)?
     /// What the heading over them says already, and no row again.
     var heading: TaskWord?
 
@@ -187,8 +189,9 @@ struct TaskRows: View {
 
     private func row(_ task: TaskInfo, pr: PrTone?, now: Date = Date()) -> some View {
         let line = TaskText.line(task, listName: appState.taskListName(task.list), heading: heading, now: now)
+        let said = [lead?(task) ?? "", line].filter { !$0.isEmpty }.joined(separator: " · ")
         return TaskRow(
-            task: task, line: line.isEmpty ? filed(task) ?? "" : line, pr: pr)
+            task: task, line: said.isEmpty ? filed(task) ?? "" : said, pr: pr)
     }
 
     private func spoken(_ task: TaskInfo) -> String {

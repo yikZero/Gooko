@@ -62,8 +62,9 @@ enum AppIcon: String, CaseIterable, Sendable {
     case formCircle
     case formSquare
     case globe2
-    case homeRoundDoor
-    case homeRoundDoorFill
+    case gookoFace
+    case gookoFaceFill
+    case groupLines
     case imac
     case imageAlert
     case images
