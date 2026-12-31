@@ -4,6 +4,15 @@ import Foundation
 enum DecisionButton: Equatable {
     case approve, decline, skip, submit
     case option(String)
+
+    /// Whether a tap on it is all there is to say to `question`: of several options more may follow.
+    fileprivate func answers(_ question: AskQuestion) -> Bool {
+        switch self {
+        case .approve, .decline, .skip: true
+        case .option: !question.multiSelect
+        case .submit: false
+        }
+    }
 }
 
 /// What an answered card asks the host for.
@@ -30,8 +39,8 @@ enum DecisionBar: Equatable {
 struct DecisionDraft: Equatable {
     /// The card it is for (`PendingDecisionBatch.callId`).
     let callId: String
-    /// The question it was left at.
-    var index = 0
+    /// The question it is at.
+    private(set) var index = 0
     /// What to say of the answers when they were last sent and the host did not confirm them (`failure(of:)`).
     private(set) var notSent: String?
     /// The button whose answer is on its way: it shows that, and until the host has answered no other tap counts.
@@ -40,6 +49,12 @@ struct DecisionDraft: Equatable {
     private var approvals: [String: Bool] = [:]
     private var notes: [String: String] = [:]
     private var skipped: Set<String> = []
+    /// When it last went to another question.
+    private var turnedAt: ContinuousClock.Instant?
+
+    /// Another question stands where the finger was, and Submit where Next was: a second tap on the heels of the one that
+    /// went there was not meant for it.
+    static let turnDelay = Duration.milliseconds(500)
 
     init(callId: String) { self.callId = callId }
 
@@ -49,11 +64,24 @@ struct DecisionDraft: Equatable {
         return result.failure.map { L10n.t("decision.submitFailed", $0) }
     }
 
-    /// A tap on `button`. Returns what to send if it completes the answer, which is then on its way (`settle`).
+    /// Whether a tap counts: not while an answer is on its way, nor right after one went to another question.
+    func takesTaps(at now: ContinuousClock.Instant = .now) -> Bool {
+        sending == nil && turnedAt.map { now - $0 >= Self.turnDelay } ?? true
+    }
+
+    /// Previous and Next.
+    mutating func go(to index: Int, of batch: PendingDecisionBatch, at now: ContinuousClock.Instant = .now) {
+        guard takesTaps(at: now), batch.questions.indices.contains(index) else { return }
+        (self.index, turnedAt) = (index, now)
+    }
+
+    /// A tap on `button`. Returns what to send if it completes the answer, which is then on its way (`settle`). One that
+    /// answers a question before the last moves on to the next.
     mutating func press(
-        _ button: DecisionButton, on question: AskQuestion, of batch: PendingDecisionBatch
+        _ button: DecisionButton, on question: AskQuestion, of batch: PendingDecisionBatch,
+        at now: ContinuousClock.Instant = .now
     ) -> DecisionReply? {
-        guard sending == nil else { return nil }
+        guard takesTaps(at: now) else { return nil }
         let isLast: Bool
         switch button {
         case .approve, .decline:
@@ -70,9 +98,14 @@ struct DecisionDraft: Equatable {
             if batch.isAnsweredByOneTap { options[question.id] = nil }
             isLast = true
         }
-        guard isLast, let reply = reply(to: batch) else { return nil }
-        (sending, notSent) = (button, nil)
-        return reply
+        if isLast, let reply = reply(to: batch) {
+            (sending, notSent) = (button, nil)
+            return reply
+        }
+        if button.answers(question), let here = batch.questions.firstIndex(of: question) {
+            go(to: here + 1, of: batch, at: now)
+        }
+        return nil
     }
 
     /// The host has the answer, or `failure` says why not: what was filled in is there to send again.

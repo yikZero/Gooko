@@ -43,13 +43,9 @@ const TO_CLEAR = {
     'subtitle: subParts.join(" · "),',
     "subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,",
   ],
-  "apps/desktop/src/components/DecisionCard.tsx": ["·"],
   "apps/desktop/src/components/FilePreview.tsx": ['description={facts.join(" · ")}'],
   "apps/desktop/src/components/VideoViewer.tsx": [
     'const meta = [state.width ? `${state.width} × ${state.height}` : undefined, source.size ? formatBytes(source.size) : undefined].filter(Boolean).join(" · ");',
-  ],
-  "apps/desktop/src/decisions.ts": [
-    'facts.push({ label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` });',
   ],
   "apps/desktop/src/views/Onboarding.tsx": ['{localNote && clipLink && <span aria-hidden="true"> · </span>}'],
   "apps/desktop/src/views/ProjectSettingsView.tsx": ['{detail.folders.length > 1 ? ` · ${t("project.folderCount", { count: detail.folders.length })}` : ""}'],
@@ -81,7 +77,6 @@ const TO_CLEAR = {
   "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": ['return failed.contains(where: \\.canRetry) ? "\\(text) · \\(L10n.t("composer.tapToRetry"))" : text'],
   "apps/ios/Gooko/Features/Chat/History/ChatHistoryRows.swift": ['Text("\\(detail) · \\(TaskText.time(timestampMs))")'],
   "apps/ios/Gooko/Features/Tasks/TasksView.swift": ['return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")'],
-  "apps/ios/Gooko/Store/DecisionParser.swift": ['value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \\($0)" } ?? "")))'],
   "src/entry-projection.ts": [
     ".replace(MEMBER_WRAPPER_RE, (_, person: string, assistant: string) => `${person.trim()} · ${assistant.trim()}: `)",
     '.replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\\n` : ""))',

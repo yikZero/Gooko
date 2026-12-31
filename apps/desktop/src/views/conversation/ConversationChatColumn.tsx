@@ -23,9 +23,11 @@ import {
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf, turnWaitsOn } from "../../clientLive.ts";
+import { keyToRepeat } from "../../commandRetry.ts";
 import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
+import { decisionDrafts, type Sent } from "../../decisionDraft.ts";
 import { draftStore } from "../../drafts.ts";
 import type { UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
@@ -62,9 +64,10 @@ const NO_SIGN_INS: readonly McpSignInNotice[] = [];
 const lostSends = new Map<string, { text: string; key: string }>();
 const sendsInFlight = new Map<string, { text: string; result: Promise<boolean> }>();
 
-/** Clears retained retry keys (called on unpair). */
+/** Clears what was kept to be sent again (called on unpair). */
 export function clearLostSends(): void {
   lostSends.clear();
+  decisionDrafts.clear();
 }
 
 /** What goes with a message besides its words and files: what it replies to, or the quick replies it answers (`Dock.next`). */
@@ -123,7 +126,7 @@ export function ConversationChatColumn({
   const view = useConversationView(client, id);
   const connected = useClient(client, () => client.status === "connected");
   const midTurn = useClient(client, () => client.midTurn);
-  /** Why the last message or answer was not sent. */
+  /** Why the last message was not sent. */
   const [notice, setNotice] = useState<Failure>();
   useEffect(() => {
     if (connected) setNotice((prev) => (prev?.unsent ? undefined : prev));
@@ -416,8 +419,9 @@ export function ConversationChatColumn({
         }
         return true;
       }
-      if (result.status === "unknown" || (retry && result.status === "failed" && result.unsent)) {
-        lostSends.set(targetId, { text: sig, key: retry ?? result.key });
+      const again = keyToRepeat(result, result.key, retry !== undefined);
+      if (again !== undefined) {
+        lostSends.set(targetId, { text: sig, key: again });
         if (activeIdRef.current === targetId) setNotice({ error: t("composer.unknown") });
       } else {
         lostSends.delete(targetId);
@@ -478,49 +482,38 @@ export function ConversationChatColumn({
   };
 
   const sendAnswer = useCallback(
-    async (request: string, answers: readonly AnswerItem[]): Promise<boolean> => {
-      const targetId = id;
-      const snap = sendStateRef.current;
-      const echo: SendingMessage | undefined = !snap.waitsBehind
-        ? {
-            key: crypto.randomUUID(),
-            conversation: targetId,
-            text: "",
-            answers,
-          }
-        : undefined;
+    async (request: string, answers: readonly AnswerItem[], key: string, repeated: boolean): Promise<Sent> => {
+      // Not a repeat: the first attempt may already be there.
+      const echo: SendingMessage | undefined = !repeated && !sendStateRef.current.waitsBehind ? { key, conversation: id, text: "", answers } : undefined;
       if (echo) setSendingAll((prev) => [...prev, echo]);
-      const dropEcho = () => echo && setSendingAll((prev) => prev.filter((item) => item.key !== echo.key));
       conversationRef.current?.scrollToBottom();
-      const result = await client.command(targetId, { type: "answer", request, answers }, echo?.key);
-      dropEcho();
-      if (result.status === "accepted" || result.status === "duplicate") {
-        if (activeIdRef.current === targetId) setNotice(undefined);
-        return true;
-      }
-      if (activeIdRef.current === targetId) sayNotSent(result);
-      return false;
+      const result = await client.command(id, { type: "answer", request, answers }, key);
+      if (echo) setSendingAll((prev) => prev.filter((item) => item !== echo));
+      if (result.status === "unknown") return { failure: t("decision.unconfirmed"), result };
+      return result.status === "failed" ? { failure: t("decision.notSent", { error: result.error }), result } : {};
     },
-    [client, id, sayNotSent],
+    [client, id, t],
+  );
+  const confirmUpdate = useCallback(
+    async (requestId: string): Promise<Sent> => {
+      try {
+        await client.request("server.update.start", { requestId });
+        return {};
+      } catch (error) {
+        return { failure: t("serverUpdate.notStarted", { error: error instanceof Error ? error.message : String(error) }) };
+      }
+    },
+    [client, t],
   );
 
-  const { pendingBatch, dockedDecisions, activeBatchAnswers, revealTick, decisionResetTick, onRevealDecision, onDecide } = useDecisionDock({
-    id,
+  const { pendingBatch, cardShown, draft, revealTick, onRevealDecision, onDecide, onSendAgain } = useDecisionDock({
     pendingDecision,
     running,
     canAttach,
     sendAnswer,
-    confirmUpdate: async (request) => {
-      try {
-        await client.request("server.update.start", { requestId: request });
-      } catch (error) {
-        toast.error(t("serverUpdate.notStarted", { error: error instanceof Error ? error.message : String(error) }));
-        throw error;
-      }
-    },
+    confirmUpdate,
   });
 
-  const cardShown = dockedDecisions.length > 0;
   const focusComposer = useCallback(() => composerRef.current?.focus(), []);
 
   const canQuote = !readOnly && !connectFirst && info?.setup !== "preparing" && info?.setup !== "failed";
@@ -631,11 +624,14 @@ export function ConversationChatColumn({
           {pendingBatch && cardShown && (
             <DockedCard onFocusLeft={focusComposer}>
               <DecisionCard
-                key={`${pendingBatch.callId}:${decisionResetTick}`}
-                questions={dockedDecisions}
-                answers={activeBatchAnswers}
+                key={pendingBatch.callId}
+                questions={pendingBatch.questions}
+                draft={draft}
                 reveal={revealTick}
-                onDecide={(qId, answer) => void onDecide(qId, answer)}
+                onFill={(question, filled) => decisionDrafts.fill(pendingBatch.callId, question, filled)}
+                onShow={(index) => decisionDrafts.show(pendingBatch.callId, index)}
+                onDecide={onDecide}
+                onSendAgain={onSendAgain}
               />
             </DockedCard>
           )}

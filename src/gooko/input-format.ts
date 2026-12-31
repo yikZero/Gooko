@@ -47,7 +47,9 @@ export function formatAnswerForModel(answers: readonly AnswerItem[], note?: stri
 
   const formatLine = (it: AnswerItem): string => {
     const topic = it.header && it.header !== it.question ? (en ? `${it.header} (${it.question})` : `${it.header}（${it.question}）`) : it.question;
-    return en ? `${topic}: ${it.answer}` : `${topic}：${it.answer}`;
+    // The word of the button ("Skip") would read as one of the options.
+    const said = it.skipped ? (en ? "(skipped, not answered)" : "（跳过，没有回答）") : it.answer;
+    return en ? `${topic}: ${said}` : `${topic}：${said}`;
   };
 
   const body =

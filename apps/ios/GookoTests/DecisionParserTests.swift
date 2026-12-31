@@ -154,13 +154,18 @@ struct DecisionParserTests {
         #expect(view.draft.dock?.pendingDecision?.updateRequest == "u-2")
         #expect(view.draft.dock?.pendingDecision?.questions.map(\.kind) == [.approval])
         #expect(view.draft.dock?.pendingDecision?.questions.first?.facts.count == 3)
-        // An empty source or subject leaves no empty brackets or separator behind (as on desktop).
+        // An empty source or subject leaves no empty brackets or line behind (as on desktop).
         let bare = PendingDecisionBatch.update(
             callId: "u-3",
             card: PendingUpdateCard(
                 request: "u-3", from: "aaaaaaaaaaaa", to: "bbbbbbbbbbbb", source: "", behind: 2, subject: ""))
         #expect(bare.questions.first?.facts[1].value == "bbbbbbbbb")
-        #expect(bare.questions.first?.facts[2].value.contains("·") == false)
+        #expect(bare.questions.first?.facts.count == 3)
+        let named = PendingDecisionBatch.update(
+            callId: "u-5",
+            card: PendingUpdateCard(
+                request: "u-5", from: "aaaaaaaaaaaa", to: "bbbbbbbbbbbb", source: nil, behind: 2, subject: "fix: it"))
+        #expect(named.questions.first?.facts.last?.value == "fix: it")
         // From one version to another: each whole, with its build, and no count of commits.
         let versions = PendingDecisionBatch.update(
             callId: "u-4",
