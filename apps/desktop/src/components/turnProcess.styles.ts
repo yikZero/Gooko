@@ -98,16 +98,31 @@ export const turnProcessStyles = stylex.create({
     transitionDuration: motion.panel,
     transitionTimingFunction: layout.ease,
   }),
+  // In the column of the steps, as the next of them: its words begin where theirs do.
   status: {
-    marginTop: 6,
+    // One line whether it has words or not: the slot stays while the turn is live.
+    height: 26,
     marginLeft: 2,
+    paddingTop: 6,
+    paddingLeft: 12,
+    borderLeftWidth: 1,
+    borderLeftStyle: "solid",
+    borderLeftColor: "transparent",
+  },
+  // Under a step the line down their side goes on beside it.
+  statusRuled: {
+    paddingTop: 2,
+    borderLeftColor: colors.line,
+  },
+  statusText: {
+    paddingInline: 6,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
-    // One line whether it has words or not: the slot stays while the turn is live.
-    height: lineHeight.body,
+    // As a thought's own row is.
+    fontStyle: "italic",
     color: colors.muted,
   },
   row: {
@@ -146,6 +161,9 @@ export const turnProcessStyles = stylex.create({
   rowTag: {
     flexShrink: 0,
     fontSize: fontSize.small,
+    // Its own line, not the row's: smaller letters on the same baseline would make the row half a pixel taller.
+    lineHeight: lineHeight.small,
+    whiteSpace: "nowrap",
     color: colors.muted,
   },
   rowChevron: {
@@ -168,15 +186,6 @@ export const turnProcessStyles = stylex.create({
     },
     transitionProperty: "opacity",
     transitionDuration: motion.fast,
-  },
-  rowTail: {
-    paddingInline: 6,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
-    color: colors.muted,
   },
   nested: {
     display: "flex",
@@ -214,24 +223,6 @@ export const turnProcessStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-  },
-  detailToggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    width: "100%",
-    paddingBottom: 0,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-    borderLeftWidth: 0,
-    backgroundColor: "transparent",
-    textAlign: "left",
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    // The card clips what is outside it: the focus ring goes inside.
-    outlineOffset: focusRing.inside,
   },
   detailRule: {
     borderTopWidth: 1,
@@ -284,13 +275,20 @@ export const turnProcessStyles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     color: colors.muted,
-    whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
   },
   detailThought: {
-    paddingTop: 4,
-    paddingBottom: 8,
-    paddingInline: 10,
+    paddingTop: 2,
+    paddingBottom: 6,
+    paddingInline: 4,
+  },
+  // Its first lines, the last of them fading.
+  detailThoughtCut: {
+    maxHeight: 100,
+    paddingBottom: 0,
+    marginBottom: 2,
+    overflow: "hidden",
+    maskImage: "linear-gradient(to bottom, black calc(100% - 24px), transparent 100%)",
   },
   narration: {
     // Holds the floated thought link.

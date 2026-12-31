@@ -1850,8 +1850,11 @@ export type LiveEvent =
     }
   /** `args` are cut to a size fit for the wire; `undefined` when nothing of them fits. */
   | { readonly type: "tool_execution_start"; readonly toolCallId: string; readonly toolName: string; readonly args?: unknown; readonly step: ToolStep }
-  /** The last line a running tool printed so far. */
-  | { readonly type: "tool_execution_update"; readonly toolCallId: string; readonly tail: string }
+  /**
+   * The last line a running tool printed so far. With `waitsForRoom` it has not started, as the computer has no room for
+   * it, and `tail` says why; the next update without it ends the wait (`tail` is empty until something is printed).
+   */
+  | { readonly type: "tool_execution_update"; readonly toolCallId: string; readonly tail: string; readonly waitsForRoom?: true }
   | { readonly type: "tool_execution_end"; readonly toolCallId: string; readonly durationMs?: number }
   | { readonly type: "compaction_start"; readonly reason: CompactionReason }
   | { readonly type: "compaction_end"; readonly reason: CompactionReason; readonly aborted: boolean; readonly errorMessage?: string }

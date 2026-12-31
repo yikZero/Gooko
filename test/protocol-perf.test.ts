@@ -6,6 +6,7 @@ import { fitDraft, fitToolArgs, projectLiveEvent, reduceLiveDraft } from "../src
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome } from "../src/home.ts";
 import type { DraftToolCall, LiveDraft, ServerMessage } from "../src/protocol.ts";
+import { WAITS_FOR_ROOM } from "../src/shared/room-wait.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
@@ -179,6 +180,53 @@ test("Pi retry and extension failure reach live subscribers and survive a delta 
   assert.equal(settled.state.retry, undefined);
   assert.equal(settled.state.streaming, false);
   assert.deepEqual(settled.entries.at(-1), liveNotice.entry);
+});
+
+test("a wait for room begins and ends at once while another tool's output keeps the throttle closed, and that output is not lost", async (t) => {
+  const dir = scratch("room-wait");
+  const store = testStore(`${dir}/app.sqlite`);
+  t.after(() => store.close());
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c1", kind: "main", cwd: dir, title: "Main" });
+  const host = new ConversationHost(gookoHome({ GOOKO_HOME: dir }), store, { model: "test/mock" });
+  let emit!: (event: AgentEvent) => void;
+  t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
+    emit = listener;
+    return () => {};
+  });
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false, waiting: [] }));
+  t.mock.getter(AgentProcess.prototype, "running", () => true);
+  t.mock.method(AgentProcess.prototype, "call", async () => ({ entries: [] }));
+  await host.internal("c1", "/test");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const update = (toolCallId: string, text: string, details?: unknown) =>
+    emit({
+      type: "tool_execution_update",
+      toolCallId,
+      toolName: "bash",
+      args: {},
+      partialResult: { content: text ? [{ type: "text", text }] : [], details },
+    } as unknown as AgentEvent);
+  const said = () => {
+    const snapshot = host.snapshot("c1");
+    assert.equal(snapshot.t, "snapshot");
+    return snapshot.draft.parts.map((part) => (part.type === "tool_call" ? [part.tail, part.waitsForRoom] : []));
+  };
+  emit({ type: "agent_start" });
+  for (const toolCallId of ["prints", "waits"]) emit({ type: "tool_execution_start", toolCallId, toolName: "bash", args: {} } as unknown as AgentEvent);
+  update("prints", "ok 1");
+  update("waits", "Overloaded", WAITS_FOR_ROOM);
+  assert.deepEqual(said(), [
+    ["ok 1", undefined],
+    ["Overloaded", true],
+  ]);
+  update("prints", "ok 2");
+  update("waits", "");
+  assert.deepEqual(said(), [
+    ["ok 1", undefined],
+    [undefined, undefined],
+  ]);
+  t.mock.timers.tick(400);
+  assert.deepEqual(said()[0], ["ok 2", undefined]);
 });
 
 test("a turn_end extension warning follows the reply when its projection sync is still in flight", { timeout: 5000 }, async (t) => {

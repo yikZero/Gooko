@@ -1,23 +1,7 @@
-// What the live process timeline says besides its rows: the line under it (what is being thought or worked on) and
-// the last output line under a running tool's own row. Pure, so Node unit tests cover every case.
+// What the live process timeline says besides its rows: the line under it (what is being thought or worked on). Pure, so
+// Node unit tests cover every case.
 
 import { thoughtLine } from "./turnFolding.ts";
-
-/** A running tool shows its output under its row only after this long: most commands end sooner and must not flash. */
-export const TOOL_TAIL_DELAY_MS = 1000;
-
-interface TailStep {
-  readonly status: "running" | "success" | "error";
-  readonly startedAt?: number;
-  readonly tail?: string;
-}
-
-/** The line under a running tool's row: its latest output line, once it has run for a second. */
-export function toolTailLine(step: TailStep, now: number): string | undefined {
-  if (step.status !== "running" || step.startedAt === undefined || now - step.startedAt < TOOL_TAIL_DELAY_MS) return undefined;
-  const lines = step.tail?.trimEnd().split(/\r?\n|\r/);
-  return lines?.[lines.length - 1]?.trim() || undefined;
-}
 
 type StatusStep =
   | { readonly kind: "thinking"; readonly text: string; readonly streaming?: boolean; readonly startedAt?: number }

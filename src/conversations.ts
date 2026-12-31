@@ -31,6 +31,7 @@ import {
   projectLiveEvent,
   reduceLiveDraft,
   reduceRetryStatus,
+  roomWaitChanged,
   toolTailDue,
 } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
@@ -1328,11 +1329,13 @@ export class ConversationHost {
       return;
     }
     const next = reduceLiveDraft(runtime.draft, event);
-    if (event.type === "tool_execution_update" && !toolTailDue(runtime, next)) {
-      if (next !== runtime.draft) holdToolTail(runtime, event, (held) => containIn(id, "showing a tool's output", () => this.#onEvent(id, held)));
-      return;
+    if (event.type === "tool_execution_update" && !roomWaitChanged(runtime.draft, next, event.toolCallId)) {
+      if (!toolTailDue(runtime, next)) {
+        if (next !== runtime.draft) holdToolTail(runtime, event, (held) => containIn(id, "showing a tool's output", () => this.#onEvent(id, held)));
+        return;
+      }
+      runtime.heldTail = undefined;
     }
-    if (event.type === "tool_execution_update") runtime.heldTail = undefined;
     runtime.draft = next;
     if (LIVE.has(event.type)) {
       const projected = projectLiveEvent(event);

@@ -80,6 +80,19 @@ struct DraftPartsTests {
         #expect(view.draft.parts.isEmpty)
     }
 
+    @Test("Why a command waits for room is not left behind as its output once it has started")
+    func waitEnds() throws {
+        var view = ConversationViewState.empty
+        for event in [
+            try Self.toolStart("c1"),
+            try Self.event(#"{"type":"tool_execution_update","toolCallId":"c1","tail":"Busy","waitsForRoom":true}"#),
+        ] { _ = ConversationReducer.applyLiveEventInPlace(event, to: &view) }
+        #expect(view.draft.parts.first?.tool?.tail == "Busy")
+        _ = ConversationReducer.applyLiveEventInPlace(
+            try Self.event(#"{"type":"tool_execution_update","toolCallId":"c1","tail":""}"#), to: &view)
+        #expect(view.draft.parts.first?.tool?.tail?.isEmpty == true)
+    }
+
     private static func tool(_ callId: String) -> DraftPart {
         DraftPart(
             callId: callId,

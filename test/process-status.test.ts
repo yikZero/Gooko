@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { processStatus, statusSlot, TOOL_TAIL_DELAY_MS, toolTailLine } from "../apps/desktop/src/processStatus.ts";
+import { processStatus, statusSlot } from "../apps/desktop/src/processStatus.ts";
 
 const T0 = 1_700_000_000_000;
 const tool = (over: { status?: "running" | "success" | "error"; startedAt?: number; tail?: string } = {}) => ({
@@ -8,44 +8,6 @@ const tool = (over: { status?: "running" | "success" | "error"; startedAt?: numb
   status: "running" as const,
   startedAt: T0,
   ...over,
-});
-
-describe("a running tool's output line under its own row", () => {
-  it("stays hidden during the tool's first second, so a quick command never flashes", () => {
-    assert.equal(toolTailLine(tool({ tail: "line 1" }), T0 + 300), undefined);
-    assert.equal(toolTailLine(tool({ tail: "line 1" }), T0 + TOOL_TAIL_DELAY_MS - 1), undefined);
-  });
-
-  it("shows the latest line once the tool has run for a second", () => {
-    assert.equal(toolTailLine(tool({ tail: "line 1" }), T0 + TOOL_TAIL_DELAY_MS), "line 1");
-    assert.equal(toolTailLine(tool({ tail: "line 4" }), T0 + 4200), "line 4");
-  });
-
-  it("shows nothing without output, however long the tool runs", () => {
-    assert.equal(toolTailLine(tool(), T0 + 5000), undefined);
-    assert.equal(toolTailLine(tool({ tail: "  \n" }), T0 + 5000), undefined);
-  });
-
-  it("is one line: the last one of whatever arrived", () => {
-    assert.equal(toolTailLine(tool({ tail: "first\nsecond\n" }), T0 + 2000), "second");
-    assert.equal(toolTailLine(tool({ tail: "10%\r55%" }), T0 + 2000), "55%");
-  });
-
-  it("goes away when the tool finishes or fails", () => {
-    assert.equal(toolTailLine(tool({ status: "success", tail: "done" }), T0 + 5000), undefined);
-    assert.equal(toolTailLine(tool({ status: "error", tail: "boom" }), T0 + 5000), undefined);
-  });
-
-  it("needs to know when the tool started", () => {
-    assert.equal(toolTailLine(tool({ startedAt: undefined, tail: "line" }), T0 + 5000), undefined);
-  });
-
-  it("is decided per tool when two run at once", () => {
-    const slow = tool({ startedAt: T0, tail: "slow 2" });
-    const late = tool({ startedAt: T0 + 1500, tail: "late 1" });
-    assert.deepEqual([toolTailLine(slow, T0 + 2000), toolTailLine(late, T0 + 2000)], ["slow 2", undefined]);
-    assert.deepEqual([toolTailLine(slow, T0 + 2600), toolTailLine(late, T0 + 2600)], ["slow 2", "late 1"]);
-  });
 });
 
 describe("the status line under the process timeline", () => {

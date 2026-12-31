@@ -505,3 +505,8 @@
 .gooko-panel-prose .gooko-prose :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 500;
 }
+/* What an agent thought is quieter than what it says, its emphasis too. */
+.gooko-thought .gooko-prose :is(strong, [data-streamdown="strong"], h1, h2, h3, h4, h5, h6) {
+  font-weight: 500;
+  color: inherit;
+}

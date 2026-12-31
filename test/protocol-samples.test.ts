@@ -681,6 +681,8 @@ const liveSamples: readonly LiveEvent[] = [
   { type: "compaction_end", reason: "manual", aborted: false, errorMessage: "The summary could not be written" },
   { type: "compaction_end", reason: "threshold", aborted: true },
   { type: "agent_settled" },
+  { type: "tool_execution_update", toolCallId: "call-1", tail: "Waiting for other work: the computer is overloaded", waitsForRoom: true },
+  { type: "tool_execution_update", toolCallId: "call-1", tail: "" },
 ];
 
 function liveSampleName(event: LiveEvent): string {

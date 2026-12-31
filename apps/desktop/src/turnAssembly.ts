@@ -59,8 +59,8 @@ export type ProcessStep =
       error?: string;
       startedAt?: number;
       duration?: number;
-      /** Last line a running tool printed so far. */
-      tail?: string;
+      /** It has not started: the computer has no room for it yet. */
+      waitsForRoom?: true;
       /** The thought that led to this call (folded into its row). */
       thought?: { text: string; duration?: number };
       /** Broken off by a stop or a restart rather than failing on its own. */
@@ -207,7 +207,7 @@ export interface TurnBaseInput {
   readonly turnId?: string;
   readonly entries: readonly ProjectedAssistantEntry[];
   readonly results: ReadonlyMap<string, ProjectedToolResultEntry>;
-  /** The tools running now: a stored call among them shows its start and its last output line. */
+  /** The tools running now: a stored call among them shows its start and whether it waits for room. */
   readonly runningTools?: RunningTools;
   readonly streaming: boolean;
   /** System wake-ups folded into this turn's first process bar. */
@@ -326,7 +326,7 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
           result: result?.output,
           startedAt: running?.startedAt ?? storedAt,
           duration: result?.durationMs,
-          ...(running?.tail ? { tail: running.tail } : {}),
+          ...(running?.waitsForRoom && !result ? { waitsForRoom: true } : {}),
           nested: result?.nestedCalls,
           interrupted: result?.aborted || undefined,
           ...(images.length > 0 ? { images } : {}),
@@ -430,7 +430,7 @@ export function mergeTurnDraft(base: TurnBase, { streaming, draftParts, startedA
         label: part.step,
         status: "running",
         startedAt: part.startedAt,
-        tail: part.tail,
+        ...(part.waitsForRoom ? { waitsForRoom: true } : {}),
       });
       continue;
     }
