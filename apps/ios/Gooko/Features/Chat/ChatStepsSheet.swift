@@ -45,15 +45,29 @@ private struct ChatStepRow: View {
     let tool: ChatToolRow
 
     var body: some View {
-        let words = tool.words.isEmpty ? tool.name : tool.words
-        let line = Facts.line([words, tool.risks])
+        let words = Text(tool.words.isEmpty ? tool.name : tool.words)
         HStack(spacing: 12) {
-            // Heavier, as the line may break between the two, where no room is seen.
-            Text("\(words)\(Text(line.dropFirst(words.count)).fontWeight(.medium))")
-                .accessibilityLabel(Facts.spoken(line))
-                .font(GookoFont.body)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
+            Group {
+                if tool.risks.isEmpty {
+                    words.lineLimit(2)
+                } else {
+                    // What it risks is never cut: after the words, or under them where both do not fit on a line.
+                    let risks = Text(tool.risks).fontWeight(.medium)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            words
+                            risks
+                        }
+                        .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 0) {
+                            words.lineLimit(1)
+                            risks
+                        }
+                    }
+                }
+            }
+            .font(GookoFont.body)
+            .foregroundStyle(.primary)
             Spacer(minLength: 0)
             if let status = tool.status {
                 Text(status)
@@ -102,11 +116,13 @@ private struct ChatStepDetail: View {
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if !tool.risks.isEmpty { Text(tool.risks).foregroundStyle(.primary) }
-                if let status = tool.statusLine { Text(status).foregroundStyle(.muted) }
+            if !tool.risks.isEmpty || tool.statusLine != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    if !tool.risks.isEmpty { Text(tool.risks).foregroundStyle(.primary) }
+                    if let status = tool.statusLine { Text(status).foregroundStyle(.muted) }
+                }
+                .font(GookoFont.secondaryDigits)
             }
-            .font(GookoFont.secondaryDigits)
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
         if !tool.images.isEmpty { ChatStepPictures(files: tool.images.map(\.file), appState: appState) }

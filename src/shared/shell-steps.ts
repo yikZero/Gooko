@@ -288,7 +288,7 @@ function describeCommand(stage: string, depth: number): Segment[] {
     if (range) return plain({ verb: "read", target: `${file}:${range[1]}${range[2] ? `-${range[2]}` : ""}`, group: "read" });
   }
   if (SEARCH.has(head) && names.length > 0) {
-    const where = names.slice(1).map(shortPath).filter(elsewhere);
+    const where = [...new Set(names.slice(1).map(shortPath).filter(elsewhere))];
     return plain({ verb: "search", target: cut(names[0]!, 48), ...(where.length > 0 ? { where: cut(where.join("、"), 48) } : {}), group: "search" });
   }
   if (head === "find" || head === "fd") {
@@ -342,7 +342,9 @@ export function describeShell(raw: string): ShellStep {
   if (segments.length === 1) return first.step;
   const group = first.step.group;
   if (group && segments.every((segment) => segment.step.group === group)) {
-    const where = [...new Set(segments.flatMap((segment) => segment.step.where?.split("、") ?? []))];
+    // Said of all of them, so only where each has one.
+    const places = segments.map((segment) => segment.step.where);
+    const where = places.every((place) => place !== undefined) ? [...new Set(places.flatMap((place) => place.split("、")))] : [];
     return {
       verb: first.step.verb,
       target: cut([...new Set(segments.map((segment) => segment.step.target))].join("、"), 96),
@@ -350,10 +352,11 @@ export function describeShell(raw: string): ShellStep {
       group,
     };
   }
-  // Mixed: worded after the first command, never folded into a neighbouring row. The others did not run on its computer.
-  if (first.step.verb === "run") return { verb: "run", target: cut(chainText(segments), 96) };
+  // Mixed: worded after the first command, never folded into a neighbouring row. Where that one was done is not where the
+  // others were: then all of them as they were written.
   const { verb, target = first.text, where } = first.step;
-  return { verb, target: cut(chainText(segments, target), 96), ...(where ? { where } : {}) };
+  if (verb === "run" || where) return { verb: "run", target: cut(chainText(segments), 96) };
+  return { verb, target: cut(chainText(segments, target), 96) };
 }
 
 /** What the risky commands of a line do, for saying beside a description the model wrote (the commands themselves are

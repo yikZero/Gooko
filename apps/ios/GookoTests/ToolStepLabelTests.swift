@@ -9,6 +9,7 @@ struct ToolStepLabelTests {
         let args: JSONValue
         let verb: String
         let target: String?
+        let `where`: String?
         let ref: String?
         let quote: Bool?
         let subject: String?
@@ -30,6 +31,7 @@ struct ToolStepLabelTests {
         for (item, label) in zip(cases, labels) {
             #expect(label.verb.rawValue == item.verb, "\(item.name) \(item.args)")
             #expect(label.target == item.target, "\(item.name) \(item.args)")
+            #expect(label.place == item.where, "\(item.name) \(item.args)")
             #expect(label.ref?.rawValue == item.ref, "\(item.name) \(item.args)")
             #expect(label.quote == (item.quote ?? false), "\(item.name) \(item.args)")
             #expect(label.subject == item.subject, "\(item.name) \(item.args)")

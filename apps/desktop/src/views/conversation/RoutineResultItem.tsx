@@ -47,7 +47,9 @@ export const RoutineResultItem = memo(function RoutineResultItem({
           </button>
         </Tooltip>
       ) : (
-        <span {...stylex.props(styles.title)}>{title}</span>
+        <span {...stylex.props(styles.title)}>
+          <span>{title}</span>
+        </span>
       )}
       <Markdown client={client}>{body}</Markdown>
     </div>

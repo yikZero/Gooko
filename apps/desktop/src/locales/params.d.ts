@@ -121,6 +121,7 @@ export interface MessageParams {
   "chat.step.moreLines": { readonly count: number };
   "chat.step.earlierLines": { readonly count: number };
   "chat.step.calls": { readonly count: number };
+  "chat.step.callsNoted": { readonly calls: string | number; readonly note: string | number };
   "chat.step.argsOmitted": { readonly size: string | number };
   "chat.runningTool": { readonly name: string | number };
   "chat.modelErrorLine": { readonly hint: string | number; readonly title: string | number };

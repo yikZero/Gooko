@@ -165,13 +165,17 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     /// beside it (`riskWords`).
     public func text(running: Bool, names: StepNames = StepNames()) -> String {
         let shown = shownTarget(names)
-        if let place, !shown.isEmpty {
+        if let place, !place.isEmpty, !shown.isEmpty {
             let places = place.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
-            switch verb {
-            case .search: return L10n.t(running ? "tool.searchIn.running" : "tool.searchIn.done", places, shown)
-            case .run: return L10n.t(running ? "tool.runIn.running" : "tool.runIn.done", places, shown)
-            default: break
-            }
+            // The target is put in last: the space before it stays also where it is Chinese, as in `text(verb:target:)`.
+            let slot = "\u{FFFC}"
+            let words: String? =
+                switch verb {
+                case .search: L10n.t(running ? "tool.searchIn.running" : "tool.searchIn.done", places, slot)
+                case .run: L10n.t(running ? "tool.runIn.running" : "tool.runIn.done", places, slot)
+                default: nil
+                }
+            if let words { return words.replacingOccurrences(of: slot, with: shown) }
         }
         return Self.text(verb: verb, target: shown, running: running)
     }

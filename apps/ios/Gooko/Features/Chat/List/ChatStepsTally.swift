@@ -48,9 +48,9 @@ struct ChatStepsTally {
         if said.isEmpty, let first = tools.first {
             let words = first.words.isEmpty ? first.name : first.words
             // Its own words say what it deletes.
-            let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.allRisks))
+            let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.deletes))
             // Cut to less than this they say nothing.
-            if fits("\(first.allRisks.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
+            if fits("\(first.deletes.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
         }
         let risks = risks()
         let rest = rest(risks: risks)
@@ -169,11 +169,15 @@ extension ChatToolRow {
 
     /// What it does that a count must not hide: the risks of its command, or that it deletes something of the person's.
     fileprivate var allRisks: [String] {
-        guard let label = detail?.label else { return [] }
-        switch label.verb {
-        case .deleteRoutine, .deleteSkill, .deleteReminder, .deleteEvent:
-            return [ToolStepLabel.text(verb: label.verb, target: "")]
-        default: return label.risks.map(\.words)
+        deletes + (detail?.label.risks.map(\.words) ?? [])
+    }
+
+    /// What of the person's it deletes, which its own words say too.
+    fileprivate var deletes: [String] {
+        switch detail?.label.verb {
+        case .deleteRoutine?, .deleteSkill?, .deleteReminder?, .deleteEvent?:
+            [ToolStepLabel.text(verb: detail!.label.verb, target: "")]
+        default: []
         }
     }
 }

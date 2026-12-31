@@ -223,6 +223,32 @@ struct ChatStepsTallyTests {
         }
     }
 
+    @Test("One step keeps in its room with all it risks, and those stand alone where its words would be cut to nothing")
+    func oneRiskyStep() {
+        let risks: [ToolStepLabel.Risk] = [.delete, .kill, .push]
+        for language in [ResolvedLanguage.zhHans, .en] {
+            L10n.withLanguage(language) {
+                for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                    for width in stride(from: CGFloat(320), through: 1_000, by: 20) {
+                        for isRunning in [false, true] {
+                            let step = Call.command("清理旧的瓦片再推一次", risks: risks, running: isRunning)
+                            let words = texts(drawn([step], width: width, size: size)).dropFirst()
+                            #expect(words.contains { $0.text.hasPrefix(risks[0].words) }, "\(width) \(size.rawValue)")
+                            #expect(words.allSatisfy { $0.frame.width > 10 })
+                            for pair in zip(words, words.dropFirst()) {
+                                #expect(pair.0.frame.maxX <= pair.1.frame.minX)
+                            }
+                            #expect((words.last?.frame.maxX ?? .infinity) <= width - ChatMetrics.sideInset - 12)
+                        }
+                    }
+                }
+                // Of several, those of the first by its words too.
+                let listed = Call(verb: .listTasks, risks: [.push])
+                #expect(line([listed, listed]).contains(ToolStepLabel.Risk.push.words))
+            }
+        }
+    }
+
     @Test("In a narrow room kinds join the other steps, what is risky and a stop stay, and no number is cut")
     func narrow() {
         let calls: [Call] = [

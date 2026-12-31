@@ -673,5 +673,43 @@
     },
     "verb": "run",
     "target": "ssh deploy@host systemctl restart tiles; rm -rf /tmp/tiles"
+  },
+  {
+    "name": "grep",
+    "args": {
+      "pattern": "tileUrl",
+      "cwd": "src/map"
+    },
+    "verb": "search",
+    "target": "tileUrl",
+    "where": "src/map",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "rg -l foo src/map | xargs rm"
+    },
+    "verb": "run",
+    "target": "rg -l foo src/map; xargs rm"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "rg tileUrl src/map; rg authToken"
+    },
+    "verb": "search",
+    "target": "tileUrl、authToken",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "rg foo a/src/map b/src/map"
+    },
+    "verb": "search",
+    "target": "foo",
+    "where": "src/map",
+    "group": "search"
   }
 ]

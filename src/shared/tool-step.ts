@@ -378,8 +378,8 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   if (lower === "read") return { verb: "read", target: summarizeToolCall(name, args), group: "read" };
   if (lower === "ls") return { verb: "list", target: path ? shortPath(path) : ".", group: "list" };
   if (lower === "grep" || lower === "find" || lower === "glob") {
-    const pattern = record && path ? stringField(record, ["pattern", "query", "q", "regex", "glob"]) : undefined;
-    const where = shortPath(path ?? "");
+    const pattern = record && stringField(record, ["pattern", "query", "q", "regex", "glob"]);
+    const where = shortPath(path ?? (record && stringField(record, ["target", "cwd"])) ?? "");
     if (pattern) return { verb: "search", target: firstLine(pattern, 64), ...(elsewhere(where) ? { where } : {}), group: "search" };
     return { verb: "search", target: summarizeToolCall(name, args), group: "search" };
   }

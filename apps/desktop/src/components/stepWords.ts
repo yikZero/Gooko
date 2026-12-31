@@ -81,9 +81,9 @@ export function listedTarget(t: T, label: ToolStepLabel): string {
   return !label.ref && !label.quote && LISTS.has(label.verb) ? raw.replaceAll("、", t("common.listJoin")) : raw;
 }
 
-/** Where steps were done, each place once, said with the reader's joiner. */
+/** Where steps were done, each place once, said with the reader's joiner; "" when one of them does not say. */
 export const stepPlaces = (t: T, labels: readonly ToolStepLabel[]): string =>
-  [...new Set(labels.flatMap((label) => label.where?.split("、") ?? []))].join(t("common.listJoin"));
+  labels.every((label) => label.where) ? [...new Set(labels.flatMap((label) => label.where!.split("、")))].join(t("common.listJoin")) : "";
 
 /** Names the client knows for the ids a tool was given, by kind. */
 export type StepNames = Partial<Record<StepRef, Readonly<Record<string, string>>>>;

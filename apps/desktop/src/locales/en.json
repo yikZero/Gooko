@@ -300,6 +300,7 @@
   "chat.step.calls": "Called {count} tools",
   "chat.step.callsOne": "Called 1 tool",
   "chat.step.callsIncomplete": "record incomplete",
+  "chat.step.callsNoted": "{calls} ({note})",
   "chat.step.argsOmitted": "[arguments not kept, {size} bytes]",
   "chat.runningTool": "Running {name}…",
   "chat.runningActivity.git": "Running Git…",

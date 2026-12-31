@@ -375,7 +375,7 @@ function Row({
       <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
         {risks && (
-          <span {...stylex.props(styles.rowRisks)}>
+          <span {...stylex.props(styles.rowRisks)} data-full-text={risks}>
             <FactPause />
             {risks}
           </span>
@@ -424,7 +424,9 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
       {nested && (
         <>
           <div {...stylex.props(styles.detailTitle, styles.detailRule)}>
-            <Facts of={[t("chat.step.calls", { count: nested.calls.length }), !nested.complete && t("chat.step.callsIncomplete")]} />
+            {nested.complete
+              ? t("chat.step.calls", { count: nested.calls.length })
+              : t("chat.step.callsNoted", { calls: t("chat.step.calls", { count: nested.calls.length }), note: t("chat.step.callsIncomplete") })}
           </div>
           <DetailText
             text={nested.calls.map((call) => nestedCallLine(t, call)).join("\n")}

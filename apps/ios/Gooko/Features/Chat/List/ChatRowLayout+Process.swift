@@ -356,7 +356,7 @@ extension ChatRowLayoutEngine.Builder {
     }
 
     /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. Of words that do not fit,
-    /// `rest` stays whole. Returns its height.
+    /// `rest` stays whole, and where they would be cut to nothing what is risky stands alone. Returns its height.
     private func stepLine(
         _ words: String, rest: ChatStepRest = ChatStepRest(), isRunning: Bool = false, at origin: CGPoint,
         width: CGFloat,
@@ -377,12 +377,16 @@ extension ChatRowLayoutEngine.Builder {
             out.append(.text(frame, line))
             x = frame.maxX
         }
-        say(
-            words, width: stepWordsWidth(width, rest: rest, opens: steps != nil),
-            isRunning ? .secondary : .secondaryGray)
+        let right = origin.x + width - (steps != nil ? chevronSpace(\.secondary) : 0)
+        let room = stepWordsWidth(width, rest: rest, opens: steps != nil)
+        let legible = font.pointSize * 3
+        if rest.risks.isEmpty || room >= min(legible, Self.measureWidth(words, font: font)) {
+            say(words, width: max(room, legible), isRunning ? .secondary : .secondaryGray)
+        }
         for part in rest.parts {
-            x += part.gap
-            say(part.text, width: Self.measureWidth(part.text, font: palette.typography.secondary) + 6, part.style)
+            if x > origin.x { x += part.gap }
+            guard right - x >= legible else { break }
+            say(part.text, width: min(Self.measureWidth(part.text, font: font) + 6, right - x), part.style)
         }
         guard let steps else { return height }
         out.append(

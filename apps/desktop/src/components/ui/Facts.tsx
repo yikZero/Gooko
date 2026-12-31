@@ -11,14 +11,18 @@ export function FactPause() {
 }
 
 export function Facts({ of }: { of: readonly (string | false | undefined)[] }) {
-  return of
-    .filter((fact) => fact)
-    .map((fact, i) => (
-      <span key={i} {...stylex.props(i > 0 && styles.next)}>
-        {i > 0 && <FactPause />}
-        {fact}
-      </span>
-    ));
+  const [first, ...rest] = of.filter((fact) => fact);
+  return (
+    <>
+      {first}
+      {rest.map((fact) => (
+        <span key={fact || ""} {...stylex.props(styles.next)}>
+          <FactPause />
+          {fact}
+        </span>
+      ))}
+    </>
+  );
 }
 
 const styles = stylex.create({

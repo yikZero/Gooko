@@ -161,7 +161,7 @@ export const turnProcessStyles = stylex.create({
   // Of a line that is too long the words before it are cut first.
   rowRisks: {
     flexShrink: 0,
-    maxWidth: "60%",
+    maxWidth: "75%",
     marginInlineStart: 8,
     overflow: "hidden",
     textOverflow: "ellipsis",

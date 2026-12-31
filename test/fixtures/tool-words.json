@@ -1212,7 +1212,7 @@
         "group": "search",
         "activity": "search"
       },
-      "zh": ["正在 src/map 搜索 tileUrl", "在 src/map 搜索 tileUrl"],
+      "zh": ["正在 src/map 中搜索 tileUrl", "在 src/map 中搜索 tileUrl"],
       "en": ["Searching src/map for tileUrl", "Searched src/map for tileUrl"]
     },
     {
@@ -1227,7 +1227,7 @@
         "group": "search",
         "activity": "search"
       },
-      "zh": ["正在 src、docs 搜索 tileUrl", "在 src、docs 搜索 tileUrl"],
+      "zh": ["正在 src、docs 中搜索 tileUrl", "在 src、docs 中搜索 tileUrl"],
       "en": ["Searching src, docs for tileUrl", "Searched src, docs for tileUrl"]
     },
     {
@@ -1241,8 +1241,24 @@
         "where": "host",
         "activity": "network"
       },
-      "zh": ["正在 host 运行 systemctl restart tiles", "在 host 运行 systemctl restart tiles"],
+      "zh": ["正在 host 上运行 systemctl restart tiles", "在 host 上运行 systemctl restart tiles"],
       "en": ["Running on host: systemctl restart tiles", "Ran on host: systemctl restart tiles"]
+    },
+    {
+      "name": "grep",
+      "args": {
+        "pattern": "登录",
+        "path": "src/auth"
+      },
+      "step": {
+        "verb": "search",
+        "target": "登录",
+        "where": "src/auth",
+        "group": "search",
+        "activity": "search"
+      },
+      "zh": ["正在 src/auth 中搜索 登录", "在 src/auth 中搜索 登录"],
+      "en": ["Searching src/auth for 登录", "Searched src/auth for 登录"]
     }
   ]
 }
