@@ -19,6 +19,7 @@ export const NOT_TURN_START_INTENTS = ["answer", "greet"] as const;
 export const TURN_REACH_MAX = 192;
 
 /** Whether this projected entry begins a turn. */
-export function opensTurn(entry: { readonly kind: string; readonly answers?: unknown; readonly notice?: { readonly cards?: readonly unknown[] } }): boolean {
-  return (entry.kind === "user" && !entry.answers) || entry.kind === "trigger" || Boolean(entry.notice?.cards?.length);
+export function opensTurn(entry: { readonly kind: string; readonly answers?: unknown; readonly notice?: object }): boolean {
+  if (entry.notice && "cards" in entry.notice) return Array.isArray(entry.notice.cards) && entry.notice.cards.length > 0;
+  return (entry.kind === "user" && !entry.answers) || entry.kind === "trigger";
 }
