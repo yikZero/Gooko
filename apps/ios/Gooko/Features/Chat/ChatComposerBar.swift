@@ -2,6 +2,24 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// The corners of the composer, of what stands inside it and of the queue docked over it, all from the size of its bottom
+/// row (`docs/design-system-ios.md` §5).
+enum ComposerMetrics {
+    /// What a finger hits at both ends of the row: its height with one line.
+    static let target: CGFloat = 44
+    /// Around the row.
+    static let rowPadding: CGFloat = 2
+    /// A round button, as it is drawn.
+    static let buttonSize: CGFloat = 34
+
+    /// Half of the card's height with one line, which makes that a capsule. It keeps this when it grows.
+    static let radius = (target + 2 * rowPadding) / 2
+    /// From the card's edge to what is drawn along it: a round button, the quote, a staged file.
+    static let inset = rowPadding + (target - buttonSize) / 2
+    /// Of what stands there, around the same point as the card's: half of a round button.
+    static let innerRadius = radius - inset
+}
+
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, microphone/send/stop) that expands smoothly for
 /// multi-line text and staged attachments; native image paste via `UITextView`.
 public struct ChatComposerBar: View {
@@ -165,8 +183,8 @@ public struct ChatComposerBar: View {
                                 .motionTransition(.scale(scale: 0.85).combined(with: .opacity))
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 10)
+                    .padding(.horizontal, ComposerMetrics.inset)
+                    .padding(.top, ComposerMetrics.inset)
                     .padding(.bottom, 2)
                 }
             }
@@ -180,8 +198,7 @@ public struct ChatComposerBar: View {
                     .padding(.bottom, 2)
             }
 
-            // Single-row concentric pill: 34 pt circles inside 44 pt hit targets + 2 pt outer padding = 7 pt inset
-            // (7 + 17 = 24 pt outer corner radius). Buttons stay bottom-aligned as multi-line text grows upward.
+            // The buttons stay at the bottom while the text grows upward.
             HStack(alignment: .bottom, spacing: 0) {
                 attachMenu
                 PasteableComposerTextView(
@@ -195,10 +212,11 @@ public struct ChatComposerBar: View {
                 )
                 actions
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 2)
+            .padding(ComposerMetrics.rowPadding)
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        // Staged files scroll under the card's edge: without this they stand out of its corners.
+        .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
         .padding(.horizontal, PageMetrics.margin)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
@@ -286,11 +304,11 @@ public struct ChatComposerBar: View {
         Image(icon: icon)
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(enabled ? Color(uiColor: tone.onSend) : Color(.tertiaryLabel))
-            .frame(width: 34, height: 34)
+            .frame(width: ComposerMetrics.buttonSize, height: ComposerMetrics.buttonSize)
             .background(
                 Circle().fill(enabled ? Color(uiColor: tone.send) : Color(.tertiarySystemFill))
             )
-            .frame(width: 44, height: 44)
+            .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
             .contentShape(Rectangle())
     }
 
@@ -299,7 +317,7 @@ public struct ChatComposerBar: View {
         Image(icon: icon)
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(enabled ? Color.primary : Color(.tertiaryLabel))
-            .frame(width: 44, height: 44)
+            .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
             .contentShape(Rectangle())
     }
 
@@ -312,9 +330,9 @@ public struct ChatComposerBar: View {
         }
         .foregroundStyle(Color(uiColor: tone.onSend))
         .padding(.horizontal, 12)
-        .frame(minHeight: 34)
+        .frame(minHeight: ComposerMetrics.buttonSize)
         .background(Capsule().fill(Color(uiColor: tone.send)))
-        .padding(5)
+        .padding(ComposerMetrics.inset - ComposerMetrics.rowPadding)
         .contentShape(Rectangle())
     }
 
@@ -322,9 +340,9 @@ public struct ChatComposerBar: View {
         ProgressView()
             .controlSize(.small)
             .tint(Color(uiColor: tone.onSend))
-            .frame(width: 34, height: 34)
+            .frame(width: ComposerMetrics.buttonSize, height: ComposerMetrics.buttonSize)
             .background(Circle().fill(Color(uiColor: tone.send)))
-            .frame(width: 44, height: 44)
+            .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
     }
 
     /// The microphone stands where Send does until there is something to send. When Stop, or files that can go, need that
@@ -357,7 +375,12 @@ public struct ChatComposerBar: View {
                 }
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
             case .starting, .downloading, .finishing:
-                if quiet { ProgressView().controlSize(.small).frame(width: 44, height: 44) } else { busyAction }
+                if quiet {
+                    ProgressView().controlSize(.small)
+                        .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
+                } else {
+                    busyAction
+                }
             }
         }
         .buttonStyle(.pressable)
@@ -425,7 +448,7 @@ public struct ChatComposerBar: View {
             || (item.isPicture && item.error == nil && item.uploadedFile == nil)
         {
             // Reserve the thumb frame while the host preview loads so the tray never jumps from a file card.
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
             ZStack(alignment: .topTrailing) {
                 ZStack {
                     Color(.tertiarySystemFill)
@@ -464,7 +487,7 @@ public struct ChatComposerBar: View {
 
     @ViewBuilder
     private func stagedImageChip(_ item: StagedAttachment, image: UIImage) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
         ZStack(alignment: .topTrailing) {
             Color.clear
                 .overlay {
@@ -551,7 +574,7 @@ public struct ChatComposerBar: View {
 
     @ViewBuilder
     private func stagedFileChip(_ item: StagedAttachment) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
         let isUploading = item.uploadedFile == nil && item.error == nil
         let subtitle: String = {
             if let state = item.uploadState { return state }

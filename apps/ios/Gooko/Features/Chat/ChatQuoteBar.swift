@@ -19,11 +19,13 @@ struct ChatQuoteBar: View {
         }
         .foregroundStyle(.secondary)
         .padding(.leading, 12)
-        .frame(minHeight: 34)
-        // Concentric with the card: its 24 pt corners less the 6 pt around this.
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
+        .frame(minHeight: ComposerMetrics.buttonSize)
+        .background(
+            Color(.tertiarySystemFill),
+            in: RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
+        )
+        .padding(.horizontal, ComposerMetrics.inset)
+        .padding(.top, ComposerMetrics.inset)
     }
 }
 
