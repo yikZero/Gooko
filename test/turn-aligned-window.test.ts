@@ -67,6 +67,18 @@ test("a window starts at a job or a PR follow-up that woke the agent, stored as 
   assert.deepEqual(seqs(snapshotEntries()), [72, 142, 71]);
 });
 
+test("a window starts at the results that woke the assistant, whose turn's head says so, and not at other notes", () => {
+  const { store, snapshotEntries } = setup("aligned-results");
+  const notes = (details: object): Raw =>
+    ({ id: `n${++n}`, type: "custom_message", customType: "gooko-notes", display: true, content: [{ type: "text", text: "[Gooko notes]" }], details }) as Raw;
+  const cards = [{ kind: "session", conversationId: "s-1", title: "Fix login", state: "done", at: 1, reply: "Done." }];
+  store.appendEntries("c1", [user("task"), ...steps(9), notes({ cards }), ...steps(60)]);
+  const entries = snapshotEntries();
+  assert.deepEqual([seqs(entries), entries.map(opensTurn).indexOf(true)], [[11, 71, 61], 0]);
+  store.appendEntries("c1", [user("next"), ...steps(9), notes({}), ...steps(60)]);
+  assert.deepEqual(seqs(snapshotEntries()), [72, 142, 71]);
+});
+
 test("a turn longer than the reach is cut where the page is, and its start comes with the page that can reach it", () => {
   const { store, host, snapshotEntries } = setup("aligned-long");
   store.appendEntries("c1", [user("task"), ...steps(600)]);

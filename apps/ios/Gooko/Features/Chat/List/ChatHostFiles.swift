@@ -9,13 +9,10 @@ extension ChatHistoryController {
         switch row.kind {
         case .user(_, let files, _, _, _):
             return files.first { $0.id == id }
-        case .assistant(_, _, _, let files, _, _, _, _):
-            return files[id]
-        case .runResultCards(let cards, _, _):
-            for card in cards {
-                if let hit = card.files[id] { return hit }
-            }
-            return nil
+        case .assistant(_, _, _, let files, _, _, _, let triggers):
+            return files[id] ?? triggers.lazy.flatMap(\.cards).compactMap { $0.files[id] }.first
+        case .runResultCards(let cards, _, _, _):
+            return cards.lazy.compactMap { $0.files[id] }.first
         default:
             return nil
         }

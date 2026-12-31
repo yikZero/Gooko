@@ -104,6 +104,12 @@ public struct ProjectedNotesNotice: Codable, Sendable, Equatable {
     public let suggestionIds: [String]?
     public let cards: [RunResultCard]?
     public let rest: ProjectedNotesRest?
+    /// What the closed ones of `cards` say as one line.
+    public let line: TriggerLine?
+    /// The turn after it takes it into its head.
+    public let absorb: Bool?
+    /// What the turn's wake-ups up to this one say together.
+    public let lines: [TriggerLine]?
 
     public init(
         count: Int,
@@ -114,7 +120,10 @@ public struct ProjectedNotesNotice: Codable, Sendable, Equatable {
         member: ProjectedNotesMember? = nil,
         suggestionIds: [String]? = nil,
         cards: [RunResultCard]? = nil,
-        rest: ProjectedNotesRest? = nil
+        rest: ProjectedNotesRest? = nil,
+        line: TriggerLine? = nil,
+        absorb: Bool? = nil,
+        lines: [TriggerLine]? = nil
     ) {
         self.count = count
         self.time = time
@@ -125,6 +134,9 @@ public struct ProjectedNotesNotice: Codable, Sendable, Equatable {
         self.suggestionIds = suggestionIds
         self.cards = cards
         self.rest = rest
+        self.line = line
+        self.absorb = absorb
+        self.lines = lines
     }
 }
 
@@ -137,7 +149,7 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case kind, name, conversationId, extensionPath, event, body
-        case count, time, preview, finding, member, suggestionIds, cards, rest
+        case count, time, preview, finding, member, suggestionIds, cards, rest, line, absorb, lines
     }
 
     public init(from decoder: Decoder) throws {
@@ -172,7 +184,10 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
                     member: try c.decodeIfPresent(ProjectedNotesMember.self, forKey: .member),
                     suggestionIds: try c.decodeIfPresent([String].self, forKey: .suggestionIds),
                     cards: try c.decodeIfPresent([RunResultCard].self, forKey: .cards),
-                    rest: try c.decodeIfPresent(ProjectedNotesRest.self, forKey: .rest)
+                    rest: try c.decodeIfPresent(ProjectedNotesRest.self, forKey: .rest),
+                    line: try c.decodeIfPresent(TriggerLine.self, forKey: .line),
+                    absorb: try c.decodeIfPresent(Bool.self, forKey: .absorb),
+                    lines: try c.decodeIfPresent([TriggerLine].self, forKey: .lines)
                 ))
         }
     }
@@ -205,6 +220,9 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
             try c.encodeIfPresent(n.suggestionIds, forKey: .suggestionIds)
             try c.encodeIfPresent(n.cards, forKey: .cards)
             try c.encodeIfPresent(n.rest, forKey: .rest)
+            try c.encodeIfPresent(n.line, forKey: .line)
+            try c.encodeIfPresent(n.absorb, forKey: .absorb)
+            try c.encodeIfPresent(n.lines, forKey: .lines)
         }
     }
 }

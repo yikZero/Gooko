@@ -3,6 +3,15 @@ import Foundation
 
 // Timeline rhythm and system-trigger linking for `ChatRow` (mirrors Desktop `rhythm.ts` and `triggerLinking.ts`).
 extension ChatRow {
+    /// What the turn after it takes into its head, if the server says that it does: a trigger, or results handed back.
+    static func wakeUp(_ item: DisplayItem) -> SystemTriggerItem? {
+        switch item {
+        case .trigger(_, let trigger): trigger.absorbable ? trigger : nil
+        case .runResultCards(_, _, let closed?, _, _): closed.absorbable ? closed : nil
+        default: nil
+        }
+    }
+
     /// Folds the system triggers the server says a turn absorbs into the immediately following assistant turn.
     static func linkSystemTriggers(_ items: [DisplayItem], hasLiveDraft: Bool) -> (
         absorbedIndices: Set<Int>,
@@ -14,13 +23,13 @@ extension ChatRow {
         var live: [SystemTriggerItem] = []
         var i = 0
         while i < items.count {
-            guard case .trigger(_, let trig) = items[i], trig.absorbable else {
+            guard let trig = wakeUp(items[i]) else {
                 i += 1
                 continue
             }
             var run: [(Int, SystemTriggerItem)] = [(i, trig)]
             var j = i + 1
-            while j < items.count, case .trigger(_, let nextTrig) = items[j], nextTrig.absorbable {
+            while j < items.count, let nextTrig = wakeUp(items[j]) {
                 run.append((j, nextTrig))
                 j += 1
             }
@@ -37,7 +46,7 @@ extension ChatRow {
     }
 
     static func isExpandedRunCardItem(_ item: DisplayItem) -> Bool {
-        if case .runResultCards(_, let cards, _, _) = item {
+        if case .runResultCards(_, let cards, _, _, _) = item {
             return cards.contains(where: \.isExpanded)
         }
         return false
@@ -63,7 +72,7 @@ extension ChatRow {
             return replyGap
         case .notice, .compaction, .trigger:
             return 6
-        case .runResultCards(_, let cards, _, _):
+        case .runResultCards(_, let cards, _, _, _):
             return cards.contains(where: \.isExpanded) ? 20 : 6
         case .routineResult:
             return 20

@@ -313,6 +313,24 @@ describe("v11 entry projection guardrails", () => {
     assert.equal(cardNotice.notice.rest?.finding?.title, "Lint");
   });
 
+  it("lets a turn take results into its head, unless something with them is there to be read or answered", () => {
+    const notes = (states: readonly string[], details: Record<string, unknown> = {}) => {
+      const cards = states.map((state, i) => ({ kind: "session", conversationId: `s-${i}`, title: `Task ${i}`, state, at: 1_765_000_000_000, reply: "Done." }));
+      const entry = { id: "n", type: "custom_message", customType: "gooko-notes", display: true, content: "[Gooko notes]", details: { cards, ...details } };
+      const projected = projectEntry({ seq: 1, entryId: "n", entry }, { longTerm: true });
+      assert.ok(projected.kind === "notice" && projected.notice.kind === "notes");
+      return { line: projected.notice.line, absorb: projected.notice.absorb };
+    };
+    const two = { label: "results", of: "tasks", count: 2, name: "Task 0" };
+    assert.deepEqual(notes(["done", "done"]), { line: two, absorb: true });
+    assert.deepEqual(notes(["done", "stopped"]), { line: { ...two, stopped: 1 }, absorb: true });
+    // The closed one keeps a line over the one that waits.
+    assert.deepEqual(notes(["done", "asking"]), { line: { ...two, count: 1 }, absorb: undefined });
+    assert.deepEqual(notes(["asking"]), { line: undefined, absorb: undefined });
+    const rest = { count: 1, text: "[10:00] [Routine: Lint] 2 warnings", finding: { title: "Lint", text: "2 warnings" } };
+    assert.deepEqual(notes(["done", "done"], { rest }), { line: two, absorb: undefined });
+  });
+
   it("fitProjectedEntry preserves identity (callId/stop/todo) on tooLarge and caps huge trigger details cleanly", () => {
     const hugeAssistant: ProjectedEntry = {
       seq: 20,

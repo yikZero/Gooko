@@ -164,8 +164,9 @@ of asking a model.
   has the run's last reply whole up to 6,000 characters, else its beginning and end with how much is left out between
   (`src/shared/reported-reply.ts`); `get_task` and `get_assistant` have all of it. Notes
   that do not wake (a session failed to start, a stop it was waiting on) wait for the person's next message. A note on
-  how a run ended also carries a card for the person, a line that opens on the run's reply with the pictures the reply
-  shows under it, so the assistant says only what they need without opening it (`src/sessions/result-cards.ts`). Notes are brought up to date
+  how a run ended also carries a card for the person, the run's reply and its pictures. Those that wait on nothing are one line (`line`),
+  which the turn that follows takes into its head (`absorb`) with the pictures left under it, so the assistant says which
+  task it is about and what they need without opening it (`src/sessions/result-cards.ts`, `src/shared/system-trigger.ts`). Notes are brought up to date
   when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_task` holds a
   message once to show what the person said there (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the
   built-in daily routines).

@@ -147,6 +147,16 @@ export interface MessageParams {
   "chat.triggerSecretCancelled": { readonly name: string | number };
   "chat.triggerSecretsUpdated": { readonly count: string | number };
   "chat.triggerTaskHandover": { readonly title: string | number };
+  "chat.triggerTaskNamed": { readonly name: string | number };
+  "chat.triggerTaskNamedFailed": { readonly name: string | number };
+  "chat.triggerTaskNamedStopped": { readonly name: string | number };
+  "chat.triggerAssistant": { readonly name: string | number };
+  "chat.triggerAssistantFailed": { readonly name: string | number };
+  "chat.triggerAssistantStopped": { readonly name: string | number };
+  "chat.triggerTasks": { readonly count: string | number };
+  "chat.triggerResults": { readonly count: string | number };
+  "chat.triggerResultsNamed": { readonly count: string | number; readonly name: string | number };
+  "chat.triggerResultsUnfinished": { readonly count: string | number; readonly line: string | number };
   "receipt.project": { readonly project: string | number };
   "receipt.skill": { readonly name: string | number };
   "receipt.skillNew": { readonly name: string | number };

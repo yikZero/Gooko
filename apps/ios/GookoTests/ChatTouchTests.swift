@@ -51,6 +51,12 @@ struct ChatTouchTests {
             preview: "Four pictures.")
     }
 
+    private func closed(_ cards: [RunResultCardItem]) -> SystemTriggerItem {
+        SystemTriggerItem(
+            id: "r", line: .results(ofTasks: true, count: cards.count, name: "Offline maps", errors: 0, stopped: 0),
+            cards: cards, body: "", absorbable: true)
+    }
+
     @Test("Files, a quote, results of runs and quick replies on two lines", arguments: sizes)
     func rows(size: UIContentSizeCategory) {
         let message = ChatRow(
@@ -61,11 +67,13 @@ struct ChatTouchTests {
         check(layout(message, size), count: 3, size)
 
         let results = ChatRow(
-            id: "r", kind: .runResultCards(cards: [card("a"), card("b", .error)], rest: nil, time: "10:00"), gapAbove: 0
-        )
-        check(layout(results, size), count: 2, size)
+            id: "r",
+            kind: .runResultCards(
+                cards: [card("a"), card("b", .error)], closed: closed([card("a"), card("b", .error)])),
+            gapAbove: 0)
+        check(layout(results, size), count: 1, size)
         // Open, each has the link to its conversation as well.
-        check(layout(results, size, expanded: ["card:r:0", "card:r:1"]), count: 4, size)
+        check(layout(results, size, expanded: ["notice:r"]), count: 3, size)
 
         // One that is always open, whose report is two files, and what came besides the cards.
         let files =
@@ -73,9 +81,10 @@ struct ChatTouchTests {
         let mixed = ChatRow(
             id: "m",
             kind: .runResultCards(
-                cards: [card("a", reply: files), card("b", .asking, reply: files, open: true), card("c")],
+                cards: [card("a", reply: files), card("b", .asking, reply: files, open: true)],
+                closed: closed([card("a", reply: files)]),
                 rest: RunResultCardsRest(label: "Two more", body: "Nothing new."), time: "10:00"), gapAbove: 0)
-        check(layout(mixed, size, expanded: ["card:m:0"]), count: 9, size)
+        check(layout(mixed, size, expanded: ["notice:m"]), count: 8, size)
 
         var turn = ChatRow(
             id: "t",

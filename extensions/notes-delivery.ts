@@ -7,8 +7,8 @@ import type { HostCall } from "./host.ts";
 
 /** Notes from the server (`takeNotes`, src/sessions/news.ts). */
 // The note ids ride along in details: the server marks the notes delivered once this message is stored.
-// The cards (`details.cards`, src/sessions/result-cards.ts) show the person a line for each run, which opens on its reply: the model is
-// told so, and the details never reach it.
+// The cards (`details.cards`, src/sessions/result-cards.ts) show the person that the runs came back, which opens on their replies: the
+// model is told so, and the details never reach it.
 // `finding` / `member` (also on `rest`): what the person reads as the notes' headline, from the notes themselves.
 export interface HandedNotes {
   text: string;
@@ -21,7 +21,7 @@ export interface HandedNotes {
 }
 
 const CARDS_SHOWN =
-  "Your person sees each session or assistant result above as one line, the start of its reply, with the pictures the reply shows; a click opens all of it. Do not repeat it or show its pictures again. " +
+  "Over your reply your person sees only that these came back, with the pictures the replies show; a click opens each reply. Do not repeat it or show its pictures again, but name what you write about. " +
   "Write what they need without opening it: whether it did what was asked, what is not done or not pushed, problems you notice, what several results mean together, the next step. " +
   "With nothing to add, one short line is enough.";
 

@@ -171,6 +171,12 @@ export type ProjectedNotice =
       readonly cards?: readonly RunResultCard[];
       /** Leftover notes beneath `cards`, already filtered by conversation kind and `suggestionIds`. */
       readonly rest?: ProjectedNotesRest;
+      /** What the closed ones of `cards` say as one line (`src/shared/system-trigger.ts`). */
+      readonly line?: TriggerLine;
+      /** As on a trigger: the turn after it takes it into its head. Not with a card that stands open, or with `rest`. */
+      readonly absorb?: true;
+      /** As on a trigger: what the turn's wake-ups up to this one say together. */
+      readonly lines?: readonly TriggerLine[];
     } & ProjectedNotesHeadline);
 
 /**

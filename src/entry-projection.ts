@@ -34,7 +34,7 @@ import { handedWith } from "./shared/person-words.ts";
 import { firstSentence, imagesAsWords, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
-import { systemTriggerOf } from "./shared/system-trigger.ts";
+import { resultsLine, systemTriggerOf } from "./shared/system-trigger.ts";
 import { terminalText } from "./shared/terminal-text.ts";
 import { foldsIntoTurn, isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest, type TriggerIntent } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
@@ -458,6 +458,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       const rawRest = strField(restObj, "text");
       const showRest = isVisibleNotesRest({ type, customType, display: true, details }, ctx.longTerm);
       const rest = showRest && rawRest ? buildNotesBody(linked(rawRest), numField(restObj, "count"), timestamp, readHeadline(restObj)) : undefined;
+      const closed = cards.filter((card) => !card.expanded);
+      const line = resultsLine(closed);
       const notice: ProjectedNotice = {
         kind: "notes",
         count: cards.length,
@@ -467,6 +469,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
         ...(suggestionIds.length > 0 ? { suggestionIds } : {}),
         cards,
         ...(rest ? { rest } : {}),
+        ...(line ? { line } : {}),
+        ...(line && !rest && closed.length === cards.length ? { absorb: true } : {}),
       };
       return { ...base, kind: "notice", notice };
     }

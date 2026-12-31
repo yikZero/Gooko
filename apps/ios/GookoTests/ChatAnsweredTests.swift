@@ -20,11 +20,16 @@ struct ChatAnsweredTests {
     private func message(_ id: String) -> DisplayItem {
         .user(id: id, text: "And the rest?", files: [], answers: [])
     }
-    private func card(_ id: String) -> DisplayItem {
-        let card = RunResultCardItem(
-            conversationId: "c", title: "Offline maps", state: .done, reply: "Four pictures.", at: 1,
-            preview: "Four pictures.")
-        return .runResultCards(id: id, cards: [card], rest: nil, time: "10:00")
+    private func results(_ id: String, _ titles: [String], errors: Int = 0) -> DisplayItem {
+        let cards = titles.map {
+            RunResultCardItem(
+                conversationId: "c", title: $0, state: errors > 0 ? .error : .done, reply: "Report of \($0)", at: 1)
+        }
+        let line = TriggerLine.results(
+            ofTasks: true, count: titles.count, name: titles[0], errors: errors, stopped: 0)
+        return .runResultCards(
+            id: id, cards: cards,
+            closed: SystemTriggerItem(id: id, line: line, cards: cards, body: "", absorbable: true), time: "10:00")
     }
     private func rows(_ items: [DisplayItem]) -> [ChatRow] {
         ChatRow.rows(items: items, draft: [], isGenerating: false, isCompacting: false)
@@ -57,36 +62,57 @@ struct ChatAnsweredTests {
         #expect(words(shown[0]).first?.contains(L10n.t("chat.row.stopped")) == true)
     }
 
-    @Test("A result's preview goes once the assistant replied to it, and not because of a reply to the person")
-    func previewAfterReply() {
-        #expect(words(rows([card("n")])[0]).contains("Four pictures."))
-        #expect(!words(rows([card("n"), reply("a")])[0]).contains("Four pictures."))
-        #expect(words(rows([card("n"), reply("a", stop: .aborted())])[0]).contains("Four pictures."), "cut off")
-        #expect(words(rows([card("n"), message("u"), reply("a")])[0]).contains("Four pictures."))
+    @Test("Results the turn takes in are counted in its head, and open there with their steps")
+    func resultsInHead() throws {
+        try L10n.withLanguage(.en) {
+            let shown = rows([results("n", ["Offline maps", "Fix login"]), reply("a")])
+            #expect(shown.count == 1)
+            #expect(words(shown[0]).first == "2 tasks reported back · \(worked)")
+            #expect(!words(shown[0]).contains("Offline maps"))
+            let key = try #require(shown[0].expansionKeys.first { $0.hasPrefix("proc:") })
+            let opened = words(shown[0], expanded: [key])
+            for word in ["Offline maps", "Fix login", "Report of Fix login"] { #expect(opened.contains(word)) }
+        }
     }
 
-    @Test("A result with a long title keeps what became of it, its chevron and its preview on the line")
-    func longResultTitle() throws {
-        let card = RunResultCardItem(
-            conversationId: "c", title: String(repeating: "Offline maps for the hiking trip ", count: 4), state: .error,
-            reply: "The download stopped.", at: 1, preview: "The download stopped.")
-        let row = try #require(rows([.runResultCards(id: "n", cards: [card], rest: nil, time: "10:00")]).first)
-        let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-        for expanded: Set<String> in [[], ["card:n:0"]] {
-            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)
-            let nodes = ChatRowLayoutEngine.layout(row, context: context).nodes
-            let tap = nodes.compactMap { if case .tap(let frame, _) = $0 { frame } else { nil } }.first
-            let line = try #require(tap)
-            let onLine = nodes.compactMap { node -> CGRect? in
-                switch node {
-                case .text(let frame, _), .symbol(let frame, _, _, _, _): frame.midY < line.maxY ? frame : nil
-                default: nil
-                }
-            }
-            // Title, state and chevron; closed, the preview too.
-            #expect(onLine.count == (expanded.isEmpty ? 4 : 3))
-            for (left, right) in zip(onLine, onLine.dropFirst()) { #expect(left.maxX <= right.minX) }
-            #expect(onLine.allSatisfy { $0.maxX <= line.maxX })
+    @Test("Results no reply followed say which task they are of, and how one ended that did not end well")
+    func resultsWithoutReply() {
+        L10n.withLanguage(.en) {
+            let alone = rows([results("n", ["Offline maps"], errors: 1)])[0]
+            #expect(words(alone) == ["Task “Offline maps” failed"])
+            #expect(words(alone, expanded: Set(alone.expansionKeys)).contains("Report of Offline maps"))
+            let stopped = rows([results("n", ["Offline maps"]), reply("a", stop: .aborted())])
+            #expect(words(stopped[0]).first?.contains("Offline maps") == true)
         }
+    }
+
+    @Test("Results stay said while the turn they began has nothing to show yet, and on one line with it")
+    func resultsBeforeTheFirstWord() {
+        L10n.withLanguage(.en) {
+            let live = ChatRow.rows(
+                items: [results("n", ["Offline maps", "Fix login"])], draft: [], isGenerating: true,
+                isCompacting: false)
+            #expect(live.count == 1)
+            #expect(words(live[0]).contains { $0.contains("2 tasks reported back") })
+            let retrying = ChatRow.rows(
+                items: [results("n", ["Offline maps"])], draft: [], isGenerating: true, isCompacting: false,
+                retry: RetryStatus(attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "overloaded"))
+            #expect(words(retrying[0]) == ["Task “Offline maps” reported back"], "its turn has no head yet")
+        }
+    }
+
+    @Test("A result with a long title keeps its chevron on the line")
+    func longResultTitle() throws {
+        let title = String(repeating: "Offline maps for the hiking trip ", count: 4)
+        let row = rows([results("n", [title], errors: 1)])[0]
+        let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
+        let nodes = ChatRowLayoutEngine.layout(
+            row, context: ChatLayoutContext(width: 393, palette: palette, expanded: [])
+        ).nodes
+        let line = try #require(nodes.compactMap { if case .text(let frame, _) = $0 { frame } else { nil } }.first)
+        let chevron = try #require(
+            nodes.compactMap { if case .symbol(let frame, _, _, _, _) = $0 { frame } else { nil } }.first)
+        #expect(line.maxX <= chevron.minX)
+        #expect(chevron.maxX <= 393 - 16)
     }
 }

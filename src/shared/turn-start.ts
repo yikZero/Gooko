@@ -1,13 +1,13 @@
 // Where a turn begins: the one rule for every window a conversation is cut to, the host's snapshots and history pages
 // (`alignedEntries` in src/conversation-runtime.ts) and the desktop's render window
 // (apps/desktop/src/views/conversation/renderWindow.ts). A window that starts inside a turn shows its steps without the
-// message that asked for them. A turn begins at the owner's message or at a trigger that woke the agent; a reply to
-// questions does not begin one (it folds into the turn that asked them), nor does a greeting (never shown).
+// message that asked for them. A turn begins at the owner's message, at a trigger that woke the agent or at the results of
+// runs handed back to it; a reply to questions does not begin one (it folds into the turn that asked them), nor does a greeting (never shown).
 
 /**
  * Inputs whose stored user message does not begin a turn, by `entries.intent`. The host's side of `opensTurn` is
  * `turnStartBetween` in src/store-windows.ts: a user message without these intents, or a shown custom message that is a
- * trigger (a job or a PR follow-up waking the agent).
+ * trigger (a job or a PR follow-up waking the agent) or notes with cards.
  */
 export const NOT_TURN_START_INTENTS = ["answer", "greet"] as const;
 
@@ -19,6 +19,7 @@ export const NOT_TURN_START_INTENTS = ["answer", "greet"] as const;
 export const TURN_REACH_MAX = 192;
 
 /** Whether this projected entry begins a turn. */
-export function opensTurn(entry: { readonly kind: string; readonly answers?: unknown }): boolean {
+export function opensTurn(entry: { readonly kind: string; readonly answers?: unknown; readonly notice?: object }): boolean {
+  if (entry.notice && "cards" in entry.notice) return Array.isArray(entry.notice.cards) && entry.notice.cards.length > 0;
   return (entry.kind === "user" && !entry.answers) || entry.kind === "trigger";
 }
