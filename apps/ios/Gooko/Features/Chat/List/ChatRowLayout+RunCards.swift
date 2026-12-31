@@ -35,7 +35,7 @@ extension ChatRowLayoutEngine.Builder {
     /// turn's steps.
     mutating func runReports(_ cards: [RunResultCardItem]) {
         // As far under the line, and from each other, as a finger needs.
-        y += 15
+        y += 19
         let top = y
         for (index, card) in cards.enumerated() {
             if index > 0 { y += 20 }
@@ -114,7 +114,7 @@ extension ChatRowLayoutEngine.Builder {
             // It ends where `card.reply` begins, whose first line may hold a link.
             nodes.append(
                 .tap(
-                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 8),
+                    CGRect(x: bodyX, y: y, width: bodyWidth, height: headH).reach(below: 4),
                     .openConversation(card.conversationId)))
         }
         y += headH + 8
