@@ -17,7 +17,7 @@ import { language, type PlainMessageKey, useT } from "../i18n.ts";
 import { processStatus, statusSlot } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
-import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
+import { attachThoughtsToNarration, foldThoughts, formatStepDuration, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
 import { usePersistedOpen } from "../views/conversation/expandState.tsx";
 import { ReportPictures } from "../views/conversation/ReportPictures.tsx";
 import { RunReports } from "../views/conversation/RunResultCards.tsx";
@@ -409,7 +409,7 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
   const output = step.error ?? step.result;
   const meta = [
     output ? t("chat.step.lines", { count: output.trimEnd().split("\n").length }) : undefined,
-    typeof step.duration === "number" && step.status !== "running" ? stepDuration(step.duration) : undefined,
+    typeof step.duration === "number" && step.status !== "running" ? formatStepDuration(step.duration, language()) : undefined,
   ].filter((fact) => fact !== undefined);
   const nested = step.nested;
   const persist = (kind: string) => scopedPersistKey(scopeKey, kind, step.key);
@@ -559,16 +559,13 @@ function DetailThought({ thought, client, persistKey }: { thought: { text: strin
   );
 }
 
-function stepDuration(ms: number): string {
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : formatTurnDuration(ms, language());
-}
-
 const NESTED_MARK: Record<NestedCall["status"], string> = { ok: "✓", error: "✗", unfinished: "…" };
 
 /** One call a tool made, as Pi's HTML export lists it: status, name, arguments, time, and the error under it. */
 function nestedCallLine(t: T, call: NestedCall): string {
   const args = call.summary ? call.summary : call.argumentsBytes !== undefined ? t("chat.step.argsOmitted", { size: call.argumentsBytes }) : "";
-  const head = [NESTED_MARK[call.status] ?? "?", call.name, args, call.durationMs !== undefined ? stepDuration(call.durationMs) : ""].filter(Boolean).join(" ");
+  const took = call.durationMs !== undefined ? formatStepDuration(call.durationMs, language()) : undefined;
+  const head = [NESTED_MARK[call.status] ?? "?", call.name, args, took].filter(Boolean).join(" ");
   return call.error ? `${head}\n    ${call.error.split("\n").join("\n    ")}` : head;
 }
 
