@@ -575,7 +575,8 @@ final class ChatTextRenderer: @unchecked Sendable {
     }
 
     /// On the calling thread: tiny labels (cheaper than a round trip) and a first open's first screenful (drawn on the
-    /// layout task before it is shown). Shares the in-flight registry: a drawable already rendering elsewhere is skipped.
+    /// layout task before it is shown), what else would be blank on screen. One only queued is taken over; one being drawn
+    /// this moment is drawn here too, for the caller cannot wait for it.
     func renderNow(_ drawable: ChatDrawable, scale: CGFloat) -> CGImage? {
         if let image = cache.object(forKey: drawable) { return image }
         guard Self.fitsBitmap(drawable, scale: scale) else { return nil }
@@ -586,10 +587,10 @@ final class ChatTextRenderer: @unchecked Sendable {
             return image
         }
         if inFlight[id] != nil {
-            // Being drawn: not twice. Only queued: taken over here (the queued operation then does nothing).
+            // Only queued: taken over here (the queued operation then does nothing).
             guard let op = queued.removeValue(forKey: id) else {
                 lock.unlock()
-                return nil
+                return Self.bitmap(drawable, scale: scale)
             }
             op.cancel()
         } else {

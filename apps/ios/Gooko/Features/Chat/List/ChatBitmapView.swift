@@ -61,6 +61,47 @@ class ChatBitmapView: UIView {
         contentLayer.contents != nil || stripLayers.contains { $0.contents != nil }
     }
 
+    /// What shows may be this much shorter or longer than the text it stands for: a line behind while a reply streams.
+    private static let lag: CGFloat = 48
+
+    /// Whether `part` (this view's coordinates) shows text all the way: the drawable's, or what it takes the place of. One
+    /// strip drawn somewhere else is not enough, nor are the first lines of what is now many.
+    func isFilled(in part: CGRect) -> Bool {
+        let part = part.intersection(bounds)
+        guard part.height > 0, drawable != nil else { return true }
+        let pad = drawable?.overflow ?? 0
+        if let bottom = Self.bottom(of: contentLayer) {
+            return bottom - pad >= part.maxY - Self.lag && bottom - pad <= bounds.maxY + pad + Self.lag
+        }
+        let there = stripLayers.filter { $0.frame.intersects(part) }
+        guard !there.isEmpty, (stripLayers.last?.frame.maxY ?? 0) <= bounds.maxY + pad + Self.lag else { return false }
+        return there.allSatisfy { layer in
+            Self.bottom(of: layer).map { $0 >= min(part.maxY, layer.frame.maxY) - Self.lag } ?? false
+        }
+    }
+
+    /// Where the bitmap a layer shows ends, in this view's coordinates.
+    private static func bottom(of layer: CALayer) -> CGFloat? {
+        guard let contents = layer.contents else { return nil }
+        return layer.frame.minY + CGFloat((contents as! CGImage).height) / layer.contentsScale
+    }
+
+    /// Draws here and now what would be blank in `part`, so it is there in the frame that shows it. Next to nothing to do
+    /// when it was drawn ahead.
+    func drawNow(in part: CGRect) {
+        guard let drawable, !isFilled(in: part) else { return }
+        let renderer = ChatTextRenderer.shared
+        let scale = contentLayer.contentsScale
+        guard stripsOf == ObjectIdentifier(drawable) else {
+            if let image = renderer.renderNow(drawable, scale: scale) { show(image) }
+            return
+        }
+        for (index, strip) in strips.enumerated() where strip.rect.intersects(part) {
+            if let image = renderer.renderNow(strip, scale: scale) { show(image, inStrip: index) }
+        }
+        replaceWithStrips(in: part)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -165,7 +206,6 @@ class ChatBitmapView: UIView {
         strips = newStrips
         stripsOf = ObjectIdentifier(drawable)
         let renderer = ChatTextRenderer.shared
-        var renderedAny = false
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -195,15 +235,11 @@ class ChatBitmapView: UIView {
             if let image = renderer.cached(strip) {
                 stripLayer.contents = image
                 nextIds[index] = ObjectIdentifier(strip)
-                renderedAny = true
             } else if !keepStale {
                 stripLayer.contents = nil
             }
         }
         renderedStripIds = nextIds
-        if renderedAny {
-            contentLayer.contents = nil
-        }
         CATransaction.commit()
 
         let fallbackWidth = min(max(bounds.width, drawable.size.width), ChatStrip.tileWidth)
@@ -245,54 +281,54 @@ class ChatBitmapView: UIView {
         guard !strips.isEmpty else { return }
         let scale = contentLayer.contentsScale
         let near = visible.insetBy(dx: -400, dy: -Self.stripMargin)
-        if contentLayer.contents != nil, !strips.contains(where: { $0.rect.intersects(near) }) {
-            // The single bitmap kept under the strips while they draw: nothing near to wait for anymore.
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            contentLayer.contents = nil
-            CATransaction.commit()
-            shown = nil
-        }
         for (index, strip) in strips.enumerated() {
-            let stripLayer = stripLayers[index]
-            let stripId = ObjectIdentifier(strip)
             guard strip.rect.intersects(near) else {
-                if stripLayer.contents != nil || renderedStripIds[index] != nil {
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    stripLayer.contents = nil
-                    CATransaction.commit()
-                    renderedStripIds[index] = nil
-                }
+                show(nil, inStrip: index)
                 continue
             }
-            if renderedStripIds[index] == stripId && stripLayer.contents != nil { continue }
+            if renderedStripIds[index] == ObjectIdentifier(strip), stripLayers[index].contents != nil { continue }
             if let image = ChatTextRenderer.shared.cached(strip) {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                stripLayer.contents = image
-                contentLayer.contents = nil
-                CATransaction.commit()
-                renderedStripIds[index] = stripId
+                show(image, inStrip: index)
                 continue
             }
             ChatTextRenderer.shared.render(strip, scale: scale) { [weak self] image in
                 MainActor.assumeIsolated {
-                    guard let self, let idx = self.strips.firstIndex(where: { $0 === strip }) else { return }
-                    if let currentVisible = self.lastVisibleRect,
-                        !strip.rect.intersects(currentVisible.insetBy(dx: -400, dy: -Self.stripMargin))
-                    {
-                        return
-                    }
-                    let stripLayer = self.stripLayers[idx]
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    stripLayer.contents = image
-                    self.contentLayer.contents = nil
-                    CATransaction.commit()
-                    self.renderedStripIds[idx] = ObjectIdentifier(strip)
+                    guard let self, let index = self.strips.firstIndex(where: { $0 === strip }) else { return }
+                    let visible = self.lastVisibleRect ?? visible
+                    guard strip.rect.intersects(visible.insetBy(dx: -400, dy: -Self.stripMargin)) else { return }
+                    self.show(image, inStrip: index)
+                    self.replaceWithStrips(in: visible)
                 }
             }
         }
+        replaceWithStrips(in: visible)
+    }
+
+    private func show(_ image: CGImage?, inStrip index: Int) {
+        guard image != nil || stripLayers[index].contents != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stripLayers[index].contents = image
+        CATransaction.commit()
+        renderedStripIds[index] = image == nil ? nil : ObjectIdentifier(strips[index])
+    }
+
+    /// The strips take the place of the single bitmap that showed before them in one go: once all of them in `visible` are
+    /// drawn. Until then they stay hidden, so no part of the text is missing or drawn twice.
+    private func replaceWithStrips(in visible: CGRect) {
+        guard contentLayer.contents != nil || stripLayers.contains(where: \.isHidden) else { return }
+        let waits =
+            contentLayer.contents != nil
+            && strips.indices.contains {
+                strips[$0].rect.intersects(visible) && renderedStripIds[$0] != ObjectIdentifier(strips[$0])
+            }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for stripLayer in stripLayers { stripLayer.isHidden = waits }
+        if !waits {
+            contentLayer.contents = nil
+            shown = nil
+        }
+        CATransaction.commit()
     }
 }

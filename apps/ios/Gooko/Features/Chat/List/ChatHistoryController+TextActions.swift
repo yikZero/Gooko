@@ -120,7 +120,9 @@ extension ChatHistoryController {
 
     /// The row an earlier row became: the streaming draft becomes the stored message in the same place (the last row,
     /// if it is an answer; a draft cleared without one has none).
-    func successor(of id: String) -> String? {
+    func successor(of id: String) -> String? { successor(of: id, in: rows) }
+
+    func successor(of id: String, in rows: [ChatRow]) -> String? {
         guard id == "live-draft", !rows.contains(where: { $0.id == id }) else { return id }
         guard let last = rows.last, case .assistant = last.kind else { return nil }
         return last.id
@@ -131,11 +133,29 @@ extension ChatHistoryController {
         guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index) else {
             return
         }
-        let visibleTop = scroll.place + collectionView.contentInset.top
-        guard frame.minY < visibleTop else { return }
-        let target = frame.minY - collectionView.contentInset.top - 8
+        guard let target = revealPlace(of: frame, from: scroll.place) else { return }
         reader.scrolled(nearBottom: false)
         scroll.go(to: target, row: id)
+    }
+
+    /// Where a row jumped to is read. Tall messages land near their top so the reader isn't dropped into the middle of a long
+    /// reply.
+    func jumpPlace(of frame: CGRect) -> CGFloat {
+        let inset = collectionView.contentInset
+        let visibleHeight = max(1, collectionView.bounds.height - inset.top - inset.bottom)
+        return frame.height > visibleHeight * 0.75
+            ? frame.minY - inset.top - 16 : frame.midY - inset.top - visibleHeight * 0.45
+    }
+
+    /// The row that holds an entry, itself or folded into it.
+    func resolvedRowId(for id: String, in rows: [ChatRow]) -> String? {
+        rows.first(where: { $0.id == id || $0.absorbedIds.contains(id) })?.id
+    }
+
+    /// Where a row whose top is above the screen goes; nil when the top shows with the list at `place`.
+    func revealPlace(of frame: CGRect, from place: CGFloat) -> CGFloat? {
+        let inset = collectionView.contentInset.top
+        return frame.minY < place + inset ? frame.minY - inset - 8 : nil
     }
 
     func rowFrame(_ id: String) -> CGRect? {

@@ -2,24 +2,8 @@ import UIKit
 
 // Drawing rows' text ahead of showing them: on the layout task for what is about to be on screen, in the background for
 // what scrolling will reach. Only the part of a row near the screen: a long answer drawn whole would push everything
-// else out of the renderer's cache.
-
-/// The part of a row to draw ahead, in its own coordinates (its height is known only once it is laid out).
-enum ChatPrerenderRegion: Sendable {
-    /// This much of its end: the row is at the bottom, or just above what the reader reads.
-    case bottom(CGFloat)
-    /// This much of its start: the row is just below what the reader reads.
-    case top(CGFloat)
-    case range(CGFloat, CGFloat)
-
-    func range(height: CGFloat) -> ClosedRange<CGFloat> {
-        switch self {
-        case .bottom(let length): max(0, height - length)...max(0, height)
-        case .top(let length): 0...max(0, length)
-        case .range(let low, let high): low...max(low, high)
-        }
-    }
-}
+// else out of the renderer's cache. Where the screen will be is what the commit itself goes by (`landing`): a guess of its
+// own would draw one part of a long message and show another.
 
 extension ChatHistoryController {
     nonisolated static func texts(in layout: ChatRowLayout) -> [ChatTextLayout] {
@@ -49,30 +33,70 @@ extension ChatHistoryController {
         }
     }
 
-    /// Synchronously renders bitmaps (and strips for oversized drawables) near the screen on the background layout task,
-    /// so cells hit `ChatTextRenderer.shared.cached` on commit with no blank frame and no async queue backlog.
-    nonisolated static func prerenderSync(_ layout: ChatRowLayout, scale: CGFloat, region: ChatPrerenderRegion) {
-        let range = region.range(height: layout.height)
-        for (frame, drawable) in drawables(in: layout, region: range) {
-            if ChatTextRenderer.fitsBitmap(drawable, scale: scale) {
-                _ = ChatTextRenderer.shared.renderNow(drawable, scale: scale)
-                continue
-            }
-            // The leading column of tiles (a wide table or code block shows its left edge first) near the screen.
-            for strip in ChatStrip.strips(for: drawable) where strip.rect.minX < ChatStrip.tileWidth {
-                let top = frame.minY + strip.rect.minY
-                guard top + strip.rect.height >= range.lowerBound, top <= range.upperBound else { continue }
-                _ = ChatTextRenderer.shared.renderNow(strip, scale: scale)
+    /// What is drawn as one bitmap each in `region` of the row: its texts and tables, and of one too large for a bitmap the
+    /// strips there (in `strips`, when that is less). Of those the leading column only: a wide table or code block shows its
+    /// left edge first.
+    nonisolated static func bitmaps(
+        in layout: ChatRowLayout, scale: CGFloat, region: ClosedRange<CGFloat>, strips: ClosedRange<CGFloat>? = nil
+    ) -> [ChatDrawable] {
+        let near = strips ?? region
+        return drawables(in: layout, region: region).flatMap { frame, drawable -> [ChatDrawable] in
+            if ChatTextRenderer.fitsBitmap(drawable, scale: scale) { return [drawable] }
+            return ChatStrip.strips(for: drawable).filter { strip in
+                strip.rect.minX < ChatStrip.tileWidth && frame.minY + strip.rect.maxY >= near.lowerBound
+                    && frame.minY + strip.rect.minY <= near.upperBound
             }
         }
     }
 
-    /// In the background, at low priority: the row's drawables meeting `region` (row coordinates; all without one).
-    func prerender(_ layout: ChatRowLayout, scale: CGFloat, region: ClosedRange<CGFloat>? = nil) {
+    /// The bitmaps on screen or within `prerenderMargin` of it with the list at `y`, but for those already drawn. `tops`:
+    /// where each of `layouts` starts.
+    func undrawn(_ layouts: [ChatRowLayout?], tops: [CGFloat], at y: CGFloat) -> [ChatDrawable] {
+        let near = (y - Self.prerenderMargin)...(y + collectionView.bounds.height + Self.prerenderMargin)
+        let scale = traitCollection.displayScale
+        return zip(layouts, tops).flatMap { layout, top in
+            guard let layout, top <= near.upperBound, top + layout.height >= near.lowerBound else {
+                return [ChatDrawable]()
+            }
+            return Self.bitmaps(in: layout, scale: scale, region: (near.lowerBound - top)...(near.upperBound - top))
+        }.filter { ChatTextRenderer.shared.cached($0) == nil }
+    }
+
+    /// Where a commit that put the list at `y` takes it next: to the row of a jump, or back to the top of a message folded
+    /// from its end.
+    func placeAfter(
+        _ reader: inout ChatReader, rows: [ChatRow], tops: [CGFloat], heights: [CGFloat], at y: CGFloat
+    ) -> CGFloat {
+        let frame = { (id: String) -> CGRect? in
+            rows.firstIndex { $0.id == id }.map { CGRect(x: 0, y: tops[$0], width: 0, height: heights[$0]) }
+        }
+        if let id = reader.jumpTarget.flatMap({ resolvedRowId(for: $0, in: rows) }), let row = frame(id) {
+            return jumpPlace(of: row)
+        }
+        return reader.committed().flatMap(frame).flatMap { revealPlace(of: $0, from: y) } ?? y
+    }
+
+    /// In the background, at low priority: what `region` of the row shows (row coordinates).
+    func prerender(
+        _ layout: ChatRowLayout, scale: CGFloat, region: ClosedRange<CGFloat>, strips: ClosedRange<CGFloat>? = nil
+    ) {
         let renderer = ChatTextRenderer.shared
-        for (_, drawable) in Self.drawables(in: layout, region: region ?? 0...layout.height)
-        where renderer.cached(drawable) == nil {
-            renderer.render(drawable, scale: scale, priority: .low)
+        for bitmap in Self.bitmaps(in: layout, scale: scale, region: region, strips: strips)
+        where renderer.cached(bitmap) == nil {
+            renderer.render(bitmap, scale: scale, priority: .low)
+        }
+    }
+
+    /// Nothing on screen is blank in the frame that shows it: what was not drawn ahead is drawn now. For when the list was
+    /// just changed or put somewhere. While a finger or a fling moves it, a dropped frame would be worse than a text
+    /// that comes a moment later.
+    func drawOnScreen() {
+        guard !collectionView.isDragging, !collectionView.isDecelerating else { return }
+        for cell in collectionView.visibleCells {
+            guard let row = (cell as? ChatRowCell)?.rowView else { continue }
+            // A message just sent fades in while its text is drawn.
+            if rows.contains(where: { $0.id == row.currentRowId && $0.isAtTail }) { continue }
+            row.drawNow(in: row.convert(collectionView.bounds, from: collectionView))
         }
     }
 }

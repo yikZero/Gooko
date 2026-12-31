@@ -97,6 +97,12 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
+- **I17 iOS shows no text before it is drawn.** Texts are bitmaps, and what a change puts on screen is there in the frame
+  that shows it. What to draw first follows from where the commit will put the list: `landing` asks the reader and the
+  anchor as `commit` does, never a rule of its own (one that took a list at the bottom to stay there drew the end of a
+  message just opened, and its top showed blank). What the cache let go since, or a jump met undrawn, `drawOnScreen` draws
+  in the same frame, but not under a finger or a fling. A text of many strips takes the place of what showed before it
+  once every strip on screen is drawn, not the first one anywhere (`ChatBitmapView.replaceWithStrips`).
 
 ## Before you change it
 
@@ -125,6 +131,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **A test that sends in another order than the app.** The composer adds the message and asks for the bottom before React
   has drawn it. A lab that drew it first passed while a message sent at the bottom popped up, and one sent from far up
   left the picture stuck. `sendEcho` does it in the app's order.
+- **Asking whether a text has anything drawn.** Of a long one, a strip far off the screen is something. The lab asks
+  `ChatBitmapView.isFilled(in:)` for the part on screen.
 - **Cutting the render window at any entry.** A window that starts mid-turn shows steps without the message that
   asked for them. Go through `initialRenderFrom` and `revealOlder`; do not slice the entries yourself.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the

@@ -493,7 +493,7 @@ struct ChatTextLayoutTests {
             attributes: [.font: ChatMetrics.footnoteMedium, .ctForegroundColor: dark.muted]
         )
         let layout = ChatTextLayout(singleLine: attributed, maxWidth: 200)
-        // Queue a background prefetch first so `renderNow` sees it as `inFlight` and returns nil.
+        // Queue a background prefetch first so `renderNow` finds it queued or being drawn.
         ChatTextRenderer.shared.render(layout, scale: 3)
         let view = ChatTextView(frame: CGRect(origin: .zero, size: layout.size))
         view.setLayout(layout)
