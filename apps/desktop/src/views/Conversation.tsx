@@ -108,14 +108,6 @@ type DisplayItem =
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[]; earlierMs?: number };
 
-/** The assistant wrote its reply to what is at `idx`: the turn after it, with no message of the person's between. */
-function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
-  const next = items.slice(idx + 1).find((item) => item.kind === "assistant" || item.kind === "user");
-  const last = next?.kind === "assistant" ? next.entries.at(-1) : undefined;
-  if (!last || last.stop) return false;
-  return last.parts.some((part) => part.type === "text" && part.text.trim()) && !last.parts.some((part) => part.type === "tool_call");
-}
-
 /** Memoized assistant turn: merges consecutive assistant entries (tool rounds + final answer) into one cohesive block. */
 const AssistantTurnItem = memo(function AssistantTurnItem({
   entries,
@@ -954,7 +946,6 @@ export function Conversation({
             highlighted={highlightItemId === item.id}
             fallback={renderFailedFallback}
             gap={gaps[idx]}
-            answered={isAnswered(visibleItems, idx)}
             onOpenRun={onSelectConversation}
           />
         );

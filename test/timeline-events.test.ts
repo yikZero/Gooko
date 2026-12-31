@@ -133,6 +133,30 @@ describe("linkSystemTriggers", () => {
     assert.equal(linked.triggersByTurnId.get("a1")?.length, 1);
   });
 
+  it("folds results handed back with the triggers beside them, and leaves a notice that is to be read", () => {
+    const notice = (id: string, absorb: boolean): TriggerLinkableItem => ({
+      kind: "notice",
+      id,
+      entry: {
+        seq: 1,
+        id,
+        kind: "notice",
+        notice: {
+          kind: "notes",
+          count: 1,
+          preview: "",
+          body: "",
+          cards: [{ kind: "session", conversationId: "s", title: "Fix login", state: "done", at: 1, reply: "Done." }],
+          line: { label: "results", of: "tasks", count: 1, name: "Fix login" },
+          ...(absorb ? { absorb: true } : {}),
+        },
+      },
+    });
+    const linked = linkSystemTriggers([notice("asks", false), trigger("job"), notice("came-back", true), { kind: "assistant", id: "a1" }], false);
+    assert.deepEqual([...linked.absorbedTriggerIds], ["job", "came-back"]);
+    assert.equal(linked.triggersByTurnId.get("a1")?.at(-1)?.entry.cards?.[0]?.title, "Fix login");
+  });
+
   it("folds trailing triggers into an active standalone live turn, else leaves them standalone", () => {
     const items: TriggerLinkableItem[] = [trigger("t1")];
     const live = linkSystemTriggers(items, true);

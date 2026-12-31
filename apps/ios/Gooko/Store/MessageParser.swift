@@ -71,7 +71,10 @@ public struct TurnAsks: Sendable, Equatable {
 public enum DisplayItem: Sendable, Equatable, Identifiable {
     case notice(id: String, title: String, preview: String, body: String, time: String? = nil, count: Int = 1)
     case trigger(id: String, trigger: SystemTriggerItem)
-    case runResultCards(id: String, cards: [RunResultCardItem], rest: RunResultCardsRest? = nil, time: String? = nil)
+    /// `closed`: what the cards that do not stand open say as one line.
+    case runResultCards(
+        id: String, cards: [RunResultCardItem], closed: SystemTriggerItem? = nil, rest: RunResultCardsRest? = nil,
+        time: String? = nil)
     case compaction(id: String, summary: String, time: String? = nil)
     /// A routine's report posted into the conversation (`gooko-routine-result`): its name and time, then the report.
     case routineResult(id: String, title: String, body: String)
@@ -99,7 +102,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
         switch self {
         case .notice(let id, _, _, _, _, _): id
         case .trigger(let id, _): id
-        case .runResultCards(let id, _, _, _): id
+        case .runResultCards(let id, _, _, _, _): id
         case .compaction(let id, _, _): id
         case .routineResult(let id, _, _): id
         case .user(let id, _, _, _, _, _, _, _): id
@@ -120,7 +123,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
             return body
         case .trigger(_, let trigger):
             return trigger.body.isEmpty ? trigger.title : trigger.body
-        case .runResultCards(_, let cards, let rest, _):
+        case .runResultCards(_, let cards, _, let rest, _):
             let parts =
                 cards.map { GookoURI.humanize($0.reply, files: $0.files) }.filter { !$0.isEmpty }
                 + (rest.map { [$0.body] } ?? [])
@@ -344,7 +347,17 @@ public enum MessageParser {
                         let label = TimelinePolicy.noticeHeadline(finding: r.finding, member: r.member, count: r.count)
                         return RunResultCardsRest(label: label, body: r.body)
                     }
-                    return .runResultCards(id: n.id, cards: items, rest: restItem, time: notes.time ?? fallbackTime)
+                    let closed = items.filter { !$0.isExpanded }
+                    // Without a line: from a server that does not say one yet.
+                    let line = notes.line ?? .named(closed.map(\.title).joined(separator: ", "))
+                    return .runResultCards(
+                        id: n.id, cards: items,
+                        closed: closed.isEmpty
+                            ? nil
+                            : SystemTriggerItem(
+                                id: n.id, line: line, lines: notes.lines, cards: closed, body: "",
+                                absorbable: notes.absorb == true),
+                        rest: restItem, time: notes.time ?? fallbackTime)
                 }
                 let headline = TimelinePolicy.noticeHeadline(
                     finding: notes.finding, member: notes.member, count: notes.count)

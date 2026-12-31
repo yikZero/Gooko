@@ -16,7 +16,8 @@ struct ChatJobsPill: View {
                 showJobs = true
             } label: {
                 HStack(spacing: 7) {
-                    if running > 0 { RunningSpinner(onGlass: true) }
+                    // The gray that `.secondary` beside it has on glass.
+                    if running > 0 { RunningSpinner(color: .label.withAlphaComponent(0.4)) }
                     Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)

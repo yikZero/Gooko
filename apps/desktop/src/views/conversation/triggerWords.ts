@@ -2,14 +2,29 @@
 // reader's language, as apps/ios/Gooko/Store/TriggerLine.swift does on iOS.
 // Pure: the root tests import this file, so no `@/` alias here.
 
-import type { InputDetails } from "../../../../../src/protocol.ts";
+import type { InputDetails, RunResultCard } from "../../../../../src/protocol.ts";
 import { lineFailed, type SystemTrigger, type TriggerLine } from "../../../../../src/shared/system-trigger.ts";
 import type { Translate } from "../../i18n.ts";
 
-/** A wake-up as a turn takes it in: a stored `trigger` entry. */
+/** A wake-up as a turn takes it in: a stored `trigger` entry, or the results handed back in a notice (`cards`). */
 export interface TriggerView extends SystemTrigger {
   readonly lines?: readonly TriggerLine[];
   readonly details?: InputDetails;
+  readonly cards?: readonly RunResultCard[];
+}
+
+/** What came back: over a reply how much of it, and by name where nothing else says which. Always what did not end well. */
+function resultWords(line: Extract<TriggerLine, { label: "results" }>, t: Translate, named: boolean): string {
+  const { of, count, name, errors = 0, stopped = 0 } = line;
+  if (count > 1) {
+    const said = named ? t("chat.triggerResultsNamed", { name, count }) : t(of === "tasks" ? "chat.triggerTasks" : "chat.triggerResults", { count });
+    return errors + stopped > 0 ? t("chat.triggerResultsUnfinished", { line: said, count: errors + stopped }) : said;
+  }
+  if (of === "results") {
+    return t(errors ? "chat.triggerAssistantFailed" : stopped ? "chat.triggerAssistantStopped" : "chat.triggerAssistant", { name });
+  }
+  if (named) return t(errors ? "chat.triggerTaskNamedFailed" : stopped ? "chat.triggerTaskNamedStopped" : "chat.triggerTaskNamed", { name });
+  return t(errors ? "chat.triggerTaskFailed" : stopped ? "chat.triggerTaskStopped" : "chat.triggerTask");
 }
 
 function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
@@ -38,12 +53,14 @@ function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
       return t("chat.triggerSecretCancelled", { name: line.name });
     case "secrets":
       return t("chat.triggerSecretsUpdated", { count: line.count });
+    case "results":
+      return resultWords(line, t, outcome);
     case "named":
       return line.name;
   }
 }
 
-/** One wake-up's line, or what several say together. Without `outcome`, a command is only named: the reply says how it went. */
+/** One wake-up's line, or what several say together. Without `outcome` it stands over a reply, which says how a command went and which task it is about. */
 export function triggerWords(lines: readonly TriggerLine[], t: Translate, { outcome = true } = {}): string {
   return lines.map((line) => lineWords(line, t, outcome)).join(" · ");
 }

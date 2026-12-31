@@ -117,7 +117,7 @@ extension ChatRowLayoutEngine.Builder {
             return nil
         }
         let spinning = !runningTools.isEmpty || streaming
-        /// Over a reply, which says how it went, a command is only named.
+        /// Over a reply, which says how a command went and which task it is about.
         let woke = triggers.last.map { unanswered ? $0.turnTitle : $0.turnNamed }
         var label: String
         if steps.isEmpty && !triggers.isEmpty && !spinning {
@@ -154,6 +154,11 @@ extension ChatRowLayoutEngine.Builder {
             spin: spinning,
             dotColor: triggerFailedDot
         )
+        let results = triggers.flatMap(\.cards)
+        if open, !results.isEmpty { runReports(results) }
+        // Closed, their pictures stay: the agent is told that they are seen here.
+        defer { if !open { reportPictures(results) } }
+        let triggers = triggers.filter(\.cards.isEmpty)
         guard open || autoOpen else { return }
         let bodyX = contentLeft + 4
         let textX = bodyX + 1 + 10

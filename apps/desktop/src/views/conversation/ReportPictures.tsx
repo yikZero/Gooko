@@ -1,5 +1,5 @@
-// The pictures and videos a closed result card's report shows, small and on one row. A click opens one in its viewer;
-// what does not fit is counted on the last, which opens the report.
+// The pictures and videos the reports of closed result cards show, small and on one row. A click opens one in its viewer;
+// what does not fit is counted on the last, which opens the reports.
 
 import * as stylex from "@stylexjs/stylex";
 import { useMemo } from "react";
@@ -17,15 +17,28 @@ import { Icon } from "../../icon.tsx";
 /** Five of the widest fit the chat column; in a narrower one they shrink. */
 const MAX = 5;
 
-export function ReportPictures({ client, card, hidden, onShowAll }: { client: GookoClient; card: RunResultCard; hidden: boolean; onShowAll: () => void }) {
+export function ReportPictures({
+  client,
+  cards,
+  hidden,
+  onShowAll,
+}: {
+  client: GookoClient;
+  cards: readonly RunResultCard[];
+  hidden: boolean;
+  onShowAll: () => void;
+}) {
   const t = useT();
-  const files = useMemo(
-    () =>
-      [...new Set(card.embeddedFileIds)]
-        .map((id) => card.files?.[id])
-        .filter((file): file is FileObject => file !== undefined && (isRenderableInlineImageMime(file.mediaType) || isVideoMime(file.mediaType))),
-    [card.embeddedFileIds, card.files],
-  );
+  const files = useMemo(() => {
+    const shown = new Map<string, FileObject>();
+    for (const card of cards) {
+      for (const id of card.embeddedFileIds ?? []) {
+        const file = card.files?.[id];
+        if (file && (isRenderableInlineImageMime(file.mediaType) || isVideoMime(file.mediaType))) shown.set(id, file);
+      }
+    }
+    return [...shown.values()];
+  }, [cards]);
   if (files.length === 0) return null;
   const more = files.length - MAX;
   return (
