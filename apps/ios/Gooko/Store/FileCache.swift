@@ -67,35 +67,36 @@ public actor FileCache {
 
     /// What was downloaded of files that may change on the host, as it came: a picture seen a moment ago is there again
     /// without another download once its decoded one was let go. The bytes are a view of a file without a name
-    /// (`downloadMapped`), so they take disk space, not memory, and are gone with the app.
-    private final class RecentDownloads: @unchecked Sendable {
-        private final class Entry {
-            let data: Data
-            let came = ContinuousClock.now
-            init(_ data: Data) { self.data = data }
-        }
-
-        private let storage: NSCache<NSString, Entry> = {
-            let cache = NSCache<NSString, Entry>()
-            cache.totalCostLimit = 64 * 1024 * 1024
-            return cache
-        }()
+    /// (`downloadMapped`), so they take disk space, not memory, and are gone with the app. Not an `NSCache`: that empties
+    /// itself as the app goes to the background.
+    private final class RecentDownloads: Sendable {
+        private static let maxBytes = 64 * 1024 * 1024
+        private let entries = Mutex<[String: (data: Data, came: ContinuousClock.Instant)]>([:])
 
         /// After `lifetime` the host is asked again: the file may be another by then.
         func data(for key: String, lifetime: Duration) -> Data? {
-            guard let entry = storage.object(forKey: key as NSString) else { return nil }
-            if ContinuousClock.now - entry.came < lifetime { return entry.data }
-            storage.removeObject(forKey: key as NSString)
-            return nil
+            entries.withLock { entries in
+                entries = entries.filter { ContinuousClock.now - $0.value.came < lifetime }
+                return entries[key]?.data
+            }
         }
 
+        /// The oldest make room.
         func keep(_ data: Data, for key: String) {
-            storage.setObject(Entry(data), forKey: key as NSString, cost: data.count)
+            guard data.count <= Self.maxBytes else { return }
+            entries.withLock { entries in
+                entries[key] = (data, .now)
+                var bytes = entries.values.reduce(0) { $0 + $1.data.count }
+                for (old, entry) in entries.sorted(by: { $0.value.came < $1.value.came }) where bytes > Self.maxBytes {
+                    entries[old] = nil
+                    bytes -= entry.data.count
+                }
+            }
         }
 
-        func remove(_ key: String) { storage.removeObject(forKey: key as NSString) }
+        func remove(_ key: String) { entries.withLock { $0[key] = nil } }
 
-        func removeAll() { storage.removeAllObjects() }
+        func removeAll() { entries.withLock { $0.removeAll() } }
     }
 
     private nonisolated let memoryCache = SendableImageCache()
