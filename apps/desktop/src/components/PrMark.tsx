@@ -29,7 +29,7 @@ const styles = stylex.create({
   closed: { textDecoration: "line-through" },
   numbered: { "--gooko-icon-stroke": 1.75 },
   // Words, not a number: as the rest of the interface.
-  count: { fontFamily: "inherit", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  count: { fontFamily: typography.sans, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
 });
 
 export function PrMark({
