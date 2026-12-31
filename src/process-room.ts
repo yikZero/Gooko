@@ -83,20 +83,24 @@ export class ProcessRoom {
     const { conversation, waitChanged } = this.#deps;
     const waiter = { runtime, wake: () => {} };
     this.#line.push(waiter);
+    let wasPreparing: boolean | undefined;
     try {
       for (;;) {
         // Before it looks: what changes while it does is not missed.
         const woken = Promise.withResolvers<void>();
         waiter.wake = woken.resolve;
+        // First: once let in it goes on (`#ensure`), or the room it was given is never given back.
+        if (this.holds(runtime.id)) return undefined;
         const why = gaveUp();
         if (why) return why;
         const row = conversation(runtime.id);
         if (row?.status === "failed") return REFUSALS.setupFailed(row.error ?? "");
-        if (this.holds(runtime.id)) return undefined;
         const isNext = this.#next() === waiter;
         if (isNext && (await this.#enter(runtime))) continue;
         // One behind another that is just being let in does not wait yet.
-        if (!runtime.awaitingRoom && (isNext || row?.status === "preparing" || this.#next()?.runtime.awaitingRoom)) {
+        const preparing = row?.status === "preparing";
+        if (preparing !== wasPreparing && (isNext || preparing || this.#next()?.runtime.awaitingRoom)) {
+          wasPreparing = preparing; // shown as being set up until then, not as queued
           runtime.awaitingRoom = true;
           runtime.handoff.holdAll();
           waitChanged(runtime);
@@ -109,7 +113,7 @@ export class ProcessRoom {
       }
     } finally {
       this.#line.splice(this.#line.indexOf(waiter), 1);
-      if (runtime.awaitingRoom) {
+      if (runtime.awaitingRoom && !this.#line.some((other) => other.runtime === runtime)) {
         runtime.awaitingRoom = false;
         waitChanged(runtime);
       }

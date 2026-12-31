@@ -369,9 +369,9 @@ export class ConversationHost {
     const job = runtime.dispatch
       .then(async () => {
         // Draining (or retired) may have begun while it waited behind a turn.
-        if (this.#draining || runtime.retired) return false;
+        if (this.#closedTo(runtime)) return false;
         const agent = await this.#ensure(id).catch((error) => {
-          if (this.#draining || runtime.retired) return undefined; // while it waited for room
+          if (this.#closedTo(runtime)) return undefined; // while it waited for room
           throw error;
         });
         if (!agent) return false;
@@ -594,6 +594,7 @@ export class ConversationHost {
       }).finally(() => {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
+        this.#room.wake();
       });
       // Until every Stop is through: a second one may end before the first.
       const stopping = Promise.allSettled([runtime.stopping, over]).then(() => {
@@ -609,6 +610,7 @@ export class ConversationHost {
     const tracked = Handoff.track(key, command, prepared!, fromPerson, midTurn);
     runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs));
     this.broadcastDock(id);
+    if (runtime.awaitingRoom) this.#room.wake(); // with a person's message it may go first
     const result = runtime.dispatch
       .then(() => this.#deliver(key, id, command, prepared!, tracked, epoch, client))
       .finally(() => {
@@ -1046,7 +1048,10 @@ export class ConversationHost {
 
   async #start(id: string): Promise<AgentProcess> {
     const row = this.#store.conversation(id);
-    if (!row) throw refusalError(REFUSALS.noConversation(id), "not_found");
+    if (!row) {
+      this.#room.leave(id);
+      throw refusalError(REFUSALS.noConversation(id), "not_found");
+    }
     const runtime = this.#runtime(id);
     const prevProcess = runtime.process;
     let sessionDir: string;
@@ -1312,6 +1317,7 @@ export class ConversationHost {
     } else if (event.type === "compaction_end") {
       if (runtime.process === "compacting") runtime.process = "ready";
       runtime.compactionReason = undefined;
+      this.#room.wake();
       synced = true;
       // Sync the persisted compaction entry before clearing compacting=false so clients never flash blank.
       void this.#queueSync(id).then(() => this.#sayState(runtime));

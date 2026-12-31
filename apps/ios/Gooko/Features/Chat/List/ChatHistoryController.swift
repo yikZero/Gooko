@@ -417,8 +417,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let shownPending = readOnly ? [] : viewModel.pendingNotes
         let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
-            items: items, draft: viewModel.draftSegments,
-            isGenerating: isGenerating && (!viewModel.state.isQueued || viewModel.state.isTurnGoing),
+            items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
             isCompacting: isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,

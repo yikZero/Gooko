@@ -903,8 +903,12 @@ test("work that is handed out leaves room for people: they need not wait for one
   const { host } = lab;
   for (const id of ["s1", "s2", "s3", "s4"]) await lab.handsOut(id);
   await until(() => lab.running().length === 2 && host.awaitsRoom("s3") && host.awaitsRoom("s4"), "two to run and two to wait");
-  await lab.writes("b1");
+  await later(300); // the two that run have nothing more to say that would wake the others
+  const at = Date.now();
   await lab.writes("s4", "and this");
+  await until(() => host.isRunning("s4"), "the task they wrote in to run");
+  assert.ok(Date.now() - at < 3000, "at once, not when the room next looks by itself");
+  await lab.writes("b1");
   await until(() => lab.running().length === 4, "what they wrote to run");
   assert.deepEqual(lab.running(), ["s1", "s2", "s4", "b1"]);
 });
@@ -938,6 +942,35 @@ test("an assistant's message that waits for room does not reopen what the person
   await until(() => ["sent", "delivered"].includes(store.commandState("k-s3")?.state ?? ""), "the other's message to go");
   assert.equal(store.commandState("k-s2")?.state, "failed");
   assert.equal(host.pgid("s2"), undefined, "nothing was started for it");
+});
+
+test("a start that is stopped or fails as it is let in gives its room back", async () => {
+  await using lab = busyHost("host-room-given-back", 1);
+  const { host } = lab;
+  await assert.rejects(host.availableModels(), "there is no main conversation to ask");
+  for (let ticks = 0; ticks < 12; ticks++) {
+    const sent = lab.writes("s1");
+    for (let i = 0; i < ticks; i++) await Promise.resolve();
+    await lab.stop("s1");
+    await sent;
+  }
+  await lab.writes("s2");
+  await until(() => host.isRunning("s2"), "another to run");
+});
+
+test("a task whose folder is there again is shown queued while there is no room for it", async () => {
+  await using lab = busyHost("host-room-preparing", 1);
+  const { host, store, frames } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  store.setStatus("s2", "preparing");
+  await lab.writes("s2");
+  await until(() => host.awaitsRoom("s2"), "it to wait");
+  const queued = () => frames.some((f) => f.t === "state" && f.state.queued === true);
+  assert.equal(queued(), false);
+  store.setStatus("s2", "ready");
+  host.listChanged();
+  await until(queued, "it to be shown queued");
 });
 
 test("archiving drops a message that waits for room, and those behind it go", async () => {
