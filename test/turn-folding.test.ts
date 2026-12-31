@@ -5,6 +5,7 @@ import {
   foldThoughts,
   foldTurnSegments,
   formatSeconds,
+  formatStepDuration,
   formatTurnDuration,
   mightNeedUserMessageCollapse,
   previewText,
@@ -107,6 +108,13 @@ describe("Codex-style turn folding and duration helpers", () => {
     // Hours drop the seconds.
     assert.equal(formatSeconds(7322, "en"), "2h 2m");
     assert.equal(formatTurnDuration(200, "en"), "1s");
+  });
+
+  it("says how long a step took from a full second on, and does not round one up to it", () => {
+    assert.equal(formatStepDuration(0, "en"), undefined);
+    assert.equal(formatStepDuration(999, "en"), undefined);
+    assert.equal(formatStepDuration(1000, "en"), "1.0s");
+    assert.equal(formatStepDuration(72_000, "zh-CN"), "1 分 12 秒");
   });
 
   it("pre-filters short user messages and applies hysteresis to long rendered heights", () => {
