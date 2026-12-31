@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { storedBlobPath, thumbPath, writeBlobBufferSync } from "../src/files/blobs.ts";
 import { runFilesGc, sweepFilesDaily } from "../src/files/gc.ts";
+import { queryUserStagedStats } from "../src/files/store.ts";
 import { UpkeepCoordinator } from "../src/gooko/upkeep.ts";
 import type { FileObject } from "../src/protocol.ts";
 import type { Store } from "../src/store.ts";
@@ -77,6 +78,23 @@ test("a queued message taken back leaves its pictures to the draft it goes to", 
     store.updateQueuedCommand("k-1", { type: "follow_up", message: "look", files: [kept] });
     store.cancelQueued(TEST_MAIN, ["k-1"]);
     assert.equal(store.files.resolveOwned(TEST_USER, [{ id: kept.id }, { id: dropped.id }]).length, 2);
+  } finally {
+    store.close();
+  }
+});
+
+test("a file already sent does not count as waiting to be sent when the draft lets go of it", async () => {
+  const { home, store } = setup();
+  try {
+    const picture = uploaded(home, store, "sent.png", 10);
+    store.setDraft(TEST_MAIN, "look", Date.now() - 9 * DAY, [picture]);
+    await sweep(home, store);
+    // The desktop app sends first and empties the draft after.
+    store.recordCommand("k-1", TEST_MAIN, { type: "prompt", message: "look" }, { files: [picture] });
+    store.setDraft(TEST_MAIN, "", Date.now(), []);
+    assert.equal(queryUserStagedStats(store.files.db, TEST_USER).bytes, 0, "nothing taken off what they may upload");
+    store.setCommandState("k-1", "failed", "no model");
+    assert.equal(store.files.resolveOwned(TEST_USER, [{ id: picture.id }]).length, 1);
   } finally {
     store.close();
   }

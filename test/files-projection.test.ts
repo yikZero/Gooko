@@ -165,15 +165,17 @@ test("setCommandState, dismissInterrupted, and lazy draft LWW clean up __cmd ref
   store.recordCommand("k-fail", TEST_MAIN, { type: "prompt", message: "hi", files: [fileObj] }, { origin: "owner", intent: "chat", files: [fileObj] });
   assert.deepEqual(store.files.owners(blob.id), [TEST_USER]);
   store.setCommandState("k-fail", "failed", "boom");
-  assert.deepEqual(store.files.owners(blob.id), [], "failed command releases __cmd:<key> ref");
+  const held = (key: string) => store.files.entryRefs(TEST_MAIN, [`__cmd:${key}`]).get(`__cmd:${key}`)?.length ?? 0;
+  assert.equal(held("k-fail"), 0, "failed command releases __cmd:<key> ref");
+  assert.deepEqual(store.files.owners(blob.id), [TEST_USER], "and its file is still the person's, to be put back into the composer");
 
   store.recordCommand("k-int", TEST_MAIN, { type: "prompt", message: "hi", files: [fileObj] }, { origin: "owner", intent: "chat", files: [fileObj] });
   store.setCommandState("k-int", "interrupted");
   assert.deepEqual(store.files.owners(blob.id), [TEST_USER]);
   store.dismissInterrupted(TEST_MAIN, ["k-other"]);
-  assert.deepEqual(store.files.owners(blob.id), [TEST_USER]);
+  assert.equal(held("k-int"), 1);
   store.dismissInterrupted(TEST_MAIN, ["k-int"]);
-  assert.deepEqual(store.files.owners(blob.id), [], "dismissInterrupted releases __cmd:<key> ref");
+  assert.equal(held("k-int"), 0, "dismissInterrupted releases __cmd:<key> ref");
 
   // Lazy draft resolver: stale LWW write returns applied=false without invoking resolver (which would throw on GC'd fileId).
   store.setDraft(TEST_MAIN, "newer draft", 2000, []);
