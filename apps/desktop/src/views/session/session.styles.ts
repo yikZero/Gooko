@@ -257,6 +257,12 @@ export const sessionStyles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.lineStrong,
   },
+  prRow: { gap: 8 },
+  prRowWords: { flex: 1, minWidth: 0, display: "flex", alignItems: "center" },
+  prRowTitle: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: colors.ink },
+  prRowOver: { color: colors.muted },
+  // As the card's own, under the row it opened from.
+  prRowBody: { display: "flex", flexDirection: "column", gap: 8, paddingTop: 0, paddingInline: 12, paddingBottom: 12 },
   prCardEmptyHead: {
     alignItems: "center",
   },

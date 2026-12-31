@@ -304,6 +304,9 @@
 
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@，%@";
+"session.pr.several.one" = "%lld 个 PR";
+"session.pr.several.other" = "%lld 个 PR";
+"session.pr.severalAccessibility" = "%@，%@";
 "session.detail.title" = "任务详情";
 "session.detail.checksPending.one" = "%lld 项检查运行中";
 "session.detail.checksPending.other" = "%lld 项检查运行中";
@@ -313,6 +316,17 @@
 "session.detail.checksPassed.other" = "%lld 项检查已通过";
 "session.detail.prStatusSeparator" = "，";
 "session.detail.prStatus" = "PR #%@ %@";
+"session.detail.prs.open.one" = "%lld 个 PR 待合并";
+"session.detail.prs.open.other" = "%lld 个 PR 待合并";
+"session.detail.prs.merged.one" = "%lld 个 PR 已合并";
+"session.detail.prs.merged.other" = "%lld 个 PR 已合并";
+"session.detail.others.merged.one" = "%lld 个已合并";
+"session.detail.others.merged.other" = "%lld 个已合并";
+"session.detail.prs.closed.one" = "%lld 个 PR 已关闭";
+"session.detail.prs.closed.other" = "%lld 个 PR 已关闭";
+"session.detail.others.closed.one" = "%lld 个已关闭";
+"session.detail.others.closed.other" = "%lld 个已关闭";
+"session.detail.prTitle" = "PR #%@";
 "session.detail.branchInfo" = "分支信息";
 "session.detail.deleteBranch" = "同时删除 GitHub 上的分支";
 "session.detail.mergeConfirm" = "合并";

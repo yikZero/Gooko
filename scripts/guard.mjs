@@ -453,7 +453,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/views/routines/RunDaysCard.tsx": 1,
   "apps/desktop/src/views/routines/ScheduleRow.tsx": 1,
   "apps/desktop/src/views/session/CommitTrail.tsx": 1,
-  "apps/desktop/src/views/session/SessionBranchTab.tsx": 1,
+  "apps/desktop/src/views/session/SessionPrs.tsx": 1,
   "apps/desktop/src/views/settings/DrawerRow.tsx": 1,
   "apps/desktop/src/views/settings/ModelLoginSteps.tsx": 3,
   "apps/desktop/src/views/settings/SettingsFold.tsx": 1,

@@ -661,6 +661,8 @@
   "session.mergeConflict": "有冲突",
   "session.prFollow": "自动处理此 PR",
   "session.prFollowHint": "检查失败、有评审意见或冲突时，任务会自己接着做",
+  "session.prCount": "{count} 个 PR",
+  "session.prCountOne": "1 个 PR",
   "session.prComments": "{count} 条评论",
   "session.prCommentsOne": "1 条评论",
   "session.diffScope": "改动范围",

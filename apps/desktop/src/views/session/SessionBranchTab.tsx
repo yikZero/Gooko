@@ -2,44 +2,32 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardFooter, CardHeader, CardRow } from "@/components/ui/Card";
+import { Card, CardHeader, CardRow } from "@/components/ui/Card";
 import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { PathText } from "@/components/ui/PathText";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
-import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import {
-  IconArrowRotateClockwise,
-  IconBranch,
-  IconCheckCircle2,
-  IconClock,
-  IconCommits,
-  IconExclamationTriangle,
-  IconFileText,
-  IconFinder,
-  IconFolderOpen,
-  IconPullRequest,
-  IconSquareArrowTopRight,
-} from "@/icons/central";
+import { IconArrowRotateClockwise, IconBranch, IconCommits, IconFileText, IconFinder, IconFolderOpen, IconPullRequest } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
+import type { PrInfo } from "../../../../../src/protocol.ts";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
-import { PrMark } from "../../components/PrMark.tsx";
-import { PR_BADGE_TONE, prStateKey, shortHome } from "../../format.ts";
+import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { CommitTrail } from "./CommitTrail.tsx";
+import { SessionPrs } from "./SessionPrs.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { buildSshCommand } from "./sessionInfo.ts";
 import { showsPorts } from "./sessionPorts.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "./sessionSteps.ts";
+import { prsOf } from "./shownPrs.ts";
 import { TerminalLog } from "./TerminalLog.tsx";
 
 export interface SessionBranchTabProps {
@@ -54,7 +42,7 @@ export interface SessionBranchTabProps {
   onSelectWorkspace?: (workspace: string) => void;
   onRefresh: () => void;
   onSendPrompt: (text: string) => void;
-  onOpenMerge: () => void;
+  onOpenMerge: (pr: PrInfo) => void;
   onDone: () => void;
 }
 
@@ -76,36 +64,17 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const isLocal = useClient(client, () => client.isLocal);
   const serverHost = useClient(client, () => client.serverHost);
   const git = data?.git;
-  const pr = git?.pr;
+  const prs = prsOf(data);
   const branch = git?.branch ?? data?.branch ?? undefined;
   const activePath = data?.cwd || info.cwd;
 
-  const [checksOpen, setChecksOpen] = useState(false);
   const [syncingBase, setSyncingBase] = useState(false);
   const [addingRepo, setAddingRepo] = useState<string | null>(null);
-  // Local override scoped to the current `data` snapshot; clears automatically on the next fetched sessions.get.
-  const [prFollowOverride, setPrFollowOverride] = useState<{ data: SessionInfo | undefined; value: boolean } | null>(null);
   const [setupLogOpen, setSetupLogOpen] = useState(info.setup !== "ready");
   const activeIdRef = useRef(info.id);
   useLayoutEffect(() => {
     activeIdRef.current = info.id;
   }, [info.id]);
-
-  const followOn = (prFollowOverride && prFollowOverride.data === data ? prFollowOverride.value : undefined) ?? data?.prFollow ?? false;
-  const toggleFollow = async (enabled: boolean) => {
-    const targetId = info.id;
-    setPrFollowOverride({ data, value: enabled });
-    try {
-      // The PR shown here: following is chosen one PR at a time.
-      await client.request("sessions.pr.setFollowed", { id: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
-      if (activeIdRef.current === targetId) onRefresh();
-    } catch (reason) {
-      if (activeIdRef.current === targetId) {
-        setPrFollowOverride(null);
-        toast.error(reason instanceof Error ? reason.message : String(reason));
-      }
-    }
-  };
 
   const syncBase = async () => {
     if (syncingBase || controlsDisabled || loading) return;
@@ -155,16 +124,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const trailCommits = git?.commits ?? [];
 
   const sshCmd = activePath && serverHost ? buildSshCommand(serverHost, activePath) : undefined;
-  const hasPrHealth = Boolean(
-    pr &&
-      (pr.checks ||
-        pr.reviewDecision === "APPROVED" ||
-        pr.reviewDecision === "CHANGES_REQUESTED" ||
-        pr.mergeable === "CONFLICTING" ||
-        (pr.commentCount ?? 0) > 0),
-  );
-  const steps = stepsLeft(data, Boolean(info.doneAt));
-  const openPr = steps.find((step) => step.kind === "open_pr");
+  const openPr = stepsLeft(data, Boolean(info.doneAt)).find((step) => step.kind === "open_pr");
   const does = { onSendPrompt, onOpenMerge, onDone };
 
   const availableRepoSet = new Set((data?.availableRepos ?? []).map((r) => r.repo));
@@ -174,150 +134,21 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const aheadCount = git?.ahead ?? 0;
   const behindCount = git?.behind ?? 0;
 
-  // Its checks say so themselves, a line below.
-  const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? pr.tone : undefined;
-  const checksToneStyle = pr?.checks
-    ? pr.checks.failed > 0
-      ? sessionStyles.toneWarning
-      : pr.checks.pending > 0
-        ? undefined
-        : sessionStyles.toneSuccess
-    : undefined;
-
   return (
     <>
-      {git && (pr || data?.worktree) && (
+      {(prs.length > 0 || (git && data?.worktree)) && (
         <section {...stylex.props(sessionStyles.inspectorSection)}>
-          {pr ? (
-            <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
-              <div {...stylex.props(sessionStyles.prCardMeta)}>
-                <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
-                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
-                  {prState && (
-                    <Badge size="sm" tone={PR_BADGE_TONE[prState]}>
-                      {t(prStateKey(prState))}
-                    </Badge>
-                  )}
-                </span>
-                <Tooltip content="GitHub" side="top">
-                  <a {...stylex.props(sessionStyles.prCardExt)} href={pr.url} target="_blank" rel="noreferrer" aria-label={`PR #${pr.number}`}>
-                    <Icon icon={IconSquareArrowTopRight} />
-                  </a>
-                </Tooltip>
-              </div>
-              {pr.title && (
-                <a {...stylex.props(sessionStyles.prCardTitle)} href={pr.url} target="_blank" rel="noreferrer">
-                  {pr.title}
-                </a>
-              )}
-              {hasPrHealth && (
-                <CardContent xstyle={sessionStyles.prCardBody}>
-                  <div {...stylex.props(sessionStyles.prHealthRow)}>
-                    {pr.checks && (
-                      <button
-                        type="button"
-                        {...stylex.props(sessionStyles.prSignal, sessionStyles.prSignalBtn, checksToneStyle)}
-                        data-tone={pr.checks.failed > 0 ? "warning" : pr.checks.pending > 0 ? "neutral" : "success"}
-                        onClick={() => setChecksOpen((v) => !v)}
-                        aria-expanded={checksOpen}
-                      >
-                        <span
-                          {...stylex.props(sessionStyles.prSignalDot, pr.checks.pending > 0 && sessionStyles.prSignalDotLive)}
-                          data-live={pr.checks.pending > 0 ? "" : undefined}
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {pr.checks.failed > 0
-                            ? t("session.checksFailed", { count: pr.checks.failed })
-                            : pr.checks.pending > 0
-                              ? t("session.checksPending", { count: pr.checks.pending })
-                              : t("session.checksPassed", { count: pr.checks.passed })}
-                        </span>
-                        <FoldChevron open={checksOpen} down xstyle={sessionStyles.prSignalChev} />
-                      </button>
-                    )}
-                    {pr.reviewDecision === "APPROVED" && (
-                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneSuccess)} data-tone="success">
-                        {t("session.reviewApproved")}
-                      </span>
-                    )}
-                    {pr.reviewDecision === "CHANGES_REQUESTED" && (
-                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneWarning)} data-tone="warning">
-                        {t("session.reviewChangesRequested")}
-                      </span>
-                    )}
-                    {pr.mergeable === "CONFLICTING" && (
-                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneWarning)} data-tone="warning">
-                        {t("session.mergeConflict")}
-                      </span>
-                    )}
-                    {(pr.commentCount ?? 0) > 0 && (
-                      <span {...stylex.props(sessionStyles.prSignal)}>{t("session.prComments", { count: pr.commentCount! })}</span>
-                    )}
-                  </div>
-                  {checksOpen && pr.checks && (
-                    <ul {...stylex.props(sessionStyles.prChecksList)}>
-                      {pr.checks.items.map((chk, idx) => (
-                        <li key={`${chk.name}-${idx}`} {...stylex.props(sessionStyles.prChecksItem)} data-status={chk.status}>
-                          <Icon
-                            icon={chk.status === "pass" ? IconCheckCircle2 : chk.status === "fail" ? IconExclamationTriangle : IconClock}
-                            className={
-                              stylex.props(chk.status === "pass" && sessionStyles.toneSuccess, chk.status === "fail" && sessionStyles.toneWarning).className
-                            }
-                          />
-                          {chk.url ? (
-                            <a {...stylex.props(sessionStyles.prChecksLink)} href={chk.url} target="_blank" rel="noreferrer">
-                              {chk.name}
-                            </a>
-                          ) : (
-                            <span {...stylex.props(sessionStyles.prChecksName)}>{chk.name}</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              )}
-              {pr.state === "OPEN" && (
-                <div {...stylex.props(sessionStyles.prFollowRow)}>
-                  <Switch
-                    size="sm"
-                    placement="end"
-                    label={t("session.prFollow")}
-                    description={t("session.prFollowHint")}
-                    checked={followOn}
-                    disabled={controlsDisabled}
-                    onCheckedChange={(next) => void toggleFollow(next)}
-                  />
-                </div>
-              )}
-              {steps.length > 0 && (
-                <CardFooter xstyle={sessionStyles.prCardFoot}>
-                  {steps.map((step) => (
-                    <Button
-                      key={step.kind}
-                      size="sm"
-                      variant={step.prompt ? "secondary" : "primary"}
-                      disabled={controlsDisabled}
-                      onClick={() => runStep(step, does)}
-                    >
-                      {t(STEP_LABEL[step.kind])}
-                    </Button>
-                  ))}
-                </CardFooter>
-              )}
-            </Card>
-          ) : (
+          {(prs.length === 0 || openPr) && (
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <CardHeader
                 xstyle={sessionStyles.prCardEmptyHead}
                 icon={<Icon icon={IconPullRequest} />}
-                title={<span {...stylex.props(sessionStyles.prCardEmptyTitle)}>{t("session.noPr")}</span>}
+                title={<span {...stylex.props(sessionStyles.prCardEmptyTitle)}>{(prs.length > 0 && git?.branch) || t("session.noPr")}</span>}
                 description={
                   aheadCount > 0
                     ? t("session.ahead", { count: aheadCount })
-                    : (git.dirty ?? 0) > 0
-                      ? t("session.uncommittedChanges", { count: git.dirty! })
+                    : (git?.dirty ?? 0) > 0
+                      ? t("session.uncommittedChanges", { count: git!.dirty! })
                       : undefined
                 }
                 action={
@@ -330,6 +161,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
               />
             </Card>
           )}
+          <SessionPrs key={info.id} {...{ client, info, prs, controlsDisabled, onRefresh, ...does }} {...(data ? { data } : {})} />
         </section>
       )}
 
