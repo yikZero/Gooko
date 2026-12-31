@@ -154,6 +154,14 @@ struct ChatReader: Equatable {
         }
     }
 
+    /// Whether an update for what changed in the rows would only wait (`intent`): it need not be made before the scroll
+    /// ends, and is asked for then.
+    mutating func putsOff(moving: Bool) -> Bool {
+        guard mode == .reading, moving, heldRow == nil else { return false }
+        waiting = true
+        return true
+    }
+
     /// After an update that held a row. Only one of the person's own (`settles`) says where they are now; content that
     /// changed by itself does not, however near it brought the bottom.
     mutating func held(nearBottom: Bool) {
