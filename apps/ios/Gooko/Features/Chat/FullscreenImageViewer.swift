@@ -373,6 +373,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         if let place = currentItem?.place(), let pose = placePose(in: view) {
             takeOut(place)
             lastPlace = pose
+        } else {
+            // Out of sight. Its view may already show another picture, in another row.
+            giveBack()
         }
         let end = lastPlace ?? pose
         show(motion.pose(at: now, toward: end))
@@ -418,12 +421,17 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         chromeHidden = false
         setDarkStatusBar(false)
         typing?.becomeFirstResponder()
+        // The pages stay on the picture that leaves. The viewer itself still takes what fingers do, or a second tap on
+        // the close button would land in the chat.
+        pagerView.isUserInteractionEnabled = false
+        pagerView.setContentOffset(pagerView.contentOffset, animated: false)
 
         lastPlace = placePose(in: view)
         guard !UIAccessibility.isReduceMotionEnabled, currentImage != nil, lastPlace != nil else {
             return fadeAway(velocity: velocity)
         }
         lift(from: start)
+        pagerView.isHidden = true
         move(velocity: velocity)
     }
 
@@ -516,6 +524,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                 }
             }
         )
+        cell.hidesPicture = index == currentIndex && !movingPicture.isHidden
         return cell
     }
 
@@ -524,7 +533,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard !isRelayouting, scrollView === pagerView, pageStride > 0, !items.isEmpty else { return }
+        guard !isRelayouting, !isLeaving, scrollView === pagerView, pageStride > 0, !items.isEmpty else { return }
         lastPagedAt = CACurrentMediaTime()
         let page = max(0, min(items.count - 1, Int(round(scrollView.contentOffset.x / pageStride))))
         guard page != currentIndex else { return }

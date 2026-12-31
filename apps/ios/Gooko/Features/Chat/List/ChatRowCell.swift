@@ -931,6 +931,7 @@ final class ChatImageNodeView: UIView, ChatReleasable, ImageViewerSource {
         loadTask = nil
         placeholder.stopAnimating()
         imageView.image = nil
+        presence = 1
         node = nil
         failed = false
     }
@@ -972,6 +973,7 @@ final class ChatImageNodeView: UIView, ChatReleasable, ImageViewerSource {
         longBadge.isHidden = node.video != nil || !node.source.isTall
         // The same image (re-laid out row): keep what is shown or still loading, never restart a slow load.
         if self.node?.source == node.source, imageView.image != nil || loadTask != nil { return }
+        presence = 1
         self.node = node
         accessibilityLabel =
             node.video.map { L10n.t("media.playVideoA11y", $0.name) }

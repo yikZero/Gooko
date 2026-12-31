@@ -142,6 +142,44 @@ struct ImageViewerTests {
         await other.finish()
     }
 
+    @Test("A finger on the pages while it closes changes neither the picture nor where it goes")
+    func pagesStayWhileClosing() async throws {
+        let stage = try Stage()
+        let first = stage.add(CGRect(x: 20, y: 200, width: 150, height: 100))
+        let second = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
+        await stage.open([first, second])
+        stage.advance(40)
+        stage.close()
+        stage.advance(3)
+        try stage.turnPage()
+        stage.advance(3)
+        #expect(second.presence == 1)
+        while first.presence < 1 { stage.advance(1) }
+        #expect(isNear(stage.box, first.frame), "\(stage.box) is not over \(first.frame)")
+        await stage.finish()
+    }
+
+    @Test("A small picture whose row leaves the screen meanwhile is whole for the row that gets its view next")
+    func viewsAreGivenBack() async throws {
+        let stage = try Stage()
+        let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
+        await stage.open([small])
+        stage.advance(40)
+        stage.close()
+        stage.advance(3)
+        #expect(small.presence == 0)
+        small.removeFromSuperview()
+        stage.advance(1)
+        #expect(small.presence == 1)
+        await stage.finish()
+
+        // Under a finger there are no frames to notice it in.
+        let node = ChatImageNodeView()
+        node.presence = 0
+        node.releaseContent()
+        #expect(node.presence == 1)
+    }
+
     @Test("A drag that is on its way back when the finger lets go does not close")
     func dragBackStays() async throws {
         let stage = try Stage()
