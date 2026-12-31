@@ -665,7 +665,7 @@ for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const p
 
 // Two facts are not joined with "·" (scripts/middle-dots.mjs).
 if (!dotCheckWorks) fail("scripts/middle-dots.mjs: the check no longer tells its own examples apart");
-for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const problem of dotProblems(path, readFileSync(path, "utf8"))) fail(problem);
+for (const path of activeFiles) if (/\.(?:swift|tsx?|json)$/.test(path)) for (const problem of dotProblems(path, readFileSync(path, "utf8"))) fail(problem);
 if (isFullRepo) for (const path of dotFiles) if (!trackedSet.has(path)) fail(`scripts/middle-dots.mjs: remove the deleted or renamed ${path}`);
 
 // The page's Content-Security-Policy keeps what `default-src` does not cover, and never lets code in from elsewhere.

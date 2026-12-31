@@ -60,9 +60,9 @@ export function TooltipPopup({
         <Base.Popup
           className={(s) => sx(floatingStyles.tooltip, away(s) && tooltipAway[s.side as keyof typeof tooltipAway], s.instant != null && styles.instant, xstyle)}
         >
-          <span {...stylex.props(styles.text)} dir="auto">
+          <div {...stylex.props(styles.text)} dir="auto">
             {children}
-          </span>
+          </div>
           {shortcut && <kbd {...stylex.props(styles.keys)}>{shortcut}</kbd>}
         </Base.Popup>
       </Base.Positioner>

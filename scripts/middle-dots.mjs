@@ -154,8 +154,9 @@ const TO_CLEAR = {
   "src/shared/tool-step.ts": ["if (pattern && path) return `${firstLine(pattern, 64)} · ${shortPath(path)}`;"],
 };
 
-/** Code of the apps and of what the server says to them. Tests and the design page may show what they like. */
-const CHECKED = /^(?:apps\/desktop\/(?:src(?!\/(?:designSystem|scrollLab)\/)|electron)\/.*\.tsx?|apps\/ios\/Gooko\/.*\.swift|(?:src|extensions)\/.*\.ts)$/;
+/** Code and words of the apps, and what the server says to them. Tests and the design page may show what they like. */
+const CHECKED =
+  /^(?:apps\/desktop\/(?:src(?!\/(?:designSystem|scrollLab)\/)|electron)\/.*\.tsx?|apps\/desktop\/src\/locales\/(?!glossary\.).*\.json|apps\/ios\/Gooko(?!Tests)\w*\/.*\.swift|(?:src|extensions)\/.*\.ts)$/;
 /** One by itself: "···" is a menu. */
 const DOT = /(?<!·)·(?!·)/;
 
