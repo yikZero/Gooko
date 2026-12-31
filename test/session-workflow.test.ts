@@ -457,8 +457,8 @@ describe("session workflow & git/PR helpers", () => {
     // Remove worktree then verify deleteLocalBranch cleans up the branch with structured outcome.
     rmSync(wt.path, { recursive: true, force: true });
     gitSync(repo, ["worktree", "prune"]);
-    assert.equal(await deleteLocalBranch(repo, wt.branch, true), "deleted");
-    assert.equal(await deleteLocalBranch(repo, wt.branch, true), "missing");
+    assert.equal(await deleteLocalBranch(repo, wt.branch), "deleted");
+    assert.equal(await deleteLocalBranch(repo, wt.branch), "missing");
     await queue.close();
   });
 });

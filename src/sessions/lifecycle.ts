@@ -644,7 +644,7 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
       if (existsSync(created.path)) await rm(created.path, { recursive: true, force: true });
     } catch {}
     await promisify(execFile)("git", ["-C", repoReal, "worktree", "prune"], { timeout: 30_000, env }).catch(() => undefined);
-    await deleteLocalBranch(repoReal, created.branch, true).catch(() => undefined);
+    await deleteLocalBranch(repoReal, created.branch).catch(() => undefined);
     if (!sessionDir) removeEmptyDir(layout.dir);
   };
 

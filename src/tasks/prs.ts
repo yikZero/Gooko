@@ -103,7 +103,7 @@ export class TaskPrs {
       const count = (verdict: ConversationPrSummary["checks"]) => (checks === verdict ? 1 : 0);
       const counted = checks && { total: 1, passed: count("pass"), failed: count("fail"), pending: count("pending"), items: [] };
       const info: PrInfo = { ...rest, ...(counted ? { checks: counted } : {}) };
-      add.run(prKey(pr.url), isOpen(pr) ? 0 : 1, JSON.stringify(info), id);
+      add.run(prKey(pr.url), pr.state === "MERGED" ? 1 : 0, JSON.stringify(info), id);
     }
   }
 
@@ -150,9 +150,11 @@ export class TaskPrs {
 
   /**
    * Writes a pull request down for a task, as just read from GitHub. One that is another task's stays there, unless this
-   * claim is the stronger, or that task is finished and the pull request still open: its work goes on here.
+   * claim is the stronger, or that task is finished and the pull request still open: its work goes on here. One that
+   * ended before the task began is what its branch's name was used for before, not its work.
    */
   record(id: string, pr: PrInfo, claim: PrClaim): void {
+    if (claim === "worked" && pr.endedAt && pr.endedAt <= this.#begun(id)) return;
     const key = prKey(pr.url);
     const row = this.#db.prepare("SELECT * FROM task_prs WHERE key = ?").get(key) as Sql | undefined;
     const before = row && (JSON.parse(row.info) as PrInfo);
@@ -182,6 +184,10 @@ export class TaskPrs {
   seen(pr: PrInfo): void {
     const row = this.#db.prepare("SELECT conversation_id, claim FROM task_prs WHERE key = ?").get(prKey(pr.url)) as Sql | undefined;
     if (row) this.record(row.conversation_id, pr, row.claim);
+  }
+
+  #begun(id: string): number {
+    return (this.#db.prepare("SELECT created_at FROM conversations WHERE id = ?").get(id) as { created_at: number } | undefined)?.created_at ?? 0;
   }
 
   /** Whether a task is finished or its folder put away. */

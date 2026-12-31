@@ -74,14 +74,14 @@ interface ArchiveSessionOptions extends PutAwayOptions {
 
 /**
  * The branch a worktree of a session is on. Its agent may have gone on to another one: the worktree is the session's all
- * the same when git says it was moved there from the branch it was made on. A folder taken by another worktree since is
- * not, nor is one on no branch, whose commits only it has.
+ * the same when git says it was moved there from the branch it was made on, and committed on. A folder taken by another
+ * worktree since is not, nor is one on no branch, whose commits only it has, or on one only looked at (`main`, someone else's).
  */
 async function branchNow(ws: SessionWorkspace): Promise<string> {
   const made = ws.branch!;
   if (!existsSync(ws.path)) return made;
-  const { current, left } = await workedBranches(ws.path, made, ws.base).catch(() => ({ current: undefined, left: false }));
-  return current && left ? current : made;
+  const { branches, current, left } = await workedBranches(ws.path, made, ws.base).catch(() => ({ branches: new Set(), current: undefined, left: false }));
+  return current && left && branches.has(current) ? current : made;
 }
 
 /**
@@ -249,14 +249,24 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
     let branchNote = `branch ${branch} kept`;
     const others: string[] = [];
     if (deleteBranch) {
-      // Only what a merged pull request holds to the last commit goes: one made after the merge would be lost with it.
-      const covered = async (name: string) => {
+      // Only what a merged pull request holds to the last commit goes (one made after the merge would be lost with it),
+      // and a branch nothing was committed on.
+      const remove = async (name: string) => {
         const tip = await git(ws.repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`]).catch(() => undefined);
-        return mergedWork.some((pr) => pr.headRef === name && mergedPrCoversBranch(pr, tip));
+        if (!tip) return "missing";
+        const merged = mergedWork.some((pr) => pr.headRef === name && mergedPrCoversBranch(pr, tip));
+        const inBase = async () => {
+          if (!ws.base) return false;
+          return git(ws.repo, ["merge-base", "--is-ancestor", tip, ws.base]).then(
+            () => true,
+            () => false,
+          );
+        };
+        return merged || (await inBase()) ? deleteLocalBranch(ws.repo, name) : "unmerged";
       };
-      const outcome = await deleteLocalBranch(ws.repo, branch, await covered(branch));
+      const outcome = await remove(branch);
       for (const name of new Set(mergedWork.flatMap((pr) => (pr.headRef && pr.headRef !== branch ? [pr.headRef] : [])))) {
-        if ((await covered(name)) && (await deleteLocalBranch(ws.repo, name, true)) === "deleted") others.push(name);
+        if ((await remove(name)) === "deleted") others.push(name);
       }
       branchNote =
         outcome === "deleted"

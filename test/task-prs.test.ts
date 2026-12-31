@@ -61,6 +61,8 @@ function setup(name: string) {
   const running = new Set<string>();
   /** What GitHub has; `undefined`: it does not answer. */
   let github: PrInfo[] | undefined = [];
+  /** Pull requests in a repository the account may not read. */
+  const unreadable: string[] = [];
   const asked: PrQuestion[] = [];
   const lookUp = async (question: PrQuestion): Promise<PrAnswer | undefined> => {
     asked.push(question);
@@ -69,6 +71,7 @@ function setup(name: string) {
       github && {
         ofBranches: github.filter((one) => heads.has(one.headRef ?? "")),
         named: github.filter((one) => question.urls.includes(one.url)),
+        unread: question.urls.filter((url) => unreadable.includes(url)),
         viewer: "alice",
       }
     );
@@ -79,7 +82,7 @@ function setup(name: string) {
   const watch = new TaskWatch(home, store, host as never, () => undefined);
   watch.prs = look;
   return {
-    ...{ root, home, store, file, repo, worktree, look, looks, watch, host, running, asked, add },
+    ...{ root, home, store, file, repo, worktree, look, looks, watch, host, running, asked, unreadable, add },
     /** The agent goes on to another branch and commits there. */
     work: (branch: string) => {
       if (git(worktree, "branch", "--show-current") !== branch) git(worktree, "checkout", "-q", "-b", branch, "HEAD");
@@ -184,6 +187,32 @@ test("GitHub not answering finishes nothing and takes nothing off the list", asy
   s.close();
 });
 
+test("one that was the task's and cannot be read any more leaves it open; a page of a repository nobody here may read does not", async () => {
+  const s = setup("unread");
+  s.work("alice/one");
+  s.store.tasks.update("s1", { resources: [{ kind: "pr", name: "theirs", link: address(8, "secret") }] });
+  s.unreadable.push(address(8, "secret"));
+  s.github([pr(1, "MERGED", { headRef: "alice/one" }), pr(2, "CLOSED", { headRef: "alice/one" })]);
+  assert.equal(await s.turn(), true);
+  assert.deepEqual(s.numbers(), [1, 2]);
+  s.unreadable.push(address(2));
+  assert.equal(await s.turn(), false);
+  s.watch.sync();
+  assert.equal(s.task().doneAt, null);
+  s.close();
+});
+
+test("a closed one that was opened again is seen, also where another repository of the task has a branch of that name", async () => {
+  const s = setup("again-open");
+  s.work("alice/one");
+  const other = { ...pr(2, "CLOSED"), url: address(2, "site"), headRef: "alice/one" };
+  s.store.prs.record("s1", other, "chosen");
+  s.github([pr(1, "MERGED", { headRef: "alice/one" })]);
+  await s.look.look("s1");
+  assert.ok(s.asked.at(-1)?.urls.includes(other.url));
+  s.close();
+});
+
 test("some merged and the rest closed is over, and says so; all closed without a merge is not", async () => {
   const s = setup("closed");
   s.work("alice/one");
@@ -196,7 +225,7 @@ test("some merged and the rest closed is over, and says so; all closed without a
   await s.turn();
   // Reopened on GitHub and merged: a look by branch sees it.
   s.watch.sync();
-  assert.deepEqual([Boolean(s.task().doneAt), s.task().doneNote], [true, "PR #1 merged; #2 closed"]);
+  assert.deepEqual([Boolean(s.task().doneAt), s.task().doneNote], [true, "PR #1 merged, #2 closed"]);
   assert.equal(s.store.prs.badge("s1")?.number, 1, "the merged one is shown, not the one closed after it");
   assert.equal(mergedNote("zh-CN", { merged: [1, 3], closed: [2] }), "PR #1、#3 已合并，#2 已关闭");
   s.close();
@@ -276,9 +305,9 @@ test("a worktree the agent made beside its own counts, for what was committed th
 test("a branch's name used before the task began, and one only checked out to look at, bring no pull request to it", async () => {
   const s = setup("before");
   git(s.repo, "branch", "bob/review", "HEAD");
-  git(s.worktree, "checkout", "-q", "bob/review");
-  git(s.worktree, "checkout", "-q", "alice/one");
   s.work("alice/one");
+  // Left on it: still only looked at.
+  git(s.worktree, "checkout", "-q", "bob/review");
   s.github([pr(1, "MERGED", { headRef: "alice/one", createdAt: 1, endedAt: 2 }), pr(2, "OPEN", { headRef: "bob/review" })]);
   await s.turn();
   s.watch.sync();
@@ -411,6 +440,19 @@ test("local branches go with the folder only when a merged pull request holds al
   // The same on the branch the folder is on.
   const onIt = await put("put-away-on-it", all, (s) => void git(s.worktree, "commit", "-q", "--allow-empty", "-m", "after the merge"));
   assert.deepEqual(onIt.left, ["alice/three"], onIt.note);
+  // Pushed: git takes it as merged then (`git branch -d`), yet no pull request holds it.
+  const pushed = await put("put-away-pushed", all, (s) => {
+    git(s.worktree, "commit", "-q", "--allow-empty", "-m", "after the merge");
+    git(s.worktree, "update-ref", "refs/remotes/upstream/alice/three", "HEAD");
+    git(s.worktree, "branch", "-q", "--set-upstream-to", "upstream/alice/three");
+  });
+  assert.deepEqual(pushed.left, ["alice/three"], pushed.note);
+  // Left on a branch that is not its own: neither the folder nor that branch is its to put away.
+  const elsewhere = await put("put-away-elsewhere", all, (s) => {
+    git(s.repo, "branch", "alice/not-its", "HEAD");
+    git(s.worktree, "checkout", "-q", "alice/not-its");
+  });
+  assert.deepEqual([elsewhere.left.includes("alice/not-its"), elsewhere.gone, elsewhere.on], [true, false, "alice/one"], elsewhere.note);
   // Closed without a merge: its commits are nowhere else.
   const closed = await put("put-away-closed", (tips) => all(tips, "CLOSED"));
   assert.deepEqual(closed.left, ["alice/three"], closed.note);
@@ -475,7 +517,7 @@ test("GitHub is asked for branches of several repositories and for named ones at
   assert.match(args, /owner0=acme\n/);
   assert.match(args, /number1=9\n/);
 
-  // One named is gone: that is an answer. A repository that may not be read, or a server error, is not.
+  // One named is gone: that is an answer. A repository that may not be read is none, and of a branch's it is no answer at all.
   gh(`${data({ data: { viewer, a0, a1: { pullRequest: null } }, errors: [{ type: "NOT_FOUND", path: ["a1", "pullRequest"] }] })}\nexit 1`);
   assert.deepEqual((await lookUpPrs(question, env))?.named, []);
   gh(
@@ -488,6 +530,12 @@ test("GitHub is asked for branches of several repositories and for named ones at
     })}\nexit 1`,
   );
   assert.equal(await lookUpPrs(question, env), undefined);
+  gh(`${data({ data: { viewer, a0, a1: null }, errors: [{ type: "NOT_FOUND", path: ["a1"] }] })}\nexit 1`);
+  assert.deepEqual((await lookUpPrs(question, env))?.unread, [address(9, "lib")]);
+  // One on a server of one's own is asked for by itself, and said when it could not be.
+  const own = "https://git.example.com/acme/lib/pull/3";
+  gh(`[ "$1" = pr ] && exit 1\n${data({ data: { viewer, a0 } })}`);
+  assert.deepEqual((await lookUpPrs({ ...question, urls: [own] }, env))?.unread, [own]);
   gh(`${data({ data: { viewer, a0, a1: { pullRequest: null } }, errors: [{ type: "SERVICE_UNAVAILABLE", path: ["a1", "pullRequest"] }] })}\nexit 1`);
   assert.equal(await lookUpPrs(question, env), undefined);
   // Not signed in; no `gh` at all.

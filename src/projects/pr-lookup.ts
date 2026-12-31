@@ -3,7 +3,7 @@
 import type { PrInfo } from "../protocol.ts";
 import { prAddress } from "../shared/pr-address.ts";
 import { run } from "./common.ts";
-import { GH_PR_FIELDS, normalizePrData, type RawGhPr, resolveGitHubContext } from "./github.ts";
+import { fetchPrByUrl, GH_PR_FIELDS, normalizePrData, type RawGhPr, resolveGitHubContext } from "./github.ts";
 
 export interface PrQuestion {
   /** A folder of the repository, what its branches start from, and the branches asked about. */
@@ -17,11 +17,16 @@ export interface PrAnswer {
   readonly ofBranches: readonly PrInfo[];
   /** Those asked for by address; one that is not there is left out. */
   readonly named: readonly PrInfo[];
+  /** Asked for by address, in a repository this account may not read (or one that is gone): nothing is known of them. */
+  readonly unread: readonly string[];
   /** The account `gh` is signed in with. */
   readonly viewer: string;
 }
 
-type Asked = { readonly owner: string; readonly name: string } & ({ readonly head: string; readonly from?: string } | { readonly number: number });
+type Asked = { readonly owner: string; readonly name: string } & (
+  | { readonly head: string; readonly from?: string }
+  | { readonly number: number; readonly url: string }
+);
 
 const FIELDS = `
   number url title state isDraft baseRefName headRefName headRepositoryOwner{login} mergeable mergeStateStatus reviewDecision
@@ -84,14 +89,19 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
   }
   const viewer = answer.data?.viewer?.login;
   if (!viewer) return undefined;
-  const gone = new Set((answer.errors ?? []).filter((error) => error.type === "NOT_FOUND").map((error) => error.path?.[0]));
+  const said = (type: string) => (answer.errors ?? []).filter((error) => error.type === type);
+  // The repository is there and the pull request is not; or this account is told nothing of the repository.
+  const gone = new Set(said("NOT_FOUND").flatMap(({ path }) => (path?.length === 2 ? [path[0]] : [])));
+  const refused = new Set([...said("NOT_FOUND"), ...said("FORBIDDEN")].flatMap(({ path }) => (path?.length === 1 ? [path[0]] : [])));
   const ofBranches: PrInfo[] = [];
   const named: PrInfo[] = [];
+  const unread: string[] = [];
   for (const [i, one] of asked.entries()) {
     const part = answer.data?.[`a${i}`];
     if ("number" in one) {
       const pr = part?.pullRequest ? prOf(part.pullRequest) : undefined;
       if (pr) named.push(pr);
+      else if (refused.has(`a${i}`)) unread.push(one.url);
       else if (!gone.has(`a${i}`)) return undefined;
       continue;
     }
@@ -103,7 +113,7 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
       if (pr) ofBranches.push(pr);
     }
   }
-  return { ofBranches, named, viewer };
+  return { ofBranches, named, unread, viewer };
 }
 
 /** A branch of a repository that is not on github.com by its remote's address (GitHub Enterprise, an SSH alias): asked one by one. */
@@ -118,10 +128,11 @@ async function askAlone(cwd: string, branch: string, env: NodeJS.ProcessEnv | un
   }
 }
 
-/** Undefined when anything asked got no answer: no `gh`, not signed in, no network, a repository it may not read. */
+/** Undefined when anything asked got no answer: no `gh`, not signed in, no network, a branch's repository it may not read. */
 export async function lookUpPrs(question: PrQuestion, env?: NodeJS.ProcessEnv): Promise<PrAnswer | undefined> {
   const asked = new Map<string, Asked>();
   const alone: PrInfo[] = [];
+  const elsewhere = new Set<string>();
   for (const { cwd, base, names } of question.branches) {
     if (!names.length) continue;
     const { targetRepo, originOwner, baseRemote } = await resolveGitHubContext(cwd, base);
@@ -140,8 +151,10 @@ export async function lookUpPrs(question: PrQuestion, env?: NodeJS.ProcessEnv): 
   for (const url of question.urls) {
     const at = prAddress(url);
     if (at?.host.toLowerCase() === "github.com")
-      asked.set(`${at.owner}/${at.name}/${at.number}`.toLowerCase(), { owner: at.owner, name: at.name, number: at.number });
+      asked.set(`${at.owner}/${at.name}/${at.number}`.toLowerCase(), { owner: at.owner, name: at.name, number: at.number, url: at.url });
+    else if (at) elsewhere.add(at.url);
   }
+  const others = await Promise.all([...elsewhere].map(async (url) => ({ url, pr: await fetchPrByUrl(url, env) })));
   const all = [...asked.values()];
   const answers: PrAnswer[] = [];
   for (let from = 0; from < all.length; from += AT_ONCE) {
@@ -151,7 +164,8 @@ export async function lookUpPrs(question: PrQuestion, env?: NodeJS.ProcessEnv): 
   }
   return {
     ofBranches: [...alone, ...answers.flatMap((one) => one.ofBranches)],
-    named: answers.flatMap((one) => one.named),
+    named: [...others.flatMap(({ pr }) => pr ?? []), ...answers.flatMap((one) => one.named)],
+    unread: [...others.flatMap(({ url, pr }) => (pr ? [] : [url])), ...answers.flatMap((one) => one.unread)],
     viewer: answers[0]?.viewer ?? "",
   };
 }

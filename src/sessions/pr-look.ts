@@ -190,9 +190,8 @@ export class PrLook {
     const row = store.conversation(id);
     if (row?.kind !== "session" || row.status !== "ready") return false;
     const branches = await this.#branches(row);
-    const asked = new Set(branches.flatMap((one) => one.names));
-    // Its branch finds it; and one that was merged stays so, once it was read whole.
-    const known = store.prs.of(id).flatMap((pr) => (asked.has(pr.headRef ?? "") || (pr.state === "MERGED" && pr.title !== undefined) ? [] : [pr.url]));
+    // One that was merged stays so, once it was read whole.
+    const known = store.prs.of(id).flatMap((pr) => (pr.state === "MERGED" && pr.title !== undefined ? [] : [pr.url]));
     const chosen = loadFollowState(store, id).approved ?? [];
     const named = (store.tasks.get(id)?.resources ?? []).flatMap((page) => (page.link ? (prAddress(page.link)?.url ?? []) : []));
     const urls = [...chosen, ...named, ...known];
@@ -200,13 +199,12 @@ export class PrLook {
     const answer = await this.#lookUp({ branches, urls }, serverEnv(home));
     // Put away while GitHub answered: its list is written no more.
     if (!answer || store.conversation(id)?.status !== "ready") return false;
-    const its = (urls: readonly string[], pr: PrInfo) => urls.some((url) => samePr(url, pr.url));
+    const its = (urls: readonly string[], pr: Pick<PrInfo, "url">) => urls.some((url) => samePr(url, pr.url));
+    // Only a page of the task's may be one nobody can read here: it is not one its own account opened.
+    if (answer.unread.some((url) => its([...chosen, ...known], { url }))) return false;
     const app = readApp(home.root, row.userId);
     const own = new Set([answer.viewer, ...(app ? [botLogin(app.slug)] : [])]);
-    for (const pr of answer.ofBranches) {
-      // One that ended before the task began is what its branch's name was used for before.
-      if (!pr.endedAt || pr.endedAt > row.createdAt) store.prs.record(id, pr, "worked");
-    }
+    for (const pr of answer.ofBranches) store.prs.record(id, pr, "worked");
     for (const pr of answer.named) {
       if (its(chosen, pr)) store.prs.record(id, pr, "chosen");
       // A page of the task's may as well be a pull request it was about: only one opened for it, by its own account.
@@ -225,8 +223,8 @@ export class PrLook {
         const from = base ? { base } : {};
         const repo = repoOf.get(path);
         if (!existsSync(path)) return { cwd: repo && existsSync(repo) ? repo : path, ...from, names: repo && existsSync(repo) ? [branch] : [] };
-        const { branches, current } = await workedBranches(path, branch, base);
-        return { cwd: path, ...from, names: [...new Set([branch, ...(current ? [current] : []), ...branches])] };
+        // The one it was made on, and those committed on: not one it is only on to look at.
+        return { cwd: path, ...from, names: [...new Set([branch, ...(await workedBranches(path, branch, base)).branches])] };
       }),
     );
     // Worktrees its agent made with git, beside the session's own: nobody wrote them down, but its folder is no one else's.

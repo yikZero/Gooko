@@ -168,7 +168,7 @@ type AppBadge = {
 /** What became of a task's pull requests, as the note it is finished with. */
 export function mergedNote(language: ClientLanguage | undefined, { merged, closed }: Pick<PrsMerged, "merged" | "closed">): string {
   const list = (numbers: readonly number[], between: string) => numbers.map((n) => `#${n}`).join(between);
-  const en = `${merged.length > 1 ? "PRs" : "PR"} ${list(merged, ", ")} merged${closed.length ? `; ${list(closed, ", ")} closed` : ""}`;
+  const en = `${merged.length > 1 ? "PRs" : "PR"} ${list(merged, ", ")} merged${closed.length ? `, ${list(closed, ", ")} closed` : ""}`;
   return say(language, en, `PR ${list(merged, "、")} 已合并${closed.length ? `，${list(closed, "、")} 已关闭` : ""}`);
 }
 
