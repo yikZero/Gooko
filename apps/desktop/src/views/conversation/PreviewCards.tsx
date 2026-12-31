@@ -2,9 +2,10 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef } from "react";
 import { HoverCard } from "@/components/ui/HoverCard";
+import { PathText } from "@/components/ui/PathText";
 import { withClass } from "@/components/ui/sx";
 import { IconCheckmark2, IconClock, IconFolder1, IconPencil, IconQuestionmark, IconSettingsSliderHor } from "@/icons/central";
-import { mergeStylexClass, sharedStyles } from "@/theme/shared.styles";
+import { mergeStylexClass } from "@/theme/shared.styles";
 import type { GookoClient } from "../../client.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { type AnsweredItem, type AskQuestion, isSkippedAnswer, readAnswer } from "../../decisions.ts";
@@ -45,7 +46,7 @@ export function ReceiptPreviewContent({ receipt, client }: { receipt: Maintenanc
       <div {...stylex.props(styles.receiptPreviewHead)}>
         <span {...stylex.props(styles.receiptPreviewPath)}>
           <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPreviewPathIcon).className} />
-          <span {...stylex.props(sharedStyles.mono, styles.receiptPreviewPathText)}>{receipt.target}</span>
+          <PathText path={receipt.target} xstyle={styles.receiptPreviewPathText} />
         </span>
         {receipt.detail && <span {...stylex.props(styles.receiptPreviewMeta)}>{receipt.detail}</span>}
       </div>

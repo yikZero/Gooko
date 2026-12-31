@@ -457,6 +457,7 @@ export const sessionStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  inspectorPath: { fontSize: fontSize.code, color: colors.ink },
   inspectorValIcons: {
     flexShrink: 0,
     display: "inline-flex",

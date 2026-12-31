@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Dialog } from "@/components/ui/Dialog";
 import { DropdownMenu } from "@/components/ui/Menu";
+import { PathText } from "@/components/ui/PathText";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { IconArrowInbox, IconChevronDownMedium } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
@@ -18,7 +19,6 @@ import { useFileActions } from "../files/useFileActions.tsx";
 import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { sharedStyles } from "../theme/shared.styles.ts";
 import { colors, fontSize, lineHeight, radii } from "../theme/tokens.stylex.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { FileMark } from "./LinkBrandIcon.tsx";
@@ -81,7 +81,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
       closeLabel={t("common.close")}
       footer={
         <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(sharedStyles.mono, styles.path)}>{where}</span>
+          <PathText path={where} xstyle={styles.path} />
           {source.path && <CopyButton value={source.path} label={t("media.copyPath")} />}
           <div {...stylex.props(styles.actions)}>
             {openItems.length > 0 && (
@@ -292,13 +292,5 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 8,
   },
-  path: {
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: fontSize.caption,
-    lineHeight: lineHeight.caption,
-    color: colors.muted,
-  },
+  path: { fontSize: fontSize.caption, lineHeight: lineHeight.caption },
 });

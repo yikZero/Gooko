@@ -14,10 +14,12 @@ export function isCut(el: Element): boolean {
   return text.getBoundingClientRect().width > room + 0.02;
 }
 
-/** The cut text an element is or stands in. */
+/** The cut text an element is or stands in. One drawn in parts (`data-full-text`) is one text: cut when any of them is. */
 export function cutAround(from: Element): HTMLElement | undefined {
   for (let el: Element | null = from; el && el !== document.body; el = el.parentElement) {
-    if (el instanceof HTMLElement && isCut(el)) return el;
+    if (!(el instanceof HTMLElement)) continue;
+    if (isCut(el)) return el.closest<HTMLElement>("[data-full-text]") ?? el;
+    if (el.dataset.fullText !== undefined && [...el.children].some(isCut)) return el;
   }
   return undefined;
 }

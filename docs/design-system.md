@@ -318,6 +318,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   once per window, finds it by itself. So no `title` that repeats the text; a `title` or a `Tooltip` is for what the text
   does not say, and then `FullText` keeps out of its way. So it does over a glimpse of what a press opens (an assistant's
   last words in the sidebar), marked with an empty `data-tip`.
+- A path that can be too long for its line is a `PathText`: it gives up its middle, not its end, which says what file or
+  folder it is. Where the name stands first, the folder after it may be cut like any text.
 - A file or picture in a chat can be dragged out to the Finder or another app (`fileDragProps`), as its menu's Download would give it.
 - Rows a person puts in order themselves (queued messages, the assistants in the sidebar) use `useReorder`: the others make
   room, the row shows faintly where it would land, and ↑ and ↓ for the keyboard, with ⌥ where the arrows alone already go from row to row.

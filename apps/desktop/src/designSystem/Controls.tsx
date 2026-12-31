@@ -22,6 +22,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { Notice } from "@/components/ui/Notice";
 import { NumberInput } from "@/components/ui/NumberInput";
+import { PathText } from "@/components/ui/PathText";
 import { Progress } from "@/components/ui/Progress";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -296,6 +297,26 @@ function Code() {
   );
 }
 
+const LONG_PATHS = [
+  "/Users/me/.gooko/users/u78c62a07/jobs/faster-trip-search-c41e08/job_ab7cadd7.log",
+  "~/Code/acme/app/worktrees/alice/desktop-paths-save-lang",
+  "/Users/me/文稿/二〇二六年旅行计划/京都与大阪/第三天的行程（修改稿）.md",
+  "/Users/me/Pictures/🎉 parties/2026/new-year/🎉🎂🎈 at Alice’s.jpeg",
+  "~/Code/notes.md",
+  "package.json",
+  "design/a-very-long-name-that-does-not-fit-its-line-by-itself.excalidraw",
+];
+
+function Paths() {
+  return (
+    <Card quiet xstyle={styles.paths}>
+      {LONG_PATHS.map((path) => (
+        <PathText key={path} path={path} xstyle={styles.path} />
+      ))}
+    </Card>
+  );
+}
+
 function Floating() {
   const [dialog, setDialog] = useState(false);
   const [alert, setAlert] = useState(false);
@@ -347,10 +368,13 @@ export const CONTROL_SECTIONS: readonly Section[] = [
   { title: "Marks", note: "At most one badge in a row; a normal state is plain text.", Body: Marks },
   { title: "Cards", note: "White with an edge for what can be pressed, gray without one for what is only read.", Body: Cards },
   { title: "Code", note: "One line over every piece of code: the language’s mark, its title, and copy at the right.", Body: Code },
+  { title: "Paths", note: "Too long for its line, a path gives up its middle: the file or folder it leads to stays in view.", Body: Paths },
   { title: "Floating", note: "Menus, dialogs and messages. They come quickly and leave at once.", Body: Floating },
 ];
 
 const styles = stylex.create({
+  paths: { width: 300, gap: 8 },
+  path: { fontSize: fontSize.small, lineHeight: lineHeight.small },
   stack: { display: "grid", gap: 16 },
   line: { display: "flex", alignItems: "center", gap: 16, minWidth: 0 },
   name: { flexShrink: 0, width: 88, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted },

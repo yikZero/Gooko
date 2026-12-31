@@ -2,11 +2,11 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Card, RowText } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
-import { sharedStyles } from "@/theme/shared.styles";
+import { PathText } from "@/components/ui/PathText";
+import { fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
@@ -98,11 +98,7 @@ export function ProjectScriptCard({
             title={
               <>
                 {!bare && title}
-                {script.path && (
-                  <StatusText dot={false} className={stylex.props(sharedStyles.mono).className}>
-                    {shortHome(script.path)}
-                  </StatusText>
-                )}
+                {script.path && <PathText path={shortHome(script.path)} full={script.path} xstyle={styles.path} />}
               </>
             }
             description={!bare && subtitle}
@@ -154,6 +150,7 @@ export function ProjectScriptCard({
 }
 
 const styles = stylex.create({
+  path: { fontSize: fontSize.small, lineHeight: lineHeight.small, fontWeight: 400 },
   head: {
     display: "flex",
     alignItems: "flex-start",

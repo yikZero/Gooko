@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { type DemoLanguage, story } from "./story.ts";
 import { startDemo, wordsOf } from "./window.ts";
 
@@ -103,6 +103,44 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     const [over, under] = [(await link.boundingBox())!, (await tip.boundingBox())!];
     const off = under.x + under.width / 2 - (over.x + over.width / 2);
     if (Math.abs(off) > 1) throw new Error(`the tip stands ${off.toFixed(1)} px beside the middle of its link`);
+  });
+  // The end of a path says which file or folder it is: cut there, two logs look the same. Selected, it is still the whole.
+  await visit("long paths", async () => {
+    const working = story(language).sessions.find((session) => session.runs)!;
+    await page.locator(`button[data-conversation-id="${working.id}"]`).click(WAIT);
+    const endInView = async (path: Locator, whole: RegExp) => {
+      await path.waitFor(WAIT);
+      const { hidden, selected } = await path.evaluate((el) => {
+        const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let last = words.nextNode() as Text;
+        for (let next = words.nextNode(); next; next = words.nextNode()) last = next as Text;
+        const end = document.createRange();
+        end.setStart(last, last.data.length - 1);
+        end.setEnd(last, last.data.length);
+        const hidden = end.getBoundingClientRect().right - el.getBoundingClientRect().right;
+        const selection = getSelection()!;
+        selection.selectAllChildren(el);
+        const selected = selection.toString();
+        selection.removeAllRanges();
+        return { hidden, selected };
+      });
+      if (hidden > 0.5) throw new Error(`the end of ${selected} is cut`);
+      if (!whole.test(selected)) throw new Error(`selected, the path is ${JSON.stringify(selected)}`);
+      // Over the name; `hover` waits until what the path is in has opened and stands still.
+      const { width, height } = (await path.boundingBox())!;
+      await path.hover({ position: { x: width - 12, y: height / 2 }, ...WAIT });
+      await page
+        .locator("[data-base-ui-portal] [data-open]")
+        .filter({ hasText: /^\/.*\/[^/]+$/ })
+        .first()
+        .waitFor(WAIT);
+      await page.mouse.move(0, 0);
+    };
+    await page.getByRole("tab", { name: words["session.tabBranch"]!, exact: true }).click(WAIT);
+    await endInView(page.getByText(new RegExp(`^~/.*/${working.id}$`)), new RegExp(`^~/\\S+/${working.id}$`));
+    await button(words["chat.runningJobsActiveOne"]!).click(WAIT);
+    await endInView(page.getByText(/^\/.*\/job_\w+\.log$/), /^\/\S+\/job_\w+\.log$/);
+    await page.keyboard.press("Escape");
   });
   // The server lets go of the message as it comes back: were the composition written over it, it would be nowhere.
   await visit("queued message taken back while an input method composes", async () => {

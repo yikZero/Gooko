@@ -1,6 +1,6 @@
 // The model of the demo: a stand-in for Anthropic's Messages API on this computer, so the demo needs no sign-in and
-// sends nothing anywhere. It plays one session at work (two real read-only steps, then a reply that never ends) and has
-// one answer for everything else.
+// sends nothing anywhere. It plays one session at work (two real read-only steps and a command left running in the
+// background, then a reply that never ends) and has one answer for everything else.
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Story } from "./story.ts";
@@ -60,6 +60,7 @@ export async function startModel(story: Story, running: string | undefined, port
               { text: story.working.plan },
               { tool: "read", input: { path: "src/search.ts" } },
               { tool: "bash", input: { command: 'grep -rn "searchTrips" src' } },
+              { tool: "start_job", input: { command: "node --watch src/search.ts", description: story.working.job, notify: "none" } },
             ],
             [{ text: story.working.found }],
           ]
