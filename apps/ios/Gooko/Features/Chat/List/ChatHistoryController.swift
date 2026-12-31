@@ -95,6 +95,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private(set) lazy var scroll: ChatScroll = {
         let scroll = ChatScroll(list: collectionView, layout: listLayout, clock: clock)
         scroll.onArrived = { [weak self] in self?.moveEnded() }
+        scroll.onPut = { [weak self] in
+            self?.updateStrips(force: true)
+            self?.drawOnScreen()
+        }
         return scroll
     }()
 
@@ -520,43 +524,24 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let names = stepNames
         let tasks = taskRefs
         let scale = traitCollection.displayScale
-        let preferBottom = reader.sticksToBottom || nearBottom
-        // Pre-render the part near the screen of every row on screen or about to appear, off the main thread: the first
-        // screenful, the streaming answer, a disclosure toggled, rows prepended or appended.
-        let span = max(collectionView.bounds.height, 850) + ChatHistoryController.prerenderMargin
-        var onScreen: [String: ChatPrerenderRegion] = [:]
-        if rows.isEmpty {
-            for row in showing.suffix(8) { onScreen[row.id] = .bottom(span) }
-        } else {
-            for indexPath in collectionView.indexPathsForVisibleItems where rows.indices.contains(indexPath.item) {
-                onScreen[rows[indexPath.item].id] = region(ofRowAt: indexPath.item)
-            }
-            if preferBottom {
-                for row in showing.suffix(2) { onScreen[row.id] = .bottom(span) }
-            }
-            if showing.count > rows.count, showing.suffix(rows.count).map(\.id) == rows.map(\.id) {
-                let added = showing.count - rows.count
-                for row in showing[max(0, added - 10)..<added] { onScreen[row.id] = .bottom(span) }
-            } else if showing.count > rows.count, rows.count > 1,
-                showing.suffix(rows.count - 1).map(\.id) == rows.dropFirst().map(\.id)
-            {
-                let added = showing.count - (rows.count - 1)
-                for row in showing[max(0, added - 10)..<added] { onScreen[row.id] = .bottom(span) }
-            } else if showing.count > rows.count, showing.prefix(rows.count).map(\.id) == rows.map(\.id) {
-                for row in showing[rows.count...] where onScreen[row.id] == nil { onScreen[row.id] = .top(span) }
-            }
-        }
-        Task.detached(priority: .userInitiated) { [missing, onScreen] in
+        Task.detached(priority: .userInitiated) { [missing] in
             var computed: [(ChatRowLayout, LayoutKey)] = []
             for (row, key) in missing {
                 let context = ChatLayoutContext(
                     width: width, palette: palette, expanded: expanded,
                     names: names, tasks: tasks, mentions: key.mentions, elapsedSec: key.elapsedSec)
                 let layout = ChatRowLayoutEngine.layout(row, context: context)
-                if let region = onScreen[row.id] { Self.prerenderSync(layout, scale: scale, region: region) }
                 computed.append((layout, key))
             }
             let result = computed
+            // With their heights known, so is where the list will be: what shows there is drawn before it goes in, also of rows
+            // that did not change (a long message folds, and what was far below it comes up).
+            let coming = await MainActor.run { [weak self] in
+                self?.coming(
+                    showing, partial: partial,
+                    laidOut: Dictionary(result.map { ($0.1.id, $0.0) }, uniquingKeysWith: { $1 }))
+            }
+            for bitmap in coming ?? [] { _ = ChatTextRenderer.shared.renderNow(bitmap, scale: scale) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.computing = false
@@ -622,6 +607,43 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
+    /// What the change to these rows keeps still. The latest messages take the place of an older part at their end, also
+    /// under a finger: what it held is gone.
+    private func intent(_ change: ChatRowChange, _ reader: inout ChatReader) -> ChatReader.Intent {
+        if goesToLatest, !viewModel.showsOlderPart {
+            _ = reader.toBottom()
+            return .followBottom
+        }
+        return reader.intent(
+            topOnly: change.topOnly, fingerDown: collectionView.isTracking,
+            moving: collectionView.isDragging || collectionView.isDecelerating)
+    }
+
+    /// Where the list will be once `newRows` are in: by the rules `commit` goes by, on a copy of the reader.
+    private func landing(_ newRows: [ChatRow], partial: Bool, heights: [CGFloat], gaps: [CGFloat]) -> CGFloat {
+        var reader = reader
+        var intent = intent(ChatRowChange(rows.map(\.id), newRows.map(\.id)), &reader)
+        // It goes in later, where the reader is then.
+        if intent == .wait { intent = .hold(nil) }
+        let tops = ChatListLayout.tops(heights: heights, gaps: gaps)
+        // On its way to the bottom, it stops where it shows.
+        let stops = intent != .followBottom && scroll.isGoingDown
+        let y =
+            target(for: snapshot(intent, asShown: stops), in: newRows, tops: tops)
+            ?? (stops ? collectionView.contentOffset.y : scroll.place)
+        let goes = placeAfter(&reader, rows: newRows, partial: partial, tops: tops.rows, heights: heights, at: y)
+        return max(min(goes, scroll.maxY(content: tops.content)), scroll.minY)
+    }
+
+    /// The bitmaps on screen or within `prerenderMargin` of it once `newRows` are in, but for those already drawn.
+    private func coming(_ newRows: [ChatRow], partial: Bool, laidOut: [String: ChatRowLayout]) -> [ChatDrawable] {
+        let layouts = newRows.map { laidOut[$0.id] ?? prepared[$0.id]?.layout }
+        let heights = layouts.map { $0?.height ?? 0 }
+        let gaps = newRows.map(\.gapAbove)
+        let y = landing(newRows, partial: partial, heights: heights, gaps: gaps)
+        return undrawn(layouts, tops: ChatListLayout.tops(heights: heights, gaps: gaps).rows, at: y)
+    }
+
     private func commit(_ newRows: [ChatRow], partial: Bool, keep: Set<String>) {
         let signpost = Self.signposter.beginInterval("commit")
         let latestArrives = goesToLatest && !viewModel.showsOlderPart
@@ -634,13 +656,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let oldIds = rows.map(\.id)
         let newIds = newRows.map(\.id)
         let change = ChatRowChange(oldIds, newIds)
-        // The latest messages take the place of an older part at their end, also under a finger: what it held is gone.
-        let intent =
-            latestArrives
-            ? .followBottom
-            : reader.intent(
-                topOnly: change.topOnly, fingerDown: collectionView.isTracking,
-                moving: collectionView.isDragging || collectionView.isDecelerating)
+        let intent = latestArrives ? .followBottom : intent(change, &reader)
         // Reading mid-fling: changes below the reader (a streaming answer) wait for the fling to end, so the offset is
         // never corrected under a moving finger. Older history at the top goes in at once.
         if intent == .wait {
@@ -681,10 +697,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             anchor = .rows([(row, candidates[0].distance - moved)] + candidates.dropFirst())
         }
 
-        let target = self.target(for: anchor)
+        let tops = ChatListLayout.tops(heights: listLayout.heights, gaps: listLayout.gaps)
+        let target = self.target(for: anchor, in: rows, tops: tops)
         // An end that comes closer (steps folding) is where the list is then. Only the keyboard going down leaves it past
         // the end for a moment.
-        let from = shown.flatMap { self.target(for: $0, pastEnd: isPastEnd) }
+        let from = shown.flatMap { self.target(for: $0, in: rows, tops: tops, pastEnd: isPastEnd) }
         if reload {
             fullReloadCount += 1
             scroll.change(to: target, from: from, atBottom: anchor.isBottom, reload: true) {
@@ -717,11 +734,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         textSelection.place()
         updateStrips(force: true)
         let reveal = reader.committed()
-        if !partial, let jumpId = reader.jumpTarget, let resolved = resolvedRowId(for: jumpId) {
+        if !partial, let jumpId = reader.jumpTarget, let resolved = resolvedRowId(for: jumpId, in: rows) {
             scrollToRowAndPulse(id: resolved)
         } else if let reveal {
             revealTop(of: reveal)
         }
+        drawOnScreen()
         prepared = prepared.filter { keep.contains($0.key) }
         reportEdges()
         renderAhead(force: oldIds != newIds)
@@ -766,17 +784,18 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// Where the offset goes for an anchor, from the new heights (before the collection view lays anything out).
     /// `pastEnd`: it may show past the end for a moment, on its way back there.
-    private func target(for anchor: Anchor, pastEnd: Bool = false) -> CGFloat? {
-        let tops = ChatListLayout.tops(heights: listLayout.heights, gaps: listLayout.gaps)
+    private func target(
+        for anchor: Anchor, in rows: [ChatRow], tops: (rows: [CGFloat], content: CGFloat), pastEnd: Bool = false
+    ) -> CGFloat? {
         let maxY = scroll.maxY(content: tops.content)
         switch anchor {
         case .bottom:
             return maxY
         case .rows(let candidates):
             for candidate in candidates {
-                guard let id = successor(of: candidate.id), let index = rows.firstIndex(where: { $0.id == id }) else {
-                    continue
-                }
+                guard let id = successor(of: candidate.id, in: rows),
+                    let index = rows.firstIndex(where: { $0.id == id })
+                else { continue }
                 return max(min(tops.rows[index] - candidate.distance, pastEnd ? .infinity : maxY), scroll.minY)
             }
             return nil
@@ -855,10 +874,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reportEdges()
     }
 
-    private func resolvedRowId(for id: String) -> String? {
-        rows.first(where: { $0.id == id || $0.absorbedIds.contains(id) })?.id
-    }
-
     /// Scrolls smoothly to center a specific row (used by global & in-conversation search jump) and flashes a subtle highlight.
     func jumpToRow(id: String) {
         stopGlide()
@@ -866,7 +881,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // A search finds the words folded over an assistant's message too.
         let opens =
             expanded.insert(ChatRow.saidKey(id)).inserted && rows.contains { $0.id == id && !$0.said.isEmpty }
-        if !opens, !computing, !showingPartial, let resolved = resolvedRowId(for: id) {
+        if !opens, !computing, !showingPartial, let resolved = resolvedRowId(for: id, in: rows) {
             scrollToRowAndPulse(id: resolved)
         } else {
             reader.jump(to: id)
@@ -878,14 +893,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         guard let index = rows.firstIndex(where: { $0.id == id }),
             let frame = listLayout.frame(at: index)
         else { return }
-        let visibleHeight = max(
-            1, collectionView.bounds.height - collectionView.contentInset.top - collectionView.contentInset.bottom)
-        // Tall messages land near their top so the reader isn't dropped into the middle of a long reply.
-        let desiredY =
-            frame.height > visibleHeight * 0.75
-            ? frame.minY - collectionView.contentInset.top - 16
-            : frame.midY - collectionView.contentInset.top - visibleHeight * 0.45
-        go(to: desiredY, row: id) { [weak self] in
+        go(to: jumpPlace(of: frame), row: id) { [weak self] in
             guard let self else { return }
             // Look up the live cell by row ID (not captured index) so concurrent history prepends never highlight the wrong cell.
             if let cell = self.collectionView.visibleCells.compactMap({ $0 as? ChatRowCell }).first(where: {
@@ -924,7 +932,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let scale = traitCollection.displayScale
         for indexPath in indexPaths where rows.indices.contains(indexPath.item) {
             guard let layout = displayed[rows[indexPath.item].id] else { continue }
-            prerender(layout, scale: scale, region: region(ofRowAt: indexPath.item).range(height: layout.height))
+            guard let frame = listLayout.frame(at: indexPath.item) else { continue }
+            let top = collectionView.contentOffset.y - Self.prerenderMargin - frame.minY
+            let bottom = top + collectionView.bounds.height + Self.prerenderMargin * 2
+            prerender(layout, scale: scale, region: top...bottom)
         }
     }
 
@@ -966,6 +977,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
         guard let cell = cell as? ChatRowCell else { return }
         cell.rowView.updateVisibleRect(cell.rowView.convert(collectionView.bounds, from: collectionView))
+        // A commit does so once it is over: it may lay out where the list does not stay.
+        if scroll.isGliding, !committing { drawNow(cell.rowView) }
         textSelection.cellShown(cell.rowView)
     }
 
@@ -986,16 +999,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    /// How far beyond the screen rows' text is drawn ahead (texts let go beyond about this far, `ChatBitmapView`).
-    nonisolated static let prerenderMargin: CGFloat = 900
-
-    /// The part of row `index` within `prerenderMargin` of the screen, in the row's coordinates.
-    private func region(ofRowAt index: Int) -> ChatPrerenderRegion {
-        guard let frame = listLayout.frame(at: index) else { return .top(0) }
-        let top = collectionView.contentOffset.y - Self.prerenderMargin - frame.minY
-        return .range(top, top + collectionView.bounds.height + Self.prerenderMargin * 2)
-    }
-
     private var lastRenderAheadOffset: CGFloat?
 
     /// Draws the text of rows within 2.5 screens of the viewport, off the main thread, so a fast fling meets rows that
@@ -1011,7 +1014,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         where rows.indices.contains(attributes.indexPath.item) {
             guard let layout = displayed[rows[attributes.indexPath.item].id] else { continue }
             let top = attributes.frame.minY
-            prerender(layout, scale: scale, region: (rect.minY - top)...(rect.maxY - top))
+            // Six screens of a very long text would fill the renderer's cache by themselves.
+            let near = offset - Self.prerenderMargin - top
+            prerender(
+                layout, scale: scale, region: (rect.minY - top)...(rect.maxY - top),
+                strips: near...(near + height + Self.prerenderMargin * 2))
         }
     }
 
