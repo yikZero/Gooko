@@ -29,7 +29,8 @@ struct ChatStepsTallyTests {
             _ said: String, risks: [ToolStepLabel.Risk] = [], interrupted: Bool = false, running: Bool = false
         ) -> Call {
             Call(
-                verb: .say, target: said, args: ["command": "./x.sh", "description": .string(said)], risks: risks,
+                verb: .say, target: said, args: ["command": .string("./x.sh"), "description": .string(said)],
+                risks: risks,
                 activity: .command, interrupted: interrupted, running: running)
         }
         static func call(_ verb: ToolStepLabel.Verb, _ target: String? = nil) -> Call {
@@ -72,6 +73,14 @@ struct ChatStepsTallyTests {
         layout.nodes.compactMap { if case .text(let frame, let text) = $0 { (frame, shown(text)) } else { nil } }
     }
 
+    /// Where the words under the head stand.
+    private func baselines(_ layout: ChatRowLayout) -> [CGFloat] {
+        layout.nodes.compactMap {
+            if case .text(let frame, let text) = $0 { frame.minY + text.firstBaseline } else { nil }
+        }
+        .dropFirst().map { $0 }
+    }
+
     private func shown(_ text: ChatTextLayout) -> String { text.attributed.string }
 
     /// The line under the head, with room for all of it unless a width is given.
@@ -86,17 +95,17 @@ struct ChatStepsTallyTests {
             ([.edit("/a/x.ts"), .call(.write), .edit("/a/y.ts")], "改了 2 个文件，其他 1 步", "Edited 2 files, 1 other step"),
             ([.command("跑测试"), .command("看日志")], "运行 2 条命令", "Ran 2 commands"),
             ([.read("/a/x.ts"), .read("/a/y.ts")], "读取 2 个文件", "Read 2 files"),
-            ([.call(.search, "x"), .call(.list, "src"), search], "查找 3 次", "Searched 3 times"),
-            ([.call(.browser, "open"), .call(.browser, "click")], "操作浏览器 2 次", "Used the browser 2 times"),
+            ([.call(.search, "x"), .call(.list, "src"), search], "查找 3 次", "3 searches"),
+            ([.call(.browser, "open"), .call(.browser, "click")], "操作浏览器 2 次", "2 browser actions"),
             (
-                [.call(.computer, "click"), .call(.mcp)], "操作电脑 1 次，使用集成 1 次",
-                "Used the computer 1 time, used integrations 1 time"
+                [.call(.computer, "click"), .call(.mcp)], "操作电脑 1 次，调用集成 1 次",
+                "1 computer action, 1 integration call"
             ),
             // Worded as the file it reads or changes, a command is still one: it may do more than that.
             (
                 [
-                    Call(verb: .read, target: "a.ts", args: ["command": "cat a.ts"]),
-                    Call(verb: .edit, target: "a.ts", args: ["command": "sed -i s/a/b/ a.ts && pnpm test"]),
+                    Call(verb: .read, target: "a.ts", args: ["command": .string("cat a.ts")]),
+                    Call(verb: .edit, target: "a.ts", args: ["command": .string("sed -i s/a/b/ a.ts && pnpm test")]),
                 ], "运行 2 条命令", "Ran 2 commands"
             ),
         ]
@@ -224,8 +233,8 @@ struct ChatStepsTallyTests {
                 #expect(texts(between).dropFirst().map(\.text) == ["跑测试", "第 2 步"])
                 #expect(texts(done).dropFirst().map(\.text) == ["改了 1 个文件，运行 1 条命令"])
                 #expect(working.height == done.height && between.height == done.height)
-                let tops = [working, between, done].map { texts($0).dropFirst().first?.frame.minY }
-                #expect(Set(tops).count == 1)
+                // The words stand on one line, beside each other and from one state to the next.
+                #expect(Set([working, between, done].flatMap(baselines)).count == 1)
             }
         }
     }
@@ -237,11 +246,12 @@ struct ChatStepsTallyTests {
                 seq: 1, id: "m",
                 parts: ["/a/src/x.ts", "/b/src/x.ts"].enumerated().map { index, path in
                     .toolCall(
-                        id: "c\(index)", name: "edit", args: ["path": .string(path)],
+                        callId: "c\(index)", name: "edit", args: .object(["path": .string(path)]),
                         step: ToolStepLabel(verb: .edit, target: "src/x.ts", activity: .edit), questions: nil)
                 }, stop: nil))
-        let results = ["c0", "c1"].map { id in
-            ProjectedEntry.toolResult(ProjectedToolResultEntry(seq: 2, id: "r-\(id)", callId: id, output: "ok"))
+        let results = ["c0", "c1"].enumerated().map { index, id in
+            ProjectedEntry.toolResult(
+                ProjectedToolResultEntry(seq: 2 + index, id: "r-\(id)", callId: id, output: "ok"))
         }
         let rows = ChatRow.rows(
             items: MessageParser.buildDisplayItems(from: [entry] + results), draft: [], isGenerating: false)

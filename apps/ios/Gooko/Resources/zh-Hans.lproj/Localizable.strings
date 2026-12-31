@@ -536,8 +536,8 @@
 "process.did.browser.other" = "操作浏览器 %lld 次";
 "process.did.computer.one" = "操作电脑 %lld 次";
 "process.did.computer.other" = "操作电脑 %lld 次";
-"process.did.integration.one" = "使用集成 %lld 次";
-"process.did.integration.other" = "使用集成 %lld 次";
+"process.did.integration.one" = "调用集成 %lld 次";
+"process.did.integration.other" = "调用集成 %lld 次";
 "process.did.read.one" = "读取 %lld 个文件";
 "process.did.read.other" = "读取 %lld 个文件";
 "process.did.readTimes.one" = "读取文件 %lld 次";

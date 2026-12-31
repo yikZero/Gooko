@@ -379,11 +379,18 @@ extension ChatRowLayoutEngine.Builder {
     ) -> CGFloat {
         let height = Self.stepLineHeight(for: palette)
         let isUnderHead = out.isEmpty
+        // A line of Chinese alone has another height than one with digits: they stand on one line all the same, beside each
+        // other and when one takes the other's place.
+        let font = palette.typography.secondary
+        let baseline =
+            origin.y + (height - ceil(font.ascender - font.descender + 1)) / 2 + ceil(font.ascender)
         var x = origin.x
         func say(_ text: String, width: CGFloat, _ style: ChatLabelStyle) {
             let label = labelNode(CGRect(x: x, y: origin.y, width: max(1, width), height: height), text, style)
-            out.append(label)
-            if case .text(let frame, _) = label { x = frame.maxX }
+            guard case .text(var frame, let line) = label else { return }
+            frame.origin.y = baseline - line.firstBaseline
+            out.append(.text(frame, line))
+            x = frame.maxX
         }
         say(
             words, width: stepWordsWidth(width, rest: rest, opens: steps != nil),
