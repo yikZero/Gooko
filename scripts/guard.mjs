@@ -14,6 +14,8 @@ import { iconProblems, isIconFile } from "./ios-icons.mjs";
 
 import { brokenRules, codeLines, lineProblems } from "./line-rules.mjs";
 
+import { dotCheckWorks, dotFiles, dotProblems } from "./middle-dots.mjs";
+
 import { findPrivateWord, privateWords } from "./private-words.mjs";
 
 const { values: cli } = parseArgs({
@@ -660,6 +662,11 @@ for (const path of activeFiles) {
 // One-line rules (scripts/line-rules.mjs), and that each still refuses the line it was written for.
 for (const rule of brokenRules()) fail(`scripts/line-rules.mjs: a rule no longer tells its own two examples apart: ${rule}`);
 for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
+
+// Two facts are not joined with "·" (scripts/middle-dots.mjs).
+if (!dotCheckWorks) fail("scripts/middle-dots.mjs: the check no longer tells its own examples apart");
+for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const problem of dotProblems(path, readFileSync(path, "utf8"))) fail(problem);
+if (isFullRepo) for (const path of dotFiles) if (!trackedSet.has(path)) fail(`scripts/middle-dots.mjs: remove the deleted or renamed ${path}`);
 
 // The page's Content-Security-Policy keeps what `default-src` does not cover, and never lets code in from elsewhere.
 const PAGE = "apps/desktop/index.html";

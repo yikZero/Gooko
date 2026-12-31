@@ -423,6 +423,7 @@ export interface MessageParams {
   "routines.lastDays": { readonly count: string | number };
   "routines.runCount": { readonly count: number };
   "routines.unfinished": { readonly count: string | number };
+  "routines.unfinishedWhich": { readonly count: string | number; readonly names: string | number };
   "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
   "project.primaryNamed": { readonly name: string | number };
   "automation.setup.driverUpdateWhy": { readonly version: string | number };

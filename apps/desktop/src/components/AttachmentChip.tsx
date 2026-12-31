@@ -40,7 +40,7 @@ export function AttachmentChip({
   const failed = status === "error";
   const [head, tail] = splitFileName(name);
   const percent = uploadPercent(status, progress);
-  const said = `${name} · ${formatBytes(size)}`;
+  const said = `${name}\n${formatBytes(size)}`;
   return (
     <div {...stylex.props(styles.chip)} data-status={status} title={error ? `${said}\n${error}` : said}>
       <span {...stylex.props(styles.mark, failed && styles.markFailed)} aria-hidden="true">
