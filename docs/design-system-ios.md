@@ -22,6 +22,7 @@ where they stand, what waits on the person is first, and what needs nothing now 
 has something (what is done always is). By project, those with something that waits come first, and what is set aside is in
 its project's page. A task opened from a notification or a link
 is among the tasks, an assistant among the assistants, and Back leads to that list.
+A long press on the assistants' icon has them in a menu, to go from one to another; it is a shortcut, never the only way.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepsTally`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was

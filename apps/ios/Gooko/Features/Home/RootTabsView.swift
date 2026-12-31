@@ -17,6 +17,7 @@ struct RootTabsView: View {
     /// screen in place.
     @State private var untouchedSinceLaunch = true
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tasksPath: [HomeRoute] = []
     /// How much the system keeps free at the bottom of the screen.
     @State private var bottomInset: CGFloat = 0
@@ -72,7 +73,12 @@ struct RootTabsView: View {
                     case .assistants: assistantsPath = []
                     case .tasks: tasksPath = []
                     }
-                }
+                },
+                assistantMenu: AssistantMenu.make(
+                    assistants: appState.conversations.homeAssistants,
+                    avatars: { id in appState.assistants.first { $0.conversationId == id }?.avatar },
+                    open: openChat, colorScheme: colorScheme
+                ) { open(.assistants, path: [.conversation($0)], inPlace: true) }
             )
             .frame(maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, bottomInset > 0 ? 0 : HomeBar.edge)
@@ -168,18 +174,20 @@ struct RootTabsView: View {
         }
     }
 
-    private var isInChat: Bool {
-        if case .conversation = openPath.last { true } else { false }
+    private var isInChat: Bool { openChat != nil }
+
+    private var openChat: String? {
+        if case .conversation(let id, _, _) = openPath.last { id } else { nil }
     }
 
     private var openPath: [HomeRoute] { tab == .assistants ? assistantsPath : tasksPath }
 
     /// Opens what a notification, a link or a new task leads to, in its place. The other place stays as it is, as when its
     /// icon is tapped. (A stack emptied off screen does not draw the list under it once it is back.)
-    private func open(_ target: AppTab, path: [HomeRoute]) {
+    private func open(_ target: AppTab, path: [HomeRoute], inPlace: Bool = false) {
         // Over a chat of the same place it slides in. In the other place, and in place of what the launch opened by itself,
         // it is simply there.
-        withTransaction(\.disablesAnimations, untouchedSinceLaunch || tab != target) {
+        withTransaction(\.disablesAnimations, inPlace || untouchedSinceLaunch || tab != target) {
             switch target {
             case .assistants: assistantsPath = path
             case .tasks: tasksPath = path
