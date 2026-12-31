@@ -124,6 +124,7 @@
   "nav.stop": "Stop",
   "nav.copyPath": "Copy path",
   "nav.linkGone": "Couldn’t find this task or assistant. It may be deleted or belong to someone else.",
+  "nav.orderNotSaved": "Couldn’t save the new order",
   "nav.projectMenu": "Menu for {project}",
   "nav.projectSettings": "Project settings",
   "nav.empty": "No tasks yet",

@@ -48,7 +48,7 @@ import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
 import { queryClient } from "./queryClient.ts";
 import { createReplyPlacing } from "./replyPlacing.ts";
-import { failureOf } from "./requestError.ts";
+import { errorText, failureOf, RequestError } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
 import { soulDrafts } from "./views/assistant/soulDrafts.ts";
@@ -386,6 +386,15 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     setCommandOpen(false);
     setNewTask({ who: homeId });
   }, [newTaskAsked, homeId, newTask]);
+  const onOrderAssistants = useCallback(
+    (conversationIds: string[]) =>
+      client.request("assistants.reorder", { conversationIds }).catch((reason) => {
+        // A server from before this could be asked says no more than that the request is not one of its own.
+        const unknown = reason instanceof RequestError && reason.code === "invalid_params";
+        toast.error(t("nav.orderNotSaved"), { description: unknown ? t("compat.serverOlder") : errorText(reason) });
+      }),
+    [t],
+  );
   const onRevealInFinder = useCallback((path: string) => {
     void client.revealInFinder(path);
   }, []);
@@ -486,6 +495,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
         onPage={setPage}
         onBackFromSettings={backFromSettings}
         onOpenCommand={onOpenCommand}
+        onOrderAssistants={onOrderAssistants}
         onEditAssistant={onOpenEditAssistant}
         onAddProject={onOpenAddProject}
         onEditProject={onEditProject}

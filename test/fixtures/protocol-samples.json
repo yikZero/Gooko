@@ -51,6 +51,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "place": 2,
           "mark": "needs",
           "lastClientDeviceId": "dev-1",
           "pr": {
@@ -398,6 +399,7 @@
             "kind": "image",
             "fileId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           },
+          "place": 2,
           "mark": "needs",
           "lastClientDeviceId": "dev-1",
           "pr": {

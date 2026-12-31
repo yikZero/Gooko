@@ -92,7 +92,7 @@ export function stepNamesOf(
   const titles = Object.fromEntries(conversations.map((c) => [c.id, c.title]));
   return {
     session: titles,
-    // "main" is the assistant every list starts with; it is a conversation, not an entry of the assistants list.
+    // "main" is the person's own Gooko; it is a conversation, not an entry of the assistants list.
     assistant: { ...(titles.main ? { main: titles.main } : {}), ...Object.fromEntries(assistants.map((a) => [a.id, a.name])) },
     project: Object.fromEntries(projects.map((p) => [p.id, p.title])),
   };

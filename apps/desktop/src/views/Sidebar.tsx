@@ -2,6 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
+  type ComponentPropsWithRef,
   memo,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -17,7 +18,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Kbd } from "@/components/ui/Kbd";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
+import type { XStyle } from "@/components/ui/sx";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { useOrderInFlight, useReorder } from "@/components/ui/useReorder";
 import { IconFolderAddRight, IconInbox, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconSettingsGear2, IconStopCircle } from "@/icons/central";
 import type { TaskCounts, TaskInfo } from "../../../../src/protocol.ts";
 import { cut } from "../../../../src/shared/message-format.ts";
@@ -31,6 +34,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page, SettingsSection } from "../navigation.ts";
 import { projectSectionId } from "../navigation.ts";
+import { inOrder, inPlace } from "../rowOrder.ts";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../sidebarPane.ts";
 import { ago } from "../time.ts";
 import { getRelativeClockTick, subscribeRelativeClock } from "../visibility.ts";
@@ -54,7 +58,7 @@ function RelativeTime({ at }: { at: number }) {
   return <>{ago(at)}</>;
 }
 
-interface AssistantRowProps {
+interface AssistantRowProps extends Pick<ComponentPropsWithRef<"button">, "draggable" | "onDragStart" | "onDragEnd" | "onKeyDown" | "style"> {
   readonly info: ConversationInfo;
   readonly name: string;
   readonly avatar: ReactNode;
@@ -62,6 +66,7 @@ interface AssistantRowProps {
   readonly line?: string;
   readonly selected: boolean;
   readonly onOpen: (id: string) => void;
+  readonly xstyle?: XStyle;
 }
 
 /** An assistant, in two lines: its name and when it last said something; what that was (or what waits to be sent) and its mark. */
@@ -72,7 +77,8 @@ function AssistantRow({
   line,
   selected,
   onOpen,
-  ...marker
+  xstyle,
+  ...rest
 }: AssistantRowProps & { "data-main-assistant"?: string; "data-assistant-id"?: string }) {
   const t = useT();
   const says = info.mark && markText(info.mark, t);
@@ -81,8 +87,8 @@ function AssistantRow({
   return (
     <button
       type="button"
-      {...stylex.props(styles.navItem, styles.navAssistant, selected && styles.navAssistantCurrent)}
-      {...marker}
+      {...stylex.props(styles.navItem, styles.navAssistant, selected && styles.navAssistantCurrent, xstyle)}
+      {...rest}
       data-conversation-id={info.id}
       data-unread={info.unread || undefined}
       aria-description={says}
@@ -157,6 +163,8 @@ export interface SidebarProps {
   onPage: (page: Page) => void;
   onBackFromSettings: () => void;
   onOpenCommand: () => void;
+  /** Keeps the order the assistants were put in, by conversation; done once the server has it, or could not take it. */
+  onOrderAssistants: (conversationIds: string[]) => Promise<unknown>;
   /** With its conversation. */
   onEditAssistant: (conversationId: string) => void;
   onAddProject: () => void;
@@ -196,6 +204,7 @@ export const Sidebar = memo(function Sidebar({
   onPage,
   onBackFromSettings,
   onOpenCommand,
+  onOrderAssistants,
   onEditAssistant,
   onAddProject,
   onEditProject,
@@ -236,12 +245,16 @@ export const Sidebar = memo(function Sidebar({
 
   const main = conversations.find((c) => c.kind === "main");
   const own = useGookoIdentity();
-  const specialistRows = useMemo(() => {
-    const byId = new Map(conversations.filter((c) => c.kind === "assistant").map((c) => [c.id, c]));
-    return assistants
-      .map((a) => ({ assistant: a, conv: byId.get(a.conversationId) }))
-      .filter((item): item is { assistant: AssistantInfo; conv: ConversationInfo } => Boolean(item.conv));
-  }, [assistants, conversations]);
+  const [movedTo, moveAssistants] = useOrderInFlight(onOrderAssistants);
+  const assistantRows = useMemo(() => {
+    const byId = new Map(conversations.map((c) => [c.id, c]));
+    const rows = [...(main ? [main] : []), ...assistants.flatMap((a) => byId.get(a.conversationId) ?? [])];
+    return movedTo ? inOrder(inPlace(rows), movedTo) : inPlace(rows);
+  }, [main, assistants, conversations, movedTo]);
+  const assistantOrder = useReorder(
+    assistantRows.map((c) => c.id),
+    moveAssistants,
+  );
 
   const [finishing, setFinishing] = useState<readonly string[]>([]);
   const finishingRef = useRef<readonly string[]>([]);
@@ -433,33 +446,35 @@ export const Sidebar = memo(function Sidebar({
                     ref={listRef}
                     {...stylex.props(styles.listScroll, listScrolled && styles.listScrolled)}
                     onScroll={(e) => setListScrolled(e.currentTarget.scrollTop > 0)}
+                    // All of the list, so that one let go of a little past the last assistant still lands where it shows.
+                    {...assistantOrder.list}
                   >
-                    {(main || specialistRows.length > 0) && (
+                    {assistantRows.length > 0 && (
                       <section aria-label={t("nav.assistant")} {...stylex.props(styles.assistantsBlock)}>
                         <div {...stylex.props(styles.label, styles.labelAssistants)}>{t("nav.assistant")}</div>
-                        {main && (
-                          <AssistantRow
-                            data-main-assistant=""
-                            info={main}
-                            name={main.title || own.name}
-                            avatar={<AssistantAvatar />}
-                            line={main.preview}
-                            selected={selected === main.id}
-                            onOpen={(id) => onPage({ kind: "conversation", id })}
-                          />
-                        )}
-                        {specialistRows.map(({ assistant, conv }) => (
-                          <AssistantRow
-                            key={conv.id}
-                            data-assistant-id={assistant.id}
-                            info={conv}
-                            name={assistant.name}
-                            avatar={<SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} />}
-                            line={conv.preview || assistant.description}
-                            selected={selected === conv.id}
-                            onOpen={(id) => onPage({ kind: "conversation", id })}
-                          />
-                        ))}
+                        {assistantRows.map((conv) => {
+                          const specialist = assistants.find((a) => a.conversationId === conv.id);
+                          return (
+                            <AssistantRow
+                              key={conv.id}
+                              {...(specialist ? { "data-assistant-id": specialist.id } : { "data-main-assistant": "" })}
+                              info={conv}
+                              name={specialist?.name ?? (conv.title || own.name)}
+                              avatar={
+                                specialist ? <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} /> : <AssistantAvatar />
+                              }
+                              line={conv.preview || specialist?.description}
+                              selected={selected === conv.id}
+                              onOpen={(id) => onPage({ kind: "conversation", id })}
+                              {...assistantOrder.row}
+                              {...assistantOrder.grip(conv.id)}
+                              xstyle={assistantOrder.look(conv.id)}
+                              style={assistantOrder.shift(conv.id)}
+                              // With ⌥, as ↑ and ↓ alone go from row to row in the projects under them.
+                              onKeyDown={(e) => e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && assistantOrder.onArrow(e, conv.id)}
+                            />
+                          );
+                        })}
                       </section>
                     )}
 

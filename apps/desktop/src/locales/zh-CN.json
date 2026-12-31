@@ -124,6 +124,7 @@
   "nav.stop": "停止",
   "nav.copyPath": "复制路径",
   "nav.linkGone": "找不到这个任务或助手，可能已删除，或属于其他成员",
+  "nav.orderNotSaved": "没能保存新顺序",
   "nav.projectMenu": "{project} 的菜单",
   "nav.projectSettings": "项目设置",
   "nav.empty": "还没有任务",

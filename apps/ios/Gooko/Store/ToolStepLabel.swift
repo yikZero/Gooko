@@ -16,7 +16,7 @@ public struct StepNames: Sendable, Equatable {
 
     public init(conversations: [ConversationInfo], assistants: [AssistantInfo], projects: [ProjectInfo]) {
         session = Dictionary(conversations.map { ($0.id, $0.title) }) { first, _ in first }
-        // "main" is the assistant every list starts with; it is a conversation, not an entry of the assistants list.
+        // "main" is the person's own Gooko; it is a conversation, not an entry of the assistants list.
         assistant = Dictionary(assistants.map { ($0.id, $0.name) }) { first, _ in first }
         if let main = session["main"], assistant["main"] == nil { assistant["main"] = main }
         project = Dictionary(projects.map { ($0.id, $0.title) }) { first, _ in first }

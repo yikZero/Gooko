@@ -227,6 +227,8 @@ export interface RpcContracts {
     result: { readonly assistant: AssistantInfo };
   };
   "assistants.delete": { params: ById; result: { readonly ok: true } };
+  /** All of the person's, their own Gooko too, in the order they want; the list comes with `conversations_changed` (`place`). */
+  "assistants.reorder": { params: { readonly conversationIds: readonly string[] }; result: None };
   "assistants.profile.get": { params: InConversation; result: AssistantProfile };
   "assistants.profile.save": {
     /** `soulBefore`: the text the change was made to; refused when it is no longer that. */

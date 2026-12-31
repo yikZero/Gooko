@@ -313,6 +313,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   does not say, and then `FullText` keeps out of its way. So it does over a glimpse of what a press opens (an assistant's
   last words in the sidebar), marked with an empty `data-tip`.
 - A file or picture in a chat can be dragged out to the Finder or another app (`fileDragProps`), as its menu's Download would give it.
+- Rows a person puts in order themselves (queued messages, the assistants in the sidebar) use `useReorder`: the others make
+  room, the row shows faintly where it would land, and ↑ and ↓ for the keyboard, with ⌥ where the arrows alone already go from row to row.
 - How a group of settings works, where its rows cannot say it, is an `InfoTip` beside the heading: a few lines on hover, on
   a click or from the keyboard. What one needs in order to choose stays in the open, as the row's hint.
 - Controls side by side are one height, and one size is one height: buttons, fields, selects and segmented controls are

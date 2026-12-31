@@ -116,7 +116,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`) and
   its one mark (`mark`: `rowMark`; a session's is on its task, an assistant's on its conversation; an app only says which of the marks of rows out of sight shows), the
   numbers beside the inbox (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
-  send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
+  send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. Where a
+  person put their Gooko and assistants is said by `place` (`src/gooko/listed.ts`), and an app lists them by it. An app
   filters by `attention`, puts keys into words and writes times; it never sorts tasks, works out a mark, counts them for a badge, reads a
   color out of a pull request's state, or writes a message to the model. The one exception to the order is the desktop's: the task
   that is open keeps the place it was clicked at until the person leaves it. Whether a routine has ended, and how its last

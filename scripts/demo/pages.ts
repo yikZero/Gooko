@@ -127,6 +127,21 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     await box.press("ControlOrMeta+a");
     await box.press("Backspace");
   });
+  // By the time it is let go of, the row has slid under the pointer: were it not taken there, the drop would be called off.
+  await visit("assistant dragged to the end", async () => {
+    const rows = page.locator("[data-reorder-row][data-conversation-id]");
+    const first = rows.first();
+    const id = await first.getAttribute("data-conversation-id");
+    const from = (await first.boundingBox())!;
+    const to = (await rows.last().boundingBox())!;
+    await page.mouse.move(from.x + 24, from.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + to.height - 8, { steps: 10 });
+    await sleep(SETTLE_MS);
+    await page.mouse.up();
+    await sleep(SETTLE_MS);
+    if ((await rows.last().getAttribute("data-conversation-id")) !== id) throw new Error("it is not the last");
+  });
   await visit("new task", async () => {
     await page.keyboard.press("ControlOrMeta+n");
     await page.getByRole("dialog").waitFor(WAIT);

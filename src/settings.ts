@@ -559,6 +559,8 @@ export interface PersonSettings {
   readonly push: PersonPushSettings;
   /** The computers their agents may work on, beside the one Gooko runs on (src/machines). */
   readonly machines: SavedMachines;
+  /** Their Gooko and assistants in the order they put them, by conversation; empty until they move one (`placeOf`). */
+  readonly assistantOrder: readonly string[];
   /** What dictation writes in place of what it heard, the newest first (src/dictation). */
   readonly dictationCorrections: readonly DictationCorrection[];
 }
@@ -598,6 +600,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     midTurn: raw.midTurn === "follow_up" ? "follow_up" : "steer",
     push: parsePersonPush(raw.push),
     machines: savedMachines(raw.machines),
+    assistantOrder: Array.isArray(raw.assistantOrder) ? raw.assistantOrder.filter((id): id is string => typeof id === "string") : [],
     dictationCorrections: parseDictationCorrections(raw.dictationCorrections),
   };
 }
